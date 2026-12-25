@@ -149,10 +149,26 @@ describe("createClient", () => {
   });
 
   it("handles error responses without a JSON body", async () => {
-    const c = createClient({ fetch: (async () => new Response("oops", { status: 502 })) as typeof fetch });
+    const c = createClient({ fetch: (async () => new Response("oops", { status: 500 })) as typeof fetch });
     const e = (await c.call("me").catch((x: unknown) => x)) as ApiError;
-    expect(e.status).toBe(502);
-    expect(e.message).toMatch(/502/);
+    expect(e.status).toBe(500);
+    expect(e.message).toMatch(/500/);
+    expect(e.offline).toBe(false);
+  });
+
+  it.each([200, 404, 502, 503, 504, 522])("counts a proxy's page with status %i as a server that is away", async (status) => {
+    const page = "<!doctype html><h1>Restarting</h1>";
+    const c = createClient({ fetch: (async () => new Response(page, { status })) as typeof fetch });
+    const e = (await c.call("threads").catch((x: unknown) => x)) as ApiError;
+    expect(e).toBeInstanceOf(ApiError);
+    expect([e.offline, e.message]).toEqual([true, "The Cadenza server isn't answering right now"]);
+  });
+
+  it.each([404, 503])("keeps the server's own error with status %i", async (status) => {
+    const body = JSON.stringify({ error: { kind: "unavailable", message: "no email here" } });
+    const c = createClient({ fetch: (async () => new Response(body, { status })) as typeof fetch });
+    const e = (await c.call("threads").catch((x: unknown) => x)) as ApiError;
+    expect([e.offline, e.status, e.message]).toEqual([false, status, "no email here"]);
   });
 
   it("reports network failures as offline", async () => {
@@ -164,6 +180,28 @@ describe("createClient", () => {
     const e = (await c.call("version").catch((x: unknown) => x)) as ApiError;
     expect(e.offline).toBe(true);
     expect(e.kind).toBe("offline");
+  });
+
+  it("tells an answer cut short from a caller who stopped, and takes a page that isn't JSON for a proxy's", async () => {
+    const cut = (err: Error) => new Response(new ReadableStream({ start: (c) => c.error(err) }));
+    const client = (res: () => Response) => createClient({ fetch: async () => res() });
+    const lost = client(() => cut(new TypeError("terminated")));
+    await expect(lost.call("threads")).rejects.toMatchObject({ offline: true, message: expect.stringContaining("Can't reach") });
+    await expect(lost.call("star", { params: { id: "t1" } })).rejects.toMatchObject({
+      offline: true,
+      message: expect.stringContaining("may have gone through"),
+    });
+    const stopped = client(() => cut(new DOMException("Aborted", "AbortError")));
+    await expect(stopped.call("threads")).rejects.toMatchObject({ name: "AbortError" });
+    await expect(client(() => new Response("<p>hi</p>")).call("threads")).rejects.toMatchObject({ offline: true });
+  });
+
+  it.each([502, 504])("says a change may have gone through when a proxy answered it with %i", async (status) => {
+    const c = createClient({ fetch: async () => new Response("<h1>Bad gateway</h1>", { status }) });
+    await expect(c.call("star", { params: { id: "t1" } })).rejects.toMatchObject({
+      offline: true,
+      message: expect.stringContaining("may have gone through"),
+    });
   });
 
   it("builds URLs and auth headers", () => {

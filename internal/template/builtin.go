@@ -67,6 +67,7 @@ func Builtin(name string) (Definition, bool) {
 func (d Definition) clone() Definition {
 	d.Slots = append([]Slot(nil), d.Slots...)
 	d.Example = append([]byte(nil), d.Example...)
+	d.Pages = append([]Page(nil), d.Pages...)
 	if d.Ask != nil {
 		q := *d.Ask
 		d.Ask = &q

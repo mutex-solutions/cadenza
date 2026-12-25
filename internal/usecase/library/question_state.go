@@ -1,0 +1,69 @@
+package library
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// QuestionState is what `cadenza wait` reports. It does not block; the HTTP
+// layer waits for events and calls it again. Handing over an answer does not
+// pick it up: the agent acknowledges it (responses-ack) once its files are
+// saved, and an answer the owner took back meanwhile is then "not found".
+func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (WaitOutput, *Question, error) {
+	q, err := s.store.GetQuestion(ctx, a.Owner, questionID)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return WaitOutput{}, nil, err
+	}
+	rep, mine, err := s.waitAnswer(ctx, a, q, questionID, err)
+	if err != nil {
+		return WaitOutput{}, nil, err
+	}
+	out := WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
+	if q.Status != librarydomain.QuestionAnswered {
+		return out, q, nil
+	}
+	if rep == nil {
+		// Taken back between the two reads: the question is open again.
+		out.Status = librarydomain.QuestionOpen
+		return out, q, nil
+	}
+	resp, err := s.toResponse(ctx, a.Owner, rep, q)
+	if err != nil {
+		return out, q, err
+	}
+	// Only a session that got the first answer has something to redo.
+	resp.Correction = resp.Correction && mine
+	out.Answer = &resp
+	return out, q, nil
+}
+
+// waitAnswer is the answer the caller may see: its own to read as in its inbox
+// (mine), or the one in the artifact's history. loadErr is what reading the
+// question said.
+func (s *Service) waitAnswer(ctx context.Context, a Actor, q *Question, questionID string, loadErr error) (*Reply, bool, error) {
+	rep, err := s.currentAnswer(ctx, q)
+	if err != nil {
+		return nil, false, err
+	}
+	mine := rep != nil && rep.SessionID == a.SessionID
+	if mine {
+		if mine, err = newReader(s.store, a, s.clock.Now()).gets(ctx, rep.ThreadID); err != nil {
+			return nil, false, err
+		}
+		if !mine {
+			return nil, false, lostEditing(rep.ThreadID)
+		}
+		return rep, true, nil
+	}
+	n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: loadErr, holderOnly: true,
+		asker: q != nil && q.SessionID == a.SessionID}
+	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
+		return s.inThread(ctx, s.store, a, g, n)
+	}); err != nil {
+		return nil, false, s.askedInDeleted(ctx, a, q, err)
+	}
+	rep, err = s.answerAsHistory(ctx, rep)
+	return rep, false, err
+}

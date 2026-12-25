@@ -51,4 +51,19 @@ describe("HostCopies", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
+
+  it("says that a copy was not confirmed", async () => {
+    const { client } = fakeClient({});
+    const { Wrapper } = shellOf([]);
+    const lost: SentCopy = { ...COPY, link: undefined, state: "unconfirmed" };
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <HostCopies host={{ ...HOST, copies: [lost] }} onChanged={jest.fn()} />
+        </InSource>
+      </Wrapper>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Copies on Mutex" }));
+    expect(screen.getByText("Public link on Mutex · not confirmed")).toBeTruthy();
+  });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice, type ShareSource } from "./destinations.ts";
+import { copyStateLabel } from "./wording.ts";
 
 const home: ShareSource = { name: "Home", url: "http://192.168.100.102:7380", mode: "local" };
 const hosted: ShareSource = { name: "Home", url: "https://cadenza.mutex.solutions", mode: "public" };
@@ -160,6 +161,28 @@ describe("shareRows", () => {
       line: "An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.",
     });
   });
+  it("says a link its source never confirmed is not confirmed, and what to do", () => {
+    const [, link] = shareRows(home, [host()], [copy({ version: 3, link: "", state: "unconfirmed" })]);
+    expect(link).toMatchObject({
+      kind: "link",
+      status: "version 3 · not confirmed: share it again or remove it",
+      line: "Cadenza Hosted did not answer when this was shared, so a copy may be there or not. Share it again to finish it, or remove it.",
+    });
+    const sent = copy({ audience: "person", to: "@bao", state: "unconfirmed", link: "" });
+    expect(personCopy(sent, home, [host()]).status).toContain("not confirmed: share it again or remove it");
+    expect(copyStateLabel(sent)).toBe("Not confirmed");
+    expect([link, personCopy(sent, home, [host()])]).toMatchObject([{ unconfirmed: true }, { unconfirmed: true }]);
+  });
+  it("doesn't say to share again where the source is not connected any more", () => {
+    const gone = host({ disconnected: true });
+    const link = shareRows(home, [gone], [copy({ version: 3, link: "", state: "unconfirmed" })]).find((r) => r.kind === "link");
+    expect(link).toMatchObject({
+      status: "version 3 · not confirmed · source not connected any more",
+      line: "Cadenza Hosted did not answer when this was shared, so a copy may be there or not.",
+    });
+    const sent = copy({ audience: "person", to: "@bao", state: "unconfirmed", link: "" });
+    expect(personCopy(sent, home, [gone]).status).toMatch(/^not confirmed · version 2 · source not connected any more/);
+  });
   it("starts on the first place a public link can be made until one was used on this device", () => {
     const starts = (last?: string) =>
       shareRows(home, [host(), acme], [], last).map((r) =>
@@ -282,13 +305,22 @@ describe("what there is to share", () => {
     expect(newCopySync(false, 2, 2)).toBe(false);
   });
   it("has no version to share while every version is a question", () => {
-    expect(shareVersions([post(1, "note"), post(2, "options")])).toEqual({ latest: 1 });
+    expect(shareVersions([post(1, "note"), post(2, "options")])).toEqual({ version: 1, latest: 1 });
   });
   it("shares the version on screen, or the latest work when a question is on screen", () => {
     const posts = [post(1, "report"), post(2, "report"), post(3, "decision")];
     expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2 });
-    expect(shareVersions(posts, posts[2])).toEqual({ version: undefined, latest: 2 });
-    expect(shareVersions(posts)).toEqual({ version: undefined, latest: 2 });
+    expect(shareVersions(posts, posts[2])).toEqual({ version: 2, latest: 2 });
+    expect(shareVersions(posts)).toEqual({ version: 2, latest: 2 });
     expect(shareVersions([post(1, "decision")])).toEqual({});
+  });
+  it("counts the pages of the version it shares, not of the newest one or of the question on screen", () => {
+    const paged = (seq: number, n: number) => ({
+      seq,
+      attachments: [{ index: 0, data: { slots: [], pages: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: "", slots: [] })) } }],
+    });
+    const posts = [paged(1, 2), paged(2, 9), post(3, "decision")];
+    expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2, note: "All 2 pages are shared, also folded parts." });
+    expect(shareVersions(posts, posts[2])).toEqual({ version: 2, latest: 2, note: "All 9 pages are shared, also folded parts." });
   });
 });

@@ -33,14 +33,23 @@ export function focusRequest(root: ParentNode = document): boolean {
   return true;
 }
 
+/** Focus is in a card that is answered or waits: a second press must not land on another card, say an approval. */
+function inDoneCard(): boolean {
+  const card = document.activeElement?.closest(".cz-ask");
+  return !!card && !card.matches(OPEN);
+}
+
 /**
- * Presses the button a card shows this key on (a Approve or Allow, n Don't allow, c Ask for changes): in the card
+ * Presses the button a card shows this key on (a Approve or Allow, n Don't allow or Reject, c Ask for changes, q Add to queue): in the card
  * focus is in, else in the first that has one. Focus stays where it was. Returns false when no card takes the key.
  */
 export function pressRequest(key: string, root: ParentNode = document): boolean {
+  if (inDoneCard()) return false;
   for (const card of openCards(root)) {
-    const button = card.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts~="${key}"]:not(:disabled)`);
+    const button = card.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts~="${key}"]`);
     if (!button) continue;
+    // One that is off never lets the key press another card's button instead.
+    if (button.disabled) return false;
     button.click();
     return true;
   }
@@ -65,4 +74,13 @@ export function pickAnswer(n: number, root: ParentNode = document): boolean {
     return true;
   }
   return false;
+}
+
+/** Presses a button of a paged post's bar: Contents, or the arrow named `label`. Returns false when no post has pages. */
+export function pressPageButton(label: string, root: ParentNode = document): boolean {
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>(".cz-pagebar:not([hidden]) button")];
+  const button = buttons.find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
+  if (!button) return false;
+  if (!button.disabled) button.click();
+  return true;
 }

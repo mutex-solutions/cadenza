@@ -43,6 +43,9 @@ func permissionActions() []Action {
 		{Name: "access-level", Endpoint: "access-level", Call: func(w *World, _ int) Call {
 			return Call{Method: "POST", Path: "/api/v1/access/level", Token: w.owner, Body: spec.AccessLevelInput{Level: spec.LevelSameMachine}}
 		}},
+		{Name: "access-agents-edit", Endpoint: "access-agents-edit", Call: func(w *World, _ int) Call {
+			return Call{Method: "POST", Path: "/api/v1/access/agents-edit", Token: w.owner, Body: spec.AgentsEditInput{AgentsEdit: spec.AgentsEditOwn}}
+		}},
 	}
 }
 

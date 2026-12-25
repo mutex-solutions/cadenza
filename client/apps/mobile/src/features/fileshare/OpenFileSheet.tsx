@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFile, haveLine } from "@cadenza/app-state";
+import { cadenzaFile, haveLine, sharpChoice } from "@cadenza/app-state";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -11,12 +11,18 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { placesOf } from "../../lib/newPlace";
+import { SourcePicker } from "../sources/SourcePicker";
 
-/** Add → Open a .cadenza file, read-only. From someone new it first says who sent what, and it says when you already have it. */
-export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) {
+/**
+ * Add → Open a .cadenza file, read-only, in the source around it or another one picked here. From someone new it first
+ * says who sent what, and it says when you already have it.
+ */
+export function OpenFileSheet(props: { visible: boolean; onClose: () => void; onSource: (id: string) => void }) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
-  const { nav } = useShell();
+  const { nav, sources } = useShell();
+  const to = sources.conns[sourceId]?.source.name;
   const [file, setFile] = useState<FileRef | null>(null);
   const [preview, setPreview] = useState<OpenFileOutput | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +41,10 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
 
   async function open(ref: FileRef, accept: boolean, check: boolean) {
     const out = await client.call("artifact-file-open", { body: { file: ref, accept, check } });
-    if (out.status === "opened" && out.artifact_id) return show(out.artifact_id);
+    if (out.status === "opened" && out.artifact_id) {
+      sources.library.returned(sourceId, out.artifact_id);
+      return show(out.artifact_id);
+    }
     setFile(ref);
     setPreview(out);
   }
@@ -55,7 +64,7 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
   async function choose() {
     const first = cadenzaFile(await pickFiles());
     if (!first) return;
-    const [ref] = await uploadFiles(client, await readFiles([first]));
+    const [ref] = await uploadFiles(client, await readFiles([first], sharpChoice(client)));
     if (ref) await open(ref, false, true);
   }
 
@@ -100,7 +109,11 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
         </>
       ) : (
         <>
-          <Text style={[styles.hint, { color: colors.text2 }]}>An artifact someone exported for you. It opens read-only.</Text>
+          <Text style={[styles.hint, { color: colors.text2 }]}>
+            An artifact someone exported for you. It opens read-only{to ? ` in ${to}` : ""}.
+          </Text>
+          {/* Not while a file is on its way to the source shown. */}
+          {busy ? null : <SourcePicker label="To" sources={placesOf(sources)} value={sourceId} onChange={props.onSource} />}
           <Button title="Choose a file" icon="upload" busy={busy} onPress={() => void run(choose)} testID="open-file-choose" />
         </>
       )}

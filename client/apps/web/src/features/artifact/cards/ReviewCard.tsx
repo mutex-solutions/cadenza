@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
-import { agoText, answerWords, changesBody, postParts, sendWords, wordsKey, type PostPart } from "@cadenza/app-state";
+import {
+  agoText,
+  answerWords,
+  changesBody,
+  postParts,
+  sendsLine,
+  sendWords,
+  wordsKey,
+  type PostPart,
+  type Recipient,
+} from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { keepAnswer, readAnswer } from "./answers.ts";
+import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
+import { ReviewComments } from "../questions/ReviewComments.tsx";
+import type { Questions } from "../questions/useQuestions.ts";
+import { useAnswers } from "./answers.ts";
 import type { Notify } from "../notify.ts";
 import { WriteDialog } from "../WriteDialog.tsx";
 
@@ -18,46 +31,71 @@ export function Verdict({
   postId,
   stale = false,
   again = false,
+  questions,
+  to,
 }: {
   q: QuestionView;
   agent: string;
+  /** Who gets it; nothing on a server that doesn't say. */
+  to?: Recipient;
   notify: Notify;
   /** The version reviewed: its parts can be pointed at. */
   post?: PostView;
   postId?: string;
   stale?: boolean;
   again?: boolean;
+  /** What waits goes with the verdict. */
+  questions?: Questions;
 }) {
   const { client } = useServices();
+  const answers = useAnswers();
   const [changing, setChanging] = useState(false);
+  const goes = useGoes(to);
   const kept = again ? wordsKey.again(q.id) : wordsKey.changes(q.id);
+  const collects = !!questions && !!post && !again && !stale;
+  const along = collects && questions.bar.waiting > 0;
+  // Never a decision without what waits: not before the server said it takes both, and not on one that doesn't.
+  const held = along && !questions.canQueue;
   const submit = async (verdict: "approve" | "request_changes", text?: string, part?: PostPart) => {
-    // Approving drops a request for changes written before it.
-    const out = await sendWords(
-      (w) => keepAnswer(kept, w),
-      readAnswer(kept),
-      async () =>
-        client.call("answer", {
-          params: { id: q.id },
-          body: {
-            verdict,
-            ...(text ? await changesBody(client, text, part) : {}),
-            ...(postId ? { post_id: postId } : {}),
-            ...(again ? { again } : {}),
-          },
-        }),
-    );
-    const sent = verdict === "approve" ? `Approved. Sent to ${agent}` : "Sent: what should change";
+    if (along) return questions.send({ questionId: q.id, verdict, text, part });
+    const body = {
+      verdict,
+      ...(text ? await changesBody(client, text, part) : {}),
+      ...(postId ? { post_id: postId } : {}),
+      ...(again ? { again } : {}),
+      ...(goes.session ? { session_id: goes.session } : {}),
+    };
+    const out = await orAskAgain(() => client.call("answer", { params: { id: q.id }, body }), notify.changed);
+    const sent = verdict === "approve" ? `Approved. Sent to ${sentTo(goes, agent)}` : "Sent: what should change";
     notify.done(again ? answerWords.correctionSent(agent) : sent, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });
   };
-  const answer = useAction(() => submit("approve"));
+  const answer = useAction(() => {
+    // What waits is sent by the queue, which keeps its own words.
+    if (along) return submit("approve");
+    // Approving drops a request for changes written before it.
+    const words = answers.read(kept);
+    return sendWords(answers.whileSending(kept, words), words, () => submit("approve"));
+  });
   return (
     <>
+      {collects && <ReviewComments questions={questions} post={post} />}
+      {held && (
+        <p className="cz-hint" role="status">
+          {questions.held}
+        </p>
+      )}
+      <GoesTo goes={goes} />
       <div className="cz-send two">
-        <button type="button" className="cz-btn" onClick={() => setChanging(true)} disabled={answer.busy || stale} aria-keyshortcuts="c">
+        <button
+          type="button"
+          className="cz-btn"
+          onClick={() => setChanging(true)}
+          disabled={answer.busy || stale || held}
+          aria-keyshortcuts="c"
+        >
           {S.artifact.askForChanges}
           <kbd aria-hidden="true">c</kbd>
         </button>
@@ -65,7 +103,7 @@ export function Verdict({
           type="button"
           className="cz-btn primary"
           onClick={() => void answer.run()}
-          disabled={answer.busy || stale}
+          disabled={answer.busy || stale || held || !goes.ready}
           aria-keyshortcuts="a"
         >
           Approve
@@ -79,11 +117,20 @@ export function Verdict({
           about={<Html className="cz-about" html={q.text_html} />}
           title="What should change?"
           placeholder="What should change?"
-          hint={`${agent} reads it the next time it checks, and answers with a new version.`}
+          hint={
+            along ? (
+              sendsLine(questions.bar.waiting - questions.comments.length, questions.comments.length)
+            ) : goes.to ? (
+              <GoesTo goes={goes} />
+            ) : (
+              `${agent} reads it the next time it checks, and answers with a new version.`
+            )
+          }
           action="Send"
-          disabled={stale}
+          disabled={stale || held || !goes.ready}
           warning={stale ? S.artifact.staleReview : undefined}
           parts={postParts(post)}
+          optional={along}
           onClose={() => setChanging(false)}
           onSend={async (text, part) => {
             await submit("request_changes", text, part);
@@ -97,9 +144,23 @@ export function Verdict({
 
 /**
  * The agent asked for your OK (`cadenza post --review`). Once a newer round arrives, verdicts are disabled and the
- * stale card can be dismissed.
+ * stale card can be dismissed, as can one whose agent can't get an answer any more.
  */
-export function ReviewCard({ q, agent, notify, posts }: { q: QuestionView; agent: string; notify: Notify; posts: PostView[] }) {
+export function ReviewCard({
+  q,
+  agent,
+  goes,
+  notify,
+  posts,
+  questions,
+}: {
+  q: QuestionView;
+  agent: string;
+  goes?: Recipient;
+  notify: Notify;
+  posts: PostView[];
+  questions?: Questions;
+}) {
   const { client } = useServices();
   const latestPostId = [...posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || latestPostId);
@@ -125,8 +186,17 @@ export function ReviewCard({ q, agent, notify, posts }: { q: QuestionView; agent
           {S.artifact.staleReview}
         </p>
       ) : null}
-      <Verdict q={q} agent={agent} notify={notify} post={posts.find((p) => p.id === postId)} postId={postId} stale={stale} />
-      {stale ? (
+      <Verdict
+        q={q}
+        agent={agent}
+        to={goes}
+        notify={notify}
+        post={posts.find((p) => p.id === postId)}
+        postId={postId}
+        stale={stale}
+        questions={questions}
+      />
+      {stale || goes?.blocked ? (
         <div className="cz-more-acts">
           <button type="button" onClick={() => void dismiss.run()} disabled={dismiss.busy}>
             {S.artifact.dismiss}

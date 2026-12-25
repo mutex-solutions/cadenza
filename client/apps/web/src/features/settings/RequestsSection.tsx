@@ -1,20 +1,72 @@
-import { muteName, requestLine, timeAgo, type SettingsState, type SettingsStore } from "@cadenza/app-state";
+import { editWords, muteName, requestLine, wantsEdit, timeAgo, type SettingsState, type SettingsStore } from "@cadenza/app-state";
+import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { EditGives, useFollowing } from "../../app/EditGives.tsx";
 import { Link } from "../../app/router.tsx";
+import { AlsoLinks } from "../sharing/AlsoLinks.tsx";
 import { sessionWhere } from "./sessionWhere.ts";
 import type { Say } from "./Notice.tsx";
 
 const DECISIONS: Record<string, string> = {
   allow: "Allowed for agents on that CLI",
   "allow-session": "Allowed for that session only",
+  "allow-edit": "That session can edit it",
+  "view-only": "That session can view it, not edit it",
   deny: "Not allowed. The agent is told",
 };
 
+/** One request: who asks for what, and the answers. Allow editing waits until it is known which copies update by themselves. */
+function RequestRow({
+  r,
+  state,
+  busy,
+  decide,
+}: {
+  r: AccessRequest;
+  state: SettingsState;
+  busy: boolean;
+  decide: (decision: string, said?: string) => void;
+}) {
+  const session = state.sessions.find((s) => s.id === r.session_id);
+  const where = session && sessionWhere(session);
+  const edit = wantsEdit(r);
+  const following = useFollowing(edit ? r.artifact_id : undefined);
+  return (
+    <li className="set-cell set-request">
+      <span className="set-tx">
+        <span className="set-ink">{requestLine(r, state)}</span>
+        <small>
+          {r.reason ? `Reason (the agent's words): “${r.reason}” · ` : ""}
+          {where ? `${where} · ` : ""}
+          {timeAgo(r.created_at)} · <Link to={`/a/${encodeURIComponent(r.artifact_id)}`}>Open</Link>
+        </small>
+        {edit && <EditGives following={following} />}
+      </span>
+      <span className="set-actions">
+        <button className="btn sm" type="button" disabled={busy} onClick={() => decide("deny")}>
+          Don't allow
+        </button>
+        <button className="btn sm" type="button" disabled={busy} onClick={() => decide("allow-session", edit ? "view-only" : undefined)}>
+          {edit ? editWords.viewOnly : "This session only"}
+        </button>
+        <button
+          type="button"
+          className="btn pri sm"
+          disabled={busy || (edit && !following.ready)}
+          onClick={() => decide(edit ? "allow-edit" : "allow")}
+        >
+          {edit ? editWords.allow : "Allow"}
+        </button>
+      </span>
+    </li>
+  );
+}
+
 /** Access requests waiting for you, and the sessions and machines you muted. */
 export function RequestsSection({ store, state, say }: { store: SettingsStore; state: SettingsState; say: Say }) {
-  const decide = useAction(async (id: string, decision: string) => {
+  const decide = useAction(async (id: string, decision: string, said?: string) => {
     await store.decide(id, decision);
-    say(DECISIONS[decision] ?? "Answered");
+    say(DECISIONS[said ?? decision] ?? "Answered");
   });
   const unmute = useAction(async (id: string, name: string) => {
     await store.unmute(id);
@@ -26,34 +78,11 @@ export function RequestsSection({ store, state, say }: { store: SettingsStore; s
       <h2 id="set-requests" className="set-lbl">
         Requests
       </h2>
+      {state.requests.length > 0 && <AlsoLinks about="many" className="set-note set-before" />}
       <ul className="set-cells">
-        {state.requests.map((r) => {
-          const session = state.sessions.find((s) => s.id === r.session_id);
-          const where = session && sessionWhere(session);
-          return (
-            <li key={r.id} className="set-cell set-request">
-              <span className="set-tx">
-                <span className="set-ink">{requestLine(r, state)}</span>
-                <small>
-                  {r.reason ? `Reason (the agent's words): “${r.reason}” · ` : ""}
-                  {where ? `${where} · ` : ""}
-                  {timeAgo(r.created_at)} · <Link to={`/a/${encodeURIComponent(r.artifact_id)}`}>Open</Link>
-                </small>
-              </span>
-              <span className="set-actions">
-                <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
-                  Don't allow
-                </button>
-                <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow-session")}>
-                  This session only
-                </button>
-                <button type="button" className="btn pri sm" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
-                  Allow
-                </button>
-              </span>
-            </li>
-          );
-        })}
+        {state.requests.map((r) => (
+          <RequestRow key={r.id} r={r} state={state} busy={decide.busy} decide={(...how) => void decide.run(r.id, ...how)} />
+        ))}
         {state.mutes.map((m) => {
           const name = muteName(m, state);
           return (

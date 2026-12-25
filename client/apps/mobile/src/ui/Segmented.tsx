@@ -11,6 +11,7 @@ export function Segmented<T extends string>(props: {
   value: T;
   onChange: (v: T) => void;
   label: string;
+  disabled?: boolean;
   size?: "default" | "round";
   testID?: string;
   /** Where each segment sits in the track, for a scrolling parent to bring the chosen one into view. */
@@ -31,7 +32,8 @@ export function Segmented<T extends string>(props: {
           <Pressable
             key={o.value}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
+            accessibilityState={props.disabled ? { selected: on, disabled: true } : { selected: on }}
+            disabled={props.disabled}
             onPress={() => props.onChange(o.value)}
             onLayout={
               props.onItemLayout ? (e) => props.onItemLayout?.(o.value, e.nativeEvent.layout.x, e.nativeEvent.layout.width) : undefined

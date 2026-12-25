@@ -74,6 +74,12 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if all[owner].Bytes != 1024 || len(all) != 1 {
 		t.Fatalf("all usage = %+v", all)
 	}
+	other := fileRecord(sha('a'), 1000)
+	other.Owner = "o_2"
+	must(t, s.Files().SaveFile(ctx, other))
+	if n, err := r.StoredBytes(ctx); err != nil || n != 2024 {
+		t.Fatalf("stored bytes of all accounts = %d %v, want 2024", n, err)
+	}
 	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 5, MaxBytes: 10}, t0))
 	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 6}, t0))
 	qs, err := r.AllQuotas(ctx)
@@ -128,6 +134,34 @@ func testInvites(t *testing.T, s Store) {
 	}
 }
 
+// An open report's reason can be replaced; a closed one keeps its own.
+func testReportReason(t *testing.T, s Store) {
+	r := s.Account()
+	must(t, r.CreateAccountReport(ctx, &account.Report{ID: "rp_r", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_r",
+		Title: "Airdrop", Reason: "scam", Reporter: "Chi", Snapshot: "s", Status: account.ReportOpen, CreatedAt: t0}))
+	reason := func() string {
+		t.Helper()
+		got, err := r.GetAccountReport(ctx, "rp_r")
+		must(t, err)
+		return got.Reason
+	}
+	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "scam\n\nit asks for my bank password"); err != nil || !ok {
+		t.Fatalf("set the reason: %v %v", ok, err)
+	}
+	if got := reason(); got != "scam\n\nit asks for my bank password" {
+		t.Fatalf("reason = %q", got)
+	}
+	if ok, err := r.CloseAccountReport(ctx, "rp_r", account.ReportDismissed, "", t0); err != nil || !ok {
+		t.Fatalf("close: %v %v", ok, err)
+	}
+	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "later"); err != nil || ok {
+		t.Fatalf("set a closed report's reason: %v %v, want false", ok, err)
+	}
+	if got := reason(); got == "later" {
+		t.Fatal("a closed report's reason changed")
+	}
+}
+
 func testReportsAndLog(t *testing.T, s Store) {
 	r := s.Account()
 	rep := &account.Report{ID: "rp_1", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",
@@ -164,6 +198,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportSuspended, "", t0); ok {
 		t.Fatal("a report closes once")
 	}
+	testClosedReportKeepsItsHandler(t, r)
 	_, err = r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Connect your wallet")
 	wantNotFound(t, err) // closed
 	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 0 {
@@ -175,6 +210,21 @@ func testReportsAndLog(t *testing.T, s Store) {
 	must(t, err)
 	if len(acts) != 2 || acts[0].ID != "al_2" {
 		t.Fatalf("log = %+v (newest first)", acts)
+	}
+}
+
+// A closed report keeps who handled it, also when that is whom it is about.
+func testClosedReportKeepsItsHandler(t *testing.T, r account.Repo) {
+	t.Helper()
+	must(t, r.CreateAccountReport(ctx, &account.Report{ID: "rp_own", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_own",
+		Status: account.ReportOpen, CreatedAt: t0}))
+	must(t, r.ClaimAccountReport(ctx, "rp_own", "o_2"))
+	if ok, err := r.CloseAccountReport(ctx, "rp_own", account.ReportDismissed, "", t0); !ok || err != nil {
+		t.Fatalf("close: %v %v", ok, err)
+	}
+	must(t, r.ClaimAccountReport(ctx, "rp_own", "o_admin"))
+	if got, err := r.GetAccountReport(ctx, "rp_own"); err != nil || got.HandledBy != "o_2" {
+		t.Fatalf("closed report = %+v, %v; want it still handled by o_2", got, err)
 	}
 }
 

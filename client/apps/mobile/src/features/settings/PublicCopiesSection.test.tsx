@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
+import { ApiError } from "@cadenza/app-transport";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
@@ -124,5 +125,28 @@ describe("PublicCopiesSection", () => {
     );
     expect(screen.getByTestId("add-share-host")).toBeTruthy();
     expect(screen.queryByTestId("connect-hosted")).toBeNull();
+  });
+
+  it("offers only to start again when a connection can't finish", async () => {
+    const { client, call } = fakeClient({
+      "share-hosts": { hosts: [] },
+      "connection-start": PENDING,
+      "connection-status": new ApiError("conflict", "connecting to share.mutex.test did not finish", 409, "start connecting again"),
+    });
+    const { Wrapper } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <PublicCopiesSection title="Public copies" source="Home" pollMs={5} />
+        </InSource>
+      </Wrapper>,
+    );
+    await fireEvent.press(screen.getByTestId("connect-hosted"));
+    const again = await screen.findByTestId("connect-again");
+    expect(screen.getByText(/did not finish/)).toBeTruthy();
+    expect(screen.queryByText(/KQ7-4XM/)).toBeNull();
+    await fireEvent.press(again);
+    await waitFor(() => expect(screen.queryByTestId("connect-again")).toBeNull());
+    expect(call.mock.calls.filter(([name]) => name === "connection-status")).toHaveLength(1);
   });
 });

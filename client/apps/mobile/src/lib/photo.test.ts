@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readPending } from "./media";
-import { cameraTitle, isPhotoFile, preparePhotoFile, type PhotoDeps } from "./photo";
+import { cameraTitle, isPhotoFile, isPng, preparePhoto, preparePhotoFile, type PhotoDeps } from "./photo";
 
 /**
  * A JPEG as a phone camera writes it with Location on: SOI, then an EXIF
@@ -69,12 +69,55 @@ function phone(original: Uint8Array<ArrayBuffer>): PhotoDeps & { reads: string[]
     reads,
     measure: vi.fn(async () => ({ width: 4032, height: 3024 })),
     toWebP: vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}.${width}.webp`, width, height })),
+    sharpPNG: vi.fn(async () => new Blob([new Uint8Array([0x89])], { type: "image/png" })),
     readBlob: vi.fn(async (uri: string) => {
       reads.push(uri);
       return uri.endsWith(".webp") ? new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: "image/webp" }) : new Blob([original]);
     }),
   };
 }
+
+const keep = async () => true;
+
+describe("PNG pictures", () => {
+  const shot = { uri: "file:///shot.png", name: "Shot 1.PNG", type: "image/png" };
+
+  it("stay PNG in their own size when the account keeps them sharp", async () => {
+    const d = phone(new Uint8Array([1]));
+    const item = await preparePhotoFile(shot, d, keep);
+    expect([item.name, item.type]).toEqual(["Shot 1.png", "image/png"]);
+    expect(d.sharpPNG).toHaveBeenCalledWith("file:///shot.png");
+    expect(d.toWebP).toHaveBeenCalledTimes(1); // the preview
+    expect(d.reads).toEqual(["file:///shot.png.640.webp"]);
+  });
+
+  it("become WebP when the account wants smaller files", async () => {
+    const d = phone(new Uint8Array([1]));
+    const item = await preparePhotoFile(shot, d, async () => false);
+    expect([item.name, item.type]).toEqual(["Shot 1.webp", "image/webp"]);
+    expect(d.sharpPNG).not.toHaveBeenCalled();
+  });
+
+  it("become WebP when they can't be kept, as one too big to store", async () => {
+    const d = phone(new Uint8Array([1]));
+    d.sharpPNG = async () => null;
+    expect((await preparePhotoFile(shot, d, keep)).type).toBe("image/webp");
+  });
+
+  it("are known by type, or by name when the type says nothing", () => {
+    expect(isPng({ mimeType: "image/png", name: "a" })).toBe(true);
+    expect(isPng({ mimeType: "image/jpeg", name: "a.png" })).toBe(false);
+    expect(isPng({ mimeType: "application/octet-stream", name: "a.PNG" })).toBe(true);
+    expect(isPng({ name: "a.jpg" })).toBe(false);
+  });
+});
+
+describe("a reply's PNG", () => {
+  it("is known by its place on the phone when the picker names neither type nor file, as in Add", async () => {
+    const picked = { uri: "file:///c/1.png", width: 3000, height: 40, fileName: null };
+    expect((await preparePhoto(picked, 0, phone(new Uint8Array([1])), keep)).type).toBe("image/png");
+  });
+});
 
 describe("photos shared in or picked in Files (QA F5: GPS kept)", () => {
   it("the fixture really carries GPS", () => {
@@ -83,7 +126,7 @@ describe("photos shared in or picked in Files (QA F5: GPS kept)", () => {
 
   it("re-encodes a shared JPEG to WebP and never reads, so never uploads, its original bytes", async () => {
     const d = phone(jpegWithGps());
-    const item = await readPending({ uri: "file:///IMG_0003.jpeg", name: "IMG_0003.jpeg", type: "image/jpeg", photo: true }, d);
+    const item = await readPending({ uri: "file:///IMG_0003.jpeg", name: "IMG_0003.jpeg", type: "image/jpeg", photo: true }, d, keep);
     expect(item.type).toBe("image/webp");
     expect(item.name).toBe("IMG_0003.webp");
     expect(d.toWebP).toHaveBeenCalledWith("file:///IMG_0003.jpeg", 2560, 1920, expect.any(Number));
@@ -94,7 +137,7 @@ describe("photos shared in or picked in Files (QA F5: GPS kept)", () => {
 
   it("uploads other files as they are", async () => {
     const d = phone(new Uint8Array([1, 2, 3]));
-    const item = await readPending({ uri: "file:///a.pdf", name: "a.pdf", type: "application/pdf" }, d);
+    const item = await readPending({ uri: "file:///a.pdf", name: "a.pdf", type: "application/pdf" }, d, keep);
     expect(item).toMatchObject({ name: "a.pdf", type: "application/pdf" });
     expect(d.toWebP).not.toHaveBeenCalled();
   });
@@ -102,7 +145,9 @@ describe("photos shared in or picked in Files (QA F5: GPS kept)", () => {
   it("refuses an image it can't read rather than send it with its metadata", async () => {
     const d = phone(jpegWithGps());
     d.measure = vi.fn(async () => Promise.reject(new Error("decode")));
-    await expect(preparePhotoFile({ uri: "file:///x.heic", name: "x.heic" }, d)).rejects.toThrow("x.heic couldn't be read as an image");
+    await expect(preparePhotoFile({ uri: "file:///x.heic", name: "x.heic" }, d, keep)).rejects.toThrow(
+      "x.heic couldn't be read as an image",
+    );
     expect(d.reads).toEqual([]);
   });
 

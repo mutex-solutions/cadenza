@@ -21,6 +21,10 @@ func probe(ctx context.Context, w *World, a Action, samples int) result.Action {
 	}
 	samples = a.samples(samples)
 	total := warmCalls + samples
+	if err := w.takeBack(ctx, 0); err != nil {
+		out.SetupError = err.Error()
+		return out
+	}
 	if a.Setup != nil {
 		if err := a.Setup(ctx, w, total); err != nil {
 			out.SetupError = err.Error()
@@ -30,6 +34,9 @@ func probe(ctx context.Context, w *World, a Action, samples int) result.Action {
 	times := make([]time.Duration, 0, samples)
 	for i := range total {
 		took, err := measureOnce(ctx, w, a, i)
+		if err == nil {
+			err = w.takeBack(ctx, takeBackAt) // not timed
+		}
 		if i < warmCalls {
 			continue
 		}

@@ -8,7 +8,7 @@ import { createSourceStore, type SourceToken } from "../lib/sourceStore";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { unsent } from "../lib/unsent";
 import { fakeDisk } from "../test/disk";
-import { unsavedCanvases } from "../features/canvas/unsavedCanvases";
+import { forgetUnsavedCanvases, unsavedCanvases } from "../features/canvas/unsavedCanvases";
 import { phoneRecent } from "./recent";
 import { useForgetPeople } from "./useForgetPeople";
 import { useSources } from "./useSources";
@@ -30,7 +30,11 @@ const opened = [HOME, WORK].map((s) => ({
 /** A phone signed in to both sources as ana, on servers where a token is the account's name ("gone" is refused). */
 async function phone() {
   jest.mocked(Notifications.dismissAllNotificationsAsync).mockClear();
+  /** When on, the home server says the sign-in has ended. */
+  const state = { ended: false };
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (state.ended && String(input).startsWith(HOME.url))
+      return Response.json({ error: { code: "unauthorized", message: "sign in" } }, { status: 401 });
     const account = new Headers(init?.headers).get("Authorization")?.replace("Bearer ", "") ?? "";
     if (String(input).endsWith("/api/v1/me")) return new Response(JSON.stringify({ owner_id: account }), { status: 200 });
     throw new TypeError("no network");
@@ -57,7 +61,7 @@ async function phone() {
   });
   await waitFor(() => expect(result.current.list).toHaveLength(2));
   const titles = () => recent.getState().entries.map((e) => e.title);
-  return { result, titles, data };
+  return { result, titles, data, state };
 }
 
 it("signing out of a source drops what was opened there, and signing out of the last one drops it all", async () => {
@@ -79,6 +83,20 @@ it("signing out drops what was written there and not sent, and keeps the other s
   unsent.forget(WORK.id);
 });
 
+it("signing out is done only once the phone has none of the words", async () => {
+  const { result } = await phone();
+  let release = () => {};
+  const forget = jest.spyOn(unsent, "forget").mockReturnValueOnce(new Promise<void>((done) => (release = done)));
+  const done = jest.fn();
+  await act(async () => void result.current.signOut(HOME.id).then(done));
+  await waitFor(() => expect(forget).toHaveBeenCalledWith(HOME.id));
+  await act(async () => new Promise((r) => setTimeout(r, 0)));
+  expect(done).not.toHaveBeenCalled();
+  await act(async () => release());
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  forget.mockRestore();
+});
+
 it("someone else signing in over a source gets none of the last person's rows or search", async () => {
   const { result, titles } = await phone();
   await act(async () => void result.current.library.setFilter({ ...result.current.library.getState().filter, q: "salary" }));
@@ -89,13 +107,40 @@ it("someone else signing in over a source gets none of the last person's rows or
 
 it("canvas text that was not saved goes with its person, and stays for the other source's", async () => {
   const { result } = await phone();
-  const unsaved = { content: { title: "", body: "Ana's words", files: [] }, error: null, hold: new DraftHold(createClient()) };
+  const client = createClient();
+  const unsaved = { content: { title: "", body: "Ana's words", files: [] }, error: null, hold: new DraftHold(client) };
   const [home, work] = [unsavedCanvases.owner(HOME.id), unsavedCanvases.owner(WORK.id)];
   for (const owner of [home, work]) unsavedCanvases.keep(owner, "new", unsaved);
   await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
-  expect(unsavedCanvases.take(unsavedCanvases.owner(HOME.id), "new")).toBeUndefined();
+  expect(unsavedCanvases.take(unsavedCanvases.owner(HOME.id), "new", client)).toBeUndefined();
   expect(unsavedCanvases.isHere(home)).toBe(false);
-  expect(unsavedCanvases.take(work, "new")).toBe(unsaved);
+  expect(unsavedCanvases.take(work, "new", client)?.content.body).toBe("Ana's words");
+  forgetUnsavedCanvases(WORK.id);
+});
+
+it("a sign-in that ended keeps the person's words for them, and gives them to nobody else", async () => {
+  const { result, state, titles } = await phone();
+  unsent.keep(HOME.id, "q1", { text: "Too long" });
+  const signsBackInAs = async (account: string) => {
+    state.ended = true;
+    await act(async () => void (await result.current.conns[HOME.id]?.client.call("inbox").catch(() => undefined)));
+    expect(result.current.conns[HOME.id]?.signedIn).toBe(false);
+    state.ended = false;
+    await act(async () => void (await result.current.add(HOME.url, tokenOf(account))));
+  };
+  await signsBackInAs("ana");
+  expect(unsent.read(HOME.id, "q1")).toEqual({ text: "Too long" });
+  expect(titles()).toEqual(["Ana's Work plan"]);
+  await signsBackInAs("ben");
+  expect(unsent.read(HOME.id, "q1")).toEqual({});
+});
+
+it("signing out drops the words also when the server had ended the sign-in already", async () => {
+  const { result, state } = await phone();
+  unsent.keep(HOME.id, "q1", { text: "Too long" });
+  state.ended = true;
+  await act(() => result.current.signOut(HOME.id));
+  expect(unsent.read(HOME.id, "q1")).toEqual({});
 });
 
 it("the same person signing in again keeps their rows and search", async () => {

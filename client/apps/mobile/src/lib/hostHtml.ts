@@ -7,6 +7,7 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
 
 /** The app's colours the page draws with, so it matches the screen around it. */
 interface HostColors {
@@ -163,7 +164,21 @@ const BRIDGE = `
       send({ type: "part", name: name });
     });
   }
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); } });
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); }, pages: function () { return part("pages"); } });
+  // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
+  var screenTop = 0;
+  function pagesOf(postId, at) {
+    return {
+      at: at,
+      // The app shows Contents and the arrows above its scroll view, where they stay on screen.
+      ownBar: true,
+      onMove: function (m) { send({ type: "page", postId: postId, page: m.page, part: m.part || "", depth: m.depth, contents: !!m.contents }); whereNow(); },
+      scroller: {
+        top: function () { return screenTop; },
+        by: function (dy) { measure(); send({ type: "scrollBy", px: Math.round(dy) }); whereNow(); }
+      }
+    };
+  }
   function ask(type, sha256) {
     var id = nextId++;
     return new Promise(function (resolve, reject) {
@@ -189,8 +204,14 @@ const BRIDGE = `
     viewers = {};
     root.textContent = "";
   }
+  // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
+  var shown = false;
+${QUESTIONS_SCRIPT}
   window.__cz = {
-    render: function (posts) {
+    // at: the place each paged post opens on, by its id.
+    render: function (posts, at) {
+      shown = true;
+      unfollow();
       clear();
       if (!V) {
         var p = document.createElement("p");
@@ -223,8 +244,12 @@ const BRIDGE = `
         var box = document.createElement("div");
         sec.appendChild(box);
         root.appendChild(sec);
-        try { viewers[post.id] = V.renderPost(box, post.attachments, opts); }
+        var o = {};
+        for (var k in opts) o[k] = opts[k];
+        o.pages = pagesOf(post.id, (at || {})[post.id]);
+        try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
+        placeQuestions(post.id);
       });
     },
     part: function (name, text) {
@@ -252,6 +277,24 @@ const BRIDGE = `
       var v = viewers[postId];
       if (v) v.setMarkers(list);
     },
+    scrolled: function (y) { screenTop = y; },
+    openPage: function (postId, place, how) {
+      unfollow();
+      var v = viewers[postId];
+      if (v && v.openPage) v.openPage(place, how);
+    },
+    pressPage: function (postId, what) {
+      unfollow();
+      var v = viewers[postId];
+      if (v && v.pressPage) v.pressPage(what);
+    },
+    pageBack: function (postId) {
+      unfollow();
+      var v = viewers[postId];
+      if (v && v.pageBack) v.pageBack();
+    },
+    questions: questions,
+    where: whereQuestion,
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
     leaveFullScreen: function () {
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
@@ -272,6 +315,8 @@ const BRIDGE = `
     if (att && att.parentNode) att.parentNode.scrollLeft = att.offsetLeft - att.parentNode.offsetLeft;
     measure();
   }
+  // Before a link opens its page. Also without a touch: a screen reader only clicks.
+  root.addEventListener("click", unfollow, true);
   root.addEventListener("click", function (e) {
     if (!e.isTrusted || !e.target.closest(".cz-fullscreen-btn")) return;
     var box = root.querySelector(FULL);
@@ -283,9 +328,9 @@ const BRIDGE = `
   // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
   var lastH = 0;
   function measure() {
-    if (fullBox) return;
+    if (fullBox || !shown) return;
     var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
-    if (h !== lastH) { lastH = h; send({ type: "height", px: h }); }
+    if (h !== lastH) { lastH = h; send({ type: "height", px: h }); whereNow(); }
   }
   if (window.ResizeObserver) new ResizeObserver(measure).observe(root);
   window.addEventListener("load", measure);
@@ -355,14 +400,20 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     ".cz-host-post{margin:0;counter-reset:blk}",
     `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
     ".cz-host-summary p{margin:0 0 10px}",
+    ".cz-host-summary pre{overflow-x:auto}",
+    ".cz-host-summary :is(p,li,h1,h2,h3,h4,h5,h6,th,td){unicode-bidi:plaintext}",
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-pickbar{display:none}",
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
     `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
     `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
+    "#posts .cz-paged .cz-slot>h3::before{display:none}",
+    "#posts .cz-fold{font:inherit;color:inherit}",
     `.cz-md{font-size:${px(17, t.scale)};line-height:${px(27, t.scale)}}`,
     ...SIZES,
+    ...QUESTIONS_CSS,
   ].join("\n");
 }
 

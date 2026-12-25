@@ -24,13 +24,13 @@ func agentActions() []Action {
 		// the usual kind; ask-decision is one on its own, which also posts a
 		// decision version, so it is measured apart.
 		{Name: "ask", Endpoint: "ask", Rate: 0.3, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/api/v1/questions", Token: w.probe.key, Body: w.askAbout(w.fixtureFor(i), i)}
+			return w.ask(w.probe.key, w.askAbout(w.fixtureFor(i), i))
 		}, Background: func(w *World, i int) Call {
 			a := w.agentFor(i)
-			return Call{Method: "POST", Path: "/api/v1/questions", Token: a.key, Body: w.askInput(a.threads[(i/len(w.agents))%len(a.threads)])}
+			return w.ask(a.key, w.askInput(a.threads[(i/len(w.agents))%len(a.threads)]))
 		}},
 		agentAction("ask-decision", "ask", 0.05, func(w *World, a agent, thread string, _ int) Call {
-			return Call{Method: "POST", Path: "/api/v1/questions", Token: a.key, Body: w.askInput(thread)}
+			return w.ask(a.key, w.askInput(thread))
 		}),
 		agentAction("inbox", "inbox", 4, func(_ *World, a agent, _ string, _ int) Call {
 			return Call{Method: "GET", Path: "/api/v1/responses", Token: a.key}

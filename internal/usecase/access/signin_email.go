@@ -119,7 +119,7 @@ func (s *Signin) signUpAddressee(ctx context.Context, c Client, a *emailAttempt)
 		return err
 	}
 	if ready && a.app {
-		ready = s.appJoins.allow(c.IP, s.d.Clock.Now())
+		ready = s.appJoins.allow(c.IP, a.email, s.d.Clock.Now())
 	}
 	a.deliver, a.data = ready, emailLinkData{SignUp: ready}
 	return nil

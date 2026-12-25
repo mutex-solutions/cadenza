@@ -13,18 +13,30 @@ Every tool returns JSON text. A failed call returns the error text with `isError
 
 ## post
 
-Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters.
+Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters. For long work pass pages as data, with no template: each page has an id, a title and blocks (the blocks of templates, each with block and value, and optionally name, label and folded). Markdown links go to a page (#id) or a named block on it (#id/name), as in the example. At most 64 pages, 30 blocks on a page, 96 in all. Example:
+
+```json
+{"$pages": [
+  {"id": "start", "title": "Review", "blocks": [
+    {"block": "text", "value": "Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks)."}]},
+  {"id": "plan", "title": "Plan", "blocks": [
+    {"name": "steps", "block": "list", "label": "Steps", "value": ["Move the promo field", "Check both apps"]},
+    {"name": "risks", "block": "text", "label": "Risks", "folded": true, "value": "Old links may break. Back to the [start](#start)."}]}
+]}
+```
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `title` | string | yes | the artifact's title when starting one; also the version's title |
-| `data` | object | no | the template's slots as a JSON object |
+| `base_version` | integer | no | with thread_id: the version open returned, which yours builds on |
+| `data` | object | no | the template's slots as a JSON object; or, with no template, pages: {"$pages": [...]} |
 | `file_refs` | array of object | no | refs of files already uploaded, to show |
 | `files` | array of string | no | local file paths to show as attachments (local server only) |
 | `new_thread` | boolean | no | start a new artifact |
 | `notify_title` | string | no | short title for the notification |
+| `questions` | array of object | no | questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers |
 | `review` | boolean | no | ask your human to approve this post; wait on the returned question |
 | `summary` | string | no | one or two sentences, markdown |
 | `template` | string | no | built-in or custom template name, e.g. ui-change; see the templates tool |
@@ -39,12 +51,17 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `text` | string | yes | the question, markdown |
+| `at` | string | no | the part of the post the question shows after; needs post_id |
 | `choices` | array of string | no | optional answers to pick from |
 | `if_no` | string | no | required for a yes/no or review question without post_id: what you do on no |
 | `if_yes` | string | no | required for a yes/no or review question without post_id: what you do on yes |
+| `key` | string | no | your own id for this item; it comes back with the answer |
 | `new_thread` | boolean | no |  |
 | `notify_title` | string | no |  |
 | `post_id` | string | no | the post (version) the question is about |
+| `proposal` | string | no | what you propose, markdown; your human approves, changes or rejects it |
+| `reason` | string | no | one line on why you recommend it |
+| `recommend` | string | no | the choice you recommend; it is marked, never picked for your human |
 | `replaces` | string | no | id of an older open question this one replaces |
 | `review` | boolean | no | ask your human to approve; they answer approve or request changes |
 | `thread_id` | string | no | the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact |
@@ -52,15 +69,25 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | `waiting` | boolean | no | you are blocked on this answer |
 | `why` | string | no | required without post_id: why you ask, the reason and the facts that matter |
 
-## wait
+## withdraw
 
-Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. Each call waits at most 45 s.
+Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `question_id` | string | yes | the id returned by ask, or the request id returned by share |
+| `ids` | array of string | yes | your own open questions to take back: question ids, or a post id for every open question you asked on that post |
+
+## wait
+
+Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `question_id` | string | yes | the question id returned by ask, the post id of a post sent with questions (all its answers), or the request id returned by share |
 | `seconds` | integer | no | how long to wait in this call, at most 45; call again to keep waiting |
 
 ## inbox
@@ -79,7 +106,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `reply_id` | string | yes | the comment's id from responses |
+| `reply_id` | string | yes | the comment's id from inbox |
 | `text` | string | yes | your answer, e.g. fixed in round 2 |
 
 ## done
@@ -92,6 +119,16 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `summary` | string | no |  |
 | `thread_id` | string | no | the artifact; defaults to your latest open one |
+
+## archive
+
+Put away work you made.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `artifact` | string | yes | the artifact's id |
 
 ## artifacts
 
@@ -111,13 +148,14 @@ No arguments.
 
 ## open
 
-Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. Status waiting: call open again later.
+Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. Status waiting: call open again later.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id from list, or its title |
+| `edit` | boolean | no | ask your human to let you add versions to it, not only read it |
 | `html` | boolean | no | include rendered HTML alongside Markdown |
 | `reason` | string | no | why you need it, shown to your human if you must ask |
 | `seconds` | integer | no | if you must ask, wait this long for the answer in this call, at most 45 |
@@ -132,7 +170,7 @@ No arguments.
 
 ## share
 
-Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.
+Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

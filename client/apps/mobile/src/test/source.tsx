@@ -21,6 +21,8 @@ export function InSource(props: { client: Client; children: ReactNode; trustedDe
     serverUrl: props.serverUrl ?? "http://cz.local",
     trustedDeviceId: props.trustedDeviceId,
     nav: () => undefined,
+    // A screen that follows changes on its own gets an engine that tells none.
+    sync: { onChange: () => () => undefined },
   } as unknown as AppContextValue;
   return <AppContext.Provider value={value}>{props.children}</AppContext.Provider>;
 }

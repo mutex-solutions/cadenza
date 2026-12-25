@@ -32,7 +32,7 @@ func testRequestRace(t *testing.T, s Store) {
 	ids := make([]string, raceCalls)
 	parallel(func(i int) {
 		v := permissiondomain.Viewer{Owner: owner, MachineID: "m_race", SessionID: fmt.Sprintf("s_race_%d", i)}
-		_, errs[i] = svc.Request(ctx, v, canvas(i), "")
+		_, errs[i] = svc.Request(ctx, v, canvas(i), "", false)
 	})
 	allowed := 0
 	for i, err := range errs {
@@ -48,7 +48,7 @@ func testRequestRace(t *testing.T, s Store) {
 	}
 	one := permissiondomain.Viewer{Owner: owner, MachineID: "m_same", SessionID: "s_same"}
 	parallel(func(i int) {
-		out, err := svc.Request(ctx, one, canvas(0), "")
+		out, err := svc.Request(ctx, one, canvas(0), "", false)
 		ids[i], errs[i] = out.RequestID, err
 	})
 	for i := range ids {

@@ -19,6 +19,10 @@ describe("the artifact menu's letters", () => {
     save?.onSelect();
     expect(actions.open).toHaveBeenCalledWith("save-copy");
   });
+  it("offers Comment on your canvas only for a version an agent made", () => {
+    const labels = (byAgent: boolean) => artifactMenu({ own: true, id: "t1", kind: "canvas", byAgent }, actions).map((m) => m.label);
+    expect([labels(true).includes("Comment"), labels(false).includes("Comment")]).toEqual([true, false]);
+  });
   it("never shows one letter beside two items", () => {
     for (const own of [true, false]) {
       const menu = artifactMenu({ own, id: "t1", kind: "canvas", elsewhere: !own, archivable: own }, actions);

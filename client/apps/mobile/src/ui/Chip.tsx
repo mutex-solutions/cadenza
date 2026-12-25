@@ -15,6 +15,7 @@ export function Chip(props: {
   onPress: () => void;
   accessibilityLabel: string;
   menu?: boolean;
+  disabled?: boolean;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -26,7 +27,8 @@ export function Chip(props: {
       testID={props.testID}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={props.menu ? { expanded: false } : { selected: on }}
+      accessibilityState={{ ...(props.menu ? { expanded: false } : { selected: on }), ...(props.disabled && { disabled: true }) }}
+      disabled={props.disabled}
       onPress={props.onPress}
       hitSlop={CHIP_SLOP}
       style={({ pressed }) => [
@@ -34,6 +36,7 @@ export function Chip(props: {
         {
           borderRadius: chipRadius,
           borderColor: on ? colors.accent : colors.line,
+          opacity: props.disabled ? 0.5 : 1,
           backgroundColor: on ? colors.accent : pressed ? colors.surface : colors.sheet2,
         },
       ]}

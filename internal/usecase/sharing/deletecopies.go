@@ -43,10 +43,10 @@ func (s *Service) DeleteWithCopies(ctx context.Context, owner kernel.OwnerID, id
 		WithFix("wait a moment, then delete it again"))
 }
 
-// keepSent records a copy a source now holds; ownWork also tells the owner
+// keepSent records a copy a source now holds; unasked also tells the owner
 // that an agent published it. If the original was deleted while the copy was
 // made, the copy goes too: that delete may have promised that none is left.
-func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source string, ownWork bool) error {
+func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source string, unasked bool) error {
 	record := func(r Repo, rec *recorder) error {
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
@@ -57,7 +57,7 @@ func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source
 		if err := r.HoldArtifact(ctx, sent.Owner, sent.ArtifactID); err != nil {
 			return err
 		}
-		if ownWork {
+		if unasked {
 			if err := rec.add(ctx, sent.Owner, eventlogdomain.EventCopyPublished, sent.ArtifactID, sent.ID, sent.CreatedAt); err != nil {
 				return err
 			}

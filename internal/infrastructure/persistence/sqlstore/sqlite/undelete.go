@@ -53,6 +53,7 @@ type removedGrant struct {
 	ReplyID   string   `json:"reply_id"`
 	Replies   []string `json:"replies"`
 	CreatedAt int64    `json:"created_at"`
+	CanEdit   bool     `json:"can_edit,omitempty"`
 }
 
 type removedDraft struct {
@@ -118,7 +119,7 @@ func (r *repo) removedGrants(ctx context.Context, owner kernel.OwnerID, id strin
 			return nil, wrap(err, "list a grant's replies")
 		}
 		out = append(out, removedGrant{ID: g.ID, Scope: g.Scope, SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID,
-			ReplyID: g.ReplyID, Replies: replies, CreatedAt: ms(g.CreatedAt)})
+			ReplyID: g.ReplyID, Replies: replies, CreatedAt: ms(g.CreatedAt), CanEdit: g.CanEdit})
 	}
 	return out, nil
 }
@@ -183,7 +184,7 @@ func (r *repo) RemovedForUpdate(ctx context.Context, owner kernel.OwnerID, id st
 	for _, g := range x.Grants {
 		out.Grants = append(out.Grants, library.RemovedGrant{Replies: g.Replies, Grant: permissiondomain.Grant{ID: g.ID, Owner: owner,
 			ArtifactID: id, Scope: g.Scope, SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID,
-			CreatedAt: tm(g.CreatedAt)}})
+			CreatedAt: tm(g.CreatedAt), CanEdit: g.CanEdit}})
 	}
 	if d := x.Draft; d != nil {
 		out.Draft = &library.Draft{ID: d.ID, Owner: owner, ArtifactID: id, Title: d.Title, Body: d.Body, Files: d.Files,

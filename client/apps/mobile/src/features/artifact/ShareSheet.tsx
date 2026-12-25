@@ -29,7 +29,20 @@ import { SendToPerson } from "../sharing/SendToPerson";
 import { ShareDest } from "../sharing/ShareDest";
 import { ShareLink } from "../sharing/ShareLink";
 
-export function ShareSheet(props: { id: string | null; title: string; onClose: () => void; pollMs?: number }) {
+export function ShareSheet(props: {
+  id: string | null;
+  title: string;
+  /** A line about what a link shares, e.g. that it shares every page. */
+  note?: string;
+  /** The version to share; omitted shares the latest. */
+  version?: number;
+  /** The latest version there is to share: only that one is kept up to date with new versions. */
+  latest?: number;
+  /** What the page on screen adds to the private link, e.g. "?post=p_1&page=plan". */
+  linkQuery?: string;
+  onClose: () => void;
+  pollMs?: number;
+}) {
   const { colors } = useTheme();
   const { client, serverUrl, sourceId, sync } = useApp();
   const { sources, toast } = useShell();
@@ -76,7 +89,7 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
         return (
           <ShareDest key="private" icon="lock" title={r.title} address={r.address} line={r.line} last={r.last}>
             <ShareLink
-              link={webUrl({ kind: "artifact", origin: new URL(serverUrl).origin, id })}
+              link={webUrl({ kind: "artifact", origin: new URL(serverUrl).origin, id }) + (props.linkQuery ?? "")}
               label={r.title}
               onCopied={() => remember(r.dest)}
               testID="share-copy-private"
@@ -89,6 +102,8 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
             key={`create ${r.hostId}`}
             id={id}
             row={r}
+            version={props.version}
+            latest={props.latest}
             onDone={() => {
               remember(r.dest);
               load();
@@ -110,6 +125,16 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
   };
   return (
     <Sheet visible title={`Share “${props.title}”`} onClose={props.onClose} testID="share-sheet">
+      {props.version !== undefined && props.latest !== undefined && props.latest > 1 ? (
+        <Text testID="share-version" style={[styles.line, styles.note, { color: colors.text2 }]}>
+          Sharing version {props.version} of {props.latest}
+        </Text>
+      ) : null}
+      {props.note ? (
+        <Text testID="share-note" style={[styles.line, styles.note, { color: colors.text2 }]}>
+          {props.note}
+        </Text>
+      ) : null}
       <SectionLabel inSheet>Where should the link live?</SectionLabel>
       {rows.map(card)}
       {error ? (
@@ -117,11 +142,12 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
           {error}
         </Note>
       ) : null}
-      {data ? <SendToPerson id={id} here={here} hosts={data.hosts} copies={data.copies} onDone={load} /> : null}
+      {data ? <SendToPerson id={id} version={props.version} here={here} hosts={data.hosts} copies={data.copies} onDone={load} /> : null}
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
   line: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
+  note: { paddingHorizontal: 16, paddingBottom: 8 },
 });

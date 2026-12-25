@@ -2,8 +2,11 @@ package library_test
 
 import (
 	"context"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -37,24 +40,24 @@ func TestOwnWorkSkipsThePolicy(t *testing.T) {
 		Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := lib.Done(ctx, f.a, show.ThreadID, ""); err != nil {
+	if _, err := lib.Done(ctx, f.a, show.ThreadID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if perms.loads != 0 {
 		t.Fatalf("own work loaded the policy %d times", perms.loads)
 	}
 	_, other := f.Session(t, f.mk, "session-2")
-	if err := lib.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := lib.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("level 2: another live session may read the thread, not finish it: %v", err)
 	}
-	if err := lib.Done(ctx, other, "t_missing", ""); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := lib.Done(ctx, other, "t_missing", ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
 	if perms.loads != 2 {
 		t.Fatalf("another session's thread and a missing one each load the policy once, got %d", perms.loads)
 	}
-	f.Clock.Advance(library.AdoptAfterIdle)
-	if err := lib.Done(ctx, other, show.ThreadID, ""); err != nil {
-		t.Fatalf("after /clear the same agent continues: %v", err)
+	f.Clock.Advance(24 * time.Hour)
+	if _, err := lib.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "--edit") {
+		t.Fatalf("however long the first session is idle, another one has to ask: %v", err)
 	}
 }

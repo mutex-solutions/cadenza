@@ -25,6 +25,8 @@ type Call struct {
 	// From is the source address, for calls rate-limited per address
 	// (pairing, login); empty means the default.
 	From string
+	// Then gets the body of a call that succeeded, for what a later call needs from it.
+	Then func(body []byte)
 }
 
 // Client sends calls to one server.
@@ -94,6 +96,9 @@ func (c *Client) Do(ctx context.Context, call Call, out any) (time.Duration, err
 	}
 	if res.StatusCode >= 300 {
 		return took, fmt.Errorf("%s %s: %d %s", call.Method, call.Path, res.StatusCode, bytes.TrimSpace(raw))
+	}
+	if call.Then != nil {
+		call.Then(raw)
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {

@@ -7,7 +7,7 @@ export interface AccessLevel {
 
 /** The four access levels, in order. */
 export const ACCESS_LEVELS: readonly AccessLevel[] = [
-  { n: 1, title: "Own work", help: "Only what that session made, and its thread after /clear." },
+  { n: 1, title: "Own work", help: "Only what that session made. A new session after /clear asks." },
   { n: 2, title: "Same computer", help: "Everything agents made on that computer. They can already read its files." },
   { n: 3, title: "All agents' work", help: "Anything any agent made, on any computer. Yours stay private." },
   { n: 4, title: "Everything", help: "Agents' work and yours: uploads and canvases too." },

@@ -101,8 +101,8 @@ func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (s
 	if err != nil {
 		return "", err
 	}
-	var out spec.ShowOutput
-	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
+	out, err := c.sendPost(ctx, in, 0)
+	if err != nil {
 		return "", err
 	}
 	if out.QuestionID == "" {

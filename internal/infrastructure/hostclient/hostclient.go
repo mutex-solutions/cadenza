@@ -33,6 +33,11 @@ const (
 	// counterPath is the counter-notice form every taken-down page names,
 	// also one that no longer links to it.
 	counterPath = "/report/counter?id=rp_"
+	// copyHeader names the copy's id on the host to its page, and a page that
+	// is only hidden answers with stateHeader (publicpage).
+	copyHeader  = "Cadenza-Copy"
+	stateHeader = "Cadenza-Copy-State"
+	stateHidden = "hidden"
 )
 
 // uploadRequest is the contract's UploadRequest.
@@ -46,6 +51,7 @@ type errorBody struct {
 		Kind       string `json:"kind"`
 		Message    string `json:"message"`
 		Fix        string `json:"fix"`
+		Reason     string `json:"reason"`
 		RetryAfter int    `json:"retry_after"` // seconds
 	} `json:"error"`
 }
@@ -74,32 +80,39 @@ var (
 	_ sharing.LinkChecker = (*Client)(nil)
 )
 
+// uploadResponse is the contract's UploadResponse.
+type uploadResponse struct {
+	files.UploadResponse
+	KeepsIDs bool `json:"keeps_ids"`
+}
+
 // Upload sends the files the host doesn't have yet, reading each from its
-// signed link here and writing it to the host's signed upload.
-func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharing.FileSource) error {
+// signed link here and writing it to the host's signed upload. It reports
+// whether the host keeps the ids of the copies it is sent.
+func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharing.FileSource) (bool, error) {
 	refs := make([]media.FileRef, 0, len(sources))
 	src := map[string]string{}
 	for _, f := range sources {
 		refs = append(refs, f.Ref)
 		src[f.Ref.SHA256] = f.URL
 	}
-	var out files.UploadResponse
+	var out uploadResponse
 	if err := c.call(ctx, conn, http.MethodPost, pathUploads, uploadRequest{Files: refs}, &out); err != nil {
-		return err
+		return false, err
 	}
 	if len(out.Uploads) > len(refs) {
-		return kernel.Unavailable("the source asked for more files than were offered")
+		return false, kernel.Unavailable("the source asked for more files than were offered")
 	}
 	for _, u := range out.Uploads {
 		from, ok := src[u.SHA256]
 		if !ok {
-			return kernel.Unavailable("the source asked for a file that wasn't offered")
+			return false, kernel.Unavailable("the source asked for a file that wasn't offered")
 		}
 		if err := c.copyFile(ctx, from, u); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return out.KeepsIDs, nil
 }
 
 // copyFile streams one file from its link here to the host's upload.
@@ -163,8 +176,9 @@ func (c *Client) Remove(ctx context.Context, conn sharing.Conn, id string) error
 // CheckLink reads a copy's link signed out. A proxy answers 404 too while the
 // server behind it is down, and 451 for its own reasons, so only Cadenza's
 // pages count: they carry X-Robots-Tag (publicpage), and a taken-down one
-// names the counter-notice form.
-func (c *Client) CheckLink(ctx context.Context, link string) (sharing.LinkState, error) {
+// names the counter-notice form. A page hidden while its account is suspended
+// answers 404 as well; it says so only to who names the copy's id.
+func (c *Client) CheckLink(ctx context.Context, link, copyID string) (sharing.LinkState, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
@@ -172,6 +186,9 @@ func (c *Client) CheckLink(ctx context.Context, link string) (sharing.LinkState,
 		return sharing.LinkUnknown, kernel.Invalid("the copy's link is not usable: %v", err)
 	}
 	req.Header.Set("User-Agent", "cadenza-server/"+c.Version)
+	if copyID != "" {
+		req.Header.Set(copyHeader, copyID)
+	}
 	hc := *c.HTTP
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	res, err := hc.Do(req)
@@ -181,6 +198,9 @@ func (c *Client) CheckLink(ctx context.Context, link string) (sharing.LinkState,
 	defer res.Body.Close()
 	switch {
 	case res.StatusCode == http.StatusNotFound && res.Header.Get("X-Robots-Tag") != "":
+		if res.Header.Get(stateHeader) == stateHidden {
+			return sharing.LinkHidden, nil
+		}
 		return sharing.LinkGone, nil
 	case res.StatusCode == http.StatusUnavailableForLegalReasons:
 		body, err := io.ReadAll(io.LimitReader(res.Body, maxErrBody))
@@ -253,7 +273,7 @@ func hostError(res *http.Response) error {
 		return kernel.Unavailable("the source answered %s", res.Status)
 	}
 	msg := fmt.Sprintf("the source says: %s", e.Error.Message)
-	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
+	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, Reason: e.Error.Reason, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
 	switch ke.Kind {
 	case kernel.KindUnauthorized:
 		// The host refused this server's key, not the person's sign-in here:

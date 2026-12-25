@@ -103,7 +103,7 @@ func testNothingOutlivesADelete(t *testing.T, s Store) {
 	perms := permission.NewService(permission.Deps{Store: s.Permission(), Artifacts: anyArtifact{}, Clock: kernel.NewFakeClock(t0),
 		Publisher: eventlog.NewBus(0)})
 	v := permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}
-	if _, err := perms.Request(ctx, v, stale, "stale"); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := perms.Request(ctx, v, stale, "stale", false); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("request: %v", err)
 	}
 	if _, err := perms.AddGrant(ctx, owner, permission.GrantInput{ArtifactID: c.ID, Scope: permissiondomain.ScopeMachine, SubjectID: mID}); !kernel.Is(err, kernel.KindNotFound) {

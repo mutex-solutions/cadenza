@@ -498,3 +498,13 @@ func TestStreamResumeOpensWithoutNewEvents(t *testing.T) {
 }
 
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+// done says over HTTP which artifact it marked, also when none was named.
+func TestDoneNamesTheArtifact(t *testing.T) {
+	w := newWorld(t)
+	var out spec.DoneOutput
+	w.home.mustCall(t, "POST", "/api/v1/threads/"+spec.LatestThread+"/done", w.agent, spec.DoneInput{}, &out)
+	if !out.OK || out.ThreadID != w.thread || out.Title == "" {
+		t.Fatalf("done said %+v, want %s and its title", out, w.thread)
+	}
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { isHostedAddress, removeHostAsk } from "@cadenza/app-state";
+import { agentPublishing, agentPublishWords, isHostedAddress, removeHostAsk, serverHas } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -18,6 +18,7 @@ import { Switch } from "../../ui/Switch";
 import { ConnectAddress } from "../sharing/ConnectAddress";
 import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
+import { AgentLinks } from "./AgentLinks";
 import { HostCopies } from "./HostCopies";
 
 /** Settings → Sharing: the sources you publish copies to (each can be renamed), and connecting another by a code confirmed on it. */
@@ -38,7 +39,9 @@ export function PublicCopiesSection({
   const { client, sourceId } = useApp();
   const { toast } = useShell();
   const [sync, setSync] = useSyncNewCopies(sourceId);
-  const [hosts, setHosts] = useState<ShareHost[]>([]);
+  const [hosts, setHosts] = useState<ShareHost[]>();
+  /** Agents publish whatever they can open, not only their own work. */
+  const [anything, setAnything] = useState(false);
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<ShareHost>();
   const [name, setName] = useState("");
@@ -48,12 +51,14 @@ export function PublicCopiesSection({
   const ask = removing ? removeHostAsk(removing.name, removing.copies.length, source) : null;
 
   const load = useCallback(() => {
+    void agentPublishing(client);
     client.call("share-hosts").then(
       (r) => setHosts(r?.hosts ?? []),
       () => undefined,
     );
   }, [client]);
   useEffect(load, [load]);
+  useEffect(() => void serverHas(client, "agent-publishing").then(setAnything), [client]);
 
   async function act(f: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -75,7 +80,17 @@ export function PublicCopiesSection({
     toast("Connected. Share now offers it");
     load();
   }, [toast, load]);
-  const { conn, hosted: toHosted, start, busy: starting, error: connectError, failed, checkAgain, reset } = useConnect(onConnected, pollMs);
+  const {
+    conn,
+    hosted: toHosted,
+    start,
+    busy: starting,
+    error: connectError,
+    failed,
+    ended,
+    checkAgain,
+    reset,
+  } = useConnect(onConnected, pollMs);
   // Cadenza Hosted never offers to connect to itself.
   const onHosted = isHostedAddress(useApp().serverUrl);
   return (
@@ -94,7 +109,7 @@ export function PublicCopiesSection({
       </Note>
       <SectionLabel sub>{`${source} publishes to`}</SectionLabel>
       <CellGroup testID="share-hosts">
-        {hosts.map((h) => (
+        {hosts?.map((h) => (
           <View key={h.id}>
             <Cell
               icon="globe"
@@ -121,7 +136,7 @@ export function PublicCopiesSection({
             ) : (
               <Cell
                 title="Agents may publish here"
-                sub="Agents can publish what they made. Publishing yours always needs your OK first."
+                sub={anything ? agentPublishWords.switchHint : agentPublishWords.switchHintOwn}
                 right={
                   <Switch
                     value={h.agents_may_publish}
@@ -148,6 +163,7 @@ export function PublicCopiesSection({
         ) : null}
         <Cell icon="plus" tone="add" title="Connect another source" onPress={() => setAdding(true)} testID="add-share-host" />
       </CellGroup>
+      {anything ? <AgentLinks hosts={hosts} onChanged={load} /> : null}
       {(error || connectError) && !adding && !conn && !renaming ? <Note tone="error">{error || connectError}</Note> : null}
       <Sheet visible={!!renaming} title="Rename" onClose={() => setRenaming(undefined)} testID="rename-host-sheet">
         <Field label="Name" value={name} onChangeText={setName} autoCorrect={false} maxLength={80} testID="host-name" />
@@ -189,8 +205,9 @@ export function PublicCopiesSection({
         <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />
       </Sheet>
       <Sheet visible={!!conn} title="Confirm on the source" onClose={reset} testID="connect-sheet">
-        {conn ? <ConnectSteps conn={conn} hosted={toHosted} failed={failed} onCheck={checkAgain} /> : null}
+        {conn && !ended ? <ConnectSteps conn={conn} hosted={toHosted} failed={failed} onCheck={checkAgain} /> : null}
         {conn && connectError ? <Note tone="error">{connectError}</Note> : null}
+        {ended ? <Button title="Start again" onPress={reset} testID="connect-again" /> : null}
       </Sheet>
     </View>
   );

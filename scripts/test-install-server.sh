@@ -383,6 +383,44 @@ for script in install-server.sh install-docker.sh deploy/compose/up.sh; do
 EOF
 done
 
+# 21. Relative folders for the settings and the programs are used in full, and
+# a % in one is written as systemd reads it.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/here"
+mkdir -p "$home" "$t/here"
+(cd "$t/here" && env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
+  CADENZA_RELEASE_URL="file://$t/release-9.9.9" CADENZA_CONFIG_DIR=./conf CADENZA_INSTALL_DIR=./50%here \
+  sh "$root/install-server.sh" --yes --service --no-cli </dev/null >"$t/out" 2>&1) || { cat "$t/out"; fail "relative folders"; }
+has "$unit" "EnvironmentFile=$t/here/conf/env"
+has "$unit" "ExecStart=\"$t/here/50%%here/cadenza-server\" serve"
+
+# 22. A data folder the settings file can't hold installs nothing.
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home"
+if run --yes --no-service --data-dir "$home/it's"; then fail "a data folder with a quote must fail"; fi
+has "$t/out" "must not contain a quote"
+[ ! -e "$t/bin/cadenza-server" ] || fail "a data folder with a quote still installed the program"
+[ ! -e "$home/it's" ] || fail "a data folder with a quote was still made"
+
+# 23. --purge deletes what is the server's and nothing else, also when the
+# settings and the data are in a folder with other work.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/work"
+mkdir -p "$home" "$t/work/src"
+echo mine >"$t/work/notes.txt"
+echo mine >"$t/work/src/main.go"
+in_work() {
+  (cd "$t/work" && env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
+    CADENZA_RELEASE_URL="file://$t/release-9.9.9" CADENZA_CONFIG_DIR=./ CADENZA_INSTALL_DIR="$t/bin" \
+    sh "$root/install-server.sh" "$@" </dev/null >"$t/out" 2>&1)
+}
+in_work --yes --no-service --no-cli --data-dir ./ || { cat "$t/out"; fail "install in a work folder"; }
+[ -f "$t/work/env" ] || fail "the settings are not in the work folder"
+mkdir -p "$t/work/blobs/sha256" "$t/work/.cadenza-backup-1"
+touch "$t/work/cadenza.db" "$t/work/cadenza.db-wal" "$t/work/cadenza.db.lock" "$t/work/server.json" "$t/work/console.key" "$t/work/env.bak"
+in_work --uninstall --purge || { cat "$t/out"; fail "--purge in a work folder"; }
+[ "$(cd "$t/work" 2>/dev/null && find . -type f | sort | tr '\n' ' ')" = "./notes.txt ./src/main.go " ] \
+  || fail "--purge in a work folder left: $(find "$t/work" 2>&1)"
+has "$t/out" "Kept the folder $t/work"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2
   exit 1

@@ -70,6 +70,9 @@ guideCase(
     // A Public server where Alex Le sent you a canvas (seed-people.ts).
     const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem").filter({ hasText: "Alex Le" });
     await expect(card).not.toContainText("Launch checklist");
+    // Rows of buttons keep a space between them when they wrap.
+    const buttons = card.getByRole("button", { name: "Decline" }).locator("..");
+    expect(await buttons.evaluate((el) => parseFloat(getComputedStyle(el).rowGap))).toBeGreaterThan(4);
     await card.getByRole("button", { name: "Show title" }).click();
     await expect(card).toContainText("Launch checklist");
     await card.getByRole("button", { name: "Decline" }).click();
@@ -90,8 +93,10 @@ guideCase(
     await app.settings("people");
     const who = page.getByRole("combobox", { name: "Who can send to you" });
     for (const choice of ["Nobody", "Only people you always accept", "Anyone, after you accept"]) {
+      // A reload before the server has saved the choice would cut the save off.
+      const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v1/people"));
       await who.selectOption({ label: choice });
-      await expect(who).toBeEnabled();
+      expect((await saved).ok()).toBe(true);
       await page.reload();
       await expect(who.getByRole("option", { selected: true })).toHaveText(choice);
     }
@@ -371,7 +376,7 @@ guideCase("perm-all", "Review all permissions", ["settings"], async ({ app, page
   const dialog = app.dialog("All permissions");
   await expect(dialog.getByRole("heading", { name: /macbook/ })).toBeVisible();
   await dialog.getByRole("button", { name: /^Remove .* from Checkout redesign$/ }).click();
-  await expect(app.toast("“Checkout redesign” follows the level again")).toBeVisible();
+  await expect(app.toast("Removed the permission for “Checkout redesign”")).toBeVisible();
   await app.undo();
   await expect(dialog.getByRole("link", { name: "Checkout redesign" })).toBeVisible();
   await revoke();

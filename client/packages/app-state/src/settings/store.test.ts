@@ -42,6 +42,38 @@ describe("SettingsStore", () => {
     expect(f.calls.filter((c) => c.url === "/api/v1/machines")).toHaveLength(1);
   });
 
+  it("loads once more when something changed while it was loading, however often it is told", async () => {
+    let arrive = () => {};
+    let asked = 0;
+    const list = (name: string) => ({ body: { machines: [{ id: "m1", name, created_at: 1, last_seen_at: 2, sessions: 0 }] } });
+    const { s } = store({
+      "GET /api/v1/machines": () => (++asked > 1 ? list("new") : new Promise((go) => (arrive = () => go(list("old"))))),
+    });
+    const first = s.load();
+    await new Promise((r) => setTimeout(r, 0));
+    const again = [s.reload(), s.reload()];
+    arrive();
+    await Promise.all([first, ...again]);
+    expect(s.getState().machines[0]?.name).toBe("new");
+    expect(asked).toBe(2);
+  });
+
+  it("shows a new name although a load was running when it was given", async () => {
+    let arrive = () => {};
+    let asked = 0;
+    const list = (name: string) => ({ body: { machines: [{ id: "m1", name, created_at: 1, last_seen_at: 2, sessions: 0 }] } });
+    const { s } = store({
+      "GET /api/v1/machines": () => (++asked > 1 ? list("new") : new Promise((go) => (arrive = () => go(list("old"))))),
+      "POST /api/v1/machines/m1/rename": () => ({ body: {} }),
+    });
+    const first = s.load();
+    const renamed = s.renameMachine("m1", "new");
+    await new Promise((r) => setTimeout(r, 0));
+    arrive();
+    await Promise.all([first, renamed]);
+    expect(s.getState().machines[0]?.name).toBe("new");
+  });
+
   it("keeps the error when loading fails, and titles stay best effort", async () => {
     const { s } = store({ "GET /api/v1/grants": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }) });
     await s.load();
@@ -58,6 +90,23 @@ describe("SettingsStore", () => {
     expect(await s.setLevel(1)).toBe(2);
     expect(s.getState().level).toBe(1);
     expect(f.calls.at(-1)?.body).toEqual({ level: 1 });
+  });
+
+  it("sets Agents may edit and returns the old choice; an older server has none", async () => {
+    const { s, f } = store({
+      "GET /api/v1/access": () => ({ body: { level: 2, agents_edit: "own" } }),
+      "POST /api/v1/access/agents-edit": () => ({ body: { level: 2, agents_edit: "each_other", grants: [] } }),
+    });
+    expect(s.getState().agentsEdit).toBeUndefined();
+    await s.load();
+    expect(s.getState().agentsEdit).toBe("own");
+    expect(await s.setAgentsEdit("each_other")).toBe("own");
+    expect(s.getState().agentsEdit).toBe("each_other");
+    expect(f.calls.at(-1)?.body).toEqual({ agents_edit: "each_other" });
+
+    const old = store({});
+    await old.s.load();
+    expect(old.s.getState().agentsEdit).toBeUndefined();
   });
 
   it("pairs with a normalized code, then loads again", async () => {

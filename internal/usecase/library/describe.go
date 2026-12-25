@@ -20,12 +20,16 @@ type EventInfo struct {
 	Review       bool   // a question that asks for the owner's OK
 	FirstPost    bool
 	Asks         bool // a post that asks a question, which notifies too
+	Questions    int  // how many questions were sent together with the post
 	OnlyAsks     bool // a post that is only its question
+	Synced       bool // a public link that keeps up to date
 }
 
 // Describe looks up what an event is about. For an access request, the
 // agent and machine are the requester's, and the title is left out: the
 // artifact's title is not the agent's to show, and its reason is unverified.
+// A publish request also names the requester (e.SessionID), with the title: the
+// requester can read the artifact.
 func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
 	if e.Kind == eventlogdomain.EventAccessRequested {
 		return s.describeRequester(ctx, e)
@@ -36,14 +40,16 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 	}
 	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: accessdomain.AgentLabel(row.Agent), Machine: row.MachineName, Title: row.Title}
 	switch e.Kind {
-	case eventlogdomain.EventQuestionAsked:
-		q, err := s.store.GetQuestion(ctx, e.Owner, e.RefID)
+	case eventlogdomain.EventPublishRequested:
+		// Any agent that can read the artifact may ask, not only its author.
+		asker, err := s.describeRequester(ctx, e)
 		if err != nil {
 			return info, err
 		}
-		info.Waiting, info.Review = q.Waiting, q.Review
-		if q.NotifyTitle != "" {
-			info.Title = q.NotifyTitle
+		info.Agent, info.Machine = asker.Agent, asker.Machine
+	case eventlogdomain.EventQuestionAsked:
+		if err := s.describeQuestion(ctx, e, &info); err != nil {
+			return info, err
 		}
 	case eventlogdomain.EventPostAdded:
 		p, err := s.store.GetPost(ctx, e.Owner, e.RefID)
@@ -51,6 +57,10 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 			return info, err
 		}
 		info.FirstPost = p.Seq == 1
+		if p.ByGrant {
+			// Another agent than the one that made the artifact added it.
+			info.Agent, info.Machine = accessdomain.AgentLabel(p.ByAgent), p.ByMachine
+		}
 		if err := s.describeAsk(ctx, e.Owner, p, &info); err != nil {
 			return info, err
 		}
@@ -59,6 +69,30 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 		}
 	}
 	return info, nil
+}
+
+// describeQuestion fills in who asks, what the notification is titled and what was sent with the question.
+func (s *Service) describeQuestion(ctx context.Context, e eventlogdomain.Event, info *EventInfo) error {
+	q, err := s.store.GetQuestion(ctx, e.Owner, e.RefID)
+	if err != nil {
+		return err
+	}
+	info.Waiting, info.Review = q.Waiting, q.Review
+	if q.ByGrant {
+		// Another agent than the one that made the artifact asks.
+		if info.Agent, info.Machine, err = s.sessionLabel(ctx, e.Owner, q.SessionID); err != nil {
+			return err
+		}
+	}
+	if q.NotifyTitle != "" {
+		info.Title = q.NotifyTitle
+	}
+	if q.Ordinal > 0 {
+		if info.Questions, err = s.sentWith(ctx, q); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // describeAsk fills in the question a post asks: a question post (a
@@ -71,22 +105,53 @@ func (s *Service) describeAsk(ctx context.Context, owner kernel.OwnerID, p *Post
 		return err
 	}
 	for _, q := range qs {
-		if q.PostID == p.ID && q.RetryID == "post:"+p.RetryID && q.SessionID == p.SessionID {
+		if q.PostID != p.ID || q.SessionID != p.SessionID {
+			continue
+		}
+		if q.RetryID == "post:"+p.RetryID {
 			info.Asks, info.Waiting, info.Review = true, q.Waiting, q.Review
+		}
+		if q.Ordinal > 0 {
+			// Questions sent with the post: their one event notifies for it.
+			info.Asks = true
+			info.Questions++
 		}
 	}
 	return nil
 }
 
-// describeRequester is who asked to read an artifact.
+// sentWith is how many questions were sent together with q.
+func (s *Service) sentWith(ctx context.Context, q *Question) (int, error) {
+	qs, err := s.store.ListPostQuestions(ctx, q.Owner, q.PostID)
+	n := 0
+	for i := range qs {
+		if qs[i].Ordinal > 0 && qs[i].SessionID == q.SessionID {
+			n++
+		}
+	}
+	return n, err
+}
+
+// MachineName is what the owner calls one of their computers.
+func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	return s.sessions.MachineName(ctx, owner, id)
+}
+
+// describeRequester is who asked to read or publish an artifact.
 func (s *Service) describeRequester(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
-	as, err := s.sessions.Session(ctx, e.Owner, e.SessionID)
+	agent, machine, err := s.sessionLabel(ctx, e.Owner, e.SessionID)
 	if err != nil {
 		return EventInfo{}, err
 	}
-	machine, err := s.sessions.MachineName(ctx, e.Owner, as.MachineID)
+	return EventInfo{ThreadID: e.ThreadID, Agent: agent, Machine: machine}, nil
+}
+
+// sessionLabel is an agent session's display name and its machine's name.
+func (s *Service) sessionLabel(ctx context.Context, owner kernel.OwnerID, id string) (agent, machine string, err error) {
+	as, err := s.sessions.Session(ctx, owner, id)
 	if err != nil {
-		return EventInfo{}, err
+		return "", "", err
 	}
-	return EventInfo{ThreadID: e.ThreadID, Agent: accessdomain.AgentLabel(as.Agent), Machine: machine}, nil
+	machine, err = s.sessions.MachineName(ctx, owner, as.MachineID)
+	return accessdomain.AgentLabel(as.Agent), machine, err
 }

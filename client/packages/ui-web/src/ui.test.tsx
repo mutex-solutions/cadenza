@@ -172,6 +172,16 @@ describe("Dialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("with nothing to press in it, puts focus on what it says, so the arrows can scroll it", () => {
+    render(
+      <Dialog title="Keys" onClose={() => {}}>
+        <p>A long list</p>
+      </Dialog>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Keys" }));
+    expect(document.activeElement?.textContent).toBe("A long list");
+  });
+
   it("returns focus to its opener also when a field in it takes focus by itself", () => {
     const page = (open: boolean) => (
       <>
@@ -296,6 +306,19 @@ describe("Toaster", () => {
     expect(t.undo()).toBe(false);
     act(() => t.show("Copied"));
     act(() => vi.advanceTimersByTime(TOAST_MS + 10));
+    expect(t.getState()).toBeNull();
+  });
+
+  it("stays as long as it is told to, also after the pointer left it", () => {
+    const t = new Toaster();
+    t.show("Not sent", () => {}, 10_000);
+    vi.advanceTimersByTime(9_999);
+    expect(t.getState()?.text).toBe("Not sent");
+    t.hold(true);
+    t.hold(false);
+    vi.advanceTimersByTime(9_999);
+    expect(t.getState()?.text).toBe("Not sent");
+    vi.advanceTimersByTime(1);
     expect(t.getState()).toBeNull();
   });
 

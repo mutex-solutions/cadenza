@@ -36,6 +36,11 @@ func (m *memRecords) MarkDeletion(context.Context, string) error            { re
 func (m *memRecords) ClearDeletion(context.Context, string) error           { return nil }
 func (m *memRecords) DeletionPending(context.Context, string) (bool, error) { return false, nil }
 
+func (m *memRecords) KeepSharp(context.Context, kernel.OwnerID) (bool, error) { return false, nil }
+func (m *memRecords) SetKeepSharp(context.Context, kernel.OwnerID, bool, time.Time) error {
+	return nil
+}
+
 func (m *memRecords) SaveFile(_ context.Context, r *files.Record) error {
 	if m.recs == nil {
 		m.recs = map[string]files.Record{}

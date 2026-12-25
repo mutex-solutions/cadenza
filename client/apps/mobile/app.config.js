@@ -10,6 +10,8 @@
 //   CADENZA_GOOGLE_SERVICES_FILE  path to google-services.json; unset builds have no push
 // and, for builds that must never fetch an over-the-air update (the e2e test):
 //   CADENZA_UPDATES=off           turns expo-updates off; the app runs only its built-in bundle
+// and, for the development app, which installs beside the official one:
+//   CADENZA_APP_VARIANT=dev       its own app id, name, icon and cadenza-dev:// links; no web links, updates or push
 // Local builds keep the values in app.json.
 
 const DEFAULT_LINK_HOST = "cadenza.mutex.solutions";
@@ -76,10 +78,48 @@ function withUpdates(config, env) {
   return { ...config, updates: { ...config.updates, enabled: false } };
 }
 
-module.exports = ({ config }) =>
-  withUpdates(withGoogleServices(withLinks(withVersion(config, process.env), process.env), process.env), process.env);
+/** What the development app changes in the options of app.json's plugins. */
+const DEV_PLUGIN_OPTIONS = {
+  "expo-notifications": { enableRemoteNotifications: false },
+  "expo-share-intent": { iosShareExtensionName: "Cadenza Dev Share" },
+};
+
+/** withVariant turns the build into the development app when CADENZA_APP_VARIANT=dev. It goes last: it takes out what the others add. */
+function withVariant(config, env) {
+  const v = env.CADENZA_APP_VARIANT;
+  if (v === undefined || v === "") return config;
+  if (v !== "dev") throw new Error(`CADENZA_APP_VARIANT must be "dev" or unset, got "${v}"`);
+  const { intentFilters: _links, googleServicesFile: _push, ...android } = config.android ?? {};
+  const { associatedDomains: _domains, infoPlist = {}, ...ios } = config.ios ?? {};
+  const { UIBackgroundModes: _modes, ...plist } = infoPlist;
+  const id = "solutions.mutex.cadenza.dev";
+  return {
+    ...config,
+    name: "Cadenza Dev",
+    scheme: "cadenza-dev",
+    icon: "./assets/images/icon-dev.png",
+    updates: { enabled: false },
+    android: {
+      ...android,
+      package: id,
+      adaptiveIcon: { foregroundImage: "./assets/images/adaptive-icon-dev.png", backgroundColor: "#241506" },
+    },
+    ios: { ...ios, bundleIdentifier: id, infoPlist: plist },
+    plugins: (config.plugins ?? []).map((p) => {
+      const [name, options] = Array.isArray(p) ? p : [p];
+      const change = DEV_PLUGIN_OPTIONS[name];
+      return change ? [name, { ...options, ...change }] : p;
+    }),
+  };
+}
+
+module.exports = ({ config }) => {
+  const env = process.env;
+  return withVariant(withUpdates(withGoogleServices(withLinks(withVersion(config, env), env), env), env), env);
+};
 module.exports.withVersion = withVersion;
 module.exports.withLinks = withLinks;
 module.exports.withGoogleServices = withGoogleServices;
 module.exports.withUpdates = withUpdates;
+module.exports.withVariant = withVariant;
 module.exports.LINK_PATHS = LINK_PATHS;

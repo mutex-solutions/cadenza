@@ -4,7 +4,7 @@ import { badgeFor } from "./badge";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EMPTY_FILTER, webUrl } from "@cadenza/app-state";
+import { EMPTY_FILTER, webUrl, type AddressPlace } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
@@ -12,14 +12,18 @@ import { ArtifactScreen } from "../features/artifact/ArtifactScreen";
 import { ShareSheet } from "../features/artifact/ShareSheet";
 import { OpenFileSheet } from "../features/fileshare/OpenFileSheet";
 import { PairSheet } from "../features/settings/PairSheet";
-import { CreateSheet } from "../features/library/CreateSheet";
+import { PlaceSheet } from "../features/place/PlaceSheet";
+import { CreateSheet, SHEET_GONE_MS } from "../features/library/CreateSheet";
 import { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
 import { LibraryScreen } from "../features/library/LibraryScreen";
 import { OpenLinkSheet } from "../features/links/OpenLinkSheet";
 import { UploadSheet, type PendingUpload } from "../features/upload/UploadSheet";
 import { sidebarFor } from "../lib/fold";
 import { errorText } from "../context";
+import { placesOf, startPlace } from "../lib/newPlace";
+import type { ReadingPlace } from "../lib/readingPlace";
 import { pickFiles } from "../native/files";
+import { savedPlace } from "../native/newPlace";
 import { pickMedia } from "../native/photos";
 import { useTheme } from "../theme";
 import { EdgeSwipe, useWideSwipe } from "../ui/EdgeSwipe";
@@ -30,7 +34,7 @@ import { useLinkOpener } from "./useLinkOpener";
 
 /** The library or an artifact; on a Fold or tablet the library can also show as a sidebar beside the artifact. */
 export function Home(props: {
-  open: { source: string; id: string } | null;
+  open: { source: string; id: string; at?: AddressPlace; place?: ReadingPlace } | null;
   upload: PendingUpload | null;
   setUpload: (u: PendingUpload | null) => void;
 }) {
@@ -40,6 +44,9 @@ export function Home(props: {
   const lib = useLibrary();
   const [sheet, setSheet] = useState<"create" | "menu" | "link" | "file" | null>(null);
   const [access, setAccess] = useState<{ source: string; id: string } | null>(null);
+  /** What waits for the phone's question where it goes. */
+  const [asking, setAsking] = useState<"canvas" | "file" | null>(null);
+  const [fileTo, setFileTo] = useState<string>();
   const [pairing, setPairing] = useState(false);
   const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
   const [shown, setShown] = useState(false);
@@ -65,8 +72,17 @@ export function Home(props: {
       (e: unknown) => toast(errorText(e)),
     );
   };
-  // A new canvas goes to the first source you're signed in to.
-  const canvasSource = (sources.list ?? []).find((s) => sources.conns[s.id]?.signedIn)?.id;
+  const firstSignedIn = placesOf(sources)[0]?.id;
+  const make = (what: "canvas" | "file", source: string) => {
+    if (what === "canvas") return nav({ type: "push", screen: { name: "canvas", source } });
+    setFileTo(source);
+    setSheet("file");
+  };
+  const makeNew = async (what: "canvas" | "file") => {
+    const at = startPlace(sources, await savedPlace());
+    if (at) make(what, at);
+    else setAsking(what);
+  };
   const addMedia = (from: "camera" | "library") =>
     void pickMedia(from).then(
       (m) => (m.files.length || m.photos.length) && props.setUpload(m),
@@ -107,6 +123,8 @@ export function Home(props: {
           key={`${o.source}/${o.id}`}
           id={o.id}
           sourceName={name}
+          at={o.at}
+          place={o.place}
           onFullScreen={setFull}
           bar={{ onBack: () => nav({ type: "pop" }), sidebar }}
         />
@@ -143,7 +161,7 @@ export function Home(props: {
       <CreateSheet
         visible={sheet === "create"}
         onClose={() => setSheet(null)}
-        onCanvas={canvasSource ? () => nav({ type: "push", screen: { name: "canvas", source: canvasSource } }) : undefined}
+        onCanvas={firstSignedIn ? () => void makeNew("canvas") : undefined}
         onCamera={() => addMedia("camera")}
         onLibrary={() => addMedia("library")}
         onFiles={() =>
@@ -153,7 +171,7 @@ export function Home(props: {
           )
         }
         onLink={() => setSheet("link")}
-        onOpenFile={canvasSource ? () => setSheet("file") : undefined}
+        onOpenFile={firstSignedIn ? () => void makeNew("file") : undefined}
       />
       <LibraryMenuSheet
         visible={sheet === "menu"}
@@ -172,11 +190,11 @@ export function Home(props: {
         }))}
         onAddSource={() => nav({ type: "push", screen: { name: "add-source" } })}
         onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
-        onPair={canvasSource ? () => setPairing(true) : undefined}
+        onPair={firstSignedIn ? () => setPairing(true) : undefined}
         onArchived={() => void sources.library.setFilter({ ...EMPTY_FILTER, also: ["archived"] })}
       />
-      {canvasSource ? (
-        <SourceScope sourceId={canvasSource}>
+      {firstSignedIn ? (
+        <SourceScope sourceId={firstSignedIn}>
           <PairSheet visible={pairing} onClose={() => setPairing(false)} chooseSource />
         </SourceScope>
       ) : null}
@@ -194,12 +212,24 @@ export function Home(props: {
         onClose={() => props.setUpload(null)}
         onDone={(source, id) => {
           props.setUpload(null);
+          sources.library.returned(source, id);
           nav({ type: "open", source, id });
         }}
       />
-      {canvasSource ? (
-        <SourceScope sourceId={canvasSource}>
-          <OpenFileSheet visible={sheet === "file"} onClose={() => setSheet(null)} />
+      <PlaceSheet
+        visible={asking !== null}
+        onClose={() => setAsking(null)}
+        onPlace={(source) => {
+          const what = asking;
+          setAsking(null);
+          if (what === "canvas") make(what, source);
+          // iOS won't show a sheet while another is still sliding away.
+          else if (what) setTimeout(() => make(what, source), SHEET_GONE_MS);
+        }}
+      />
+      {fileTo ? (
+        <SourceScope sourceId={fileTo}>
+          <OpenFileSheet visible={sheet === "file"} onClose={() => setSheet(null)} onSource={setFileTo} />
         </SourceScope>
       ) : null}
       {share ? (

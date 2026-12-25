@@ -1,4 +1,6 @@
 import { exchangeCode, readSignInReturn } from "@cadenza/app-state";
+import { createClient } from "@cadenza/app-transport";
+import { enterSource } from "../../app/unsentStore.ts";
 import type { SourceRegistry } from "./registry.ts";
 import type { Pending } from "./sourceModel.ts";
 
@@ -36,9 +38,13 @@ export async function finishSignIn(r: SourceRegistry, returnUrl: string, deviceN
   // The code and verifier go to the source itself, never on to wherever a redirect points.
   const direct: typeof fetch = (input, init) => r.fetch(input, { ...init, redirect: "error" });
   const tokens = await exchangeCode(direct, s.url, back.code, pending.verifier, deviceName);
+  const as = createClient({ baseUrl: s.url, token: () => tokens.access, fetch: direct });
+  const me = await as.call("me").catch(() => undefined);
   // Anything may have changed while the code was redeemed: keep the tokens only if nothing did.
   if (!r.current(account)) throw new Error("This server's settings changed. Sign in to the source again.");
   if (!r.listed(s.id, s.url)) throw new Error("That server was removed.");
+  // Before the sign-in counts: nobody finds what someone else wrote there.
+  enterSource(s.id, me?.owner_id);
   r.tokens.set(s.id, tokens);
   return s.id;
 }

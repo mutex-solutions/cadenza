@@ -24,8 +24,10 @@ type Service struct {
 	// claims keeps one allow's side effect running per request in this
 	// process; a publishing row without an active claim is a crashed attempt
 	// that a retry resumes.
-	claimsMu  sync.Mutex
-	claims    map[string]bool
+	claimsMu sync.Mutex
+	claims   map[string]bool
+	// linking counts the public links agents of one computer are making now.
+	linking   map[string]int
 	connOnce  sync.Once
 	connState *connections
 	// down tells whether a link on this server was taken down; nil when
@@ -83,7 +85,7 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{d: d, log: log, claims: map[string]bool{}, refused: newRefusals()}
+	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals()}
 }
 
 // server is this server's host name, shown with every handle.

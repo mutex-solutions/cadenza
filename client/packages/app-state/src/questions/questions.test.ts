@@ -1,0 +1,537 @@
+import { describe, expect, it } from "vitest";
+import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { thread } from "@cadenza/app-transport/test/fakes";
+import { unsentWords, wordsKey, writingOn, type Words } from "../artifact/unsent.ts";
+import { answerSummary } from "../artifact/cards.ts";
+import { askedOn, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./order.ts";
+import {
+  answerBody,
+  canSend,
+  changeWaiting,
+  commentPart,
+  commentsOf,
+  dropComment,
+  keepComment,
+  keepSpotDraft,
+  queueAnswer,
+  queueRecommended,
+  spotDraft,
+  takeOut,
+  waitingAnswer,
+  type WordsStore,
+} from "./queue.ts";
+import { sendQueue, settleSend, type SendQueue } from "./send.ts";
+import { doneLine, elsewhereLine, namesOf, plainText, recommendedNote, sendsLine, sentLine, tooMuchLine } from "./wording.ts";
+
+const slots = (...names: string[]) => ({ slots: names.map((name) => ({ name, label: name.toUpperCase() })) });
+const post = (id: string, seq: number) =>
+  ({
+    id,
+    seq,
+    title: id,
+    attachments: [
+      { index: 0, data: slots("goal", "rules") },
+      { index: 1, file: { name: "a.png", sha256: "s", size: 1, type: "image/png" } },
+    ],
+  }) as unknown as PostView;
+const q = (id: string, extra: Partial<QuestionView> = {}): QuestionView => ({
+  id,
+  post_id: "p1",
+  text_html: id,
+  waiting: false,
+  status: "open",
+  created_at: 1,
+  ...extra,
+});
+const reply = (question: string, extra: Partial<ReplyView> = {}): ReplyView => ({
+  id: `r_${question}`,
+  kind: "answer",
+  thread: "t1",
+  post: "p1",
+  question,
+  delivered: false,
+  created_at: 1,
+  ...extra,
+});
+const view = (questions: QuestionView[], replies: ReplyView[] = [], posts = [post("p1", 1)]): ThreadView => ({
+  thread: thread("t1"),
+  posts,
+  questions,
+  replies,
+});
+
+function store(initial: Record<string, Words> = {}): WordsStore & { all: Map<string, Words> } {
+  const all = new Map(Object.entries(initial));
+  return {
+    all,
+    read: (key) => all.get(key) ?? {},
+    keep: (key, words) => void (Object.values(words).some(Boolean) ? all.set(key, words) : all.delete(key)),
+  };
+}
+const ids = (list: readonly { q: QuestionView }[]) => list.map((a) => a.q.id);
+const asked = (questions: QuestionView[], s = store(), replies: ReplyView[] = []) => askedOn(view(questions, replies), "p1", s.read);
+
+describe("the questions of a version", () => {
+  it("come from top to bottom: the top, after each block, after the whole attachment, after the file", () => {
+    const list = asked([
+      q("file", { n: 1, at: { attachment: 1 } }),
+      q("whole", { n: 2, at: { attachment: 0 } }),
+      q("rules2", { n: 4, at: { attachment: 0, block: "rules" } }),
+      q("rules1", { n: 3, at: { attachment: 0, block: "rules" } }),
+      q("top", { n: 5 }),
+      q("goal", { n: 6, at: { attachment: 0, block: "goal" } }),
+    ]);
+    expect(ids(list)).toEqual(["top", "goal", "rules1", "rules2", "whole", "file"]);
+    expect(spotsOf(list).map((s) => ids(s.items))).toEqual([["top"], ["goal"], ["rules1", "rules2"], ["whole"], ["file"]]);
+  });
+
+  it("go to the top when their part isn't in the version, or isn't on screen", () => {
+    const list = [q("a", { at: { attachment: 0, block: "gone" } }), q("b", { at: { attachment: 7 } }), q("c", { at: { attachment: 1 } })];
+    expect(asked(list).map((a) => a.at)).toEqual([undefined, undefined, { attachment: 1 }]);
+    expect(askedOn(view(list), "p1", store().read, () => false).every((a) => !a.at)).toBe(true);
+  });
+
+  it("without a number come last, the one an agent is blocked on first", () => {
+    expect(ids(asked([q("late", { created_at: 9 }), q("blocked", { waiting: true, created_at: 10 }), q("set", { n: 1 })]))).toEqual([
+      "set",
+      "blocked",
+      "late",
+    ]);
+  });
+
+  it("say what became of each, and leave out reviews, other versions and what was dismissed or replaced", () => {
+    const s = store({ q2: { choice: "A", queued: "1" } });
+    const list = asked(
+      [
+        q("q1"),
+        q("q2"),
+        q("q3", { status: "answered" }),
+        q("q4", { status: "answered" }),
+        q("q5", { status: "withdrawn" }),
+        q("no1", { status: "dismissed" }),
+        q("no2", { status: "replaced" }),
+        q("no3", { review: true }),
+        q("no4", { post_id: "p0" }),
+      ],
+      s,
+      [reply("q3", { choice: "A" }), reply("q4", { skipped: true })],
+    );
+    expect(list.map((a) => [a.q.id, a.state])).toEqual([
+      ["q1", "open"],
+      ["q2", "waiting"],
+      ["q3", "answered"],
+      ["q4", "skipped"],
+      ["q5", "withdrawn"],
+    ]);
+  });
+});
+
+describe("the bar", () => {
+  const s = store({ b: { choice: "A", queued: "1" } });
+  const four = [q("a", { n: 1 }), q("b", { n: 2 }), q("c", { n: 3, status: "answered" }), q("d", { n: 4 })];
+
+  it("says where you are, how many have no answer yet and how many wait", () => {
+    expect(barOf(asked(four, s), "d", 2)).toEqual({ show: true, steps: true, position: "4 of 4", left: "2 left", open: 2, waiting: 3 });
+  });
+
+  it("goes to the next one still to answer, both ways and round the end", () => {
+    const list = asked(four, s);
+    expect(stepOpen(list, "a", 1)).toBe("d");
+    expect(stepOpen(list, "d", 1)).toBe("a");
+    expect(stepOpen(list, "a", -1)).toBe("d");
+    expect(stepOpen(list, undefined, 1)).toBe("a");
+    expect(stepOpen(list, undefined, -1)).toBe("d");
+    expect(stepOpen(asked([q("c", { status: "answered" })]), "c", 1)).toBeUndefined();
+  });
+
+  it("isn't there for one question at the top, nor once everything is answered", () => {
+    expect(barOf(asked([q("a")]), "a").show).toBe(false);
+    expect(barOf(asked([q("a", { at: { attachment: 1 } })]), "a").show).toBe(true);
+    expect(barOf(asked([q("a", { status: "answered" }), q("b", { status: "answered" })]), "a")).toMatchObject({
+      show: false,
+      steps: true,
+      left: "All answered",
+    });
+  });
+
+  it("stays while something waits, and doesn't count what the agent took back", () => {
+    expect(barOf(asked([q("b"), q("w", { status: "withdrawn" })], s), "b")).toMatchObject({ show: true, position: "1 of 1", left: "" });
+    expect(barOf([], undefined, 1).show).toBe(true);
+  });
+
+  it("leads on from a question that was taken back while you were at it", () => {
+    const list = asked([q("w", { status: "withdrawn" }), q("b")]);
+    expect(barOf(list, "w")).toMatchObject({ show: true, position: "", left: "1 left" });
+    expect(stepOpen(list, "w", 1)).toBe("b");
+  });
+
+  it("shows one question per place: yours, else the first open, else one that waits", () => {
+    const list = asked(four, s);
+    expect(shownIn(list, "c")?.q.id).toBe("c");
+    expect(shownIn(list, undefined)?.q.id).toBe("a");
+    expect(shownIn(list.slice(1, 3), undefined)?.q.id).toBe("b");
+    expect(shownIn(list.slice(2, 3), undefined)).toBeUndefined();
+  });
+});
+
+describe("a question about a whole page", () => {
+  const paged = post("p1", 1);
+  const data = {
+    ...slots("goal", "rules", "checks"),
+    pages: [
+      { id: "plan", slots: ["goal", "rules"] },
+      { id: "after", slots: ["checks"] },
+    ],
+  };
+  paged.attachments = [{ index: 0, data }] as unknown as PostView["attachments"];
+  const on = (list: QuestionView[]) => askedOn(view(list, [], [paged]), "p1", store().read);
+
+  it("comes after the last part of its page, not after all pages", () => {
+    const list = on([q("b", { at: { attachment: 0, page: "after" } }), q("a", { at: { attachment: 0, page: "plan" } })]);
+    expect(list.map((a) => [a.q.id, a.at?.block])).toEqual([
+      ["a", "rules"],
+      ["b", "checks"],
+    ]);
+    expect(spotsOf(list)).toHaveLength(2);
+  });
+
+  it("goes to the top when that page isn't in the version", () => {
+    expect(on([q("a", { at: { attachment: 0, page: "gone" } })]).map((a) => a.at)).toEqual([undefined]);
+  });
+});
+
+describe("the queue", () => {
+  const proposal = q("p", { proposal_html: "<p>Sync</p>" });
+
+  it("takes an answer that says something; a proposal needs a decision and a change its wording", () => {
+    expect(canSend(q("a"), {})).toBe(false);
+    expect(canSend(q("a"), { note: "  " })).toBe(false);
+    expect(canSend(q("a"), { note: "mine" })).toBe(true);
+    expect(canSend(proposal, { note: "hm" })).toBe(false);
+    expect(canSend(proposal, { decision: "reject" })).toBe(true);
+    expect(canSend(proposal, { decision: "change" })).toBe(false);
+    expect(answerBody(proposal, { decision: "change", note: " Call it Sync " })).toEqual({ decision: "change", text: "Call it Sync" });
+    expect(answerBody(q("a"), { decision: "approve", choice: "A" })).toEqual({ choice: "A" });
+  });
+
+  it("gives an answer back to change it, and taking it out drops the pick but not your words", () => {
+    const s = store();
+    queueAnswer(s, q("a"), { choice: "A", note: "why" });
+    expect(asked([q("a")], s)[0]?.state).toBe("waiting");
+    changeWaiting(s, q("a"));
+    expect(s.read("a")).toMatchObject({ choice: "A", note: "why" });
+    expect(asked([q("a")], s)[0]?.state).toBe("open");
+    takeOut(s, q("a"));
+    expect(s.read("a")).toEqual({ note: "why" });
+  });
+
+  it("says in one line what waits", () => {
+    expect(waitingAnswer(q("a"), { choice: "Fixed", note: "until Monday" })).toBe("Fixed · “until Monday”");
+    expect(waitingAnswer(proposal, { decision: "change", note: "Sync" })).toBe("Change · “Sync”");
+  });
+
+  it("fills the recommended answer only where you said nothing, and never approves a proposal", () => {
+    const s = store({ mine: { choice: "B" }, typed: { note: "well" } });
+    const pick = { choices: ["A", "B"], recommend: "A" };
+    const list = [q("x", pick), q("mine", pick), q("typed", pick), q("none"), q("odd", { ...pick, recommend: "Z" })];
+    expect(queueRecommended(s, asked([...list, { ...proposal, recommend: "A", choices: ["A"] }], s))).toBe(1);
+    expect(s.read("x")).toMatchObject({ choice: "A", queued: "1" });
+    expect(s.read("mine")).toEqual({ choice: "B" });
+    expect(s.read("p")).toEqual({});
+  });
+
+  it("collects comments on a version, which can be changed and dropped", () => {
+    const s = store();
+    keepComment(s, "p1", { text: " Too long ", part: "0:goal" });
+    keepComment(s, "p1", { text: "Fine" });
+    const [first, second] = commentsOf(s.read, "p1");
+    expect(first).toMatchObject({ text: "Too long", part: "0:goal" });
+    keepComment(s, "p1", { ...first!, text: "Shorter" });
+    dropComment(s, "p1", second!.id);
+    expect(commentsOf(s.read, "p1").map((c) => c.text)).toEqual(["Shorter"]);
+    expect(writingOn(view([]), "p1", s.read)).toBe(true);
+    dropComment(s, "p1", first!.id);
+    expect(s.all.size).toBe(0);
+  });
+
+  it("keeps the words begun on each part apart, holds the version for them, and points back to it", () => {
+    const s = store();
+    const read = (key: string) => s.read(key);
+    keepSpotDraft(s, "p1", { attachment: 0, block: "goal" }, "Shorter");
+    keepSpotDraft(s, "p1", { attachment: 0, block: "rules" }, "Which ones?");
+    keepSpotDraft(s, "p1", { attachment: 0, block: "goal" }, "Much shorter ");
+    expect(spotDraft(read, "p1", { attachment: 0, block: "goal", quote: "x" })).toBe("Much shorter ");
+    expect(spotDraft(read, "p1", { attachment: 0, block: "rules" })).toBe("Which ones?");
+    expect(spotDraft(read, "p1", { attachment: 1 })).toBe("");
+    const two = view([], [], [post("p1", 1), post("p2", 2)]);
+    expect(writingOn(two, "p1", read)).toBe(true);
+    expect(commentsElsewhere(two, "p2", read).map((p) => p.id)).toEqual(["p1"]);
+    expect(commentsElsewhere(two, "p1", read)).toEqual([]);
+    keepSpotDraft(s, "p1", { attachment: 0, block: "goal" }, " ");
+    keepSpotDraft(s, "p1", { attachment: 0, block: "rules" }, "");
+    expect(s.all.size).toBe(0);
+    expect(commentsElsewhere(two, "p2", read)).toEqual([]);
+  });
+
+  it("survives a list it can't read", () => {
+    expect(commentsOf(() => ({ list: "{" }), "p1")).toEqual([]);
+    expect(commentsOf(() => ({ list: '[1,{"id":"a"},{"id":"b","text":"ok"}]' }), "p1")).toEqual([{ id: "b", text: "ok" }]);
+  });
+});
+
+describe("sending the queue", () => {
+  type Sent = { send_id: string } & Record<string, unknown>;
+  function sender(s: WordsStore, answer: (body: Sent, n: number) => unknown, now: () => ThreadView = () => view([])) {
+    const bodies: Sent[] = [];
+    let reads = 0;
+    const o: Omit<SendQueue, "view"> = {
+      store: s,
+      postId: "p1",
+      refresh: async () => (reads++, now()),
+      client: {
+        call: (async (_: string, init: { body: Sent }) => {
+          bodies.push(init.body);
+          return answer(init.body, bodies.length);
+        }) as never,
+      },
+    };
+    return { bodies, reads: () => reads, send: (v: ThreadView, extra: Partial<SendQueue> = {}) => sendQueue({ ...o, view: v, ...extra }) };
+  }
+  const ok = (n: number, open = 0) => ({ send_id: "x", replies: Array.from({ length: n }, () => ({ reply: "r" })), open, replayed: false });
+  const failure = (status: number) => Object.assign(new Error("no"), { status });
+  const open = view([q("a"), q("b"), q("c", { proposal_html: "x" }), q("r", { review: true })]);
+  const filled = () => {
+    const s = store();
+    queueAnswer(s, q("a"), { choice: "A" });
+    queueAnswer(s, q("c", { proposal_html: "x" }), { decision: "reject", note: "no" });
+    keepComment(s, "p1", { text: "Too long", part: "0:rules" });
+    keepComment(s, "p1", { text: "General" });
+    return s;
+  };
+
+  it("sends answers, comments and your decision in one call and clears only those", async () => {
+    const s = filled();
+    s.keep("b", { note: "still writing" });
+    s.keep(wordsKey.changes("r"), { text: "See comments" });
+    const w = sender(s, () => ok(5, 1));
+    const out = await w.send(open, { review: { questionId: "r", verdict: "request_changes", text: "See comments" } });
+    expect(out).toEqual({ sent: 5, open: 1, to: [] });
+    expect(w.bodies[0]).toEqual({
+      send_id: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/),
+      answers: [
+        { question_id: "a", choice: "A" },
+        { question_id: "c", decision: "reject", note: "no" },
+      ],
+      comments: [
+        { post_id: "p1", kind: "comment", text: "Too long", spot: { attachment: 0, block: "rules" } },
+        { post_id: "p1", kind: "note", text: "General" },
+      ],
+      review: { question_id: "r", verdict: "request_changes", text: "See comments", post_id: "p1" },
+    });
+    expect([...s.all]).toEqual([["b", { note: "still writing" }]]);
+  });
+
+  it("names the session each goes to, and says who got them", async () => {
+    const s = filled();
+    keepComment(s, "p1", { text: "For Codex", to: "s_codex" });
+    const [claude, codex] = [
+      { session_id: "s_claude", agent: "claude-code" },
+      { session_id: "s_codex", agent: "codex" },
+    ];
+    const w = sender(s, () => ({ ...ok(0), replies: [claude, codex, claude].map((to) => ({ reply: "r", to })) }));
+    const out = await w.send(open, {
+      sessionFor: { answer: (x) => (x.id === "a" ? "s_claude" : undefined), comment: (c) => c.to },
+      review: { questionId: "r", verdict: "approve", session_id: "s_codex" },
+    });
+    expect(w.bodies[0]).toMatchObject({
+      answers: [{ question_id: "a", choice: "A", session_id: "s_claude" }, { question_id: "c" }],
+      comments: [{ text: "Too long" }, { text: "General" }, { text: "For Codex", session_id: "s_codex" }],
+      review: { question_id: "r", verdict: "approve", session_id: "s_codex" },
+    });
+    expect((w.bodies[0]?.answers as object[])[1]).not.toHaveProperty("session_id");
+    expect(out?.to).toEqual([claude, codex]);
+    // The session is no part of what you said: the queue is clear.
+    expect(s.all.size).toBe(0);
+  });
+
+  it("uses the same id again when the connection dropped, and a new one after the server refused", async () => {
+    const s = filled();
+    const w = sender(s, (_, n) => {
+      if (n === 1) throw failure(0);
+      if (n === 2) throw failure(409);
+      return ok(4);
+    });
+    await expect(w.send(open)).rejects.toThrow();
+    expect(s.read("a")).toMatchObject({ choice: "A", queued: "1" });
+    expect(s.read("a").sending).toBeFalsy();
+    await expect(w.send(open)).rejects.toThrow();
+    expect(w.reads()).toBe(1);
+    await w.send(open);
+    const [one, two, three] = w.bodies.map((b) => b.send_id);
+    expect(two).toBe(one);
+    expect(three).not.toBe(two);
+    expect(s.all.size).toBe(0);
+  });
+
+  it("finds out what arrived before sending a queue that changed after a lost answer", async () => {
+    const s = filled();
+    let id = "";
+    const w = sender(
+      s,
+      (body, n) => {
+        id ||= body.send_id;
+        if (n === 1) throw failure(0);
+        return ok(1);
+      },
+      () => view([q("a", { status: "answered" }), q("b"), q("c", { status: "answered" })], [reply("a", { send_id: id })]),
+    );
+    await expect(w.send(open)).rejects.toThrow();
+    queueAnswer(s, q("b"), { note: "late" });
+    await w.send(open);
+    expect(w.bodies[1]).toEqual({ send_id: expect.not.stringMatching(id), answers: [{ question_id: "b", text: "late" }] });
+    expect(s.all.size).toBe(0);
+  });
+
+  it("doesn't send a changed queue while nobody knows if the first arrived", async () => {
+    const s = filled();
+    const w = sender(
+      s,
+      () => {
+        throw failure(0);
+      },
+      () => {
+        throw failure(0);
+      },
+    );
+    await expect(w.send(open)).rejects.toThrow();
+    queueAnswer(s, q("b"), { note: "late" });
+    await expect(w.send(open)).rejects.toThrow();
+    expect(w.bodies).toHaveLength(1);
+  });
+
+  it("clears a send that arrived after all, but keeps what you changed since", async () => {
+    const s = filled();
+    const w = sender(s, () => {
+      throw failure(500);
+    });
+    await expect(w.send(open)).rejects.toThrow();
+    const id = s.read(wordsKey.send("t1")).send_id!;
+    const general = commentsOf(s.read, "p1")[1]!;
+    keepComment(s, "p1", { ...general, text: "General, twice" });
+    changeWaiting(s, q("a"));
+    s.keep("a", { choice: "B" });
+    const after = view(
+      [q("a", { status: "answered" }), q("c", { status: "answered" })],
+      [reply("a", { send_id: id, choice: "A" }), reply("c", { send_id: id, decision: "reject", text: "no" })],
+    );
+    expect(settleSend(view([]), s)).toBe(false);
+    expect(settleSend(after, s)).toBe(true);
+    expect(commentsOf(s.read, "p1").map((c) => c.text)).toEqual(["General, twice"]);
+    expect(unsentWords(after, s.read, "p1").unsent.map((u) => u.text)).toEqual(["B"]);
+    expect(settleSend(after, s)).toBe(false);
+  });
+
+  it("sends the exact spot of a comment, and keeps the comment when the spot changed since", async () => {
+    const s = store();
+    const line = { attachment: 0, block: "rules", line: 12, side: "new" };
+    keepComment(s, "p1", { text: "Why?", part: "0:rules", spot: line });
+    const [kept] = commentsOf(s.read, "p1");
+    expect(commentPart(kept!, post("p1", 1))).toBe("line 12 of RULES");
+    expect(commentPart({ id: "x", text: "", part: "0:goal" }, post("p1", 1))).toBe("GOAL");
+    const w = sender(s, () => {
+      keepComment(s, "p1", { ...kept!, spot: { ...line, line: 13 } });
+      return ok(1);
+    });
+    await w.send(open);
+    expect(w.bodies[0]?.comments).toEqual([{ post_id: "p1", kind: "comment", text: "Why?", spot: line }]);
+    expect(commentsOf(s.read, "p1").map((c) => c.spot?.line)).toEqual([13]);
+  });
+
+  it("does nothing with an empty queue", async () => {
+    const w = sender(store(), () => ok(0));
+    expect(await w.send(open)).toBeUndefined();
+    expect(w.bodies).toEqual([]);
+  });
+
+  it("sends the new wording of a change and the reason for it apart, and knows both when they arrived", () => {
+    const p = q("c", { proposal_html: "x" });
+    const words = { decision: "change", note: " Call it Sync ", why: "Shorter" };
+    expect(answerBody(p, words)).toEqual({ decision: "change", text: "Call it Sync", note: "Shorter" });
+    expect(answerBody(p, { ...words, decision: "approve" })).toEqual({ decision: "approve", note: "Call it Sync" });
+    expect(waitingAnswer(p, words)).toBe("Change · “Call it Sync” · “Shorter”");
+    const s = store();
+    s.keep("c", words);
+    const done = (note: string) => view([q("c", { status: "answered" })], [reply("c", { decision: "change", text: "Call it Sync", note })]);
+    expect(unsentWords(done("Shorter"), s.read, "p1").arrived).toEqual(["c"]);
+    expect(unsentWords(done("Other"), s.read, "p1").unsent[0]?.text).toBe("Change\nCall it Sync\nShorter");
+    takeOut(s, p);
+    expect(s.read("c")).toEqual({ note: " Call it Sync ", why: "Shorter" });
+  });
+
+  it("says how much to take out when a decision can't take everything along", () => {
+    expect(tooMuchLine(200, 100)).toBe("");
+    expect(tooMuchLine(201, 103)).toBe("Too much for one send. Take out 1 answer and 3 comments first");
+  });
+
+  it("shows an answer that lost against the agent as not sent, with its decision", () => {
+    const s = store();
+    queueAnswer(s, q("c", { proposal_html: "x" }), { decision: "change", note: "Call it Sync" });
+    const gone = view([q("c", { status: "withdrawn" })]);
+    expect(unsentWords(gone, s.read, "p1").unsent.map((u) => [u.text, u.why])).toEqual([
+      ["Change\nCall it Sync", "The agent took this question back before you sent this. Your words are still here to copy."],
+    ]);
+  });
+});
+
+describe("the words", () => {
+  it("name everyone who got something, and only one agent by its short name", () => {
+    const at = (agent: string, machine: string) => ({ session_id: machine, agent, machine });
+    expect(namesOf([], "Claude Code")).toBe("Claude Code");
+    expect(namesOf([at("codex", "vm-03")], "Claude Code")).toBe("Codex");
+    expect(namesOf([at("codex", "vm-03"), at("claude-code", "laptop"), { session_id: "x" }], "Claude Code")).toBe(
+      "Codex on vm-03, Claude Code on laptop and another agent",
+    );
+  });
+  it("count what is sent and what is left", () => {
+    expect(sentLine("Codex", 3)).toBe("Sent to Codex · 3 still open");
+    expect(sentLine("Codex", 0)).toBe("Sent to Codex");
+    expect(sendsLine(0, 4)).toBe("Sends 4 comments");
+    expect(sendsLine(1, 1)).toBe("Sends 1 answer and 1 comment");
+    expect(sendsLine(0, 0)).toBe("");
+    expect(doneLine(12, 4)).toBe("12 answered · 4 withdrawn");
+    expect(doneLine(4, 0)).toBe("4 answered");
+    expect(recommendedNote("Safer.")).toBe("Recommended · Safer.");
+  });
+
+  it("make one plain line of a question", () => {
+    expect(plainText("<p>Use <b>A</b>?</p>\n<ul><li>1 &lt; 2 &amp;amp; so</li></ul>")).toBe("Use A? 1 < 2 &amp; so");
+  });
+
+  it("say what you decided", () => {
+    expect(answerSummary(reply("a", { decision: "approve" }))).toBe("You approved");
+    expect(answerSummary(reply("a", { decision: "change", text: "Sync" }))).toBe("You changed it · “Sync”");
+    expect(answerSummary(reply("a", { decision: "change", text: "Sync", note: "shorter" }))).toBe("You changed it · “Sync” · “shorter”");
+    expect(answerSummary(reply("a", { decision: "reject", note: "no" }))).toBe("You rejected this · “no”");
+    expect(answerSummary(reply("a", { skipped: true }))).toBe("You skipped this");
+  });
+
+  it("point to the versions where questions still wait, one line each", () => {
+    const v = view(
+      [q("a"), q("b"), q("r", { post_id: "p2", review: true }), q("c", { post_id: "p3" })],
+      [],
+      [post("p1", 1), post("p2", 2), post("p3", 3)],
+    );
+    expect(waitingElsewhere(v, undefined).map((e) => elsewhereLine(e, e.post?.seq, true))).toEqual([
+      "2 questions still wait on version 1",
+      "A review waits on version 2",
+    ]);
+    expect(elsewhereLine({ count: 1, reviews: 0 }, undefined, true)).toBe("A question waits in its own tab");
+  });
+});
+
+it("words left at a question you skipped are not lost, not called unsent, and hold no version", () => {
+  const v = view([q("a", { status: "answered" })], [reply("a", { skipped: true })], [post("p1", 1), post("p2", 2)]);
+  const read = store({ a: { note: "Half an answer" } }).read;
+  expect(unsentWords(v, read, "p1")).toEqual({ unsent: [], arrived: [] });
+  expect(writingOn(v, "p1", read)).toBe(false);
+});

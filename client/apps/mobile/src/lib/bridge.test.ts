@@ -22,6 +22,30 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage('{"type":"height","px":"9"}')).toBeNull();
     expect(parseBridgeMessage('{"type":"height","px":5000000}')).toBeNull();
   });
+  it("takes a page move and a scroll from a paged post, and nothing that is not a page or a number", () => {
+    expect(parseBridgeMessage('{"type":"page","postId":"p_1","page":"plan","part":"checks","depth":2,"evil":1}')).toEqual({
+      type: "page",
+      postId: "p_1",
+      page: "plan",
+      part: "checks",
+      depth: 2,
+      contents: false,
+    });
+    expect(parseBridgeMessage('{"type":"page","postId":"p_1","page":"plan","part":"","depth":0}')).toEqual({
+      type: "page",
+      postId: "p_1",
+      page: "plan",
+      depth: 0,
+      contents: false,
+    });
+    expect(parseBridgeMessage('{"type":"page","postId":"p_1","page":"plan","depth":1,"contents":true}')).toMatchObject({ contents: true });
+    for (const bad of ['"page":"../x","depth":0', '"page":"plan","depth":-1', '"page":"plan"', '"page":"plan","part":"a/b","depth":0'])
+      expect(parseBridgeMessage(`{"type":"page","postId":"p_1",${bad}}`), bad).toBeNull();
+    expect(parseBridgeMessage('{"type":"scrollBy","px":-120.4}')).toEqual({ type: "scrollBy", px: -120 });
+    for (const bad of ['"x"', "null", "1e99"]) expect(parseBridgeMessage(`{"type":"scrollBy","px":${bad}}`), bad).toBeNull();
+    expect(jsCall("pageBack", "p_1")).toBe('window.__cz&&window.__cz.pageBack("p_1");true;');
+  });
+
   it("accepts full screen as on or off from the host page only", () => {
     const on = { type: "fullscreen", on: true };
     expect(parseBridgeMessage('{"type":"fullscreen","on":false,"evil":1}')).toEqual({ type: "fullscreen", on: false });
@@ -117,5 +141,23 @@ describe("safeJson and jsCall", () => {
     const calls: unknown[] = [];
     new Function("window", code)({ __cz: { render: (x: unknown) => calls.push(x) } });
     expect(calls).toEqual([[{ id: "p", title: "'); alert(1); ('" }]]);
+  });
+});
+
+describe("questions in the page", () => {
+  const parse = (m: object) => parseBridgeMessage(JSON.stringify(m));
+  it("passes a tap, where a question is, and which have no part there", () => {
+    const choose = { type: "question", id: "q_1", act: "choose", choice: 2 };
+    expect(parse(choose)).toEqual(choose);
+    expect(parse({ type: "question", id: "q_1", act: "send", choice: 2 })).toEqual({ type: "question", id: "q_1", act: "send" });
+    expect(parse({ type: "where", id: "q_1", px: 40 })).toEqual({ type: "where", id: "q_1", px: 40 });
+    expect(parse({ type: "unplaced", postId: "p_1", ids: ["q_1", 4] })).toEqual({ type: "unplaced", postId: "p_1", ids: ["q_1"] });
+  });
+  it("refuses an act it doesn't know, a choice that isn't a number and a bad id", () => {
+    expect(parse({ type: "question", id: "q_1", act: "approve" })).toBeNull();
+    expect(parse({ type: "question", id: "q_1", act: "choose", choice: "2" })).toBeNull();
+    expect(parse({ type: "question", id: "q 1", act: "send" })).toBeNull();
+    expect(parse({ type: "where", id: "q_1", px: -1 })).toBeNull();
+    expect(parse({ type: "unplaced", postId: "p_1", ids: "q_1" })).toBeNull();
   });
 });

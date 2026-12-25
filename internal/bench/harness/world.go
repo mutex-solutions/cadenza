@@ -33,6 +33,7 @@ type World struct {
 	latest   int64 // latest event sequence number at setup
 	addrs    *addrPool
 	seq      atomic.Int64
+	asked    asked
 
 	queue       []string          // filled by an action's Setup, used by its calls
 	latestPosts map[string]string // thread id to latest post id, filled by thread-status setup

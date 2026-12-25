@@ -3,14 +3,15 @@ import { CellGroup } from "../../ui/CellGroup";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { SheetItem } from "../../ui/SheetItem";
 
-/** Where something goes, in a sheet: one radio per signed-in source, with its address when two share a name. Hidden for one. */
+/** Where something goes, in a sheet: one radio per signed-in source, with its address when two share a name. Hidden for one, unless evenOne. */
 export function SourcePicker(props: {
   label: string;
   sources: readonly { id: string; name: string }[];
   value: string | undefined;
   onChange: (id: string) => void;
+  evenOne?: boolean;
 }) {
-  if (props.sources.length < 2) return null;
+  if (props.sources.length < (props.evenOne ? 1 : 2)) return null;
   return (
     <>
       <SectionLabel inSheet>{props.label}</SectionLabel>

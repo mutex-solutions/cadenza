@@ -51,7 +51,7 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
           label="Server mode"
           options={MODES}
           value={mode.mode}
-          disabled={set.busy}
+          busy={set.busy}
           onChange={(next) => next !== mode.mode && (next === "local" ? setConfirming(true) : void set.run(next))}
         />
       )}

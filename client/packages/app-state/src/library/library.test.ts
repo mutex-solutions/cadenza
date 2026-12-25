@@ -80,7 +80,7 @@ describe("sections", () => {
   ];
 
   it("puts Starred first, then the machine groups in the server's order, sessions inside", () => {
-    const s = buildSections(items, "client", counts());
+    const s = buildSections(items, "client", { counts: counts() });
     expect(s.map((x) => [x.kind, x.title, x.note])).toEqual([
       ["starred", "Starred", ""],
       ["yours", "Yours", "canvases and uploads you added"],
@@ -96,14 +96,20 @@ describe("sections", () => {
   });
 
   it("groups by author without session heads", () => {
-    const s = buildSections(items, "author", counts({ authors: [{ key: "yours", total: 1, matching: 1, needs_you: 0 }] }));
+    const s = buildSections(items, "author", { counts: counts({ authors: [{ key: "yours", total: 1, matching: 1, needs_you: 0 }] }) });
     expect(s.map((x) => x.title)).toEqual(["Starred", "Yours", "From agents"]);
     expect(s[2]!.blocks[0]!.head).toBeUndefined();
   });
 
   it("is one list with None, while searching, and empty with nothing", () => {
     expect(buildSections(items, "none").map((x) => x.kind)).toEqual(["all"]);
-    expect(rowOrder(buildSections(items, "client", counts(), true)).map((i) => i.id)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(rowOrder(buildSections(items, "client", { counts: counts(), searching: true })).map((i) => i.id)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
     expect(buildSections([], "none")).toEqual([]);
   });
 
@@ -120,11 +126,9 @@ describe("sections", () => {
       item("r", { author: "shared", session_id: undefined, groups: { client: "shared", author: "shared" } }),
     ];
     const known = counts().clients;
-    const s = buildSections(
-      more,
-      "client",
-      counts({ clients: [...known, { key: "c:Pixel 9", name: "Pixel 9", total: 1, matching: 1, needs_you: 0 }] }),
-    );
+    const s = buildSections(more, "client", {
+      counts: counts({ clients: [...known, { key: "c:Pixel 9", name: "Pixel 9", total: 1, matching: 1, needs_you: 0 }] }),
+    });
     expect(s.map((x) => [x.kind, x.title, x.note])).toEqual([
       ["starred", "Starred", ""],
       ["yours", "Yours", "canvases and uploads you added"],
@@ -135,18 +139,23 @@ describe("sections", () => {
       ["shared", "Shared with you", ""],
     ]);
     expect(s[2]!.blocks.map((b) => [b.head, b.items.map((i) => i.id)])).toEqual([[undefined, ["q"]]]);
-    expect(buildSections(more, "author", counts()).map((x) => x.title)).toEqual(["Starred", "Yours", "From agents", "Shared with you"]);
+    expect(buildSections(more, "author", { counts: counts() }).map((x) => x.title)).toEqual([
+      "Starred",
+      "Yours",
+      "From agents",
+      "Shared with you",
+    ]);
   });
 
   it("gives a heading with no rows to a group that only holds drafts", () => {
-    const s = buildSections([item("x")], "client", counts(), false, ["c:Pixel 9", "yours", "m:m1"]);
+    const s = buildSections([item("x")], "client", { counts: counts(), also: ["c:Pixel 9", "yours", "m:m1"] });
     expect(s.map((x) => [x.title, x.blocks.length])).toEqual([
       ["Yours", 0],
       ["Pixel 9", 0],
       ["vm0", 1],
     ]);
     expect(rowOrder(s).map((i) => i.id)).toEqual(["x"]);
-    expect(buildSections([], "none", counts(), false, ["yours"])).toEqual([]);
+    expect(buildSections([], "none", { counts: counts(), also: ["yours"] })).toEqual([]);
   });
 });
 

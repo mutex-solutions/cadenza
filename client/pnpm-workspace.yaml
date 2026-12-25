@@ -29,10 +29,13 @@ packageExtensions:
     peerDependencies:
       typescript: "*"
 
-# Security fixes for transitive dependencies (Dependabot, 2026-12-20), each
-# kept inside its major so no consumer breaks. minimatch 9/10, glob 10 and
-# css-what 6 have no patched release in their majors; they go with the
-# Jest/Expo/react-native-svg upgrades that move them.
+# Security fixes for transitive dependencies, each kept inside its major so no
+# consumer breaks. minimatch 9/10 and glob 10/13 have only medium findings and
+# no fix in their majors; they go with the Jest/Expo upgrades that move them.
+# react-native-svg asks for css-select 5, whose domutils 3 has no fix. Only its
+# `react-native-svg/css` entry imports it, and works with 7; the app does not use
+# that entry. jest-expo needs jsdom only for its web preset, which we do not use:
+# it is left out, and with it parse5 7, which has no fix.
 overrides:
   dompurify@3: 3.5.0
   ws@7: 7.5.14
@@ -43,3 +46,7 @@ overrides:
   glob@13: 13.0.7
   minimatch@11: 11.0.10
   es-toolkit@1: 1.53.1
+  semver@6: 6.3.2
+  semver@7: 7.8.6
+  react-native-svg>css-select: 7.0.0
+  jest-expo>jest-environment-jsdom: "-"

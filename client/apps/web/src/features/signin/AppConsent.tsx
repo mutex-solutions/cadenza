@@ -27,7 +27,11 @@ export function AppConsent({ onCancel, go }: { onCancel: () => void; go: (url: s
   const host = location.host;
   const redirect = appRequest(location.search)?.redirect ?? "";
   const web = webAppOrigin(redirect, location.host);
-  const target = redirect.startsWith("cadenza:") ? "the Cadenza app on this device" : redirect.split("?")[0];
+  const target = redirect.startsWith("cadenza:")
+    ? "the Cadenza app on this device"
+    : redirect.startsWith("cadenza-dev:")
+      ? "the Cadenza Dev app on this device"
+      : redirect.split("?")[0];
   const allow = useAction(async () => {
     await handOffToApp(client, location.search, go);
   });

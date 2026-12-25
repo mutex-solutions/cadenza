@@ -1,0 +1,123 @@
+import { useState } from "react";
+import {
+  answerSummary,
+  askedLine,
+  changeWaiting,
+  queueRecommended,
+  questionWords,
+  recommendedRest,
+  takeOut,
+  waitingAnswer,
+  type Asked,
+} from "@cadenza/app-state";
+import type { PostView } from "@cadenza/app-transport/api";
+import { Segmented } from "@cadenza/ui-web";
+import { useAnswers } from "../cards/answers.ts";
+import { Dialog } from "../ui/Dialog.tsx";
+import { CommentRows } from "./ReviewComments.tsx";
+import { SendAll, SendProblem } from "./SendAll.tsx";
+import type { Questions } from "./useQuestions.ts";
+import { WaitingRow } from "./WaitingRow.tsx";
+
+const FILTERS = [
+  { value: "all", label: questionWords.all },
+  { value: "open", label: questionWords.open },
+] as const;
+
+function stateLine(a: Asked, posts: PostView[]): string {
+  switch (a.state) {
+    case "open":
+      return questionWords.notAnswered;
+    case "waiting":
+      return questionWords.waiting;
+    case "withdrawn":
+      return questionWords.withdrawn;
+    case "skipped":
+      return questionWords.skipped;
+    case "answered":
+      return a.reply ? answerSummary(a.reply, posts) : "";
+  }
+}
+
+/** What waits to be sent: look it over, change or take out, then send all of it. */
+function Queue({ questions, post, onGo }: { questions: Questions; post?: PostView; onGo: (id: string) => void }) {
+  const answers = useAnswers();
+  const { asked, comments, bar, canQueue } = questions;
+  const waiting = asked.filter((a) => a.state === "waiting");
+  const rest = canQueue ? recommendedRest(asked, answers.read) : [];
+  return (
+    <section className="cz-queue" aria-label={questionWords.waiting}>
+      {bar.waiting > 0 && <h3>{questionWords.waiting}</h3>}
+      {waiting.length > 0 && (
+        <ul className="cz-waiting">
+          {waiting.map(({ q }) => {
+            const text = askedLine(q);
+            return (
+              <WaitingRow
+                key={q.id}
+                about={text}
+                onChange={() => {
+                  changeWaiting(answers, q);
+                  onGo(q.id);
+                }}
+                onTakeOut={() => takeOut(answers, q)}
+              >
+                {text}
+                <b> {waitingAnswer(q, answers.read(q.id))}</b>
+              </WaitingRow>
+            );
+          })}
+        </ul>
+      )}
+      {comments.length > 0 && post && <CommentRows comments={comments} post={post} />}
+      <div className="cz-send">
+        {rest.length > 0 && (
+          <button type="button" className="cz-btn" onClick={() => queueRecommended(answers, asked)}>
+            {questionWords.useRecommended} ({rest.length})
+          </button>
+        )}
+        {bar.waiting > 0 && <SendAll questions={questions} />}
+      </div>
+      <SendProblem questions={questions} />
+    </section>
+  );
+}
+
+/** All questions of the version in one list, or only the open ones; a press goes to the question. */
+export default function QuestionsDialog({
+  questions,
+  posts,
+  postId,
+  onClose,
+}: {
+  questions: Questions;
+  posts: PostView[];
+  postId?: string;
+  onClose: () => void;
+}) {
+  const [filter, setFilter] = useState<"all" | "open">("all");
+  const go = (id: string) => {
+    onClose();
+    questions.goTo(id);
+  };
+  const rows = questions.asked.filter((a) => filter === "all" || a.state === "open");
+  return (
+    <Dialog title={questionWords.questions} onClose={onClose}>
+      <Queue questions={questions} post={posts.find((p) => p.id === postId)} onGo={go} />
+      <Segmented label="Show" options={FILTERS} value={filter} onChange={setFilter} small />
+      {rows.length === 0 && <p className="cz-hint">{questionWords.nothingOpen}</p>}
+      <ul className="cz-qlist">
+        {rows.map((a, i) => (
+          // One without a group after a group stands apart, or it would read as part of it.
+          <li key={a.q.id} className={!a.q.group && rows[i - 1]?.q.group ? "cz-qlist-apart" : undefined}>
+            {a.q.group && a.q.group !== rows[i - 1]?.q.group && <h3>{a.q.group}</h3>}
+            <button type="button" className="cz-qlist-row" onClick={() => go(a.q.id)}>
+              <span>{askedLine(a.q)}</span>
+              <small>{stateLine(a, posts)}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}

@@ -16,6 +16,7 @@ function Cells({ main = false, pages, current }: { main?: boolean; pages?: numbe
   return (
     <>
       <button type="button">Outside</button>
+      <input type="radio" aria-label="Choice" />
       <nav ref={nav} data-keylist>
         {NAMES.map((n) => (
           <a key={n} className="cell" href={`/${n}`} aria-current={n === current ? "page" : undefined}>
@@ -95,6 +96,13 @@ describe("a list the keys move in", () => {
     act(() => screen.getByRole("button", { name: "Outside" }).focus());
     press("G");
     expect(focused()).toBe("Five");
+  });
+
+  it("leaves the arrows to a choice that has focus", () => {
+    show(<Cells main current="Three" />);
+    act(() => screen.getByRole("radio").focus());
+    expect(press("ArrowDown")).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("radio"));
   });
 
   it("moves several at a time with ctrl D and ctrl U when the list has pages", () => {

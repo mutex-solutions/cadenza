@@ -4,7 +4,8 @@ import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Source } from "../sources/sources.ts";
 import { libItem } from "../test/library.ts";
 import { EMPTY_FILTER } from "./sourceFilter.ts";
-import { SourcesLibraryStore, type KeptLibraries, type KeptLibrary } from "./sourcesStore.ts";
+import { SourcesLibraryStore } from "./sourcesStore.ts";
+import type { KeptLibraries, KeptLibrary } from "./sourceLibrary.ts";
 
 const NOW = 100 * 60_000;
 const OFFLINE = new ApiError("offline", "Can't reach", 0);

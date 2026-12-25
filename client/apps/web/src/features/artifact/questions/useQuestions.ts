@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  artifactCards,
+  askedOn,
+  barOf,
+  commentsOf,
+  sendQueue,
+  sentLine,
+  settleSend,
+  stepOpen,
+  togetherLine,
+  type AnsweredCard,
+  type Asked,
+  type Place,
+  type QueuedComment,
+  type ReviewDecision,
+} from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
+import type { ThreadView } from "@cadenza/app-transport/api";
+import type { PostViewer } from "@cadenza/viewer";
+import { useAction } from "@cadenza/ui-web";
+import { useServices, useSync } from "../../../app/services.tsx";
+import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.ts";
+import { keepHere, readHere } from "../here.ts";
+import type { Notify } from "../notify.ts";
+import { useCanQueue } from "./useCanQueue.ts";
+
+/** The questions of the version on screen, where you are among them, and what waits to be sent. */
+export interface Questions {
+  asked: Asked[];
+  /** What you answered already, questions and reviews. */
+  answers: AnsweredCard[];
+  comments: QueuedComment[];
+  /** The question you are at: the one you used last, else the first open one at the top. */
+  current?: string;
+  bar: ReturnType<typeof barOf>;
+  /** The server takes a queue, Skip and proposals; undefined until it has said so. */
+  canQueue?: boolean;
+  /** Why what waits can't go. Empty when it can, or nothing waits. */
+  held: string;
+  /** You used this question: its place keeps showing it, also once it is answered. */
+  at: (id: string) => void;
+  /** Goes to a question: it shows in its place, in view and with the focus. */
+  goTo: (id: string) => void;
+  /** Goes to the next or previous one still to answer; false when there is none. */
+  step: (dir: 1 | -1) => boolean;
+  /** Sends what waits, with your decision on the version when there is one. */
+  send: (review?: ReviewDecision) => Promise<void>;
+  sending: ReturnType<typeof useAction<[], void>>;
+}
+
+/** Brings a question into view and gives its card the focus, so the keys for answers work there. */
+function focusQuestion(id: string): void {
+  const place = [...document.querySelectorAll<HTMLElement>("[data-question]")].find((el) => el.dataset.question === id);
+  const card = place?.querySelector<HTMLElement>(".cz-ask") ?? place;
+  if (!card) return;
+  card.tabIndex = -1;
+  card.scrollIntoView?.({ block: card.offsetHeight > window.innerHeight * 0.7 ? "start" : "center" });
+  card.focus({ preventScroll: true });
+}
+
+/** What waits, as text that changes with it. Only that draws the page again, not every letter typed. */
+function useQueued(view: ThreadView, postId: string | undefined): string {
+  const answers = useAnswers();
+  return useSyncExternalStore(subscribeAnswers, () =>
+    JSON.stringify([
+      view.questions.map((q) => {
+        const words = answers.read(q.id);
+        return words.queued ? words : null;
+      }),
+      commentsOf(answers.read, postId),
+    ]),
+  );
+}
+
+/** Sending what waits on a version, alone or with your decision on it. */
+function useSending(view: ThreadView, postId: string | undefined, agent: string, notify: Notify): Pick<Questions, "send" | "sending"> {
+  const answers = useAnswers();
+  const { client, sync } = useServices();
+  const send = useCallback(
+    async (review?: ReviewDecision) => {
+      if (!postId) return;
+      const out = await sendQueue({
+        client,
+        store: answers,
+        view,
+        postId,
+        review,
+        alone: aloneInBrowser,
+        refresh: () => sync.refreshThread(view.thread.id),
+      });
+      if (out) notify.done(sentLine(agent, out.open));
+    },
+    [client, sync, answers, view, postId, agent, notify],
+  );
+  const sending = useAction(useCallback(() => send(), [send]));
+  const { setError } = sending;
+  const { connection } = useSync();
+  useEffect(() => {
+    // "Can't reach the server" is over once it answers again.
+    if (connection === "live" || connection === "polling") setError((e: unknown) => (e instanceof ApiError && e.offline ? null : e));
+  }, [connection, setError]);
+  return { send, sending };
+}
+
+export function useQuestions({
+  view,
+  postId,
+  viewer,
+  agent,
+  notify,
+}: {
+  view: ThreadView;
+  postId?: string;
+  /** Draws the version; until it is there, or where it doesn't show a part, a question goes to the top. */
+  viewer: PostViewer | null;
+  agent: string;
+  notify: Notify;
+}): Questions {
+  const answers = useAnswers();
+  const [picked, setPicked] = useState(() => readHere().question);
+  const [jump, setJump] = useState<{ id: string }>();
+  const queue = useQueued(view, postId);
+  const asked = useMemo(
+    () => askedOn(view, postId, answers.read, (p: Place) => !viewer || !!viewer.placeAfter(p.attachment, p.block)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- queue stands for the kept words askedOn reads
+    [view, postId, viewer, queue, answers],
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
+  const comments = useMemo(() => commentsOf(answers.read, postId), [postId, queue, answers]);
+  const { canQueue, unreached } = useCanQueue(
+    view.questions.some((q) => q.status === "open" || answers.read(q.id).queued) || comments.length > 0,
+  );
+  // Until you use one you are at the question on top; at none when the first is further down, so next goes to it.
+  const first = asked.find((a) => a.state === "open");
+  const current = asked.some((a) => a.q.id === picked) ? picked : first?.at ? undefined : first?.q.id;
+
+  useEffect(() => void settleSend(view, answers), [view, answers]);
+  const jumped = useRef(jump);
+  useEffect(() => {
+    if (!jump || jump === jumped.current) return;
+    jumped.current = jump;
+    // Its part may be on another page or folded: that opens first, without a step for Back, as with the pages' arrows.
+    const part = asked.find((a) => a.q.id === jump.id)?.at;
+    if (part) viewer?.showSpot(part, "replace");
+    focusQuestion(jump.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new jump goes anywhere
+  }, [jump]);
+
+  const latest = view.posts.at(-1)?.id;
+  const at = useCallback(
+    (id: string) => {
+      setPicked(id);
+      keepHere({ post: postId, latest, question: id });
+    },
+    [postId, latest],
+  );
+  const goTo = useCallback(
+    (id: string) => {
+      at(id);
+      setJump({ id });
+    },
+    [at],
+  );
+  const { send, sending } = useSending(view, postId, agent, notify);
+  const bar = barOf(asked, current, comments.length);
+  return {
+    asked,
+    answers: artifactCards(view, postId).answered,
+    comments,
+    current,
+    canQueue,
+    held: bar.waiting ? togetherLine(canQueue, unreached) : "",
+    bar,
+    at,
+    goTo,
+    step: (dir) => {
+      const to = stepOpen(asked, current, dir);
+      if (to) goTo(to);
+      return !!to;
+    },
+    send,
+    sending,
+  };
+}

@@ -8,6 +8,7 @@ const req = (artifact: string, status = "open"): AccessRequest => ({
   artifact_id: artifact,
   session_id: "s9",
   machine_id: "m1",
+  wants: "read",
   status,
   created_at: 0,
   expires_at: 0,

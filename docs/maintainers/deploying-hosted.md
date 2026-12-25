@@ -11,19 +11,25 @@ publishes. The shape, the settings and what the manifests must respect are in
    tag is on its release branch and CI passed on that commit, it pushes `ghcr.io/mutex-solutions/cadenza:<tag>` (and
    `cadenza-web:<tag>` for self-hosters who split the two). The newest stable `vX.Y.Z` also moves
    `latest`; prereleases and patches for an older line do not. Nothing is pushed for commits on `main`.
-2. **GHCR → Argo CD.** Argo CD Image Updater sees the new semver tag and updates the manifests in the
-   infrastructure repository; Argo CD rolls it out. The server is one replica with the `Recreate` strategy: the
-   old server stops before the new one starts, because only one server may hold the database lock. If the old pod
-   died without closing its database session, the new server waits up to `CADENZA_DATABASE_LOCK_WAIT` (3 minutes)
-   for Postgres to end it before it listens; give the pod a startup probe that allows about 4 minutes (the
-   [runbook](hosted-runbook.md#writer-lock-held) has the symptom and the manual unlock).
+2. **A dump.** Make a database dump before the release goes live, always when it changes the database (new files in
+   `internal/infrastructure/persistence/sqlstore/schema/postgres`). The infrastructure repository has the steps.
+3. **The version it may take.** The infrastructure repository names it (`cadenza.versionConstraint`). With a range, the
+   newest stable tag that fits goes live by itself, so make the dump before you push the tag. With one exact version
+   (`0.3.5`, without the `v`) nothing changes until a merge request names the next one; that is the safer setting.
+4. **GHCR → Argo CD.** Argo CD Image Updater takes that version and Argo CD rolls it out. The
+   server is one replica with the `Recreate` strategy: the old server stops before the new one starts, because only
+   one server may hold the database lock. If the old pod died without closing its database session, the new server
+   waits up to `CADENZA_DATABASE_LOCK_WAIT` (3 minutes) for Postgres to end it before it listens; give the pod a
+   startup probe that allows about 4 minutes (the [runbook](hosted-runbook.md#writer-lock-held) has the symptom and
+   the manual unlock).
+5. **Check.** `curl -fsS https://cadenza.mutex.solutions/api/v1/version` names the new version and `/healthz` answers
+   `200`.
 
 The server's secrets live in the infrastructure repository; this repository holds no production credential for it.
 
 ## Rollback
 
-Pin the image to the previous release tag in the infrastructure repository, and pause Image Updater for it until
-the fix is released.
+Set `cadenza.versionConstraint` in the infrastructure repository to exactly the previous release, by a merge request.
 
 **Do not assume migrations only add.** Migration 0020, for example, moves account email addresses out of the
 `email` column into `pending_email`; a previous release that reads `email` would see accounts without addresses.

@@ -25,8 +25,14 @@ export const STORE_KEYS = {
   settingsSyncStamps: "cadenza.settings-sync.stamps",
   /** The library's Group by. */
   groupBy: "cadenza.library.groupBy",
+  /** The library's groups and sources folded by hand (JSON). */
+  folded: "cadenza.library.folded",
+  /** Where new notes and uploads go (lib/newPlace.ts); none: ask every time. */
+  newPlace: "cadenza.new.place",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
+  /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
+  signOutsOwed: "cadenza.signout-owed",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
 } as const;
@@ -51,5 +57,24 @@ export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.$
 /** Where Share made or copied a link last for one source: "private", or the address a public link lives at. */
 export const shareDestKey = (sourceId: string) => `cadenza.share.last.${keyPart(sourceId)}`;
 
+/** The answers and comments written for one source and not sent yet (JSON). */
+export const unsentKey = (sourceId: string) => `cadenza.unsent.${keyPart(sourceId)}`;
+
+/** The canvas text written for one source and not saved yet (JSON). */
+export const unsavedCanvasKey = (sourceId: string) => `cadenza.unsaved-canvas.${keyPart(sourceId)}`;
+
+/** What a person wrote for one source: only for them, and only on this phone. */
+export const WORDS_KEYS: readonly ((sourceId: string) => string)[] = [unsentKey, unsavedCanvasKey];
+
+/** Whether a key must not move to another phone with a backup. */
+export const staysHere = (key: string): boolean => WORDS_KEYS.some((k) => key.startsWith(k("")));
+
 /** Every key kept per source; a wipe removes each for every source it finds. */
-export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [tokenKey, accountKey, deviceKey, syncNewCopiesKey, shareDestKey];
+export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
+  tokenKey,
+  accountKey,
+  deviceKey,
+  syncNewCopiesKey,
+  shareDestKey,
+  ...WORDS_KEYS,
+];

@@ -72,6 +72,7 @@ guideCase("lib-order", "Groups stay in place", ["library"], async ({ app, page }
   const groups = page.getByRole("heading", { level: 3 });
   const before = await groups.allTextContents();
   await app.arrive("lib-order", { session: "s3", title: "Retry queue load test", template: "test-report" });
+  await app.showNew();
   await expect(app.row(/Retry queue load test/)).toBeVisible({ timeout: 15_000 });
   expect(await groups.allTextContents()).toEqual(before);
   const macbook = page.getByRole("region", { name: /macbook/ });
@@ -86,8 +87,11 @@ guideCase("lib-star", "Star and fold", ["library", "artifact"], async ({ app, pa
   await expect(app.sidebar.getByRole("heading", { name: /Starred/ })).toBeHidden();
   await app.sidebar.getByRole("button", { name: /vm0/ }).click();
   await page.reload();
-  await expect(app.row(/Checkout redesign/, app.sidebar)).toBeHidden();
+  // The open artifact keeps its row; the rest of the folded group is away.
+  await expect(app.row(/Checkout redesign/, app.sidebar)).toBeVisible();
+  await expect(app.row(/Checkout tests/, app.sidebar)).toBeHidden();
   await app.sidebar.getByRole("button", { name: /vm0/ }).click();
+  await expect(app.row(/Checkout tests/, app.sidebar)).toBeVisible();
 });
 
 guideCase("lib-rowmenu", "A menu on each row", ["library"], async ({ app, page }) => {
@@ -107,12 +111,16 @@ guideCase("lib-rowmenu", "A menu on each row", ["library"], async ({ app, page }
 guideCase("lib-arrive", "A new artifact arrives", ["library"], async ({ app, page }) => {
   await app.gotoLibrary();
   await expect(app.row(/Checkout redesign/)).toBeVisible();
+  const shown = () => page.locator(".lib-main [data-row]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-row")));
+  const before = await shown();
   await page.mouse.wheel(0, 2000);
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(120);
-  await app.arrive("lib-arrive", { session: "s1", title: "Promo field A/B test", template: "experiment" });
-  await expect(app.button(/1 new artifact/)).toBeVisible({ timeout: 15_000 });
-  await app.button(/1 new artifact/).click();
+  await app.arrive("lib-arrive", { session: "extra", title: "Promo field A/B test", template: "experiment" });
+  await expect(app.newArtifacts).toContainText(/^\d+ new · Show$/, { timeout: 15_000 });
+  // Nothing moves until you ask.
+  expect(await shown()).toEqual(before);
+  await app.newArtifacts.click();
   await expect(app.row(/Promo field A\/B test/)).toBeInViewport();
+  await expect(app.newArtifacts).toBeHidden();
 });
 
 guideCase("lib-rows", "Rows read cleanly", ["library"], async ({ app, page }) => {

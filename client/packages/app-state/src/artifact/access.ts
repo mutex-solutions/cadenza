@@ -71,6 +71,14 @@ export function grantLabel(g: Pick<Grant, "scope" | "subject_id">, names: Names)
   return g.scope === "machine" ? `Agents on ${machineName(names, g.subject_id)}` : sessionName(names, g.subject_id);
 }
 
+/** A permission as giving it needs it. */
+export type GrantAgain = Pick<Grant, "artifact_id" | "scope" | "subject_id"> & { can_edit?: boolean };
+
+/** What gives a removed permission again, with editing if it had that. */
+export function grantAgain(g: GrantAgain): GrantAgain {
+  return { artifact_id: g.artifact_id, scope: g.scope, subject_id: g.subject_id, ...(g.can_edit ? { can_edit: true } : {}) };
+}
+
 /** Open requests to read one artifact, oldest first, leaving out expired ones. */
 export function openRequestsFor(requests: AccessRequest[], artifactId: string, now: number = Date.now()): AccessRequest[] {
   return requests
@@ -85,16 +93,18 @@ export function expiresIn(expiresAt: number, now: number = Date.now()): string {
 }
 
 /** What the owner can answer to an access request. */
-export type Decision = "allow" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
+export type Decision = "allow" | "allow-edit" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
 
 /** The message after answering a request, e.g. "Agents on vm0 can read it". */
-export function decisionMessage(decision: Decision, req: AccessRequest, names: Names): string {
+export function decisionMessage(decision: Decision, req: AccessRequest & { wants?: string }, names: Names): string {
   const who = sessionName(names, req.session_id);
   switch (decision) {
     case "allow":
       return `Agents on ${machineName(names, req.machine_id)} can read it`;
+    case "allow-edit":
+      return `${who} can edit it`;
     case "allow-session":
-      return `${who} can read it`;
+      return req.wants === "edit" ? `${who} can view it, not edit it` : `${who} can read it`;
     case "deny":
       return `Said no to ${who}`;
     case "deny-mute-session":

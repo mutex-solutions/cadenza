@@ -10,7 +10,7 @@ export function useSettings(): { store: SettingsStore; state: SettingsState } {
   useEffect(() => {
     void store.load();
     return onChange((e) => {
-      if (settingsEvent(e.kind)) void store.load();
+      if (!e || settingsEvent(e.kind)) void store.reload();
     });
   }, [store, onChange]);
   return { store, state };

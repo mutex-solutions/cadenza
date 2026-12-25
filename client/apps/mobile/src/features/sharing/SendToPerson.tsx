@@ -15,7 +15,15 @@ import { CopyActions } from "./CopyActions";
 import { ShareDest } from "./ShareDest";
 import { useAct } from "./useAct";
 
-export function SendToPerson(props: { id: string; here: ShareSource; hosts: ShareHost[]; copies: SentCopy[]; onDone: () => void }) {
+export function SendToPerson(props: {
+  id: string;
+  /** The version to send; omitted means the latest. */
+  version?: number;
+  here: ShareSource;
+  hosts: ShareHost[];
+  copies: SentCopy[];
+  onDone: () => void;
+}) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -30,7 +38,8 @@ export function SendToPerson(props: { id: string; here: ShareSource; hosts: Shar
     const problem = recipientError(who);
     setIssue(problem);
     if (problem) return;
-    const ok = await act.run(() => client.call("copy-send", { params: { id: props.id }, body: { to: who, host_id: hostId || undefined } }));
+    const body = { to: who, host_id: hostId || undefined, version: props.version };
+    const ok = await act.run(() => client.call("copy-send", { params: { id: props.id }, body }));
     if (!ok) return;
     toast(`Sent to ${who}`);
     setTo("");

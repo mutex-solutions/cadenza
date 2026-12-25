@@ -16,17 +16,50 @@ const (
 
 // CheckText refuses text no store can hold or compare: invalid UTF-8 (which
 // Postgres rejects with an error of its own), NUL bytes, or more than limit
-// bytes. field names it in the error.
+// bytes. field names it in the error. What a person writes is limited by
+// CheckChars.
 func CheckText(field, v string, limit int) error {
+	if err := checkStorable(field, v); err != nil {
+		return err
+	}
+	if len(v) > limit {
+		return Invalid("%s is %d bytes; the limit is %d", field, len(v), limit)
+	}
+	return nil
+}
+
+// CheckChars is CheckText for titles, names and other words people write: it
+// counts characters, so every language gets the same length.
+func CheckChars(field, v string, limit int) error {
+	if err := checkStorable(field, v); err != nil {
+		return err
+	}
+	if n := utf8.RuneCountInString(v); n > limit {
+		return Invalid("%s is too long (%d characters; the limit is %d)", field, n, limit)
+	}
+	return nil
+}
+
+func checkStorable(field, v string) error {
 	switch {
 	case !utf8.ValidString(v):
 		return Invalid("%s is not valid UTF-8", field).WithFix("send %s as UTF-8 text", field)
 	case strings.IndexByte(v, 0) >= 0:
 		return Invalid("%s contains a NUL byte", field).WithFix("remove the NUL byte from %s", field)
-	case len(v) > limit:
-		return Invalid("%s is %d bytes; the limit is %d", field, len(v), limit)
 	}
 	return nil
+}
+
+// ClipChars is the first limit characters of v.
+func ClipChars(v string, limit int) string {
+	n := 0
+	for i := range v {
+		if n == limit {
+			return v[:i]
+		}
+		n++
+	}
+	return v
 }
 
 // CheckName refuses a name that others read next to other text when it holds

@@ -9,11 +9,12 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 func TestStoreSuite(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) storetest.Store {
-		s, err := Open(context.Background(), ":memory:")
+		s, err := OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -24,7 +25,7 @@ func TestStoreSuite(t *testing.T) {
 
 func openMemory(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), ":memory:")
+	s, err := OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { Image, Linking, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
   draftConflictWords,
-  markdownBlocks,
+  unsavedWords,
   prefixLine,
+  sharpChoice,
   uploadProblem,
   watchReaders,
   wrapSelection,
   type DraftChoice,
   type Edit,
-  type MdBlock,
   type ReadersWatch,
-  type Span,
   readersLine,
 } from "@cadenza/app-state";
 import { uploadFiles, type Client, type UploadItem } from "@cadenza/app-transport";
@@ -23,12 +22,17 @@ import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
 import { pickPhotos } from "../../native/photos";
 import { MONO, SANS, useTheme } from "../../theme";
+import { AboveKeyboard } from "../../ui/AboveKeyboard";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
+import { useKeyboardCover } from "../../ui/useKeyboardHeight";
+import { CanvasPlace } from "./CanvasPlace";
+import { CanvasPreview } from "./CanvasPreview";
 import { useCanvasDraft } from "./useCanvasDraft";
+import { useCaretInView } from "./useCaretInView";
 
 type Mode = "write" | "preview";
 const MODES = [
@@ -52,10 +56,12 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
 export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
   const { client, sourceId, sync } = useApp();
-  const { nav, toast } = useShell();
+  const { sources, nav, toast } = useShell();
   const insets = useSafeAreaInsets();
-  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, () =>
-    toast("Draft not saved — open the canvas again to retry."),
+  const keyboard = useKeyboardCover() > 0;
+  const d = useCanvasDraft(
+    { artifactId: props.artifactId, draftId: props.draftId },
+    { onKept: (e) => toast(unsavedWords.later(e)), onShown: toast },
   );
   // Once it is a new canvas, it is not the one it began as, nor has it that one's readers.
   const editing = !!d.canvas;
@@ -68,6 +74,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const watch = useRef<ReadersWatch>(undefined);
   const readOf = d.canvas;
   const body = useRef<ComponentRef<typeof TextInput>>(null);
+  const caret = useCaretInView(sel.end >= d.content.body.length);
 
   useEffect(() => {
     const w = watchReaders({ client, onChange: sync.onChange, artifactId: readOf }, setReaders);
@@ -87,6 +94,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     try {
       const id = await d.publish(() => watch.current?.confirm());
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
+      sources.library.returned(sourceId, id);
       nav({ type: "open", source: sourceId, id });
     } catch {
       // Why is on the screen already.
@@ -116,7 +124,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       await d.choose(choice);
       if (choice === "both") toast(draftConflictWords.kept);
     } catch {
-      // The save's error is on the screen already.
+      // The error is on the screen already.
     } finally {
       setBusy(false);
     }
@@ -129,9 +137,9 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     setBusy(false);
   }
 
-  const disabled = d.empty || busy || d.conflict || attaching > 0;
+  const disabled = d.empty || busy || !!d.question || attaching > 0;
   return (
-    <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <AboveKeyboard>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
         <Pressable testID="canvas-cancel" accessibilityRole="button" onPress={() => void cancel()} style={styles.txtbtn}>
           <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
@@ -158,7 +166,9 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           </Note>
         </View>
       ) : null}
-      <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
+      {d.question ? <Question text={d.question} busy={busy} choose={(c) => void choose(c)} /> : null}
+      <ScrollView {...caret.scroller} testID="canvas-scroll" contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
+        <CanvasPlace move={d.move} published={editing} disabled={!d.shown || busy || !!d.question || attaching > 0} onMoving={setBusy} />
         {d.shown ? (
           <TextInput
             key={`title${d.shown}`}
@@ -180,6 +190,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <TextInput
             key={`text${d.shown}`}
             ref={body}
+            {...caret.box}
             testID="canvas-body"
             accessibilityLabel="Text"
             multiline
@@ -194,13 +205,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             style={[styles.body, { color: colors.text, backgroundColor: colors.sheet, borderColor: colors.line }]}
           />
         ) : (
-          <View testID="canvas-preview" style={[styles.preview, { backgroundColor: colors.sheet, borderColor: colors.line }]}>
-            {d.content.body.trim() ? (
-              markdownBlocks(d.content.body, d.content.files).map((b, i) => <Block key={i} b={b} />)
-            ) : (
-              <Text style={[styles.para, { color: colors.muted }]}>Nothing to preview yet.</Text>
-            )}
-          </View>
+          <CanvasPreview content={d.content} />
         )}
         {d.content.files.length || attaching ? (
           <View style={styles.files}>
@@ -221,7 +226,11 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
           </View>
         ) : null}
-        <Notices d={d} busy={busy} choose={(c) => void choose(c)} />
+        {d.error ? (
+          <Note tone="error" testID="canvas-error">
+            {d.error}
+          </Note>
+        ) : null}
         {readers !== undefined ? <Text style={[styles.draft, { color: colors.text2 }]}>{readersLine(readers)}</Text> : null}
         <View style={styles.draftRow}>
           <Text style={[styles.draft, { color: colors.muted }]}>
@@ -229,12 +238,17 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>
-          {d.saved && !d.conflict ? (
+          {d.saved && !d.question ? (
             <LinkButton label="Discard draft" danger disabled={busy || attaching > 0} onPress={() => void discard()} />
           ) : null}
         </View>
       </ScrollView>
-      <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
+      <View
+        style={[
+          styles.edbar,
+          { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: keyboard ? 8 : 8 + insets.bottom },
+        ]}
+      >
         {TOOLS.map((t) => (
           <Pressable
             key={t.label}
@@ -254,7 +268,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           accessibilityLabel="Take a photo"
           accessibilityState={{ disabled: busy }}
           disabled={busy}
-          onPress={() => void attach(() => pickPhotos("camera"))}
+          onPress={() => void attach(() => pickPhotos("camera", sharpChoice(client)))}
           style={styles.tb}
         >
           <Icon name="camera" size={20} color={colors.text} />
@@ -265,7 +279,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           accessibilityLabel="Attach files"
           accessibilityState={{ disabled: busy }}
           disabled={busy}
-          onPress={() => void attach(async () => readFiles(await pickFiles()))}
+          onPress={() => void attach(async () => readFiles(await pickFiles(), sharpChoice(client)))}
           style={[styles.tb, styles.attach]}
         >
           <Icon name="clip" size={20} color={colors.text} />
@@ -275,14 +289,14 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       <ConfirmSheet
         visible={unsaved}
         title="Leave without saving?"
-        message="Your last changes are not saved. This phone keeps them until you close the app: open the canvas again to retry."
+        message="Your last changes are not saved yet. This phone keeps them until they are, or until you sign out."
         confirmLabel="Leave"
         cancelLabel="Keep editing"
         danger
         onConfirm={() => nav({ type: "pop" })}
         onCancel={() => setUnsaved(false)}
       />
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 
@@ -310,120 +324,18 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
   return { attach, attaching };
 }
 
-/** What the person has to know or choose before the canvas can be saved or published. */
-function Notices({ d, busy, choose }: { d: ReturnType<typeof useCanvasDraft>; busy: boolean; choose: (c: DraftChoice) => void }) {
+/** What the person has to choose before the canvas can be published. */
+function Question({ text, busy, choose }: { text: string; busy: boolean; choose: (c: DraftChoice) => void }) {
   return (
-    <>
-      {d.conflict ? (
-        <View testID="canvas-conflict">
-          <Note tone="strong">{draftConflictWords.what}</Note>
-          <View style={styles.choices}>
-            {CHOICES.map((c) => (
-              <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => choose(c)} />
-            ))}
-          </View>
-        </View>
-      ) : null}
-      {d.error ? (
-        <Note tone="error" testID="canvas-error">
-          {d.error}
-        </Note>
-      ) : null}
-    </>
+    <View testID="canvas-conflict" accessibilityLiveRegion="polite" style={styles.stopped}>
+      <Note tone="strong">{text}</Note>
+      <View style={styles.choices}>
+        {CHOICES.map((c) => (
+          <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => choose(c)} />
+        ))}
+      </View>
+    </View>
   );
-}
-
-function PreviewFile({ block: { file, alt } }: { block: Extract<MdBlock, { kind: "file" }> }) {
-  const { files } = useApp();
-  const { colors } = useTheme();
-  const [uri, setUri] = useState("");
-  useEffect(() => {
-    let active = true;
-    void files.get(file.sha256).then(
-      (url) => {
-        if (active) setUri(url);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-    };
-  }, [files, file.sha256]);
-  if (!uri) return <Text style={{ color: colors.muted }}>{file.name}</Text>;
-  if (file.type.startsWith("image/"))
-    return <Image accessibilityLabel={alt} source={{ uri }} resizeMode="contain" style={{ width: "100%", height: 200 }} />;
-  return <LinkButton label={file.name} onPress={() => void Linking.openURL(uri)} />;
-}
-
-function Spans(props: { spans: Span[] }) {
-  return (
-    <>
-      {props.spans.map((s, i) => (
-        <Text
-          key={i}
-          style={[s.bold && { fontWeight: "700" }, s.italic && { fontStyle: "italic" }, s.code && { fontFamily: MONO, fontSize: 14 }]}
-        >
-          {s.text}
-        </Text>
-      ))}
-    </>
-  );
-}
-
-/** One block of the Preview, from @cadenza/app-state's small Markdown reader. */
-function Block(props: { b: MdBlock }) {
-  const { colors } = useTheme();
-  const b = props.b;
-  const c = { color: colors.text };
-  switch (b.kind) {
-    case "file":
-      return <PreviewFile key={b.file.sha256} block={b} />;
-    case "heading":
-      return (
-        <Text accessibilityRole="header" style={[styles.h, c, { fontSize: b.level === 1 ? 24 : b.level === 2 ? 20 : 17 }]}>
-          <Spans spans={b.spans} />
-        </Text>
-      );
-    case "list":
-      return (
-        <View style={styles.list}>
-          {b.items.map((it, i) => (
-            <Text key={i} style={[styles.para, c]}>
-              {b.ordered ? `${i + 1}. ` : "• "}
-              <Spans spans={it} />
-            </Text>
-          ))}
-        </View>
-      );
-    case "table":
-      return (
-        <View style={[styles.table, { borderColor: colors.lineStrong }]}>
-          {[b.head, ...b.rows].map((row, r) => (
-            <View key={r} style={[styles.tableRow, r === 0 && { backgroundColor: colors.sheet2 }]}>
-              {row.map((cell, k) => (
-                <Text key={k} style={[styles.tableCell, c, { borderColor: colors.lineStrong }, r === 0 && styles.tableHead]}>
-                  <Spans spans={cell} />
-                </Text>
-              ))}
-            </View>
-          ))}
-        </View>
-      );
-    case "quote":
-      return (
-        <Text style={[styles.para, styles.quote, { color: colors.text2, borderLeftColor: colors.lineStrong }]}>
-          <Spans spans={b.spans} />
-        </Text>
-      );
-    case "code":
-      return <Text style={[styles.code, c, { backgroundColor: colors.sheet2 }]}>{b.text}</Text>;
-    case "paragraph":
-      return (
-        <Text style={[styles.para, c]}>
-          <Spans spans={b.spans} />
-        </Text>
-      );
-  }
 }
 
 const styles = StyleSheet.create({
@@ -446,16 +358,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 26,
   },
-  preview: { minHeight: 240, borderRadius: 14, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 16, gap: 10 },
-  h: { fontFamily: SANS, fontWeight: "700" },
   para: { fontFamily: SANS, fontSize: 16, lineHeight: 26 },
-  list: { gap: 4 },
-  quote: { borderLeftWidth: 2, paddingLeft: 10 },
-  table: { borderTopWidth: 1, borderLeftWidth: 1 },
-  tableRow: { flexDirection: "row" },
-  tableCell: { flex: 1, fontFamily: SANS, fontSize: 15, lineHeight: 22, padding: 6, borderRightWidth: 1, borderBottomWidth: 1 },
-  tableHead: { fontWeight: "600" },
-  code: { fontFamily: MONO, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 8 },
   files: { gap: 8 },
   lbl: { fontFamily: MONO, fontSize: 13, fontWeight: "600", marginTop: 4 },
   file: {

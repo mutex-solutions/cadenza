@@ -123,6 +123,7 @@ describe("access words", () => {
       subject_id,
       origin: "request",
       created_at: 1,
+      can_edit: false,
     });
     const vm0 = g("g1", "machine", "m_1");
     const session = g("g2", "session", "s_3f2abc");
@@ -144,6 +145,7 @@ describe("access words", () => {
     id,
     artifact_id: "t1",
     session_id: "s_3f2abc",
+    wants: "read",
     machine_id: "m_1",
     status: "open",
     created_at: 5,

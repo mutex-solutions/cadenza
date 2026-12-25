@@ -52,7 +52,7 @@ export function sharedAction(s: Shared): SharedAction {
         return {
           uri: /^[a-z]+:\/\//.test(f.path) ? f.path : `file://${f.path}`,
           name,
-          type: storedType(f.mimeType),
+          type: storedType(f.mimeType, name),
           size: f.size ?? undefined,
           ...(f.unreadable ? { problem: "Couldn't be read. Not uploaded." } : {}),
           // Photos from the Photos share sheet keep their GPS: they're re-encoded before upload.

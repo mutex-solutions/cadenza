@@ -326,3 +326,24 @@ func TestAppSignupsAreCappedPerAddress(t *testing.T) {
 		t.Fatalf("the next hour tells again, once: told %d times", told)
 	}
 }
+
+// A person who asks for a second code takes nobody's place: one email
+// address counts once an hour.
+func TestAppSignupsCountAnEmailAddressOnce(t *testing.T) {
+	e := newSignupEnv(t, true)
+	office := access.Client{IP: "203.0.113.9"}
+	for range access.AppSignupsPerAddress + 2 {
+		_, err := e.sg.EmailLink(ctx, office, "slow@acme.dev", appKey)
+		must(t, err)
+		e.Clock.Advance(6 * time.Minute) // within what one address may be sent
+	}
+	_, err := e.sg.EmailLink(ctx, office, "colleague@acme.dev", appKey)
+	must(t, err)
+	sent := e.SigninMail.Sent()
+	if got := sent[len(sent)-1].To; got != "colleague@acme.dev" {
+		t.Fatalf("the colleague on the same address got no code; the last went to %s", got)
+	}
+	if n := e.sg.AppSignupsRefusedForAddress(); n != 0 {
+		t.Fatalf("%d refused for the address", n)
+	}
+}

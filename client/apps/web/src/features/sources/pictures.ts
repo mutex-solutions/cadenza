@@ -1,6 +1,7 @@
 // Pictures and video of the servers added in this browser. The page's security policy lets them load only from the
 // addresses a cookie names (webapp.AddedServers on the server), since only this browser knows the list. A server
 // may keep its files elsewhere (object storage), which shows in the links it gives, so that address goes there too.
+import { reloadUnlessTyped } from "../../app/staleChunks.ts";
 import type { SourceRegistry } from "./registry.ts";
 
 /** The ports of a host share cookies, so each server on this computer has its own name. */
@@ -70,9 +71,10 @@ export function followSources(r: Pick<SourceRegistry, "getState" | "scope">): vo
 
 /**
  * Loads the page again when its policy blocked a picture from an address the cookie has named since: a policy holds
- * for as long as its page. It happens once for each new address, as the next page's policy has it.
+ * for as long as its page. It happens once for each new address, as the next page's policy has it. A person who typed
+ * something is asked to reload instead.
  */
-export function watchBlockedPictures(reload: () => void = () => location.reload()): void {
+export function watchBlockedPictures(reload: () => void = reloadUnlessTyped): void {
   const inForce = new Set(read().flat());
   document.addEventListener("securitypolicyviolation", (e) => {
     if (!/^(img|media)-src/.test(e.effectiveDirective)) return;

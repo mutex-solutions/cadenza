@@ -3,14 +3,18 @@ import { ActivityIndicator, Linking, StyleSheet, View, useWindowDimensions } fro
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
+import type { PagePlace } from "@cadenza/app-state";
 import type { Spot } from "@cadenza/app-transport/api";
-import { fromHost, jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
+import { fromHost, jsCall, type BridgeMessage, type HostMarker, type HostPost } from "../../lib/bridge";
 import { newBridgeKey } from "../../native/bridgeKey";
 import { fileOrigins, sawFileLink } from "../../lib/fileOrigins";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { fileHints } from "../../lib/kept/files";
+import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { TypeContext } from "../../ui/Text";
+import { usePageQuestions } from "./usePageQuestions";
+import { useViewerScript } from "./useViewerScript";
 
 // The package's class defaults its extra props to `undefined`, which makes
 // all props `never` under strict React 19 types; pin them to "none".
@@ -18,6 +22,14 @@ import { TypeContext } from "../../ui/Text";
 const Web = WebView<{}>;
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- see above
 type Web = WebView<{}>;
+
+/** A page to open on a post, once; another request is another object. */
+export interface GoTo {
+  postId: string;
+  place: PagePlace;
+  /** push: a step Back returns from. */
+  how: "push" | "replace";
+}
 
 interface Props {
   serverUrl: string;
@@ -37,6 +49,26 @@ interface Props {
   /** A post to pick a spot on (Comment on a part); null stops picking. */
   pickFor?: string | null;
   onMarker?: (id: string) => void;
+  /** A paged post moved to another page. */
+  onPage?: (m: Extract<BridgeMessage, { type: "page" }>) => void;
+  /** The posts were drawn anew, each from its start: steps through the pages before are gone. */
+  onDraw?: () => void;
+  /** Opens a page of a post as soon as that post is drawn. */
+  go?: GoTo | null;
+  /** A paged post asks the screen to scroll by this much. */
+  onScrollBy?: (px: number) => void;
+  /** Where this view starts in the screen's scroll view. */
+  onTop?: (y: number) => void;
+  /** Receives the way to run script in the viewer, and null when the view is gone. */
+  inject?: { current: ((js: string) => void) | null };
+  /** The questions the agent put at a part of the post shown, and what a tap on one asks for. */
+  questions?: HostQuestion[];
+  onQuestion?: (id: string, act: QuestionAct, choice?: number) => void;
+  /** Those whose part the page doesn't have: they are for the screen to show. */
+  onUnplaced?: (ids: string[]) => void;
+  /** A question to look for in the page; a new object asks again. onWhere hears how far down it is. */
+  find?: { id: string } | null;
+  onWhere?: (id: string, px: number) => void;
   /** A web page fills the screen. */
   full: boolean;
   onFull: (on: boolean) => void;
@@ -67,9 +99,10 @@ export function PostWebView(props: Props) {
   const { scale, sans, mono } = useContext(TypeContext);
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
-  // null while the phone is still reading its kept copy.
-  const [viewerJs, setViewerJs] = useState<string | null | undefined>(props.viewer ? null : undefined);
+  const viewerJs = useViewerScript(props.viewer);
   const [ready, setReady] = useState(false);
+  // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
+  const [loads, setLoads] = useState(0);
   const [height, setHeight] = useState(0);
   const [origins, setOrigins] = useState(() => fileOrigins(props.serverUrl));
   const key = useMemo(newBridgeKey, []);
@@ -103,25 +136,16 @@ export function PostWebView(props: Props) {
   const screen = Math.round(window.height - insets.top - insets.bottom);
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(jsCall("screen", screen));
-  }, [ready, screen]);
+  }, [ready, loads, screen]);
 
-  const { viewer, full } = props;
+  const { full, inject } = props;
   useEffect(() => {
-    let live = true;
-    const show = (js?: string) => {
-      if (live) setViewerJs(js);
-    };
-    void viewer?.().then(show, () => show());
+    if (!inject) return;
+    inject.current = (js) => web.current?.injectJavaScript(js);
     return () => {
-      live = false;
+      inject.current = null;
     };
-  }, [viewer]);
-
-  useEffect(() => {
-    if (props.pickFor) web.current?.injectJavaScript(jsCall("pick", props.pickFor));
-    else web.current?.injectJavaScript(jsCall("cancelPick"));
-  }, [props.pickFor]);
-
+  }, [inject]);
   useEffect(() => {
     let inner = 0;
     const outer = requestAnimationFrame(() => {
@@ -137,15 +161,44 @@ export function PostWebView(props: Props) {
     if (ready && !full) web.current?.injectJavaScript(jsCall("leaveFullScreen"));
   }, [ready, full]);
 
-  // Drawing again reloads the web page, so what arrives in full screen waits.
-  const drawn = useRef<Pick<Props, "posts" | "markers"> | null>(null);
+  // Drawing again reloads web pages and starts a paged post over, so what arrives in full screen waits, a new reply only
+  // changes the pins, and a post is drawn again only when it changed or one of its files didn't load.
+  const drawn = useRef<(Pick<Props, "posts" | "markers"> & { json: string }) | null>(null);
+  const fileFailed = useRef(false);
+  /** The page each post was on last, to draw it there again. */
+  const pageOf = useRef<Record<string, PagePlace>>({});
+  const went = useRef<GoTo | null>(null);
+  const { posts, markers, go, onDraw } = props;
   useEffect(() => {
     if (!ready || full) return;
-    if (drawn.current?.posts === props.posts && drawn.current.markers === props.markers) return;
-    drawn.current = { posts: props.posts, markers: props.markers };
-    web.current?.injectJavaScript(jsCall("render", props.posts));
-    for (const [postId, list] of Object.entries(props.markers)) web.current?.injectJavaScript(jsCall("markers", postId, list));
-  }, [ready, full, props.posts, props.markers]);
+    const run = (js: string) => web.current?.injectJavaScript(js);
+    const last = drawn.current;
+    const json = last?.posts === posts ? last.json : JSON.stringify(posts);
+    const redraw = !last || last.json !== json || (last.posts !== posts && fileFailed.current);
+    const to = go && go !== went.current && posts.some((p) => p.id === go.postId) ? go : null;
+    if (to) went.current = to;
+    if (redraw) {
+      fileFailed.current = false;
+      const at = posts.flatMap((p) => {
+        const place = to?.postId === p.id ? to.place : pageOf.current[p.id];
+        return place ? [[p.id, place] as const] : [];
+      });
+      run(at.length ? jsCall("render", posts, Object.fromEntries(at)) : jsCall("render", posts));
+      onDraw?.();
+    } else if (to) run(jsCall("openPage", to.postId, to.place, to.how));
+    if (redraw) for (const [postId, list] of Object.entries(markers)) run(jsCall("markers", postId, list));
+    else if (last.markers !== markers)
+      for (const postId of new Set([...Object.keys(last.markers), ...Object.keys(markers)]))
+        run(jsCall("markers", postId, markers[postId] ?? []));
+    drawn.current = { posts, markers, json };
+  }, [ready, loads, full, posts, markers, go, onDraw]);
+
+  // After drawing, so a new page has the post to pick on.
+  useEffect(() => {
+    if (!ready) return;
+    if (props.pickFor) web.current?.injectJavaScript(jsCall("pick", props.pickFor));
+    else web.current?.injectJavaScript(jsCall("cancelPick"));
+  }, [ready, loads, props.pickFor]);
 
   // A page keeps its policy: one that can't draw from where the files are is loaded again, and asks for them anew.
   const page = useRef(html);
@@ -163,18 +216,26 @@ export function PostWebView(props: Props) {
     setOrigins(now);
   }
 
+  const postId = props.posts[0]?.id;
+  usePageQuestions(web, { ready, loads, full, postId }, props.questions, props.find);
+
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
     if (!m) return;
     switch (m.type) {
       case "ready":
+        drawn.current = null;
         setReady(true);
+        setLoads((n) => n + 1);
         props.onFull(false);
         break;
       case "resolve":
         props.resolveFile(m.sha256).then(
           (url) => answerFile(m.id, html, m.sha256, url),
-          () => web.current?.injectJavaScript(jsCall("resolved", m.id, null)),
+          () => {
+            fileFailed.current = true;
+            web.current?.injectJavaScript(jsCall("resolved", m.id, null));
+          },
         );
         break;
       case "open":
@@ -207,6 +268,22 @@ export function PostWebView(props: Props) {
       case "fullscreen":
         props.onFull(m.on);
         break;
+      case "page":
+        pageOf.current[m.postId] = { page: m.page };
+        props.onPage?.(m);
+        break;
+      case "scrollBy":
+        props.onScrollBy?.(m.px);
+        break;
+      case "question":
+        props.onQuestion?.(m.id, m.act, m.choice);
+        break;
+      case "unplaced":
+        if (m.postId === postId) props.onUnplaced?.(m.ids);
+        break;
+      case "where":
+        props.onWhere?.(m.id, m.px);
+        break;
       case "error":
         break;
     }
@@ -223,6 +300,7 @@ export function PostWebView(props: Props) {
   return (
     <View
       testID="post-view"
+      onLayout={(e) => props.onTop?.(e.nativeEvent.layout.y)}
       style={[full ? StyleSheet.absoluteFill : { height: Math.max(height, ready ? 1 : 160) }, { backgroundColor: colors.bg }]}
     >
       {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}

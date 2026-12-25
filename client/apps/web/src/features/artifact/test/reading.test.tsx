@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { singleKeysPref } from "../../../app/prefs.ts";
-import { key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
+import { access, key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
 afterEach(() => singleKeysPref.set(true));
 
@@ -51,6 +51,21 @@ describe("reading an artifact", () => {
       }),
     );
     await waitFor(() => expect(services.library.getState().items[0]?.unread).toBe(false));
+  });
+
+  it("counts versions under the title like the tabs: a question between them has no number", async () => {
+    const view = threadView("t1");
+    const p1 = view.posts[0]!;
+    const posts = [
+      p1,
+      { ...p1, id: "p_q", seq: 2, title: "Which?", attachments: [], question_only: true },
+      { ...p1, id: "p_2", seq: 3, title: "Second" },
+    ];
+    openArtifact({ ...view, thread: { ...view.thread, posts: 3 }, posts });
+    await screen.findByRole("tab", { name: /^Version 2/, selected: true });
+    expect(document.querySelector(".cz-tempo")?.textContent).toMatch(/^Version 2 · /);
+    fireEvent.click(screen.getByRole("tab", { name: /^Version 1/ }));
+    expect(document.querySelector(".cz-tempo")?.textContent).toMatch(/^Version 1 of 2 · /);
   });
 
   it("shows the done summary on a finished thread", async () => {
@@ -120,25 +135,31 @@ describe("reading an artifact", () => {
     ).toEqual(["Version 1 · x", "Version 2 · The promo field moved"]);
   });
 
-  it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {
-    const seen: string[] = [];
-    const scroll = vi.fn(function (this: HTMLElement) {
-      seen.push(this.textContent ?? "");
+  it("keeps the chosen round's tab in view when many rounds scroll sideways, and never scrolls the page for it", async () => {
+    // Laid out by hand: tabs 100 px wide in a strip that shows three.
+    const place = (el: HTMLElement) => (el.role === "tab" ? Array.from(el.parentElement!.children).indexOf(el) * 100 : 0);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return place(this);
     });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    const page = vi.fn();
     const had = HTMLElement.prototype.scrollIntoView;
-    HTMLElement.prototype.scrollIntoView = scroll;
+    HTMLElement.prototype.scrollIntoView = page;
     try {
       const v = threadView("t1");
       const p1 = v.posts[0]!;
       const posts = Array.from({ length: 12 }, (_, i) => ({ ...p1, id: `p_${i + 1}`, seq: i + 1, attachments: [] }));
       openArtifact({ ...v, posts });
-      await screen.findByRole("tablist", { name: "Versions" });
-      expect(seen.at(-1)).toBe("Version 12");
+      const strip = await screen.findByRole("tablist", { name: "Versions" });
+      expect(strip.scrollLeft).toBe(900);
+      strip.scrollLeft = 1100;
       key("h");
-      expect(seen.at(-1)).toBe("Version 11");
-      expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+      expect(strip.scrollLeft).toBe(1000);
+      expect(page.mock.contexts.filter((el) => (el as HTMLElement).role === "tab")).toEqual([]);
     } finally {
       HTMLElement.prototype.scrollIntoView = had;
+      vi.restoreAllMocks();
     }
   });
 
@@ -192,12 +213,12 @@ describe("reading an artifact", () => {
   });
 
   it("shows who can read it when that isn't the level", async () => {
-    openArtifact(undefined, {}, { access: { artifact_id: "t1", rule: "owner", hidden: false, grants: [], readers: 0 } });
+    openArtifact(undefined, {}, { access: access({ rule: "owner" }) });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
   });
 
   it("says of your own artifact that follows the level what its library row says", async () => {
-    openArtifact(ownView("canvas"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0 } });
+    openArtifact(ownView("canvas"), {}, { access: access({ rule: "follow" }) });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
     expect(screen.queryByText(/your default/)).toBeNull();
   });
@@ -251,7 +272,7 @@ describe("questions", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.change(within(card).getByRole("textbox", { name: "Add a note (optional)" }), { target: { value: "until Monday" } });
-    expect(Object.values({ ...sessionStorage }).some((v) => String(v).includes("until Monday"))).toBe(true);
+    expect(Object.values({ ...localStorage }).some((v) => String(v).includes("until Monday"))).toBe(true);
     fireEvent.click(send);
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]?.body).toEqual({ choice: "Quarantine both", text: "until Monday" }),
@@ -329,6 +350,31 @@ describe("questions", () => {
     expect(await screen.findByText("Taken back. Nothing was sent")).toBeTruthy();
   });
 
+  it("opens the whole text of an answered question that is cut off", async () => {
+    // jsdom lays nothing out: two lines of 40 px, unless the card shows it all.
+    const heights = [
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(90),
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.closest(".whole") ? 90 : 40;
+      }),
+    ];
+    openArtifact(
+      threadView("t1", {
+        questions: [question("q_1", { status: "answered", text_html: "<p>Ship it?</p><p><strong>If no:</strong> I wait</p>" })],
+        replies: [
+          { id: "r_1", kind: "answer", thread: "t1", question: "q_1", choice: "Retry once", delivered: true, created_at: Date.now() },
+        ],
+      }),
+    );
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
+    const all = within(card).getByRole("button", { name: "Show all", expanded: false });
+    fireEvent.click(all);
+    expect(card.classList).toContain("whole");
+    fireEvent.click(within(card).getByRole("button", { name: "Show less", expanded: true }));
+    expect(card.classList).not.toContain("whole");
+    for (const h of heights) h.mockRestore();
+  });
+
   it("answers again once the agent has the answer, as a correction, with the keys", async () => {
     const view = threadView("t1", {
       questions: [question("q_1", { status: "answered" })],
@@ -387,7 +433,7 @@ describe("questions", () => {
     expect(card.textContent).toContain("Claude Code has it");
     fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
     expect(within(card).getByRole("status").textContent).toContain(
-      "session has ended, so it can't get a new answer. Add a comment instead: if a session continues this work, it gets it.",
+      "session has ended, so it can't get a new answer. Add a comment instead.",
     );
     expect(within(card).queryByRole("radio")).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Cancel" }));
@@ -635,7 +681,7 @@ describe("reviews", () => {
     const p1 = base.posts[0]!;
     const view = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
     const { f } = openArtifact(view, { "POST /api/v1/questions/q_r/dismiss": ok });
-    fireEvent.click(await screen.findByRole("button", { name: "Show it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show" }));
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
     expect(within(card).getByRole("status").textContent).toContain("A new version arrived");
     expect((within(card).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
@@ -689,7 +735,7 @@ describe("words not sent yet", () => {
     expect(screen.getByRole("button", { name: "plan.pdf" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(Object.keys(sessionStorage).filter((k) => k.endsWith(".changes"))).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.endsWith(".changes"))).toEqual([]);
   });
 });
 

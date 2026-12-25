@@ -1,0 +1,42 @@
+# Settings → Clients on a Local source (test guide v6-device): another phone
+# asks to connect, its request shows the same code as that phone, Approve lets
+# it in, and Remove signs it out again. Inputs: SERVER_URL, API_URL, PASSWORD.
+appId: solutions.mutex.cadenza
+---
+- runFlow: steps/sign-in.yaml
+- runScript: steps/ask-to-connect.js
+- tapOn:
+    id: "library-more"
+- tapOn:
+    id: "menu-settings"
+- scrollUntilVisible:
+    element:
+      id: "source-.*"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "source-.*"
+    index: 0
+- scrollUntilVisible:
+    element: "${output.name} wants to connect and shows code ${output.code}."
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- tapOn:
+    text: "Approve"
+    below: "${output.name} wants to connect and shows code ${output.code}."
+    index: 0
+- extendedWaitUntil:
+    notVisible: "${output.name} wants to connect.*"
+    timeout: 15000
+- runScript: steps/collect-sign-in.js
+- scrollUntilVisible:
+    element: "Remove ${output.name}"
+    direction: UP
+    centerElement: true
+- tapOn: "Remove ${output.name}"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    notVisible: "Remove ${output.name}"
+    timeout: 15000
+- runScript: steps/check-signed-out.js

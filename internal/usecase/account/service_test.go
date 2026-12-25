@@ -206,3 +206,16 @@ func pairAs(t *testing.T, e *testkit.Env, id kernel.OwnerID, name string) string
 	must(t, err)
 	return poll.MachineKey
 }
+
+// An account's name is cut after 80 characters, not 80 bytes.
+func TestAnAccountsNameIsCutByCharacters(t *testing.T) {
+	e := testkit.New(t)
+	e.Owner(t)
+	e.Public(t)
+	name := strings.Repeat("ế", 80)
+	a, err := e.Accounts.Create(ctx, account.NewAccount{Email: "mai@acme.dev", Name: name + "ế"})
+	must(t, err)
+	if a.Name != name {
+		t.Fatalf("the name is %q", a.Name)
+	}
+}

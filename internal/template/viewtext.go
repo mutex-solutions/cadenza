@@ -7,16 +7,32 @@ import (
 
 // ViewText is a View as plain text, for reading where nothing renders it:
 // each slot's label, then the words in its value in order. Markdown stays
-// as written; rendered HTML and file references are left out.
+// as written; rendered HTML and file references are left out. Table rows, key
+// numbers, checklist items and a chart's rows of data take one line each. In a view
+// with pages each page starts with its title on a line of its own.
 func ViewText(view json.RawMessage) string {
 	var v View
-	if json.Unmarshal(view, &v) != nil {
+	if v.read(view, true) != nil { // figures stay as they were posted
 		return ""
 	}
 	var b strings.Builder
+	title := map[string]string{} // by the first slot of each page
+	for _, p := range v.Pages {
+		if len(p.Slots) > 0 {
+			title[p.Slots[0]] = p.Title
+		}
+	}
 	for _, s := range v.Slots {
-		var lines []string
-		words(s.Value, &lines)
+		if t, ok := title[s.Name]; ok {
+			if b.Len() > 0 {
+				b.WriteString("\n")
+			}
+			b.WriteString("# " + t + "\n")
+		}
+		if len(v.Pages) > 0 {
+			s.Label = s.Heading
+		}
+		lines := slotLines(s)
 		if len(lines) == 0 {
 			continue
 		}
@@ -31,12 +47,158 @@ func ViewText(view json.RawMessage) string {
 	return b.String()
 }
 
+func slotLines(s ViewSlot) []string {
+	var lines []string
+	switch s.Block {
+	case BlockTable:
+		t, _ := s.Value.(map[string]any)
+		rows, _ := t["rows"].([]any)
+		for _, row := range append([]any{t["columns"]}, rows...) {
+			if cells, _ := row.([]any); len(cells) > 0 {
+				lines = append(lines, rowLine(cells))
+			}
+		}
+	case BlockMetrics:
+		items, _ := s.Value.([]any)
+		for _, item := range items {
+			m, _ := item.(map[string]any)
+			lines = append(lines, metricLine(m))
+		}
+	case BlockChecklist:
+		items, _ := s.Value.([]any)
+		for _, item := range items {
+			m, _ := item.(map[string]any)
+			box := "[ ] "
+			if m["done"] == true {
+				box = "[x] "
+			}
+			lines = append(lines, box+oneLine(m["text"]))
+		}
+	case BlockChart:
+		chartLines(s.Value, &lines)
+	default:
+		words(s.Value, &lines)
+	}
+	return lines
+}
+
+func rowLine(cells []any) string {
+	out := make([]string, len(cells))
+	for i, c := range cells {
+		out[i] = oneLine(c)
+	}
+	return strings.Join(out, " | ")
+}
+
+// metricLine is one key number, like "p95 latency: 120 ms (before 340 ms)".
+func metricLine(m map[string]any) string {
+	unit := oneLine(m["unit"])
+	if unit != "" {
+		unit = " " + unit
+	}
+	line := oneLine(m["label"]) + ": " + oneLine(m["value"]) + unit
+	var change []string
+	if before := oneLine(m["before"]); before != "" {
+		change = append(change, "before "+before+unit)
+	}
+	if delta := oneLine(m["delta"]); delta != "" {
+		change = append(change, "change "+delta)
+	}
+	if len(change) > 0 {
+		line += " (" + strings.Join(change, ", ") + ")"
+	}
+	return line
+}
+
+// chartLines adds what a chart says in words: its titles, those of its axes
+// too, and its data as a table. The rest is how to draw it.
+func chartLines(v any, lines *[]string) {
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			chartLines(e, lines)
+		}
+	case map[string]any:
+		for _, k := range []string{"title", "description"} {
+			text := x[k]
+			if m, ok := text.(map[string]any); ok {
+				text = []any{m["text"], m["subtitle"]}
+			}
+			if s := oneLine(text); s != "" {
+				*lines = append(*lines, s)
+			}
+		}
+		for _, k := range sortedKeys(x) {
+			switch k {
+			case "title", "description":
+			case "data":
+				data, _ := x[k].(map[string]any)
+				dataLines(data["values"], lines)
+			case "datasets":
+				sets, _ := x[k].(map[string]any)
+				for _, name := range sortedKeys(sets) {
+					dataLines(sets[name], lines)
+				}
+			default:
+				chartLines(x[k], lines)
+			}
+		}
+	}
+}
+
+// dataLines adds a chart's data: the fields' names, then a line per row.
+func dataLines(v any, lines *[]string) {
+	rows, ok := v.([]any)
+	if !ok {
+		words(v, lines)
+		return
+	}
+	fields := map[string]any{}
+	for _, row := range rows {
+		m, _ := row.(map[string]any)
+		for k := range m {
+			fields[k] = nil
+		}
+	}
+	names := sortedKeys(fields)
+	if len(names) > 0 {
+		*lines = append(*lines, strings.Join(names, " | "))
+	}
+	for _, row := range rows {
+		m, ok := row.(map[string]any)
+		if !ok {
+			*lines = append(*lines, oneLine(row))
+			continue
+		}
+		cells := make([]any, len(names))
+		for i, name := range names {
+			cells[i] = m[name]
+		}
+		*lines = append(*lines, rowLine(cells))
+	}
+}
+
+// oneLine is a value's words on one line.
+func oneLine(v any) string {
+	var parts []string
+	words(v, &parts)
+	return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+}
+
 func words(v any, out *[]string) {
 	switch x := v.(type) {
 	case string:
 		if strings.TrimSpace(x) != "" {
 			*out = append(*out, x)
 		}
+	case json.Number:
+		*out = append(*out, x.String())
+	case bool:
+		word := "no"
+		if x {
+			word = "yes"
+		}
+		*out = append(*out, word)
 	case []any:
 		for _, e := range x {
 			words(e, out)

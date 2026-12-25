@@ -1,0 +1,116 @@
+import { useState } from "react";
+import { StyleSheet } from "react-native";
+import {
+  answerSummary,
+  askedLine,
+  queueRecommended,
+  questionWords,
+  recommendedRest,
+  waitingAnswer,
+  wordsKey,
+  type Asked,
+} from "@cadenza/app-state";
+import type { PostView } from "@cadenza/app-transport/api";
+import { MONO, useTheme } from "../../../theme";
+import { Button } from "../../../ui/Button";
+import { Note } from "../../../ui/Note";
+import { SectionLabel } from "../../../ui/SectionLabel";
+import { Segmented } from "../../../ui/Segmented";
+import { Sheet } from "../../../ui/Sheet";
+import { Text } from "../../../ui/Text";
+import { CommentRows } from "./CommentRows";
+import { ALL } from "./useAnswering";
+import type { Questions } from "./useQuestions";
+import { Row, WaitingRow } from "./WaitingRow";
+
+const FILTERS = [
+  { value: "all", label: questionWords.all },
+  { value: "open", label: questionWords.open },
+] as const;
+
+const title = (a: Asked) => askedLine(a.q);
+
+function stateLine(a: Asked, post?: PostView): string {
+  if (a.state === "open") return questionWords.notAnswered;
+  if (a.state === "waiting") return questionWords.waiting;
+  if (a.state === "withdrawn") return questionWords.withdrawn;
+  if (a.state === "skipped") return questionWords.skipped;
+  return a.reply ? answerSummary(a.reply, post ? [post] : []) : "";
+}
+
+/** All questions of a version. First what waits to be sent, to change or take out; then every question, or the open ones. */
+export function QuestionList(props: { questions: Questions; post?: PostView; visible: boolean; onClose: () => void }) {
+  const { colors } = useTheme();
+  const { questions: qs, post, onClose } = props;
+  const [filter, setFilter] = useState<"all" | "open">("all");
+  const waiting = qs.asked.filter((a) => a.state === "waiting");
+  const rows = qs.asked.filter((a) => filter === "all" || a.state === "open");
+  const recommended = qs.canQueue ? recommendedRest(qs.asked, qs.store.read).length : 0;
+  const goTo = (id: string) => {
+    onClose();
+    qs.go(id);
+  };
+  const footer = (
+    <>
+      {qs.errors[ALL] ? <Note tone="error">{qs.errors[ALL]}</Note> : null}
+      {qs.held ? <Note>{qs.held}</Note> : null}
+      {recommended ? (
+        <Button
+          testID="use-recommended"
+          title={`${questionWords.useRecommended} (${recommended})`}
+          onPress={() => queueRecommended(qs.store, qs.asked)}
+        />
+      ) : null}
+      {qs.waiting ? (
+        <Button
+          testID="list-send-all"
+          title={`${questionWords.sendAll} (${qs.waiting})`}
+          kind="accent"
+          busy={qs.busy === ALL}
+          disabled={!!qs.held}
+          onPress={() => void qs.sendAll().then((ok) => ok && onClose())}
+        />
+      ) : null}
+    </>
+  );
+  return (
+    <Sheet
+      visible={props.visible}
+      title={questionWords.questions}
+      onClose={onClose}
+      testID="question-sheet"
+      footer={recommended || qs.waiting ? footer : undefined}
+    >
+      {qs.waiting ? <SectionLabel inSheet>{questionWords.waiting}</SectionLabel> : null}
+      {waiting.map((a) => (
+        <WaitingRow
+          key={a.q.id}
+          title={title(a)}
+          line={waitingAnswer(a.q, qs.store.read(wordsKey.answer(a.q.id)))}
+          busy={qs.busy === ALL}
+          goes={qs.goesOf(a)}
+          onGoes={(to) => qs.pickFor(a, to)}
+          onPress={() => goTo(a.q.id)}
+          onChange={() => {
+            qs.act(a.q.id, "change");
+            goTo(a.q.id);
+          }}
+          onTakeOut={() => qs.act(a.q.id, "take-out")}
+        />
+      ))}
+      {post ? <CommentRows comments={qs.comments} post={post} store={qs.store} goesOf={qs.commentGoes} busy={qs.busy === ALL} /> : null}
+      {qs.asked.length ? <Segmented label="Show" options={FILTERS} value={filter} onChange={setFilter} /> : null}
+      {rows.map((a, i) => (
+        <Row
+          key={a.q.id}
+          title={title(a)}
+          line={[a.q.group !== rows[i - 1]?.q.group ? a.q.group : "", stateLine(a, post)].filter(Boolean).join(" · ")}
+          onPress={() => goTo(a.q.id)}
+        />
+      ))}
+      {qs.asked.length && !rows.length ? <Text style={[styles.none, { color: colors.text2 }]}>{questionWords.nothingOpen}</Text> : null}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({ none: { fontFamily: MONO, fontSize: 13, lineHeight: 19 } });

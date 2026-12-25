@@ -16,6 +16,15 @@ func TestVersionOlder(t *testing.T) {
 	}
 }
 
+func TestFromCommit(t *testing.T) {
+	for v, want := range map[string]bool{"v0.3.3-43-g05ab2949": true, "v0.3.3-1-g05ab2949-dirty": true, "v0.4.0-rc.1-2-gabcdef0": true,
+		"v0.3.3": false, "0.4.0-rc.1": false, "v0.3.3-dirty": false, "dev": false, "": false} {
+		if FromCommit(v) != want {
+			t.Errorf("FromCommit(%q) = %v", v, !want)
+		}
+	}
+}
+
 func TestReleaseNewer(t *testing.T) {
 	cases := map[[2]string]bool{{"0.3.0", "0.2.9"}: true, {"0.2.9", "0.2.1"}: false, {"1.0.0", "0.9.0"}: true, {"dev", "0.1.0"}: false,
 		{"0.3.0", "dev"}: false, {"0.3.0", ""}: false, {"v0.3.0", "0.2.0"}: true}

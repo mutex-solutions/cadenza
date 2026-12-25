@@ -17,6 +17,9 @@ import {
   type TokenShelf,
 } from "@cadenza/app-state";
 import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
+import type { LibraryItem } from "@cadenza/app-transport/api";
+import { forgetWords } from "../../app/unsentWords.ts";
+import { OwedSignOuts } from "./owedSignOuts.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
 import { refuseAddress } from "./refuseAddress.ts";
 import {
@@ -25,7 +28,7 @@ import {
   homeNameOf,
   signInBlock,
   sourceFilters,
-  statusOf,
+  viewOf,
   webCrypto,
   type Pending,
   type RegistryDeps,
@@ -44,6 +47,7 @@ const ACCOUNT_KEY = "cadenza.source-account";
 export class SourceRegistry {
   readonly tokens: SourceTokens;
   private readonly d: RegistryDeps;
+  private readonly owed: OwedSignOuts;
   /** Why this page can't sign in to another source, "" when it can (signInBlock). */
   readonly noSignIn: string;
   readonly now: () => number;
@@ -74,6 +78,7 @@ export class SourceRegistry {
     this.tab = d.tab ?? d.shelf;
     this.now = d.now ?? Date.now;
     this.tokens = new SourceTokens({ shelf: d.shelf, fetch: d.fetch, now: this.now, exclusive: d.exclusive });
+    this.owed = new OwedSignOuts(d, this.now);
     this.noSignIn = signInBlock(d.origin);
     this.homeName = homeNameOf(this.d.origin);
     this.list = this.readList();
@@ -118,6 +123,8 @@ export class SourceRegistry {
     if (!on) {
       for (const id of [...this.scopes.keys()]) this.dropScope(id);
       this.tokens.clearAll(this.list.map((s) => s.id));
+      for (const s of this.list) forgetWords(s.id);
+      this.owed.clear();
       this.clearPending();
       this.adding = false;
       this.session = "";
@@ -174,22 +181,21 @@ export class SourceRegistry {
     }
   }
 
-  /** The home account signed out: every source's sign-in ends here (and, best effort, on the source), so a
-   * different home account never inherits them.
-   */
+  /** Ends a source's sign-in: here at once, and on the source now or when it can next be reached. */
+  private async leave(s: Source): Promise<void> {
+    const [refresh, access] = [this.tokens.refreshToken(s.id), this.tokens.token(s.id)];
+    this.tokens.clear(s.id);
+    if (refresh) await this.owed.end(s.url, refresh, access);
+  }
+
+  /** Tells the sources that were out of reach of the sign-outs they missed. */
+  retrySignOuts(): void {
+    if (this.enabled) this.owed.retry();
+  }
+
+  /** The home account signed out: every source's sign-in ends, so a different home account never inherits them. */
   resetSession(): void {
-    // Best effort, with each token as it is now: the tokens here are gone before any answer.
-    for (const [id, sc] of this.scopes) {
-      const token = this.tokens.token(id);
-      if (!token) continue;
-      void this.d
-        .fetch(`${sc.source.url}/api/v1/auth/logout`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          keepalive: true,
-        })
-        .catch(() => undefined);
-    }
+    for (const s of this.list) void this.leave(s);
     this.stop();
     this.tokens.clearAll(this.list.map((s) => s.id));
     this.clearPending();
@@ -204,6 +210,7 @@ export class SourceRegistry {
     this.started = true;
     if (!this.enabled) return this.publish();
     for (const s of this.list) if (this.tokens.signedIn(s.id)) this.connect(s);
+    this.retrySignOuts();
     this.publish();
   }
 
@@ -265,6 +272,15 @@ export class SourceRegistry {
     this.publish();
   }
 
+  /** The New button: every source shown makes its order new. Answers with the newest row that waited in each. */
+  sortShown(): { library: LibraryStore; row: LibraryItem }[] {
+    const shown = [...this.scopes.values()].filter((sc) => !this.only || this.only === sc.source.id);
+    return shown.flatMap(({ library }) => {
+      const row = library.sort();
+      return row ? [{ library, row }] : [];
+    });
+  }
+
   private validate(url: string): ReturnType<typeof addSource> {
     if (!this.enabled) return { ok: false, error: "This server doesn't let its web app add other servers." };
     if (this.noSignIn) return { ok: false, error: this.noSignIn };
@@ -286,6 +302,7 @@ export class SourceRegistry {
     const { id } = r.source;
     if (this.nameTaken(id, r.source.name)) r.source.name = id;
     // A newly added server starts signed out, whatever an older entry left behind.
+    forgetWords(id);
     this.tokens.clear(id);
     this.list = r.list;
     this.saveList();
@@ -365,10 +382,11 @@ export class SourceRegistry {
 
   /** signOut ends this device's sign-in to a source; the source stays in the list. */
   async signOut(id: string): Promise<void> {
-    const sc = this.scopes.get(id);
-    // Tell the source, but never wait long: the token here goes either way.
-    if (sc) await Promise.race([sc.client.call("logout").catch(() => undefined), new Promise((ok) => setTimeout(ok, 3000))]);
-    this.tokens.clear(id);
+    const s = this.source(id);
+    const told = s && this.leave(s);
+    forgetWords(id);
+    // Never wait long for the source: the token and the words here are gone already.
+    if (told) await Promise.race([told, new Promise((ok) => setTimeout(ok, 3000))]);
   }
 
   /** remove signs out of a source and drops it from this device. Nothing on it changes. */
@@ -452,32 +470,13 @@ export class SourceRegistry {
   private publish(): void {
     const sources: SourceView[] = this.enabled
       ? this.list.map((source) => {
-          const sc = this.scopes.get(source.id);
-          const signedIn = this.tokens.signedIn(source.id);
-          const mode = this.modes.get(source.id);
-          if (!sc)
-            return {
-              source,
-              status: signedIn ? "loading" : "signed-out",
-              needs: 0,
-              total: 0,
-              matching: 0,
-              starred: 0,
-              ...(mode ? { mode } : {}),
-            };
-          const st = sc.library.getState();
-          const status = statusOf(signedIn, st);
-          const lastOk = this.lastOk.get(source.id);
-          return {
-            source,
-            status,
-            needs: st.counts?.needs_you ?? 0,
-            total: st.counts?.total ?? 0,
-            matching: st.counts?.matching ?? 0,
-            starred: st.counts?.starred ?? 0,
-            ...(mode ? { mode } : {}),
-            ...(status === "offline" && lastOk ? { lastOk } : {}),
-          };
+          const { id } = source;
+          return viewOf(source, {
+            signedIn: this.tokens.signedIn(id),
+            library: this.scopes.get(id)?.library.getState(),
+            lastOk: this.lastOk.get(id),
+            mode: this.modes.get(id),
+          });
         })
       : [];
     this.state = {

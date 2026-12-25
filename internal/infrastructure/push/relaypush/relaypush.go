@@ -40,7 +40,15 @@ type Config struct {
 	HTTPClient *http.Client
 	// Now is the clock for time stamps; nil means time.Now.
 	Now func() time.Time
+	// Wait pauses before the one retry after the relay said "too many";
+	// nil means a timer that ends early with ctx. Tests replace it.
+	Wait func(ctx context.Context, d time.Duration) error
 }
+
+// retryAfter is how long Send waits before it asks a relay that answered
+// "too many" once more. The relay's limits are approximate, so a push just
+// over one often passes a moment later.
+const retryAfter = 2 * time.Second
 
 // Sender delivers notify.Messages through the relay.
 type Sender struct {
@@ -62,6 +70,9 @@ func New(cfg Config) (*Sender, error) {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.Wait == nil {
+		cfg.Wait = wait
 	}
 	return &Sender{cfg: cfg, push: strings.TrimRight(cfg.URL, "/") + PathPush}, nil
 }
@@ -109,14 +120,35 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 	if err != nil {
 		return notify.Result{}, kernel.Internal(err, "encode push")
 	}
+	res, status, err := s.post(ctx, body)
+	if status == http.StatusTooManyRequests && s.cfg.Wait(ctx, retryAfter) == nil {
+		res, _, err = s.post(ctx, body)
+	}
+	return res, err
+}
+
+// post signs body and sends it once.
+func (s *Sender) post(ctx context.Context, body []byte) (notify.Result, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.push, bytes.NewReader(body))
 	if err != nil {
-		return notify.Result{}, kernel.Internal(err, "build push request")
+		return notify.Result{}, 0, kernel.Internal(err, "build push request")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(HeaderKey, base64.RawURLEncoding.EncodeToString(s.cfg.Key.Public().(ed25519.PublicKey)))
 	req.Header.Set(HeaderSignature, base64.RawURLEncoding.EncodeToString(ed25519.Sign(s.cfg.Key, body)))
 	return s.do(req)
+}
+
+// wait pauses for d, or ends early with ctx's error.
+func wait(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // encode writes p as compact JSON, leaving <, > and & as they are.
@@ -142,23 +174,23 @@ func clip(t string) string {
 	return t + "…"
 }
 
-// do sends the request and reads the relay's answer.
-func (s *Sender) do(req *http.Request) (notify.Result, error) {
+// do sends the request and reads the relay's answer and its status.
+func (s *Sender) do(req *http.Request) (notify.Result, int, error) {
 	resp, err := s.cfg.HTTPClient.Do(req)
 	if err != nil {
 		e := kernel.Unavailable("push relay unreachable")
 		e.Err = err
-		return notify.Result{}, e
+		return notify.Result{}, 0, e
 	}
 	defer resp.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	switch {
 	case resp.StatusCode == http.StatusGone:
-		return notify.Result{Gone: true}, nil
+		return notify.Result{Gone: true}, resp.StatusCode, nil
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		return notify.Result{}, nil
+		return notify.Result{}, resp.StatusCode, nil
 	}
 	e := kernel.Unavailable("push relay answered %d", resp.StatusCode)
 	e.Err = fmt.Errorf("%s", strings.TrimSpace(string(answer)))
-	return notify.Result{}, e
+	return notify.Result{}, resp.StatusCode, e
 }

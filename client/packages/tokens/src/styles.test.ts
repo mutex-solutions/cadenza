@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { contrast, mix } from "./color.ts";
-import { DEFAULT_STYLE, STYLES, styleById, TEXT_SIZES } from "./styles.ts";
+import { DEFAULT_STYLE, STYLE_IDS } from "./ids.ts";
+import { STYLES, styleById, TEXT_SIZES } from "./styles.ts";
 
 describe("styles", () => {
   it("has the six styles, in order, with unique ids", () => {
     expect(STYLES.map((s) => s.id)).toEqual(["graphite", "redpencil", "slate", "studio", "terminal", "soft"]);
+    expect(STYLES.map((s) => s.id)).toEqual(STYLE_IDS);
     expect(new Set(STYLES.map((s) => s.name)).size).toBe(STYLES.length);
   });
 

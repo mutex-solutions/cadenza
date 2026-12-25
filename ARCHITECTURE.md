@@ -127,6 +127,7 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/infrastructure/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
 | `internal/app` | composition root | Configuration from `CADENZA_*`, the wire injector, HTTP routing and middleware, `/healthz` and `/metrics`, background jobs (sweeps, pruning). |
 | `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload. |
+| `internal/pkg/filelock` | shared | A file lock the system drops with its process: the SQLite writer claim and the CLI's settings and session keys. |
 | `internal/selfupdate` | shared | Replaces a running binary with a checked release: `cadenza upgrade` and `cadenza-server upgrade`. |
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |

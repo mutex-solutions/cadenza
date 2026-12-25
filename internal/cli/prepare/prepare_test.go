@@ -1,10 +1,13 @@
 package prepare
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"os"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -80,6 +83,36 @@ func TestOtherPassThrough(t *testing.T) {
 	checkRef(t, p)
 	_, err = File(context.Background(), path, Options{Limits: Limits{OtherBytes: 2}})
 	requireInvalid(t, err)
+}
+
+// inUTF16 is text as a UTF-16 file with its byte order mark, little and big
+// endian.
+func inUTF16(text string) (le, be []byte) {
+	for _, u := range utf16.Encode([]rune("\ufeff" + text)) {
+		le, be = binary.LittleEndian.AppendUint16(le, u), binary.BigEndian.AppendUint16(be, u)
+	}
+	return le, be
+}
+
+// A text file saved as UTF-16, as Windows tools write logs, is checked too,
+// in either byte order, and so is one cut inside a character at the limit.
+func TestTextFilesInOtherEncodingsWarnAboutSecrets(t *testing.T) {
+	line := "token used: ghp_" + strings.Repeat("Ab1", 12) + " ✓\n"
+	le, be := inUTF16(line)
+	for name, content := range map[string][]byte{"le.log": le, "be.log": be} {
+		p, err := File(context.Background(), writeFile(t, name, content), Options{})
+		if err != nil || len(p.Warnings) != 1 || !strings.HasPrefix(p.Warnings[0], name+": found 1 secret-looking value(s) (github-token)") {
+			t.Errorf("%s: %v, warnings %q", name, err, p.Warnings)
+		}
+		if p != nil && !bytes.Equal(checkRef(t, p), content) {
+			t.Errorf("%s: the bytes changed", name)
+		}
+	}
+	cut := int64(strings.Index(line, "✓") + 1)
+	p, err := File(context.Background(), writeFile(t, "cut.log", []byte(line)), Options{Limits: Limits{ScanBytes: cut}})
+	if err != nil || len(p.Warnings) != 2 || !strings.Contains(p.Warnings[1], "found 1 secret-looking value(s)") {
+		t.Fatalf("cut inside a character: %v, warnings %q", err, p.Warnings)
+	}
 }
 
 // A text file is uploaded as it is, so secret-looking text in it is warned
@@ -162,5 +195,65 @@ func TestInlineRedactsAndLimits(t *testing.T) {
 func TestReplaceExt(t *testing.T) {
 	if replaceExt("/a/b/shot.final.png", ".webp") != "shot.final.webp" || replaceExt("x", ".mp4") != "x.mp4" {
 		t.Fatal("replaceExt wrong")
+	}
+}
+
+// A web page saved as UTF-16 goes up as UTF-8, which is what the viewer
+// reads, with its secrets hidden and its local files refused as in any page.
+func TestAPageInUTF16IsReadAsAPage(t *testing.T) {
+	token := "ghp_" + strings.Repeat("Ab1", 12)
+	upload := func(content []byte) (string, []string) {
+		t.Helper()
+		p, err := File(context.Background(), writeFile(t, "report.html", content), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(checkRef(t, p)), p.Warnings
+	}
+	le, be := inUTF16("<!doctype html><p>Café, token " + token + "</p>")
+	for order, content := range map[string][]byte{"little endian": le, "big endian": be} {
+		if got, warnings := upload(content); got != "<!doctype html><p>Café, token [redacted github-token]</p>" || len(warnings) != 1 {
+			t.Errorf("%s: uploaded %q, warnings %q", order, got, warnings)
+		}
+	}
+	clean, _ := inUTF16("<!doctype html><p>Café</p>")
+	if got, warnings := upload(clean); got != "<!doctype html><p>Café</p>" || len(warnings) != 0 {
+		t.Errorf("without a secret: uploaded %q, warnings %q", got, warnings)
+	}
+	local, _ := inUTF16(`<img src="shot.png">`)
+	_, err := File(context.Background(), writeFile(t, "local.html", local), Options{})
+	requireInvalid(t, err)
+	// Two bytes a character in UTF-16, three in UTF-8: the limit is for what is uploaded.
+	grows, _ := inUTF16(strings.Repeat("\u4e2d", 20))
+	_, err = File(context.Background(), writeFile(t, "grows.html", grows), Options{Limits: Limits{PageBytes: 50}})
+	requireInvalid(t, err)
+}
+
+// A note or diagram saved as UTF-16 keeps its words, with secrets hidden.
+func TestInlineTextInUTF16KeepsItsWords(t *testing.T) {
+	le, be := inUTF16("Café\nkey AKIA" + "ABCDEFGHIJKLMNOP")
+	for name, want := range map[string]string{
+		"notes.txt": "Café  \nkey [redacted aws-access-key]",
+		"notes.md":  "Café\nkey [redacted aws-access-key]",
+		"flow.mmd":  "Café\nkey [redacted aws-access-key]",
+	} {
+		for order, content := range map[string][]byte{"little endian": le, "big endian": be} {
+			p, err := File(context.Background(), writeFile(t, name, content), Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.Text != want || len(p.Warnings) != 1 {
+				t.Errorf("%s, %s: got %q, warnings %q", name, order, p.Text, p.Warnings)
+			}
+		}
+	}
+}
+
+// A private key is refused in UTF-16 as it is in UTF-8.
+func TestAPrivateKeyInUTF16IsRefused(t *testing.T) {
+	le, be := inUTF16("-----BEGIN RSA PRIVATE KEY" + "-----\nMIIE\n")
+	for _, content := range [][]byte{le, be} {
+		_, err := File(context.Background(), writeFile(t, "deploy.log", content), Options{})
+		requireInvalid(t, err)
 	}
 }

@@ -90,11 +90,11 @@ func TestEachEventNotifiesOnce(t *testing.T) {
 		{eventlogdomain.EventCopyPublished, notifydomain.KindPublish},
 		{eventlogdomain.EventDeviceSignedIn, notifydomain.KindDevice},
 	}
-	shared := sharedWith(t, e, owner)
+	refs := map[string]string{eventlogdomain.EventCopyShared: sharedWith(t, e, owner), eventlogdomain.EventPublishRequested: publishRequest(t, e, a, owner)}
 	for i, m := range more {
-		ev := eventlogdomain.Event{Seq: int64(1000 + i), Owner: owner, Kind: m.kind, ThreadID: threadID, At: e.Clock.Now()}
-		if m.kind == eventlogdomain.EventCopyShared {
-			ev.RefID = shared
+		ev := eventlogdomain.Event{Seq: int64(1000 + i), Owner: owner, Kind: m.kind, ThreadID: threadID, RefID: refs[m.kind], At: e.Clock.Now()}
+		if m.kind == eventlogdomain.EventCopyPublished {
+			ev.RefID = linkBy(t, e, a, threadID, false)
 		}
 		events = append(events, ev)
 	}
@@ -116,6 +116,23 @@ func TestEachEventNotifiesOnce(t *testing.T) {
 			t.Fatalf("kind %s: %d notifications, want %d (all: %v)", k, kinds[k], n, kinds)
 		}
 	}
+}
+
+// publishRequest is a request of a's to send work of its own to a person.
+func publishRequest(t *testing.T, e *testkit.Env, a library.Actor, owner kernel.OwnerID) string {
+	t.Helper()
+	show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Report", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Sharing.AddHost(ctx, owner, sharing.ShareHostInput{URL: "https://team.test", Key: sharingdomain.PrefixHostKey + "k"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.Sharing.AgentShare(ctx, a, show.ThreadID, sharing.AgentShareInput{ToPerson: "mai@people.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.RequestID
 }
 
 func TestKindsTurnedOffDoNotNotify(t *testing.T) {
@@ -205,6 +222,61 @@ func sharedWith(t *testing.T, e *testkit.Env, owner kernel.OwnerID) string {
 		t.Fatal(err)
 	}
 	return out.ID
+}
+
+// linkBy records a public link that agent a made of an artifact.
+func linkBy(t *testing.T, e *testkit.Env, a library.Actor, artifact string, synced bool) string {
+	t.Helper()
+	c := sharingdomain.NewSent(sharingdomain.Original{Owner: a.Owner, ArtifactID: artifact, Title: "Plan", Version: 1},
+		sharingdomain.AudiencePublic, synced, e.Clock.Now())
+	c.SentBy, c.MachineID = "Codex", a.MachineID
+	if err := e.Store.Sharing().CreateSent(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	return c.ID
+}
+
+// A link's notification names the agent that made it, not the one that made
+// the artifact, and says when the link keeps up to date, with private titles
+// too, which show nothing of the artifact.
+func TestLinkNotificationNamesItsMaker(t *testing.T) {
+	for _, c := range []struct {
+		private bool
+		want    [2][2]string // title and body: a frozen link, then one that keeps up to date
+	}{
+		{false, [2][2]string{{"Codex · macbook — Plan", "Made a public link to this."},
+			{"Codex · macbook — Plan", "Made a public link to this. It keeps up to date."}}},
+		{true, [2][2]string{{"Codex made a public link · macbook", "Open Cadenza to see it."},
+			{"Codex made a public link that keeps up to date · macbook", "Open Cadenza to see it."}}},
+	} {
+		e, owner, a := setup(t)
+		show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Plan", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := notifydomain.DefaultPreferences()
+		set.PrivateTitles = c.private
+		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
+			t.Fatal(err)
+		}
+		_, other := e.Session(t, e.Machine(t, "macbook"), "s2")
+		for i, synced := range []bool{false, true} {
+			ev := eventlogdomain.Event{Seq: int64(2000 + i), Owner: owner, Kind: eventlogdomain.EventCopyPublished, ThreadID: show.ThreadID,
+				RefID: linkBy(t, e, other, show.ThreadID, synced), At: e.Clock.Now()}
+			if err := e.Notify.Handle(ctx, ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+		msgs := e.Push.Messages()
+		if len(msgs) != 2 {
+			t.Fatalf("messages %+v", msgs)
+		}
+		for i, want := range c.want {
+			if m := msgs[i]; m.Title != want[0] || m.Body != want[1] {
+				t.Errorf("private %v: message %+v, want %q", c.private, m, want)
+			}
+		}
+	}
 }
 
 // A standalone ask posts its decision and asks: one notification, as the

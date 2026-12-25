@@ -27,14 +27,16 @@ type Request struct {
 	SessionID  string
 	MachineID  string
 	Reason     string // the agent's own, unverified words
-	Status     string // spec.RequestOpen, RequestAllowed, RequestDenied or RequestExpired
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
-	DecidedAt  *time.Time
+	// WantsEdit: it asks to edit, not only to read.
+	WantsEdit bool
+	Status    string // spec.RequestOpen, RequestAllowed, RequestDenied or RequestExpired
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	DecidedAt *time.Time
 }
 
 // NewRequest makes an open request from v for artifactID.
-func NewRequest(v permissiondomain.Viewer, artifactID, reason string, now time.Time) (*Request, error) {
+func NewRequest(v permissiondomain.Viewer, artifactID, reason string, wantsEdit bool, now time.Time) (*Request, error) {
 	if !v.Valid() || artifactID == "" {
 		return nil, kernel.Invalid("an access request needs an agent session and an artifact")
 	}
@@ -43,7 +45,7 @@ func NewRequest(v permissiondomain.Viewer, artifactID, reason string, now time.T
 			WithFix("say in a sentence why you need it")
 	}
 	return &Request{ID: kernel.NewID("ar"), Owner: v.Owner, ArtifactID: artifactID, SessionID: v.SessionID, MachineID: v.MachineID,
-		Reason: reason, Status: permissiondomain.RequestOpen, CreatedAt: now, ExpiresAt: now.Add(RequestTTL)}, nil
+		Reason: reason, WantsEdit: wantsEdit, Status: permissiondomain.RequestOpen, CreatedAt: now, ExpiresAt: now.Add(RequestTTL)}, nil
 }
 
 // StatusAt is the request's status at now: an open request past its expiry
@@ -55,10 +57,15 @@ func (r *Request) StatusAt(now time.Time) string {
 	return r.Status
 }
 
-// AgentStatus is the request as the agent that made it sees it.
+// AgentStatus is the request as the agent that made it sees it. A request to
+// edit the owner answered with View only is denied here: the caller knows
+// whether the agent can read.
 func (r *Request) AgentStatus(now time.Time) string {
 	switch r.StatusAt(now) {
 	case permissiondomain.RequestAllowed:
+		if r.WantsEdit {
+			return permissiondomain.OpenEditable
+		}
 		return permissiondomain.OpenReadable
 	case permissiondomain.RequestDenied:
 		return permissiondomain.OpenDenied
@@ -92,14 +99,23 @@ func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
 	var out Outcome
 	var err error
 	switch decision {
-	case permissiondomain.DecisionAllow, permissiondomain.DecisionAllowSession:
+	case permissiondomain.DecisionAllow, permissiondomain.DecisionAllowSession, permissiondomain.DecisionAllowEdit:
+		if decision == permissiondomain.DecisionAllowEdit && !r.WantsEdit {
+			return Outcome{}, kernel.Invalid("this request asks to read, not to edit").
+				WithFix("use %q or %q; give editing from the artifact's access list", permissiondomain.DecisionAllow, permissiondomain.DecisionAllowSession)
+		}
 		scope, subject := permissiondomain.ScopeMachine, r.MachineID
-		if decision == permissiondomain.DecisionAllowSession {
+		if decision != permissiondomain.DecisionAllow {
 			scope, subject = permissiondomain.ScopeSession, r.SessionID
 		}
 		out.Grant, err = permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: r.Owner, ArtifactID: r.ArtifactID, Scope: scope, SubjectID: subject,
-			Origin: permissiondomain.OriginRequest, RequestID: r.ID}, now)
+			Origin: permissiondomain.OriginRequest, RequestID: r.ID, CanEdit: decision == permissiondomain.DecisionAllowEdit}, now)
 		r.Status = permissiondomain.RequestAllowed
+		if r.WantsEdit && decision != permissiondomain.DecisionAllowEdit {
+			// View only: reading is given, and the request to edit is
+			// answered no, which stands like any no.
+			r.Status = permissiondomain.RequestDenied
+		}
 	case permissiondomain.DecisionDeny:
 		r.Status = permissiondomain.RequestDenied
 	case permissiondomain.DecisionDenyMuteSession:
@@ -109,8 +125,9 @@ func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
 		out.Mute, err = NewMute(r.Owner, permissiondomain.ScopeMachine, r.MachineID, now)
 		r.Status = permissiondomain.RequestDenied
 	default:
-		return Outcome{}, kernel.Invalid("unknown decision %q", decision).WithFix("use %q, %q, %q, %q or %q",
-			permissiondomain.DecisionAllow, permissiondomain.DecisionAllowSession, permissiondomain.DecisionDeny, permissiondomain.DecisionDenyMuteSession, permissiondomain.DecisionDenyMuteMachine)
+		return Outcome{}, kernel.Invalid("unknown decision %q", decision).WithFix("use %q, %q, %q, %q, %q or %q",
+			permissiondomain.DecisionAllow, permissiondomain.DecisionAllowSession, permissiondomain.DecisionAllowEdit, permissiondomain.DecisionDeny,
+			permissiondomain.DecisionDenyMuteSession, permissiondomain.DecisionDenyMuteMachine)
 	}
 	if err != nil {
 		return Outcome{}, err
@@ -153,7 +170,7 @@ const limitFix = "carry on with what you can read (`cadenza list` marks it read)
 
 // Wire is the request as the owner's apps show it.
 func (r *Request) Wire(now time.Time, deniedAt time.Time) AccessRequest {
-	out := AccessRequest{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID,
+	out := AccessRequest{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID, Wants: wants(r.WantsEdit),
 		Reason: r.Reason, Status: r.StatusAt(now), CreatedAt: kernel.Millis(r.CreatedAt), ExpiresAt: kernel.Millis(r.ExpiresAt)}
 	if !deniedAt.IsZero() {
 		out.DeniedAt = kernel.Millis(deniedAt)
@@ -184,4 +201,17 @@ func NewMute(owner kernel.OwnerID, scope, subjectID string, now time.Time) (*Mut
 // Wire is the mute as the API shows it.
 func (m Mute) Wire() MuteView {
 	return MuteView{ID: m.ID, Scope: m.Scope, SubjectID: m.SubjectID, CreatedAt: kernel.Millis(m.CreatedAt)}
+}
+
+// What a request asks for.
+const (
+	WantsRead = "read"
+	WantsEdit = "edit"
+)
+
+func wants(edit bool) string {
+	if edit {
+		return WantsEdit
+	}
+	return WantsRead
 }

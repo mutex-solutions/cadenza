@@ -20,8 +20,9 @@ export function ShareDialog({
   id,
   title,
   link,
-  version,
+  version: onScreen,
   latest,
+  note: aboutPages,
   onClose,
 }: {
   id: string;
@@ -31,8 +32,12 @@ export function ShareDialog({
   version?: number;
   /** The latest version there is to share, for saying which one this is. */
   latest?: number;
+  /** A line about what a link shares, e.g. that it shares every page. */
+  note?: string;
   onClose: () => void;
 }) {
+  // Read once: a version that arrives while the dialog is open changes neither what is shared nor what it says about it.
+  const [{ version, note }] = useState({ version: onScreen, note: aboutPages });
   const { client, source, sources, sync } = useServices();
   const [data, setData] = useState<ShareCopies | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -94,6 +99,7 @@ export function ShareDialog({
           Sharing version {version} of {latest}
         </p>
       ) : null}
+      {note ? <p className="cz-hint">{note}</p> : null}
       <section className="share-sec" aria-labelledby="share-where">
         <h3 id="share-where" className="share-lbl">
           Where should the link live?

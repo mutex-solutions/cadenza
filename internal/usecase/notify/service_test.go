@@ -148,7 +148,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		Status: librarydomain.ThreadApproved, PostID: third.PostID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Library.Done(ctx, a, show.ThreadID, ""); err != nil {
+	if _, err := e.Library.Done(ctx, a, show.ThreadID, ""); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)

@@ -154,8 +154,8 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 // a new canvas for a draft of none. The draft goes; agents that can read the
 // canvas see the new version. Only the text the caller saw is published: the
 // revision it names, or without one, what it saved last (unversionedSaves).
-// A caller that names the version its text was made from is refused when the
-// canvas has a newer one.
+// It is refused when the canvas has a newer version than the text was made
+// from (unseen).
 func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in PublishDraftInput) (PublishOutput, error) {
 	if err := checkBaseVersion(in.BaseVersion); err != nil {
 		return PublishOutput{}, err
@@ -196,8 +196,8 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 // draftCanvas is the canvas a draft publishes to. It checks inside the
 // transaction that the draft is still the one that was read and rendered
 // before it: a save in between fails the publish rather than publishing
-// text that differs from the draft. So does a version published since base,
-// unless base is 0.
+// text that differs from the draft. So does a version the text was not made
+// from; base is what the app says about that (unseen).
 func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int, now time.Time) (*Thread, bool, error) {
 	// Take the thread lock before the draft lock, as save and delete do, so
 	// publishing a canvas draft cannot deadlock with either.
@@ -216,12 +216,7 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int
 		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
 	}
 	if t != nil {
-		if base != 0 && base != t.Version() {
-			return nil, false, kernel.Conflict("the canvas is at version %d now; your text was made from version %d", t.Version(), base).
-				WithFix("look at the latest version, then publish with base_version %d to add yours", t.Version()).
-				WithArtifact(t.ID)
-		}
-		return t, false, nil
+		return t, false, unseen(ctx, r, t, d, base)
 	}
 	if t, err = NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now); err != nil {
 		return nil, false, err
@@ -229,6 +224,36 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int
 	// A new canvas belongs to the client its draft was started on.
 	t.ClientID, t.ClientName = d.ClientID, d.ClientName
 	return t, true, nil
+}
+
+// unseen refuses to publish d over a version of t its text was not made from.
+// base is the version the app names; an app before 0.3.5 names none (0), and
+// then the draft's own counts. A draft that has none either is refused when a
+// version was added after it was begun.
+func unseen(ctx context.Context, r Repo, t *Thread, d *Draft, base int) error {
+	if base != 0 {
+		if base == t.Version() {
+			return nil
+		}
+		return kernel.Conflict("the canvas is at version %d now; your text was made from version %d", t.Version(), base).
+			WithFix("look at the latest version, then publish with base_version %d to add yours", t.Version()).
+			WithArtifact(t.ID)
+	}
+	if d.BaseVersion == t.Version() {
+		return nil
+	}
+	if d.BaseVersion == 0 {
+		posts, err := r.ListPosts(ctx, t.Owner, t.ID)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(posts, func(p Post) bool { return p.CreatedAt.After(d.CreatedAt) }) {
+			return nil
+		}
+	}
+	return kernel.Conflict("version %d was added since you began this draft; nothing was published, and your draft is kept", t.Version()).
+		WithFix("update the app, or open the draft in the web app: it asks which text to keep").
+		WithArtifact(t.ID)
 }
 
 // version is what one publish adds: the title, a canvas's Markdown body
@@ -277,23 +302,47 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 		return PublishOutput{}, err
 	}
 	used := withPreviews(append(slices.Clone(v.files), v.blockFiles...))
-	if err := keepFiles(ctx, r, t.Owner, used); err != nil {
-		return PublishOutput{}, err
-	}
-	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
-		SummaryHTML: v.html, CreatedAt: now, Files: hashes(used)}
-	post.RetryID = ownerRetryKey(t.Owner, post.ID)
+	post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: v.title, Summary: v.body, SummaryHTML: v.html, CreatedAt: now,
+		Attachments: v.attachments()}
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}
-	post.Attachments = v.attachments()
-	if err := r.CreatePost(ctx, post); err != nil {
-		return PublishOutput{}, err
-	}
-	if _, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventArtifactPublished, t, post.ID, now)); err != nil {
+	if err := addOwnerPost(ctx, r, rec, t, post, used); err != nil {
 		return PublishOutput{}, err
 	}
 	return PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}, nil
+}
+
+// addOwnerPost stores a version the owner made of t, keeps its files from a
+// purge, records it, and closes the reviews of the versions before.
+func addOwnerPost(ctx context.Context, r Repo, rec *recorder, t *Thread, post *Post, used []media.FileRef) error {
+	if err := keepFiles(ctx, r, t.Owner, used); err != nil {
+		return err
+	}
+	post.Owner, post.ThreadID, post.Files = t.Owner, t.ID, hashes(used)
+	if post.RetryID == "" {
+		post.RetryID = ownerRetryKey(t.Owner, post.ID)
+	}
+	if err := r.CreatePost(ctx, post); err != nil {
+		return err
+	}
+	if _, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventArtifactPublished, t, post.ID, post.CreatedAt)); err != nil {
+		return err
+	}
+	if t.OpenQuestions == 0 {
+		return nil
+	}
+	qs, err := r.ListOpenReviews(ctx, t.Owner, t.ID)
+	if err != nil {
+		return err
+	}
+	for i := range qs {
+		ev := ownerEvent(t.Owner, eventlogdomain.EventQuestionChanged, t, qs[i].ID, post.CreatedAt)
+		if err := closeReview(ctx, r, rec, &qs[i], post.ID, ev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // saveOwnerArtifact creates or updates the owner's artifact, recording its

@@ -50,3 +50,27 @@ func storedMute(ctx context.Context, r Repo, m Mute) (Mute, error) {
 	}
 	return Mute{}, kernel.NotFound("mute for %s %s not found", m.Scope, m.SubjectID)
 }
+
+// Mutes lists the muted sessions and machines.
+func (s *Service) Mutes(ctx context.Context, owner kernel.OwnerID) (MuteList, error) {
+	ms, err := s.store.ListMutes(ctx, owner)
+	out := MuteList{Mutes: make([]MuteView, 0, len(ms))}
+	for _, m := range ms {
+		out.Mutes = append(out.Mutes, m.Wire())
+	}
+	return out, err
+}
+
+// RemoveMute takes requests from a muted session or machine again.
+func (s *Service) RemoveMute(ctx context.Context, owner kernel.OwnerID, id string) error {
+	now := s.clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if _, err := r.GetMute(ctx, owner, id); err != nil {
+			return ownerNotFound(err, "mute", id)
+		}
+		if err := r.DeleteMute(ctx, owner, id); err != nil {
+			return err
+		}
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, "", id, now))
+	})
+}

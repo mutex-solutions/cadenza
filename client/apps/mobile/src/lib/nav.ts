@@ -1,11 +1,12 @@
-import { sourceId } from "@cadenza/app-state";
+import { sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state";
 
 /** The app's screens. An artifact is named by its source and id. */
 export type Screen =
   | { name: "library" }
-  | { name: "artifact"; source: string; id: string }
+  /** at: the version and page its link names. */
+  | { name: "artifact"; source: string; id: string; at?: AddressPlace }
   /** A copy someone sent you on one source, by the slug of its /s/ link. */
-  | { name: "shared-copy"; source: string; slug: string }
+  | { name: "shared-copy"; source: string; slug: string; place?: PagePlace }
   | { name: "settings" }
   | { name: "sources" }
   /** One source's own settings: its clients, sharing, access, notifications and server. */
@@ -17,13 +18,20 @@ export type Screen =
   | { name: "canvas"; source: string; id?: string; draft?: string };
 
 export type NavAction =
-  { type: "push"; screen: Screen } | { type: "pop" } | { type: "reset"; screen: Screen } | { type: "open"; source: string; id: string };
+  | { type: "push"; screen: Screen }
+  /** Puts a screen in the place of the one on top: Back goes where it went before. */
+  | { type: "replace"; screen: Screen }
+  | { type: "pop" }
+  | { type: "reset"; screen: Screen }
+  | { type: "open"; source: string; id: string; at?: AddressPlace };
 
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {
   switch (a.type) {
     case "push":
       return [...stack, a.screen];
+    case "replace":
+      return [...stack.slice(0, -1), a.screen];
     case "pop":
       return stack.length > 1 ? stack.slice(0, -1) : stack;
     case "reset":
@@ -31,8 +39,9 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
     case "open": {
       // From a notification or a link: the library underneath, the artifact on top, no duplicates.
       const top = stack[stack.length - 1];
-      if (top?.name === "artifact" && top.id === a.id && top.source === a.source) return stack;
-      return [{ name: "library" }, { name: "artifact", source: a.source, id: a.id }];
+      const screen: Screen = { name: "artifact", source: a.source, id: a.id, ...(a.at ? { at: a.at } : {}) };
+      if (top?.name === "artifact" && top.id === a.id && top.source === a.source) return a.at ? [...stack.slice(0, -1), screen] : stack;
+      return [{ name: "library" }, screen];
     }
   }
 }

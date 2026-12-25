@@ -11,17 +11,30 @@ test("library headings and access rules stay on one line", async ({ page, world 
   await page.goto(url);
   await page.locator(".mach .mstate").filter({ hasText: "offline" }).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
-  for (const selector of [".mach .fold", ".sess-h .repo"]) {
+  // What waits has a line of its own under the heading, right below and starting where the heading starts.
+  for (const selector of [".mach .fold > :not(.waits, .mdot)", ".mach .waits", ".sess-h .repo"]) {
     const heights = await page
       .locator(selector)
       .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height / parseFloat(getComputedStyle(row).fontSize)));
     expect(heights.length).toBeGreaterThan(0);
-    expect.soft(Math.max(...heights)).toBeLessThan(2);
+    expect.soft(Math.max(...heights), selector).toBeLessThan(2);
   }
-  const heading = page.locator(".mach .fold").filter({ hasText: "macbook" });
-  await expect(heading).toHaveCount(1);
-  const clipped = await heading.locator("span").evaluateAll((labels) => labels.filter((el) => el.scrollWidth > el.clientWidth).length);
-  expect(clipped).toBe(0);
+  const headings = await page.locator(".mach .fold").evaluateAll((rows) =>
+    rows.map((row) => {
+      const words = Array.from(row.querySelectorAll<HTMLElement>("span:not(.waits)"));
+      const boxes = words.map((el) => el.getBoundingClientRect());
+      const waits = row.querySelector(".waits")!.getBoundingClientRect();
+      return {
+        title: words[0]!.textContent,
+        oneLine: Math.max(...boxes.map((b) => b.top)) < Math.min(...boxes.map((b) => b.bottom)),
+        cut: words.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+        indent: Math.round(waits.left - row.getBoundingClientRect().left),
+        below: waits.top - boxes[0]!.bottom > -1 && waits.top - boxes[0]!.bottom < 4,
+      };
+    }),
+  );
+  expect(headings.map((h) => h.title)).toEqual(expect.arrayContaining(["macbook", "Shared with you"]));
+  for (const h of headings) expect.soft(h).toEqual({ title: h.title, oneLine: true, cut: [], indent: 0, below: true });
   await page.goto(`${url}/a/${ids.u5}`);
   const rule = page.locator(".cz-access-line span");
   await rule.waitFor();

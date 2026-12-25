@@ -1,18 +1,21 @@
 /** The reply form on the selected post: a note, with photos. */
+import { useEffect } from "react";
 import { View } from "react-native";
 import { Text, TextInput } from "../../../ui/Text";
-import { answerWords, wordsKey } from "@cadenza/app-state";
+import { answerWords, commentRecipient, wordsKey } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import type { PostView } from "@cadenza/app-transport/api";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Message } from "../../../ui/Message";
+import { RecipientLine, useRecipient } from "../Recipient";
 import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
 import { usePhotoReply } from "./usePhotoReply";
 
 export interface ReplyFormProps {
   /** The post the note is about, fixed when the panel opened. */
-  post: { id: string; title: string };
+  post: Pick<PostView, "id" | "title" | "made_by">;
   /** Which version of the work the post is; a question has no number. */
   version?: number;
   /** True when a newer round arrived after the panel opened. */
@@ -23,13 +26,21 @@ export interface ReplyFormProps {
 
 export function ReplyForm(props: ReplyFormProps) {
   const { colors } = props;
-  const { text, setText, busy, error, ph, run } = usePhotoReply(props.onSent, wordsKey.comment(props.post.id), "text");
+  const { text, setText, hint, busy, error, ph, run } = usePhotoReply(props.onSent, wordsKey.comment(props.post.id), "text");
 
+  const to = useRecipient((access) => commentRecipient(props.post, access));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
+  useEffect(() => to.check(), []);
   const send = () =>
     run(async (client, files, trimmed) => {
-      await client.call("add-reply", {
-        body: { post_id: props.post.id, kind: "note", text: trimmed || undefined, files: files.length ? files : undefined },
-      });
+      const body = {
+        post_id: props.post.id,
+        kind: "note",
+        text: trimmed || undefined,
+        files: files.length ? files : undefined,
+        session_id: to.sessionId,
+      };
+      await to.sent(client.call("add-reply", { body }));
     });
 
   const hasBody = !!text.trim() || ph.photos.length > 0;
@@ -49,9 +60,11 @@ export function ReplyForm(props: ReplyFormProps) {
         style={[styles.input, { color: colors.text, borderColor: colors.line }]}
       />
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
+      <RecipientLine {...to.line} />
       {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
+      {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
-        <Button title={S.artifact.sendNote} kind="primary" onPress={() => void send()} busy={busy} disabled={!hasBody} />
+        <Button title={S.artifact.sendNote} kind="primary" onPress={() => void send()} busy={busy} disabled={!hasBody || to.blocked} />
       </View>
     </View>
   );

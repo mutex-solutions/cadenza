@@ -1,13 +1,18 @@
-/** Agents' open publish and send requests, for all artifacts or one, kept current: an agent can ask again with another reason. */
+/** Agents' open publish and send requests, for all artifacts or one, kept current: an agent can ask again with another reason, or post a newer version. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { serverHas } from "@cadenza/app-state";
+import { publishDecision, serverHas, undoneLateLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
+import { useSettled } from "./useSettled.ts";
 
-export function usePublishRequests(artifactId?: string) {
-  const { client, sync } = useServices();
+/** `above` counts what is shown over the cards: when one goes, the next request moves up under the pointer. */
+export function usePublishRequests(artifactId?: string, above = 0) {
+  const { client, sync, toaster } = useServices();
   const [requests, setRequests] = useState<PublishRequest[]>([]);
   const [error, setError] = useState<unknown>(null);
+  const settled = useSettled(JSON.stringify([above, requests.map((r) => [r.id, r.version])]));
+  /** The request a refusal is about. */
+  const [refused, setRefused] = useState("");
   const asked = useRef(0);
   const load = useCallback(async () => {
     const mine = ++asked.current;
@@ -23,21 +28,32 @@ export function usePublishRequests(artifactId?: string) {
   useEffect(() => {
     void load();
     return sync.onChange((e) => {
-      if (!e || e.kind.startsWith("publish.")) void load();
+      if (!e || e.kind.startsWith("publish.") || e.kind === "post.added") void load();
     });
   }, [load, sync]);
   /**
-   * Answers a request. A no comes back with its undo when the server has one; an allowed copy is out already.
+   * Answers a request. A no comes back with its undo when the server has one; an allowed copy is out already. An undo
+   * so late that the agent may have heard the no says so.
+   * A refused answer reads the requests again: the work may have a newer version to decide about.
    */
   const answer = async (r: PublishRequest, decision: "allow" | "deny"): Promise<(() => Promise<void>) | undefined> => {
-    await client.call("publish-request-decide", { params: { id: r.id }, body: { decision } });
+    const pressed = Date.now();
+    try {
+      await client.call("publish-request-decide", { params: { id: r.id }, body: publishDecision(r, decision) });
+    } catch (e) {
+      setRefused(r.id);
+      void load();
+      throw e;
+    }
     setRequests((all) => all.filter((x) => x.id !== r.id));
     void load();
     if (decision === "allow" || !(await serverHas(client, "undo-deny"))) return undefined;
     return async () => {
       await client.call("publish-request-undo", { params: { id: r.id } });
+      const late = undoneLateLine(r, pressed);
+      if (late) toaster.show(late);
       void load();
     };
   };
-  return { requests, error, load, answer };
+  return { requests, error, load, answer, settled, refused: requests.some((r) => r.id === refused) ? refused : "" };
 }

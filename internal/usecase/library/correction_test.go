@@ -9,8 +9,10 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // askAnswered asks a question with two choices and answers it "yes"; the
@@ -117,21 +119,23 @@ func TestCorrectionRefused(t *testing.T) {
 	}
 }
 
-// Once another session continued the work, a correction would reach an agent
-// that never got the first answer: it is refused, and nobody gets it.
+// A correction is only for the session that got the first answer. Once the
+// owner took editing from it, the correction is refused, and nobody gets it.
 func TestCorrectionNeverReachesAnotherSession(t *testing.T) {
-	f := setup(t)
-	ask, _ := askAnswered(t, f, true)
-	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
-	_, err := f.Library.Show(ctx, next, library.ShowInput{Title: "round 2", ThreadID: ask.ThreadID, RetryID: "r2",
-		Attachments: []library.AttachmentInput{f.progress(t)}})
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	q, err := f.Library.Ask(ctx, f.ed, library.AskInput{ThreadID: f.art, Text: "Postgres?", Choices: []string{"yes", "no"}, RetryID: "q1"})
 	mustOK(t, err)
-	_, err = f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Choice: "no", Again: true})
-	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "another agent session") {
+	_, err = f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Choice: "yes"})
+	mustOK(t, err)
+	f.pickUp(t, f.ed)
+	grants, _ := f.Permission.Grants(ctx, f.owner)
+	mustOK(t, f.Permission.RemoveGrant(ctx, f.owner, grants.Grants[0].ID))
+	_, err = f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Choice: "no", Again: true})
+	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "can't edit this artifact any more") {
 		t.Fatalf("want a refusal that says why: %v", err)
 	}
-	for _, a := range []library.Actor{f.a, next} {
+	for _, a := range []library.Actor{f.a, f.ed} {
 		if resp, err := f.Library.Responses(ctx, a); err != nil || len(resp.Items) != 0 {
 			t.Fatalf("%s got %+v %v", a.SessionID, resp.Items, err)
 		}
@@ -172,7 +176,7 @@ func TestCorrectionRefusedOnceTheSessionEnded(t *testing.T) {
 				library.AnswerInput{Verdict: librarydomain.VerdictRequestChanges, Text: "bigger", Again: true})
 			var ke *kernel.Error
 			if !errors.As(err, &ke) || ke.Kind != kernel.KindConflict || !strings.Contains(ke.Msg, "has ended") ||
-				!strings.Contains(ke.Fix, "add a comment instead: if a session continues this work, it gets it") {
+				!strings.Contains(ke.Fix, "add a comment instead, and choose the agent that gets it") {
 				t.Fatalf("want a refusal that says why and points to a comment: %v", err)
 			}
 			if got := answersEnded(t, f, out.ThreadID); !slices.Equal(got, []bool{true}) {
@@ -326,23 +330,28 @@ func TestRequestChangesPointsAtABlock(t *testing.T) {
 	}
 }
 
-// continued asks a question that the agent's answer to was picked up and then
-// corrected, and has session-2 take the work over; the correction is picked
-// up first when pickUp is set.
+// continued is f.a asking in an artifact another session made (next), which
+// the owner lets it edit: its answer was picked up and then corrected. The
+// correction is picked up too when pickUp is set.
 func continued(t *testing.T, f *fixture, pickUp bool) (q library.AskOutput, first, fix string, next library.Actor) {
 	t.Helper()
-	q, first = askAnswered(t, f, true)
-	ans, err := f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Choice: "no", Again: true})
+	_, next = f.Session(t, f.mk, "session-2")
+	made, err := f.Library.Show(ctx, next, library.ShowInput{Title: "Task", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}})
+	mustOK(t, err)
+	_, err = f.Permission.AddGrant(ctx, f.owner, permission.GrantInput{ArtifactID: made.ThreadID, Scope: permissiondomain.ScopeSession,
+		SubjectID: f.a.SessionID, CanEdit: true})
+	mustOK(t, err)
+	q, err = f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: made.ThreadID, Text: "Postgres?", Choices: []string{"yes", "no"}, RetryID: "q1"})
+	mustOK(t, err)
+	ans, err := f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Choice: "yes"})
+	mustOK(t, err)
+	mustOK(t, f.Library.AckReplies(ctx, f.a, 0, []string{ans.ReplyID}))
+	fixed, err := f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Choice: "no", Again: true})
 	mustOK(t, err)
 	if pickUp {
-		mustOK(t, f.Library.AckReplies(ctx, f.a, 0, []string{ans.ReplyID}))
+		mustOK(t, f.Library.AckReplies(ctx, f.a, 0, []string{fixed.ReplyID}))
 	}
-	_, next = f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
-	_, err = f.Library.Show(ctx, next, library.ShowInput{Title: "round 2", ThreadID: q.ThreadID, RetryID: "r2",
-		Attachments: []library.AttachmentInput{f.progress(t)}})
-	mustOK(t, err)
-	return q, first, ans.ReplyID, next
+	return q, ans.ReplyID, fixed.ReplyID, next
 }
 
 // waitGives checks the answer wait hands a, and that a can acknowledge it.
@@ -356,9 +365,9 @@ func waitGives(t *testing.T, f *fixture, a library.Actor, question, reply string
 	mustOK(t, f.Library.AckReplies(ctx, a, 0, []string{reply}))
 }
 
-// A correction sent just before the work changed hands stays with the session
-// that got the first answer, in its inbox, wait and acknowledgement alike.
-// The next one reads the first answer, and can't pick the correction up.
+// A correction stays with the session that got the first answer, in its
+// inbox, wait and acknowledgement alike. The session that made the artifact
+// reads the first answer, and can't pick the correction up.
 func TestPendingCorrectionStaysWithItsSession(t *testing.T) {
 	f := setup(t)
 	q, first, fix, next := continued(t, f, false)
@@ -376,15 +385,15 @@ func TestPendingCorrectionStaysWithItsSession(t *testing.T) {
 	waitGives(t, f, next, q.QuestionID, fix, false)
 }
 
-// Once the correction was picked up, it is the answer the next session reads,
-// and acknowledging it works: `cadenza wait` ends.
+// Once the correction was picked up, it is the answer the artifact's maker
+// reads, and acknowledging it works: `cadenza wait` ends.
 func TestNextSessionReadsAPickedUpCorrection(t *testing.T) {
 	f := setup(t)
 	q, _, fix, next := continued(t, f, true)
 	waitGives(t, f, next, q.QuestionID, fix, false)
 	_, stranger := f.Session(t, f.mk, "session-3")
 	if err := f.Library.AckReplies(ctx, stranger, 0, []string{fix}); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("a session that doesn't hold the work acknowledged it: %v", err)
+		t.Fatalf("a session that did not make the artifact acknowledged it: %v", err)
 	}
 }
 

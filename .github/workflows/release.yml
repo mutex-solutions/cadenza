@@ -14,6 +14,10 @@ permissions:
   contents: read
   actions: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     name: Verify the tag is on its release branch and CI passed
@@ -60,13 +64,15 @@ jobs:
           REF: ${{ github.ref_name }}
         run: sh scripts/check-update-tag.sh runtime .
 
+      # sed reads every line. head would stop after the first, and under pipefail
+      # a gh that is still writing then fails the step.
       - name: CI passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.line.outputs.branch }}
         run: |
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
-            --jq '.workflow_runs[] | select(.event != "pull_request" and (.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | head -n 1)
+            --jq '.workflow_runs[] | select(.event != "pull_request" and (.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | sed -n 1p)
           if [ -z "$passed" ]; then
             echo "::error::No successful CI run for $GITHUB_SHA on $BRANCH. Wait for CI passed there before tagging."
             exit 1
@@ -80,18 +86,52 @@ jobs:
           BRANCH: ${{ steps.line.outputs.branch }}
         run: |
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/macos.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
-            --jq '.workflow_runs[] | select((.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | head -n 1)
+            --jq '.workflow_runs[] | select((.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | sed -n 1p)
           if [ -z "$passed" ]; then
             echo "::error::No successful macOS and iOS run for $GITHUB_SHA. Run it (gh workflow run macos.yml --ref $BRANCH), wait for it to pass, then re-run this job."
             exit 1
           fi
           echo "macOS and iOS passed: $passed"
 
+  # Runs the web app's npm packages, so it holds no secret and can write nothing.
+  web:
+    name: Build the web app
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+
+      # No package cache here or below: a poisoned one would end up in a signed release.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+
+      - run: make web
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: webapp
+          path: internal/adapters/webapp/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
   # The images go up by digest, without a tag, and are signed before anything
   # points at them. The tags come last, after the release is published.
   images:
     needs: verify
+    name: Build the images
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -138,10 +178,12 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           outputs: type=image,name=${{ env.WEB_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
-  # The only job that can ask for a signing identity. It runs no code of ours.
+  # Only this job and sign-checksums can ask for a signing identity. It runs no code of ours.
   sign:
+    name: Sign the images
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       packages: write
       id-token: write
@@ -162,10 +204,20 @@ jobs:
       - name: Sign both image digests
         run: cosign sign --yes "$SERVER" "$WEB"
 
+      - name: Verify them the way SECURITY.md says
+        run: |
+          signer=(--certificate-oidc-issuer https://token.actions.githubusercontent.com
+            --certificate-identity "https://github.com/mutex-solutions/cadenza/.github/workflows/release.yml@refs/tags/$GITHUB_REF_NAME")
+          cosign verify "${signer[@]}" "$SERVER" > /dev/null
+          cosign verify "${signer[@]}" "$WEB" > /dev/null
+
+  # Leaves a draft release, which only people with write access can see.
   goreleaser:
-    needs: sign
-    environment: release  # holds the macOS signing and Homebrew tap secrets; v* tags only
+    name: Build the archives
+    needs: [sign, web]
+    environment: release  # holds the macOS signing secrets; v* tags only
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -173,6 +225,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       # Whether this is the newest release: a patch for an older line must not
       # become Latest. Asked here and not in verify, so that running this job
@@ -189,20 +242,23 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          package_json_file: client/package.json
+          name: webapp
+          path: internal/adapters/webapp/dist
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: client/.nvmrc
-          cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
-
-      - name: Build the web app into the server
-        run: make web
+      # GoReleaser would add its unsigned files to a public release as it is.
+      - name: The tag has no public release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          public=$(sh scripts/release-is-public.sh "$GITHUB_REF_NAME")
+          if [ "$public" != false ]; then
+            echo "::error::$GITHUB_REF_NAME already has a public release. Unsigned files must not go into it; see RELEASING.md."
+            exit 1
+          fi
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
@@ -223,6 +279,87 @@ jobs:
           MACOS_NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: checksums
+          path: dist/checksums.txt
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
+  # Signs what GoReleaser built. Like sign, it runs no code of the repository.
+  sign-checksums:
+    name: Sign the checksums
+    needs: goreleaser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: checksums
+
+      # checksums.txt names every archive, so its signature covers them all.
+      - name: Sign the checksums
+        run: cosign sign-blob --yes --bundle checksums.txt.sigstore.json checksums.txt
+
+      - name: Verify them the way SECURITY.md says
+        run: |
+          cosign verify-blob --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/mutex-solutions/cadenza/.github/workflows/release.yml@refs/tags/$GITHUB_REF_NAME" \
+            --bundle checksums.txt.sigstore.json checksums.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-checksums
+          path: |
+            checksums.txt
+            checksums.txt.sigstore.json
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
+  publish:
+    name: Publish the release
+    needs: sign-checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      latest: ${{ steps.line.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # Asked again here, so that running this job again asks again.
+      - name: Release line
+        id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          line=$(sh scripts/release-line.sh)
+          echo "$line" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed-checksums
+          path: signed
+
+      - name: Check the draft against the signed checksums and publish it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LATEST: ${{ steps.line.outputs.latest }}
+        run: sh scripts/publish-release.sh "$GITHUB_REF_NAME" signed "$LATEST"
+
       # The newest stable release is always Latest, also when the release was
       # created or flagged as a pre-release by hand beforehand.
       - name: Mark the newest stable release as Latest
@@ -231,8 +368,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
 
+  homebrew:
+    name: Update the Homebrew tap
+    needs: publish
+    # A patch for an older line leaves the tap alone.
+    if: needs.publish.outputs.latest == 'true'
+    environment: release  # holds the tap's deploy key; v* tags only
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed-checksums
+          path: signed
+
       - name: Update Homebrew tap
-        if: steps.line.outputs.latest == 'true'
         env:
           TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
         run: |
@@ -241,12 +396,8 @@ jobs:
             exit 0
           fi
           ver="${GITHUB_REF_NAME#v}"
-          for i in $(seq 1 10); do
-            curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${ver}/checksums.txt" -o /tmp/sums.txt && break
-            sleep 5
-          done
-          sh scripts/gen-formula.sh "$ver" /tmp/sums.txt cadenza > /tmp/cadenza.rb
-          sh scripts/gen-formula.sh "$ver" /tmp/sums.txt cadenza-server > /tmp/cadenza-server.rb
+          sh scripts/gen-formula.sh "$ver" signed/checksums.txt cadenza > /tmp/cadenza.rb
+          sh scripts/gen-formula.sh "$ver" signed/checksums.txt cadenza-server > /tmp/cadenza-server.rb
 
           mkdir -p ~/.ssh
           printf '%s\n' "${TAP_DEPLOY_KEY}" > ~/.ssh/tap_deploy_key
@@ -269,11 +420,13 @@ jobs:
           fi
 
   # Tag exactly the digests that were signed. A deployment that follows the
-  # version tags sees them only now, when the release is out. A job of its own,
+  # version tags sees them only now, when the release is signed and out. A job of its own,
   # so that it can run again: GoReleaser can't publish the same release twice.
   tag-images:
-    needs: [images, goreleaser]
+    name: Tag the signed images
+    needs: [images, publish]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write

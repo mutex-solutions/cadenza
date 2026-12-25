@@ -1,6 +1,6 @@
 import type { UploadItem } from "@cadenza/app-transport";
 import { storedType, type PendingFile } from "../features/upload/uploads";
-import { cameraTitle, preparePhoto, preparePhotoFile, type PhotoDeps } from "./photo";
+import { cameraTitle, isPng, preparePhoto, preparePhotoFile, type KeepSharp, type PhotoDeps } from "./photo";
 
 /** A photo or video the camera took or the library picker returned (the parts of an expo-image-picker asset the app reads). */
 export interface PickedMedia {
@@ -13,7 +13,10 @@ export interface PickedMedia {
   fileSize?: number | null;
 }
 
-/** What Add uploads: videos as they are, photos converted to WebP like answers' photos. */
+/**
+ * What Add uploads: videos as they are, photos converted to WebP like answers' photos. PNGs wait among the files: how
+ * they are stored is up to the account they go to, chosen later in the upload sheet.
+ */
 export interface MediaUpload {
   files: PendingFile[];
   photos: UploadItem[];
@@ -32,6 +35,9 @@ function isVideo(m: PickedMedia): boolean {
   return m.type === "video" || (m.mimeType ?? "").startsWith("video/");
 }
 
+/** A PNG never comes here (splitMedia keeps it for later), so nobody has to be asked. */
+const notSharp = () => Promise.resolve(false);
+
 /** splitMedia turns picked photos and videos into what the upload sheet sends. */
 export async function splitMedia(assets: PickedMedia[], deps: PhotoDeps, now: number = Date.now()): Promise<MediaUpload> {
   const files: PendingFile[] = [];
@@ -40,9 +46,12 @@ export async function splitMedia(assets: PickedMedia[], deps: PhotoDeps, now: nu
     if (isVideo(m)) {
       const name = videoName(m, i, now);
       const mime = m.mimeType ?? (name.endsWith(".mp4") ? "video/mp4" : "video/quicktime");
-      files.push({ uri: m.uri, name, type: storedType(mime), size: m.fileSize ?? undefined });
+      files.push({ uri: m.uri, name, type: storedType(mime, name), size: m.fileSize ?? undefined });
+    } else if (isPng({ mimeType: m.mimeType, name: m.fileName?.trim() || m.uri })) {
+      const name = m.fileName?.trim().replace(/[\\/:*?"<>|]/g, "_") || `photo-${now}-${i + 1}.png`;
+      files.push({ uri: m.uri, name, type: "image/png", size: m.fileSize ?? undefined, photo: true });
     } else {
-      photos.push(await preparePhoto({ uri: m.uri, width: m.width, height: m.height, fileName: m.fileName ?? null }, i, deps));
+      photos.push(await preparePhoto({ uri: m.uri, width: m.width, height: m.height, fileName: m.fileName ?? null }, i, deps, notSharp));
     }
   }
   return { files, photos };
@@ -50,7 +59,7 @@ export async function splitMedia(assets: PickedMedia[], deps: PhotoDeps, now: nu
 
 /** "Photo, 20 Dec 14:05", or "Video, …" for a video. */
 function timeTitle(m: MediaUpload, at: Date): string {
-  if (m.files.length && !m.photos.length) return cameraTitle("Video", at);
+  if (m.files.length && !m.photos.length && !m.files.some((f) => f.photo)) return cameraTitle("Video", at);
   return cameraTitle(m.photos.length + m.files.length > 1 ? "Photos" : "Photo", at);
 }
 
@@ -69,11 +78,12 @@ export function mediaTitle(source: "library" | "camera", assets: PickedMedia[], 
 }
 
 /**
- * One picked or shared file as an upload item: a photo re-encoded without its metadata, anything else as it is.
+ * One picked or shared file as an upload item: a photo re-encoded without its metadata (a PNG stays one when sharp
+ * says so), anything else as it is.
  * It fails when the file can't be read whole.
  */
-export async function readPending(f: PendingFile, deps: PhotoDeps): Promise<UploadItem> {
-  if (f.photo) return preparePhotoFile(f, deps);
+export async function readPending(f: PendingFile, deps: PhotoDeps, sharp: KeepSharp): Promise<UploadItem> {
+  if (f.photo) return preparePhotoFile(f, deps, sharp);
   const data = await deps.readBlob(f.uri).catch(() => undefined);
   if (!data || data.size < (f.size ?? 1)) throw new Error(`${f.name} couldn't be read, so it wasn't uploaded. Try adding it again.`);
   return { data, name: f.name, type: f.type };

@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ type sending struct {
 	snap       library.Snapshot
 	in         SendInput
 	sentBy     string
+	machineID  string
 	sentID     string
 }
 
@@ -43,13 +45,17 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	if to == "" {
 		return SentCopy{}, kernel.Invalid("say who to send it to").WithFix("give an email or a @handle")
 	}
-	if m.in.HostID == "" {
-		through, err := s.sendsThrough(ctx, m.owner)
-		if err != nil {
-			return SentCopy{}, err
-		}
-		m.in.HostID = through
+	if err := s.chooseHost(ctx, &m); err != nil {
+		return SentCopy{}, err
 	}
+	// One at a time for an address: a second send at the same moment would
+	// pass the check for a copy the first has not recorded yet.
+	release, err := s.claimCopy(&sharingdomain.Sent{Owner: m.owner, ArtifactID: m.artifactID, HostID: m.in.HostID,
+		Audience: sharingdomain.AudiencePerson, To: to})
+	if err != nil {
+		return SentCopy{}, err
+	}
+	defer release()
 	if m.in.HostID != "" {
 		return s.sendRemote(ctx, m)
 	}
@@ -57,28 +63,32 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	if err := s.canReceive(ctx, m, to, target); err != nil {
+	if err := s.canReceive(to, target); err != nil {
 		return SentCopy{}, err
 	}
 	now := s.d.Clock.Now()
-	sent := sharingdomain.NewSent(original(m.owner, m.artifactID, m.snap), sharingdomain.AudiencePerson, m.in.Sync, now)
-	if m.sentID != "" {
-		sent.ID = m.sentID
-	}
-	sent.To, sent.SentBy = to, m.sentBy
+	sent := m.toPerson(to, now)
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", "", m.artifactID, m.snap).Origin, now)
+		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", m.artifactID, m.snap).Origin, now)
 		if err != nil {
 			return err
 		}
-		c.SentBy = m.sentBy
 		// The account, the artifact, then the copy's files: the order every
 		// change to an artifact takes them, and an account deletion too.
 		if err := r.LockOwner(ctx, m.owner); err != nil {
 			return err
 		}
 		if err := r.HoldArtifact(ctx, m.owner, m.artifactID); err != nil {
+			return err
+		}
+		// Under the locks, so of two sends at once the second sees the first.
+		// A handle and an email of one person are two addresses: refusing the
+		// second would tell the sender whose they are, so the person gets a
+		// second copy and sees one (onecopy.go).
+		if err := notSentYet(ctx, r, m, func(x *sharingdomain.Sent) bool {
+			return x.Recipient == target.person.Owner && sharingdomain.Address(x.To) == sharingdomain.Address(to)
+		}); err != nil {
 			return err
 		}
 		d, err := s.deliver(ctx, r, rec, c, target)
@@ -98,51 +108,66 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	return s.sentWire(ctx, sent, "")
 }
 
-// canReceive refuses a person here who can't get this copy: a suspended
-// member, or an address that already has one. A handle and an email of one
-// person are two addresses: refusing the second would tell the sender whose
-// they are, so the person gets a second copy and sees one (onecopy.go).
-func (s *Service) canReceive(ctx context.Context, m sending, to string, t target) error {
+// toPerson is the record of a copy sent to a person here, under the id of
+// the copy it finishes when there is one.
+func (m sending) toPerson(to string, now time.Time) *sharingdomain.Sent {
+	sent := sharingdomain.NewSent(original(m.owner, m.artifactID, m.snap), sharingdomain.AudiencePerson, m.in.Sync, now)
+	if m.sentID != "" {
+		sent.ID = m.sentID
+	}
+	sent.To, sent.SentBy, sent.MachineID, sent.SyncSet = to, m.sentBy, m.machineID, true
+	return sent
+}
+
+// chooseHost names the source of a send that names none.
+func (s *Service) chooseHost(ctx context.Context, m *sending) error {
+	if m.in.HostID != "" {
+		return nil
+	}
+	through, err := s.sendsThrough(ctx, m.owner)
+	m.in.HostID = through
+	return err
+}
+
+// canReceive refuses a suspended member here.
+func (s *Service) canReceive(to string, t target) error {
 	if p := t.person.Owner; p != "" && s.suspended(p) {
 		return kernel.Forbidden("%s can't receive copies on %s right now", to, s.server()).
 			WithFix("send to someone else, or ask the server's admins")
 	}
-	return s.notSentYet(ctx, m, func(x *sharingdomain.Sent) bool {
-		return x.Recipient == t.person.Owner && address(x.To) == address(to)
-	})
+	return nil
 }
 
-// address is to in one spelling, to compare: a handle in lower case without
-// its @, or an email.
-func address(to string) string {
-	to = strings.ToLower(strings.TrimSpace(to))
-	if !byEmail(to) {
-		return strings.TrimPrefix(to, "@")
-	}
-	if e, err := sharingdomain.NormalEmail(to); err == nil {
-		return e
-	}
-	return to
-}
+// errHasCopy marks the refusal of a second copy for one address.
+var errHasCopy = errors.New("one copy for each address")
 
 // notSentYet refuses a second copy of one artifact for the same address:
 // it has one copy, which the sender updates or removes. A retried
-// owner-approved request finds its own record and goes on.
-func (s *Service) notSentYet(ctx context.Context, m sending, same func(*sharingdomain.Sent) bool) error {
-	sent, err := s.d.Store.ListActiveSent(ctx, m.owner, m.artifactID)
+// owner-approved request finds its own record and goes on, and a copy that
+// was never confirmed is sent again.
+func notSentYet(ctx context.Context, copies CopyRepo, m sending, same func(*sharingdomain.Sent) bool) error {
+	sent, err := copies.ListActiveSent(ctx, m.owner, m.artifactID)
 	if err != nil {
 		return err
 	}
 	for i := range sent {
 		x := &sent[i]
-		if x.Audience != sharingdomain.AudiencePerson || x.ID == m.sentID || x.HostID != m.in.HostID || !same(x) {
+		if x.Audience != sharingdomain.AudiencePerson || x.ID == m.sentID || x.Unfinished() || x.HostID != m.in.HostID || !same(x) {
 			continue
 		}
-		return kernel.Conflict("%s already has a copy of this", strings.TrimSpace(m.in.To)).
+		has := kernel.Conflict("%s already has a copy of this", strings.TrimSpace(m.in.To)).
 			WithFix("update their copy in the list, or remove it and send again")
+		has.Err = errHasCopy
+		return has
 	}
 	return nil
 }
+
+// What the owner does before a send can go out.
+const (
+	fixHandle = "set Your handle in Settings → People, then send again"
+	fixSource = "connect a Public source in Settings → Sharing, then send again"
+)
 
 // sendsThrough is the source a send goes through when none was named, "" for
 // this server. A Local server has no people of its own, so there it is the
@@ -161,7 +186,7 @@ func (s *Service) sendsThrough(ctx context.Context, owner kernel.OwnerID) (strin
 	switch len(hosts) {
 	case 0:
 		return "", kernel.Conflict("this server is in Local mode, so it has nobody to send to").
-			WithFix("connect a Public source in Settings → Sharing, then send again")
+			WithFix(fixSource)
 	case 1:
 		return hosts[0].ID, nil
 	}
@@ -195,7 +220,7 @@ func (s *Service) senderNamed(ctx context.Context, owner kernel.OwnerID) error {
 	}
 	if p.Handle == "" {
 		return kernel.Invalid("choose your handle before you send to people: it shows them who it's from").
-			WithFix("set Your handle in Settings → People, then send again")
+			WithFix(fixHandle)
 	}
 	return nil
 }
@@ -210,8 +235,10 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err
 	}
-	if err := s.notSentYet(ctx, m, func(x *sharingdomain.Sent) bool {
-		return address(x.To) == address(m.in.To)
+	// Nothing locks the host: send lets one at a time go to an address there.
+	address := sharingdomain.Address(m.in.To)
+	if err := notSentYet(ctx, s.d.Store, m, func(x *sharingdomain.Sent) bool {
+		return sharingdomain.Address(x.To) == address
 	}); err != nil {
 		return SentCopy{}, err
 	}
@@ -219,11 +246,7 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	conn := Conn{URL: h.URL, Key: h.Key}
-	if err := s.pushFiles(ctx, m.owner, conn, m.snap.Files); err != nil {
-		return SentCopy{}, err
-	}
-	out, err := s.remote(conn).Create(ctx, conn, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.sentBy, m.artifactID, m.snap))
+	keepsIDs, err := s.pushFiles(ctx, m.owner, Conn{URL: h.URL, Key: h.Key}, m.snap.Files)
 	if err != nil {
 		return SentCopy{}, err
 	}
@@ -231,8 +254,10 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if m.sentID != "" {
 		sent.ID = m.sentID
 	}
-	sent.HostID, sent.RemoteID, sent.Link, sent.To, sent.SentBy = h.ID, out.ID, out.Link, m.in.To, m.sentBy
-	if err := s.keepSent(ctx, sent, h.Name, false); err != nil {
+	sent.HostID, sent.To = h.ID, m.in.To
+	sent.SentBy, sent.MachineID, sent.SyncSet = m.sentBy, m.machineID, true
+	out, err := s.createOn(ctx, h, sent, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.artifactID, m.snap), keepsIDs, false)
+	if err != nil {
 		return SentCopy{}, err
 	}
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
@@ -324,11 +349,11 @@ type target struct {
 // gets an invite, never a copy delivered to someone else's account. The
 // account context is read here, outside the transaction that stores the copy.
 func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
-	if !byEmail(to) {
+	if !sharingdomain.ByEmail(to) {
 		h := strings.TrimPrefix(to, "@")
 		p, err := s.d.Store.ProfileByHandle(ctx, strings.ToLower(h))
 		if kernel.Is(err, kernel.KindNotFound) {
-			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email")
+			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email").WithReason(kernel.ReasonNobody)
 		}
 		return target{person: p}, err
 	}

@@ -22,6 +22,9 @@ const (
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
+	// CopyUnconfirmed is a copy sent to another source whose answer never
+	// arrived: it may be there or not. Sending it again or removing it settles it.
+	CopyUnconfirmed = "unconfirmed"
 	// CopyTakenDown is a public copy on this server an admin took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
@@ -52,7 +55,7 @@ const (
 
 // What an agent's share did.
 const (
-	SharePublished = "published" // its own work, on a host that lets agents publish
+	SharePublished = "published" // it is out: the host lets agents publish, or the owner said yes
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
 	ShareDenied    = "denied"    // the owner said no to the request
 )
@@ -75,7 +78,9 @@ const (
 	RequestPublishing = "publishing" // claimed by an allow; the copy is going out
 	RequestAllowed    = "allowed"
 	RequestDenied     = "denied"
-	RequestExpired    = "expired" // closed unanswered: the machine that asked was removed
+	RequestExpired    = "expired" // closed unanswered: its machine was removed, or the agent asked again for a newer version
+	// RequestUnsendable: allowed, but nobody has the handle it names.
+	RequestUnsendable = "unsendable"
 )
 
 // Limits.
@@ -83,6 +88,9 @@ const (
 	SendsPerHour  = 60 // copies one account sends to people in an hour
 	InvitesPerDay = 20 // invites one account sends in a day
 	InviteDays    = 14 // how long an invite stays open
+	// AgentLinksPerHour is how many public links the agents of one computer
+	// make in an hour without asking.
+	AgentLinksPerHour = 30
 )
 
 // InviteTTL is how long an invite stays open.
@@ -91,10 +99,11 @@ const InviteTTL = InviteDays * 24 * time.Hour
 // Events sharing appends to the log that never notify. The ones that do
 // (copy.shared, copy.published, publish.requested) are in eventlogdomain.
 const (
-	EventCopyChanged    = "copy.changed"    // a copy the owner sent was published, updated or removed
+	EventCopyChanged    = "copy.changed"    // a copy the owner sent was published, updated or removed, or its Keep up to date changed
 	EventShareRequested = "share.requested" // someone new sent something: it never pushes
 	EventShareDecided   = "share.decided"   // the owner answered a share request or undid it
 	EventPublishDecided = "publish.decided" // the owner answered it
 	EventPublishChanged = "publish.changed" // the owner took back a no, or the agent gave another reason
 	EventCopyTakenBack  = "copy.taken_back" // the sender took back a copy the person had in Shared with you
+	EventSharedChanged  = "shared.changed"  // an admin took down or restored something in the person's Shared with you
 )

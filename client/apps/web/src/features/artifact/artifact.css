@@ -29,6 +29,19 @@
 .cz-file-title {
   overflow-wrap: anywhere;
 }
+/* Each paragraph reads in the direction of its own first letter, so Arabic and Hebrew start on the right. */
+.cz-col h1,
+.post-head h2,
+.cz-choice-text,
+.cz-answered-text,
+.reply > div,
+.agent-reply > div,
+:is(.post-summary, .cz-md, .cz-ask-q, .cz-asked, .cz-about) :is(p, li, blockquote, h1, h2, h3, h4, h5, h6, th, td) {
+  unicode-bidi: plaintext;
+}
+.cz-ask .cz-choice-text {
+  text-align: start;
+}
 .cz-col h1 {
   margin: 1rem 0 0.25rem;
   font-size: 2rem;
@@ -164,7 +177,7 @@ video.cz-inline-img {
   gap: 0.625rem;
   font-size: 0.9375rem;
 }
-/* What you answered: two lines, all of it while you answer again. */
+/* What you answered: two lines, all of it after Show all and while you answer again. */
 .cz-asked {
   flex: 1 1 100%;
   display: -webkit-box;
@@ -174,7 +187,9 @@ video.cz-inline-img {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.cz-ask.again .cz-asked {
+.cz-ask.again .cz-asked,
+.cz-ask.whole .cz-asked,
+.cz-asked.cz-whole {
   display: block;
 }
 /* A table's Tab stop must not land behind the two-line clamp. */
@@ -299,6 +314,7 @@ video.cz-inline-img {
   margin: 0.75rem 0;
   font-size: 1.125rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .cz-ask-q p {
   margin: 0;
@@ -329,6 +345,8 @@ video.cz-inline-img {
 }
 .cz-ask .cz-choice-text {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .cz-radio {
   width: 1.125rem;
@@ -355,6 +373,22 @@ video.cz-inline-img {
 .cz-rq {
   margin: 0.75rem 0;
   overflow-wrap: anywhere;
+}
+.cz-by {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.cz-goes {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.cz-goes .select {
+  max-width: 100%;
+}
+.cz-gives small {
+  display: block;
 }
 .cz-rq small {
   display: block;
@@ -409,6 +443,8 @@ video.cz-inline-img {
 }
 .cz-answered-text {
   flex: 1 1 13.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .cz-deliv {
   display: flex;
@@ -454,6 +490,15 @@ video.cz-inline-img {
 .cz-rounds button[aria-selected="true"] {
   background: var(--sheet);
   color: var(--ink);
+}
+.cz-older {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 /* Who can read this, Share, uploads. */
@@ -593,14 +638,17 @@ video.cz-inline-img {
   cursor: pointer;
 }
 /* The draft was changed in two places: said in full ink, with the ways out under it. */
-.cz-ed-conflict {
-  color: var(--ink);
+.cz-ed-question {
+  flex: 1 0 100%;
+}
+.cz-ed-question p {
+  margin: 0;
 }
 .cz-ed-choices {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin: 0.5rem 0 0.75rem;
+  margin: 0.5rem 0 0.25rem;
 }
 .cz-ed-body {
   box-sizing: border-box;
@@ -621,6 +669,7 @@ video.cz-inline-img {
 .cz-md {
   line-height: 1.6;
 }
+.post-summary pre,
 .cz-md pre {
   overflow-x: auto;
   padding: 0.75rem;
@@ -825,7 +874,15 @@ video.cz-inline-img {
   font-size: 1rem;
   line-height: 1.65;
 }
-.post-summary blockquote {
+/* Preview shows the draft outside the viewer's root, which names the colors and the font its Markdown rules use. */
+.cz-editor .cz-md {
+  --_line: var(--line);
+  --_surface: var(--sheet2);
+  --_accent: var(--pencil);
+  --_mono: var(--mono);
+}
+.post-summary blockquote,
+.cz-editor .cz-md blockquote {
   margin: 0.5rem 0;
   padding-left: 0.875rem;
   border-left: 3px solid var(--line);
@@ -844,19 +901,22 @@ video.cz-inline-img {
   min-width: 0;
 }
 .post-summary table,
+:is(.cz-ask-q, .cz-asked, .cz-about) table,
 .cz-md table {
   font-size: 0.9375rem;
 }
 .post-summary th,
 .post-summary td,
+:is(.cz-ask-q, .cz-asked, .cz-about) :is(th, td),
 .cz-md th,
 .cz-md td {
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 .post-summary th,
+:is(.cz-ask-q, .cz-asked, .cz-about) th,
 .cz-md th {
   background: var(--sheet2);
   font-weight: 600;
@@ -901,4 +961,199 @@ video.cz-inline-img {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
+}
+
+/* What stays on top while you scroll: a newer version, and where you are among the questions. Under the page's bar. */
+.cz-qtop {
+  position: sticky;
+  top: 3.25rem;
+  z-index: 10;
+}
+.cz-newer,
+.cz-qbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.75rem;
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--lineStrong),
+    0 0.25rem 0.75rem color-mix(in srgb, var(--ink) 10%, transparent);
+  font-size: 0.875rem;
+}
+.cz-newer {
+  padding: 0.5rem 0.75rem;
+}
+.cz-qbar[role="status"] {
+  padding: 0.5rem 0.75rem;
+  color: var(--good);
+  font-weight: 600;
+}
+.cz-qbar button:not(.cz-btn) {
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cz-qbar button.cz-qbar-step {
+  min-width: 2.25rem;
+  color: var(--pencilText);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.cz-qbar button.cz-qbar-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cz-qbar-queue {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+@media (hover: hover) {
+  .cz-qbar button:not(.cz-btn, :disabled):hover {
+    background: var(--sheet3);
+  }
+}
+@media (pointer: coarse) {
+  .cz-qbar button:not(.cz-btn) {
+    min-height: 2.75rem;
+  }
+  .cz-qbar button.cz-qbar-step {
+    min-width: 2.75rem;
+  }
+}
+/* A question you go to stops below that bar. */
+.cz-ask {
+  scroll-margin-top: 4rem;
+}
+/* At its part of the document a question is drawn where the document's own type rules apply. */
+.cz-place > [data-question] + [data-question] {
+  margin-top: 0.75rem;
+}
+.cz-ask:focus {
+  outline: none;
+}
+.cz-ask:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+/* A proposal: the words the agent wants to use, set apart from its question. */
+.cz-proposal {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+  overflow-wrap: anywhere;
+}
+.cz-ask.answered .cz-proposal {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.cz-proposal > :first-child {
+  margin-top: 0;
+}
+.cz-proposal > :last-child {
+  margin-bottom: 0;
+}
+.cz-proposal + .cz-hint {
+  margin: 0 0 0.75rem;
+}
+.cz-choice-text small {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.cz-reason {
+  margin-top: 0.5rem;
+}
+.cz-send-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* What waits to be sent, and the list of all questions. */
+.cz-queue {
+  margin-bottom: 1rem;
+}
+.cz-waiting,
+.cz-qlist {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+.cz-waiting-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+.cz-waiting-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cz-waiting-row > .cz-link {
+  flex: none;
+}
+/* On a phone a long answer needs the whole width; the buttons go under it. */
+@media (max-width: 40rem) {
+  .cz-waiting-row {
+    flex-wrap: wrap;
+  }
+  .cz-waiting-row > span {
+    flex: 1 1 100%;
+  }
+}
+.cz-qlist h3 {
+  margin: 1rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.cz-qlist-apart {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.cz-qlist-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.cz-qlist-row:hover {
+  background: var(--sheet3);
+}
+.cz-qlist-row small {
+  color: var(--muted);
+}
+.cz-review-comments {
+  margin-bottom: 0.75rem;
 }

@@ -34,6 +34,9 @@ func NewHostKey(owner kernel.OwnerID, label string, now time.Time) (*HostKey, st
 	return &HostKey{ID: kernel.NewID("hk"), Owner: owner, Label: label, KeyHash: kernel.HashSecret(secret), CreatedAt: now}, secret, nil
 }
 
+// MaxHostKeyLabel is how many characters the name of a key's server may have.
+const MaxHostKeyLabel = 80
+
 // HostKeyLabel checks the name a key's server is listed under; an empty one
 // is "Another server".
 func HostKeyLabel(label string) (string, error) {
@@ -41,7 +44,7 @@ func HostKeyLabel(label string) (string, error) {
 	if label == "" {
 		label = "Another server"
 	}
-	return label, kernel.CheckText("label", label, 80)
+	return label, kernel.CheckChars("label", label, MaxHostKeyLabel)
 }
 
 // TouchDue reports whether the key's last use is old enough to write again.

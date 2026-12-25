@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
@@ -16,16 +17,22 @@ func toQuestion(q db.Question) (*library.Question, error) {
 	if err != nil {
 		return nil, kernel.Internal(err, "decode choices")
 	}
-	return &library.Question{ID: q.ID, Owner: kernel.OwnerID(q.OwnerID), ThreadID: q.ThreadID, PostID: q.PostID, SessionID: q.SessionID,
+	detail, err := fromJSON[library.QuestionDetail](q.Details)
+	if err != nil {
+		return nil, kernel.Internal(err, "decode question details")
+	}
+	return &library.Question{Ordinal: int(q.Ordinal), Detail: detail, ID: q.ID, Owner: kernel.OwnerID(q.OwnerID), ThreadID: q.ThreadID, PostID: q.PostID, SessionID: q.SessionID,
 		Text: q.Text, TextHTML: q.TextHtml, Choices: choices, Waiting: q.Waiting, NotifyTitle: q.NotifyTitle, Status: q.Status,
-		ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, Review: q.Review, CreatedAt: tm(q.CreatedAt), ClosedAt: nullTime(q.ClosedAt)}, nil
+		ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, Review: q.Review, ByGrant: q.ByGrant, CreatedAt: tm(q.CreatedAt),
+		ClosedAt: nullTime(q.ClosedAt)}, nil
 }
 
 func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
 	err := r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
 		SessionID: q.SessionID, Text: q.Text, TextHtml: q.TextHTML, Choices: toJSON(q.Choices), Waiting: q.Waiting,
 		NotifyTitle: q.NotifyTitle, Status: q.Status, ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: ms(q.CreatedAt),
-		ClosedAt: nullMS(q.ClosedAt), Review: q.Review})
+		ClosedAt: nullMS(q.ClosedAt), Review: q.Review, Ordinal: int64(q.Ordinal), Details: detailJSON(q.Detail),
+		ByGrant: q.ByGrant})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("a question with retry id %s exists", q.RetryID).WithFix("retry: the existing question is returned")
 	}
@@ -46,6 +53,11 @@ func (r *repo) GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, ses
 		return nil, err
 	}
 	return toQuestion(q)
+}
+
+func (r *repo) CountOpenQuestions(ctx context.Context, owner kernel.OwnerID, sessionID string) (int, error) {
+	n, err := r.q.CountOpenQuestionsOfSession(ctx, db.CountOpenQuestionsOfSessionParams{OwnerID: string(owner), SessionID: sessionID})
+	return int(n), wrap(err, "count open questions")
 }
 
 // UpdateQuestion locks the question's thread before the question, the order
@@ -84,6 +96,14 @@ func (r *repo) ListOpenReviews(ctx context.Context, owner kernel.OwnerID, thread
 	return questionsOf(qs)
 }
 
+func (r *repo) OpenQuestionsBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) ([]library.Question, error) {
+	qs, err := r.q.OpenQuestionsBefore(ctx, db.OpenQuestionsBeforeParams{OwnerID: string(owner), ThreadID: threadID, Seq: int64(seq)})
+	if err != nil {
+		return nil, wrap(err, "list open questions of earlier versions")
+	}
+	return questionsOf(qs)
+}
+
 func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
 	qs, err := r.q.ListQuestions(ctx, db.ListQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
 	if err != nil {
@@ -100,6 +120,54 @@ func questionsOf(qs []db.Question) ([]library.Question, error) {
 			return nil, err
 		}
 		out = append(out, *qq)
+	}
+	return out, nil
+}
+
+// detailJSON stores what a question says besides its text; a plain question
+// stores nothing.
+func detailJSON(d library.QuestionDetail) string {
+	if d == (library.QuestionDetail{}) {
+		return ""
+	}
+	return toJSON(d)
+}
+
+func (r *repo) ListPostQuestions(ctx context.Context, owner kernel.OwnerID, postID string) ([]library.Question, error) {
+	qs, err := r.q.ListPostQuestions(ctx, db.ListPostQuestionsParams{OwnerID: string(owner), PostID: postID})
+	if err != nil {
+		return nil, wrap(err, "list post questions")
+	}
+	return questionsOf(qs)
+}
+
+func (r *repo) CreateAnswerReceipt(ctx context.Context, x *library.AnswerReceipt) error {
+	err := r.q.CreateAnswerReceipt(ctx, db.CreateAnswerReceiptParams{OwnerID: string(x.Owner), SendID: x.SendID, ThreadID: x.ThreadID,
+		Fingerprint: x.Fingerprint, Result: x.Result, CreatedAt: ms(x.CreatedAt)})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("send id %s was already used", x.SendID)
+	}
+	return wrap(err, "create answer receipt")
+}
+
+func (r *repo) GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*library.AnswerReceipt, error) {
+	x, err := r.q.GetAnswerReceipt(ctx, db.GetAnswerReceiptParams{OwnerID: string(owner), SendID: sendID})
+	if err != nil {
+		return nil, notFound(err, "receipt")
+	}
+	out := library.AnswerReceipt{Owner: owner, SendID: sendID, ThreadID: x.ThreadID,
+		Fingerprint: x.Fingerprint, Result: x.Result, CreatedAt: tm(x.CreatedAt)}
+	return &out, nil
+}
+
+func (r *repo) AskedSince(ctx context.Context, a library.Actor, since time.Time) ([]library.AskingSession, error) {
+	rows, err := r.q.AskedSince(ctx, db.AskedSinceParams{OwnerID: string(a.Owner), MachineID: a.MachineID, Agent: a.Agent, Since: ms(since)})
+	if err != nil {
+		return nil, wrap(err, "look for who asked since")
+	}
+	out := make([]library.AskingSession, len(rows))
+	for i, x := range rows {
+		out[i] = library.AskingSession{ID: x.ID, Cwd: x.Cwd, Repo: x.Repo, CreatedAt: tm(x.CreatedAt), AskedAt: tm(x.AskedAt)}
 	}
 	return out, nil
 }

@@ -115,6 +115,47 @@ describe("Settings → Phones and browsers", () => {
     expect(await screen.findByRole("button", { name: "Remove Pixel 9 (Chrome)" })).toBeTruthy();
   });
 
+  it("follows a phone that another tab approved or removed", async () => {
+    const phone = { id: "td_2", name: "Pixel 9", kind: "phone", created_at: 2, last_seen_at: 2 };
+    let list: object[] = [];
+    const { services } = makeServices(localRoutes({ "GET /api/v1/trusted-devices": () => ({ body: { devices: list } }) }));
+    const listeners = new Set<Parameters<typeof services.onChange>[0]>();
+    const onChange: typeof services.onChange = (f) => {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    };
+    const changed = () => act(() => listeners.forEach((f) => f({ kind: "device.changed" } as Parameters<typeof f>[0])));
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, { ...services, onChange });
+    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    list = [phone];
+    changed();
+    expect(await screen.findByRole("button", { name: "Remove Pixel 9" })).toBeTruthy();
+    list = [];
+    changed();
+    expect(await screen.findByText("No phone yet")).toBeTruthy();
+  });
+
+  it("takes a device that is already gone off the list, without an error", async () => {
+    let gone = false;
+    const { services } = makeServices(
+      localRoutes({
+        "GET /api/v1/trusted-devices": () => ({
+          body: { devices: gone ? [] : [{ id: "td_1", name: "Galaxy Z Fold 8", created_at: 1, last_seen_at: 1 }] },
+        }),
+        "DELETE /api/v1/trusted-devices/td_1": () => {
+          gone = true;
+          return { status: 404, body: { error: { kind: "not_found", message: "no device td_1" } } };
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Galaxy Z Fold 8" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Removed Galaxy Z Fold 8. It's signed out")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Galaxy Z Fold 8" })).toBeNull());
+    expect(screen.queryByText(/no device/i)).toBeNull();
+  });
+
   it("denies a waiting device from Clients", async () => {
     const { services, f } = makeServices(localRoutes({ "POST /api/v1/trusted-devices/deny": () => ({}) }));
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);

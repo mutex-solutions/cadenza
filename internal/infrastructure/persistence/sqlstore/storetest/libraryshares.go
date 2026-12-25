@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -34,6 +35,41 @@ func testLibrarySharedShares(t *testing.T, s Store) {
 	checkSharedCounts(t, s, now)
 	checkSharedTiePages(t, s, updated)
 	checkSharedSearchPastNewer(t, s, accepted, updated)
+	checkSharedSearchReadsAll(t, s, accepted, updated)
+}
+
+// A search and its count reach a copy behind more newer ones than are read at
+// once, and pages go on past them.
+func checkSharedSearchReadsAll(t *testing.T, s Store, accepted string, at time.Time) {
+	t.Helper()
+	const newer = 1000
+	must(t, s.Sharing().InTx(ctx, func(r sharing.Repo) error {
+		for i := range newer {
+			c := sharedCopy(sharedCopySpec{id: fmt.Sprintf("c_many_%04d", i), title: "Unrelated", at: at.Add(time.Duration(10+i) * time.Millisecond)})
+			if err := r.CreateCopy(ctx, c); err != nil {
+				return err
+			}
+			if err := r.CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, owner, sharingdomain.Accept, false, fixtureNow)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	find := library.Filter{Words: library.SearchWords("onboard"), Who: librarydomain.WhoShared}
+	if rows := sharedPage(t, s, find); len(rows) != 1 || rows[0].ID != accepted {
+		t.Errorf("search past %d newer copies: got %d rows, want the oldest copy", newer, len(rows))
+	}
+	counts, err := s.Library().LibraryCounts(ctx, owner, find)
+	must(t, err)
+	if c := library.FoldCounts(counts); c.Matching != 1 {
+		t.Errorf("count past %d newer copies: matching %d, want 1", newer, c.Matching)
+	}
+	find.Words = library.SearchWords("unrelated")
+	counts, err = s.Library().LibraryCounts(ctx, owner, find)
+	must(t, err)
+	if c := library.FoldCounts(counts); c.Matching != newer+3 {
+		t.Errorf("count of a word most copies have: %d, want %d", c.Matching, newer+3)
+	}
 }
 
 // A shared-row search sees a matching older copy even when newer copies do
@@ -168,22 +204,28 @@ func (s sharedCopySpec) of() string {
 
 func addSharedCopy(t *testing.T, s Store, spec sharedCopySpec) string {
 	t.Helper()
-	if spec.version == 0 {
-		spec.version = 2
-	}
 	if spec.receivedAt.IsZero() {
 		spec.receivedAt = fixtureNow
 	}
+	c := sharedCopy(spec)
+	must(t, s.Sharing().CreateCopy(ctx, c))
+	must(t, s.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, owner, spec.delivery, false, spec.receivedAt)))
+	return c.ID
+}
+
+// sharedCopy is the copy of spec, not stored yet.
+func sharedCopy(spec sharedCopySpec) *sharing.Copy {
+	if spec.version == 0 {
+		spec.version = 2
+	}
 	c := &sharing.Copy{ID: spec.id, Owner: "o_sender", Slug: "slug-" + spec.id, Audience: sharingdomain.AudiencePerson,
-		Content:   sharing.CopyContent{Title: spec.title, Kind: librarydomain.KindPost, Author: "Mai", Version: 2},
-		Origin:    sharing.CopyOrigin{Source: "other.example", ArtifactID: spec.of(), Version: spec.version, Author: "Mai", At: kernel.Millis(spec.at)},
+		Content:   sharing.CopyContent{Title: spec.title, Kind: librarydomain.KindPost, Version: 2},
+		Origin:    sharing.CopyOrigin{Source: "other.example", ArtifactID: spec.of(), Version: spec.version, At: kernel.Millis(spec.at)},
 		CreatedAt: fixtureNow, UpdatedAt: spec.at}
 	if spec.removed {
 		c.Remove(fixtureNow)
 	}
-	must(t, s.Sharing().CreateCopy(ctx, c))
-	must(t, s.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, owner, spec.delivery, false, spec.receivedAt)))
-	return c.ID
+	return c
 }
 
 func sharedPage(t *testing.T, s Store, f library.Filter) []library.PageRow {

@@ -1,7 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost } from "./core.ts";
 import { RECENT_KEY, parseRecent } from "@cadenza/app-state";
 import { bootPage, rememberPage, watchPage } from "./page.ts";
+import { setLazyLoaders } from "./lazy.ts";
+import { openPages } from "./lazy/pages.ts";
+import { pagedView } from "./test/fixtures.ts";
+import { flush, installIO, options } from "./test/setup.ts";
 
 function page(post: unknown): void {
   document.body.innerHTML =
@@ -41,6 +45,29 @@ describe("bootPage", () => {
     await expect(opts.resolveFile("ab/c")).resolves.toBe("/p/abc/files/ab%2Fc");
   });
 
+  it("shows a copy with pages as pages, on the page its address names", async () => {
+    setLazyLoaders({ chart: () => Promise.reject(), diagram: () => Promise.reject(), pages: async () => ({ openPages }) });
+    history.replaceState(null, "", "/p/abc#plan");
+    page([{ index: 0, template: "@pages", data: pagedView }]);
+    expect(bootPage(document, renderPost)).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    const open = () => [...document.querySelectorAll<HTMLElement>(".cz-page")].filter((p) => !p.hidden).map((p) => p.dataset.page);
+    expect(open()).toEqual(["plan"]);
+    document.querySelector<HTMLElement>('.cz-attachment button[aria-label="Next page"]')!.click();
+    expect(location.hash).toBe("#sharing");
+    history.replaceState(null, "", "/");
+  });
+
+  it("says when the page an address names is not in the copy", async () => {
+    setLazyLoaders({ chart: () => Promise.reject(), diagram: () => Promise.reject(), pages: async () => ({ openPages }) });
+    history.replaceState(null, "", "/p/abc#gone");
+    page([{ index: 0, template: "@pages", data: pagedView }]);
+    bootPage(document, renderPost);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelector(".cz-page-note:not([hidden])")?.textContent).toBe("Page not in this copy.");
+    history.replaceState(null, "", "/");
+  });
+
   it("keeps the fallback when the data can't be drawn", () => {
     page([metrics]);
     document.getElementById("cz-post")!.textContent = "{not json";
@@ -52,6 +79,61 @@ describe("bootPage", () => {
   it("does nothing on a page without a post", () => {
     document.body.innerHTML = "<p>Sign in</p>";
     expect(bootPage(document, renderPost)).toBe(false);
+  });
+});
+
+// The page's policy runs no scripts of an agent's web page, here or at /s/.
+describe("a web page on a copy's page", () => {
+  const still = "Parts of this page work only in Cadenza.";
+  const file = { sha256: "f".repeat(64), name: "report.html", type: "text/html", size: 1 };
+  const draw = async (html: string, post: unknown = [{ index: 0, file }]) => {
+    installIO(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(html)),
+    );
+    page(post);
+    bootPage(document, renderPost);
+    await flush();
+    await flush();
+    expect(document.querySelector("iframe")).not.toBeNull();
+    return [...document.querySelectorAll(".cz-webpage .cz-note")].map((n) => n.textContent);
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["an inline script", "<button>Go</button><script>go()</script>"],
+    ["a module", '<script type="module">go()</script>'],
+    ["a script with its type", '<script type="Text/JavaScript">go()</script>'],
+    ["a handler on a button", '<button onclick="go()">Go</button>'],
+  ])("says that buttons work only in Cadenza for %s", async (_what, html) => {
+    expect(await draw(html)).toEqual([still]);
+  });
+
+  it("says so in a template's part too", async () => {
+    const slots = [{ name: "demo", block: "webpage", label: "Demo", value: { file } }];
+    expect(await draw("<script>go()</script>", [{ index: 0, template: "t", data: { template: "t", slots } }])).toEqual([still]);
+  });
+
+  it.each([
+    ["no script", "<h1>Report</h1><p>Only text</p>"],
+    ["a script only in its words", "<pre>&lt;script&gt;go()&lt;/script&gt; onclick</pre><!-- <script>go()</script> -->"],
+    ["data in a script element", '<script type="application/json">{"a":1}</script>'],
+    ["an empty script", "<script> </script>"],
+    ["a script from elsewhere, which Cadenza doesn't load either", '<script src="https://cdn.test/a.js"></script>'],
+    ["an attribute that only starts like a handler", '<p one="1">Hi</p>'],
+  ])("says nothing for a page with %s", async (_what, html) => {
+    expect(await draw(html)).toEqual([]);
+  });
+
+  it("says nothing in the apps, where the scripts run", async () => {
+    const el = document.createElement("div");
+    installIO(true);
+    renderPost(el, [{ index: 0, file }], options({ fetchText: async () => "<script>go()</script>" }));
+    await flush();
+    await flush();
+    expect(el.querySelector("iframe")).not.toBeNull();
+    expect(el.textContent).not.toContain(still);
   });
 });
 
@@ -79,10 +161,14 @@ describe("watchPage", () => {
 
   it("drops the copy when its sender takes it back", () => {
     const s = fakeStream();
-    watchPage(document, (url) => {
-      s.url = url;
-      return s;
-    });
+    watchPage(
+      document,
+      (url) => {
+        s.url = url;
+        return s;
+      },
+      vi.fn(),
+    );
     expect(s.url).toBe("/api/v1/events/stream");
     s.push({ kind: "copy.taken_back", ref: "c_other" });
     s.push({ kind: "copy.shared", ref: "c_1" });
@@ -93,10 +179,24 @@ describe("watchPage", () => {
     expect(s.closed).toBe(true);
   });
 
+  it("drops the copy and loads the page again when an admin takes it down", () => {
+    const s = fakeStream();
+    const reload = vi.fn();
+    watchPage(document, () => s, reload);
+    s.push({ kind: "shared.changed", ref: "c_other" });
+    expect(reload).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("secret plan");
+    s.push({ kind: "shared.changed", ref: "c_1" });
+    expect(document.body.textContent).not.toContain("secret plan");
+    expect(document.body.textContent).not.toContain("took it back");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(s.closed).toBe(true);
+  });
+
   it("follows nothing on a public page", () => {
     document.getElementById("cz-view")!.removeAttribute("data-copy");
     const open = vi.fn();
-    expect(watchPage(document, open)).toBeNull();
+    expect(watchPage(document, open, vi.fn())).toBeNull();
     expect(open).not.toHaveBeenCalled();
   });
 });

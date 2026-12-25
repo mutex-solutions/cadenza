@@ -21,8 +21,7 @@ func TestSnapshotIsTheLatestVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.Version != 2 || snap.Summary != "two" || snap.Kind != librarydomain.KindPost || snap.Author != "Claude Code" ||
-		len(snap.Files) != 2 || snap.Own {
+	if snap.Version != 2 || snap.Summary != "two" || snap.Kind != librarydomain.KindPost || len(snap.Files) != 2 {
 		t.Fatalf("snapshot %+v", snap)
 	}
 	if v, err := f.Library.LatestVersion(ctx, f.owner, first.ThreadID); err != nil || v != 2 {
@@ -47,7 +46,7 @@ func TestSnapshotSelectsRequestedVersion(t *testing.T) {
 		t.Fatalf("version 1: %+v %v", snap, err)
 	}
 	agentSnap, err := f.Library.AgentSnapshot(ctx, f.a, first.ThreadID)
-	if err != nil || agentSnap.Version != 2 || agentSnap.Summary != "two" || !agentSnap.Own {
+	if err != nil || agentSnap.Version != 2 || agentSnap.Summary != "two" {
 		t.Fatalf("agent latest: %+v %v", agentSnap, err)
 	}
 	if _, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 3); !kernel.Is(err, kernel.KindInvalid) {
@@ -163,7 +162,7 @@ func TestAgentSnapshotChecksPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, err := f.Library.AgentSnapshot(ctx, f.a, out.ThreadID)
-	if err != nil || !snap.Own {
+	if err != nil || snap.Version != 1 {
 		t.Fatalf("the agent's own work: %+v %v", snap, err)
 	}
 	other := f.Machine(t, "vm-04")

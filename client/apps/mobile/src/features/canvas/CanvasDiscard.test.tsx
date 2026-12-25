@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import { pickFiles, readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
-import { unsavedCanvases } from "./unsavedCanvases";
+import { forgetUnsavedCanvases } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
 
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
@@ -18,7 +18,7 @@ describe("Discard canvas draft", () => {
     jest.useFakeTimers();
   });
   afterEach(() => {
-    unsavedCanvases.forget();
+    forgetUnsavedCanvases("src1");
     AppState.currentState = appState;
     jest.useRealTimers();
   });

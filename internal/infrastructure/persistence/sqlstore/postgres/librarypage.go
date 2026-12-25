@@ -100,15 +100,12 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	if couldHaveShares(f) {
 		matching = int(total)
 		if len(f.Words) > 0 {
-			shares, err := a.shareRows(ctx, owner, nil, maxSharedRows)
-			if err != nil {
-				return nil, err
-			}
 			matching = 0
-			for _, r := range shares {
-				if sharedRowMatches(f, r) {
-					matching++
-				}
+			if err := a.eachMatchingShare(ctx, owner, f, nil, sharedBatch, func(library.PageRow) bool {
+				matching++
+				return true
+			}); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -118,41 +115,71 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	return out, nil
 }
 
-// maxSharedRows bounds the shared rows read for a word-filtered page or count.
-const maxSharedRows = 1000
+// LibrarySessionCounts counts each session's artifacts on the read pool.
+func (a libraryStore) LibrarySessionCounts(ctx context.Context, owner kernel.OwnerID, ids []string, f library.Filter) ([]library.SessionCount, error) {
+	query, args := sqlstore.LibrarySessionCountsSQL(dialect, string(owner), ids, f)
+	rows, err := a.s.p.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, wrap(err, "count sessions")
+	}
+	defer rows.Close()
+	byID := make(map[string]library.SessionCount, len(ids))
+	for rows.Next() {
+		var c library.SessionCount
+		if err := rows.Scan(&c.ID, &c.Total, &c.Unread, &c.NeedsYou); err != nil {
+			return nil, wrap(err, "read session counts")
+		}
+		byID[c.ID] = c
+	}
+	out := make([]library.SessionCount, 0, len(byID))
+	for _, id := range ids {
+		if c, ok := byID[id]; ok {
+			out = append(out, c)
+		}
+	}
+	return out, wrap(rows.Err(), "count sessions")
+}
+
+// sharedBatch is how many shared rows a search reads at once.
+const sharedBatch = 1000
 
 // sharedRowsForPage reads accepted copies for one page. Without search
-// words the SQL LIMIT is the page bound; with words it reads bounded batches
-// until it has enough matching rows, so newer non-matches do not hide an
-// older match.
+// words the SQL LIMIT is the page bound; with words it reads on until it has
+// enough matching rows, so newer non-matches do not hide an older match.
 func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.PageRow, error) {
 	if len(q.Filter.Words) == 0 {
 		return a.shareRows(ctx, owner, q.After, q.Limit)
 	}
 	out := make([]library.PageRow, 0, q.Limit)
-	cursor, read := q.After, 0
-	for read < maxSharedRows {
-		batch := min(q.Limit, maxSharedRows-read)
-		rows, err := a.shareRows(ctx, owner, cursor, batch)
+	err := a.eachMatchingShare(ctx, owner, q.Filter, q.After, q.Limit, func(r library.PageRow) bool {
+		out = append(out, r)
+		return len(out) < q.Limit
+	})
+	return out, err
+}
+
+// eachMatchingShare calls fn with the accepted copies after the cursor that
+// f keeps, newest first, until fn returns false or there are no more. It
+// reads first rows, then sharedBatch at a time: every batch ranks all copies
+// again, so a search that finds little must not take small steps.
+func (a libraryStore) eachMatchingShare(ctx context.Context, owner kernel.OwnerID, f library.Filter, after *library.Cursor, first int,
+	fn func(library.PageRow) bool) error {
+	for batch := first; ; batch = sharedBatch {
+		rows, err := a.shareRows(ctx, owner, after, batch)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, r := range rows {
-			if sharedRowMatches(q.Filter, r) {
-				out = append(out, r)
-				if len(out) == q.Limit {
-					return out, nil
-				}
+			if sharedRowMatches(f, r) && !fn(r) {
+				return nil
 			}
 		}
-		read += len(rows)
 		if len(rows) < batch {
-			break
+			return nil
 		}
 		last := rows[len(rows)-1]
-		cursor = &library.Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}
+		after = &library.Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}
 	}
-	return out, nil
 }
 
 // shareRows are the copies accepted by owner, as Shared with you rows,
@@ -166,9 +193,9 @@ func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID, after
 	defer rows.Close()
 	out := make([]library.PageRow, 0, limit)
 	for rows.Next() {
-		var id, slug, title, kind, author string
+		var id, slug, title, kind string
 		var version, created, updated int64
-		if err := rows.Scan(&id, &slug, &title, &kind, &author, &version, &created, &updated); err != nil {
+		if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated); err != nil {
 			return nil, wrap(err, "read accepted share")
 		}
 		if version < 1 {
@@ -181,7 +208,7 @@ func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID, after
 			Thread: library.Thread{ID: id, Owner: owner, Author: permissiondomain.AuthorShared, Kind: kind, Title: title,
 				Status: librarydomain.ThreadActive, NextSeq: int(version) + 1, CreatedAt: tm(created), UpdatedAt: tm(updated),
 				ReadAt: tm(updated)},
-			Agent: author, Posts: int(version)}, SharedSlug: slug})
+			Posts: int(version)}, SharedSlug: slug})
 	}
 	return out, wrap(rows.Err(), "list accepted shares")
 }
@@ -355,7 +382,8 @@ CAST(g.created_at AS BIGINT), CAST(g.id AS TEXT) FROM grants g
 LEFT JOIN agent_sessions s ON g.scope = '` + permissiondomain.ScopeSession + `' AND s.id = g.subject_id
 LEFT JOIN machines m ON g.scope = '` + permissiondomain.ScopeMachine + `' AND m.id = g.subject_id
 WHERE g.owner_id = ` + owner + ` AND g.artifact_id IN (` + in + `)`,
-		`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT), CAST(sent_by AS TEXT), CAST(created_at AS TEXT),
+		`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT),
+CAST(CASE WHEN host_id <> '' AND remote_id = '' THEN '' ELSE sent_by END AS TEXT), CAST(created_at AS TEXT),
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM sent_copies
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND removed_at IS NULL`,
 		`SELECT 4, ar.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
@@ -365,9 +393,12 @@ AND ar.expires_at > ` + now,
 		`SELECT 5, artifact_id, CAST(agent AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM publish_requests
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` + sharingdomain.RequestOpen + `'`,
-		`SELECT 6, thread_id, ` + empty + `, ` + empty + `, ` + empty + `, ` + empty + `,
-CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM questions
-WHERE owner_id = ` + owner + ` AND thread_id IN (` + in + `) AND status = '` + librarydomain.QuestionOpen + `' AND review`,
+		`SELECT 6, q.thread_id, CAST(COALESCE(s.agent, '') AS TEXT), CASE WHEN q.review THEN 'review' ELSE '' END, ` + empty + `, ` + empty + `,
+CAST(q.created_at AS BIGINT), CAST(q.id AS TEXT) FROM questions q LEFT JOIN agent_sessions s ON s.id = q.session_id
+WHERE q.owner_id = ` + owner + ` AND q.thread_id IN (` + in + `) AND q.status = '` + librarydomain.QuestionOpen + `'`,
+		`SELECT 7, artifact_id, CAST(agent AS TEXT), CAST(archived_at AS TEXT), ` + empty + `, ` + empty + `,
+CAST(archived_at AS BIGINT), ` + empty + ` FROM agent_archives
+WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `)`,
 	}
 	return strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
 }
@@ -420,8 +451,20 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 		}
 		return nil
 	},
-	func(_ [4]string, f *library.RowFacts) error { // an open review
-		f.WantsOK = true
+	func(c [4]string, f *library.RowFacts) error { // open questions, oldest first; a review goes before them
+		review := c[1] != ""
+		if f.AskedBy == "" || review && !f.WantsOK {
+			f.AskedBy = c[0]
+		}
+		f.WantsOK = f.WantsOK || review
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // the agent that archived it
+		at, err := strconv.ParseInt(c[1], 10, 64)
+		if err != nil {
+			return kernel.Internal(err, "read archive time")
+		}
+		f.ArchivedBy, f.ArchivedAt = c[0], tm(at)
 		return nil
 	},
 }

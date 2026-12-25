@@ -30,6 +30,7 @@ export function useFullScreen(report?: (on: boolean) => void) {
     on,
     set: setOn,
     scroll,
+    scrollTo: (to: number, jump = false) => scroll.current?.scrollTo({ y: Math.max(0, to), animated: !jump }),
     onScroll: (offset: number) => {
       if (!on && !leaving.current) y.current = offset;
     },

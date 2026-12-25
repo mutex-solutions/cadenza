@@ -27,6 +27,8 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "code-change": "Code change",
   "feature-demo": "Feature demo",
   progress: "Progress",
+  // A post laid out in pages without a template.
+  "@pages": "Pages",
 };
 
 /** A template id as the row names it: "Before & after"; an unknown id reads as words. */
@@ -91,13 +93,15 @@ export function accessLabel(it: RowItem): string {
  * session heading, so the row reads on its own.
  */
 export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
-  const who = agentLabel(it.agent);
+  // A server before 0.3.5 doesn't say who asks.
+  const who = agentLabel(it.asked_by ?? it.agent);
   // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the
   // server says it needs you; once you've answered, it's just finished.
   if (it.wants_ok || (it.status === "ready" && (it.needs_you || it.open_questions > 0)))
     return { text: `${who} wants your OK`, icon: "needs" };
   if (it.open_questions > 0) return { text: `${who} asks a question`, icon: "needs" };
-  if (it.wants_read) return { text: `${agentLabel(it.wants_read)} wants to read`, icon: "key" };
+  // The row says who asks, not whether it is to read or to edit.
+  if (it.wants_read) return { text: `${agentLabel(it.wants_read)} asks for access`, icon: "key" };
   if (it.wants_publish) return { text: `${agentLabel(it.wants_publish)} wants to publish`, icon: "globe" };
   if (it.needs_you)
     return { text: it.author === "shared" ? "Wants to share with you" : "Needs you", icon: it.author === "shared" ? "users" : "needs" };

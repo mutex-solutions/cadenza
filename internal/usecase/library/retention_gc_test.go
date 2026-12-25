@@ -42,7 +42,7 @@ func TestSweepRetriesFailedBlobDeletion(t *testing.T) {
 	if _, err := f.Store.Files().GetFile(ctx, f.owner, own.SHA256); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the file record should be forgotten: %v", err)
 	}
-	pending, err := f.Store.Library().PendingFiles(ctx, 10)
+	pending, err := f.Store.Library().PendingFiles(ctx, "", 10)
 	if err != nil || !slices.Contains(pending, own.SHA256) {
 		t.Fatalf("pending deletions after failure: %v %v", pending, err)
 	}
@@ -53,7 +53,7 @@ func TestSweepRetriesFailedBlobDeletion(t *testing.T) {
 	if _, ok := f.Blobs.Get(own.SHA256); ok {
 		t.Fatal("the pending blob delete was not retried")
 	}
-	if pending, err := f.Store.Library().PendingFiles(ctx, 10); err != nil || len(pending) != 0 {
+	if pending, err := f.Store.Library().PendingFiles(ctx, "", 10); err != nil || len(pending) != 0 {
 		t.Fatalf("pending deletions after retry: %v %v", pending, err)
 	}
 }
@@ -123,7 +123,7 @@ func (s *failingSweep) assertBlob(t *testing.T, sha string, want bool) {
 
 func (s *failingSweep) assertPending(t *testing.T, want ...string) {
 	t.Helper()
-	pending, err := s.f.Store.Library().PendingFiles(ctx, 10)
+	pending, err := s.f.Store.Library().PendingFiles(ctx, "", 10)
 	if err != nil || !slices.Equal(pending, want) {
 		t.Fatalf("pending deletions: got %v, want %v (%v)", pending, want, err)
 	}
@@ -177,7 +177,7 @@ func TestSweepDrainsMoreThanOnePendingBatch(t *testing.T) {
 	if _, err := f.Library.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if pending, err := f.Store.Library().PendingFiles(ctx, 1); err != nil || len(pending) != 0 {
+	if pending, err := f.Store.Library().PendingFiles(ctx, "", 1); err != nil || len(pending) != 0 {
 		t.Fatalf("pending after one sweep: %v (%v)", pending, err)
 	}
 }
@@ -188,12 +188,38 @@ func TestSweepContinuesAfterOneTimedOutPendingFile(t *testing.T) {
 	if _, err := lib.Sweep(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("sweep error = %v, want a timeout", err)
 	}
-	pending, err := f.Store.Library().PendingFiles(ctx, 50)
+	pending, err := f.Store.Library().PendingFiles(ctx, "", 50)
 	if err != nil || !slices.Equal(pending, []string{first}) {
 		t.Fatalf("pending after one timed-out file = %v, want just %s (%v)", pending, first, err)
 	}
 	if len(dropper.attempts) != 50 {
 		t.Fatalf("attempted %d distinct deletes, want 50", len(dropper.attempts))
+	}
+}
+
+// Files whose deletes keep timing out don't keep the ones after them waiting:
+// each sweep goes on where the last one stopped, and comes back to them.
+func TestSweepGoesOnAfterTheFilesThatTimedOut(t *testing.T) {
+	slow := context.DeadlineExceeded
+	failures := map[string]error{pendingHash(0): slow, pendingHash(1): slow}
+	f, lib, dropper := pendingSweep(t, 3, failures)
+	for range 2 {
+		if _, err := lib.Sweep(ctx); !errors.Is(err, slow) {
+			t.Fatalf("sweep error = %v, want a timeout", err)
+		}
+	}
+	if n := dropper.attempts[pendingHash(2)]; n != 1 {
+		t.Fatalf("the file after two slow ones was tried %d times in two sweeps, want once", n)
+	}
+	if n := dropper.attempts[pendingHash(0)]; n != 2 {
+		t.Fatalf("the first slow file was tried %d times in two sweeps, want in each", n)
+	}
+	clear(failures)
+	if _, err := lib.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := f.Store.Library().PendingFiles(ctx, "", 10); err != nil || len(pending) != 0 {
+		t.Fatalf("pending once storage is well again: %v (%v)", pending, err)
 	}
 }
 
@@ -209,7 +235,7 @@ func TestSweepDoesNotRetryRefusalsInTheNextBatch(t *testing.T) {
 			t.Errorf("delete %s was tried %d times in one sweep", sha, attempts)
 		}
 	}
-	pending, err := f.Store.Library().PendingFiles(ctx, 101)
+	pending, err := f.Store.Library().PendingFiles(ctx, "", 101)
 	if err != nil || !slices.Equal(pending, []string{first, second, nextBatch}) {
 		t.Fatalf("pending after the first batch had refusals = %v, want the two refusals and %s (%v)", pending, nextBatch, err)
 	}

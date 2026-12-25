@@ -122,12 +122,17 @@ func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID,
 }
 
 // mail sends m if email is set up; false if it is off or failed (the
-// invite stands, and its link can be copied instead).
+// invite stands, and its link can be copied instead). The log says why it
+// failed, for the operator.
 func (s *Service) mail(ctx context.Context, m Mail) bool {
 	if s.d.Mailer == nil || !s.d.Mailer.Enabled() {
 		return false
 	}
-	return s.d.Mailer.Send(ctx, m) == nil
+	if err := s.d.Mailer.Send(ctx, m); err != nil {
+		s.d.Log.Warn("sending an invite email failed", "error", err)
+		return false
+	}
+	return true
 }
 
 func inviteMail(to, by, link string) Mail {
@@ -294,6 +299,7 @@ func (s *Service) SignUp(ctx context.Context, email string) (*Account, error) {
 		return err
 	})
 	if err == nil {
+		s.signedUp.Add(1)
 		return out, nil
 	}
 	// The address got an account meanwhile: an invite, or a racing sign-up
@@ -329,5 +335,16 @@ func (s *Service) AcceptInvite(ctx context.Context, token, email, name string) (
 		}
 		return err
 	})
+	if err == nil {
+		s.invited.Add(1)
+	}
 	return out, err
 }
+
+// SignedUp is how many accounts SignUp made since the server started (for
+// metrics and alerts).
+func (s *Service) SignedUp() int64 { return s.signedUp.Load() }
+
+// Invited is how many accounts AcceptInvite made since the server started
+// (for metrics).
+func (s *Service) Invited() int64 { return s.invited.Load() }

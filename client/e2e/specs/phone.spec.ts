@@ -30,8 +30,11 @@ guideCase("ph-long", "Long-press a row", ["library", "phone", "canvas"], async (
   await app.gotoLibrary();
   // A phone's browser turns a held finger into "contextmenu"; the emulated touch here never does, so send that.
   const longPress = async (title: RegExp) => {
-    await app.row(title).first().dispatchEvent("contextmenu");
-    await expect(app.menu).toBeVisible();
+    // In a whole run the row can be there before it listens: press again until the menu opens.
+    await expect(async () => {
+      await app.row(title).first().dispatchEvent("contextmenu");
+      await expect(app.menu).toBeVisible({ timeout: 1000 });
+    }).toPass();
   };
   const choice = (name: string | RegExp) => app.menu.getByRole("menuitem", { name });
   // An agent's artifact can't be renamed; a canvas of yours can.

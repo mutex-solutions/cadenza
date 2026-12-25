@@ -21,6 +21,7 @@ import { KeyboardSection } from "./KeyboardSection.tsx";
 import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
 import { NotificationsSection } from "./NotificationsSection.tsx";
+import { PicturesSection } from "./PicturesSection.tsx";
 import { RequestsSection } from "./RequestsSection.tsx";
 import { chipLine, pickSection, settingsGroups, type SectionKey } from "./sections.ts";
 import { SettingsNav } from "./SettingsNav.tsx";
@@ -54,7 +55,8 @@ export default function SettingsPage({ params }: RouteProps) {
   };
   const mode = version?.mode ?? "";
   const name = st.homeName;
-  const groups = settingsGroups({ name, mode, notifications: !!show?.notifications, sources: st.enabled });
+  const pictures = !!version?.features?.includes("pictures");
+  const groups = settingsGroups({ name, mode, notifications: !!show?.notifications, pictures, sources: st.enabled });
   const picked = pickSection(groups, key || (pairing ? "clients" : ""));
   const shown = picked ?? (narrow ? null : (groups[0]?.sections[0] ?? null));
   const others = st.enabled ? st.sources.map(({ source }) => ({ id: source.id, name: source.name, url: source.url })) : [];
@@ -71,7 +73,9 @@ export default function SettingsPage({ params }: RouteProps) {
   if (key && !picked && show)
     return (
       <div className="lib-msg">
-        <p>{S.app.notFound(`/settings/${params["*"]}`)}</p>
+        <p role="heading" aria-level={1}>
+          {S.app.notFound(`/settings/${params["*"]}`)}
+        </p>
         <Link to="/">{S.app.goLibrary}</Link>
       </div>
     );
@@ -108,6 +112,8 @@ export default function SettingsPage({ params }: RouteProps) {
         );
       case "sharing":
         return <SourcesSection name={name} publicMode={mode === "public"} hosted={!version?.hosted_off} />;
+      case "pictures":
+        return <PicturesSection say={notice.say} />;
       case "people":
         return <PeopleSection />;
       case "notifications":

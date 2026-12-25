@@ -1,0 +1,121 @@
+// Values by source and key that outlast the app: in memory to read at once, and written behind to the secure store,
+// which device backups leave out. They go when the person leaves the source.
+import type { SecureStoreLike } from "./session";
+
+export class KeptMap<T> {
+  private readonly sources = new Map<string, Map<string, T>>();
+  private readonly listeners = new Set<() => void>();
+  private shelf: SecureStoreLike | undefined;
+  /** The last write of each source, so they land in order; and the sources that changed since it started. */
+  private readonly writing = new Map<string, Promise<void>>();
+  private readonly waiting = new Set<string>();
+  /** The sources whose last write failed. */
+  private readonly failed = new Set<string>();
+  /** Goes up when a source is forgotten: what was under way for it then brings nothing back. */
+  private readonly forgotten = new Map<string, number>();
+
+  /** parse reads one saved value back; undefined drops it. */
+  constructor(
+    private readonly keyOf: (source: string) => string,
+    private readonly parse: (value: unknown) => T | undefined,
+  ) {}
+
+  get(source: string, key: string): T | undefined {
+    return this.sources.get(source)?.get(key);
+  }
+
+  all(source: string): [string, T][] {
+    return [...(this.sources.get(source) ?? [])];
+  }
+
+  /** Without a value the key goes. */
+  set(source: string, key: string, value: T | undefined): void {
+    const of = this.sources.get(source) ?? new Map<string, T>();
+    this.sources.set(source, of);
+    if (value !== undefined) of.set(key, value);
+    else if (!of.delete(key)) return;
+    this.save(source);
+    this.changed();
+  }
+
+  /** Changes each time the source is forgotten. */
+  mark(source: string): number {
+    return this.forgotten.get(source) ?? 0;
+  }
+
+  /** Resolves once the phone has none of it, or can't delete it. */
+  async forget(source: string): Promise<void> {
+    this.forgotten.set(source, this.mark(source) + 1);
+    const had = this.sources.delete(source);
+    this.save(source);
+    if (had) this.changed();
+    await this.writing.get(source);
+  }
+
+  /** Resolves once what the source holds now is in store; fails when the phone couldn't write it. */
+  async saved(source: string): Promise<void> {
+    await this.writing.get(source);
+    if (this.failed.has(source)) throw new Error("The phone couldn't write");
+  }
+
+  /** Brings back what was kept for a source before the app closed, and keeps it in store from now on. */
+  async load(store: SecureStoreLike, source: string): Promise<void> {
+    this.shelf = store;
+    const at = this.mark(source);
+    const saved = this.read(await store.getItemAsync(this.keyOf(source)).catch(() => null));
+    if (!saved.length || this.mark(source) !== at) return;
+    // What was written since the app opened is newer.
+    const newer = this.sources.get(source);
+    this.sources.set(source, new Map([...saved, ...(newer ?? [])]));
+    if (newer) this.save(source);
+    this.changed();
+  }
+
+  readonly subscribe = (f: () => void): (() => void) => {
+    this.listeners.add(f);
+    return () => void this.listeners.delete(f);
+  };
+
+  private changed(): void {
+    for (const f of this.listeners) f();
+  }
+
+  /** Nothing when the text can't be read. */
+  private read(text: string | null): [string, T][] {
+    try {
+      const list = JSON.parse(text ?? "[]") as unknown;
+      if (!Array.isArray(list)) return [];
+      return list.flatMap((entry): [string, T][] => {
+        if (!Array.isArray(entry) || typeof entry[0] !== "string") return [];
+        const value = this.parse(entry[1]);
+        return value === undefined ? [] : [[entry[0], value]];
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  private async write(source: string): Promise<void> {
+    this.waiting.delete(source);
+    const all = this.all(source);
+    if (all.length) await this.shelf?.setItemAsync(this.keyOf(source), JSON.stringify(all));
+    else await this.shelf?.deleteItemAsync(this.keyOf(source));
+  }
+
+  /** Writes a source down: one write at a time, and what changes meanwhile goes with the next one. */
+  private save(source: string): void {
+    if (!this.shelf || this.waiting.has(source)) return;
+    this.waiting.add(source);
+    const before = this.writing.get(source) ?? Promise.resolve();
+    // A phone that can't write keeps the values while the app runs.
+    this.writing.set(
+      source,
+      before
+        .then(() => this.write(source))
+        .then(
+          () => void this.failed.delete(source),
+          () => void this.failed.add(source),
+        ),
+    );
+  }
+}

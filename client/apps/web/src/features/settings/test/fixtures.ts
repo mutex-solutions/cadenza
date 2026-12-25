@@ -24,6 +24,7 @@ export const grant = (id: string, artifact: string, scope: string, subject: stri
   artifact_id: artifact,
   scope,
   subject_id: subject,
+  can_edit: false,
   origin,
   created_at: Date.now(),
 });

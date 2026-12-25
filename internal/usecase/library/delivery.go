@@ -13,6 +13,7 @@ import (
 // InboxQuestion holds just what the inbox shows or needs to mark a correction.
 type InboxQuestion struct {
 	Text           string
+	Key            string
 	FirstAnswerSeq *int64
 }
 
@@ -27,11 +28,15 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	// reply above it may sit beside a lower one that has not committed yet,
 	// and acknowledging past that one would mark it delivered unseen.
 	upTo := s.pub.Released()
-	reps, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, 200)
+	reps, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, inboxPage+maxSend)
 	if err != nil {
 		return ResponsesOutput{}, err
 	}
 	reps, ids := releasedReplies(reps, upTo)
+	// A session that can't edit an artifact any more gets nothing from it.
+	if reps, _, err = newReader(s.store, a, s.clock.Now()).kept(ctx, reps); err != nil {
+		return ResponsesOutput{}, err
+	}
 	out := ResponsesOutput{Items: make([]Response, 0, len(reps)), Cursor: cursor}
 	questions, err := s.store.InboxQuestions(ctx, a.Owner, ids)
 	if err != nil {
@@ -45,7 +50,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 				return out, kernel.NotFound("question not found")
 			}
 			reps[i].inbox = &info
-			q = &Question{Text: info.Text}
+			q = &Question{Text: info.Text, Detail: QuestionDetail{Key: info.Key}}
 		}
 		resp, err := s.toResponse(ctx, a.Owner, &reps[i], q)
 		if err != nil {
@@ -59,17 +64,31 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 			return out, err
 		}
 	}
-	out.NextStep = withUpdates(withCorrections(NextStep(out.Items), out.Items), out.Updates)
+	step := withCorrections(NextStep(out.Items), out.Items)
+	if len(out.Items) == 0 {
+		left, err := s.leftUnread(ctx, a)
+		if err != nil {
+			return out, err
+		}
+		step = withLeftUnread(step, left)
+	}
+	out.NextStep = withUpdates(step, out.Updates)
 	return out, nil
 }
 
+// releasedReplies is the part of reps one inbox read gives, and the questions
+// it answers: only replies the bus has released, and no send in part.
 func releasedReplies(reps []Reply, upTo int64) ([]Reply, []string) {
-	var ids []string
+	released := len(reps)
 	for i := range reps {
 		if reps[i].Seq > upTo {
-			reps = reps[:i]
+			released = i
 			break
 		}
+	}
+	reps = reps[:wholeSends(reps, released)]
+	var ids []string
+	for i := range reps {
 		if id := reps[i].QuestionID; id != "" {
 			ids = append(ids, id)
 		}
@@ -116,7 +135,7 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		if err != nil {
 			return err
 		}
-		n, err := r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
+		n, err := deliverUpTo(ctx, r, a, unread, cursor, now)
 		if err != nil {
 			return err
 		}
@@ -133,6 +152,33 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		}
 		return nil
 	})
+}
+
+// deliverUpTo marks the session's replies up to cursor delivered and returns
+// how many. Those of an artifact it can't edit any more stay undelivered: it
+// never read them.
+func deliverUpTo(ctx context.Context, r Repo, a Actor, unread []Reply, cursor int64, now time.Time) (int, error) {
+	kept, hidden, err := newReader(r, a, now).kept(ctx, unread)
+	if err != nil {
+		return 0, err
+	}
+	if !hidden {
+		return r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
+	}
+	var n int
+	for i := range kept {
+		if kept[i].Seq > cursor {
+			continue
+		}
+		ok, err := r.MarkReplyDelivered(ctx, a.Owner, kept[i].ID, now)
+		if err != nil {
+			return n, err
+		}
+		if ok {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // threadsUpTo returns the threads of the replies numbered up to cursor, each

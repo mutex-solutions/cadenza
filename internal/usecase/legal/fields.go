@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// field is one value from a form, with the most bytes it may have.
+// field is one value from a form, with the most characters it may have.
 type field struct {
 	name  string
 	value string
@@ -34,7 +34,7 @@ func counterFields(in CounterInput) []field {
 // checkFields refuses text that is too long or can't be stored.
 func checkFields(fs []field) error {
 	for _, f := range fs {
-		if err := kernel.CheckText(f.name, f.value, f.limit); err != nil {
+		if err := kernel.CheckChars(f.name, f.value, f.limit); err != nil {
 			return err
 		}
 	}

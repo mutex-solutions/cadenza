@@ -1,0 +1,75 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { libItem } from "@cadenza/app-state/test/library";
+import { ToastView } from "@cadenza/ui-web";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { LibraryRow } from "./LibraryRow.tsx";
+
+const now = Date.now();
+const ok = () => ({ body: {} });
+
+function show(extra: Parameters<typeof libItem>[1]) {
+  const made = makeServices({ "POST /api/v1/threads/a1/status": ok, "POST /api/v1/artifacts/archived-seen": ok });
+  const item = libItem("a1", { title: "Checkout", status: "archived", ...extra });
+  renderWith(
+    <>
+      <ul>
+        <LibraryRow item={item} agentInHeading={false} compact={false} current={false} tabbable now={now} />
+      </ul>
+      <ToastView toaster={made.services.toaster} />
+    </>,
+    made.services,
+  );
+  return made;
+}
+
+/** Stands in for the browser's observer; the answer puts the row on screen. */
+function observer(): () => void {
+  let fire: IntersectionObserverCallback = () => undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(f: IntersectionObserverCallback) {
+        fire = f;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  return () => fire([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("a row an agent archived", () => {
+  const by = { archived_by: { agent: "claude-code", at: now - 2 * 3_600_000 } };
+
+  it("says who and when, and Restore brings it back in one press", async () => {
+    const { f } = show(by);
+    expect(await screen.findByText("Archived by Claude Code · 2h")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore Checkout" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/threads/a1/status")[0]?.body).toEqual({ status: "active" }));
+    expect(await screen.findByText("Restored")).toBeTruthy();
+  });
+
+  it("counts as seen only once it is on screen", async () => {
+    const appear = observer();
+    const { f } = show(by);
+    await screen.findByText(/^Archived by/);
+    vi.useFakeTimers();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(f.of("POST", "/api/v1/artifacts/archived-seen")).toEqual([]);
+    appear();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(f.of("POST", "/api/v1/artifacts/archived-seen")[0]?.body).toEqual({ rows: [{ id: "a1", at: by.archived_by.at }] });
+  });
+
+  it("isn't said of what you archived", async () => {
+    show({});
+    await act(async () => undefined);
+    expect(screen.queryByText(/^Archived by/)).toBeNull();
+  });
+});

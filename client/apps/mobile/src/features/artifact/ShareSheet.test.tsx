@@ -186,3 +186,33 @@ describe("ShareSheet", () => {
     expect(screen.queryByTestId("share-sheet")).toBeNull();
   });
 });
+
+describe("ShareSheet for a version with pages", () => {
+  it("says that every page is shared, and copies the link of the page on screen", async () => {
+    const s = setup([HOSTED]);
+    await renderInApp(
+      <ShareSheet
+        id="t1"
+        title="Plan"
+        note="All 9 pages are shared, also folded parts."
+        linkQuery="?post=p_1&page=plan"
+        onClose={jest.fn()}
+      />,
+      s,
+    );
+    expect(screen.getByText("All 9 pages are shared, also folded parts.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Copy: Link on Home" }));
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith(expect.stringMatching(/\/a\/t1\?post=p_1&page=plan$/));
+  });
+
+  it("shares the version it was opened on, and doesn't keep an older one up to date", async () => {
+    const s = setup([HOSTED]);
+    await renderInApp(<ShareSheet id="t1" title="Plan" version={1} latest={2} onClose={jest.fn()} />, s);
+    expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: /^Create link on/ }));
+    expect(s.client.call).toHaveBeenCalledWith("copy-publish", {
+      params: { id: "t1" },
+      body: expect.objectContaining({ version: 1, sync: false }),
+    });
+  });
+});

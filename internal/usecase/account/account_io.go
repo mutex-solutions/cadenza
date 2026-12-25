@@ -150,7 +150,16 @@ type ReportList struct {
 type ReportView struct {
 	ReportSummary
 	Snapshot string `json:"snapshot"` // text of the reported copy as it was
+	// Since is what happened to the copy after the report: ReportedChanged,
+	// ReportedGone, or "" when it is as it was reported.
+	Since string `json:"since,omitempty"`
 }
+
+// What a reported copy is by now (ReportView.Since).
+const (
+	ReportedChanged = "changed" // its sender put something else in it
+	ReportedGone    = "gone"    // it is no longer shared
+)
 
 // ReportResolveInput closes a report: dismiss, remove or suspend.
 type ReportResolveInput struct {

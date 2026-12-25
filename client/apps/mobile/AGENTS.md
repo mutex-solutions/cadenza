@@ -10,8 +10,11 @@ signing are in `README.md`.
 - `src/features/<feature>/`: library, artifact, settings, sources (sign-in,
   device approval), upload, links, shared (a copy someone sent you).
   `features/artifact/` holds `PostWebView` (the viewer in a WebView),
-  `useFullScreen` (a web page over the whole window) and `reply/` (the reply
-  sheet).
+  `useFullScreen` (a web page over the whole window), `reply/` (the reply
+  sheet) and `questions/` (what an agent asks: the bar, the cards at the top,
+  the list, the sheet to write in). A question at a part of the post is drawn
+  by the page (`src/lib/hostQuestions.ts`) from the same description
+  (`src/lib/questionCard.ts`).
 - `src/ui/`: small primitives, one per file (Button, Field, Sheet, Toast, …).
 - `src/lib/`: plain TypeScript with no React Native import (WebView bridge,
   layout and fold rules, LAN discovery rules, source storage, push routing).

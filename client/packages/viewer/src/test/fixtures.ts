@@ -95,3 +95,42 @@ export const extraBlocks: View = {
     { name: "doc", block: "file", label: "Doc", value: toValue("file", { file: "./spec.pdf" }) },
   ],
 };
+
+const linked = (html: string) => ({ md: "", html });
+
+/** A paged post as the server sends it: three pages, links between them, one folded part, one part without a heading. */
+export const pagedView: View = {
+  template: "@pages",
+  version: 1,
+  slots: [
+    {
+      name: "intro",
+      block: "text",
+      label: "Review",
+      value: linked(
+        '<p>Read the <a href="#plan">plan</a>, the <a href="#sharing/rules">link rules</a> or <a href="#nowhere">nothing</a>.</p>',
+      ),
+    },
+    { name: "steps", block: "list", label: "Plan / Build order", heading: "Build order", value: [linked("<p>Set the rules</p>")] },
+    {
+      name: "checks",
+      block: "text",
+      label: "Plan / How we check",
+      heading: "How we check",
+      folded: true,
+      value: linked('<p>Change a shared plan. Back to the <a href="#start">review</a>.</p>'),
+    },
+    {
+      name: "rules",
+      block: "text",
+      label: "Sharing / Link rules",
+      heading: "Link rules",
+      value: linked("<p>A fixed link shows one version.</p>"),
+    },
+  ],
+  pages: [
+    { id: "start", title: "Review", slots: ["intro"] },
+    { id: "plan", title: "Plan", slots: ["steps", "checks"] },
+    { id: "sharing", title: "Sharing", group: "Decisions", slots: ["rules"] },
+  ],
+};

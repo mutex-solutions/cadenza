@@ -109,8 +109,11 @@ changelog:
 # The Homebrew formula (cadenza only) is written by a step in
 # .github/workflows/release.yml; see RELEASING.md.
 
+# A draft: scripts/publish-release.sh publishes it once its checksums are signed,
+# and decides which release is Latest.
 release:
-  draft: false
+  draft: true
+  replace_existing_draft: true
   prerelease: auto
   # A patch for an older line is not Latest (scripts/release-line.sh).
   make_latest: '{{ envOrDefault "MAKE_LATEST" "true" }}'

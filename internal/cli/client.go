@@ -75,11 +75,27 @@ func (a *App) agentClient(ctx context.Context, f *flags) (*client, error) {
 	c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess,
 		sessionKey: a.loadSessionKey(cfg.Server, sess.Agent, sess.ID)}
 	if c.sessionKey == "" {
-		if err := c.mint(ctx); err != nil {
+		if _, err := c.renew(ctx); err != nil {
 			return nil, err
 		}
 	}
 	return c, nil
+}
+
+// renew replaces a session key that is missing or refused. A new key ends the
+// one before it, so commands of one session take turns: the first gets a new
+// key, the others find it saved.
+func (c *client) renew(ctx context.Context) (minted bool, err error) {
+	unlock, err := c.a.lockSessionKey(ctx, c.server, c.sess.Agent, c.sess.ID)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	if saved := c.a.loadSessionKey(c.server, c.sess.Agent, c.sess.ID); saved != "" && saved != c.sessionKey {
+		c.sessionKey = saved
+		return false, nil
+	}
+	return true, c.mint(ctx)
 }
 
 // mint gets a new key for this agent session using the machine key. When
@@ -98,13 +114,14 @@ func (c *client) mint(ctx context.Context) error {
 }
 
 // call makes an API call as the session. An expired or replaced session key
-// is renewed once, automatically; a session the person revoked gets no new
-// key, and the server's refusal is the error.
+// is renewed automatically, with a new key at most once; a session the person
+// revoked gets no new key, and the server's refusal is the error.
 func (c *client) call(ctx context.Context, name string, params map[string]string, query url.Values, in, out any) error {
 	err := c.a.do(ctx, c.server, name, params, query, c.sessionKey, in, out)
-	if kernel.Is(err, kernel.KindUnauthorized) {
-		if merr := c.mint(ctx); merr != nil {
-			return merr
+	for minted := false; !minted && kernel.Is(err, kernel.KindUnauthorized); {
+		var rerr error
+		if minted, rerr = c.renew(ctx); rerr != nil {
+			return rerr
 		}
 		err = c.a.do(ctx, c.server, name, params, query, c.sessionKey, in, out)
 	}
@@ -177,10 +194,13 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		return kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
 			WithFix("check that %s is a Cadenza server", server)
 	}
-	if out != nil && len(raw) > 0 {
-		if err := json.Unmarshal(raw, out); err != nil {
-			return kernel.Internal(err, "decode %s answer", name)
-		}
+	// Nothing, or a web page: something in between answered, such as a proxy.
+	// The server has an answer to every call, {} when there is nothing to say.
+	if out == nil {
+		out = &json.RawMessage{}
+	}
+	if json.Unmarshal(raw, out) != nil {
+		return kernel.Unavailable("the answer from %s is not Cadenza's", server).WithFix("check that %s is a Cadenza server", server)
 	}
 	return nil
 }

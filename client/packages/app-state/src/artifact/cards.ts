@@ -57,9 +57,13 @@ function answeredCards(view: ThreadView, shown?: string): AnsweredCard[] {
 
 /** What an answered card says you sent: "You approved", "You asked for changes on Summary · “note” · with photo.webp". */
 export function answerSummary(reply: ReplyView, posts: PostView[] = []): string {
+  if (reply.skipped) return "You skipped this";
   if (reply.verdict === "approve") return "You approved";
   const names = (reply.files ?? []).map((f) => f.name).join(", ");
-  const note = (reply.text ? ` · “${reply.text}”` : "") + (names ? ` · with ${names}` : "");
+  const said = [reply.text, reply.note].filter(Boolean).map((t) => ` · “${t}”`);
+  const note = said.join("") + (names ? ` · with ${names}` : "");
+  if (reply.decision === "change") return `You changed it${note}`;
+  if (reply.decision) return `${reply.decision === "approve" ? "You approved" : "You rejected this"}${note}`;
   if (reply.verdict === "request_changes") {
     const post = posts.find((p) => p.id === reply.post);
     return `You asked for changes${reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""}${note}`;

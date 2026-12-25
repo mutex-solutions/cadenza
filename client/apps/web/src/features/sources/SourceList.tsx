@@ -17,16 +17,21 @@ function Count({ n, label }: { n: number; label: string }) {
  * web app add others and there is one.
  */
 export function SourceList() {
-  const { sources } = useServices();
+  const { sources, homeLibrary } = useServices();
   const st = useSources();
   const home = useLibrary();
   if (!st.enabled || st.sources.length === 0) return null;
   const homeNeeds = home.counts?.needs_you ?? 0;
   const allNeeds = homeNeeds + st.sources.reduce((n, v) => n + v.needs, 0);
-  const pick = (id: string | null) => sources.setOnly(st.only === id ? null : id);
+  const show = (id: string | null) => {
+    if (id === st.only) return;
+    homeLibrary.sort();
+    sources.setOnly(id);
+  };
+  const pick = (id: string) => show(st.only === id ? null : id);
   return (
     <nav className="src-list" aria-label="Sources">
-      <button type="button" className="src-row" aria-pressed={st.only === null} onClick={() => sources.setOnly(null)}>
+      <button type="button" className="src-row" aria-pressed={st.only === null} onClick={() => show(null)}>
         <span className="src-name">All sources</span>
         <Count n={allNeeds} label={`${allNeeds} need you`} />
       </button>

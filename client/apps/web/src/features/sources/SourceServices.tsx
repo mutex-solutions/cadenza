@@ -1,6 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { uploadFiles } from "@cadenza/app-transport";
-import { fileResolver, toUploadItems } from "../../app/files.ts";
+import { fileResolver } from "../../app/files.ts";
 import { PathBase } from "../../app/router.tsx";
 import { ServicesProvider, useServices, type Services } from "../../app/services.tsx";
 import { sawFile } from "./pictures.ts";
@@ -27,8 +26,8 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
         sawFile(scope.source.url, link);
         return link;
       },
-      upload: async (files) => (files.length ? uploadFiles(scope.client, await toUploadItems(files, home.converter)) : []),
-      onChange: (f) => scope.sync.onChange((e) => e && f(e)),
+      upload: (files) => home.uploadTo(scope.client, files),
+      onChange: (f) => scope.sync.onChange(f),
       unauthorized: { handler: () => {} },
     };
   }, [home, scope]);

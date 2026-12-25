@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -54,7 +55,7 @@ func (s *Service) create(ctx context.Context, r Repo, in NewAccount, first bool)
 	} else if validRole(in.Role) {
 		role = in.Role
 	}
-	a := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: clip(in.Name, maxName), Role: role,
+	a := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: kernel.ClipChars(strings.TrimSpace(in.Name), maxName), Role: role,
 		CreatedAt: s.d.Clock.Now()}
 	return a, r.CreateAccount(ctx, a)
 }

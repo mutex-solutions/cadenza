@@ -1,9 +1,11 @@
 /** Settings → Sharing: the places this source publishes copies to, and the keys other sources use here. */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { agentPublishing, serverHas } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, SwitchRow } from "@cadenza/ui-web";
 import { syncNewCopiesPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
+import { AgentLinks } from "./AgentLinks.tsx";
 import { ConnectSourceForm } from "./ConnectSourceForm.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 import { HostRow } from "./HostRow.tsx";
@@ -24,10 +26,12 @@ export function SourcesSection({
   const [hosts, setHosts] = useState<ShareHost[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const [anything, setAnything] = useState(false);
   const syncNew = syncNewCopiesPref.use();
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
+    void agentPublishing(client);
     client.call("share-hosts").then(
       (r) => {
         setHosts(r.hosts);
@@ -40,6 +44,7 @@ export function SourcesSection({
     );
   }, [client]);
   useEffect(load, [load]);
+  useEffect(() => void serverHas(client, "agent-publishing").then(setAnything), [client]);
   return (
     <>
       <section className="set-section" aria-labelledby="set-sources">
@@ -51,10 +56,11 @@ export function SourcesSection({
         {loading && hosts === null && !error ? <p className="set-hint">Loading…</p> : null}
         <ul className="set-cells">
           {hosts?.map((h) => (
-            <HostRow key={h.id} host={h} here={name} onChanged={load} />
+            <HostRow key={h.id} host={h} here={name} anything={anything} onChanged={load} />
           ))}
           <ConnectSourceForm onConnected={load} here={name} hosted={hosted} />
         </ul>
+        {anything && <AgentLinks hosts={hosts ?? undefined} onChanged={load} />}
         <h3 className="set-lbl">Public copies</h3>
         <div className="set-cells">
           <SwitchRow

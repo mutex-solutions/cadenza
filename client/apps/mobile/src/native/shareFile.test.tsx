@@ -33,6 +33,7 @@ describe("sharing a file from a link", () => {
     expect(File.downloadFileAsync).toHaveBeenCalledWith(
       "https://cz.test/dl/x",
       expect.objectContaining({ uri: "file:///cache/plan.cadenza" }),
+      { signal: expect.anything() },
     );
     expect(uri).toBe("file:///cache/plan.cadenza");
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
@@ -41,6 +42,18 @@ describe("sharing a file from a link", () => {
       "file:///cache/plan.cadenza",
       expect.objectContaining({ mimeType: "application/octet-stream" }),
     );
+  });
+
+  it("fails when the download hangs, so Export doesn't stay busy", async () => {
+    jest.useFakeTimers();
+    try {
+      jest.mocked(File.downloadFileAsync).mockImplementationOnce(() => new Promise(() => undefined));
+      const hung = expect(downloadToShare("https://cz.test/dl/x", "plan.cadenza")).rejects.toThrow("Can't reach");
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      await hung;
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("replaces an earlier export of the same name", async () => {

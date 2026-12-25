@@ -44,6 +44,18 @@ func TestPendingPairings(t *testing.T) {
 	}
 }
 
+// The name a waiting machine suggests is cut by characters, like the name it gets.
+func TestAWaitingMachinesNameIsCutByCharacters(t *testing.T) {
+	e := testkit.New(t)
+	name := strings.Repeat("ế", 64)
+	if _, err := e.Access.PairStart(ctx, name+"ế", access.PairOrigin{Private: true, Addr: "192.168.1.20"}); err != nil {
+		t.Fatal(err)
+	}
+	if list := pendingPairings(t, e); len(list) != 1 || list[0].Hostname != name {
+		t.Fatalf("pending = %+v", list)
+	}
+}
+
 func TestPendingPairingsEmptyInPublicMode(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)

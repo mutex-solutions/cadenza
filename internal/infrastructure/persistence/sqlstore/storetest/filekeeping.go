@@ -75,7 +75,7 @@ func (w *fileWorld) sweepsKeep(t *testing.T, kept []keptFile, want library.Sweep
 			t.Errorf("%s: upload grant kept %v, want %v", k.why, err == nil, k.upload)
 		}
 	}
-	pending, err := w.s.Library().PendingFiles(ctx, 100)
+	pending, err := w.s.Library().PendingFiles(ctx, "", 100)
 	must(t, err)
 	if len(pending) != 0 {
 		t.Errorf("%d files noted for deletion", len(pending))

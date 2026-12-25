@@ -36,4 +36,36 @@ type ArtifactContent struct {
 	// Version is the latest published version: one post is one version.
 	Version int        `json:"version"`
 	Posts   []PostView `json:"posts"`
+	// CanEdit: this session may add versions: it made the artifact, or the
+	// owner allowed it.
+	CanEdit bool `json:"can_edit,omitempty"`
+	// Decisions are what the owner answered and commented on this artifact,
+	// once the agent it was for picked it up: history for a session that can
+	// edit, not a task, and without the files.
+	Decisions []Decision `json:"decisions,omitempty"`
+}
+
+// Decision is one answer or comment of the owner, as agents that can edit
+// the artifact read it afterwards.
+type Decision struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Question string `json:"question,omitempty"`
+	Choice   string `json:"choice,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Verdict  string `json:"verdict,omitempty"`
+	// Decision is the owner's word on a proposal: approve, change (Text is
+	// the new wording) or reject. Note is their remark on it.
+	Decision string `json:"decision,omitempty"`
+	Note     string `json:"note,omitempty"`
+	// Skipped: the owner left this question out.
+	Skipped bool   `json:"skipped,omitempty"`
+	PostID  string `json:"post_id,omitempty"`
+	// Version is the version it is about, 0 when none.
+	Version int `json:"version,omitempty"`
+	// ForAgent and ForMachine name who it was for; Mine: this session.
+	ForAgent   string `json:"for_agent,omitempty"`
+	ForMachine string `json:"for_machine,omitempty"`
+	Mine       bool   `json:"mine,omitempty"`
+	CreatedAt  int64  `json:"created_at"`
 }

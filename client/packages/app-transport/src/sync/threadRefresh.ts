@@ -28,7 +28,6 @@ interface ThreadRefreshHost {
   isCurrent(id: string, req: ThreadRequest): boolean;
   isSameSession(req: ThreadRequest): boolean;
   invalidateThread(id: string): void;
-  touch(id: string): void;
   set(patch: Partial<SyncState>): void;
   fail(err: unknown): void;
   settle(): void;
@@ -55,22 +54,62 @@ export function withoutUnavailable(unavailable: Record<string, ApiError>, ids: r
 
 /** Fetches one thread into the cache, ignoring older answers and dropping confirmed 404s. */
 export class ThreadRefresh {
+  /** How many reads of each thread have not answered yet. */
+  private running = new Map<string, number>();
+  /** When each thread was last opened, as a rising number: background answers must not change which ones are kept. */
+  private openedAt = new Map<string, number>();
+  private opens = 0;
+
   constructor(private readonly h: ThreadRefreshHost) {}
 
+  /** Whether a read of this thread has not answered yet. */
+  reading(id: string): boolean {
+    return this.running.has(id);
+  }
+
+  readingNow(): string[] {
+    return [...this.running.keys()];
+  }
+
+  /** Someone opened this thread: returns the cached ids with it first, if it is one of them. */
+  opened(id: string, order: string[]): string[] {
+    this.openedAt.set(id, ++this.opens);
+    return order.includes(id) ? [id, ...order.filter((x) => x !== id)] : order;
+  }
+
+  /** Forgets the reads still running and what was opened, on sign-out: they are not the next account's. */
+  forget(): void {
+    this.running = new Map();
+    this.openedAt = new Map();
+  }
+
   async fetch(id: string): Promise<ThreadLoad> {
+    const running = this.running;
+    running.set(id, (running.get(id) ?? 0) + 1);
+    try {
+      return await this.read(id);
+    } finally {
+      const left = (running.get(id) ?? 1) - 1;
+      if (left) running.set(id, left);
+      else running.delete(id);
+    }
+  }
+
+  private async read(id: string): Promise<ThreadLoad> {
     const request = this.h.beginRequest(id);
     try {
       const view = await this.h.client.call("thread-view", { params: { id } });
       if (!this.h.isCurrent(id, request)) {
         const state = this.h.getState();
-        // A restart (the app coming back to the front) made this answer stale, but nothing shows the thread yet:
-        // keep it, or a screen opening it waits forever. A thread found gone since stays gone.
+        // A restart (the app coming back to the front) or a change made this answer stale, but nothing shows the
+        // thread yet: keep it, or a screen opening it waits forever. The newer read stays owed. A thread found gone
+        // since stays gone.
         if (!state.threads[id] && !state.unavailable[id] && this.h.isSameSession(request)) {
           this.apply(id, view);
-          return { result: "ok", view };
         }
         return { result: "stale", view: state.threads[id] ?? view };
       }
+      this.h.queue.resolve(`thread:${id}`);
       this.apply(id, view);
       return { result: "ok", view };
     } catch (err) {
@@ -85,18 +124,26 @@ export class ThreadRefresh {
   }
 
   private apply(id: string, view: ThreadView): void {
-    this.h.touch(id);
     const state = this.h.getState();
-    const order = this.h.getOrder();
+    const order = this.placed(id);
     const threads = { ...state.threads, [id]: view };
     for (const old of order.slice(this.h.maxCachedThreads)) delete threads[old];
     this.h.setOrder(order.slice(0, this.h.maxCachedThreads));
     const inbox = state.inbox.map((t) => (t.id === id ? { ...t, ...view.thread } : t));
     const unavailable = state.unavailable[id] ? withoutUnavailable(state.unavailable, [id]) : state.unavailable;
     this.h.set({ threads, inbox, error: undefined, unavailable });
-    this.h.queue.resolve(`thread:${id}`);
     this.h.settle();
     this.h.persist();
+  }
+
+  /** The cached ids with this one among them, newest opened first. */
+  private placed(id: string): string[] {
+    const order = [...this.h.getOrder()];
+    if (order.includes(id)) return order;
+    const at = this.openedAt.get(id) ?? 0;
+    const older = order.findIndex((x) => (this.openedAt.get(x) ?? 0) < at);
+    order.splice(older < 0 ? order.length : older, 0, id);
+    return order;
   }
 
   /** Drops a thread the server confirmed is gone from the cache, list, saved copy and screen state. */

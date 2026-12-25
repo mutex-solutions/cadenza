@@ -27,6 +27,8 @@ type Query struct {
 	Also string `json:"also,omitempty"`
 	// Archived includes archived artifacts.
 	Archived bool `json:"archived,omitempty"`
+	// Sessions also counts the whole of each agent session on the page.
+	Sessions bool `json:"sessions,omitempty"`
 }
 
 // Page is one page of the library, newest change first.
@@ -41,6 +43,19 @@ type Page struct {
 	// an artifact that changes later moves above the cursor and is not
 	// repeated; follow the events after AsOf to show it.
 	AsOf int64 `json:"as_of"`
+	// Sessions are the counts of the agent sessions with a row on this page,
+	// when the query asks for them.
+	Sessions []SessionCount `json:"sessions,omitempty"`
+}
+
+// SessionCount counts one agent session's artifacts, whatever the filter
+// keeps. Starred ones are left out: they show under Starred.
+type SessionCount struct {
+	ID    string `json:"id"`
+	Total int    `json:"total"`
+	// Unread changed since the owner opened them; NeedsYou wait for them.
+	Unread   int `json:"unread"`
+	NeedsYou int `json:"needs_you"`
 }
 
 // Item is one artifact in the library.
@@ -78,6 +93,8 @@ type RowExtras struct {
 	WantsRead     string        `json:"wants_read,omitempty"`
 	WantsPublish  string        `json:"wants_publish,omitempty"`
 	WantsOK       bool          `json:"wants_ok,omitempty"`
+	ArchivedBy    *ArchivedBy   `json:"archived_by,omitempty"`
+	AskedBy       string        `json:"asked_by,omitempty"`
 }
 
 // RowFiles sums up an upload's files, or the files an agent posted as they

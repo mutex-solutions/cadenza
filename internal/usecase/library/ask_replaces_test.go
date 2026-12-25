@@ -2,7 +2,9 @@ package library_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -51,7 +53,7 @@ func TestReplacingAskShowsItsNewReasons(t *testing.T) {
 			t.Errorf("review %t: old question %+v", review, old)
 		}
 		again, err := f.Library.Ask(ctx, f.a, in)
-		if err != nil || again != second || len(f.thread(t, first.ThreadID).Posts) != 2 {
+		if err != nil || !reflect.DeepEqual(again, second) || len(f.thread(t, first.ThreadID).Posts) != 2 {
 			t.Errorf("review %t: a retry gave %+v %v", review, again, err)
 		}
 	}
@@ -203,7 +205,7 @@ func TestConcurrentRetriesOfAnAskAreOneQuestion(t *testing.T) {
 					store.afterPost = winner
 				}
 				lost, err := serviceWithStore(f, store).Ask(ctx, f.a, in)
-				if err != nil || lost != won || won.QuestionID == "" {
+				if err != nil || !reflect.DeepEqual(lost, won) || won.QuestionID == "" {
 					t.Fatalf("the second got %+v %v, want %+v", lost, err, won)
 				}
 				if v := f.thread(t, won.ThreadID); replaces && (len(v.Posts) != 2 || len(v.Questions) != 2) {
@@ -216,5 +218,27 @@ func TestConcurrentRetriesOfAnAskAreOneQuestion(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A review has two answers of its own: the refusal names what each needs and
+// no choices, which a review refuses.
+func TestAReviewIsToldItsTwoOutcomes(t *testing.T) {
+	f := setup(t)
+	_, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Ship it?", Why: "all green", RetryID: "q1", Review: true, RequireContext: true})
+	var e *kernel.Error
+	if !errors.As(err, &e) || strings.Contains(e.Msg+e.Fix, "choice") || !strings.Contains(e.Fix, "--if-yes") || !strings.Contains(e.Fix, "--if-no") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// A question without choices is taken as yes or no: the refusal says so and
+// names both ways on, as an agent may have meant an open question.
+func TestAQuestionWithoutChoicesIsToldBothWays(t *testing.T) {
+	f := setup(t)
+	_, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "What port?", Why: "8080 is taken", RetryID: "q1", RequireContext: true})
+	var e *kernel.Error
+	if !errors.As(err, &e) || !strings.Contains(e.Msg, "without choices") || !strings.Contains(e.Fix, "--choice") || !strings.Contains(e.Fix, "--if-yes") {
+		t.Fatalf("got %v", err)
 	}
 }

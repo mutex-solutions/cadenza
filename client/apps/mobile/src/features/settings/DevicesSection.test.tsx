@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
 import { SafeArea } from "../../test/safeArea";
 import { fakeClient, InSource } from "../../test/source";
 import { DevicesSection } from "./DevicesSection";
@@ -85,6 +86,23 @@ describe("DevicesSection", () => {
     await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(await screen.findByText("Galaxy Z Fold 8 is signed out")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });
+  });
+  it("takes a device that is already gone off the list, without an error", async () => {
+    let gone = false;
+    const { client } = fakeClient({
+      ...answers("local"),
+      "trusted-devices": () => (gone ? { devices: [] } : answers("local")["trusted-devices"]),
+      "trusted-device-remove": () => {
+        gone = true;
+        throw new ApiError("not_found", "no device d1", 404);
+      },
+    });
+    await renderSection(client);
+    await fireEvent.press(await screen.findByRole("button", { name: "Remove Galaxy Z Fold 8" }));
+    await fireEvent.press(screen.getByTestId("confirm-action"));
+    expect(await screen.findByText("Galaxy Z Fold 8 is signed out")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Galaxy Z Fold 8" })).toBeNull();
+    expect(screen.queryByText(/no device/i)).toBeNull();
   });
   it("marks this phone and still confirms before removing it", async () => {
     const { client, call } = fakeClient(answers("local"));

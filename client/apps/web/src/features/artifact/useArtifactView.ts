@@ -3,13 +3,19 @@ import { followSessions } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices, useSync } from "../../app/services.tsx";
 
-/** One artifact from the sync store, saved copy first; opening it, or a change while on screen, marks it read. */
-export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void } {
+/**
+ * One artifact from the sync store, saved copy first; opening it, or a change while on screen, marks it
+ * read. saved: it is still the copy kept on this device, the server hasn't answered yet.
+ */
+export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void; saved: boolean } {
   const { sync, library } = useServices();
   const state = useSync();
   const view: ThreadView | undefined = state.threads[id];
   const gone: unknown = state.unavailable[id];
   const [error, setError] = useState<unknown>(null);
+
+  // Marking it read makes a new view with the same posts; an answer of the server has posts of its own.
+  const [savedPosts] = useState(() => view?.posts);
 
   useEffect(() => {
     setError(null);
@@ -47,5 +53,5 @@ export function useArtifactView(id: string): { view?: ThreadView; error: unknown
     void load.catch((e: unknown) => setError(e));
   }, [id, sync]);
   // It can go, and come back when the delete is undone, while this screen stays open.
-  return { view, error: view ? null : (error ?? gone), refresh };
+  return { view, error: view ? null : (error ?? gone), refresh, saved: !!savedPosts && view?.posts === savedPosts };
 }

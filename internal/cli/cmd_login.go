@@ -36,8 +36,12 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		return kernel.Invalid("--console-key works only with a server on this computer, not %s", server).
 			WithFix("use http://localhost:<port>, or pair with `cadenza login %s` and approve it", server)
 	}
-	if _, err := a.configDir(); err != nil {
+	dir, err := a.configDir()
+	if err != nil {
 		return err
+	}
+	if _, err := readConfigFile(dir); err != nil {
+		return errConfigDamaged(dir) // before anyone approves a code for nothing
 	}
 	var v spec.Version
 	if err := a.do(ctx, server, "version", nil, nil, "", nil, &v); err != nil {
@@ -52,7 +56,7 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 	}
 	name := orDefault(f.str("name"), a.Hostname)
 	if f.str("console-key") != "" {
-		return loginLocal(ctx, a, server, name, v.SetupNeeded, f)
+		return loginLocal(ctx, a, server, name, v, f)
 	}
 	var start spec.PairStartOutput
 	if err := a.do(ctx, server, "pair-start", nil, nil, "", spec.PairStartInput{Hostname: name}, &start); err != nil {
@@ -106,7 +110,7 @@ const setupWaitPolls = int(15 * time.Minute / pollEvery)
 // step: it starts a pairing and approves it with the server's console key,
 // read from the server's data folder. The key never leaves this computer:
 // cmdLogin sends it only to localhost, and it works only in Local mode.
-func loginLocal(ctx context.Context, a *App, server, name string, setupNeeded bool, f *flags) error {
+func loginLocal(ctx context.Context, a *App, server, name string, v spec.Version, f *flags) error {
 	keyFile := f.str("console-key")
 	b, err := os.ReadFile(keyFile)
 	if err != nil {
@@ -114,12 +118,15 @@ func loginLocal(ctx context.Context, a *App, server, name string, setupNeeded bo
 			WithFix("run this as the account that runs the server, with the console.key from its data folder")
 	}
 	key := strings.TrimSpace(string(b))
-	if setupNeeded {
+	if key == "" || strings.ContainsAny(key, "\r\n") {
+		return kernel.Invalid("%s is not a console key", keyFile).WithFix("name the console.key file in the server's data folder")
+	}
+	if v.SetupNeeded {
 		if f.bool("no-wait") {
 			return kernel.Conflict("the server at %s is not set up yet", server).
-				WithFix("open %s on this computer, choose a password, then run `cadenza login %s --console-key %s`", server, server, keyFile)
+				WithFix("open %s on this computer, %s, then run `cadenza login %s --console-key %s`", server, setupSteps(v), server, keyFile)
 		}
-		if err := waitForSetup(ctx, a, server, f.bool("no-browser")); err != nil {
+		if err := waitForSetup(ctx, a, server, setupSteps(v), f.bool("no-browser")); err != nil {
 			return err
 		}
 	}
@@ -141,11 +148,19 @@ func loginLocal(ctx context.Context, a *App, server, name string, setupNeeded bo
 	return paired(a, server, poll)
 }
 
+// setupSteps is what the person does on the server's setup page.
+func setupSteps(v spec.Version) string {
+	if v.SetupTokenNeeded {
+		return "enter the setup token (`cadenza-server address` shows it) and choose a password"
+	}
+	return "choose a password"
+}
+
 // waitForSetup waits until the server has an owner, opening its setup page
 // in the browser unless noBrowser.
-func waitForSetup(ctx context.Context, a *App, server string, noBrowser bool) error {
-	fmt.Fprintf(a.errText(), "\n  The server has no owner yet. Open %s on this computer and choose a password;\n"+
-		"  this CLI pairs itself as soon as you do. (Ctrl-C to stop.)\n", server)
+func waitForSetup(ctx context.Context, a *App, server, steps string, noBrowser bool) error {
+	fmt.Fprintf(a.errText(), "\n  The server has no owner yet. Open %s on this computer: %s.\n"+
+		"  This CLI pairs itself as soon as you do. (Ctrl-C to stop.)\n", server, steps)
 	if a.OpenURL != nil && !noBrowser && a.OpenURL(server) == nil {
 		fmt.Fprintf(a.errText(), "  Opened it in your browser.\n")
 	}
@@ -162,7 +177,7 @@ func waitForSetup(ctx context.Context, a *App, server string, noBrowser bool) er
 		}
 	}
 	return kernel.Conflict("the server at %s is still not set up", server).
-		WithFix("open %s on this computer, choose a password, then run this command again", server)
+		WithFix("open %s on this computer, %s, then run this command again", server, steps)
 }
 
 // approveSteps tells the person how to approve this CLI. A browser signed in

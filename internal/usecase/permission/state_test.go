@@ -17,7 +17,7 @@ func TestRequestStateFollowsTheOwnersAnswer(t *testing.T) {
 		permissiondomain.DecisionDeny: permissiondomain.OpenDenied, permissiondomain.DecisionDenyMuteSession: permissiondomain.OpenDenied,
 	} {
 		f := newFixture()
-		req, err := f.svc.Request(ctx, s3, canvas, "")
+		req, err := f.svc.Request(ctx, s3, canvas, "", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +32,7 @@ func TestRequestStateFollowsTheOwnersAnswer(t *testing.T) {
 		}
 	}
 	f := newFixture()
-	req, _ := f.svc.Request(ctx, s3, canvas, "")
+	req, _ := f.svc.Request(ctx, s3, canvas, "", false)
 	f.clock.Advance(RequestTTL)
 	if st, _ := f.svc.RequestState(ctx, s3, req.RequestID); st.Status != permissiondomain.OpenExpired {
 		t.Fatalf("unanswered for a day: %+v", st)
@@ -48,11 +48,11 @@ func TestRequestStateFollowsTheOwnersAnswer(t *testing.T) {
 func TestRefusalsSayTheFix(t *testing.T) {
 	f := newFixture()
 	for i := range MaxOpenPerSession {
-		if _, err := f.svc.Request(ctx, s3, art(i), ""); err != nil {
+		if _, err := f.svc.Request(ctx, s3, art(i), "", false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, err := f.svc.Request(ctx, s3, art(5), "")
+	_, err := f.svc.Request(ctx, s3, art(5), "", false)
 	if !strings.Contains(err.Error(), "(the limit is 5)") || !strings.Contains(fixOf(err), "cadenza list") {
 		t.Fatalf("the 6th request: %v", err)
 	}

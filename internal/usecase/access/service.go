@@ -260,7 +260,7 @@ func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) err
 // the real machine off the list. Others still pair when their code is typed
 // in.
 func (s *Service) PairStart(ctx context.Context, hostname string, origin PairOrigin) (PairStartOutput, error) {
-	hostname = clip(strings.TrimSpace(hostname), 64)
+	hostname = clipName(hostname)
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
 	p := &accessdomain.Pairing{
@@ -334,7 +334,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if p.Expired(now) {
 			return kernel.Conflict("code %s expired", code).WithFix("run `cadenza login` again for a new code")
 		}
-		name = clip(strings.TrimSpace(name), 64)
+		name = clipName(name)
 		if name == "" {
 			name = p.Hostname
 		}
@@ -397,6 +397,12 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (PairPoll
 	return out, err
 }
 
+// maxName is how many characters the name of a machine, device or passkey keeps.
+const maxName = 64
+
+func clipName(name string) string { return kernel.ClipChars(strings.TrimSpace(name), maxName) }
+
+// clip keeps the first n bytes of s, for ids and paths.
 func clip(s string, n int) string {
 	if len(s) <= n {
 		return s

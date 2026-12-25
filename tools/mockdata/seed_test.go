@@ -138,6 +138,33 @@ func TestCopyRequest(t *testing.T) {
 	}
 }
 
+// A share that asks first has the host's agents ask while it is made, then the host's own setting is back.
+func TestAsksFirst(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		sent = append(sent, r.URL.Path+" "+strings.TrimSpace(string(b)))
+		_, _ = io.WriteString(w, "{}")
+	}))
+	defer srv.Close()
+	s := &seeder{
+		world: &World{ShareHosts: []ShareHost{{Key: "home", Name: "Home", AgentsPublish: true}, {Key: "far", Name: "Far"}}},
+		owner: newAPI(srv.URL, "tok"), hosts: map[string]string{"home": "h_1", "far": "h_2"},
+	}
+	for _, a := range []AgentShare{{Host: "Home"}, {ToPerson: "@alex"}, {Host: "Home", AsksFirst: true}, {Host: "Far", AsksFirst: true}} {
+		for _, on := range []bool{true, false} {
+			if err := s.asksFirst(t.Context(), a, on); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const home, far = "/api/v1/share-hosts/h_1 ", "/api/v1/share-hosts/h_2 "
+	const may, ask = `{"agents_may_publish":true}`, `{"agents_may_publish":false}`
+	if want := []string{home + ask, home + may, far + ask, far + ask}; !reflect.DeepEqual(sent, want) {
+		t.Errorf("sent %q, want %q", sent, want)
+	}
+}
+
 // The API client sends JSON with the token and the Origin, and reports errors with the server's words.
 func TestAPIDo(t *testing.T) {
 	var gotAuth, gotOrigin, gotBody string

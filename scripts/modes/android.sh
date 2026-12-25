@@ -20,7 +20,10 @@
 # build is the one that works on its own). Needs the Android SDK
 # (ANDROID_HOME, default ~/Android/Sdk), the AVD (CADENZA_AVD, default
 # pixel6a) and KVM through the kvm group (`sg kvm`). Maestro 2.12.0, as CI
-# pins it, is downloaded into the cache folder if it is not on PATH.
+# pins it, is downloaded into the cache folder if it is not on PATH. Other
+# phones and emulators may be connected: it uses the emulator that runs that
+# AVD, or starts it; ANDROID_SERIAL names another emulator to use.
+# scripts/test-modes-android.sh tests this script without a phone.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
@@ -67,14 +70,49 @@ find_maestro() {
   printf '%s' "$bin"
 }
 
+# avd_of <serial>: the AVD that emulator runs; nothing for a real phone or a device that isn't there.
+avd_of() { "$adb" -s "$1" shell getprop ro.boot.qemu.avd_name 2>/dev/null | tr -d '\r' || true; }
+
+# pick_running: sets serial to the emulator to use if it runs already. Other
+# devices may be connected, and the flows clear the app and Chrome on theirs:
+# only the emulator ANDROID_SERIAL names, or the one that runs $avd, will do.
+pick_running() {
+  serial="${ANDROID_SERIAL:-}"
+  if [ -n "$serial" ]; then
+    [ -n "$(avd_of "$serial")" ] || die "ANDROID_SERIAL: $serial is not a running emulator"
+    return 0
+  fi
+  for s in $(emulators); do
+    [ "$(avd_of "$s")" = "$avd" ] || continue
+    [ -z "$serial" ] || die "$serial and $s both run $avd: name one with ANDROID_SERIAL"
+    serial=$s
+  done
+}
+
+# emulators: the serials of the emulators adb knows, also those still starting.
+emulators() { "$adb" devices | sed -n 's/^\(emulator-[0-9]*\)[[:space:]].*/\1/p'; }
+
+# boot: serial is the emulator to use, started if it doesn't run. adb and Maestro use no other from then on.
 boot() {
-  if "$adb" get-state >/dev/null 2>&1; then say "Emulator already running"; return; fi
-  say "Boot the $avd emulator (headless)"
-  sg kvm -c "'$sdk/emulator/emulator' -avd '$avd' -no-window -no-audio -no-snapshot-save -gpu swiftshader_indirect" \
+  pick_running
+  if [ -n "$serial" ]; then
+    say "$serial is already running"
+    export ANDROID_SERIAL="$serial"
+    return
+  fi
+  taken=$(emulators)
+  console=5554
+  while grep -qx "emulator-$console" <<<"$taken"; do console=$((console + 2)); done
+  export ANDROID_SERIAL="emulator-$console"
+  serial=$ANDROID_SERIAL
+  say "Boot the $avd emulator (headless) as $serial"
+  sg kvm -c "'$sdk/emulator/emulator' -avd '$avd' -port $console -no-window -no-audio -no-snapshot-save -gpu swiftshader_indirect" \
     >"$modes_dir/emulator.log" 2>&1 &
-  "$adb" wait-for-device
-  for _ in $(seq 1 180); do
-    [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return 0
+  for _ in $(seq 1 300); do
+    if [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
+      [ "$(avd_of "$serial")" = "$avd" ] || die "$serial does not run $avd"
+      return 0
+    fi
     sleep 1
   done
   die "the emulator did not finish booting, see $modes_dir/emulator.log"
@@ -169,7 +207,7 @@ run_flow() {
   mkdir -p "$dir"
   case "$name" in fold-*) fold_on ;; esac
   status=0
-  MAESTRO_CLI_NO_ANALYTICS=1 "$mbin" test "$flows_dir/$name.yaml" --debug-output "$dir" \
+  MAESTRO_CLI_NO_ANALYTICS=1 "$mbin" --device "$serial" test "$flows_dir/$name.yaml" --debug-output "$dir" \
     -e SERVER_URL="http://10.0.2.2:$port" -e WEB_URL="http://10.0.2.2:$port" -e API_URL="http://127.0.0.1:$port" \
     -e PASSWORD="$password" -e OWNER_TOKEN="$token" \
     -e SECOND_URL="http://10.0.2.2:$second_port" -e SECOND_PASSWORD="$(get_cred "$second" OWNER_PASSWORD)" \
@@ -210,18 +248,16 @@ if [ ${#picked[@]} -eq 0 ]; then mapfile -t picked < <(all_flows); fi
 for name in "${picked[@]}"; do [ -f "$flows_dir/$name.yaml" ] || die "no flow $name in $flows_dir"; done
 
 wait_pid=""
-for name in "${picked[@]}"; do
-  if [ "$name" = answer-question ]; then
-    agent vm0 "phone-$run" claude-code wait "$qid" --timeout 300s >"$modes_dir/phone-wait.json" 2>&1 &
-    wait_pid=$!
-  fi
-done
-
 passed=()
 failed=()
 for name in "${picked[@]}"; do
   say "Flow $name"
   ok=1
+  # Started with its flow: the flows before it take longer than the wait's limit.
+  if [ "$name" = answer-question ]; then
+    agent vm0 "phone-$run" claude-code wait "$qid" --timeout 300s >"$modes_dir/phone-wait.json" 2>&1 &
+    wait_pid=$!
+  fi
   run_flow "$name" || ok=0
   if [ "$name" = answer-question ] && [ $ok = 1 ]; then check_answer || ok=0; fi
   if [ $ok = 1 ]; then

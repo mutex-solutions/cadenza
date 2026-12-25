@@ -2,10 +2,12 @@ package storetest
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
@@ -43,10 +45,20 @@ func fillAccount(t *testing.T, s Store) string {
 	repID := kernel.NewID("r")
 	must(t, r.CreateReply(ctx, &library.Reply{ID: repID, Owner: owner, ThreadID: th.ID, SessionID: sID,
 		Kind: librarydomain.ReplyNote, Text: "nice", CreatedAt: t0}))
+	must(t, r.CreateAnswerReceipt(ctx, &library.AnswerReceipt{Owner: owner, SendID: "send-0001", ThreadID: th.ID, Fingerprint: "f",
+		Result: `[{"reply":"` + repID + `"}]`, CreatedAt: t0}))
 	replyGrant, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: th.ID,
 		Scope: permissiondomain.ScopeMachine, SubjectID: mID, Origin: permissiondomain.OriginReply, ReplyID: repID}, t0)
 	must(t, err)
 	must(t, s.Permission().CreateGrant(ctx, replyGrant))
+	// Another session the owner lets edit, and the version it added.
+	_, editor := seedOn(t, s, mID)
+	canEdit, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: th.ID,
+		Scope: permissiondomain.ScopeSession, SubjectID: editor, Origin: permissiondomain.OriginDirect, CanEdit: true}, t0)
+	must(t, err)
+	must(t, s.Permission().CreateGrant(ctx, canEdit))
+	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: th.ID, Seq: 2, Title: "t", SessionID: editor,
+		RetryID: "r2", CreatedAt: t0, BaseSeq: 1, ByGrant: true, ByAgent: "codex", ByMachine: "macbook"}))
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
 	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
@@ -54,6 +66,10 @@ func fillAccount(t *testing.T, s Store) string {
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
 		CreatedAt: t0, UpdatedAt: t0}))
 	must(t, r.SetRetention(ctx, owner, 30, t0))
+	must(t, s.Files().SetKeepSharp(ctx, owner, true, t0))
+	must(t, r.SetAgentsArchiveOthers(ctx, owner, true, t0))
+	must(t, r.SaveAgentArchive(ctx, owner, th.ID, library.AgentArchive{Agent: "codex", At: t0, Was: librarydomain.ThreadReady}))
+	must(t, r.SeeAgentArchive(ctx, owner, library.SeenArchive{ID: th.ID, ArchivedAt: t0}, t0.Add(time.Hour)))
 	return th.ID
 }
 
@@ -103,6 +119,7 @@ func RoundTrip(t *testing.T, from, to Store) {
 			t.Errorf("%s after the round trip:\n got %v\nwant %v", tb.Name, got, want)
 		}
 	}
+	wantEditing(t, after)
 	m, err := to.Access().GetMachine(ctx, mover, after["machines"][0]["id"].(string))
 	must(t, err)
 	if !m.Removed() {
@@ -212,9 +229,10 @@ func testArchiveSameServer(t *testing.T, s Store) {
 // archiveTests are the export and import cases Run adds to storeTests.
 func archiveTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
-		"ArchiveSharing":        testArchiveSharing,
-		"ArchiveSameServer":     testArchiveSameServer,
-		"ArchiveImportSettings": testArchiveImportSetsSettings,
+		"ArchiveSharing":         testArchiveSharing,
+		"ArchiveSameServer":      testArchiveSameServer,
+		"ArchiveImportSettings":  testArchiveImportSetsSettings,
+		"ArchiveImportOldAgents": testArchiveImportsFromBeforeAgentArchives,
 	}
 }
 
@@ -223,9 +241,11 @@ func archiveTests() map[string]func(*testing.T, Store) {
 // rather than keeping the importing account's.
 func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, s.Permission().SetLevel(ctx, mover, permissiondomain.LevelEverything, t0))
+	must(t, s.Permission().SetAgentsEdit(ctx, mover, permissiondomain.AgentsEditEachOther, t0))
 	must(t, s.Library().SetRetention(ctx, mover, 90, t0))
+	must(t, s.Files().SetKeepSharp(ctx, mover, true, t0))
 	rows := export(t, s, owner) // an account that never changed its settings
-	if len(rows["access_levels"]) != 0 || len(rows["retention_settings"]) != 0 {
+	if len(rows["access_levels"]) != 0 || len(rows["retention_settings"]) != 0 || len(rows["picture_settings"]) != 0 {
 		t.Fatalf("an untouched account exports settings rows: %v", rows)
 	}
 	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(rows)))
@@ -233,19 +253,28 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, err)
 	days, err := s.Library().GetRetention(ctx, mover)
 	must(t, err)
-	if level != permissiondomain.DefaultLevel || days != 0 {
-		t.Fatalf("after importing an export without settings: level %v, retention %d days; want the defaults", level, days)
+	sharp, err := s.Files().KeepSharp(ctx, mover)
+	must(t, err)
+	edit, err := s.Permission().GetAgentsEdit(ctx, mover)
+	must(t, err)
+	if level != permissiondomain.DefaultLevel || days != 0 || sharp || edit != permissiondomain.AgentsEditOwn {
+		t.Fatalf("after importing an export without settings: level %v, retention %d days, sharp %v, agents edit %q; want the defaults", level, days, sharp, edit)
 	}
 	// An export that carries them sets them.
 	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
+	must(t, s.Permission().SetAgentsEdit(ctx, owner, permissiondomain.AgentsEditEachOther, t0))
 	must(t, s.Library().SetRetention(ctx, owner, 30, t0))
+	must(t, s.Files().SetKeepSharp(ctx, owner, true, t0))
 	settings := export(t, s, owner)
 	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(map[string][]account.Row{
-		"access_levels": settings["access_levels"], "retention_settings": settings["retention_settings"]})))
+		"access_levels": settings["access_levels"], "retention_settings": settings["retention_settings"],
+		"picture_settings": settings["picture_settings"]})))
 	level, _ = s.Permission().GetLevel(ctx, mover)
 	days, _ = s.Library().GetRetention(ctx, mover)
-	if level != permissiondomain.LevelOwnWork || days != 30 {
-		t.Fatalf("after importing an export with settings: level %v, retention %d days", level, days)
+	sharp, _ = s.Files().KeepSharp(ctx, mover)
+	edit, _ = s.Permission().GetAgentsEdit(ctx, mover)
+	if level != permissiondomain.LevelOwnWork || days != 30 || !sharp || edit != permissiondomain.AgentsEditEachOther {
+		t.Fatalf("after importing an export with settings: level %v, retention %d days, sharp %v, agents edit %q", level, days, sharp, edit)
 	}
 }
 
@@ -268,4 +297,30 @@ func ArchiveCovers(t *testing.T, tables []string) {
 			t.Errorf("table %s is neither in sqlstore.ArchiveTables nor in NotArchived with a reason", name)
 		}
 	}
+}
+
+// wantEditing checks that an export carries who may edit and who made which
+// version from which.
+func wantEditing(t *testing.T, rows map[string][]account.Row) {
+	t.Helper()
+	editors, made := 0, 0
+	for _, g := range rows["grants"] {
+		if truthy(g["can_edit"]) {
+			editors++
+		}
+	}
+	for _, p := range rows["posts"] {
+		if truthy(p["by_grant"]) && fmt.Sprint(p["base_seq"]) == "1" && p["by_agent"] == "codex" && p["by_machine"] == "macbook" {
+			made++
+		}
+	}
+	if editors != 1 || made != 1 {
+		t.Errorf("after the round trip %d grants can edit and %d versions name their maker, want 1 and 1", editors, made)
+	}
+}
+
+// truthy reads a boolean column, which SQLite gives as a number.
+func truthy(v any) bool {
+	s := fmt.Sprint(v)
+	return s == "true" || s == "1"
 }

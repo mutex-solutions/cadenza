@@ -1,0 +1,77 @@
+name: iOS development app
+
+# Builds "Cadenza Dev" (CADENZA_APP_VARIANT=dev in client/apps/mobile/app.config.js)
+# for a real iPhone, by hand, on any branch. It uses no secret and signs nothing:
+# whoever installs it signs the .ipa with their own development certificate.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Build the unsigned app
+    runs-on: xcode-27  # the same Xcode as the TestFlight build
+    timeout-minutes: 90
+    env:
+      CADENZA_APP_VARIANT: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: client
+        run: pnpm install --frozen-lockfile
+
+      # A growing build number, so a new build installs over an older one.
+      - name: Generate the native project and install pods
+        working-directory: client/apps/mobile
+        env:
+          CI: "1"
+        run: |
+          export CADENZA_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+          npx expo prebuild --platform ios
+
+      - name: Build (iPhone, unsigned)
+        working-directory: client/apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace CadenzaDev.xcworkspace -scheme CadenzaDev -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tail -n 200
+
+      - name: Pack the .ipa
+        run: |
+          app="$RUNNER_TEMP/build/Build/Products/Release-iphoneos/CadenzaDev.app"
+          id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          share=$(plutil -extract CFBundleIdentifier raw "$app/PlugIns/CadenzaDevShare.appex/Info.plist")
+          if [ "$id" != solutions.mutex.cadenza.dev ] || [ "$share" != solutions.mutex.cadenza.dev.share-extension ]; then
+            echo "::error::This is not the development app: $id, $share"
+            exit 1
+          fi
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry cadenza-dev-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cadenza-dev-ios-unsigned
+          path: cadenza-dev-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

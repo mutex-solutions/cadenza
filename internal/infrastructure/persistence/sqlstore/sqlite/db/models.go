@@ -9,9 +9,10 @@ import (
 )
 
 type AccessLevel struct {
-	OwnerID   string
-	Level     int64
-	UpdatedAt int64
+	OwnerID    string
+	Level      int64
+	UpdatedAt  int64
+	AgentsEdit string
 }
 
 type AccessRequest struct {
@@ -25,6 +26,7 @@ type AccessRequest struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	DecidedAt  sql.NullInt64
+	Wants      string
 }
 
 type Account struct {
@@ -63,6 +65,15 @@ type AdminLog struct {
 	Detail string
 }
 
+type AgentArchive struct {
+	OwnerID    string
+	ArtifactID string
+	Agent      string
+	ArchivedAt int64
+	WasStatus  string
+	SeenAt     int64
+}
+
 type AgentSession struct {
 	ID         string
 	OwnerID    string
@@ -75,6 +86,15 @@ type AgentSession struct {
 	CreatedAt  int64
 	LastUsedAt int64
 	RevokedAt  sql.NullInt64
+}
+
+type AnswerReceipt struct {
+	OwnerID     string
+	SendID      string
+	ThreadID    string
+	Fingerprint string
+	Result      string
+	CreatedAt   int64
 }
 
 type ArtifactAccess struct {
@@ -249,6 +269,7 @@ type Grant struct {
 	RequestID  string
 	CreatedAt  int64
 	ReplyID    string
+	CanEdit    bool
 }
 
 type HostKey struct {
@@ -361,18 +382,29 @@ type PendingFileDeletion struct {
 	Sha256 string
 }
 
+type PictureSetting struct {
+	OwnerID   string
+	Sharp     int64
+	UpdatedAt int64
+}
+
 type Post struct {
-	ID          string
-	OwnerID     string
-	ThreadID    string
-	Seq         int64
-	Title       string
-	Summary     string
-	SummaryHtml string
-	SessionID   string
-	RetryID     string
-	CreatedAt   int64
-	Question    bool
+	ID           string
+	OwnerID      string
+	ThreadID     string
+	Seq          int64
+	Title        string
+	Summary      string
+	SummaryHtml  string
+	SessionID    string
+	RetryID      string
+	CreatedAt    int64
+	Question     bool
+	RestoredFrom int64
+	BaseSeq      int64
+	ByGrant      bool
+	ByAgent      string
+	ByMachine    string
 }
 
 type PublishRequest struct {
@@ -390,6 +422,7 @@ type PublishRequest struct {
 	CreatedAt  int64
 	DecidedAt  int64
 	Reason     string
+	Version    int64
 }
 
 type Question struct {
@@ -409,6 +442,9 @@ type Question struct {
 	CreatedAt   int64
 	ClosedAt    sql.NullInt64
 	Review      bool
+	ByGrant     bool
+	Ordinal     int64
+	Details     string
 }
 
 type Quota struct {
@@ -454,6 +490,10 @@ type Reply struct {
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
 	Artifacts    string
+	Decision     string
+	Note         string
+	Skipped      bool
+	SendID       string
 }
 
 type ReplyGrant struct {
@@ -489,9 +529,10 @@ type RequestLock struct {
 }
 
 type RetentionSetting struct {
-	OwnerID      string
-	ArchivedDays int64
-	UpdatedAt    int64
+	OwnerID             string
+	ArchivedDays        int64
+	UpdatedAt           int64
+	AgentsArchiveOthers bool
 }
 
 type SearchKey struct {
@@ -528,6 +569,9 @@ type SentCopy struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	RemovedAt   sql.NullInt64
+	MachineID   string
+	SyncSet     int64
+	TakenDown   int64
 }
 
 type SessionCursor struct {
@@ -561,6 +605,7 @@ type ShareHost struct {
 	AgentsMayPublish int64
 	Publishes        int64
 	CreatedAt        int64
+	PublishNotice    int64
 }
 
 type ShareInvite struct {
@@ -684,6 +729,13 @@ type TrustedDevice struct {
 	RemovedAt   sql.NullInt64
 	Kind        string
 	InstallHash string
+}
+
+type UnsentMark struct {
+	OwnerID    string
+	ArtifactID string
+	ClientID   string
+	MarkedAt   int64
 }
 
 type UploadGrant struct {

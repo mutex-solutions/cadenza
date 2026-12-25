@@ -9,9 +9,9 @@ import { useSources } from "./useSources.ts";
 import type { SourceView } from "./sourceModel.ts";
 
 /** One other source's rows, with its own services. */
-function SourceRows({ compact, currentId }: { compact: boolean; currentId?: string }) {
+function SourceRows(props: { compact: boolean; currentId?: string; shut: boolean }) {
   const state = useLibrary();
-  return <LibraryList state={state} compact={compact} currentId={currentId} />;
+  return <LibraryList state={state} {...props} />;
 }
 
 function OtherSource({ view, compact, currentId }: { view: SourceView; compact: boolean; currentId?: string }) {
@@ -19,11 +19,13 @@ function OtherSource({ view, compact, currentId }: { view: SourceView; compact: 
   const scope = sources.scope(view.source.id);
   return (
     <SourceBand id={view.source.id} name={view.source.name} line={{ host: new URL(view.source.url).host, ...view }}>
-      {scope && (
-        <SourceServices scope={scope}>
-          <SourceRows compact={compact} currentId={currentId} />
-        </SourceServices>
-      )}
+      {(shut) =>
+        scope && (
+          <SourceServices scope={scope}>
+            <SourceRows compact={compact} currentId={currentId} shut={shut} />
+          </SourceServices>
+        )
+      }
     </SourceBand>
   );
 }
@@ -36,7 +38,8 @@ export function SourceBands({
   currentId,
   currentSource,
 }: {
-  home: ReactNode;
+  /** This server's rows; when folded, only those that always show. */
+  home: (shut: boolean) => ReactNode;
   homeState: LibraryState;
   compact: boolean;
   currentId?: string;
@@ -44,7 +47,7 @@ export function SourceBands({
   currentSource?: string;
 }) {
   const st = useSources();
-  if (!st.enabled || st.sources.length === 0) return <>{home}</>;
+  if (!st.enabled || st.sources.length === 0) return <>{home(false)}</>;
   const showHome = st.only === null || st.only === "home";
   const homeLine = {
     host: location.host,

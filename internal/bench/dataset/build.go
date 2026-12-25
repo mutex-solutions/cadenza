@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -14,11 +15,12 @@ import (
 )
 
 type builder struct {
-	s      *services
-	c      *content
-	m      *Manifest
-	owner  kernel.OwnerID
-	actors []library.Actor // one per Manifest.Sessions entry
+	s        *services
+	c        *content
+	m        *Manifest
+	owner    kernel.OwnerID
+	machines []*accessdomain.Principal // one per Manifest.Machines entry
+	actors   []library.Actor           // one per Manifest.Sessions entry
 }
 
 // Build fills an empty store with the library described by shape and returns
@@ -99,22 +101,32 @@ func (b *builder) pairMachine(ctx context.Context, i int) error {
 	if err != nil {
 		return err
 	}
+	b.machines = append(b.machines, machine)
 	for j := range b.m.Shape.SessionsPerMachine {
-		sess := Session{Machine: i, Agent: b.c.pick(agents), External: fmt.Sprintf("bench-%d-%d", i, j)}
-		out, err := b.s.access.MintSessionKey(ctx, machine, access.SessionKeyInput{Agent: sess.Agent, AgentSessionID: sess.External,
-			Cwd: fmt.Sprintf("/home/dev/project-%d", j)})
+		b.m.Sessions = append(b.m.Sessions, Session{Machine: i, Agent: b.c.pick(agents), External: fmt.Sprintf("bench-%d-%d", i, j)})
+		a, err := b.startSession(ctx, len(b.m.Sessions)-1)
 		if err != nil {
 			return err
 		}
-		p, err := b.s.access.Authenticate(ctx, out.SessionKey)
-		if err != nil {
-			return err
-		}
-		b.m.Sessions = append(b.m.Sessions, sess)
-		b.actors = append(b.actors, library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID,
-			MachineName: p.MachineName, Agent: p.Agent})
+		b.actors = append(b.actors, a)
 	}
 	return nil
+}
+
+// startSession gives session sess a new key, as when its agent goes on after
+// a break: a key nobody uses for a week ends, and nothing is sent to it then.
+func (b *builder) startSession(ctx context.Context, sess int) (library.Actor, error) {
+	s := b.m.Sessions[sess]
+	out, err := b.s.access.MintSessionKey(ctx, b.machines[s.Machine], access.SessionKeyInput{Agent: s.Agent, AgentSessionID: s.External,
+		Cwd: fmt.Sprintf("/home/dev/project-%d", sess%b.m.Shape.SessionsPerMachine)})
+	if err != nil {
+		return library.Actor{}, err
+	}
+	p, err := b.s.access.Authenticate(ctx, out.SessionKey)
+	if err != nil {
+		return library.Actor{}, err
+	}
+	return library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}, nil
 }
 
 // post is agent a posting in with generated attachments. Its files count as
@@ -144,8 +156,11 @@ func (b *builder) post(ctx context.Context, a library.Actor, in library.ShowInpu
 // artifact makes thread i: its versions, the conversation on it and how it ended.
 func (b *builder) artifact(ctx context.Context, i int) error {
 	sess := b.c.rng.IntN(len(b.actors))
-	a := b.actors[sess]
 	b.s.clock.Advance(time.Duration(1+b.c.rng.IntN(20)) * time.Minute)
+	a, err := b.startSession(ctx, sess)
+	if err != nil {
+		return err
+	}
 	first, err := b.post(ctx, a, library.ShowInput{NewThread: true, Title: b.c.title(i), Summary: b.c.summary(),
 		RetryID: fmt.Sprintf("a%d-p0", i)})
 	if err != nil {

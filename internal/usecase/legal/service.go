@@ -30,6 +30,14 @@ type Deps struct {
 	// TellTakenDown, when set, puts a notice in the apps of the account
 	// whose content at the path was taken down, and returns that account.
 	TellTakenDown func(ctx context.Context, path string) (kernel.OwnerID, error)
+	// PageOwner, when set, is the account the content at the path belongs
+	// to, and OtherAdmin whether the server has an admin besides this one.
+	// With both, DecideAs keeps an admin from deciding about their own page.
+	PageOwner  func(ctx context.Context, path string) (kernel.OwnerID, error)
+	OtherAdmin func(ctx context.Context, admin kernel.OwnerID) (bool, error)
+	// TellReaders, when set, tells the apps of the people the content at the
+	// path was sent to that it went down or came back.
+	TellReaders func(ctx context.Context, path string) error
 }
 
 // Service runs reports, takedowns and terms acceptance.
@@ -114,6 +122,31 @@ func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (Coun
 	return CounterOutput{ID: r.ID, Status: r.Status, RestoreAfter: kernel.Millis(r.Counter.RestoreAfter)}, nil
 }
 
+// DecideAs is Decide by one admin. A report about that admin's own page is
+// for another admin, if the server has one.
+func (s *Service) DecideAs(ctx context.Context, admin kernel.OwnerID, id string, in DecideReportInput) (OperatorReport, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	if s.d.PageOwner != nil && s.d.OtherAdmin != nil {
+		owner, err := s.d.PageOwner(ctx, r.Path)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return OperatorReport{}, err
+		}
+		if err == nil && owner == admin {
+			other, err := s.d.OtherAdmin(ctx, admin)
+			if err != nil {
+				return OperatorReport{}, err
+			}
+			if other {
+				return OperatorReport{}, kernel.Forbidden("this report is about your own page").WithFix("another admin of this server decides it")
+			}
+		}
+	}
+	return s.Decide(ctx, id, in)
+}
+
 // Decide applies the operator's decision and takes the content down or
 // brings it back at once.
 func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (OperatorReport, error) {
@@ -135,7 +168,17 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 	if from == ReportReceived && r.Status == ReportDisabled {
 		s.tellTakenDown(context.WithoutCancel(ctx), *r)
 	}
+	if s.d.TellReaders != nil && isDown(from) != isDown(r.Status) {
+		if err := s.d.TellReaders(context.WithoutCancel(ctx), r.Path); err != nil {
+			s.d.Log.Error("telling the readers about a takedown failed", "report", r.ID, "err", err)
+		}
+	}
 	return toSpec(*r), nil
+}
+
+// isDown reports whether a report with this status keeps its content down.
+func isDown(status string) bool {
+	return status == ReportDisabled || status == ReportCountered || status == ReportUpheld
 }
 
 // tellTakenDown tells the account whose content went down: a notice in

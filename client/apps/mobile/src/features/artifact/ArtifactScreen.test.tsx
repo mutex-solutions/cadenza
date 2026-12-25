@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { AppState, BackHandler } from "react-native";
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
@@ -113,6 +113,21 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText("No such artifact.")).toBeTruthy();
     expect(screen.queryByText("Loading…")).toBeNull();
   });
+  it("cuts a long answered question to two lines, and opens it", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const reply = aReply({ id: "r1", question: "q1", choice: "Blue", text: "", delivered: true });
+    await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView({ questions: [q], replies: [reply] }), []));
+    const lines = () => screen.getByTestId("asked").props.numberOfLines as number | undefined;
+    const laidOut = (n: number) => fireEvent(screen.getByTestId("asked"), "textLayout", { nativeEvent: { lines: Array(n).fill({}) } });
+    await laidOut(2);
+    expect(screen.queryByText("Show all")).toBeNull();
+    await laidOut(5);
+    expect(lines()).toBe(2);
+    await fireEvent.press(screen.getByText("Show all"));
+    expect(lines()).toBeUndefined();
+    await fireEvent.press(screen.getByText("Show less"));
+    expect(lines()).toBe(2);
+  });
   it("keeps your answer on the version, with what was asked, when, pickup and Take back", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
     const reply = aReply({ id: "r1", question: "q1", choice: "Blue", text: "", delivered: false });
@@ -141,10 +156,11 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
-    expect(screen.getByText("Claude Code already has your answer. A new one goes as a correction.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
-    await fireEvent.press(screen.getByTestId("send-answer"));
-    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", text: undefined, again: true } });
+    const sheet = within(screen.getByTestId("answer-sheet"));
+    expect(sheet.getByText("Claude Code already has your answer. A new one goes as a correction.")).toBeTruthy();
+    await fireEvent.press(sheet.getByRole("radio", { name: "1. Red" }));
+    await fireEvent.press(sheet.getByTestId("answer-send"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", again: true } });
     expect(s.shell.toast).toHaveBeenCalledWith("Correction sent to Claude Code", expect.any(Function));
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -165,13 +181,9 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
-    expect(
-      screen.getByText(
-        /session has ended, so it can't get a new answer\. Add a comment instead: if a session continues this work, it gets it\./,
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByTestId("send-answer")).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText(/session has ended, so it can't get a new answer\. Add a comment instead\./)).toBeTruthy();
+    expect(screen.queryByTestId("answer-text")).toBeNull();
+    await fireEvent.press(screen.getByTestId("answer-done"));
     expect(screen.queryByText(/session has ended/)).toBeNull();
   });
   it("says when the session of a waiting correction has ended, and still takes it back", async () => {
@@ -273,22 +285,14 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
   });
-  it("shows a card for each open question only", async () => {
-    const s = setup(aView({ questions: [aQuestion(), aQuestion({ id: "q2", status: "answered", text_html: "Old?" })] }), []);
-    await show(<ArtifactScreen id="t1" bar={bar} />, s);
-    expect(screen.getAllByTestId("ask-card")).toHaveLength(1);
-    expect(screen.getByText("Which colour?")).toBeTruthy();
-  });
-  it("sends an answer on the first tap of Send while the note's keyboard is up", async () => {
+  it("sends an answer on the first tap of Send while a keyboard is up", async () => {
     const s = setup(aView({ questions: [aQuestion()] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByTestId("artifact-scroll").props.keyboardShouldPersistTaps).toBe("handled");
-    // The note opens after a choice.
-    await fireEvent.press(screen.getAllByRole("radio")[0]!);
-    const note = screen.getByLabelText("Note, optional");
-    await fireEvent(note, "focus");
-    await fireEvent.changeText(note, "Ship it");
-    await fireEvent.press(screen.getByTestId("send-answer"));
+    await fireEvent.press(screen.getByTestId("ask-note"));
+    expect(screen.getByTestId("answer-sheet-scroll").props.keyboardShouldPersistTaps).toBe("handled");
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "Ship it");
+    await fireEvent.press(screen.getByTestId("answer-send"));
     expect(s.client.call.mock.calls.filter(([name]) => name === "answer")).toHaveLength(1);
   });
   it("shows this artifact's open access requests with the asking session", async () => {
@@ -401,5 +405,36 @@ describe("ArtifactScreen", () => {
     expect(screen.queryByRole("menuitem", { name: "Comment on a block" })).toBeNull();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Reply" }));
     expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
+  });
+
+  describe("a version with pages", () => {
+    const slots = [{ name: "checks", label: "Plan / How we check", heading: "How we check" }];
+    const pages = [
+      { id: "start", title: "Review", slots: [] },
+      { id: "plan", title: "Plan", slots: ["checks"] },
+    ];
+    const post = (id: string, seq: number) => ({ id, seq, title: id, attachments: [{ index: 0, data: { slots, pages } }], created_at: 1 });
+    const says = (m: object) =>
+      fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ ...m, k: "test-key" }) } });
+    const versionShown = (n: number) =>
+      expect(screen.getByRole("tab", { name: new RegExp(`^Version ${n}`) }).props.accessibilityState).toEqual({ selected: true });
+
+    it("opens the version a link names, also when that version only arrives later", async () => {
+      const at = { post: "p1", place: { page: "plan" } };
+      const s = setup(aView({ posts: [post("p1", 1), post("p2", 2)] }), []);
+      const { rerender } = await show(<ArtifactScreen id="t1" bar={bar} at={at} />, s);
+      versionShown(1);
+      await rerender(inApp(<ArtifactScreen id="t1" bar={bar} at={{ post: "p3", place: { page: "plan" } }} />, s));
+      versionShown(1);
+      (s.sync.getState() as { threads: object }).threads = { t1: aView({ posts: [post("p1", 1), post("p2", 2), post("p3", 3)] }) };
+      await rerender(inApp(<ArtifactScreen id="t1" bar={bar} at={{ post: "p3", place: { page: "plan" } }} />, s));
+      versionShown(3);
+    });
+
+    it("keeps the bar over the pages above what scrolls", async () => {
+      await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView({ posts: [post("p1", 1)] }), []));
+      await says({ type: "page", postId: "p1", page: "plan", depth: 0 });
+      expect(within(screen.getByTestId("artifact-bar")).getByLabelText("Page 2 of 2")).toBeTruthy();
+    });
   });
 });

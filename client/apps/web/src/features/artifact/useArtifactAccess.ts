@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { openRequestsFor, type Names } from "@cadenza/app-state";
+import { newestOnly, openRequestsFor, type Names } from "@cadenza/app-state";
 import type { AccessRequest, ArtifactAccess } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 
@@ -19,7 +19,9 @@ export function useArtifactAccess(id: string): AccessData & { reload: () => Prom
   const { client, onChange } = useServices();
   const [data, setData] = useState<AccessData>(EMPTY);
 
+  const [ask] = useState(newestOnly);
   const reload = useCallback(async () => {
+    const newest = ask();
     setData((d) => ({ ...d, error: undefined }));
     try {
       const [access, level, requests, machines, sessions] = await Promise.all([
@@ -29,6 +31,7 @@ export function useArtifactAccess(id: string): AccessData & { reload: () => Prom
         client.call("machines"),
         client.call("sessions"),
       ]);
+      if (!newest()) return;
       setData({
         access,
         level: level.level,
@@ -36,15 +39,15 @@ export function useArtifactAccess(id: string): AccessData & { reload: () => Prom
         names: { machines: machines.machines, sessions: sessions.sessions },
       });
     } catch (error) {
-      setData((d) => ({ ...d, error }));
+      if (newest()) setData((d) => ({ ...d, error }));
     }
-  }, [client, id]);
+  }, [client, id, ask]);
 
   useEffect(() => {
     setData(EMPTY);
     void reload();
     return onChange((e) => {
-      if (e.kind.startsWith("access.") || e.kind === "machine.changed") void reload();
+      if (!e || e.kind.startsWith("access.") || e.kind === "machine.changed") void reload();
     });
   }, [reload, onChange]);
 

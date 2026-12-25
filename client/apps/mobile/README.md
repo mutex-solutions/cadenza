@@ -96,9 +96,10 @@ you own.
   Scanning the server's QR code (`cadenza://add-source?url=…`) opens Add a
   source with the address filled in. Most emulators cannot pass multicast, so check the list on a real
   phone on the same Wi-Fi as a server.
-- Sign-ins (each source's tokens and push registration) and small preferences
-  are kept in the secure store (`expo-secure-store`: the Keychain on iOS,
-  Keystore-backed storage on Android). Every key is listed in
+- Sign-ins (each source's tokens and push registration), answers not sent,
+  canvas text not saved and small preferences are kept in the secure store
+  (`expo-secure-store`: the Keychain on iOS, Keystore-backed storage on
+  Android). Every key is listed in
   `src/lib/storeKeys.ts`; a test fails on a secure-store write that uses any
   other key.
 - Deleting the app signs you out, on iOS too. iOS keeps Keychain items after
@@ -146,6 +147,22 @@ TestFlight and the App Store need the Apple developer account. `.github/workflow
 signed release IPA and uploads it to TestFlight after a `v*` Release tag (or by hand); see
 `docs/maintainers/ios-testflight-setup.md`. The server for the link domain sets `CADENZA_APPLE_APP_ID` so Universal Links
 verify (see https://mutex.solutions/docs/cadenza/self-host/push-notifications/).
+
+## The development app
+
+`CADENZA_APP_VARIANT=dev` turns a build into **Cadenza Dev**, which installs beside the official app and shares nothing
+with it: app id `solutions.mutex.cadenza.dev`, an amber icon and `cadenza-dev://` links. It opens no web links, takes no
+over-the-air updates and gets no push notifications. Set the variable for `expo prebuild` and for the build after it:
+
+```sh
+export CADENZA_APP_VARIANT=dev CADENZA_ALLOW_DEBUG_SIGNING=1
+npx expo prebuild --platform android --clean
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+For an iPhone, run `.github/workflows/ios-dev.yml` by hand (**Actions → iOS development app**). It keeps an unsigned
+`.ipa`, which you sign with your own development certificate and profiles. On Android, signing in with the browser needs
+a server of v0.3.5 or later; the other ways to sign in work with every server.
 
 ## Links
 

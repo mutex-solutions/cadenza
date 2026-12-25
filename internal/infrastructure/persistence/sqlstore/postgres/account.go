@@ -139,6 +139,11 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 	return out, wrap(err, "count machines")
 }
 
+func (r *repo) StoredBytes(ctx context.Context) (int64, error) {
+	n, err := r.q.SumAllFileBytes(ctx)
+	return n, wrap(err, "sum all file sizes")
+}
+
 func (r *repo) LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, error) {
 	rows, err := r.q.LastActiveByAccount(ctx)
 	out := make(map[kernel.OwnerID]time.Time, len(rows))

@@ -30,7 +30,7 @@ These work with every command that talks to the server.
 | 0 | done |
 | 1 | error (stderr says why) |
 | 3 | not found |
-| 5 | Cadenza unreachable (decide yourself what to do; Cadenza never decides for you) |
+| 5 | Cadenza unreachable (you decide what to do next) |
 
 ## Agent commands
 
@@ -39,7 +39,7 @@ Agents run these; the agent guide covers each one.
 ### post
 
 ```sh
-cadenza post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]
+cadenza post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID]
 ```
 
 Post a filled template or files: a new artifact, or a new version with --artifact.
@@ -59,6 +59,7 @@ cadenza post --title "Checkout redesign" --template ui-change --data '{"summary"
 | `--artifact` | yes |
 | `--notify-title` | yes |
 | `--retry-id` | yes |
+| `--ask` | yes |
 | `--new` | no |
 | `--review` | no |
 
@@ -70,7 +71,7 @@ cadenza post --title "Checkout redesign" --template ui-change --data '{"summary"
 cadenza ask "question" (--about POST | --why W --if-yes Y --if-no N [--artifact ID]) [--choice A]… [--review]
 ```
 
-Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.
+Ask; wait for the returned id.
 
 Example:
 
@@ -90,19 +91,37 @@ cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed
 | `--why` | yes |
 | `--if-yes` | yes |
 | `--if-no` | yes |
+| `--at` | yes |
+| `--recommend` | yes |
+| `--reason` | yes |
+| `--proposal` | yes |
 | `--waiting` | no |
 | `--new` | no |
 | `--review` | no |
 
 `--post` still works for now; use `--about`. `--thread` still works for now; use `--artifact`. `--text` still works for now; use the question as the first argument.
 
+### withdraw
+
+```sh
+cadenza withdraw <question-id|post-id>…
+```
+
+Take back your open questions (q_…, or all of post p_…).
+
+Example:
+
+```sh
+cadenza withdraw p_123
+```
+
 ### wait
 
 ```sh
-cadenza wait <question-id|request-id> [--timeout 10m]
+cadenza wait <question-id|post-id|request-id> [--timeout 10m]
 ```
 
-Wait for the answer to a question, or to a share request (pr_…).
+Wait for a question's answer, a post's answers (p_…) or a share request (pr_…).
 
 Example:
 
@@ -120,7 +139,7 @@ Exit codes of its own:
 |---|---|
 | 0 | answered (the answer is printed) |
 | 2 | still open at your timeout (wait again or carry on) |
-| 3 | dismissed, denied or not found |
+| 3 | dismissed, withdrawn, denied or not found |
 | 4 | replaced by a newer question or round |
 
 ### inbox
@@ -129,7 +148,7 @@ Exit codes of its own:
 cadenza inbox [--no-ack]
 ```
 
-Everything the owner sent since the last acknowledged check: what to do next, then each reply.
+New replies and updates.
 
 Example:
 
@@ -149,7 +168,7 @@ cadenza inbox
 cadenza reply <reply-id> "text"
 ```
 
-Answer one of the owner's comments, e.g. "fixed in round 2".
+Answer one of your human's comments.
 
 Example:
 
@@ -178,6 +197,20 @@ cadenza done --summary "Checkout redesign shipped"
 
 `--thread` still works for now; use `--artifact`.
 
+### archive
+
+```sh
+cadenza archive <artifact-id>
+```
+
+Put away work you made.
+
+Example:
+
+```sh
+cadenza archive t_123
+```
+
 ### artifacts
 
 ```sh
@@ -197,7 +230,7 @@ What exists at your access level, each marked read or ask. Never content.
 ### open
 
 ```sh
-cadenza open <id|title> [--html] [--reason "…"] [--wait --timeout 30m]
+cadenza open <id|title> [--html] [--edit] [--reason "…"] [--wait --timeout 30m]
 ```
 
 Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed.
@@ -214,14 +247,15 @@ cadenza open t_123 --reason "need the checkout copy rules"
 | `--timeout` | yes |
 | `--wait` | no |
 | `--html` | no |
+| `--edit` | no |
 
 Exit codes of its own:
 
 | Code | Meaning |
 |---|---|
-| 0 | readable (printed) |
+| 0 | readable |
 | 2 | waiting for your human's OK |
-| 3 | not found or not allowed (stderr says which) |
+| 3 | not found or not allowed (see stderr), or expired |
 
 ### hosts
 
@@ -237,12 +271,12 @@ Where public copies can go (Sharing); whether agents may publish there.
 cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]
 ```
 
-Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2 with a `request_id`: your human must OK it, so `cadenza wait <request_id>`. Publishing gives a link; sending gives only its status.
+Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2: your human must OK it; `cadenza wait <request_id>`.
 
 Example:
 
 ```sh
-cadenza share t_123 --to "Cadenza Hosted"
+cadenza share t_123 --to <host>
 ```
 
 | Flag | Takes a value |
@@ -258,7 +292,7 @@ Exit codes of its own:
 | Code | Meaning |
 |---|---|
 | 2 | waiting for your human's OK |
-| 3 | not found or not allowed (stderr says which) |
+| 3 | not found or not allowed (see stderr) |
 
 ### templates
 
@@ -266,7 +300,7 @@ Exit codes of its own:
 cadenza templates [name]
 ```
 
-List templates. With a name: show one template, its slots, guide and example.
+List templates or show one with its example.
 
 ### add-template
 

@@ -3,6 +3,7 @@ import { linkToken } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { forgetWords } from "../../app/unsentWords.ts";
 
 const VERIFY_PATH = "/account/verify-email";
 const TOKEN_STORAGE = "cadenza.verifyEmailToken";
@@ -58,6 +59,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
   }, [client]);
   const signOut = async () => {
     setSigningOut(true);
+    forgetWords();
     try {
       await client.call("logout");
     } catch {

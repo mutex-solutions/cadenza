@@ -83,3 +83,20 @@ func (a *API) sharingHandlers() map[string]handler {
 		},
 	}
 }
+
+// agentLinkHandlers serve what the owner sees and sets about agents making
+// public links without asking.
+func (a *API) agentLinkHandlers() map[string]handler {
+	sh := a.d.Sharing
+	return map[string]handler{
+		"agent-publishing": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.AgentPublishingToSpec)(sh.AgentPublishing(r.Context(), p.Owner)))
+		},
+		"agent-publishing-seen": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, sh.SeenAgentPublishing(r.Context(), p.Owner))
+		},
+		"agent-links": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.SentCopyListToSpec)(sh.AgentLinks(r.Context(), p.Owner)))
+		},
+	}
+}

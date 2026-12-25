@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/adapters/publicpage"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -200,6 +201,26 @@ func TestKeepInSyncAndForgettingTheHost(t *testing.T) {
 	}
 }
 
+// An agent's send through a source to a handle nobody has there closes when
+// the owner allows it: the source names the reason over HTTP.
+func TestSendToNobodyThroughASourceCloses(t *testing.T) {
+	w := newWorld(t)
+	var asked spec.AgentShareOutput
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{ToPerson: "@nobody", Host: w.hostID}, &asked)
+	if asked.Status != spec.ShareWaiting {
+		t.Fatalf("asked: %+v", asked)
+	}
+	code, e := w.home.call(t, "POST", "/api/v1/publish-requests/"+asked.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: "allow"}, nil)
+	if code != http.StatusNotFound || e.Reason != kernel.ReasonNobody {
+		t.Fatalf("allow: %d %+v", code, e)
+	}
+	var open spec.PublishRequestList
+	w.home.mustCall(t, "GET", "/api/v1/publish-requests", w.owner, nil, &open)
+	if len(open.Requests) != 0 {
+		t.Fatalf("the request still waits: %+v", open.Requests)
+	}
+}
+
 // Removing a copy is its own action, and only the server that made it can.
 func TestRemovingACopyTakesThePageDown(t *testing.T) {
 	w := newWorld(t)
@@ -285,7 +306,7 @@ func TestConsentRequestsAndAccepting(t *testing.T) {
 	w.host.mustCall(t, "POST", "/api/v1/shared/"+req+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, &it)
 	var cp spec.SharedCopy
 	w.host.mustCall(t, "GET", "/api/v1/shared/"+req, w.bao, nil, &cp)
-	if cp.Content.Title != "Checkout redesign" || !strings.Contains(cp.Content.Post.SummaryHTML, "stays") || cp.Origin.ArtifactID != w.thread {
+	if cp.Content.Title != "Checkout redesign" || !strings.Contains(cp.Content.Post.SummaryHTML, "stays") || cp.Origin != (spec.CopyOrigin{Version: 1, At: cp.Origin.At}) {
 		t.Fatalf("accepted copy: %+v", cp)
 	}
 
@@ -399,9 +420,8 @@ func TestTakeBackAndWhoCanSend(t *testing.T) {
 	}
 }
 
-// agentPublishesOwnWork lists the hosts as the agent and publishes its own
-// work there at once, which tells the owner (copy.published).
-func (w *world) agentPublishesOwnWork(t *testing.T) {
+// agentPublishes lists the hosts as the agent and publishes there at once, which tells the owner (copy.published).
+func (w *world) agentPublishes(t *testing.T) {
 	t.Helper()
 	var hosts spec.AgentHostList
 	w.home.mustCall(t, "GET", "/api/v1/hosts", w.agent, nil, &hosts)
@@ -413,19 +433,19 @@ func (w *world) agentPublishesOwnWork(t *testing.T) {
 	var out spec.AgentShareOutput
 	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "mutex"}, &out)
 	if out.Status != spec.SharePublished || !strings.Contains(out.Link, "/p/") {
-		t.Fatalf("own work: %+v", out)
+		t.Fatalf("published: %+v", out)
 	}
 	if e := <-sub.C; e.Kind != eventlogdomain.EventCopyPublished || e.ThreadID != w.thread {
-		t.Fatalf("publishing its own work tells the owner, naming the artifact: %+v", e)
+		t.Fatalf("publishing tells the owner, naming the artifact: %+v", e)
 	}
 }
 
-// Agents publish their own work at once where agents may publish; sending
-// to a person always waits for the owner's OK, and goes out "sent by" the
-// agent.
-func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
+// Agents publish at once where agents may publish; sending to a person
+// always waits for the owner's OK.
+func TestAgentsPublishAndAskToSend(t *testing.T) {
 	w := newWorld(t)
-	w.agentPublishesOwnWork(t)
+	w.agentPublishes(t)
+	w.post(t, "Checkout redesign", w.thread) // The link shows the version before, so sharing this one asks.
 	var out spec.AgentShareOutput
 	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{ToPerson: "@bao", Host: "Mutex"}, &out)
 	if out.Status != spec.ShareWaiting || out.RequestID == "" || len(w.shared(t, w.bao)) != 0 {
@@ -454,7 +474,7 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	var allowed spec.AgentShareOutput
 	w.home.mustCall(t, "POST", "/api/v1/publish-requests/"+out.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishAllow}, &allowed)
 	items := w.shared(t, w.bao)
-	if allowed.Status != spec.CopySent || len(items) != 1 || items[0].SentBy != "Claude Code" {
+	if allowed.Status != spec.CopySent || len(items) != 1 {
 		t.Fatalf("allowed send: %+v %+v", allowed, items)
 	}
 	w.home.mustCall(t, "POST", "/api/v1/publish-requests/"+waiting.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishDeny}, nil)
@@ -465,6 +485,7 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	w.undoTakesBackOnlyANo(t, out.RequestID, waiting.RequestID)
 	// The agent learns both answers, and a no is not asked again.
 	w.agentReads(t, out.RequestID, spec.CopySent)
+	w.home.Clock.Advance(sharingdomain.UndoWindow)
 	w.agentReads(t, waiting.RequestID, spec.ShareDenied)
 	if code, _ := w.home.call(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, nil); code != http.StatusForbidden {
 		t.Fatalf("asking again after a no: %d", code)

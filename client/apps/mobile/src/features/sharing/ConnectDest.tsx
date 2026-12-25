@@ -11,7 +11,7 @@ import { HOSTED_WEB_URL, useConnect } from "./useConnect";
 
 export function ConnectDest(props: { row: Extract<ShareRow, { kind: "connect" }>; onConnected: () => void; pollMs: number }) {
   const { row } = props;
-  const { conn, hosted, start, busy, error, failed, checkAgain, reset } = useConnect(props.onConnected, props.pollMs);
+  const { conn, hosted, start, busy, error, failed, ended, checkAgain, reset } = useConnect(props.onConnected, props.pollMs);
   const [typing, setTyping] = useState(false);
   const testID = row.hosted ? "share-connect-hosted" : "share-connect-source";
   const startOver = () => {
@@ -21,11 +21,11 @@ export function ConnectDest(props: { row: Extract<ShareRow, { kind: "connect" }>
   if (conn) {
     return (
       <ShareDest icon="plus" title={row.title} address={row.address} testID={testID}>
-        <ConnectSteps conn={conn} hosted={hosted} failed={failed} onCheck={checkAgain} />
+        {ended ? null : <ConnectSteps conn={conn} hosted={hosted} failed={failed} onCheck={checkAgain} />}
         {error ? <Note tone="error">{error}</Note> : null}
         <View style={styles.acts}>
           <LinkButton
-            label={conn.status === "pending" ? "Cancel" : conn.status === "connected" ? "Done" : "Try again"}
+            label={ended ? "Start again" : conn.status === "pending" ? "Cancel" : conn.status === "connected" ? "Done" : "Try again"}
             onPress={startOver}
           />
         </View>

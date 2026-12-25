@@ -3,7 +3,7 @@ import { makeCanvas } from "./canvas.ts";
 import type { Owner } from "./owner.ts";
 import { signInOwner } from "./owner.ts";
 import { emptySeed, type Seeded } from "./seed.ts";
-import { startServer, type RunningServer } from "./server.ts";
+import { startServer, type OwnServer } from "./server.ts";
 import { startSmtpSink, type SmtpSink } from "./smtp-sink.ts";
 
 /** Your handle on the Public-mode people server. */
@@ -24,7 +24,7 @@ export interface Person {
 
 /** A Public-mode server with other people on it, and its mail sink. */
 export interface PeopleServer {
-  readonly server: RunningServer;
+  readonly server: OwnServer;
   readonly owner: Owner;
   readonly seed: Seeded;
   readonly sink: SmtpSink;

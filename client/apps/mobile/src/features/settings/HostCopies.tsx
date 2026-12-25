@@ -41,7 +41,7 @@ export function HostCopies({ host, onChanged }: { host: ShareHost; onChanged: ()
               <Cell
                 key={c.id}
                 title={c.title}
-                sub={c.audience === "public" ? c.link : copyWhere(c)}
+                sub={c.audience === "public" && c.link ? c.link : copyWhere(c)}
                 right={
                   <LinkButton label="Remove" danger accessibilityLabel={`Remove the copy of ${c.title}`} onPress={() => setAsking(c)} />
                 }

@@ -31,6 +31,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cli"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 // system is a running server plus a CLI on an imaginary agent machine.
@@ -66,6 +67,7 @@ func start(t *testing.T) *system {
 	if err != nil {
 		t.Fatal(err)
 	}
+	migrated.File(t, filepath.Join(cfg.DataDir, "cadenza.db"))
 	s, err := app.New(context.Background(), cfg, "e2e", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)

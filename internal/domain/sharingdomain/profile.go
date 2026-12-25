@@ -41,7 +41,7 @@ func (p *Profile) Apply(c ProfileChange) error {
 	}
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
-		if err := kernel.CheckText("name", name, 80); err != nil {
+		if err := kernel.CheckChars("name", name, 80); err != nil {
 			return err
 		}
 		if err := kernel.CheckName("name", name); err != nil {
@@ -97,4 +97,23 @@ func NormalEmail(s string) (string, error) {
 		return "", kernel.Invalid("%q is not an email address", s).WithFix("send to an email like mai@example.com, or a @handle")
 	}
 	return strings.ToLower(a.Address), nil
+}
+
+// ByEmail says whether to is an email address, not a @handle.
+func ByEmail(to string) bool {
+	to = strings.TrimSpace(to)
+	return strings.Contains(to, "@") && !strings.HasPrefix(to, "@")
+}
+
+// Address is to in one spelling, to compare: a handle in lower case without
+// its @, or an email.
+func Address(to string) string {
+	to = strings.ToLower(strings.TrimSpace(to))
+	if !ByEmail(to) {
+		return strings.TrimPrefix(to, "@")
+	}
+	if e, err := NormalEmail(to); err == nil {
+		return e
+	}
+	return to
 }

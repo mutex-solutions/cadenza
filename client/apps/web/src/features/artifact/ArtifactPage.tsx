@@ -1,5 +1,16 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { agentLabel, artifactCrumbs, artifactMeta, holdsOnlyQuestions, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
+import {
+  agentLabel,
+  archivedLine,
+  artifactCrumbs,
+  artifactMeta,
+  holdsOnlyQuestions,
+  isOwnArtifact,
+  madeByAgent,
+  ruleLabel,
+  versionBy,
+  versionOnScreen,
+} from "@cadenza/app-state";
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -10,7 +21,7 @@ import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useSourceHere } from "../sources/useSources.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
-import { ArtifactBody, RoundTabs } from "./ArtifactBody.tsx";
+import { RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
@@ -18,15 +29,22 @@ import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } f
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { OriginLine } from "./OriginLine.tsx";
+import { placeQuery } from "./post/pagesHost.ts";
+import { pressPageButton } from "./keys.ts";
 import { artifactPath, editPath } from "./paths.ts";
-import { RequestCards } from "./RequestCards.tsx";
+import { PutBack } from "./PutBack.tsx";
+import { Reading } from "./Reading.tsx";
 import { jumpSection } from "./sections.ts";
+import { useUnsentMark } from "./useArchiveMarks.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import { useShownPost } from "./useShownPost.ts";
 import { useRetryWhenBack } from "./useRetryWhenBack.ts";
+import { useVersionInAddress } from "./useVersionInAddress.ts";
+import { useWidth } from "./width.ts";
+import { WidthButton } from "./WidthButton.tsx";
 import "./artifact.css";
 
 // The menu's letters that are also keys of the page; the rest (p, u) only work with the menu open.
@@ -69,6 +87,7 @@ function requestKeys(menu: KeyHandlers): KeyHandlers {
     deny: or(() => pressRequest("n")),
     comment: or(() => pressRequest("c"), menu.comment),
     pick: inPane((e) => (pickAnswer(Number(e.key)) ? undefined : false)),
+    queue: or(() => pressRequest("q")),
     request: or(() => focusRequest(), menu.comment ?? menu.request),
   };
 }
@@ -101,19 +120,22 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { client, library, toaster, source } = useServices();
   const sourceHere = useSourceHere();
   const base = useContext(PathBase);
-  const { view, error, refresh } = useArtifactView(id);
+  const { view, error, refresh, saved } = useArtifactView(id);
   const { items, starred } = useSyncExternalStore(library.subscribe, library.getState);
   const listed = [...items, ...starred].find((it) => it.id === id);
   const access = useArtifactAccess(id);
   useRememberOpened(id, view?.thread.title);
-  const show = useCallback((text: string, undo?: (keyboard?: boolean) => void) => toaster.show(text, undo), [toaster]);
+  const show = useCallback((text: string, undo?: (keyboard?: boolean) => void, ms?: number) => toaster.show(text, undo, ms), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
-  const { round, pick } = useShownPost(view, dialog !== null);
-  const setRound = (at: number) => pick(view?.posts[at]?.id);
+  useUnsentMark(id, view);
+  const shown = useShownPost(view, dialog !== null, saved);
+  const { round, pick } = shown;
+  const setRound = useVersionInAddress(view, round, pick);
   const heading = useRef<HTMLHeadingElement>(null);
   const column = useRef<HTMLDivElement>(null);
-  const search = useSearch();
   const loaded = !!view;
+  const { width, said, widen } = useWidth(column, loaded);
+  const search = useSearch();
   // Arriving with nothing focused (j, k, a link, Back), the title takes focus so it never disappears; a row still
   // focused in the sidebar keeps it.
   useEffect(() => {
@@ -146,8 +168,8 @@ export default function ArtifactPage({ id }: { id: string }) {
     };
     return {
       changed,
-      done: (text, undo) => {
-        show(text, undo && undoThen(undo));
+      done: (text, undo, ms) => {
+        show(text, undo && undoThen(undo), ms);
         changed();
       },
     };
@@ -161,6 +183,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     {
       own,
       kind: t?.kind,
+      byAgent: madeByAgent(view?.posts[round]),
       unpublished: t?.unpublished,
       access: accessText,
       id,
@@ -181,7 +204,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       edit: () => navigate(base + editPath(id)),
       copyId: () => void copyText(`cadenza open ${id}`).then((ok) => show(ok ? S.toast.copied : S.toast.copyBlocked)),
       copyLink: () => {
-        const link = (source?.url ?? location.origin) + artifactPath(id);
+        const link = (source?.url ?? location.origin) + artifactPath(id) + placeQuery();
         void copyText(link).then((ok) => show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
       },
       togglePublished: () => {
@@ -197,10 +220,10 @@ export default function ArtifactPage({ id }: { id: string }) {
         const was = t?.status === "archived";
         void client.call("thread-status", status(!was)).then(
           () => {
-            library.changed();
+            library.archived(id, !was);
             notify.done(was ? S.toast.restored : S.toast.archived, async () => {
               await client.call("thread-status", status(was));
-              library.changed();
+              library.archived(id, was);
             });
           },
           (e: unknown) => show(e instanceof Error ? e.message : String(e)),
@@ -231,6 +254,10 @@ export default function ArtifactPage({ id }: { id: string }) {
       if (tab) tab.focus();
       else show(S.keys.oneVersion);
     }),
+    ...(widen && { width: inPane(widen) }),
+    "page-next": inPane(() => pressPageButton("Next page")),
+    "page-prev": inPane(() => pressPageButton("Previous page")),
+    contents: inPane(() => pressPageButton("Contents")),
     undo: (event) => toaster.undo(!!event.key),
   };
   useKeys(view && !dialog ? handlers : {});
@@ -256,19 +283,21 @@ export default function ArtifactPage({ id }: { id: string }) {
   }
 
   const agent = agentLabel(t.agent);
+  const by = versionBy(view.posts, view.posts[round]?.id, t);
   const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
-  // Counted back from the latest, so the line under the title names the version on screen.
-  const shownVersion = Math.max(1, t.posts - (view.posts.length - 1 - round));
+  // Questions between are not versions, here as in the tabs.
+  const newest = Math.max(1, versionOnScreen(view.posts));
+  const shownVersion = Math.max(1, versionOnScreen(view.posts, view.posts[round]?.id));
   return (
     <div className="cz-art">
-      <ArtifactHeader crumbs={crumbs} menu={menu} />
-      <div className="cz-col" ref={column}>
+      <ArtifactHeader crumbs={crumbs} menu={menu} width={widen && <WidthButton width={width} said={said} onNext={widen} />} />
+      <div className="cz-col" data-width={width === "normal" ? undefined : width} ref={column}>
         <p className="cz-where">{whereLine(crumbs)}</p>
         <h1 tabIndex={-1} ref={heading}>
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta({ ...t, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
+          {artifactMeta({ ...t, posts: newest, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
@@ -289,7 +318,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         {access.error ? <ErrorText error={access.error} onRetry={retry} /> : null}
         {t.status === "archived" && (
           <div className="cz-archived" role="note">
-            Archived. It's out of the library; Library ⋯ → Archived lists it.
+            {view.archived_by ? archivedLine(view.archived_by) : "Archived"}. It's out of the library; Library ⋯ → Archived lists it.
             {restore && (
               <button type="button" className="cz-link" onClick={restore}>
                 {S.menu.restore}
@@ -305,17 +334,25 @@ export default function ArtifactPage({ id }: { id: string }) {
             </button>
           </div>
         )}
-        <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
-        {t.kind !== "canvas" && (
-          <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
-        )}
-        <RequestCards view={view} postId={view.posts[round]?.id} onShowPost={pick} access={access} agent={agent} notify={notify} />
-        <ArtifactBody
-          title={t.title}
-          posts={view.posts}
-          replies={view.replies}
-          round={round}
+        <OpenInCadenza origin={source?.url} path={artifactPath(id)} place={placeQuery} />
+        <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
+        {by && <p className="cz-by">{by}</p>}
+        <PutBack
+          view={view}
+          postId={view.posts[round]?.id}
+          onDone={(text, postId) => {
+            pick(postId);
+            notify.done(text);
+          }}
+          onRefused={notify.changed}
+        />
+        <Reading
+          view={view}
+          shown={shown}
           onRound={setRound}
+          access={access}
+          agent={agent}
+          notify={notify}
           keys={!dialog}
           attempt={attempt}
         />
@@ -326,6 +363,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         thread={t}
         post={view.posts[round]}
         posts={view.posts}
+        origin={view.origin}
         access={access}
         agent={agent}
         notify={notify}

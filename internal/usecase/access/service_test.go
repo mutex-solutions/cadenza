@@ -309,3 +309,21 @@ func TestLastSeenIsThrottled(t *testing.T) {
 		t.Fatal("last seen not updated after a minute")
 	}
 }
+
+// A machine keeps as many Vietnamese characters of its name as English ones.
+func TestAMachinesNameIsCutByCharacters(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	name := strings.Repeat("ế", 64)
+	mk := e.Machine(t, name+"ế") // the name comes with the pairing
+	p, err := e.Access.Authenticate(ctx, mk)
+	if err != nil || p.MachineName != name {
+		t.Fatalf("paired as %q: %v", p.MachineName, err)
+	}
+	if err := e.Access.RenameMachine(ctx, owner, p.MachineID, "ộ"+name); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = e.Access.Authenticate(ctx, mk); err != nil || p.MachineName != "ộ"+strings.Repeat("ế", 63) {
+		t.Fatalf("renamed to %q: %v", p.MachineName, err)
+	}
+}

@@ -15,7 +15,7 @@ func TestAddMuteMachine(t *testing.T) {
 	if err != nil || m.ID == "" || m.Scope != permissiondomain.ScopeMachine || m.SubjectID != s3.MachineID {
 		t.Fatalf("mute %+v, %v", m, err)
 	}
-	if _, err := f.svc.Request(ctx, s3, canvas, ""); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := f.svc.Request(ctx, s3, canvas, "", false); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("a muted machine's sessions can't ask: %v", err)
 	}
 	events := len(f.store.events)
@@ -33,7 +33,7 @@ func TestAddMuteMachine(t *testing.T) {
 	if err := f.svc.RemoveMute(ctx, owner, m.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Request(ctx, s3, canvas, ""); err != nil {
+	if _, err := f.svc.Request(ctx, s3, canvas, "", false); err != nil {
 		t.Fatalf("unmuted: %v", err)
 	}
 }

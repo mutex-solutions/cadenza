@@ -171,11 +171,12 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	legalRepo := infrastructure.LegalRepo(database)
 	notifier := infrastructure.ReportNotifier(mailer, service, settings)
 	legalPorts := usecase.LegalPorts{
-		Store:   legalRepo,
-		Sharing: sharingService,
-		Notify:  notifier,
-		Clock:   clock,
-		Log:     log,
+		Store:    legalRepo,
+		Sharing:  sharingService,
+		Accounts: service,
+		Notify:   notifier,
+		Clock:    clock,
+		Log:      log,
 	}
 	legalService, err := usecase.NewLegal(ctx, settings2, legalPorts)
 	if err != nil {

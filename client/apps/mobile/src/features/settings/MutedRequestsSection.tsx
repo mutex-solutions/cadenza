@@ -1,7 +1,7 @@
 /** Settings → Muted requests: the machines and sessions whose access requests are refused, with Unmute. */
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { muteName } from "@cadenza/app-state";
+import { muteName, newestOnly, settingsEvent } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -11,6 +11,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
+import { useSourceChanges } from "../sources/useSourceChanges";
 import { useLoadError } from "./settingsErrors";
 
 export function MutedRequestsSection(props: { title: string }) {
@@ -24,21 +25,25 @@ export function MutedRequestsSection(props: { title: string }) {
   const [loadError, setLoadError] = useState("");
   const ownError = useLoadError("mutes", loadError);
 
+  const [ask] = useState(newestOnly);
   const load = useCallback(async () => {
+    const newest = ask();
     try {
       const [mu, ma, se] = await Promise.all([client.call("mutes"), client.call("machines"), client.call("sessions")]);
+      if (!newest()) return;
       setMutes(mu.mutes);
       setMachines(ma.machines);
       setSessions(se.sessions);
       setLoadError("");
     } catch (err) {
-      setLoadError(errorText(err));
+      if (newest()) setLoadError(errorText(err));
     }
-  }, [client]);
+  }, [client, ask]);
 
   useEffect(() => {
     void load();
   }, [load]);
+  useSourceChanges(settingsEvent, () => void load());
 
   async function unmute(m: Mute) {
     const name = muteName(m, { titles: new Map(), machines, sessions });

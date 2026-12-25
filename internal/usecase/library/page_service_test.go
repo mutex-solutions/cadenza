@@ -143,6 +143,38 @@ func TestLibraryAsOfCoversChangesDuringPaging(t *testing.T) {
 	}
 }
 
+// A page counts the whole of each of its sessions when asked: rows further
+// down are in the counts, filtered or not, and starred ones are not.
+func TestLibrarySessionCounts(t *testing.T) {
+	f := setup(t)
+	made := f.fiveThreads(t)
+	_, b := f.Session(t, f.mk, "session-2")
+	first := f.a
+	f.a = b
+	f.post(t, "from the other session")
+	f.a = first
+	if err := f.Library.MarkRead(ctx, f.owner, made[4]); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Library.Star(ctx, f.owner, made[3]); err != nil {
+		t.Fatal(err)
+	}
+	other, own := library.SessionCount{ID: b.SessionID, Total: 1, Unread: 1}, library.SessionCount{ID: f.a.SessionID, Total: 4, Unread: 3}
+	p := f.page(t, library.Query{Limit: 2, Sessions: true})
+	if !slices.Equal(p.Sessions, []library.SessionCount{other, own}) {
+		t.Fatalf("first page counts %+v", p.Sessions)
+	}
+	if p = f.page(t, library.Query{Limit: 2, Sessions: true, Cursor: p.Next}); !slices.Equal(p.Sessions, []library.SessionCount{own}) {
+		t.Fatalf("second page counts %+v", p.Sessions)
+	}
+	if p = f.page(t, library.Query{Limit: 2, Sessions: true, Q: "alpha"}); !slices.Equal(p.Sessions, []library.SessionCount{own}) {
+		t.Fatalf("a search changes the session's counts: %+v", p.Sessions)
+	}
+	if p = f.page(t, library.Query{}); p.Sessions != nil {
+		t.Fatalf("counts nobody asked for: %+v", p.Sessions)
+	}
+}
+
 func TestStarAndUnstar(t *testing.T) {
 	f := setup(t)
 	id := f.post(t, "keep")

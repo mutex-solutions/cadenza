@@ -24,6 +24,9 @@ const (
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
+	// CopyUnconfirmed is a copy sent to another source whose answer never
+	// arrived: it may be there or not. Sending it again or removing it settles it.
+	CopyUnconfirmed = "unconfirmed"
 	// CopyTakenDown is a public copy on this server an admin took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
@@ -54,7 +57,7 @@ const (
 
 // What an agent's share answers.
 const (
-	SharePublished = "published" // its own work, on a host that lets agents publish
+	SharePublished = "published" // it is out: the host lets agents publish, or the owner said yes
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
 	ShareDenied    = "denied"    // the owner said no to the request
 )
@@ -83,11 +86,14 @@ const (
 	InvitesPerDay = 20
 	// InviteDays is how long an invite stays open.
 	InviteDays = 14
+	// AgentLinksPerHour is how many public links the agents of one computer
+	// may make in an hour without asking.
+	AgentLinksPerHour = 30
 )
 
 // Events of the sharing context.
 const (
-	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated or removed
+	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated or removed, or its Keep up to date changed
 	EventCopyShared       = "copy.shared"       // a contact sent you something: it notifies
 	EventShareRequested   = "share.requested"   // someone new sent you something: it never pushes
 	EventShareDecided     = "share.decided"     // you answered a share request or undid it
@@ -95,6 +101,7 @@ const (
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventPublishChanged   = "publish.changed"   // you took back a no, or the agent gave another reason
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
+	EventSharedChanged    = "shared.changed"    // an admin took down or restored something in your Shared with you: read it again
 	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 
@@ -104,7 +111,8 @@ type ShareHost struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	URL  string `json:"url"`
-	// AgentsMayPublish lets agents publish their own work there.
+	// AgentsMayPublish lets agents make public links there to anything they
+	// can open, without asking.
 	AgentsMayPublish bool `json:"agents_may_publish"`
 	// Publishes is "<your server> publishes copies here": it signs in to
 	// the host itself, so Update copy works while the app is closed.
@@ -166,8 +174,10 @@ type SentCopy struct {
 	Behind int    `json:"behind"`
 	Sync   string `json:"sync"`
 	State  string `json:"state"`
-	// SentBy is the agent that sent it with your OK, if one did.
+	// SentBy is the agent that made or asked for it, if one did, on the
+	// computer MachineID (empty before v0.3.5). Nobody you share with sees it.
 	SentBy    string `json:"sent_by,omitempty"`
+	MachineID string `json:"machine_id,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
 }
@@ -225,13 +235,13 @@ type HostKeyOutput struct {
 	Key string `json:"key"`
 }
 
-// CopyContent is the frozen version a copy holds. The receiving server
+// CopyContent is the frozen version a copy holds. It never says who made it,
+// a person or an agent. The receiving server
 // renders Summary itself and shows template data as text: content from
 // another server is never trusted as HTML.
 type CopyContent struct {
 	Title   string   `json:"title"`
 	Kind    string   `json:"kind"`
-	Author  string   `json:"author"`
 	Version int      `json:"version"`
 	Summary string   `json:"summary,omitempty"`
 	Post    PostView `json:"post"`
@@ -242,16 +252,18 @@ type CopyOrigin struct {
 	Source     string `json:"source"`
 	ArtifactID string `json:"artifact_id"`
 	Version    int    `json:"version"`
-	Author     string `json:"author"`
 	At         int64  `json:"at"`
 }
 
 // IncomingCopy is a copy another server sends with a host key: public, or
 // to a person with an account here.
 type IncomingCopy struct {
+	// ID is the sender's own id for the copy (sc_…), made before it asks. A
+	// repeated id is answered with the copy already held, so a sender whose
+	// answer was lost can ask again or remove the copy by this id.
+	ID       string      `json:"id,omitempty"`
 	Audience string      `json:"audience"`
 	To       string      `json:"to,omitempty"`
-	SentBy   string      `json:"sent_by,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
 }
@@ -285,7 +297,6 @@ type SharedItem struct {
 	// Title is empty on a request until you ask for it (Show title).
 	Title     string `json:"title,omitempty"`
 	Version   int    `json:"version,omitempty"`
-	SentBy    string `json:"sent_by,omitempty"`
 	Link      string `json:"link,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
@@ -372,9 +383,14 @@ type AgentShareInput struct {
 
 // AgentShareOutput is published (with the link) or waiting for the owner.
 type AgentShareOutput struct {
-	Status    string `json:"status"`
-	Link      string `json:"link,omitempty"`
+	Status string `json:"status"`
+	Link   string `json:"link,omitempty"`
+	// Sync says the link keeps up to date with the original.
+	Sync      bool   `json:"sync,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	// Note says what you asked for and didn't get, such as Keep up to date
+	// on a link whose setting is the owner's.
+	Note string `json:"note,omitempty"`
 }
 
 // PublishRequest is an agent asking to publish or send something.
@@ -390,7 +406,16 @@ type PublishRequest struct {
 	HostID    string `json:"host_id,omitempty"`
 	Host      string `json:"host,omitempty"`
 	To        string `json:"to,omitempty"`
-	Sync      bool   `json:"sync,omitempty"`
+	// Sync says the copy keeps up to date with the original; without it
+	// the copy goes out once.
+	Sync bool `json:"sync,omitempty"`
+	// Version is the published version Allow sends: the latest when the
+	// list was read. Send it back with an allow. A server before v0.3.5
+	// leaves it out.
+	Version int `json:"version,omitempty"`
+	// Number is Version as the apps' tabs count it, without the posts that
+	// are only a question. Show this one.
+	Number int `json:"number,omitempty"`
 	// Reason is why, in the agent's own words; nothing checks it.
 	Reason    string `json:"reason,omitempty"`
 	Status    string `json:"status"`
@@ -403,71 +428,11 @@ type PublishRequestList struct {
 }
 
 // PublishDecisionInput answers a publish or send request.
+// Version, with an allow, is the version the request showed: the server
+// sends exactly that one, and answers 409 when a newer one exists, so the
+// app reads the request again. An app that leaves it out may allow only a
+// single copy of the version the agent asked about; anything else is a 409.
 type PublishDecisionInput struct {
 	Decision string `json:"decision"`
-}
-
-// ConnectionRequestInput is a server asking a Public source to hold its
-// copies: the name its owner sees on the confirm page.
-type ConnectionRequestInput struct {
-	Name string `json:"name"`
-}
-
-// ConnectionRequest is the source's answer: the code both sides show, the
-// secret the asking server polls with, and the page its owner confirms on.
-type ConnectionRequest struct {
-	ID         string `json:"id"`
-	Code       string `json:"code"`
-	Secret     string `json:"secret"`
-	Expires    int64  `json:"expires"`
-	ConfirmURL string `json:"confirm_url"`
-}
-
-// ConnectionPollInput proves the poll comes from the server that asked.
-type ConnectionPollInput struct {
-	Secret string `json:"secret"`
-}
-
-// ConnectionPoll is pending, connected, denied or expired; Token, the key
-// for the copies this connection makes, comes once.
-type ConnectionPoll struct {
-	Status  string `json:"status"`
-	Token   string `json:"token,omitempty"`
-	Account string `json:"account,omitempty"`
-}
-
-// PendingConnection is what the confirm page shows for a code.
-type PendingConnection struct {
-	Name    string `json:"name"`
-	From    string `json:"from"`
-	Created int64  `json:"created"`
-	Expires int64  `json:"expires"`
-}
-
-// ConnectionCodeInput confirms or refuses a connection by its code.
-type ConnectionCodeInput struct {
-	Code string `json:"code"`
-}
-
-// ConnectionApproved names the server that may now publish copies here.
-type ConnectionApproved struct {
-	Name string `json:"name"`
-}
-
-// ConnectionStartInput connects this server to the Public source whose web
-// address this is.
-type ConnectionStartInput struct {
-	URL string `json:"url"`
-}
-
-// ConnectionStart is a connection this server started: the code to check on
-// the other side, where to confirm, and its status; HostID is the share host
-// it became once connected.
-type ConnectionStart struct {
-	ID         string `json:"id"`
-	Code       string `json:"code"`
-	ConfirmURL string `json:"confirm_url"`
-	Expires    int64  `json:"expires"`
-	Status     string `json:"status"`
-	HostID     string `json:"host_id,omitempty"`
+	Version  int    `json:"version,omitempty"`
 }

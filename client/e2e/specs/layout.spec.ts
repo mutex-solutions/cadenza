@@ -3,13 +3,13 @@ import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 // Layout checks: nothing scrolls the page sideways, Markdown tables are tables, the options template
-// stacks its cards at 390, and the sidebar's machine heading stays on one line.
+// stacks its cards at 390, and the sidebar's machine heading keeps its name whole.
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test("a long unbroken word wraps and a Markdown table is a table", async ({ cadenza, page }) => {
   const id = await cadenza.seed.post("f3", {
-    session: "s1",
+    session: "extra",
     title: "Long words",
     template: "progress",
     data: { summary: `Start ${"x".repeat(400)} end.\n\n| a | b |\n|---|---|\n| 1 | 2 |` },
@@ -45,12 +45,16 @@ test("the options template stacks its cards at 390", async ({ cadenza, page }) =
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 });
 
-test("the sidebar's machine heading is one line, without the ## glyph", async ({ app }) => {
+test("the sidebar's machine heading keeps its name whole, with what waits on a second line", async ({ app }) => {
   await app.open("a1");
-  const heading = app.sidebar.locator(".mach .fold").first();
+  const heading = app.sidebar.locator(".mach .fold", { hasText: "need you" }).first();
   await expect(heading).toBeVisible();
-  const box = await heading.boundingBox();
-  expect(box!.height).toBeLessThan(28);
+  const parts = heading.locator(".fold-title, .note");
+  expect(await parts.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))).toEqual([]);
+  const [name, waits] = await Promise.all([heading.locator(".fold-title").boundingBox(), heading.locator(".waits").boundingBox()]);
+  expect(waits!.y).toBeGreaterThan(name!.y);
+  expect(await heading.evaluate((el) => getComputedStyle(el).textAlign)).toBe("left");
+  expect((await heading.boundingBox())!.height).toBeLessThan(48);
   expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
 });
 
@@ -95,7 +99,7 @@ test("a pasted link in the search wraps wherever the library repeats it", async 
 });
 
 test("a diff's code starts beside narrow line numbers at 390", async ({ cadenza, page }) => {
-  const id = await cadenza.seed.post("f6", { session: "s1", title: "Diff at 390", template: "code-change" });
+  const id = await cadenza.seed.post("f6", { session: "extra", title: "Diff at 390", template: "code-change" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/a/${id}`);
   const body = page.locator(".cz-diff .cz-code-body").first();
@@ -128,12 +132,16 @@ for (const size of [
     await page.goto(`/a/${id}/edit`);
     const body = page.getByRole("textbox", { name: "Body" });
     await expect(body).toHaveValue(/long canvas/);
+    // The page hears of the version only after something was written: before, it would just show the new text.
+    await page.context().setOffline(true);
     await newVersion(client, id);
     await body.fill(line.repeat(61));
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await page.context().setOffline(false);
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.getByRole("button", { name: "Publish" }).click();
-    const why = page.getByText(/published, discarded or deleted somewhere else/);
+    // Publish waits for one of the three choices; why is said above the text.
+    await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
+    const why = page.getByText(/You published version 2 somewhere else/);
     await expect(why).toBeVisible();
     await expect(why).toBeInViewport({ ratio: 1, timeout: 1000 });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -166,6 +174,24 @@ test("Clear search sits in the middle under its message", async ({ app, page }) 
     return (left + right) / 2;
   };
   expect(Math.abs((await message.evaluate(middle)) - (await clear.evaluate(middle)))).toBeLessThan(2);
+});
+
+test("an error with a long address leaves Send on the screen", async ({ app, cadenza, page }) => {
+  const id = await makeCanvas(cadenza.owner.client, "Lost answer", "# Lost answer");
+  const message = `can't reach the source: Post "http://${"sharingserver".repeat(4)}.test/api/v1/incoming/copies": EOF`;
+  await page.route(`**/api/v1/artifacts/${id}/send`, (route) =>
+    route.fulfill({ status: 503, json: { error: { kind: "unavailable", message } } }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/a/${id}`);
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("@bao");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(/can't reach the source/i);
+  const send = await dialog.getByRole("button", { name: "Send", exact: true }).boundingBox();
+  const box = await dialog.boundingBox();
+  expect(send!.x + send!.width).toBeLessThanOrEqual(box!.x + box!.width);
 });
 
 test("a title of one long word wraps in Shared with you, and its empty box keeps a gap", async ({ page }) => {

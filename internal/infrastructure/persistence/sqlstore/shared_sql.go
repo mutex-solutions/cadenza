@@ -30,7 +30,8 @@ func (b *sqlBuilder) jsonInt(col, key string) string {
 // sees, from one sender or from anyone (""), the id and state of the one to
 // show. An accepted copy comes before a request, and of accepted copies the
 // newest version. Then the first received wins, and then the lowest id: a
-// request keeps its id whatever is sent or updated after it.
+// request keeps its id whatever is sent or updated after it. A copy an admin
+// took down, or whose sender is suspended, is not seen until that ends.
 func (b *sqlBuilder) shown(person, from string) string {
 	artifact := b.json("c.origin", "artifact_id")
 	accepted := "r.state = '" + sharingdomain.ShareAccepted + "'"
@@ -41,6 +42,8 @@ func (b *sqlBuilder) shown(person, from string) string {
       r.created_at, ` + b.byteOrder("c.id") + `) AS place
   FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
   WHERE r.person_id = ` + b.arg(person) + ` AND c.removed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM reports d WHERE d.path = '/s/' || c.slug AND d.status IN ('disabled', 'countered', 'upheld'))
+    AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = c.owner_id AND a.suspended_at IS NOT NULL)
     AND r.state IN ('` + sharingdomain.ShareRequest + `', '` + sharingdomain.ShareAccepted + `')`
 	if from != "" {
 		sql += " AND c.owner_id = " + b.arg(from)
@@ -76,19 +79,22 @@ func SharedCountSQL(d Dialect, person string) (string, []any) {
 
 // SharedPageSQL is the query for accepted copies as library rows: only the
 // fields the row uses, with the copy's content JSON extracted by the engine
-// so the whole content never crosses into Go.
+// so the whole content never crosses into Go. It chooses the page's copies
+// first and reads the content of those only: a content can be large, and a
+// person can have thousands of copies.
 func SharedPageSQL(d Dialect, owner string, after *library.Cursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	sql := `SELECT c.id, c.slug, ` + b.json("c.content", "title") + `, ` + b.json("c.content", "kind") + `, ` +
-		b.json("c.content", "author") + `, ` + b.jsonInt("c.content", "version") + `, c.created_at, c.updated_at
-FROM ` + b.shown(owner, "") + ` JOIN copies c ON c.id = shown.id
+	order := `
+ORDER BY c.updated_at DESC, ` + b.byteOrder("c.id") + " DESC"
+	page := "SELECT c.id FROM " + b.shown(owner, "") + ` JOIN copies c ON c.id = shown.id
 WHERE shown.state = '` + sharingdomain.ShareAccepted + `'`
 	if after != nil {
-		sql += " AND (c.updated_at < " + b.arg(after.UpdatedAt) + " OR (c.updated_at = " + b.arg(after.UpdatedAt) +
+		page += " AND (c.updated_at < " + b.arg(after.UpdatedAt) + " OR (c.updated_at = " + b.arg(after.UpdatedAt) +
 			" AND " + b.byteOrder("c.id") + " < " + b.byteOrderArg(after.ID) + "))"
 	}
-	sql += `
-ORDER BY c.updated_at DESC, ` + b.byteOrder("c.id") + ` DESC
-LIMIT ` + b.arg(limit)
+	page += order + " LIMIT " + b.arg(limit)
+	sql := `SELECT c.id, c.slug, ` + b.json("c.content", "title") + `, ` + b.json("c.content", "kind") + `, ` +
+		b.jsonInt("c.content", "version") + `, c.created_at, c.updated_at
+FROM (` + page + `) page JOIN copies c ON c.id = page.id` + order
 	return b.finish(sql), b.args
 }

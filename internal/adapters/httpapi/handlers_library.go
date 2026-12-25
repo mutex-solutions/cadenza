@@ -46,7 +46,7 @@ func libraryQuery(v url.Values) (spec.LibraryQuery, error) {
 		}
 		q.Limit = n
 	}
-	for name, dst := range map[string]*bool{"need": &q.NeedsYou, "star": &q.Starred, "archived": &q.Archived} {
+	for name, dst := range map[string]*bool{"need": &q.NeedsYou, "star": &q.Starred, "archived": &q.Archived, "sessions": &q.Sessions} {
 		if s := v.Get(name); s != "" {
 			b, err := strconv.ParseBool(s)
 			if err != nil {

@@ -34,9 +34,10 @@ func (c *checker) str(where string, v any, limit int, required bool) (string, bo
 	return s, true
 }
 
-// documentFix is what to do with text no post holds.
-var documentFix = fmt.Sprintf("split it into parts of at most %d characters and post each one (--artifact <id> adds a version to the same artifact), "+
-	"or post it as a PDF or one HTML page", MaxDocumentChars)
+// DocumentFix is what to do with text no post holds. A version replaces the
+// one before, so the parts are artifacts of their own.
+var DocumentFix = fmt.Sprintf("split it into parts of at most %d characters and post each as its own artifact, "+
+	"with the part in the title (a new version would replace the part before); or post it as a PDF or one HTML page", MaxDocumentChars)
 
 // lengthFix is what to do with text over limit.
 func lengthFix(b Block, limit int) string {
@@ -48,7 +49,7 @@ func lengthFix(b Block, limit int) string {
 	case limit == MaxTextChars:
 		return fmt.Sprintf("shorten it, or post the full text on its own: a Markdown file, or the note template, holds %d characters", MaxDocumentChars)
 	case limit == MaxDocumentChars:
-		return documentFix
+		return DocumentFix
 	}
 	return "shorten it"
 }
@@ -108,6 +109,18 @@ func (c *checker) optStr(m, out map[string]any, where, key string) {
 	if s, ok := c.str(fmt.Sprintf("%s field %q", where, key), v, MaxShortChars, false); ok {
 		out[key] = s
 	}
+}
+
+// texts checks that the named fields of m are strings where they are given.
+func (c *checker) texts(where string, m map[string]any, keys ...string) bool {
+	good := true
+	for _, k := range keys {
+		if _, ok := m[k].(string); !ok && m[k] != nil {
+			c.add(fmt.Sprintf("%s field %q must be a string", where, k), `pass a JSON string, e.g. "..."`)
+			good = false
+		}
+	}
+	return good
 }
 
 // numOrStr accepts a JSON number or a short non-empty string such as "1.2 s".

@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
+import { restWhenHidden } from "./restWhenHidden.ts";
 import { appRequest } from "@cadenza/app-state";
 import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -22,11 +23,12 @@ function Lazy({ children }: { children: ReactNode }) {
 import { enterAccount } from "./account.ts";
 import { OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { KeyProvider } from "./keys.tsx";
+import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { untilLoaded } from "./staleChunks.ts";
-import { useServices } from "./services.tsx";
+import { sendingFiles, useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 
@@ -119,6 +121,8 @@ function SignedIn() {
       if (v.setup_needed) return setAuth("setup");
       if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))
         return await resetSession();
+      // An emailed link signs its own person in, whoever is signed in here; opening the app would drop it.
+      if (location.pathname === "/signin/email" && location.hash.includes("token=")) return setAuth("login");
       await enter();
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.
@@ -137,13 +141,21 @@ function SignedIn() {
   }, [check, resetSession, services]);
 
   useEffect(() => {
-    const elsewhere = (e: StorageEvent) => void signedOut().then((m) => m.changedElsewhere(e, sync, resetSession));
+    const elsewhere = (e: StorageEvent) =>
+      void signedOut().then((m) => m.changedElsewhere(e, sync, resetSession, auth === "login" ? check : undefined));
     window.addEventListener("storage", elsewhere);
     return () => window.removeEventListener("storage", elsewhere);
-  }, [resetSession, sync]);
+  }, [auth, check, resetSession, sync]);
 
   useEffect(() => {
-    if (auth === "in") signedOut().catch(() => undefined);
+    if (auth !== "in") return;
+    signedOut().catch(() => undefined);
+    sendingFiles().catch(() => undefined);
+    const kept = import("./keepFocus.ts").then(
+      (m) => m.keepFocus(),
+      () => undefined,
+    );
+    return () => void kept.then((stop) => stop?.());
   }, [auth]);
 
   // Settings sync (when this browser turned it on) runs while signed in; it
@@ -161,12 +173,34 @@ function SignedIn() {
     };
   }, [auth, client, services]);
 
+  // Canvas text that could not be saved, also before the browser was closed, is saved in the background.
+  useEffect(() => {
+    if (auth !== "in") return;
+    let stop: (() => void) | undefined;
+    let live = true;
+    const load = () => {
+      off();
+      void untilLoaded(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
+        if (live) stop = m.saveUnsavedDrafts(services);
+      });
+    };
+    const off = onUnsaved(load);
+    if (hasUnsaved()) load();
+    return () => {
+      live = false;
+      off();
+      stop?.();
+    };
+  }, [auth, services]);
+
   useEffect(() => {
     if (auth !== "in") return;
     void sync.start();
+    const stopResting = restWhenHidden(sync);
     services.sources.start();
     const online = () => {
       sync.reconnect();
+      services.sources.retrySignOuts();
       for (const v of services.sources.getState().sources) {
         if (v.status === "offline") void services.sources.scope(v.source.id)?.library.reload();
       }
@@ -179,6 +213,7 @@ function SignedIn() {
     return () => {
       window.removeEventListener("online", online);
       window.removeEventListener("storage", storage);
+      stopResting();
       sync.stop();
       services.sources.stop();
     };
@@ -188,6 +223,8 @@ function SignedIn() {
 
   const session = useMemo(() => {
     const logout = async () => {
+      // First: an editor or a send that fails on the way out would keep its words again.
+      forgetWords();
       // Without the module (out of reach before it loaded) the server is still asked.
       await signedOut()
         .then(

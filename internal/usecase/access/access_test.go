@@ -100,3 +100,14 @@ func TestClipKeepsRunes(t *testing.T) {
 		t.Fatal("clip wrong")
 	}
 }
+
+// Names of phones and browsers are cut after 64 characters, not 64 bytes.
+func TestDeviceNamesAreCutByCharacters(t *testing.T) {
+	name := strings.Repeat("ế", 64)
+	if got := deviceName(" " + name + "ế"); got != name {
+		t.Errorf("a trusted device is called %q", got)
+	}
+	if got := (Client{DeviceName: name + "ế"}).deviceName(); got != name {
+		t.Errorf("a signed-in device is called %q", got)
+	}
+}

@@ -48,6 +48,11 @@ function typingIn(t: EventTarget | null): boolean {
   );
 }
 
+/** Arrows in a group of native radio buttons choose the next one. */
+function choosing(e: KeyboardEvent): boolean {
+  return e.key.startsWith("Arrow") && e.target instanceof HTMLInputElement && e.target.type === "radio";
+}
+
 /** Menus and dialogs (including native ones) handle their own keys; the app's shortcuts wait until they close. */
 function insidePopup(t: EventTarget | null): boolean {
   return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"], dialog[open]');
@@ -117,7 +122,7 @@ export function KeyProvider({ children }: { children: ReactNode }) {
         if (!loading) load();
         return;
       }
-      if (e.defaultPrevented || e.isComposing || insidePopup(e.target) || modalOpen()) {
+      if (e.defaultPrevented || e.isComposing || insidePopup(e.target) || choosing(e) || modalOpen()) {
         matcher.reset();
         return;
       }

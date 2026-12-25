@@ -9,7 +9,16 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/guide"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
+
+// The pages example is JSON with links in it: outside a code block the docs
+// would draw them.
+func TestMCPReferenceShowsPagesAsCode(t *testing.T) {
+	if !strings.Contains(MCPReference(), "```json\n"+template.LayoutExample+"\n```") {
+		t.Error("the pages example is not in a code block")
+	}
+}
 
 func TestTypeScriptCoversTheSpec(t *testing.T) {
 	ts := TypeScript()
@@ -59,11 +68,11 @@ func TestGuideCoversTheSpec(t *testing.T) {
 func TestCoverageCatchesAddedAndRemovedCommands(t *testing.T) {
 	g := Guide()
 	added := specContract()
-	added.commands = append(append([]spec.Command(nil), added.commands...), spec.Command{Name: "archive", Agent: true,
-		Flags: []spec.Flag{{Name: "to", Value: true}}, Exits: []spec.ExitCode{{Code: 3, Meaning: "not archived"}}})
-	added.tools = append(append([]string(nil), added.tools...), "archive")
-	want := []string{`command "archive" has no row in the guide`, "exit code 3 (not archived) is not in the guide",
-		`MCP tool "archive" is not in the guide's "## MCP tools" section`}
+	added.commands = append(append([]spec.Command(nil), added.commands...), spec.Command{Name: "pause", Agent: true,
+		Flags: []spec.Flag{{Name: "to", Value: true}}, Exits: []spec.ExitCode{{Code: 3, Meaning: "not paused"}}})
+	added.tools = append(append([]string(nil), added.tools...), "pause")
+	want := []string{`command "pause" has no row in the guide`, "exit code 3 (not paused) is not in the guide",
+		`MCP tool "pause" is not in the guide's "## MCP tools" section`}
 	if got := coverageProblems(g, added); !reflect.DeepEqual(got, want) {
 		t.Errorf("added command: got %q, want %q", got, want)
 	}
@@ -117,5 +126,13 @@ func TestGeneratedFilesAreUpToDate(t *testing.T) {
 		if string(got) != want {
 			t.Errorf("%s is stale; run make gen", path)
 		}
+	}
+}
+
+// The guide must not promise more than the CLI does: it hides secrets in
+// text and pages, and only warns about those in other files.
+func TestGuideSaysWhichSecretsAreOnlyWarnedAbout(t *testing.T) {
+	if !strings.Contains(Guide(), "in other files only warned about") {
+		t.Fatal("the guide doesn't say that secrets in other files are only warned about")
 	}
 }

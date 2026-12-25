@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -14,9 +14,13 @@ import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { phoneRecent } from "./src/app/recent";
 import { publishers, useAlso } from "./src/app/useAlso";
+import { useKeptWords } from "./src/app/useKeptWords";
+import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
+import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
+import { useToast } from "./src/app/useToast";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
-import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
+import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
@@ -24,11 +28,13 @@ import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
 import { findNotificationSource, navReducer } from "./src/lib/nav";
+import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
 import { useSettingsSync } from "./src/app/useSettingsSync";
 import { sourceDisk } from "./src/native/disk";
+import { forgetPlace } from "./src/native/newPlace";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
 import { TEXT_SIZES } from "@cadenza/tokens";
@@ -41,7 +47,6 @@ import { Toast } from "./src/ui/Toast";
 
 const sourceStore = createSourceStore(secureStore);
 
-const TOAST_MS = 5000;
 /** How long a tapped notification waits for sources to say which relay server they use. */
 const RELAY_ASK_MS = 4000;
 
@@ -75,19 +80,25 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const { colors, scheme } = useTheme();
   // Made after the install check, which may wipe the store it reads.
   const [recent] = useState(() => phoneRecent(secureStore));
-  const sources = useSources(sourceStore, sourceDisk, (id) => forgetSource(recent, id));
+  const sources = useSources(sourceStore, sourceDisk, (id) => {
+    forgetSource(recent, id);
+    void forgetPlace(id);
+  });
+  const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const { toast, show: showToast, hide: hideToast } = useToast();
   const [updateHidden, setUpdateHidden] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSync = useSettingsSync({ ...props, sources });
-  const showToast = useCallback((text: string, undo?: () => void) => {
-    if (timer.current) clearTimeout(timer.current);
-    setToast({ text, undo });
-    timer.current = setTimeout(() => setToast(null), TOAST_MS);
-  }, []);
   useForgetPeople(sourceStore, sources.conns, recent);
+  useSaveUnsaved(wordsBack, sources.conns, showToast);
+  useOwedSignOuts(
+    sourceStore,
+    Object.values(sources.conns)
+      .filter((c) => c.signedIn)
+      .map((c) => c.source.id)
+      .join(" "),
+  );
   const shell = useMemo<Shell>(
     () => ({
       sources,
@@ -118,7 +129,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <ShellContext.Provider value={shell}>
-        {sources.list === undefined || later === undefined ? (
+        {sources.list === undefined || !wordsBack || later === undefined ? (
           <View style={{ flex: 1 }} />
         ) : (
           <ScreenBoundary>
@@ -133,7 +144,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
             toast.undo
               ? () => {
                   toast.undo?.();
-                  setToast(null);
+                  hideToast();
                 }
               : undefined
           }
@@ -234,15 +245,11 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     case "shared-copy":
       return swipeBack(
         <SourceScope sourceId={top.source}>
-          <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} onBack={() => nav({ type: "pop" })} />
+          <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} place={top.place} onBack={() => nav({ type: "pop" })} />
         </SourceScope>,
       );
     case "canvas":
-      return swipeBack(
-        <SourceScope sourceId={top.source}>
-          <CanvasScreen artifactId={top.id} draftId={top.draft} />
-        </SourceScope>,
-      );
+      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} />;
     case "welcome":
       return (
         <SignInScreen
@@ -256,7 +263,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     case "artifact":
       return (
         <AboveKeyboard>
-          <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />
+          <Home open={{ source: top.source, id: top.id, at: top.at, place: placeOn(top) }} upload={upload} setUpload={setUpload} />
         </AboveKeyboard>
       );
     case "library":

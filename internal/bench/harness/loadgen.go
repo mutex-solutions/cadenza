@@ -113,10 +113,14 @@ func (l *openLoop) send(ctx context.Context, wg *sync.WaitGroup, sem chan struct
 	defer l.inFlight.Add(-1)
 	a := l.pick(k)
 	_, err := l.w.c.Do(ctx, a.background(l.w, k), nil)
+	took := time.Since(due)
+	if err == nil {
+		err = l.w.takeBack(ctx, takeBackAt) // not timed
+	}
 	if ctx.Err() != nil {
 		return // stopped mid-request; not the server's doing
 	}
-	l.record(a.Name, time.Since(due), err)
+	l.record(a.Name, took, err)
 }
 
 // errDropped is a request never sent because too many were in flight.

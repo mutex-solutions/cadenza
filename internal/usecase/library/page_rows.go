@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // Access modes (RowAccess.Mode).
@@ -22,7 +23,11 @@ const (
 // rowExtras turns the store's facts into what the row shows. Access is
 // said only for your own artifacts; a copy shared with you has none.
 func rowExtras(r PageRow, f RowFacts) RowExtras {
-	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK}
+	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK, AskedBy: f.AskedBy}
+	if x.Template == template.LayoutName {
+		// A row is named by its template; pages laid out directly are "pages".
+		x.Template = "pages"
+	}
 	if f.Template != "" {
 		only := r.Posts > 0 && r.Posts == r.QuestionPosts
 		x.QuestionOnly = &only
@@ -41,6 +46,9 @@ func rowExtras(r PageRow, f RowFacts) RowExtras {
 	}
 	if f.PublishedBy != "" {
 		x.PublishedBy = &RowPublished{Agent: f.PublishedBy, At: kernel.Millis(f.PublishedAt)}
+	}
+	if f.ArchivedBy != "" && r.Archived() {
+		x.ArchivedBy = &ArchivedBy{Agent: f.ArchivedBy, At: kernel.Millis(f.ArchivedAt)}
 	}
 	if r.Author != permissiondomain.AuthorShared {
 		x.Access = rowAccess(r, f)

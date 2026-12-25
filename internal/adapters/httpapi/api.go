@@ -17,6 +17,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -105,6 +106,9 @@ type API struct {
 	streams atomic.Int64  // open /api/v1/stream connections
 	open    openCalls     // the calls each account holds open
 	recheck time.Duration // how often an open stream checks its sign-in again
+	// shareRecheck is how long a held share request waits before it reads its
+	// state again: a no reaches the agent once Undo is over.
+	shareRecheck time.Duration
 	// streamBase is cancelled by StopStreams so shutdown ends open streams
 	// without cancelling ordinary in-flight requests.
 	streamBase context.Context
@@ -116,10 +120,11 @@ type handler func(w http.ResponseWriter, r *http.Request, p *accessdomain.Princi
 // New returns the HTTP API with every route from the spec registered.
 func New(d Deps) *API {
 	streamBase, stopStream := context.WithCancel(context.Background())
-	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock), recheck: heartbeat,
+	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock), recheck: heartbeat, shareRecheck: sharingdomain.UndoWindow,
 		streamBase: streamBase, stopStream: stopStream}
 	hs := a.accessHandlers()
 	maps.Copy(hs, a.agentRoutes())
+	maps.Copy(hs, a.questionRoutes())
 	maps.Copy(hs, a.catalogRoutes())
 	maps.Copy(hs, a.pairingRoutes())
 	maps.Copy(hs, a.ownerRoutes())
@@ -133,10 +138,12 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.inviteHandlers())
 	maps.Copy(hs, a.deviceHandlers())
 	maps.Copy(hs, a.artifactHandlers())
+	maps.Copy(hs, a.archiveHandlers())
 	maps.Copy(hs, a.fileShareHandlers())
 	maps.Copy(hs, a.legalHandlers())
 	maps.Copy(hs, a.linkHandlers())
 	maps.Copy(hs, a.sharingHandlers())
+	maps.Copy(hs, a.agentLinkHandlers())
 	maps.Copy(hs, a.connectionHandlers())
 	maps.Copy(hs, a.syncHandlers())
 	maps.Copy(hs, a.hostKeyHandlers())
@@ -428,7 +435,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Debug("request canceled", "error", err, "request_id", id)
 		return
 	}
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID}}
+	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason}}
 	if ke.RetryAfter > 0 {
 		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
 		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))
