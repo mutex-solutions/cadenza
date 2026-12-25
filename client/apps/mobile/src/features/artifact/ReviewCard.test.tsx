@@ -1,7 +1,11 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
+import { wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { aQuestion, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { colorsFor } from "../../lib/palette";
+import { unsent } from "../../lib/unsent";
+import { screenReaderOn } from "../../test/reader";
 import { tap, withClock } from "../../test/tap";
 import type { Questions } from "./questions/useQuestions";
 import { ReviewCard } from "./ReviewCard";
@@ -22,6 +26,37 @@ function setup(q: QuestionView, fail = false, latestPostId?: string) {
 }
 
 describe("ReviewCard", () => {
+  it("moves a screen reader to What should change? when Ask for changes opens it", async () => {
+    const reader = screenReaderOn();
+    const s = setup(aQuestion({ review: true, choices: undefined }));
+    await renderInApp(s.ui, s);
+    expect(await reader.focused()).toEqual([]);
+    await fireEvent.press(screen.getByTestId("ask-changes"));
+    expect(await reader.focused()).toEqual(["What should change?"]);
+    // Writing doesn't move it again.
+    await fireEvent.changeText(screen.getByTestId("ask-note"), "Shorter");
+    expect(await reader.focused()).toHaveLength(1);
+    reader.off();
+  });
+  it("leaves a screen reader where it is when the field is open from the start, with words you kept", async () => {
+    const reader = screenReaderOn();
+    const q = aQuestion({ review: true, choices: undefined });
+    unsent.keep("src1", wordsKey.changes(q.id), { text: "Shorter" });
+    const s = setup(q);
+    await renderInApp(s.ui, s);
+    expect(screen.getByTestId("ask-note")).toBeTruthy();
+    expect(await reader.focused()).toEqual([]);
+    reader.off();
+  });
+  it("ties What should change? to its field, in a colour that shows on the card", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined }));
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByTestId("ask-changes"));
+    const label = screen.getByText("What should change?");
+    expect(label.props.nativeID).toBeTruthy();
+    expect(screen.getByTestId("ask-note").props.accessibilityLabelledBy).toBe(label.props.nativeID);
+    expect(label).toHaveStyle({ color: colorsFor("light", null).colors.mutedOnFill });
+  });
   it("points a request for changes at a part of the version", async () => {
     const q = aQuestion({ review: true, choices: undefined, post_id: "p1" });
     const s = setup(q);
@@ -61,7 +96,7 @@ describe("ReviewCard", () => {
     const s = setup(aQuestion({ review: true, choices: undefined }), true);
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByTestId("approve"));
-    expect(await screen.findByText("Already answered.")).toBeTruthy();
+    expect((await screen.findByText("Already answered.")).props.accessibilityLiveRegion).toBe("polite");
     expect(s.onDone).not.toHaveBeenCalled();
   });
   it("a review asks for an OK: Approve sends the approve verdict", async () => {
@@ -88,7 +123,7 @@ describe("ReviewCard", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Ask for changes" }));
     const send = screen.getByRole("button", { name: "Send" });
     expect(send.props.accessibilityState.disabled).toBe(true);
-    await fireEvent.changeText(screen.getByLabelText("What should change"), "Bigger buttons");
+    await fireEvent.changeText(screen.getByLabelText("What should change?"), "Bigger buttons");
     await fireEvent.press(screen.getByRole("button", { name: "Send" }));
     expect(s.client.call).toHaveBeenCalledWith("answer", {
       params: { id: "q1" },
@@ -105,7 +140,7 @@ describe("ReviewCard", () => {
       body: { verdict: "approve", post_id: "p1" },
     });
     await fireEvent.press(screen.getByRole("button", { name: "Ask for changes" }));
-    await fireEvent.changeText(screen.getByLabelText("What should change"), "Tighter copy");
+    await fireEvent.changeText(screen.getByLabelText("What should change?"), "Tighter copy");
     await fireEvent.press(screen.getByRole("button", { name: "Send" }));
     expect(s.client.call).toHaveBeenLastCalledWith("answer", {
       params: { id: "q1" },

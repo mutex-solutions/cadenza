@@ -18,6 +18,8 @@ interface HostColors {
   text: string;
   text2: string;
   muted: string;
+  /** Quiet text on a tinted card. */
+  mutedOnFill: string;
   accent: string;
   good: string;
   bad: string;
@@ -45,6 +47,8 @@ export interface HostOptions extends LookOptions {
   fileOrigins?: readonly string[];
   /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
   viewerJs?: string;
+  /** My theme or Original, as the reader chose before for single web pages, by the page's file. */
+  pageLooks?: Readonly<Record<string, "theme" | "original">>;
 }
 
 /** The reading type: the Text size scale and the font pair's families. */
@@ -173,7 +177,9 @@ const BRIDGE = `
     });
   }
 ${LOOK_SCRIPT}
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); } });
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); } });
+  // How the reader wanted single web pages shown; the app keeps a new choice.
+  var LOOKS = __CZ_LOOKS__;
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -206,6 +212,10 @@ ${LOOK_SCRIPT}
       return fetch(url).then(function (r) { return r.ok ? r.text() : Promise.reject(new Error(String(r.status))); });
     },
     openLink: function (url) { send({ type: "open", url: String(url) }); },
+    pageLook: {
+      get: function (sha256) { return Object.prototype.hasOwnProperty.call(LOOKS, sha256) ? LOOKS[sha256] : undefined; },
+      set: function (sha256, look) { LOOKS[sha256] = look; send({ type: "pageLook", sha256: sha256, look: look }); }
+    },
     onMarkerClick: function (id) { send({ type: "marker", id: String(id) }); }
   };
   function clear() {
@@ -372,6 +382,7 @@ const SIDE = 16;
  * app's window (--cz-screen) and leave room around a web page to scroll the screen by.
  */
 const SIZES = [
+  // A web page that is sized by its frame gets --cz-tall from the viewer; an older viewer's box gets it here.
   "#posts{--cz-tall:min(var(--cz-screen,640px)*.7,var(--cz-screen,640px) - 180px)}",
   "#posts .cz-webpage:not(.cz-fullscreen) .cz-frame-wrap{height:var(--cz-tall)}",
   "#posts .cz-video-wrap video,#posts .cz-code-body{max-height:var(--cz-tall)}",
@@ -389,6 +400,7 @@ const COLORS: Record<"light" | "dark", HostColors> = {
     text: "#0C0C0E",
     text2: "#45454B",
     muted: "#6A6A72",
+    mutedOnFill: "#3A3A3F",
     accent: "#5B3DF5",
     good: "#1B6E3F",
     bad: "#B3261E",
@@ -401,6 +413,7 @@ const COLORS: Record<"light" | "dark", HostColors> = {
     text: "#E9E9EE",
     text2: "#A6A6B0",
     muted: "#7E7E89",
+    mutedOnFill: "#B3B3BC",
     accent: "#A594FF",
     good: "#59C48B",
     bad: "#F2766E",
@@ -420,7 +433,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
     `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
+    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
     `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
     ".cz-host-summary p{margin:0 0 10px}",
@@ -430,8 +443,8 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-pickbar{display:none}",
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
-    `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
-    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    `#posts .cz-slot>h3{font:600 15px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
+    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 12px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
     // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
     "#posts .cz-paged .cz-slot>h3::before{display:none}",
     "#posts .cz-fold{font:inherit;color:inherit}",
@@ -469,7 +482,7 @@ ${look.css}
 <body>
 <main id="posts"></main>
 ${viewerTag(o.viewerJs)}
-<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key))}</script>
+<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key)).replace("__CZ_LOOKS__", () => safeJson(o.pageLooks ?? {}))}</script>
 </body>
 </html>`;
 }

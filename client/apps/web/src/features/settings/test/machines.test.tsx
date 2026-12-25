@@ -64,6 +64,15 @@ describe("Settings → Machines", () => {
     expect(within(dialog).getByText("Enter the code and the computer name the CLI shows.")).toBeTruthy();
   });
 
+  it("gives a screen reader the code of a pairing link character by character", async () => {
+    history.replaceState(null, "", "/settings/clients?pair=9a9-qfp&name=dev-laptop");
+    const { services } = makeServices(settingsRoutes({}));
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    const details = within(await screen.findByRole("dialog", { name: "Pair a CLI" })).getByLabelText("CLI details");
+    expect(within(details).getByText("9A9-QFP").getAttribute("aria-hidden")).toBe("true");
+    expect(within(details).getByText("9 A 9, Q F P")).toBeTruthy();
+  });
+
   it("opens Pair a CLI filled in from the link cadenza login prints, then clears the link", async () => {
     history.replaceState(null, "", "/settings/clients?pair=9a9-qfp&name=dev-laptop");
     const { services, f } = makeServices(
@@ -76,6 +85,7 @@ describe("Settings → Machines", () => {
     const details = within(dialog).getByLabelText("CLI details");
     expect(details.textContent).toContain("Computer name in the link");
     expect(details.textContent).toContain("dev-laptop");
+    expect(within(details).getByText("9 A 9, Q F P")).toBeTruthy();
     expect(dialog.textContent).not.toMatch(/machine/i);
     expect(document.activeElement).not.toBe(within(dialog).getByRole("button", { name: "Approve" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
@@ -111,6 +121,7 @@ describe("Settings → Machines", () => {
     expect(await within(list).findByText("Build box")).toBeTruthy();
     expect(within(list).getByText(/build-01\.lan/)).toBeTruthy();
     expect(within(list).getByText("KQ7-4XM").className).toContain("mono");
+    expect(within(list).getByText("K Q 7, 4 X M")).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByLabelText("Code"));
     fireEvent.click(within(list).getByRole("button", { name: "Approve Build box" }));
     expect(await screen.findByText(/Build box is paired/)).toBeTruthy();

@@ -93,3 +93,18 @@ func reset(t *testing.T, url string) {
 		}
 	}
 }
+
+// A search whose page fits in one statement has counts that fit too.
+func TestSearchWithManyNames(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	s, err := Open(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	storetest.SearchWithManyNames(t, s, dialect)
+}

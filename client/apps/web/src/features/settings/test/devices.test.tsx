@@ -86,6 +86,7 @@ describe("Settings → Phones and browsers", () => {
     const section = await screen.findByRole("region", { name: "Clients" });
     const code = await within(section).findByText("KQ7-4XM");
     expect(code.className).toContain("set-req-code");
+    expect(within(section).getByText("K Q 7, 4 X M")).toBeTruthy();
     expect(within(section).getByText(/wants to connect\./).className).toBe("set-wrap");
     expect(within(section).getByText("Only approve a device you have in your hand. It gets the same access you have.")).toBeTruthy();
     fireEvent.click(within(section).getByRole("button", { name: "Approve Pixel 9 (Chrome)" }));

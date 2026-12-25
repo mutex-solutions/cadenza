@@ -405,3 +405,10 @@ describe("contents", () => {
     expect(el.querySelectorAll(".cz-contents-part")).toHaveLength(1);
   });
 });
+
+it("gives the triangle of a folded part and the arrow of a link no words for a screen reader", async () => {
+  const { injectPagesStyles } = await import("./lazy/pages-dom.ts");
+  injectPagesStyles(document);
+  const css = document.getElementById("cz-pages-styles")!.textContent!;
+  for (const sign of ["▸", "▾", " ›"]) expect(css).toContain(`content:"${sign}" / ""`);
+});

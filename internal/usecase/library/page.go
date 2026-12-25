@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"encoding/base64"
 	"strconv"
 	"strings"
@@ -49,6 +50,24 @@ type Filter struct {
 type ReceivedCount struct {
 	Total, Matching int
 	Known           bool
+	// PageRead, when set, is closed once the page is read: counts read at the
+	// same time wait for it before they look at the rest.
+	PageRead <-chan struct{}
+}
+
+// Wait returns what the page counted, and false when it counted nothing.
+func (r *ReceivedCount) Wait(ctx context.Context) (ReceivedCount, bool, error) {
+	if r == nil {
+		return ReceivedCount{}, false, nil
+	}
+	if r.PageRead != nil {
+		select {
+		case <-r.PageRead:
+		case <-ctx.Done():
+			return ReceivedCount{}, false, ctx.Err()
+		}
+	}
+	return ReceivedCount{Total: r.Total, Matching: r.Matching, Known: r.Known}, r.Known, nil
 }
 
 // Cursor is where a page ends: the last row's change time and id. The next

@@ -212,3 +212,8 @@ func TestPurgePastABadOne(t *testing.T) {
 		return err
 	})
 }
+
+// A search whose page fits in one statement has counts that fit too.
+func TestSearchWithManyNames(t *testing.T) {
+	storetest.SearchWithManyNames(t, openMemory(t), dialect)
+}

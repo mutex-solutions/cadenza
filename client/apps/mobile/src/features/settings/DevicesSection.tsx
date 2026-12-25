@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, trustedLine } from "@cadenza/app-state";
+import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, spellCode, trustedLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { goneIsDone } from "@cadenza/app-transport";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
-import { spellCode } from "../../lib/text";
 import { Button } from "../../ui/Button";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";

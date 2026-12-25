@@ -4,6 +4,7 @@ import { approveFacts } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { SpokenCode } from "../../app/SpokenCode.tsx";
 import { useServices } from "../../app/services.tsx";
 
 export function ApproveDevice({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
@@ -29,7 +30,7 @@ export function ApproveDevice({ onClose, onDone }: { onClose: () => void; onDone
       <Dialog title="Approve this device?" onClose={onClose}>
         <p className="dlg-hint">{approveFacts(found)}</p>
         <p className="dlg-hint">
-          {S.settings.callsItself(found.name)} It shows code <b className="mono set-req-code">{found.code}</b>
+          {S.settings.callsItself(found.name)} It shows code <SpokenCode className="mono set-req-code" code={found.code} />
         </p>
         <p className="dlg-hint">
           <b>{S.settings.approveWarning}</b>

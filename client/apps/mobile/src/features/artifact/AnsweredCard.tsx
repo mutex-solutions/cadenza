@@ -21,6 +21,7 @@ import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Message } from "../../ui/Message";
+import { LiveText } from "../../ui/spoken";
 import { ReviewCard } from "./ReviewCard";
 import { useWords } from "./useWords";
 
@@ -88,7 +89,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
             testID="asked"
             numberOfLines={clipped ? ASKED_LINES : undefined}
             onTextLayout={clipped ? undefined : (e) => setLines(e.nativeEvent.lines.length)}
-            style={[styles.asked, { color: colors.muted }]}
+            style={[styles.asked, { color: colors.mutedOnFill }]}
           >
             {asked}
           </Text>
@@ -122,11 +123,11 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
             />
           ) : null}
         </View>
-        <Text style={[styles.small, { color: reply.delivered ? colors.good : colors.muted }]}>
+        <Text style={[styles.small, { color: reply.delivered ? colors.good : colors.mutedOnFill }]}>
           {[agoText(reply.created_at), reply.correction ? answerWords.correction : "", picked].filter(Boolean).join(" · ")}
         </Text>
         {again && ended ? <Message>{answerWords.sessionEnded(agent)}</Message> : null}
-        {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
+        {error ? <LiveText style={[styles.small, { color: colors.danger }]}>{error}</LiveText> : null}
       </View>
       {again && !ended ? (
         <ReviewCard

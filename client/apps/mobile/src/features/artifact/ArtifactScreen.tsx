@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "../../ui/Text";
 import { agentLabel, artifactCards, followSessions, keepComment, postPages, type AddressPlace, type RowItem } from "@cadenza/app-state";
 import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
@@ -12,6 +11,7 @@ import type { HostPost } from "../../lib/bridge";
 import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
 import { MONO, useTheme } from "../../theme";
+import { LiveText } from "../../ui/spoken";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { ArtifactHead } from "./ArtifactHead";
@@ -189,9 +189,9 @@ export function ArtifactScreen(props: {
       {!t && unreached ? (
         <UnreachedHead title={row?.title} sourceName={props.sourceName} />
       ) : !t ? (
-        <Text style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
+        <LiveText quiet={!error && !unavailable} style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
           {error || (unavailable ? errorText(unavailable) : "Loading…")}
-        </Text>
+        </LiveText>
       ) : (
         <>
           {/* "handled": with the keyboard up, the first tap on Send sends instead of only closing the keyboard. */}

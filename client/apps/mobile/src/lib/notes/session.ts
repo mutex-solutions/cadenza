@@ -4,6 +4,7 @@
 // typed while a request is on its way is on the phone all the same.
 import type { DraftText } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
+import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { Claim, NoteRecord, NoteStore } from "./store";
 
 /**
@@ -17,6 +18,12 @@ export const NOTE_PAUSE_MS = 800;
  * @internal Exported for its tests.
  */
 export const NOTE_IDLE_MS = 5 * 60_000;
+
+/**
+ * When a note whose news could not be read is read again.
+ * @internal Exported for its tests.
+ */
+export const LOOK_AGAIN_MS = 30_000;
 
 type NoteStatus = "saved" | "saving" | "onPhone" | "failed";
 
@@ -33,6 +40,8 @@ interface NoteStrip {
 export interface NoteSaved {
   text: DraftText;
   strip?: NoteStrip;
+  /** No version holds the other side's lines in it. */
+  unkept?: boolean;
 }
 
 /** An earlier private draft of the note, from an app before notes saved themselves. */
@@ -47,6 +56,8 @@ export interface NoteLink {
   save(mine: DraftText): Promise<NoteSaved>;
   refresh(mine: DraftText): Promise<NoteSaved>;
   keep(): Promise<void>;
+  /** An event of the note's draft named the note. */
+  became(artifactId: string): void;
   /** The earlier draft becomes the note's text, with `mine`, what was typed and not sent, brought into it. */
   useOld(mine?: DraftText): Promise<DraftText>;
   /** The earlier draft goes. Gives the text to go on with: `mine`, with what was written elsewhere meanwhile. */
@@ -87,7 +98,7 @@ export interface SessionDeps {
   resumed?: boolean;
   /** Brings a text into the editor that was made from `from`. False when the person typed on meanwhile. */
   apply: (next: DraftText, from: DraftText) => Promise<boolean>;
-  merge: (base: DraftText, mine: DraftText, theirs: DraftText) => { text: DraftText; clashes: number };
+  merge: (base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs?: boolean) => { text: DraftText; clashes: number };
   /** What to say when lines of both were changed and the phone found it by itself; the other text is that version. */
   clashStrip: (version: number) => NoteStrip;
   /**
@@ -108,14 +119,6 @@ export interface SessionDeps {
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
-const sameFiles = (a: DraftText, b: DraftText) =>
-  a.files.length === b.files.length && a.files.every((f, i) => f.sha256 === b.files[i]?.sha256 && f.name === b.files[i]?.name);
-const sameWords = (a: DraftText, b: DraftText) => a.title === b.title && a.body === b.body;
-
-export function sameNote(a: DraftText, b: DraftText): boolean {
-  return sameWords(a, b) && sameFiles(a, b);
-}
-
 const isEmpty = (t: DraftText) => !t.title.trim() && !t.body.trim() && t.files.length === 0;
 
 const DELETED = "This note was deleted somewhere else. What you write here now becomes a new note.";
@@ -129,6 +132,7 @@ export class NoteSession {
   /** The text the server last confirmed: what is typed differs from it until it is sent. */
   private confirmed: DraftText | undefined;
   private pause: unknown;
+  /** Keeps a version of a phone-only note, or reads one of a source again. */
   private idle: unknown;
   private closed = false;
   private moved = false;
@@ -226,7 +230,9 @@ export class NoteSession {
     const { link } = this.d;
     if (!link) return false;
     if (link.artifactId) return e.thread === link.artifactId;
-    return !!e.ref && e.ref === link.snapshot().draftId;
+    const mine = !!e.ref && e.ref === link.snapshot().draftId;
+    if (mine && e.thread) link.became(e.thread);
+    return mine;
   }
 
   /** Something changed on the source: another device, or an agent's version. */
@@ -406,7 +412,7 @@ export class NoteSession {
     this.waiting = false;
     this.deleted = false;
     this.confirmed = out.text;
-    const clashed = !sameNote(out.text, mine) && (await this.bring(out.text, mine));
+    const clashed = !sameNote(out.text, mine) && (await this.bring(out.text, mine, out.unkept));
     const strip = out.strip ?? (clashed ? this.d.clashStrip(link.version) : undefined);
     if (strip) this.set({ strip });
     await this.settle(link);
@@ -429,8 +435,11 @@ export class NoteSession {
       this.hasFile = false;
       if (!this.dirty) await this.d.store.remove(this.d.key).catch(() => undefined);
       this.set({ error: DELETED, artifactId: undefined });
+    } else {
+      // Any other read that failed changes nothing about what is saved.
+      this.d.clearTimer(this.idle);
+      this.idle = this.d.setTimer(() => this.changed(), LOOK_AGAIN_MS);
     }
-    // Any other read that failed changes nothing about what is saved.
   }
 
   /** After the source answered: the file and the screen say what is sent and what is not. */
@@ -442,9 +451,9 @@ export class NoteSession {
   /**
    * Puts `next`, made from `from`, into the editor. When the person typed on, their newer text is merged with it
    * and tried again, so no line of either is dropped by the save after it. True when lines of both were changed
-   * there: the person's stayed.
+   * there: the person's stayed, and with unkept the others under them.
    */
-  private async bring(next: DraftText, from: DraftText): Promise<boolean> {
+  private async bring(next: DraftText, from: DraftText, unkept?: boolean): Promise<boolean> {
     let clashed = false;
     // Nobody types in a note that was left: the file takes the text as it is on the source.
     if (this.closed) {
@@ -458,8 +467,8 @@ export class NoteSession {
       }
       const now = this.state.text;
       if (sameNote(now, from)) return clashed;
-      const merged = this.d.merge(from, now, next);
-      clashed ||= merged.clashes > 0;
+      const merged = this.d.merge(from, now, next, unkept);
+      clashed ||= !unkept && merged.clashes > 0;
       next = merged.text;
       from = now;
     }

@@ -9,7 +9,13 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
 - `src/viewer.ts`: `renderPost`, `renderAttachment`; `src/blocks/` draws
   template blocks (`renderBlock.ts` picks the block; one file per larger
   block), `src/media.ts` files, `src/diff.ts` diffs.
-- `src/sandbox.ts`: the sandboxed frame and CSP for agent webpages.
+- `src/sandbox.ts`: the sandboxed frame and CSP for agent webpages, and the
+  one script of ours that runs in it; `src/page-port.ts` is the closed port to
+  it. `src/lazy/inpage.ts` (loaded with the first webpage) follows the height
+  that script reports (`lazy/page-height.ts`) and hands it the reader's
+  colors and fonts; `src/page-look.ts` keeps My theme or Original.
+  The script also turns the page's own grays and fonts into the theme's
+  (My theme) and puts every value back for Original.
 - `src/spots.ts`: pinned-comment spots.
 - `src/lazy.ts`, `src/lazy/`: charts (Vega-Lite) and diagrams (Mermaid),
   loaded only when scrolled into view; pages (`pages*.ts`: Contents, Find,
@@ -22,7 +28,7 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
 
 ```sh
 pnpm --filter @cadenza/viewer test
-pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ pages, chart, diagram); fails if the core file grows past its cap
+pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ pages, chart, diagram, inpage); fails if the core file grows past its cap
 ```
 
 ## Traps
@@ -31,7 +37,11 @@ pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ pages, chart, diagram)
   ignores unused exports of `core.ts`; removing one breaks the phone.
 - A `vh` size works on the web only: the phone's WebView is as tall as its
   content. Give the phone its own size in `apps/mobile/src/lib/hostHtml.ts`,
-  which also relies on the names `cz-webpage`, `cz-fullscreen`,
-  `cz-fullscreen-btn` and `cz-frame-wrap`.
+  which also relies on the names `cz-webpage`, `cz-fullscreen` and
+  `cz-fullscreen-btn`, and sets `--cz-tall` (the height of a page that is
+  sized by its frame).
+- After any change to the script in `sandbox.ts`, its hash in
+  `internal/adapters/webapp/headers.go` and `client/e2e/src/split.ts` must
+  follow, or public pages run nothing (`TestPageLinksHash`).
 - Agent webpages are untrusted: they run only in the frame from `sandbox.ts`.
   Don't widen its sandbox flags or CSP.

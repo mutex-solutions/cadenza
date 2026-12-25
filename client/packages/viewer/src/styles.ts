@@ -16,7 +16,7 @@ const CSS = `
 @supports not (container-type:inline-size){@media (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px}.cz-attachment{flex:0 0 100%;scroll-snap-align:start}}}
 .cz-post[data-count="0"] .cz-nav,.cz-post[data-count="1"] .cz-nav{display:none}
 .cz-slot{margin:0 0 28px;position:relative}
-.cz-slot>h3{font-size:15px;font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:center;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";display:inline-block;min-width:24px;font:600 12px/1 var(--_mono);color:var(--_muted)}
+.cz-slot>h3{font-size:15px;font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:center;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";content:"[" counter(cz-slot,upper-alpha) "]" / "";display:inline-block;min-width:24px;font:600 12px/1 var(--_mono);color:var(--_muted)}
 .cz-place{margin:0 0 28px}.cz-slot+.cz-place{margin-top:-8px}.cz-place:empty{display:none}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
 .cz-md,.cz-root p,.cz-root li{overflow-wrap:anywhere;min-width:0}
@@ -95,13 +95,23 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-file-info{display:flex;flex-direction:column;min-width:0;flex:1}
 .cz-file-name{overflow-wrap:anywhere}
 .cz-file-meta,.cz-file-status{font-size:12px;color:var(--_muted)}
-.cz-webpage{border:1px solid var(--_line);border-radius:var(--_r);overflow:hidden;background:var(--_bg)}
-.cz-toolbar{display:flex;justify-content:flex-end;padding:6px;border-bottom:1px solid var(--_line);background:var(--_surface)}
-.cz-frame-wrap{height:70vh}
-.cz-frame-wrap iframe{display:block;width:100%;height:100%;border:0;background:#fff}
-.cz-webpage>.cz-note{margin:0;padding:8px 12px;border-top:1px solid var(--_line)}
-.cz-webpage.cz-fullscreen{position:fixed;inset:0;z-index:1000;border-radius:0;display:flex;flex-direction:column}
-.cz-webpage.cz-fullscreen .cz-frame-wrap{flex:1;height:auto}
+.cz-page{position:relative}
+.cz-page iframe{display:block;width:100%;height:var(--cz-page-h,var(--cz-tall,70vh));border:0}
+.cz-page.cz-measuring{min-height:48px}
+.cz-page.cz-measuring iframe{position:absolute;inset:0 0 auto;opacity:0;pointer-events:none}
+.cz-page-line{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px}
+.cz-page-line[hidden],.cz-page-line [hidden]{display:none}
+.cz-page-look{display:flex}
+.cz-page-line .cz-button{font-size:12px;min-height:28px;padding:3px 10px;color:var(--_muted);background:none}
+.cz-page-look .cz-button:first-child{border-radius:8px 0 0 8px}
+.cz-page-look .cz-button:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
+.cz-page-look .cz-button[aria-pressed="true"]{color:var(--_text);background:var(--_surface)}
+.cz-webpage>.cz-note{margin:8px 0 0}
+.cz-webpage.cz-fullscreen{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--_bg)}
+.cz-webpage.cz-fullscreen .cz-page{flex:1;min-height:0}
+.cz-webpage.cz-fullscreen .cz-page iframe{height:100%}
+.cz-webpage.cz-fullscreen .cz-page-line{order:-1;display:flex;margin:0;padding:6px;border-bottom:1px solid var(--_line);background:var(--_surface)}
+.cz-webpage.cz-fullscreen>.cz-note{display:none}
 .cz-overlay{position:absolute;inset:0;display:none;cursor:crosshair}
 .cz-loading,.cz-unavailable{color:var(--_muted);font-size:14px;padding:12px;margin:0}
 .cz-choices{display:grid;gap:10px}

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { mergeNote, type DraftText } from "@cadenza/app-state";
-import { NOTE_IDLE_MS, NOTE_PAUSE_MS, NoteSession, type NoteLink, type NoteSaved, type SessionDeps, type SessionState } from "./session";
+import {
+  LOOK_AGAIN_MS,
+  NOTE_IDLE_MS,
+  NOTE_PAUSE_MS,
+  NoteSession,
+  type NoteLink,
+  type NoteSaved,
+  type SessionDeps,
+  type SessionState,
+} from "./session";
 import { NoteStore, type NoteRecord } from "./store";
 import { memoryDisk } from "../../test/noteDisk";
 
@@ -51,6 +60,9 @@ function fakeLink(start: { text?: DraftText; old?: { text: DraftText; updatedAt:
     },
     async keep() {
       calls.push("keep");
+    },
+    became(id: string) {
+      link.artifactId ??= id;
     },
     async useOld(mine?: DraftText) {
       calls.push("useOld");
@@ -259,6 +271,44 @@ describe("a note on a source", () => {
     await n.pause();
     expect(n.editor.text.body).toBe("one typed on\ntwo mine");
     expect(n.session.state.strip).toMatchObject({ version: 8 });
+  });
+
+  it("keeps a line of another device that no version holds under mine, when both changed it", async () => {
+    const link = fakeLink({ text: T("Plan", "one\ntwo") });
+    const n = open({ link });
+    await n.session.start();
+    link.answer = async () => {
+      n.type(T("Plan", "one typed on\ntwo"));
+      return { text: T("Plan", "one theirs\ntwo"), unkept: true };
+    };
+    n.session.changed();
+    await settle();
+    expect(n.editor.text.body).toBe("one typed on\none theirs\ntwo");
+    expect(n.session.state.strip).toBeUndefined();
+  });
+
+  it("looks again by itself when what another device wrote could not be read", async () => {
+    const link = fakeLink({ text: T("Plan", "one") });
+    const n = open({ link });
+    await n.session.start();
+    n.editor.text = T("Plan", "one");
+    link.answer = async () => {
+      throw new Away();
+    };
+    n.session.changed();
+    await settle();
+    link.answer = async () => ({ text: T("Plan", "one theirs") });
+    await n.pause(LOOK_AGAIN_MS);
+    expect(n.editor.text.body).toBe("one theirs");
+  });
+
+  it("knows the note an older app published it to by the event that says so", async () => {
+    const link = fakeLink();
+    link.snapshot = () => ({ newId: "new1", revision: 1, draftId: "d1" });
+    const n = open({ link });
+    await n.session.start();
+    expect(n.session.isAbout({ ref: "d1", thread: "t9" })).toBe(true);
+    expect(link.artifactId).toBe("t9");
   });
 
   it("writes down the canvas the note became when it was kept, so its library row finds the file", async () => {
@@ -547,8 +597,8 @@ describe("a note on a source, with things happening at once", () => {
     expect(n.session.isAbout({ ref: "d1" })).toBe(false);
     n.type(T("New"));
     await n.pause();
-    expect(n.session.isAbout({ ref: "d1", thread: "t9" })).toBe(true);
     expect(n.session.isAbout({ ref: "d2", thread: "t9" })).toBe(false);
+    expect(n.session.isAbout({ ref: "d1", thread: "t9" })).toBe(true);
     await n.session.keep();
     await settle();
     expect(n.session.state).toMatchObject({ artifactId: "t9", version: 1 });
@@ -602,6 +652,18 @@ describe("a note on this phone only", () => {
     expect(file).toMatchObject({ text: T("Private", "thought") });
     expect(file?.unsent).toBeUndefined();
     expect(file?.state).toBeUndefined();
+  });
+
+  it("takes no part in what happens on a source", async () => {
+    const n = open();
+    await n.session.start();
+    n.type(T("Mine", "words"));
+    await n.pause();
+    expect(n.session.isAbout({ ref: "d1", thread: "t9" })).toBe(false);
+    n.session.changed();
+    await settle();
+    expect(n.session.state).toMatchObject({ text: T("Mine", "words"), status: "onPhone" });
+    expect((await n.file())?.state).toBeUndefined();
   });
 
   it("keeps a version to go back to on leaving and after five minutes without a change", async () => {

@@ -1,8 +1,7 @@
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import { Linking } from "react-native";
 import type { ConnectionStart } from "@cadenza/app-transport/api";
-import { connectionLine } from "@cadenza/app-state";
-import { spellCode } from "../../lib/text";
+import { connectionLine, spellCode } from "@cadenza/app-state";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 

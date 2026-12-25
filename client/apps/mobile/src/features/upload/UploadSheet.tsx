@@ -247,9 +247,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
               <Text style={[styles.xtText, { color: r.problem ? colors.danger : colors.text2 }]}>{markOf(r.file)}</Text>
             </View>
             <View style={styles.tx}>
-              <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
-                {r.file.name}
-              </Text>
+              <Text style={[styles.name, { color: colors.text }]}>{r.file.name}</Text>
               <Text style={[styles.small, { color: r.problem ? colors.danger : colors.muted }]}>{r.problem ?? fileLine(r.file)}</Text>
               {!r.problem && busy && r.state !== "done" ? (
                 <View style={[styles.bar, { backgroundColor: colors.surface }]}>
@@ -269,7 +267,6 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${r.file.name}`}
-                hitSlop={10}
                 onPress={() => remove(r.key)}
                 style={styles.remove}
               >
@@ -327,7 +324,16 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
 const styles = StyleSheet.create({
   list: { gap: 8 },
   up: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1 },
-  xt: { width: 38, height: 44, borderRadius: 6, borderWidth: 1.5, alignItems: "center", justifyContent: "flex-end", paddingBottom: 6 },
+  xt: {
+    minWidth: 38,
+    minHeight: 44,
+    paddingHorizontal: 3,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingBottom: 6,
+  },
   xtText: { fontFamily: MONO, fontSize: 10, fontWeight: "600" },
   tx: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontFamily: MONO, fontSize: 14.5, fontWeight: "600" },
@@ -335,5 +341,5 @@ const styles = StyleSheet.create({
   bar: { height: 3, borderRadius: 2, overflow: "hidden", marginTop: 4 },
   barFill: { height: "100%" },
   ok: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  remove: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  remove: { width: 44, height: 44, marginRight: -8, alignItems: "center", justifyContent: "center" },
 });

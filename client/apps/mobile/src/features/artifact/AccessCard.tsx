@@ -6,6 +6,7 @@ import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
+import { LiveText } from "../../ui/spoken";
 import { useOpeningTap } from "../../ui/useOpeningTap";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { CardButton } from "./CardButton";
@@ -74,28 +75,30 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
   return (
     <View {...opening} testID="access-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[styles.head, { color: colors.accentInk }]}>
-        {edit ? "Edit request" : "Access request"} <Text style={{ color: colors.muted }}>· {agoText(req.created_at)}</Text>
+        {edit ? "Edit request" : "Access request"} <Text style={{ color: colors.mutedOnFill }}>· {agoText(req.created_at)}</Text>
       </Text>
       <Text style={[reqStyle.body, { color: colors.text }]}>
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to {edit ? "edit" : "read"} this
       </Text>
-      {session?.repo ? <Text style={[reqStyle.small, { color: colors.muted }]}>{repoName(session.repo)}</Text> : null}
-      {edit ? null : <Text style={[reqStyle.small, { color: colors.muted }]}>It can&apos;t see the name or contents until you allow.</Text>}
+      {session?.repo ? <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{repoName(session.repo)}</Text> : null}
+      {edit ? null : (
+        <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>It can&apos;t see the name or contents until you allow.</Text>
+      )}
       {req.reason ? (
         <View style={[styles.why, { borderLeftColor: colors.lineStrong }]}>
           <Text style={[reqStyle.body, { color: colors.text }]}>“{req.reason}”</Text>
-          <Text style={[reqStyle.small, { color: colors.muted }]}>
+          <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
             The agent&apos;s own words, not checked. Make sure they fit what you asked it to do.
           </Text>
         </View>
       ) : null}
       {edit ? (
         <>
-          <Text style={[reqStyle.small, { color: colors.muted }]}>{editWords.gives}</Text>
+          <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{editWords.gives}</Text>
           <FollowingLines lines={following} style={[reqStyle.small, { color: colors.text2 }]} />
         </>
       ) : null}
-      {error ? <Text style={[reqStyle.small, { color: colors.danger }]}>{error}</Text> : null}
+      {error ? <LiveText style={[reqStyle.small, { color: colors.danger }]}>{error}</LiveText> : null}
       {mute ? (
         <View style={reqStyle.actions}>
           <CardButton grow label="Mute this session" onPress={() => decide("deny-mute-session")} busy={busy} />

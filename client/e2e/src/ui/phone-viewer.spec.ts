@@ -24,15 +24,19 @@ const SIZES = {
 };
 
 // Also tries to reach the app the ways a hostile page would.
-const AGENT_PAGE = `<!doctype html><title>Report</title><body style="margin:0;height:3000px"><h1>Report</h1><script>
+const FORGE = `<script>
   const forged = JSON.stringify({ type: "fullscreen", on: true });
   try { window.ReactNativeWebView.postMessage(forged); } catch {}
   parent.postMessage(forged, "*");
 </script>`;
+// A screen of its own: as tall as its window, with a list that scrolls inside.
+const AGENT_PAGE = `<!doctype html><title>Mock</title><body style="margin:0"><main id="list" style="height:100vh;overflow:auto"><h1>Report</h1><div style="height:3000px"></div></main>${FORGE}`;
+const LONG_PAGE = `<!doctype html><title>Long</title><body style="margin:0"><h1>Long report</h1><div style="height:3000px"></div>${FORGE}`;
 
 const file = (n: number, name: string, type: string) => ({ sha256: String(n).repeat(64), name, type, size: 100 });
 const FILES: Record<string, string> = {
   ["1".repeat(64)]: AGENT_PAGE,
+  ["7".repeat(64)]: LONG_PAGE,
   ["2".repeat(64)]: Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n"),
 };
 
@@ -41,6 +45,9 @@ const WEB_PAGE = { file: file(1, "report.html", "text/html") };
 class Phone {
   full = false;
   height = 0;
+  theme: "light" | "dark" = "dark";
+  /** The looks the page asked the app to keep. */
+  readonly looks: [string, string][] = [];
   /** What the page told the app about questions. */
   readonly heard: { type: string; ids?: string[]; id?: string; act?: string; choice?: number; px?: number }[] = [];
   /** Where the page last said its questions are. */
@@ -88,6 +95,7 @@ class Phone {
       // The app keeps the viewer's parts and hands them over when the page asks.
       if (m?.type === "part") await this.call("part", m.name, readFileSync(join(viewerDist, `viewer-${m.name}.js`), "utf8"));
       if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where") this.heard.push(m);
+      if (m?.type === "pageLook") this.looks.push([m.sha256, m.look]);
       if (m?.type === "places") this.places = m.list;
       if (m?.type === "height") this.height = m.px;
       if (m?.type === "fullscreen") this.full = m.on;
@@ -106,7 +114,7 @@ class Phone {
           body: '<body style="margin:0"><iframe id="web" src="/" style="display:block;width:100%;height:160px;border:0"></iframe>',
         });
       if (pathname === "/viewer/viewer.js") return route.fulfill({ contentType: "text/javascript", body: viewerJs });
-      return route.fulfill({ contentType: "text/html", body: buildHostHtml({ serverUrl: ORIGIN, theme: "dark", key: KEY }) });
+      return route.fulfill({ contentType: "text/html", body: buildHostHtml({ serverUrl: ORIGIN, theme: this.theme, key: KEY }) });
     });
     await page.goto(`${ORIGIN}/app`);
     await loaded;
@@ -120,8 +128,10 @@ class Phone {
 
   async expectPageBox() {
     const { width, height } = this.window;
+    // The app's scroll view brings the page on screen; it is fetched only then.
+    await this.web.locator(".cz-page").scrollIntoViewIfNeeded();
     await expect
-      .poll(async () => Math.round((await this.box(".cz-frame-wrap")).height))
+      .poll(async () => Math.round((await this.box(".cz-page iframe")).height))
       .toBe(Math.round(Math.min(height * 0.7, height - 180)));
     const box = await this.box(".cz-webpage");
     expect(box.x).toBeCloseTo(16, 0);
@@ -138,7 +148,9 @@ class Phone {
 }
 
 for (const [name, size] of Object.entries(SIZES)) {
-  test(`${name}: a web page gets a tall, full-width box, and Full screen covers the window`, async ({ page }) => {
+  test(`${name}: a web page that is a screen of its own gets a tall, full-width place, and Full screen covers the window`, async ({
+    page,
+  }) => {
     const phone = new Phone(page, size);
     await phone.open([WEB_PAGE]);
     await phone.expectPageBox();
@@ -150,12 +162,12 @@ for (const [name, size] of Object.entries(SIZES)) {
     await phone.expectFullScreen();
     await page.mouse.move(size.width / 2, size.height / 2);
     await page.mouse.wheel(0, 500);
-    await expect.poll(() => agent().evaluate(() => window.scrollY)).toBe(500);
+    await expect.poll(() => agent().evaluate(() => document.getElementById("list")!.scrollTop)).toBe(500);
 
     await phone.web.getByRole("button", { name: "Exit full screen" }).click();
     await phone.expectPageBox();
     expect(phone.full).toBe(false);
-    expect(await agent().evaluate(() => [document.title, window.scrollY])).toEqual(["kept", 500]);
+    expect(await agent().evaluate(() => [document.title, document.getElementById("list")!.scrollTop])).toEqual(["kept", 500]);
   });
 }
 
@@ -192,6 +204,37 @@ test("a swiped-to web page is still the one shown after full screen and a fold",
   await phone.resize({ width: 360, height: 640 });
   await phone.web.getByRole("button", { name: "Exit full screen" }).click();
   await expect(button).toBeInViewport({ ratio: 1 });
+});
+
+test("a long web page is drawn whole in the post: no box, no button, and the app's view grows with it", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  await phone.open([{ file: file(7, "long.html", "text/html") }]);
+  await expect.poll(async () => (await phone.box(".cz-page iframe")).height).toBeGreaterThan(3000);
+  expect((await phone.box(".cz-page iframe")).height).toBeLessThan(3200);
+  await expect.poll(() => phone.height).toBeGreaterThan(3000);
+  await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
+  await expect(phone.web.locator(".cz-page-line")).toBeHidden();
+  // The page reads like the app around it: its text has the color of the post's.
+  const agent = page.frames().find((f) => f.url() === "about:srcdoc")!;
+  const ink = await phone.web.locator("body").evaluate((el) => getComputedStyle(el).color);
+  expect(await agent.evaluate(() => getComputedStyle(document.querySelector("h1")!).color)).toBe(ink);
+  expect(phone.full).toBe(false);
+});
+
+test("the choice between My theme and Original goes to the app, which keeps it", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  phone.theme = "dark";
+  FILES["8".repeat(64)] = `<!doctype html><body style="background:#fff;color:#222"><h1>Own</h1><p>Words</p>`;
+  await phone.open([{ file: file(8, "own.html", "text/html") }]);
+  const agent = () => page.frames().find((f) => f.url() === "about:srcdoc")!;
+  const paper = () => agent().evaluate(() => getComputedStyle(document.body).backgroundColor);
+  // A white page of an agent's is in the reader's dark theme from the start, and can be seen as it was written.
+  await expect(phone.web.getByRole("button", { name: "My theme" })).toHaveAttribute("aria-pressed", "true");
+  expect(await paper()).not.toBe("rgb(255, 255, 255)");
+  expect(phone.looks).toEqual([]);
+  await phone.web.getByRole("button", { name: "Original" }).click();
+  await expect.poll(() => phone.looks).toEqual([["8".repeat(64), "original"]]);
+  await expect.poll(paper).toBe("rgb(255, 255, 255)");
 });
 
 test("an agent's page can't turn full screen on", async ({ page }) => {
@@ -307,6 +350,20 @@ test("looking for a question on another page opens that page first", async ({ pa
   await phone.call("where", "q1");
   await expect(phone.web.locator(".cz-q")).toBeVisible();
   await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeGreaterThan(100);
+});
+
+test("a screen reader hears a section's heading without its letter, which still shows", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  await phone.open([PLAN]);
+  const heading = phone.web.locator(".cz-slot > h3").first();
+  await expect(heading).toBeVisible();
+  expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toContain("counter(blk, upper-alpha)");
+  // Chromium's own accessibility tree, which Android's WebView hands to TalkBack.
+  const cdp = await page.context().newCDPSession(page);
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree", { frameId: frameTree.childFrames![0]!.frame.id });
+  const parts = nodes.filter((n) => n.role?.value === "heading").map((n) => n.name?.value as string);
+  expect(parts).toEqual(["goal", "risks", "cost"]);
 });
 
 const PAGES = [
@@ -468,3 +525,21 @@ test("a comparison of wide pictures is as wide as the screen's column, with both
   const [box, after] = [await phone.box(".cz-compare"), await phone.box(".cz-tag-after")];
   expect(after.x + after.width).toBeLessThanOrEqual(box.x + box.width);
 });
+
+// Pictures for the eye, when CADENZA_SHOTS names a folder: sample pages as the phone draws them, light and dark.
+if (process.env.CADENZA_SHOTS)
+  for (const theme of ["light", "dark"] as const)
+    for (const name of ["report", "dashboard", "dark-design", "half-styled", "cards-report", "plan-badges", "compare-table", "kpi-tiles"])
+      test(`pictures: phone ${name} ${theme}`, async ({ page }) => {
+        const phone = new Phone(page, { width: 390, height: 844 });
+        phone.theme = theme;
+        FILES["9".repeat(64)] = readFileSync(join(e2eDir, "src/ui/pages", `${name}.html`), "utf8");
+        await phone.open([{ file: file(9, `${name}.html`, "text/html") }], "<p>The summary of the post, above the page.</p>");
+        await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
+        await page.waitForTimeout(400);
+        await page.screenshot({
+          path: join(process.env.CADENZA_SHOTS!, `phone-${name}-390-${theme}.png`),
+          fullPage: true,
+          animations: "disabled",
+        });
+      });

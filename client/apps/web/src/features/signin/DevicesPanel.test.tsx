@@ -143,6 +143,7 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(f.of("POST", "/api/v1/trusted-devices/lookup")[0]!.body).toEqual({ code: "kq7-4xm" });
     expect(screen.getByText(/It calls itself “Fold”/)).toBeTruthy();
     expect(screen.getByText("KQ7-4XM")).toBeTruthy();
+    expect(screen.getByText("K Q 7, 4 X M")).toBeTruthy();
     expect(screen.getByText(/This server saw a phone ask .*, from 203\.0\.113\.7\./)).toBeTruthy();
     expect(screen.getByText(/Only approve a device you have in your hand/)).toBeTruthy();
     fireEvent.click(approve()!);

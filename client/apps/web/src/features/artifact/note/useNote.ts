@@ -12,7 +12,7 @@ import { notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteSession, startNote, type NotePaper, type NoteStart, type NoteView } from "./noteSession.ts";
 
 /** The server's news that may change an open note. */
-const NEWS = new Set(["draft.changed", "post.added", "artifact.published", "thread.created"]);
+const NEWS = new Set(["draft.changed", "post.added", "artifact.published", "thread.created", "artifact.deleted", "artifact.restored"]);
 
 export interface Note {
   phase: "loading" | "load-error" | "ready";
@@ -143,6 +143,7 @@ function useWaysOut(session: NoteSession | undefined, onChange: Services["onChan
       // A new note is known by its draft until it has a version.
       const { artifactId: note, draftId: draft } = session.hold;
       const mine = note ? !e?.thread || e.thread === note : !!draft && e?.ref === draft;
+      if (!note && mine && e?.thread) session.hold.became(e.thread);
       // No event: the app was away and caught up, so anything may have changed.
       if (!e ? !!(note ?? draft) : NEWS.has(e.kind) && mine) session.heard();
     });
