@@ -9,6 +9,8 @@ export async function shareAgain(client: Client, c: SentCopy): Promise<void> {
   const params = { id: c.artifact_id };
   const sync = c.sync === "auto";
   const how = { sync, version: sync ? undefined : c.version };
-  if (c.audience === "public") await client.call("copy-publish", { params, body: { host_id: c.host_id ?? "", ...how } });
+  // The server finds the page by its name; one that would end must not come out open for good.
+  const page = { host_id: c.host_id ?? "", name: c.name || undefined, ends_at: c.ends_at || undefined };
+  if (c.audience === "public") await client.call("copy-publish", { params, body: { ...page, ...how } });
   else await client.call("copy-send", { params, body: { to: c.to ?? "", host_id: c.host_id, ...how } });
 }

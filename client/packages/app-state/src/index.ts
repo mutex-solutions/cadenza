@@ -310,7 +310,7 @@ export {
   securityEntryText,
   signinButtons,
 } from "./signin/wording.ts";
-export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice } from "./sharing/destinations.ts";
+export { newCopySync, ownLink, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
@@ -327,9 +327,38 @@ export {
 } from "./sharing/agentPublishing.ts";
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
+export {
+  endLine,
+  hostCan,
+  newAddressAsk,
+  OLD_HOST,
+  pageLine,
+  pagePlace,
+  pagesCount,
+  pageState,
+  pageStateLabels,
+  pageStateLine,
+  pageTitle,
+  publicPages,
+  renewPage,
+  setPage,
+  unpublishAsk,
+} from "./sharing/publicPages.ts";
+export { choicesLine, endsAfter, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
-export { copiesNotSentLine, copiesSentLine, limitLine, sendCopies, sendLabel } from "./sharing/sendCopies.ts";
+export {
+  copiesNotSentLine,
+  copiesSentCount,
+  copiesSentLine,
+  latelyGivenTo,
+  limitLine,
+  sendCopies,
+  sendLabel,
+  tellPeople,
+  type SendResult,
+} from "./sharing/sendCopies.ts";
 export { fullLine, PeopleList, peoplePlaceholder, type PersonBox } from "./people/peopleList.ts";
 export {
   NO_TOLD_AFTER_MS,

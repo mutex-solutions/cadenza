@@ -9,6 +9,10 @@ export interface ShareCopies {
   left?: SendsLeft;
   mode?: string;
   hostedOff?: boolean;
+  /** Public pages have a name, an end and a switch, and there can be several. Without: today's Share. */
+  pages?: boolean;
+  /** People can be told about a public page. */
+  give?: boolean;
 }
 
 export interface ShareCopiesWatch {
@@ -35,7 +39,15 @@ export function watchShareCopies(
       ]);
       if (live && request > shown) {
         shown = request;
-        loaded({ hosts: hosts.hosts, copies: copies.copies, left: copies.left, mode: version?.mode, hostedOff: version?.hosted_off });
+        loaded({
+          hosts: hosts.hosts,
+          copies: copies.copies,
+          left: copies.left,
+          mode: version?.mode,
+          hostedOff: version?.hosted_off,
+          pages: !!version?.features?.includes("several-links"),
+          give: !!version?.features?.includes("give"),
+        });
         if (failure && failure.request > request) failed(failure.error);
         else failure = undefined;
       }

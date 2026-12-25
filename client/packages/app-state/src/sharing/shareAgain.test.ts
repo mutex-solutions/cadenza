@@ -27,6 +27,11 @@ describe("sharing a copy again that was not confirmed", () => {
   it("asks for the same version in the same place", async () => {
     expect(await asked({})).toEqual([["copy-publish", { params: { id: "t_1" }, body: { host_id: "h1", sync: false, version: 2 } }]]);
   });
+  it("finishes a named page that ends as that page, with its name and end", async () => {
+    expect(await asked({ name: "Customer", ends_at: 99 })).toEqual([
+      ["copy-publish", { params: { id: "t_1" }, body: { host_id: "h1", name: "Customer", ends_at: 99, sync: false, version: 2 } }],
+    ]);
+  });
   it("starts one that follows new versions at the latest", async () => {
     expect(await asked({ sync: "auto" })).toEqual([["copy-publish", { params: { id: "t_1" }, body: { host_id: "h1", sync: true } }]]);
   });

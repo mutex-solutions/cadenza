@@ -95,6 +95,11 @@ export class PeopleList {
     this.take(splitPeople(this.state.typed));
   }
 
+  /** Somebody chosen beside the field; what is typed stays typed. */
+  put(name: string): void {
+    this.take([name], this.state.typed);
+  }
+
   private take(entries: string[], typed = ""): void {
     const { boxes, rest, said } = this.fill(entries);
     // A long list isn't read out name by name.

@@ -35,6 +35,12 @@ export interface CopyWords {
   unconfirmed?: boolean;
 }
 
+/** The artifact's own address, on both tabs of the new Share. */
+export const ownLink = (here: ShareSource): { title: string; line: string } => ({
+  title: "Link for yourself",
+  line: `Only you can open it, signed in to ${serverName(here.name, here.url)}.`,
+});
+
 /** What a row that holds a link carries besides its words. */
 interface Dest {
   /** What the device remembers the place by: "private", or the address a public link lives at. */
@@ -81,7 +87,19 @@ function hostName(h: Pick<ShareHost, "name" | "url" | "here">, here: ShareSource
   return serverName(h.name === "This server" || !h.name ? addressOf(h.url) : h.name, h.url);
 }
 
-const ANYONE = "Anyone with the link can read it.";
+/** The server a public copy is on, also one that is not connected any more: then it can't be asked to change the copy. */
+export function copyPlace(
+  c: SentCopy,
+  here: ShareSource,
+  hosts: readonly ShareHost[],
+): { name: string; url: string; address: string; disconnected: boolean } {
+  const h = hosts.find((x) => x.id === c.host_id);
+  const url = h?.url ?? c.link ?? "";
+  const name = hostName(h ?? { name: c.host ?? "", url }, here) || "another source";
+  return { name, url, address: addressOf(url), disconnected: !h || !!h.disconnected };
+}
+
+const ANYONE = "Anybody with the address can read it, without an account.";
 
 function place(name: string, address: string): string {
   return address && address !== name ? `${name} (${address})` : name;
@@ -89,7 +107,7 @@ function place(name: string, address: string): string {
 
 /** The source never answered when the copy was sent: it may be there or not. */
 const UNCONFIRMED = "not confirmed";
-const UNCONFIRMED_ASK = `${UNCONFIRMED}: share it again or remove it`;
+const UNCONFIRMED_ASK = `${UNCONFIRMED}: try again or remove it`;
 
 function unconfirmed(c: SentCopy): boolean {
   return c.state === "unconfirmed";
@@ -120,20 +138,20 @@ function linkRow(copy: SentCopy, name: string, address: string, disconnected = f
   return {
     kind: "link",
     copy,
-    title: `Public link on ${name}`,
+    title: `Published on ${name}`,
     name,
     address,
     dest: address,
     line: takenDown(copy)
-      ? `An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.`
+      ? `An admin took this page down after a report, so nobody can open it. Open the address to see why and to send a counter-notice.`
       : unconfirmed(copy)
-        ? `${name} did not answer when this was shared, so a copy may be there or not.${disconnected ? "" : " Share it again to finish it, or remove it."}`
-        : `A copy lives on ${place(name, address)}. ${ANYONE}`,
+        ? `${name} did not answer when this was published, so a page may be there or not.${disconnected ? "" : " Try again to finish it, or unpublish it."}`
+        : `A public copy lives on ${place(name, address)}. ${ANYONE}`,
     status: copyStatus(copy, disconnected),
     ...(unconfirmed(copy) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
     where: `on ${name}`,
-    removeAsk: `Remove the copy from ${name}? The link stops working. People who already opened it may have kept what they saw.`,
+    removeAsk: `Unpublish this from ${name}? The address stops working. People who already opened it may have kept what they saw.`,
   };
 }
 
@@ -171,8 +189,8 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
       rows.push(linkRow(c, name, address));
     }
     if (mine.length === 0) {
-      const line = `A copy goes to ${place(name, address)}. ${ANYONE}`;
-      rows.push({ kind: "create", hostId, title: `Public link on ${name}`, name, address, dest: address, line });
+      const line = `A public copy goes to ${place(name, address)}. ${ANYONE}`;
+      rows.push({ kind: "create", hostId, title: `Publish on ${name}`, name, address, dest: address, line });
     }
   };
   const publishing = hosts.filter((h) => h.publishes && !h.disconnected);
@@ -188,15 +206,14 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     if (shown.has(c.id)) continue;
     const h = hosts.find((x) => x.id === c.host_id);
     if (here.mode === "local" && h && sameServer(h, here.url)) continue;
-    const url = h?.url ?? c.link ?? "";
-    const name = hostName(h ?? { name: c.host ?? "", url }, here) || "another source";
-    const row = linkRow(c, name, addressOf(url), !h || h.disconnected);
+    const { name, url, address, disconnected } = copyPlace(c, here, hosts);
+    const row = linkRow(c, name, address, disconnected);
     // A source that is not connected can't be asked to take the page down, unless the page is on this source.
     if (row.disconnected && sourceId(url) !== sourceId(here.url)) row.removeAsk = goneAsk(name);
     rows.push(row);
   }
   const none = rows.length === 1;
-  const lead = "Make public links";
+  const lead = "Publish";
   const offerHosted = !here.hostedOff && !isHosted(here.url) && !hosts.some((h) => isHosted(h.url) && !h.disconnected);
   if (offerHosted) {
     rows.push({
@@ -206,8 +223,8 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
       title: `Connect ${HOSTED_NAME}`,
       address: HOSTED_LINK_HOST,
       line: none
-        ? `${hereName} is private. A link anyone can open lives on ${HOSTED_NAME}.`
-        : `Public links can live on ${HOSTED_NAME} too.`,
+        ? `${hereName} is private. A page anybody can open lives on ${HOSTED_NAME}.`
+        : `Public pages can live on ${HOSTED_NAME} too.`,
     });
   }
   rows.push({
@@ -218,7 +235,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     address: "",
     line:
       none && !offerHosted
-        ? `${hereName} is private. A link anyone can open lives on a Public source, like your company's.`
+        ? `${hereName} is private. A page anybody can open lives on a Public source, like your company's.`
         : "A Public source, like your company's. You confirm a code on it.",
   });
   return markStart(rows, lastUsed);
@@ -230,7 +247,7 @@ export function newCopySync(wanted: boolean, version?: number, latest?: number):
 }
 
 /**
- * Where Send to a person can go: this source, then each one still connected. A Local source has no handles to send
+ * Where Send a copy can go: this source, then each one still connected. A Local source has no handles to send
  * by, so with a connected source it is left out.
  */
 export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value: string; label: string }[] {
@@ -253,7 +270,7 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
   const state = takenDown(c) ? "Taken down by an admin after a report, so they can't open it" : copyStateLabel(c);
   const disconnected = !!c.host_id && (!h || !!h.disconnected);
   const waiting = disconnected ? UNCONFIRMED : UNCONFIRMED_ASK;
-  const parts = [c.state === "pending" ? "Sent as a request" : unconfirmed(c) ? waiting : state, `version ${c.version}`];
+  const parts = [unconfirmed(c) ? waiting : state, `version ${c.version}`];
   if (disconnected) parts.push("source not connected any more");
   else if (c.behind > 0) parts.push(behindLabel(c));
   if (via) parts.push(`via ${via}`);
@@ -263,7 +280,7 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
     title,
     status: parts.join(" · "),
     where: `sent to ${title}`,
-    removeAsk: `Remove the copy sent to ${title}?`,
+    removeAsk: `Take the copy back from ${title}? They may have seen it already.`,
     ...(unconfirmed(c) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
   };

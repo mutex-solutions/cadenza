@@ -1,4 +1,4 @@
-/** Agents making public links by themselves: whether this server lets them, and what the apps say about it. */
+/** Agents publishing by themselves: whether this server lets them, and what the apps say about it. */
 import type { Client } from "@cadenza/app-transport";
 import type { AgentPublishing, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
@@ -56,7 +56,7 @@ export function agentLinkLine(c: SentCopy, machines: readonly { id: string; name
   return [machine ? `${who} on ${machine}` : who, placeOf(c), `version ${c.version}`, synced].filter(Boolean).join(" · ");
 }
 
-/** What Remove link asks. hosts are the places this server publishes to now; undefined while they aren't known. */
+/** What Unpublish asks. hosts are the places this server publishes to now; undefined while they aren't known. */
 export function removeAgentLinkAsk(c: SentCopy, hosts: readonly ShareHost[] | undefined): string {
   const host = hosts?.find((h) => h.id === c.host_id);
   const gone = !!hosts && !!c.host_id && (!host || !!host.disconnected);
@@ -66,21 +66,21 @@ export function removeAgentLinkAsk(c: SentCopy, hosts: readonly ShareHost[] | un
 export const agentPublishWords = {
   /** Beside every Allow for reading: on one agent's request, for one artifact, and for many. */
   alsoLinks: {
-    request: "It can also make public links.",
-    artifact: "Agents that can read it can also make public links to it.",
-    many: "Agents that can read something can also make public links to it.",
+    request: "It can also publish pages anybody can open.",
+    artifact: "Agents that can read it can also publish it.",
+    many: "Agents that can read something can also publish it.",
   },
   switchHint: "Agents can put anything they can open online, without asking you. Off: they ask first.",
   /** For a server where agents publish only their own work. */
   switchHintOwn: "Agents can publish what they made. Publishing yours always needs your OK first.",
-  noticeTitle: "Agents can now make public links",
+  noticeTitle: "Agents can now publish",
   noticeBody:
-    "An agent that can open something can also put it online for anyone with the link, without asking you. That includes what you let agents read before this update. Their links are listed in Settings → Sharing.",
+    "An agent that can open something can also publish it for anybody with the address, without asking you. That includes what you let agents read before this update. Their pages are listed in Settings → Sharing.",
   noticeOk: "OK",
-  linksTitle: "Links agents made",
-  linksNone: "No agent has made a public link.",
-  linkRemove: "Remove link",
-  linkRemoveAsk: "Remove this link?",
+  linksTitle: "Pages agents published",
+  linksNone: "No agent has published anything.",
+  linkRemove: "Unpublish",
+  linkRemoveAsk: "Unpublish this page?",
 };
 
 /** The notice's switch for one place: "Agents may publish to Mutex". */

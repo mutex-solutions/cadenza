@@ -2,7 +2,16 @@ import { ApiError } from "@cadenza/app-transport";
 import { expect, it, vi } from "vitest";
 import { PeopleList } from "../people/peopleList.ts";
 import { readRecipient } from "./recipient.ts";
-import { limitLine, copiesNotSentLine, sendCopies, sendLabel, copiesSentLine } from "./sendCopies.ts";
+import {
+  copiesNotSentLine,
+  copiesSentCount,
+  copiesSentLine,
+  latelyGivenTo,
+  limitLine,
+  sendCopies,
+  sendLabel,
+  tellPeople,
+} from "./sendCopies.ts";
 
 interface Send {
   params: { id: string };
@@ -142,4 +151,33 @@ it("counts the addresses of the next press, also when several are still typed", 
     "People without an account get an invite, and at most 1 more can go out today.",
   );
   expect(limitLine(list, "", { copies: 5, invites: 2 })).toBe("");
+});
+
+it("tells each person about a page with one call, keeps who failed, and says when no email went out", async () => {
+  const list = new PeopleList(readRecipient);
+  list.type("mai@example.com, @bao,");
+  const call = vi.fn(async (_: string, { body }: { body: { to: string } }) => {
+    if (body.to === "@bao") throw new ApiError("not_found", "Nobody has this handle", 404);
+    return { to: body.to, state: "told", no_mail: true };
+  });
+  const done = await tellPeople({ call } as never, list, "sc1");
+  expect(call.mock.calls).toEqual([
+    ["publish-tell", { params: { id: "sc1" }, body: { to: "mai@example.com" } }],
+    ["publish-tell", { params: { id: "sc1" }, body: { to: "@bao" } }],
+  ]);
+  expect(done).toEqual({ sent: ["mai@example.com"], failed: ["@bao"], noMail: true });
+  expect(list.getState().boxes.map((b) => b.name)).toEqual(["@bao"]);
+  expect(copiesSentLine({ sent: ["@bao"], failed: [], noMail: true })).toBe("Sent to @bao. No email went out: this server sends none");
+});
+
+it("says who has a copy, or how many people", () => {
+  expect(copiesSentCount([{ to: "@thu", version: 3 }])).toBe("To @thu · version 3");
+  expect(copiesSentCount([{ to: "@thu", version: 3 }, { to: "@mai", version: 1 }, { to: "@thu", version: 4 }])).toBe("To 2 people");
+});
+
+it("offers those you gave something to before once each, never somebody blocked or without a handle", () => {
+  const p = (handle: string) => ({ id: `o_${handle}`, handle, name: handle, server: "c.test" });
+  const all = { sent_to: [p("mai"), p("bao"), { ...p("x"), handle: "" }], contacts: [p("mai"), p("thu")], blocked: [p("bao")] };
+  expect(latelyGivenTo(all).map((x) => x.handle)).toEqual(["mai", "thu"]);
+  expect(latelyGivenTo({ contacts: [], blocked: [] })).toEqual([]);
 });

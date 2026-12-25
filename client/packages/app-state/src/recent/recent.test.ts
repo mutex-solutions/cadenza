@@ -101,8 +101,8 @@ describe("wording", () => {
   it("says what each entry is and where", () => {
     expect(recentLine(art("a", 0, { what: "Plan · version 2" }))).toBe("Plan · version 2 · Home");
     expect(recentLine(art("a", 0))).toBe("Artifact · Home");
-    expect(recentLine(pub)).toBe("Public link · cadenza.mutex.solutions");
-    expect(recentTitle(pub)).toBe("Public link on cadenza.mutex.solutions");
+    expect(recentLine(pub)).toBe("Public page · cadenza.mutex.solutions");
+    expect(recentTitle(pub)).toBe("Public page on cadenza.mutex.solutions");
     expect(recentTitle({ ...pub, kind: "shared", title: "Plan" })).toBe("Plan");
   });
   it("says when it was opened", () => {

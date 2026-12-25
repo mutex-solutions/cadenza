@@ -68,8 +68,8 @@ describe("agents publishing by themselves", () => {
   it("asks before removing, and says so when the place isn't connected any more", () => {
     const c = link({ title: "Plan", audience: "public", host_id: "h1" });
     const h = { id: "h1" } as ShareHost;
-    expect(removeAgentLinkAsk(c, [h])).toContain("The link stops working");
-    expect(removeAgentLinkAsk(c, undefined)).toContain("The link stops working");
+    expect(removeAgentLinkAsk(c, [h])).toContain("The address stops working");
+    expect(removeAgentLinkAsk(c, undefined)).toContain("The address stops working");
     expect(removeAgentLinkAsk(c, [{ ...h, disconnected: true }])).toContain("Mutex is not connected any more");
     expect(removeAgentLinkAsk(c, [])).toContain("Mutex is not connected any more");
   });

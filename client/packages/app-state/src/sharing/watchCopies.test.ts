@@ -49,6 +49,18 @@ describe("watchShareCopies", () => {
     expect(s.unsubscribe).toHaveBeenCalledOnce();
   });
 
+  it("says which of the new parts the server names", async () => {
+    const loaded = vi.fn();
+    const answers: Record<string, unknown> = {
+      "share-hosts": { hosts: [] },
+      "artifact-copies": { copies: [] },
+      version: { mode: "public", features: ["several-links"] },
+    };
+    const client = { call: (name: string) => Promise.resolve(answers[name]) } as unknown as Pick<Client, "call">;
+    watchShareCopies({ client, id: "t1", onChange: () => () => undefined }, { loaded, failed: vi.fn() });
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ pages: true, give: false })));
+  });
+
   it("ignores the initial read if it arrives after the removal and ignores answers after closing", async () => {
     const s = setup();
     const liveLink = { id: "sc1", state: "public", link: "https://team.test/p/old" } as SentCopyList["copies"][number];

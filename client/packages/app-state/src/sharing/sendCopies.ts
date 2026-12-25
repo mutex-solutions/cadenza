@@ -1,6 +1,6 @@
 /** Share → Send to a person, for one or many: one call each, and what didn't go out stays in the field with its reason. */
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
-import type { SendsLeft } from "@cadenza/app-transport/api";
+import type { PeopleSettings, Person, SendsLeft, SentCopy } from "@cadenza/app-transport/api";
 import type { PeopleList, PersonBox } from "../people/peopleList.ts";
 import { validEmail } from "./recipient.ts";
 
@@ -8,6 +8,8 @@ import { validEmail } from "./recipient.ts";
 export interface SendResult {
   sent: string[];
   failed: string[];
+  /** This server sends no email, so somebody hears of it only in their Cadenza. */
+  noMail?: boolean;
 }
 
 /** A server that says nothing of what is left (an older one, or another one the copies go through) allows this at most. */
@@ -33,21 +35,12 @@ async function sendOne(people: PeopleList, box: PersonBox, send: (box: PersonBox
   }
 }
 
-/** Sends a copy to everybody in the field. Undefined when there is nobody, or it is sending already. */
-export async function sendCopies(
-  client: Pick<Client, "call">,
-  people: PeopleList,
-  what: { id: string; hostId: string; version?: number },
-): Promise<SendResult | undefined> {
+/** One call for everybody in the field. Undefined when there is nobody, or it is sending already. */
+async function giveEach(people: PeopleList, send: (box: PersonBox) => Promise<unknown>): Promise<SendResult | undefined> {
   if (people.getState().busy) return undefined;
   people.add();
   const boxes = people.ready();
   if (!boxes.length) return undefined;
-  const send = ({ id, name }: PersonBox) =>
-    client.call("copy-send", {
-      params: { id: what.id },
-      body: { to: name, host_id: what.hostId || undefined, version: what.version, send_id: id },
-    });
   const sent: string[] = [];
   people.busy(true);
   try {
@@ -62,9 +55,34 @@ export async function sendCopies(
   return { sent, failed: boxes.map((b) => b.name).filter((name) => !sent.includes(name)) };
 }
 
+/** Sends a copy to everybody in the field. */
+export function sendCopies(
+  client: Pick<Client, "call">,
+  people: PeopleList,
+  what: { id: string; hostId: string; version?: number },
+): Promise<SendResult | undefined> {
+  return giveEach(people, ({ id, name }) =>
+    client.call("copy-send", {
+      params: { id: what.id },
+      body: { to: name, host_id: what.hostId || undefined, version: what.version, send_id: id },
+    }),
+  );
+}
+
+/** Tells everybody in the field about a public page. */
+export async function tellPeople(client: Pick<Client, "call">, people: PeopleList, pageId: string): Promise<SendResult | undefined> {
+  let noMail = false;
+  const done = await giveEach(people, async ({ name }) => {
+    const told = await client.call("publish-tell", { params: { id: pageId }, body: { to: name } });
+    noMail ||= !!told.no_mail;
+  });
+  return done && { ...done, noMail };
+}
+
 const who = (names: string[]): string => (names.length === 1 ? names.join() : `${names.length} people`);
 
-export const copiesSentLine = ({ sent }: SendResult): string => (sent.length ? `Sent to ${who(sent)}` : "");
+export const copiesSentLine = ({ sent, noMail }: SendResult): string =>
+  sent.length ? `Sent to ${who(sent)}${noMail ? ". No email went out: this server sends none" : ""}` : "";
 
 /** Who didn't get it, or "" when everybody did. Closed: the field is gone, so it names them. */
 export function copiesNotSentLine(result: SendResult, closed = false): string {
@@ -73,6 +91,24 @@ export function copiesNotSentLine(result: SendResult, closed = false): string {
   if (closed) return `Not sent to ${failed.length > 3 ? who(failed) : failed.join(", ")}. Open Share to try again.`;
   const sent = copiesSentLine(result);
   return `${sent && `${sent}. `}Not sent to ${who(failed)}: still in the field.`;
+}
+
+/** The row that leads to the copies people have: "To thu@example.com · version 3", "To 3 people". */
+export function copiesSentCount(copies: readonly Pick<SentCopy, "to" | "version">[]): string {
+  const people = new Set(copies.map((c) => c.to ?? ""));
+  const [only] = copies;
+  return only && people.size === 1 ? `To ${only.to || "one person"} · version ${only.version}` : `To ${people.size} people`;
+}
+
+/** The most people offered beside the field. */
+const LATELY = 5;
+
+/** Those with an account here you gave something to, or always accept from; never anybody else. */
+export function latelyGivenTo(p: Pick<PeopleSettings, "contacts" | "blocked"> & { sent_to?: Person[] }): Person[] {
+  const blocked = new Set(p.blocked.map((x) => x.id));
+  // sent_to is missing from a server before 0.3.1.
+  const all = new Map([...(p.sent_to ?? []), ...p.contacts].filter((x) => x.handle && !blocked.has(x.id)).map((x) => [x.id, x]));
+  return [...all.values()].slice(0, LATELY);
 }
 
 /** Send, or how many it goes to when that is more than one. */

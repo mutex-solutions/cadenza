@@ -198,3 +198,11 @@ it("names who a press takes: what fits, without the wrong ones", () => {
   for (const b of p.ready()) p.done(b.id);
   expect(p.next()).toEqual(["p59", "p60"]);
 });
+
+it("adds somebody chosen beside the field once, and keeps what is typed", () => {
+  const p = list();
+  p.type("ch");
+  p.put("@mai");
+  p.put("@mai");
+  expect([names(p), p.getState().typed]).toEqual([["@mai"], "ch"]);
+});

@@ -21,7 +21,7 @@ describe("accessLine", () => {
       "Codex and 1 more can edit",
     );
     expect(accessLine(access("owner", 0, { editors: [{ agent: "codex", ended: true }] }))).toBe("Agents see the title");
-    expect(accessLine(access("owner", 0, { hidden: true }), { publicLink: true })).toBe("Public link");
+    expect(accessLine(access("owner", 0, { hidden: true }), { publicLink: true })).toBe("Published");
   });
 });
 
@@ -49,12 +49,12 @@ it("dates an earlier draft by its day, with the year when it is another one", ()
 
 it("says a link is up to date only when the server says so, and offers Update now until then", () => {
   expect(copyWaitLine({ waits_until: 2000 }, 1000)).toEqual({
-    text: "Public link · updates 10 min after the last change",
+    text: "Published · updates 10 min after the last change",
     updateNow: true,
   });
-  const late = { text: "Public link · not up to date yet", updateNow: true };
+  const late = { text: "Published · not up to date yet", updateNow: true };
   expect(copyWaitLine({ waits_until: 500 }, 1000)).toEqual(late);
   expect(copyWaitLine({ behind: 1 }, 1000)).toEqual(late);
-  expect(copyWaitLine({ behind: 1, state: "unconfirmed" }, 1000)).toEqual({ text: "Public link · not confirmed", updateNow: false });
-  expect(copyWaitLine({}, 1000)).toEqual({ text: "Public link · up to date", updateNow: false });
+  expect(copyWaitLine({ behind: 1, state: "unconfirmed" }, 1000)).toEqual({ text: "Published · not confirmed", updateNow: false });
+  expect(copyWaitLine({}, 1000)).toEqual({ text: "Published · up to date", updateNow: false });
 });

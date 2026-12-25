@@ -10,7 +10,9 @@ type Feature =
   | "questions"
   | "agent-publishing"
   | "one-setting"
-  | "remove-received";
+  | "remove-received"
+  | "several-links"
+  | "give";
 
 const known = new WeakMap<object, readonly string[]>();
 
