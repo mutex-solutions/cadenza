@@ -20,10 +20,11 @@ import (
 const NoteTemplate = "note"
 
 // VersionsSeen is what a post is checked against: the thread's latest
-// version and the session's own latest. Posts that are only a question
-// don't count.
+// version, the session's own latest and the latest somebody else made (the
+// owner, another session, also one of the same agent). Posts that are only a
+// question don't count.
 type VersionsSeen struct {
-	Latest, Own int
+	Latest, Own, Others int
 }
 
 // checkVersion refuses a version made without seeing the latest one, and
@@ -49,10 +50,11 @@ func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, 
 	return s.canvasVersion(ctx, r, t, pl)
 }
 
-// checkBase refuses a post that was not made from the latest version. A
-// post that names its base must name exactly that one. One that names none
-// passes only while the latest version is the session's own: what another
-// session made, also its agent's earlier one, it has to open first.
+// checkBase refuses a post made without seeing a version somebody else
+// added: every version after its base must be the session's own, which it has
+// seen as it made them. A post that names no base passes only while the
+// latest version is the session's own: what another session made, also its
+// agent's earlier one, it has to open first.
 func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, base int) error {
 	t := to.t
 	seen, err := r.VersionsSeen(ctx, a.Owner, t.ID, a.SessionID)
@@ -68,13 +70,14 @@ func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, bas
 	if base == 0 {
 		known = seen.Own
 	}
-	if newest == known || base == 0 && newest < known {
-		return nil
-	}
 	if base > newest {
 		return notAVersion(t, base, newest)
 	}
-	who, err := madeBy(ctx, r, t, newest)
+	if known >= seen.Others {
+		return nil
+	}
+	// Who is named made the last version the session has not seen; its own may follow.
+	who, err := madeBy(ctx, r, t, seen.Others)
 	if err != nil {
 		return err
 	}
@@ -82,7 +85,11 @@ func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, bas
 	if known > 0 {
 		made = fmt.Sprintf("yours was made from version %d", known)
 	}
-	return kernel.Conflict("artifact %s is at version %d, added by %s; %s", t.ID, newest, who, made).
+	at := fmt.Sprintf("is at version %d, added by %s", newest, who)
+	if seen.Others < newest {
+		at = fmt.Sprintf("is at version %d; version %d was added by %s", newest, seen.Others, who)
+	}
+	return kernel.Conflict("artifact %s %s; %s", t.ID, at, made).
 		WithFix("run `cadenza open %s` (CLI 0.3.4 or newer), bring that version's changes into yours, then post again", t.ID).
 		WithArtifact(t.ID)
 }

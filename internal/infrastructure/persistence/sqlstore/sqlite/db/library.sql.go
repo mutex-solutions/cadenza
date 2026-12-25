@@ -1639,7 +1639,8 @@ func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) (int
 const versionsSeen = `-- name: VersionsSeen :one
 SELECT
   CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest_seq,
-  CAST(COALESCE(MAX(CASE WHEN session_id = ?1 THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq
+  CAST(COALESCE(MAX(CASE WHEN session_id = ?1 THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id = ?1 THEN 0 ELSE seq END), 0) AS BIGINT) AS others_seq
 FROM posts WHERE owner_id = ?2 AND thread_id = ?3 AND NOT question
 `
 
@@ -1652,14 +1653,15 @@ type VersionsSeenParams struct {
 type VersionsSeenRow struct {
 	LatestSeq int64
 	OwnSeq    int64
+	OthersSeq int64
 }
 
-// What a post is checked against: the artifact's latest version and the
-// session's own latest. A post that is only a question is no version of the
-// content.
+// What a post is checked against: the artifact's latest version, the
+// session's own latest and the latest somebody else made. A post that is only
+// a question is no version of the content.
 func (q *Queries) VersionsSeen(ctx context.Context, arg VersionsSeenParams) (VersionsSeenRow, error) {
 	row := q.db.QueryRowContext(ctx, versionsSeen, arg.SessionID, arg.OwnerID, arg.ThreadID)
 	var i VersionsSeenRow
-	err := row.Scan(&i.LatestSeq, &i.OwnSeq)
+	err := row.Scan(&i.LatestSeq, &i.OwnSeq, &i.OthersSeq)
 	return i, err
 }

@@ -149,7 +149,7 @@ func testVersionsSeen(t *testing.T, s Store) {
 	if got := seen(w.a.SessionID); got != (library.VersionsSeen{Latest: 1, Own: 1}) {
 		t.Fatalf("the maker alone: %+v", got)
 	}
-	if got := seen(w.ed.SessionID); got != (library.VersionsSeen{Latest: 1}) {
+	if got := seen(w.ed.SessionID); got != (library.VersionsSeen{Latest: 1, Others: 1}) {
 		t.Fatalf("a session that never posted: %+v", got)
 	}
 	_, next := seedOn(t, s, w.a.MachineID)
@@ -159,14 +159,20 @@ func testVersionsSeen(t *testing.T, s Store) {
 	// A post that is only a question is no version of the content.
 	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: w.thread, Seq: 5, Title: "t",
 		SessionID: w.ed.SessionID, RetryID: "q5", CreatedAt: t0, Question: true, ByGrant: true}))
-	if got := seen(next); got != (library.VersionsSeen{Latest: 4, Own: 2}) {
+	if got := seen(next); got != (library.VersionsSeen{Latest: 4, Own: 2, Others: 4}) {
 		t.Fatalf("the new session: %+v", got)
 	}
-	if got := seen(w.ed.SessionID); got != (library.VersionsSeen{Latest: 4, Own: 3}) {
+	if got := seen(w.ed.SessionID); got != (library.VersionsSeen{Latest: 4, Own: 3, Others: 4}) {
 		t.Fatalf("the editor: %+v", got)
 	}
-	if got := seen(w.a.SessionID); got != (library.VersionsSeen{Latest: 4, Own: 1}) {
+	if got := seen(w.a.SessionID); got != (library.VersionsSeen{Latest: 4, Own: 1, Others: 4}) {
 		t.Fatalf("the maker, whose agent's next session posted: %+v", got)
+	}
+	// Its own versions after the last one somebody else made.
+	addPost(t, s, w.thread, 6, w.ed.SessionID, true)
+	addPost(t, s, w.thread, 7, w.ed.SessionID, true)
+	if got := seen(w.ed.SessionID); got != (library.VersionsSeen{Latest: 7, Own: 7, Others: 4}) {
+		t.Fatalf("the editor after two more of its own: %+v", got)
 	}
 	posts, err := r.ListPosts(ctx, owner, w.thread)
 	must(t, err)

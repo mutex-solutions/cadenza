@@ -88,12 +88,13 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sq
   sqlc.arg(base_seq), sqlc.arg(by_grant), sqlc.arg(by_agent), sqlc.arg(by_machine), sqlc.arg(restored_from));
 
 -- name: VersionsSeen :one
--- What a post is checked against: the artifact's latest version and the
--- session's own latest. A post that is only a question is no version of the
--- content.
+-- What a post is checked against: the artifact's latest version, the
+-- session's own latest and the latest somebody else made. A post that is only
+-- a question is no version of the content.
 SELECT
   CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest_seq,
-  CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq
+  CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN 0 ELSE seq END), 0) AS BIGINT) AS others_seq
 FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND NOT question;
 
 -- name: CreateAttachment :exec

@@ -365,11 +365,11 @@ func (r *repo) StatusChangesBetween(ctx context.Context, earlier, later *library
 	return int(n), wrap(err, "count status changes")
 }
 
-// VersionsSeen is the artifact's latest version and the latest the session
-// made itself.
+// VersionsSeen is the artifact's latest version, the latest the session made
+// itself and the latest somebody else made.
 func (r *repo) VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (library.VersionsSeen, error) {
 	x, err := r.q.VersionsSeen(ctx, db.VersionsSeenParams{OwnerID: string(owner), ThreadID: threadID, SessionID: sessionID})
-	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq)}, wrap(err, "read the artifact's versions")
+	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq), Others: int(x.OthersSeq)}, wrap(err, "read the artifact's versions")
 }
 
 func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {

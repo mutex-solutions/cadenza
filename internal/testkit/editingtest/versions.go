@@ -32,8 +32,16 @@ func twoCopiesOneSession(t *testing.T, d *desk) {
 	if replay.PostID != saved.PostID {
 		t.Fatalf("same retry returned %s, want %s", replay.PostID, saved.PostID)
 	}
-	wantConflict(t, d.maker.send(t, "POST", "posts", right), id)
-	d.editor.checkOpen(t, id, 2, true)
+	// The session made version 2 itself: its other copy, from version 1, is kept too.
+	var other spec.ShowOutput
+	d.maker.call(t, "POST", "posts", right, &other)
+	if other.Version != 3 {
+		t.Fatalf("the other copy became version %d, want 3", other.Version)
+	}
+	d.editor.checkOpen(t, id, 3, true)
+	// Somebody else's version in between refuses a copy from before it.
+	d.editor.call(t, "POST", "posts", note(id, "the editor's", 3), nil)
+	wantConflict(t, d.maker.send(t, "POST", "posts", note(id, "third copy", 3)), id)
 }
 
 func questionIsNotAnEdit(t *testing.T, d *desk) {

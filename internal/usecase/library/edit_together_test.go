@@ -168,13 +168,72 @@ func TestAStaleBaseIsRefused(t *testing.T) {
 	f.wantVersion(t, "the editor from version 3", f.ed, 3, 4)
 	// Nobody else posted since its own version: no base is needed.
 	f.wantVersion(t, "the editor after its own version", f.ed, 0, 5)
-	// A base is checked exactly: text made from an older version is not the
-	// latest because its session posted since.
-	for name, who := range map[string]library.Actor{"the editor": f.ed, "the maker": f.a} {
-		_, err := f.post(who, "old", 3)
-		wantKind(t, name+" from a version before the latest", err, kernel.KindConflict, "")
-	}
+	// Versions 4 and 5 are the editor's: to the maker they came after its base.
+	_, err = f.post(f.a, "old", 3)
+	wantKind(t, "the maker from a version before the editor's", err, kernel.KindConflict, "")
 	eq(t, "versions after refused posts", f.versions(t), 5)
+}
+
+// A session has seen what it made itself: its own versions after the base
+// don't refuse a post, so several sent at the same moment are all kept.
+func TestOwnVersionsAfterTheBasePass(t *testing.T) {
+	f := setupTogether(t)
+	for i, name := range []string{"two", "three", "four", "five"} {
+		f.wantVersion(t, "the maker's "+name+" from version 1", f.a, 1, i+2)
+	}
+	f.allowEdit(t, f.ed)
+	f.wantVersion(t, "the editor from version 5", f.ed, 5, 6)
+	f.wantVersion(t, "the editor from version 5 again", f.ed, 5, 7)
+	f.wantVersion(t, "the editor from its own version 6", f.ed, 6, 8)
+}
+
+// Somebody else's version after the base still refuses, also with the
+// session's own versions around it: the maker's, the owner's on a canvas,
+// and one of the same agent's next session.
+func TestAnotherVersionBetweenOwnOnesIsRefused(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	f.wantVersion(t, "the editor from version 1", f.ed, 1, 2)
+	f.wantVersion(t, "the maker from version 2", f.a, 2, 3)
+	f.wantVersion(t, "the editor from version 3", f.ed, 3, 4)
+	for _, base := range []int{1, 2} {
+		_, err := f.post(f.ed, "old", base)
+		wantKind(t, "the editor from before the maker's version", err, kernel.KindConflict, "vm-03")
+	}
+	_, err := f.post(f.a, "old", 2)
+	wantKind(t, "the maker from before the editor's version 4", err, kernel.KindConflict, "macbook")
+	eq(t, "versions after refused posts", f.versions(t), 4)
+	f.wantVersion(t, "the editor from the maker's version", f.ed, 3, 5)
+
+	// The same agent in its next session is somebody else.
+	_, next := f.Session(t, f.mk, "session-2")
+	f.agentsEdit(t, permissiondomain.AgentsEditEachOther)
+	f.wantVersion(t, "the next session from version 5", next, 5, 6)
+	f.wantVersion(t, "the next session from version 5 again", next, 5, 7)
+	_, err = f.post(f.a, "old", 3)
+	wantKind(t, "the maker over its agent's next session", err, kernel.KindConflict, "")
+	_, err = f.post(f.ed, "old", 5)
+	wantKind(t, "the editor over the next session's versions", err, kernel.KindConflict, "")
+	eq(t, "versions at the end", f.versions(t), 7)
+}
+
+// The same on the owner's canvas an agent may edit.
+func TestOwnVersionsOnACanvas(t *testing.T) {
+	f, _ := canvasWith(t)
+	f.wantVersion(t, "the agent from version 1", f.ed, 1, 2)
+	f.wantVersion(t, "the agent from version 1 again", f.ed, 1, 3)
+	d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: f.art, Title: "Notes", Body: "the owner again", BaseVersion: 3})
+	mustOK(t, err)
+	pub, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID, BaseVersion: 3})
+	mustOK(t, err)
+	eq(t, "the owner's version", pub.Version, 4)
+	f.wantVersion(t, "the agent from the owner's version", f.ed, 4, 5)
+	for _, base := range []int{1, 3} {
+		_, err = f.post(f.ed, "old", base)
+		wantKind(t, "the agent from before the owner's version", err, kernel.KindConflict, "your human")
+	}
+	f.wantVersion(t, "the agent from the owner's version again", f.ed, 4, 6)
+	eq(t, "versions at the end", f.versions(t), 6)
 }
 
 // wantVersion posts from base as a and fails unless that is version want.

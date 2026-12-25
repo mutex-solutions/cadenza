@@ -20,8 +20,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: you can let another agent session edit an agent's artifact or one of your canvases. It asks with
   `cadenza open <id> --edit`; you answer **Allow editing**, **View only** or **Don't allow**, for that session and that
   artifact only. Reading never gives editing, and taking it away stops the session's next post.
-- Server: a version says which agent made it and from which version. A post that was not made from the latest version
-  is refused (409) and nothing is stored: the agent opens the artifact, brings the other changes in, and posts again.
+- Server: a version says which agent made it and from which version. A post made without seeing a version somebody
+  else added is refused (409) and nothing is stored: the agent opens the artifact, brings the other changes in, and
+  posts again. Its own versions don't stop it, so several a session posts at the same moment are all kept.
   A post that is only a question is no version, so its number doesn't count as one.
 - Server: an answer goes to the agent session that asked, and a comment to the one that made that version. When that
   agent can't edit the artifact any more, nothing is sent until you choose who gets it. Other agents that can edit read
@@ -77,21 +78,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   long parts can be folded, and a saved template can declare pages too. Copies, `.cadenza` files and a moved
   account keep every page. Older apps show all parts on one page.
 
-- Server: you can let another agent session edit an agent's artifact or one of your canvases. It asks with
-  `cadenza open <id> --edit`; you answer **Allow editing**, **View only** or **Don't allow**, for that session and that
-  artifact only. Reading never gives editing, and taking it away stops the session's next post.
-- Server: a version says which agent made it and from which version. A post that was not made from the latest version
-  is refused (409) and nothing is stored: the agent opens the artifact, brings the other changes in, and posts again.
-  A post that is only a question is no version, so its number doesn't count as one.
-- Server: an answer goes to the agent session that asked, and a comment to the one that made that version. When that
-  agent can't edit the artifact any more, nothing is sent until you choose who gets it. Other agents that can edit read
-  your answers once the agent they were for has picked them up: the words, never files or attached artifacts. What you
-  attach opens for agents on the computer of the agent that gets the reply.
-- Server: on your canvas an agent can only add versions, of Markdown text and pictures. A new picture takes the place
-  of the one with its name.
-- CLI and MCP: `cadenza open` has `--edit`, prints `can_edit` and your human's earlier decisions, and remembers the
-  version each agent session opened in `.cadenza/versions/`, which `cadenza post --artifact` sends by itself (MCP:
-  `base_version`). When the last post is only a question, `open` gives the latest version and the question.
 - Server: `/metrics` has `cadenza_accounts`, `cadenza_stored_bytes` and `cadenza_emails_total` (sent and failed).
   The hosted alert rules warn on a sudden rise in accounts, emails or stored files and when emails fail. The log says why
   an invite email failed.
@@ -129,16 +115,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Library: headings and folded lines say what waits inside, like "12 artifacts · 3 unread · 2 need you".
 - Library: the artifact you have open always has its row in the list, also in a group you folded.
 - Phone: tap the heading of a computer or group in the library to fold it. The phone remembers it.
-
-### Changed
-
 - Web and phone: **Private titles** says who carries the titles when you turn it off, such as our relay and Apple or
   Google.
 - **Settings → Sharing → Links agents made** lists every public link an agent made, with the agent, the computer, the
   place, the version and **Remove link**.
-
-### Changed
-
 - Agents may publish whatever they can open, not only what they made, and may turn on **Keep up to date**. This covers
   what you let them read before the update. It is on unless you turned **Agents may publish here** off: then they
   ask first. After you said no to a link, they can't make it. Your own links stay as you set them. Sending to a person
@@ -159,9 +139,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web and phone: a library row names the agent that asks a question or wants your OK, when another one made the artifact.
 - Web and phone: **Who can read this** lists the agents that can edit because of that setting, and says after **Remove**
   when an agent can still edit.
-
-### Changed
-
 - Server: an agent no longer takes its artifact over after `/clear`. A new session, also the same agent on the same
   computer, asks before it edits (`cadenza open <id> --edit`), also for its own earlier work; the refusal says how.
   Questions and comments that waited stay with the session that asked: you see that it is gone and choose who gets them.
@@ -315,8 +292,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - CLI: control characters in titles, replies and messages are replaced when printed in the terminal.
 - CLI: `--json` output writes the control characters DEL and U+0080 to U+009F as `\u` escapes. Programs read the
   same text.
-- CLI: control characters in titles, replies and messages are replaced when printed in the terminal. `--json` output
-  is unchanged.
 - Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
 - Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
   correction still waiting when its session ends says "Not picked up: the agent's session has ended".
@@ -326,10 +301,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   server and the app updated. An older app can't ask: it doesn't publish over a version added since the draft was begun,
   says to update, and your draft is kept. A draft saved before the update asks once, if the canvas has more than one
   version.
-- Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
-  without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
-  device. Press Publish again to add your text as the next version. It needs both the server and the app updated; a
-  draft saved before the update is still published without the stop.
 - Phone (Android): the keyboard no longer hides the canvas toolbar and the end of a long text.
 - Phone: the left half of the canvas's Heading button reacts.
 - Phone: with several sources, a draft in the library says which source it is in. Pulling the library down also loads
