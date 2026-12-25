@@ -241,7 +241,7 @@ func TestSecurityScan(t *testing.T) {
 		t.Fatal("client/package.json pins no pnpm")
 	}
 	fresh := time.Now().UTC().Format(time.RFC3339Nano)
-	const all = "client/apps/mobile/Gemfile.lock client/pnpm-lock.yaml go.mod"
+	const all = ".github/tools/firebase-tools/package-lock.json .github/tools/wrangler/package-lock.json client/apps/mobile/Gemfile.lock client/pnpm-lock.yaml go.mod"
 	for _, c := range []struct {
 		name, updated, read, pnpm, blocks string
 		ok                                bool
