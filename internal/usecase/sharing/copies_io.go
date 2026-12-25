@@ -28,6 +28,8 @@ type SentCopy struct {
 	EndsAt int64  `json:"ends_at,omitempty"`
 	Ended  bool   `json:"ended,omitempty"`
 	Off    bool   `json:"off,omitempty"`
+	// NoMail says, in the answer to a send, that its server sends no email.
+	NoMail bool `json:"no_mail,omitempty"`
 }
 
 // SentCopyList is the copies of one artifact. Left is nil where nothing is
@@ -128,4 +130,5 @@ type IncomingCopyOutput struct {
 	State  string `json:"state"`
 	EndsAt int64  `json:"ends_at,omitempty"`
 	OffAt  int64  `json:"off_at,omitempty"`
+	NoMail bool   `json:"no_mail,omitempty"`
 }

@@ -1,0 +1,139 @@
+package storetest
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+const teller = kernel.OwnerID("o_teller")
+
+// addPage makes a public copy of teller's that owner was told about at that time.
+func addPage(t *testing.T, s Store, id, state string, told time.Time) *sharingdomain.Recipient {
+	t.Helper()
+	must(t, s.Sharing().CreateCopy(ctx, &sharing.Copy{ID: id, Owner: teller, Slug: "slug-" + id, Audience: sharingdomain.AudiencePublic,
+		Content: sharing.CopyContent{Title: "Page " + id, Version: 2}, KeyID: "k_1", CreatedAt: t0, UpdatedAt: t0}))
+	rc := &sharingdomain.Recipient{CopyID: id, Person: owner, State: state, CreatedAt: told, UpdatedAt: told, Page: true}
+	must(t, s.Sharing().SavePageReader(ctx, teller, rc))
+	return rc
+}
+
+// testPageReaders: who was told about a public page has a row of its own,
+// answered like a copy's, and the lists of copies never hold it.
+func testPageReaders(t *testing.T, s Store) {
+	st := s.Sharing()
+	rc := addPage(t, s, "c_page", sharingdomain.ShareRequest, t0)
+	if _, err := st.GetPageReader(ctx, "c_page", "o_other"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("somebody nobody told: %v", err)
+	}
+	if rows, err := st.ListShared(ctx, owner, "", nil, 10); err != nil || len(rows) != 0 {
+		t.Errorf("among the copies: %+v %v", rows, err)
+	}
+	rows, err := st.ListSharedPages(ctx, owner, teller, nil, 10)
+	if err != nil || len(rows) != 1 || !rows[0].Recipient.Page || rows[0].Copy.Slug != "slug-c_page" || rows[0].Copy.Content.Version != 2 ||
+		rows[0].Recipient.State != sharingdomain.ShareRequest || !rows[0].Recipient.CreatedAt.Equal(t0) {
+		t.Fatalf("the page: %+v %v", rows, err)
+	}
+	if other, err := st.ListSharedPages(ctx, owner, "o_other", nil, 10); err != nil || len(other) != 0 {
+		t.Errorf("from somebody else: %+v %v", other, err)
+	}
+}
+
+// testPageReaderAnswers: an answer is kept, and a declined page is in no
+// list but in what a block hides.
+func testPageReaderAnswers(t *testing.T, s Store) {
+	st := s.Sharing()
+	rc := addPage(t, s, "c_page", sharingdomain.ShareRequest, t0)
+	rc.State, rc.Prev, rc.UpdatedAt = sharingdomain.ShareDeclined, sharingdomain.ShareRequest, at
+	must(t, st.UpdateRecipient(ctx, rc))
+	got, err := st.GetPageReader(ctx, "c_page", owner)
+	if err != nil || *got != *rc {
+		t.Fatalf("answered: %+v %v, want %+v", got, err, rc)
+	}
+	if rows, err := st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 0 {
+		t.Errorf("declined: %+v %v", rows, err)
+	}
+	received, err := st.ListReceived(ctx, owner, teller)
+	if err != nil || len(received) != 1 || !received[0].Recipient.Page || received[0].Recipient.State != sharingdomain.ShareDeclined {
+		t.Errorf("what a block hides: %+v %v", received, err)
+	}
+}
+
+// testPageReaderToldAgain: somebody told again has one row still, with the
+// new answer and time, until the page is unpublished.
+func testPageReaderToldAgain(t *testing.T, s Store) {
+	st := s.Sharing()
+	addPage(t, s, "c_page", sharingdomain.ShareDeclined, t0)
+	again := &sharingdomain.Recipient{CopyID: "c_page", Person: owner, State: sharingdomain.ShareAccepted, CreatedAt: at, UpdatedAt: at, Page: true}
+	must(t, st.SavePageReader(ctx, teller, again))
+	readers, err := st.ListRecipients(ctx, "c_page")
+	if err != nil || len(readers) != 1 || readers[0] != *again {
+		t.Errorf("the page's readers: %+v %v", readers, err)
+	}
+	for since, want := range map[time.Time]int{at.Add(-time.Second): 1, at.Add(time.Second): 0} {
+		if n, err := st.CountToldSince(ctx, teller, since); err != nil || n != want {
+			t.Errorf("told since %v: %d %v, want %d", since, n, err, want)
+		}
+	}
+	reached, err := st.ListReached(ctx, teller)
+	if err != nil || len(reached) != 1 || reached[0].Person != owner {
+		t.Errorf("reached: %+v %v", reached, err)
+	}
+	must(t, st.RemoveCopy(ctx, "c_page", at))
+	if rows, err := st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 0 {
+		t.Errorf("after Unpublish: %+v %v", rows, err)
+	}
+	if reached, err = st.ListReached(ctx, teller); err != nil || len(reached) != 0 {
+		t.Errorf("reached by a page that is gone: %+v %v", reached, err)
+	}
+}
+
+// testPagesArePaged: pages told in the same moment are neither skipped nor
+// listed twice.
+func testPagesArePaged(t *testing.T, s Store) {
+	for _, id := range []string{"c_a", "c_B", "c_c", "c_D"} {
+		addPage(t, s, id, sharingdomain.ShareAccepted, t0)
+	}
+	addPage(t, s, "c_new", sharingdomain.ShareAccepted, at)
+	var got []string
+	var after *sharing.SharedCursor
+	for range 5 {
+		rows, err := s.Sharing().ListSharedPages(ctx, owner, "", after, 2)
+		must(t, err)
+		for i := range rows {
+			got = append(got, rows[i].Copy.ID)
+			after = &sharing.SharedCursor{ReceivedAt: rows[i].Recipient.CreatedAt, ID: rows[i].Copy.ID}
+		}
+	}
+	if want := []string{"c_new", "c_c", "c_a", "c_D", "c_B"}; !slices.Equal(got, want) {
+		t.Errorf("paged: %v, want %v", got, want)
+	}
+}
+
+// testInviteForOneAddress: an invite keeps who may claim it, and an open one
+// is found by its address.
+func testInviteForOneAddress(t *testing.T, s Store) {
+	st := s.Sharing()
+	inv, _ := sharingdomain.NewInvite(teller, "new@acme.dev", "c_page", t0)
+	must(t, st.CreateShareInvite(ctx, inv))
+	got, err := st.ShareInviteByHash(ctx, inv.TokenHash)
+	if err != nil || !got.EmailOnly || got.For("other@acme.dev") || !got.For("new@acme.dev") {
+		t.Errorf("read back: %+v %v", got, err)
+	}
+	open := func(copyID, email string, now time.Time, want bool) {
+		t.Helper()
+		if is, err := st.OpenShareInviteTo(ctx, copyID, email, now); err != nil || is != want {
+			t.Errorf("open for %s to %s at %v: %v %v", email, copyID, now, is, err)
+		}
+	}
+	open("c_page", "new@acme.dev", t0, true)
+	open("c_page", "other@acme.dev", t0, false)
+	open("c_other", "new@acme.dev", t0, false)
+	open("c_page", "new@acme.dev", inv.ExpiresAt, false)
+	must(t, st.CancelShareInvites(ctx, "new@acme.dev", t0))
+	open("c_page", "new@acme.dev", t0, false)
+}

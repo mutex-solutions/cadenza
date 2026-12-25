@@ -17,10 +17,11 @@ import (
 
 // sameOriginal reports whether o came from the same artifact with the same
 // host key as c did. That key may change the content of either copy, so an
-// answer to one is an answer to the other. The sender is the caller's to
+// answer to one is an answer to the other. A public page stands for itself:
+// each has an address of its own. The sender is the caller's to
 // check: ListReceived reads one sender's copies.
 func (c *Copy) sameOriginal(o *Received) bool {
-	return c.KeyID == o.KeyID && c.Origin.ArtifactID != "" && c.Origin.Source == o.Origin.Source && c.Origin.ArtifactID == o.Origin.ArtifactID
+	return c.Audience == sharingdomain.AudiencePerson && !o.Recipient.Page && c.KeyID == o.KeyID && c.Origin.ArtifactID != "" && c.Origin.Source == o.Origin.Source && c.Origin.ArtifactID == o.Origin.ArtifactID
 }
 
 // others are the person's other copies of c's original that are not removed.

@@ -20,6 +20,9 @@ type ShareHostCan struct {
 	MatchEmail bool `json:"match_email"`
 }
 
+// canAll is what this server is able to do for another.
+var canAll = ShareHostCan{SetPages: true, Tell: true, MatchEmail: true}
+
 // ShareHostList is every share host.
 type ShareHostList struct {
 	Hosts []ShareHost `json:"hosts"`

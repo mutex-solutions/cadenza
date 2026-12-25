@@ -102,7 +102,7 @@ func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
 // IncomingUploadToSpec converts the use case's IncomingUploadOutput to the contract's.
 func IncomingUploadToSpec(v sharing.IncomingUploadOutput) spec.UploadResponse {
 	out := UploadResponseToSpec(v.UploadResponse)
-	out.KeepsIDs, out.SetsPages = v.KeepsIDs, v.SetsPages
+	out.KeepsIDs, out.SetsPages, out.TellsPeople, out.MatchesEmail = v.KeepsIDs, v.Can.SetPages, v.Can.Tell, v.Can.MatchEmail
 	return out
 }
 

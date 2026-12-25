@@ -16,7 +16,12 @@ func (a *API) peopleHandlers() map[string]handler {
 	sh := a.d.Sharing
 	hs := map[string]handler{
 		"shared": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.SharedListToSpec)(sh.Shared(r.Context(), p.Owner, r.URL.Query().Get("from"))))
+			q := r.URL.Query()
+			list := sh.Shared
+			if q.Get("pages") == "true" {
+				list = sh.SharedWithPages
+			}
+			return respond(w)(specmap.Result(specmap.SharedListToSpec)(list(r.Context(), p.Owner, q.Get("from"))))
 		},
 		"shared-copy": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.SharedCopyToSpec)(sh.SharedCopy(r.Context(), p.Owner, r.PathValue("id"))))

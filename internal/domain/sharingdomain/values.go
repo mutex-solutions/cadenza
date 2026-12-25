@@ -30,8 +30,11 @@ const (
 	CopyTakenDown = "taken_down"
 )
 
-// ItemCopy is a row of Shared with you that is a copy sent to the person.
-const ItemCopy = "copy"
+// What a row of Shared with you is.
+const (
+	ItemCopy = "copy" // a copy sent to the person
+	ItemPage = "page" // a public page the person was told about
+)
 
 // Where a copy stands for its recipient.
 const (

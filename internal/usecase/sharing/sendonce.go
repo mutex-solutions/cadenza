@@ -47,7 +47,20 @@ func (s *Service) wireOf(ctx context.Context, sent *sharingdomain.Sent, err erro
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return s.sentWire(ctx, sent, "")
+	out, err := s.sentWire(ctx, sent, "")
+	out.NoMail = sent.HostID == "" && sent.To != "" && s.noMail()
+	return out, err
+}
+
+// sentThisHour counts what owner sent to people here in the last hour: copies,
+// and public pages they told somebody about.
+func sentThisHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) (int, error) {
+	copies, err := r.CountPersonCopiesSince(ctx, owner, now.Add(-time.Hour))
+	if err != nil {
+		return 0, err
+	}
+	told, err := r.CountToldSince(ctx, owner, now.Add(-time.Hour))
+	return copies + told, err
 }
 
 // sendsLeft is what owner may still send to people here, by the counts deliver
@@ -59,7 +72,7 @@ func (s *Service) sendsLeft(ctx context.Context, owner kernel.OwnerID) (*SendsLe
 		return nil, nil
 	}
 	now := s.d.Clock.Now()
-	copies, err := s.d.Store.CountPersonCopiesSince(ctx, owner, now.Add(-time.Hour))
+	copies, err := sentThisHour(ctx, s.d.Store, owner, now)
 	if err != nil {
 		return nil, err
 	}

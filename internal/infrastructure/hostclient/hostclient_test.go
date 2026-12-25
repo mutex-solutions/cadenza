@@ -249,3 +249,41 @@ func TestCheckLink(t *testing.T) {
 		t.Errorf("unreachable: %d %v", got, err)
 	}
 }
+
+// What a host is able to do is what it says itself; one that refuses the
+// question or names nothing is older and can do none of it.
+func TestAsksWhatTheHostCan(t *testing.T) {
+	for answer, want := range map[string]sharing.ShareHostCan{
+		`{"uploads":[],"existing":[],"keeps_ids":true,"sets_pages":true,"tells_people":true}`: {SetPages: true, Tell: true},
+		`{"uploads":[],"existing":[],"matches_email":true}`:                                   {MatchEmail: true},
+		`{"uploads":[],"existing":[],"keeps_ids":true}`:                                       {},
+		`{"error":{"kind":"invalid","message":"send 1 to 100 files, got 0"}}`:                 {},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if strings.Contains(answer, "error") {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			_, _ = w.Write([]byte(answer))
+		}))
+		got, err := New(nil, "test").Can(context.Background(), sharing.Conn{URL: srv.URL, Key: "k"})
+		srv.Close()
+		if err != nil || got != want {
+			t.Errorf("%s: %+v %v, want %+v", answer, got, err, want)
+		}
+	}
+}
+
+// Telling somebody about a page asks its host, which knows the accounts.
+func TestTellsThroughTheHost(t *testing.T) {
+	var path, body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		path, body = r.Method+" "+r.URL.Path, string(b)
+		_, _ = w.Write([]byte(`{"to":"@bao","state":"sent","no_mail":true}`))
+	}))
+	defer srv.Close()
+	got, err := New(nil, "test").TellPage(context.Background(), sharing.Conn{URL: srv.URL, Key: "k"}, "c_1", "@bao")
+	if err != nil || got != (sharing.PageTold{To: "@bao", State: "sent", NoMail: true}) || path != "POST /api/v1/incoming/copies/c_1/tell" || body != `{"to":"@bao"}` {
+		t.Errorf("%+v %v after %s %s", got, err, path, body)
+	}
+}

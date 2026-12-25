@@ -79,7 +79,7 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 	}
 	now := s.d.Clock.Now()
 	sent := m.toPerson(to, now)
-	var mail *account.Mail
+	var d delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", m.artifactID, m.snap).Origin, now)
 		if err != nil {
@@ -102,11 +102,10 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 		}); err != nil {
 			return err
 		}
-		d, err := s.deliver(ctx, r, rec, c, target)
-		if err != nil {
+		if d, err = s.deliver(ctx, r, rec, c, target); err != nil {
 			return err
 		}
-		sent.CopyID, sent.Recipient, sent.Link, mail = c.ID, d.person, s.link(ctx, c), d.mail
+		sent.CopyID, sent.Recipient, sent.Link = c.ID, d.person, s.link(ctx, c)
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
 		}
@@ -115,8 +114,10 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 	if err != nil {
 		return SentCopy{}, err
 	}
-	s.sendMail(ctx, mail)
-	return s.sentWire(ctx, sent, "")
+	s.mailTo(ctx, d)
+	out, err := s.sentWire(ctx, sent, "")
+	out.NoMail = s.noMail()
+	return out, err
 }
 
 // toPerson is the record of a copy sent to a person here, under the id of
@@ -271,13 +272,17 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil
+	view := sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited})
+	view.NoMail = out.NoMail
+	return view, nil
 }
 
-// delivered is where a person copy went: an account here, or an invite.
+// delivered is where a person copy went, an account here or an invite, and
+// the email about it.
 type delivered struct {
 	person kernel.OwnerID
-	mail   *account.Mail
+	invite *account.Mail // to somebody without an account
+	notice *account.Mail // to somebody with one
 }
 
 // deliver stores a copy for a person (an account here, or an invite) and
@@ -288,7 +293,7 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if err := r.LockOwner(ctx, c.Owner); err != nil {
 		return delivered{}, err
 	}
-	n, err := r.CountPersonCopiesSince(ctx, c.Owner, now.Add(-time.Hour))
+	n, err := sentThisHour(ctx, r, c.Owner, now)
 	if err != nil {
 		return delivered{}, err
 	}
@@ -308,47 +313,69 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	}
 	if p.Owner == "" {
 		m, err := s.invite(ctx, r, c, to)
-		return delivered{mail: m}, err
+		return delivered{invite: m}, err
 	}
-	return delivered{person: p.Owner}, s.reach(ctx, r, rec, c, p, now)
+	shown, err := s.reach(ctx, r, rec, c, p, now)
+	if err != nil || !shown {
+		return delivered{person: p.Owner}, err
+	}
+	notice, err := s.notice(ctx, r, c, to)
+	return delivered{person: p.Owner, notice: notice}, err
 }
 
 // reach delivers c to p as p's consent says. The caller holds the sender's
 // lock (LockOwner), which every answer to a sender's copies takes too, so an
-// answer and a copy that arrives with it can't miss each other.
-func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) error {
-	contact, err := r.IsContact(ctx, p.Owner, c.Owner)
+// answer and a copy that arrives with it can't miss each other. shown is
+// whether p sees something new.
+func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) (shown bool, err error) {
+	contact, blocked, err := standing(ctx, r, p.Owner, c.Owner)
 	if err != nil {
-		return err
-	}
-	blocked, err := r.IsBlocked(ctx, p.Owner, c.Owner)
-	if err != nil {
-		return err
+		return false, err
 	}
 	d := sharingdomain.Deliver(p, contact, blocked)
 	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
 	rc.Delivered = contact
 	if err := answerAsBefore(ctx, r, c, rc, now); err != nil {
-		return err
+		return false, err
 	}
 	if err := r.CreateRecipient(ctx, rc); err != nil {
-		return err
+		return false, err
 	}
+	has, err := hasVersion(ctx, r, p.Owner, c)
+	if err != nil {
+		return false, err
+	}
+	if has && d == sharingdomain.Accept {
+		return false, nil
+	}
+	return rc.Visible() && !has, tellArrived(ctx, rec, c, rc, d, now)
+}
+
+// standing is whether person always accepts from sender, and whether they
+// blocked them.
+func standing(ctx context.Context, r Repo, person, sender kernel.OwnerID) (contact, blocked bool, err error) {
+	if contact, err = r.IsContact(ctx, person, sender); err != nil {
+		return false, false, err
+	}
+	blocked, err = r.IsBlocked(ctx, person, sender)
+	return contact, blocked, err
+}
+
+// tellArrived tells the apps of rc's person what just arrived, if they see it.
+func tellArrived(ctx context.Context, rec *recorder, c *Copy, rc *sharingdomain.Recipient, d sharingdomain.Delivery, now time.Time) error {
 	switch {
 	case d == sharingdomain.Accept:
-		if has, err := hasVersion(ctx, r, p.Owner, c); err != nil || has {
-			return err
-		}
-		return rec.add(ctx, p.Owner, eventlogdomain.EventCopyShared, c.Origin.ArtifactID, c.ID, now)
+		return rec.add(ctx, rc.Person, eventlogdomain.EventCopyShared, c.Origin.ArtifactID, c.ID, now)
 	case rc.Visible():
-		return rec.add(ctx, p.Owner, sharingdomain.EventShareRequested, "", c.ID, now)
+		return rec.add(ctx, rc.Person, sharingdomain.EventShareRequested, "", c.ID, now)
 	}
 	return nil
 }
 
 // target is who a copy goes to, found before its transaction: an account
 // here, or an email address with no account (an invite), with whether that
-// address stopped all invites.
+// address stopped all invites. An account's email is its confirmed address,
+// "" without one; it never reaches the sender.
 type target struct {
 	person  sharingdomain.Profile
 	email   string
@@ -366,7 +393,14 @@ func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
 		if kernel.Is(err, kernel.KindNotFound) {
 			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email").WithReason(kernel.ReasonNobody)
 		}
-		return target{person: p}, err
+		if err != nil {
+			return target{}, err
+		}
+		a, err := s.d.Accounts.Get(ctx, p.Owner)
+		if err != nil {
+			return target{}, err
+		}
+		return s.withMail(ctx, target{person: p, email: a.Email})
 	}
 	email, err := sharingdomain.NormalEmail(to)
 	if err != nil {
@@ -374,14 +408,25 @@ func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
 	}
 	a, err := s.d.Accounts.ByEmail(ctx, email)
 	if kernel.Is(err, kernel.KindNotFound) {
-		stopped, err := s.d.Accounts.InvitesStopped(ctx, email)
-		return target{email: email, stopped: stopped}, err
+		return s.withMail(ctx, target{email: email})
 	}
 	if err != nil {
 		return target{}, err
 	}
 	p, err := s.d.Store.GetProfile(ctx, a.ID)
-	return target{person: p}, err
+	if err != nil {
+		return target{}, err
+	}
+	return s.withMail(ctx, target{person: p, email: a.Email})
+}
+
+func (s *Service) withMail(ctx context.Context, t target) (target, error) {
+	if t.email == "" {
+		return t, nil
+	}
+	var err error
+	t.stopped, err = s.d.Accounts.InvitesStopped(ctx, t.email)
+	return t, err
 }
 
 // seen is what the sender may learn of a person copy held here.

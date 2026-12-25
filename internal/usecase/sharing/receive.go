@@ -10,7 +10,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -19,7 +18,8 @@ import (
 // ids of the copies it is sent.
 type IncomingUploadOutput struct {
 	files.UploadResponse
-	KeepsIDs, SetsPages bool
+	KeepsIDs bool
+	Can      ShareHostCan
 }
 
 // IncomingUpload signs uploads for a copy's files, to the key owner's
@@ -28,7 +28,7 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingUploadOutput{}, err
 	}
-	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true, SetsPages: true}
+	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true, Can: canAll}
 	if len(refs) == 0 {
 		return out, nil
 	}
@@ -58,22 +58,12 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 			return IncomingCopyOutput{}, err
 		}
 	}
-	now := s.d.Clock.Now()
-	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content), in.Origin, now)
+	c, err := s.copyFrom(k, in)
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	c.KeyID = k.ID
-	if c.Audience == sharingdomain.AudiencePublic {
-		if err := c.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, now); err != nil {
-			return IncomingCopyOutput{}, err
-		}
-	}
-	if err := keepID(c, k, in.ID); err != nil {
-		return IncomingCopyOutput{}, err
-	}
 	var state string
-	var mail *account.Mail
+	var sent delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if in.ID != "" {
 			held, again, err := s.receiveAgain(ctx, r, k, c)
@@ -86,14 +76,30 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 			}
 		}
 		var err error
-		state, mail, err = s.receiveNew(ctx, r, rec, c, to)
+		state, sent, err = s.receiveNew(ctx, r, rec, c, to)
 		return err
 	})
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	s.sendMail(ctx, mail)
-	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
+	s.mailTo(ctx, sent)
+	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state, NoMail: c.Audience == sharingdomain.AudiencePerson && s.noMail()}, nil
+}
+
+// copyFrom is what k sent as a copy of its owner's.
+func (s *Service) copyFrom(k *sharingdomain.HostKey, in IncomingCopy) (*Copy, error) {
+	now := s.d.Clock.Now()
+	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content), in.Origin, now)
+	if err != nil {
+		return nil, err
+	}
+	c.KeyID = k.ID
+	if c.Audience == sharingdomain.AudiencePublic {
+		if err := c.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, now); err != nil {
+			return nil, err
+		}
+	}
+	return c, keepID(c, k, in.ID)
 }
 
 // keepID gives c the id that stands for its sender's own, if it sent one.
@@ -109,18 +115,18 @@ func keepID(c *Copy, k *sharingdomain.HostKey, id string) error {
 }
 
 // receiveNew stores a copy that is new here, and delivers one for a person.
-func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (state string, mail *account.Mail, err error) {
+func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (state string, d delivered, err error) {
 	if c.Audience == sharingdomain.AudiencePublic {
 		if err := keepFiles(ctx, r, c); err != nil {
-			return "", nil, err
+			return "", d, err
 		}
-		return sharingdomain.CopyPublic, nil, r.CreateCopy(ctx, c)
+		return sharingdomain.CopyPublic, d, r.CreateCopy(ctx, c)
 	}
-	d, err := s.deliver(ctx, r, rec, c, to)
-	if d.mail != nil {
-		return sharingdomain.CopyInvited, d.mail, err
+	d, err = s.deliver(ctx, r, rec, c, to)
+	if d.invite != nil {
+		return sharingdomain.CopyInvited, d, err
 	}
-	return sharingdomain.CopySent, nil, err
+	return sharingdomain.CopySent, d, err
 }
 
 // receiveAgain answers a copy asked for a second time under one id with the

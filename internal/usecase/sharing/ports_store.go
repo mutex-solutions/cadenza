@@ -149,13 +149,22 @@ type CopyRepo interface {
 	CreateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
 	GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
 	UpdateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
-	// ListRecipients lists everyone here a copy reached.
+	// SavePageReader records that from told rc.Person about the public page
+	// rc.CopyID, in place of an earlier time.
+	SavePageReader(ctx context.Context, from kernel.OwnerID, rc *sharingdomain.Recipient) error
+	// GetPageReader is where a public page stands for somebody who was told
+	// about it; UpdateRecipient stores it too (Recipient.Page).
+	GetPageReader(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
+	// CountToldSince counts whom an owner told about public pages here since a time.
+	CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error)
+	// ListRecipients lists everyone here a copy reached, or who was told about a page.
 	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)
-	// ListReached lists everyone here who has a copy owner sent, removed
-	// copies left out.
+	// ListReached lists everyone here who has a copy owner sent or was told
+	// about a page of theirs, removed ones left out.
 	ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Recipient, error)
 	// ListReceived lists every copy sender sent person that is not removed,
-	// declined and blocked ones too, oldest first.
+	// declined and blocked ones too, oldest first, then the pages sender told
+	// them about, without their origin.
 	ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]Received, error)
 }
 
@@ -230,4 +239,6 @@ type PeopleRepo interface {
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 	// OpenShareInviteFor reports whether copyID has an unclaimed, unexpired invite.
 	OpenShareInviteFor(ctx context.Context, copyID string, now time.Time) (bool, error)
+	// OpenShareInviteTo is OpenShareInviteFor for one address.
+	OpenShareInviteTo(ctx context.Context, copyID, email string, now time.Time) (bool, error)
 }

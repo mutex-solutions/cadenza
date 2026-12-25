@@ -49,6 +49,11 @@ type uploadRequest struct {
 	Files []media.FileRef `json:"files"`
 }
 
+// tellRequest is the contract's PageTellInput.
+type tellRequest struct {
+	To string `json:"to"`
+}
+
 // errorBody is the contract's Error.
 type errorBody struct {
 	Error struct {
@@ -88,8 +93,10 @@ var (
 // uploadResponse is the contract's UploadResponse.
 type uploadResponse struct {
 	files.UploadResponse
-	KeepsIDs  bool `json:"keeps_ids"`
-	SetsPages bool `json:"sets_pages"`
+	KeepsIDs     bool `json:"keeps_ids"`
+	SetsPages    bool `json:"sets_pages"`
+	TellsPeople  bool `json:"tells_people"`
+	MatchesEmail bool `json:"matches_email"`
 }
 
 // Upload sends the files the host doesn't have yet, reading each from its
@@ -174,21 +181,28 @@ func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in sh
 	return out, err
 }
 
-// SetsPages asks whether the host ends public copies and switches them off,
-// by offering no files. A host from before v0.3.5 refuses an empty list.
-func (c *Client) SetsPages(ctx context.Context, conn sharing.Conn) (bool, error) {
+// Can asks what the host is able to do for this server, by offering no files.
+// A host from before v0.3.5 refuses an empty list.
+func (c *Client) Can(ctx context.Context, conn sharing.Conn) (sharing.ShareHostCan, error) {
 	var out uploadResponse
 	err := c.call(ctx, conn, http.MethodPost, pathUploads, uploadRequest{Files: []media.FileRef{}}, &out)
 	if kernel.Is(err, kernel.KindInvalid) {
-		return false, nil
+		return sharing.ShareHostCan{}, nil
 	}
-	return out.SetsPages, err
+	return sharing.ShareHostCan{SetPages: out.SetsPages, Tell: out.TellsPeople, MatchEmail: out.MatchesEmail}, err
 }
 
 // SetPage ends a public copy on the host, switches it or gives it a new address.
 func (c *Client) SetPage(ctx context.Context, conn sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id+"/set", in, &out)
+	return out, err
+}
+
+// TellPage has the host tell a person there about a public copy.
+func (c *Client) TellPage(ctx context.Context, conn sharing.Conn, id, to string) (sharing.PageTold, error) {
+	var out sharing.PageTold
+	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id+"/tell", tellRequest{To: to}, &out)
 	return out, err
 }
 

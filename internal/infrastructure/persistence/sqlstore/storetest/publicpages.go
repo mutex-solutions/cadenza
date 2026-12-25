@@ -16,6 +16,11 @@ func publicPageTests() map[string]func(*testing.T, Store) {
 		"SentPageIsSet":           testSetSentPage,
 		"PublicCopyIsSet":         testSetCopyPage,
 		"UpdateKeepsPageSettings": testSyncKeepsPage,
+		"PageReaders":             testPageReaders,
+		"PageReaderAnswers":       testPageReaderAnswers,
+		"PageReaderToldAgain":     testPageReaderToldAgain,
+		"PagesArePaged":           testPagesArePaged,
+		"InviteForOneAddress":     testInviteForOneAddress,
 	}
 }
 

@@ -91,12 +91,12 @@ func (l listening) Update(ctx context.Context, c Conn, id string, in IncomingCop
 	return out, err
 }
 
-func (l listening) SetsPages(ctx context.Context, c Conn) (bool, error) {
+func (l listening) Can(ctx context.Context, c Conn) (ShareHostCan, error) {
 	r, ok := l.Remote.(PageRemote)
 	if !ok {
-		return false, nil
+		return ShareHostCan{}, nil
 	}
-	can, err := r.SetsPages(ctx, c)
+	can, err := r.Can(ctx, c)
 	l.heard.hear(c.Key, err)
 	return can, err
 }
@@ -107,6 +107,16 @@ func (l listening) SetPage(ctx context.Context, c Conn, id string, in IncomingCo
 		return IncomingCopyOutput{}, kernel.Unavailable("the source can't set pages")
 	}
 	out, err := r.SetPage(ctx, c, id, in)
+	l.heard.hear(c.Key, err)
+	return out, err
+}
+
+func (l listening) TellPage(ctx context.Context, c Conn, id, to string) (PageTold, error) {
+	r, ok := l.Remote.(PageRemote)
+	if !ok {
+		return PageTold{}, kernel.Unavailable("the source can't tell people about a page")
+	}
+	out, err := r.TellPage(ctx, c, id, to)
 	l.heard.hear(c.Key, err)
 	return out, err
 }

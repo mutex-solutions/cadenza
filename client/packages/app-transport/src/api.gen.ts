@@ -799,6 +799,7 @@ export interface IncomingCopyOutput {
   state: string;
   ends_at?: number;
   off_at?: number;
+  no_mail?: boolean;
 }
 
 export interface IncomingCopySet {
@@ -1680,6 +1681,7 @@ export interface SentCopy {
   ends_at?: number;
   ended?: boolean;
   off?: boolean;
+  no_mail?: boolean;
 }
 
 export interface SentCopyList {
@@ -2065,6 +2067,8 @@ export interface UploadResponse {
   existing: string[];
   keeps_ids?: boolean;
   sets_pages?: boolean;
+  tells_people?: boolean;
+  matches_email?: boolean;
 }
 
 export interface Usage {

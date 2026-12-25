@@ -16,9 +16,13 @@ import (
 func (s *Service) PublicCopy(ctx context.Context, slug string) (*Copy, error) {
 	c, err := s.heldPublic(ctx, slug)
 	if err == nil && c.Page.Shut(s.d.Clock.Now()) {
-		return nil, kernel.NotFound("this link was switched off").WithReason(kernel.ReasonOff)
+		return nil, errOff()
 	}
 	return c, err
+}
+
+func errOff() error {
+	return kernel.NotFound("this link was switched off").WithReason(kernel.ReasonOff)
 }
 
 // heldPublic is the copy at /p/<slug>, also while it is switched off or ended.

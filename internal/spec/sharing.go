@@ -201,6 +201,9 @@ type SentCopy struct {
 	EndsAt int64  `json:"ends_at,omitempty"`
 	Ended  bool   `json:"ended,omitempty"`
 	Off    bool   `json:"off,omitempty"`
+	// NoMail is true in the answer to a send when the server the copy is on
+	// sends no email: the person sees it in Cadenza only.
+	NoMail bool `json:"no_mail,omitempty"`
 }
 
 // SentCopyList is the copies of one artifact.
@@ -323,6 +326,8 @@ type IncomingCopyOutput struct {
 	// incoming-copy-set: 0 is never, and not switched off.
 	EndsAt int64 `json:"ends_at,omitempty"`
 	OffAt  int64 `json:"off_at,omitempty"`
+	// NoMail is SentCopy's, for a copy to a person.
+	NoMail bool `json:"no_mail,omitempty"`
 }
 
 // Person is someone who can send to you or receive from you, always with

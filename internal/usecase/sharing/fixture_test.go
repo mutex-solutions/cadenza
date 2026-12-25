@@ -61,6 +61,13 @@ func (f *fixture) sendOf(t *testing.T, artifact, to string) sharing.SentCopy {
 	return out
 }
 
+// mails is how many emails went out about something shared, those behind an
+// answer too.
+func (f *fixture) mails() int {
+	f.Sharing.FinishMail()
+	return f.Mail.Count()
+}
+
 // shared is what a person sees in Shared with you.
 func (f *fixture) shared(t *testing.T, who kernel.OwnerID) []sharing.SharedItem {
 	t.Helper()

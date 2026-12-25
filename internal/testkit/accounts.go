@@ -30,6 +30,13 @@ func (m *Mails) Send(_ context.Context, mail account.Mail) error {
 	return nil
 }
 
+// Count is how many mails were sent.
+func (m *Mails) Count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.Sent)
+}
+
 // Last is the last mail sent, or the zero Mail.
 func (m *Mails) Last() account.Mail {
 	m.mu.Lock()

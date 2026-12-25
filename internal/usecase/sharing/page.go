@@ -52,8 +52,7 @@ func (s *Service) HostCan(ctx context.Context, owner kernel.OwnerID, id string) 
 	if err := s.checkHosted(h.URL); err != nil {
 		return ShareHostCan{}, err
 	}
-	can, err := s.setsPages(ctx, h)
-	return ShareHostCan{SetPages: can}, err
+	return s.hostCan(ctx, h)
 }
 
 // changePage applies change to a page, tells its host what change returns (nil
@@ -140,24 +139,24 @@ func (s *Service) pageRemote(c Conn) PageRemote {
 
 // checkSetsPages refuses a host from before pages had an end and a switch.
 func (s *Service) checkSetsPages(ctx context.Context, h *sharingdomain.Host) error {
-	can, err := s.setsPages(ctx, h)
+	can, err := s.hostCan(ctx, h)
 	if err != nil {
 		return err
 	}
-	if !can {
+	if !can.SetPages {
 		return kernel.Conflict("%s is an older server: it can't end a page, switch it off or give it a new address", h.Name).
 			WithFix("Unpublish works there; to set a page, ask for an upgrade of %s", h.Name).WithReason(kernel.ReasonOldHost)
 	}
 	return nil
 }
 
-func (s *Service) setsPages(ctx context.Context, h *sharingdomain.Host) (bool, error) {
+func (s *Service) hostCan(ctx context.Context, h *sharingdomain.Host) (ShareHostCan, error) {
 	conn := Conn{URL: h.URL, Key: h.Key}
 	r := s.pageRemote(conn)
 	if r == nil {
-		return false, nil
+		return ShareHostCan{}, nil
 	}
-	return r.SetsPages(ctx, conn)
+	return r.Can(ctx, conn)
 }
 
 // ReceiveSet sets a public copy k made: its end, its switch or its address.
@@ -166,6 +165,7 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 		return IncomingCopyOutput{}, err
 	}
 	var c *Copy
+	changed := false
 	err := s.tx(ctx, func(r Repo, _ *recorder) error {
 		if err := r.LockOwner(ctx, k.Owner); err != nil {
 			return err
@@ -177,6 +177,7 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 		if c.Audience != sharingdomain.AudiencePublic {
 			return kernel.Invalid("only a public copy can be set")
 		}
+		slug, page := c.Slug, c.Page
 		if err := c.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now()); err != nil {
 			return err
 		}
@@ -187,10 +188,17 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 			}
 			c.Slug = newSlug()
 		}
+		changed = c.Slug != slug || c.Page != page
 		return r.SetCopyPage(ctx, c)
 	})
 	if err != nil {
 		return IncomingCopyOutput{}, err
+	}
+	if changed {
+		// Those who were told about the page see its address and whether it opens.
+		if err := s.TellReadersOfCopy(ctx, c.ID); err != nil {
+			s.log.Warn("telling the readers of a page that it changed", "copy", c.ID, "error", err)
+		}
 	}
 	state := sharingdomain.CopyPublic
 	if s.TakenDown(c) {

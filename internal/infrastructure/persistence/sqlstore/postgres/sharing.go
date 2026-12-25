@@ -368,7 +368,8 @@ func (r *repo) ListRecipients(ctx context.Context, copyID string) ([]sharingdoma
 	if err != nil {
 		return nil, wrap(err, "list recipients")
 	}
-	return fromRecipients(rows), nil
+	told, err := r.q.ListPageReaders(ctx, copyID)
+	return append(fromRecipients(rows), fromPageReaders(told)...), wrap(err, "list who was told about a page")
 }
 
 func (r *repo) ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Recipient, error) {
@@ -376,7 +377,8 @@ func (r *repo) ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharing
 	if err != nil {
 		return nil, wrap(err, "list who an account's copies reached")
 	}
-	return fromRecipients(rows), nil
+	told, err := r.q.ListReadersOf(ctx, string(owner))
+	return append(fromRecipients(rows), fromPageReaders(told)...), wrap(err, "list who an account told about pages")
 }
 
 func fromRecipients(rows []db.CopyRecipient) []sharingdomain.Recipient {
@@ -388,6 +390,9 @@ func fromRecipients(rows []db.CopyRecipient) []sharingdomain.Recipient {
 }
 
 func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {
+	if rc.Page {
+		return r.updatePageReader(ctx, rc)
+	}
 	return wrap(r.q.UpdateRecipient(ctx, db.UpdateRecipientParams{State: rc.State, PrevState: rc.Prev, OpenedAt: openedMS(rc.OpenedAt),
 		Delivered: flag(rc.Delivered), UpdatedAt: ms(rc.UpdatedAt), CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update recipient")
 }
@@ -406,12 +411,23 @@ func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) 
 		out = append(out, sharing.Received{KeyID: x.KeyID, Origin: o, Recipient: fromRecipient(db.CopyRecipient{CopyID: x.CopyID, PersonID: x.PersonID,
 			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, Delivered: x.Delivered, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})
 	}
-	return out, nil
+	pages, err := r.pagesFrom(ctx, person, sender)
+	return append(out, pages...), err
 }
 
 // ListShared reads on the read pool, outside any transaction.
 func (a sharingStore) ListShared(ctx context.Context, person, from kernel.OwnerID, after *sharing.SharedCursor, limit int) ([]sharing.Shared, error) {
 	query, args := sqlstore.SharedInboxSQL(dialect, string(person), string(from), after, limit)
+	return a.listShared(ctx, person, false, query, args)
+}
+
+// ListSharedPages reads on the read pool, outside any transaction.
+func (a sharingStore) ListSharedPages(ctx context.Context, person, from kernel.OwnerID, after *sharing.SharedCursor, limit int) ([]sharing.Shared, error) {
+	query, args := sqlstore.SharedPagesSQL(dialect, string(person), string(from), after, limit)
+	return a.listShared(ctx, person, true, query, args)
+}
+
+func (a sharingStore) listShared(ctx context.Context, person kernel.OwnerID, pages bool, query string, args []any) ([]sharing.Shared, error) {
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "list shared with you")
@@ -430,7 +446,9 @@ func (a sharingStore) ListShared(ctx context.Context, person, from kernel.OwnerI
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, sharing.Shared{Copy: held, Recipient: fromRecipient(rc)})
+		recipient := fromRecipient(rc)
+		recipient.Page = pages
+		out = append(out, sharing.Shared{Copy: held, Recipient: recipient})
 	}
 	return out, wrap(rows.Err(), "list shared with you")
 }

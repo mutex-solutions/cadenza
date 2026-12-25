@@ -1,6 +1,7 @@
 package sharing
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -14,7 +15,36 @@ import (
 // everyone. A request shows who sent it and what kind of
 // thing it is, never its title or content.
 func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string) (SharedList, error) {
-	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from))
+	return s.received(ctx, owner, from, s.d.Store.ListShared)
+}
+
+// SharedWithPages is Shared with the public pages owner was told about.
+func (s *Service) SharedWithPages(ctx context.Context, owner kernel.OwnerID, from string) (SharedList, error) {
+	return s.received(ctx, owner, from, s.listBoth)
+}
+
+// lister is one page of what a person was sent, last received first.
+type lister func(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
+
+// listBoth is a lister of copies and pages together.
+func (s *Service) listBoth(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error) {
+	rows, err := s.d.Store.ListShared(ctx, person, from, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	pages, err := s.d.Store.ListSharedPages(ctx, person, from, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	rows = append(rows, pages...)
+	slices.SortFunc(rows, func(a, b Shared) int {
+		return cmp.Or(b.Recipient.CreatedAt.Compare(a.Recipient.CreatedAt), cmp.Compare(b.Copy.ID, a.Copy.ID))
+	})
+	return rows[:min(len(rows), limit)], nil
+}
+
+func (s *Service) received(ctx context.Context, owner kernel.OwnerID, from string, list lister) (SharedList, error) {
+	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from), list)
 	if err != nil {
 		return SharedList{}, err
 	}
@@ -38,11 +68,11 @@ const maxShared = 1000
 
 // inbox reads up to maxShared rows, on past those of suspended senders and
 // those an admin took down, so they never take the place of one that shows.
-func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID) ([]Shared, error) {
+func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID, list lister) ([]Shared, error) {
 	var out []Shared
 	var after *SharedCursor
 	for {
-		rows, err := s.d.Store.ListShared(ctx, owner, from, after, maxShared)
+		rows, err := list(ctx, owner, from, after, maxShared)
 		if err != nil {
 			return nil, err
 		}
@@ -70,6 +100,9 @@ func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomai
 	c, rc := &row.Copy, &row.Recipient
 	it := SharedItem{What: sharingdomain.ItemCopy, ID: c.ID, From: from, State: rc.State, Kind: c.Content.Kind,
 		CreatedAt: kernel.Millis(rc.CreatedAt), UpdatedAt: kernel.Millis(c.UpdatedAt)}
+	if rc.Page {
+		it.What = sharingdomain.ItemPage
+	}
 	if rc.State == sharingdomain.ShareAccepted {
 		it.Title, it.Version, it.Link = c.Content.Title, c.Content.Version, s.link(ctx, c)
 	}
@@ -98,7 +131,7 @@ func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id strin
 		return SharedCopy{}, err
 	}
 	contact := slices.ContainsFunc(contacts, func(p sharingdomain.Profile) bool { return p.Owner == row.Copy.Owner })
-	if contact && row.Recipient.OpenedAt.IsZero() {
+	if contact && !row.Recipient.Page && row.Recipient.OpenedAt.IsZero() {
 		if row, err = s.open(ctx, owner, id); err != nil {
 			return SharedCopy{}, err
 		}
@@ -163,6 +196,9 @@ func (s *Service) SharedTitle(ctx context.Context, owner kernel.OwnerID, id stri
 	if err != nil {
 		return ShareTitle{}, err
 	}
+	if err := s.checkOpens(&row.Copy); err != nil {
+		return ShareTitle{}, err
+	}
 	return ShareTitle{Title: row.Copy.Content.Title}, nil
 }
 
@@ -174,15 +210,25 @@ func (s *Service) accepted(ctx context.Context, r Repo, owner kernel.OwnerID, id
 	if row.Recipient.State != sharingdomain.ShareAccepted {
 		return nil, kernel.Forbidden("accept this share to open it").WithFix("choose Accept this time or Always accept")
 	}
-	return row, nil
+	return row, s.checkOpens(&row.Copy)
+}
+
+// checkOpens refuses a public page that is switched off or ended, which its
+// readers can't open here either.
+func (s *Service) checkOpens(c *Copy) error {
+	if c.Page.Shut(s.d.Clock.Now()) {
+		return errOff()
+	}
+	return nil
 }
 
 func missingShare() error {
 	return kernel.NotFound("this isn't shared with you")
 }
 
-// shared is the copy sent to owner with its recipient row, unless the copy
-// was removed, was taken down by an admin or is not theirs.
+// shared is the copy sent to owner, or the page they were told about, with
+// its recipient row, unless it was removed, was taken down by an admin or is
+// not theirs.
 func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
 	c, err := r.GetCopy(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -191,7 +237,11 @@ func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id s
 	if err != nil {
 		return nil, err
 	}
-	rc, err := r.GetRecipient(ctx, id, owner)
+	reader := r.GetRecipient
+	if c.Audience == sharingdomain.AudiencePublic {
+		reader = r.GetPageReader
+	}
+	rc, err := reader(ctx, id, owner)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, missingShare()
 	}

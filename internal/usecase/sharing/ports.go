@@ -20,6 +20,9 @@ type Store interface {
 	// received first, from one sender or from anyone (""): one row for each
 	// original, however many copies of it they were sent.
 	ListShared(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
+	// ListSharedPages is ListShared for the public pages person was told
+	// about: each is a row of its own.
+	ListSharedPages(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
 }
 
 // Publisher carries a transaction's events to the live bus in order.
@@ -107,12 +110,13 @@ type Remote interface {
 	Remove(ctx context.Context, c Conn, id string) error
 }
 
-// PageRemote is a Remote that also sets public pages. SetsPages asks the
-// host first: one from before v0.3.9 would make a page without its end and
-// not say so.
+// PageRemote is a Remote that also sets public pages and tells people about
+// them. Can asks the host first: one from before v0.3.9 would make a page
+// without its end and not say so.
 type PageRemote interface {
-	SetsPages(ctx context.Context, c Conn) (bool, error)
+	Can(ctx context.Context, c Conn) (ShareHostCan, error)
 	SetPage(ctx context.Context, c Conn, id string, in IncomingCopySet) (IncomingCopyOutput, error)
+	TellPage(ctx context.Context, c Conn, id, to string) (PageTold, error)
 }
 
 // LinkState is what a copy's link answers someone who is not signed in.
@@ -151,7 +155,9 @@ type Renderer interface {
 	Render(md string) string
 }
 
-// Mailer sends email (invites).
+// Mailer sends email: invites, and that something was shared.
 type Mailer interface {
 	Send(ctx context.Context, m account.Mail) error
+	// Enabled is false while no email can go out.
+	Enabled() bool
 }

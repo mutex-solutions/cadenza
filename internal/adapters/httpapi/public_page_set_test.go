@@ -54,11 +54,41 @@ func TestAPageOnAnotherServerMovesOnce(t *testing.T) {
 	}
 	var can spec.ShareHostCan
 	w.home.mustCall(t, "GET", "/api/v1/share-hosts/"+w.hostID+"/can", w.owner, nil, &can)
-	if !can.SetPages || can.Tell || can.MatchEmail {
+	if !can.SetPages || !can.Tell || !can.MatchEmail {
 		t.Errorf("the host can %+v", can)
 	}
 	if code, body := w.page(t, moved.Link, ""); code != http.StatusOK || strings.Contains(body, "Secret customer") {
 		t.Errorf("the new address answers %d", code)
+	}
+}
+
+// Somebody told about a page through another server finds it there, only in
+// an app that asks for pages, and opens it like a copy.
+func TestAPageOnAnotherServerIsToldToSomebodyThere(t *testing.T) {
+	w := newWorld(t)
+	var pub spec.SentCopy
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Name: "Secret customer"}, &pub)
+	var told spec.PageTold
+	w.home.mustCall(t, "POST", "/api/v1/copies/"+pub.ID+"/tell", w.owner, spec.PageTellInput{To: "@bao"}, &told)
+	if told.To != "@bao" || told.State != "sent" {
+		t.Errorf("told: %+v", told)
+	}
+	var old, all spec.SharedList
+	w.host.mustCall(t, "GET", "/api/v1/shared", w.bao, nil, &old)
+	w.host.mustCall(t, "GET", "/api/v1/shared?pages=true", w.bao, nil, &all)
+	if len(old.Items) != 0 || len(all.Items) != 1 || all.Items[0].What != "page" || all.Items[0].State != "request" || all.Items[0].Title != "" {
+		t.Fatalf("an old app gets %+v, a new one %+v", old, all)
+	}
+	at := "/api/v1/shared/" + all.Items[0].ID
+	w.host.mustCall(t, "POST", at+"/decide", w.bao, map[string]any{"decision": "once"}, nil)
+	var opened spec.SharedCopy
+	w.host.mustCall(t, "GET", at, w.bao, nil, &opened)
+	if opened.Item.What != "page" || opened.Item.Link != pub.Link || opened.Content.Title != "Checkout redesign" {
+		t.Errorf("opened: %+v", opened.Item)
+	}
+	code, _ := w.home.call(t, "POST", "/api/v1/copies/"+pub.ID+"/tell", w.owner, spec.PageTellInput{To: "@nobody"}, nil)
+	if code != http.StatusNotFound {
+		t.Errorf("telling nobody answers %d", code)
 	}
 }
 

@@ -105,7 +105,17 @@ func (a *across) Update(ctx context.Context, c sharing.Conn, id string, in shari
 	return a.to.ReceiveUpdate(ctx, k, id, in)
 }
 
-func (a *across) SetsPages(context.Context, sharing.Conn) (bool, error) { return !a.noPages, nil }
+func (a *across) Can(context.Context, sharing.Conn) (sharing.ShareHostCan, error) {
+	return sharing.ShareHostCan{SetPages: !a.noPages, Tell: !a.noPages, MatchEmail: !a.noPages}, nil
+}
+
+func (a *across) TellPage(ctx context.Context, c sharing.Conn, id, to string) (sharing.PageTold, error) {
+	k, err := a.to.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return sharing.PageTold{}, err
+	}
+	return a.to.ReceiveTell(ctx, k, id, to)
+}
 
 func (a *across) SetPage(ctx context.Context, c sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
 	k, err := a.to.AuthenticateHostKey(ctx, c.Key)
