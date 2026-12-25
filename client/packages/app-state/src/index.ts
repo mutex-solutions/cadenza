@@ -256,6 +256,8 @@ export { libraryRows } from "./library/rows.ts";
 export type { LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
+export { noAnswerText } from "./library/starTaps.ts";
+export type { StarEnd } from "./library/starTaps.ts";
 export type { SourcesLibraryState } from "./library/sourcesStore.ts";
 export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
 export {

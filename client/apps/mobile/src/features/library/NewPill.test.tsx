@@ -14,4 +14,9 @@ describe("NewPill", () => {
     await render(<NewPill count={0} onPress={jest.fn()} />);
     expect(screen.queryByTestId("new-pill")).toBeNull();
   });
+  it("grows with large text", async () => {
+    await render(<NewPill count={3} onPress={jest.fn()} />);
+    expect(screen.getByTestId("new-pill")).toHaveStyle({ minHeight: 44 });
+    expect(screen.getByTestId("new-pill")).not.toHaveStyle({ height: 44 });
+  });
 });

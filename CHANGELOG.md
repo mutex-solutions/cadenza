@@ -3,6 +3,89 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.7 (unreleased)
+
+### What you notice
+
+- **A canvas saves itself.** It is one page you write on, on the web and on the phone. It says Saving… and Saved; Publish, Cancel and the Write and Preview tabs are gone. The server keeps a new version after five minutes without typing, when you leave the canvas, and before an agent reads it.
+- Canvases get an editor of their own: Markdown looks finished as you type it (headings, bold, lists, quotes, code, links), and the text is saved exactly as written.
+- What you type is kept on the device until the server has it. Closing the tab or the app, losing the network or a server that is away loses nothing: the text is sent when the server is back, also if you never open the canvas again. The web page says "Not saved — retry" meanwhile, the phone "Saved on this phone".
+- Two tabs, two devices or an agent can change one canvas at once. Their lines come in around your caret and are joined line by line; your place on the page and your undo stay yours. Where both changed the same lines yours stay, a strip says so, and the other text is one tap away as a version.
+- Web: the versions of a canvas open from the editor: who made each, its text, and Put back. Phone: "Show version N" opens that version.
+- A line under the title always says who can read the canvas, and opens Who can read this. A new canvas says Only you until its first version; the library says "Only you" where it said "Draft · not published".
+- Settings → Notes chooses how new canvases start: Follow my access level, or Only you. Settings sync carries it to your other browsers and phones, in a new group Notes. If you chose yourself which settings sync, switch Notes on.
+- Phone: a pencil button in the library opens a new note with one tap, the caret in its title and the keyboard up.
+- Phone: a note can stay on "This phone only": no server and no agent gets it. It keeps its last 20 earlier texts, and Move to a source sends it when you want.
+- Phone: the first new note asks where it goes: a source, or This phone only. The answer is kept as a setting and the phone does not ask again; Settings → Notes changes it.
+- Checklists you can tick, tables and pictures go in at the caret, and pictures can be pasted or dropped in on the web. Tick boxes are named for screen readers and can be ticked from the keyboard.
+- Web: buttons for a picture, a checklist, a table and Find, with find and replace inside a canvas. Phone: a toolbar over the keyboard with Tick on a checklist line, Checklist, Bold, Italic, Table, Undo and Redo.
+- Vim keys for canvases, off unless you switch them on: on the web in Settings → Keyboard, kept in that browser; on the phone once a keyboard with real keys was used.
+- A link or copy that keeps up to date takes a canvas's latest version ten minutes after its last change, and says so. **Update now** sends at once, with what you wrote.
+- A draft left by an older app is shown above the canvas with Use this text and Discard; nothing is saved over it until you choose.
+- Phone: notes waiting on the phone are listed at the top of the library; on a source with notes nothing is called a draft. With several sources a row says which one it is in.
+- Phone: the app carries the editor inside it and needs no network to open it. Pictures show inside a note.
+- Signing out, removing a source, or another person signing in deletes the canvas text the device was still holding for it, on the web also when the canvas is open in another tab. Signing out asks first, and says in how many canvases text was not sent yet. Notes on "This phone only" stay.
+- A canvas deleted elsewhere while you write says so and goes on as a new one that only you can read.
+- Web: when the server refuses a text, for example a title that is too long, the page says why. For a new canvas a message names it, and New canvas opens that text again so you can change it.
+- Web: a canvas that could not open because the server was away opens by itself when the server is back.
+- Web: a picture you delete from the text is not in the next version any more. Undo brings it back.
+- Web: the browser asks before it closes a canvas only when neither the server nor the browser could keep the text.
+- A name you give a canvas stays, also when the canvas was named by its first line.
+- Arabic and Hebrew lines in a canvas are written from the right.
+- A source whose server is older than 0.3.7 keeps the page with drafts and Publish. Apps from 0.3.2 to 0.3.6 keep working with a new server: what they save stays a private draft until they publish it. When such an app and a new one changed the same line of a canvas that has no version yet, both lines stay.
+- Web, Phone: the bar over an artifact names the question that is on screen while you scroll, not the one you used last.
+- Web: the library's rows no longer jump down on a slow first load, or when you come back, because share requests above them arrived late.
+- Web: in a library of more than 50 artifacts, starred ones and ones that need you from further down show together with the first rows. They came later and pushed the others down.
+- Phone: a long library goes on loading when you scroll fast to its end. It could stop there until you tapped Load more.
+- Phone: a reload draws only the library rows that changed, and a row's picture no longer goes blank for a moment. A picture that failed is tried again with the next reload.
+- Web, Phone: on a first load the sessions of a library get their rows together, and one slow session no longer holds back the others.
+- Phone: Back returns to where a fast fling stopped in the library.
+- Phone: pulling the library down without a connection ends with "Can't reach" and the source's name. "Up to date" shows only when every server answered.
+- Phone: a source is called Local or Public only once its server has said which. A Public one was called Local until then.
+- Phone: the library goes on loading by itself when a page lands in folded sessions, as on the web. Work older than three days waits for you.
+- Phone: starring from a row's menu says "Starred" or "Unstarred", or that it did not work.
+- Web, Phone: when no answer comes after you star something, the message says that it may have gone through, and of several quick taps on the phone the last one counts.
+- Phone: with a screen reader, Back from an artifact returns to the row you opened.
+- Phone: with large text, a library row's note and the headings wrap instead of being cut.
+- Phone: switching between light and dark changes the page in place: it no longer jumps to the top or closes Contents, and a web address in a diagram can still be copied.
+
+### For admins and self-hosters
+
+- Server: three migrations (0061 to 0063) add three columns to drafts and an index that keeps uploads fast on an account with thousands of uploads a day: 0.9 ms instead of 66 ms for each.
+- A new canvas can start for you only. Drafts from before this version stay private, and one that was never published becomes a canvas for you only.
+- The 200-draft limit now counts only drafts that are no canvas yet. It stops neither editing a canvas nor Undo after deleting one.
+- Server: the backup command that `cadenza-server upgrade` names backs up the server it upgrades, whatever settings your shell has.
+- Hosted: the alert for slow requests leaves out the requests the server holds on purpose while an agent waits for an answer.
+- For contributors: `scripts/phone-speed.py` measures the phone app on an emulator of its own, with a test server of its own; CONTRIBUTING.md says how.
+- For contributors: the upgrade rehearsal starts from v0.3.4, v0.3.5 or v0.3.6, goes on with canvases that save themselves, and accepts only the changes a release announces.
+- For contributors: the nightly benchmark goes on after a failed answer and compares with the last nights also when a budget was missed.
+- For contributors: CI runs the editor's browser tests, and installs the browsers' system packages with a time limit and a second try.
+
+### Agents and the CLI
+
+- What an agent reads of a canvas always has a version number. An agent's version made from text older than yours is refused, and the agent is told you are writing. It may still post over its own later versions, as since 0.3.5; what you or others wrote it must have read first.
+- When an agent adds a version or a version is put back, your editor goes on from that text.
+- A save that did not start from the text now is refused, and the text it would have covered is kept as a version first.
+- Clearing a canvas is a version too: agents no longer read the deleted text, nor its first line as the title.
+- Keeping a version by itself never shows agents a canvas you took back.
+- CLI, MCP: `open` says `"can_edit": false` when the agent may not add versions, instead of leaving it out.
+- CLI, MCP: the inbox no longer tells an agent that its own version of an artifact is new.
+- Server: an agent's list of artifacts is newest first throughout. Those it was allowed to edit came last, in another order each time.
+- CLI: `cadenza upgrade` says why it installs nothing, and with `--version` how to install an older release anyway.
+- CLI: `cadenza mcp --remote` prints one line of JSON, as every `--json` answer does.
+
+### Fixed
+
+- Server: an agent that waits for your answer goes on waiting when you delete the artifact and undo it at that moment. It could be told that its question doesn't exist, or that you took its permission to edit away.
+- Server: an agent you removed from an artifact no longer gets an answer it had not read when you delete that artifact. An agent that may still edit it gets the answer when you undo.
+- Server: an agent is no longer told that no answer will come when you answered just before deleting the artifact.
+- Web: text of a closed canvas that the server did not get is sent again by itself while the app stays open, not only when it starts.
+- Web, Phone: text with line breaks that the browser puts in by itself under a long canvas no longer joins two lines further up.
+- Web, Phone: a double click or double tap on Checklist, or on Show in a strip, no longer presses the button that takes its place.
+- Phone: Show more can't bring rows back after you signed out of their source.
+- Phone: a search that finds only a draft or a note no longer says "Nothing matches" under it.
+- Phone: Star in an artifact's own menu no longer says "Starred" when the server refused.
+
 ## v0.3.6
 
 ### What you notice

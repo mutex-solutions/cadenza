@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -20,6 +21,9 @@ const (
 
 // oneOrder is what a list had when only its order changed.
 const oneOrder = "one order"
+
+// newestFirst is what a list has now when its items are sorted by time.
+const newestFirst = "newest first"
 
 // difference is one thing that is not as before. where has no ids in it, so
 // equal differences are counted together.
@@ -125,7 +129,11 @@ func (d *differences) compareLists(where string, a, b []any) {
 		}
 	}
 	if stayed(was, is) != stayed(is, was) && times(was, is) != times(is, was) {
-		d.add(difference{where: where, kind: changed, was: oneOrder, is: "another order"})
+		now := "another order"
+		if isNewestFirst(is) {
+			now = newestFirst
+		}
+		d.add(difference{where: where, kind: changed, was: oneOrder, is: now})
 	}
 }
 
@@ -197,6 +205,17 @@ func times(a, b identified) string {
 		out = append(out, show(at))
 	}
 	return strings.Join(out, " ")
+}
+
+func isNewestFirst(l identified) bool {
+	return slices.IsSortedFunc(l.ids, func(a, b string) int {
+		at := func(id string) float64 {
+			item, _ := l.items[id].(map[string]any)
+			t, _ := item["updated_at"].(float64)
+			return t
+		}
+		return cmp.Compare(at(b), at(a))
+	})
 }
 
 var link = regexp.MustCompile(`(?:https?://|/)[^\s"'<>]*\?[^\s"'<>]*`)
@@ -294,6 +313,7 @@ func withoutPerson(where string) string {
 
 // rule says why one kind of difference is right.
 type rule struct {
+	by    string // the release that made the change; empty: every upgrade may
 	where *regexp.Regexp
 	kind  string
 	when  func(difference) bool // nil: always

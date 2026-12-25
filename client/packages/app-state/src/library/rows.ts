@@ -20,7 +20,8 @@ export interface LibraryMachine {
 
 /** One source's part of the library. */
 export interface SourceLibrary {
-  source: { id: string; name: string; host: string; mode: string };
+  /** No mode until the server has said what it is. */
+  source: { id: string; name: string; host: string; mode?: string };
   signedIn: boolean;
   reachable: boolean;
   /** How old the shown items are when the source can't be reached, e.g. "2 h". */
@@ -109,7 +110,7 @@ export function bandDetail(lib: SourceLibrary): string {
   // A source named after its address says the address once: "192.168.1.5 :8790 · Public".
   const host =
     lib.source.host === name ? "" : lib.source.host.startsWith(`${name}:`) ? lib.source.host.slice(name.length) : lib.source.host;
-  const at = (...parts: string[]) => [host, ...parts].filter(Boolean).join(" · ");
+  const at = (...parts: (string | undefined)[]) => [host, ...parts].filter(Boolean).join(" · ");
   if (!lib.signedIn) return at("Signed out");
   if (!lib.reachable) {
     const age = lib.staleFor === "now" ? "a moment" : lib.staleFor;

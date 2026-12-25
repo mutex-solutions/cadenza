@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   recentItem,
@@ -28,6 +29,8 @@ export function RecentSection(props: {
   libs: SourceLibrary[];
   query: string;
   now: number;
+  /** The ref for an entry's row, by its address. */
+  rowRef?: (url: string) => Ref<ComponentRef<typeof View>> | undefined;
   onOpen: (e: RecentEntry) => void;
   onRemove: (e: RecentEntry) => void;
   onClear: () => void;
@@ -74,6 +77,7 @@ export function RecentSection(props: {
               ]}
             >
               <Pressable
+                ref={props.rowRef?.(e.url)}
                 testID={`recent-${i}`}
                 accessibilityRole="button"
                 accessibilityLabel={recentLabel(e, props.now, newLabel)}
@@ -88,9 +92,7 @@ export function RecentSection(props: {
                       {recentTitle(e)}
                     </Text>
                   </View>
-                  <Text numberOfLines={1} style={[styles.line, { color: colors.muted }]}>
-                    {recentLine(e)}
-                  </Text>
+                  <Text style={[styles.line, { color: colors.muted }]}>{recentLine(e)}</Text>
                   <Text style={[styles.when, { color: colors.muted }]}>{recentWhen(e, props.now)}</Text>
                 </View>
               </Pressable>

@@ -123,3 +123,9 @@ describe("Recently viewed", () => {
     expect(recent.getState().showing).toBe(false);
   });
 });
+
+it("does not cut an entry's kind and source, however large the text", async () => {
+  const { recent } = await setup([{ ...art, where: "a-long-server-name.example.com" }]);
+  await act(async () => recent.show(true));
+  expect(screen.getByText(/ · a-long-server-name\.example\.com$/).props.numberOfLines).toBeUndefined();
+});

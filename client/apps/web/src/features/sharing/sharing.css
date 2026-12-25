@@ -2,6 +2,10 @@
 .share-reqs {
   margin: 1rem 0 0.25rem;
 }
+/* They show together with the rows, so "Loading…" stays where it is. */
+.lib-main:has(> p.lib-msg) .share-reqs {
+  display: none;
+}
 .share-reqs-h {
   display: flex;
   flex-wrap: wrap;

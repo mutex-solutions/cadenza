@@ -73,6 +73,38 @@ it.each([
   expect(result.current.modes).toEqual(url === HOSTED_URL ? {} : { [source.id]: "Public" });
 });
 
+it("gives the library a source's word without making the list anew", async () => {
+  let answer = () => {};
+  const held = new Promise<void>((go) => (answer = go));
+  const asked: string[] = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (u) => {
+    const path = new URL(String(u)).pathname;
+    asked.push(path);
+    if (path === "/api/v1/version") return held.then(() => Response.json({ mode: "public", min_app_version: "0.1.0" }));
+    if (path === "/api/v1/library") return Response.json({ items: [] });
+    if (path === "/api/v1/machines") return Response.json({ machines: [] });
+    throw new TypeError("no network");
+  });
+  const tokens = { [HOME.id]: { kind: "password", token: "home-token" } };
+  const store = { load: async () => ({ sources: [HOME], tokens }), getDevice: async () => null } as unknown as SourceStore;
+  const disk = fakeDisk();
+  const diskOf = () => disk;
+  const { result } = await renderHook(() => useSources(store, diskOf));
+  const lib = () => result.current.library.getState().libs[0];
+  await waitFor(() => expect(lib()?.reachable).toBe(true));
+  await act(async () => undefined);
+  const { library } = result.current;
+  expect(lib()?.source.mode).toBeUndefined();
+  await act(async () => answer());
+  await waitFor(() => expect(result.current.modes).toEqual({ [HOME.id]: "Public" }));
+  result.current.conns[HOME.id]?.sync.stop();
+  expect(result.current.library).toBe(library);
+  expect(lib()?.source.mode).toBe("Public");
+  // It is asked once: only a source without an answer is asked again.
+  await act(async () => void (await library.refresh()));
+  expect(asked.filter((p) => p === "/api/v1/version")).toHaveLength(1);
+});
+
 it("tells who follows a source when its first read of the changes may have missed some", async () => {
   let answer = () => {};
   const asked = new Promise<void>((go) => (answer = go));

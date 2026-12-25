@@ -70,13 +70,15 @@ const config: KnipConfig = {
       project: ["src/**/*.{ts,css}!", "test/**/*.ts"],
     },
     e2e: {
-      // seed-stack.ts is run by scripts/modes/*.sh to seed a mode's stack, old-tab.ts by scripts/upgrade-rehearsal.sh.
+      // seed-stack.ts is run by scripts/modes/*.sh to seed a mode's stack, old-tab.ts and
+      // old-editor.ts by scripts/upgrade-rehearsal.sh.
       entry: [
         "specs/**/*.spec.ts",
         "src/{ui,perf,together}/*.spec.ts",
         "src/{ui,perf,together}/playwright.config.ts",
         "src/modes/seed-stack.ts",
         "src/rehearsal/old-tab.ts",
+        "src/rehearsal/old-editor.ts",
       ],
       project: ["src/**/*.{ts,css}", "specs/**/*.ts"],
       // e2e/src/build.ts runs `make` from the repository root to build the server.

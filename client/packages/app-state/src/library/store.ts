@@ -20,6 +20,7 @@ import {
   toggleBox,
   unanswered,
   undropRow,
+  type Fresh,
   type LibraryView,
 } from "./view.ts";
 
@@ -55,6 +56,16 @@ export interface LibraryStoreOptions {
   now?: () => number;
 }
 
+/** How long a new order waits at most for the rows that lie below its first page, so none comes in above the others. */
+const BELOW_MS = 3000;
+
+/** What a promise gives within this time, or undefined. */
+function within<T>(ms: number, p: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((done) => (timer = setTimeout(() => done(undefined), Math.max(0, ms))));
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 function asApiError(e: unknown): ApiError {
   return e instanceof ApiError ? e : new ApiError("network", e instanceof Error ? e.message : String(e), 0);
 }
@@ -88,6 +99,8 @@ export class LibraryStore {
   private current = "";
   /** The next answer makes the order new: the first one, and the first for new filters. */
   private resort = true;
+  /** When the order that isn't shown yet was first asked for: changes that ask again don't make it wait longer. */
+  private sortSince: number | undefined;
   /** Goes up when rows change under a request for more of a box: that answer is asked for again. */
   private moved = 0;
   /** What you removed or brought back here since the last answer. */
@@ -135,6 +148,7 @@ export class LibraryStore {
     // Ignore the previous search even during the debounce window.
     if (typing) this.seq++;
     this.resort = true;
+    this.sortSince = undefined;
     this.show({ ...this.state.view, next: undefined, starred: [], needing: [], waiting: [] }, { filters, loading: true });
     if (typing) this.schedule();
     else void this.reload();
@@ -157,6 +171,7 @@ export class LibraryStore {
     this.seen.clear();
     const had = this.resort ? undefined : this.state.view;
     const need = this.state.filters.need;
+    if (!had) this.sortSince ??= this.now();
     const settled = new Set(this.gone);
     this.set({ loading: true });
     try {
@@ -165,6 +180,9 @@ export class LibraryStore {
       const missing = had ? unanswered(had, fresh, need) : [];
       const left = await leftLibrary(this.client, missing, this.state.filters.also.includes("archived"));
       if (seq !== this.seq) return;
+      const below = this.below(fresh);
+      const first = had ? undefined : await within((this.sortSince ?? 0) + BELOW_MS - this.now(), below);
+      if (seq !== this.seq) return;
       const v = this.state.view;
       if (had && v.pages.length > had.pages.length) {
         // A page arrived meanwhile: this answer doesn't reach as far down.
@@ -172,9 +190,10 @@ export class LibraryStore {
         return this.schedule();
       }
       if (had) keepBrought(fresh, had, v);
-      fresh.starred = v.starred;
-      fresh.needing = v.needing;
+      fresh.starred = first?.starred ?? v.starred;
+      fresh.needing = first?.needing ?? v.needing;
       this.resort = false;
+      this.sortSince = undefined;
       const { gone, back } = this;
       const open = v.open && !gone.has(v.open.id) ? v.open : undefined;
       let view = had
@@ -187,16 +206,27 @@ export class LibraryStore {
       this.seen.clear();
       this.moved++;
       this.show(view, { ready: true, loading: false, error: undefined, ...(!had && { brought: undefined }) });
-      // The page shows without waiting for these; when they fail, the next reload asks again.
-      fresh.starred = await fetchStarred(this.client, toQuery(this.state.filters), fresh, v.starred);
-      const needing = isFiltered(this.state.filters) ? [] : await fetchNeeding(this.client, fresh, v.needing);
-      if (seq !== this.seq) return;
-      this.show({ ...addStarred(this.state.view, fresh.starred), needing });
+      if (!first) {
+        const { starred, needing } = await below;
+        if (seq !== this.seq) return;
+        this.show({ ...addStarred(this.state.view, starred), needing });
+      }
       void this.fill();
     } catch (e) {
       if (seq !== this.seq) return;
+      this.sortSince = undefined;
       this.set({ loading: false, ready: true, error: asApiError(e) });
     }
+  }
+
+  /** The starred rows and those that need you below the pages; when they can't be read, the next reload asks again. */
+  private async below(fresh: Fresh): Promise<Pick<Fresh, "starred" | "needing">> {
+    const { filters, view } = this.state;
+    const [starred, needing] = await Promise.all([
+      fetchStarred(this.client, toQuery(filters), fresh, view.starred),
+      isFiltered(filters) ? [] : fetchNeeding(this.client, fresh, view.needing),
+    ]);
+    return { starred, needing };
   }
 
   /** Makes the order new and shows the rows that waited; returns the newest of those. */
@@ -379,6 +409,7 @@ export class LibraryStore {
     this.life++;
     this.current = "";
     this.resort = true;
+    this.sortSince = undefined;
     this.gone.clear();
     this.back.clear();
     this.seen.clear();

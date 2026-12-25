@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -226,21 +227,72 @@ func TestOnlyTheMakerMayEditAfterTheUpgrade(t *testing.T) {
 	}
 }
 
-func TestWhatAnEarlierUpgradeExplainedIsAProblemNow(t *testing.T) {
+func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 	for _, c := range []struct {
 		d     difference
 		rules []rule
+		by    string // the release whose changelog announces it; empty: none does
 	}{
-		{difference{where: "copies.sent_by", kind: changed, was: "codex"}, rowRules},
-		{difference{where: "copy_recipients.opened_at", kind: changed, was: "5", is: "0"}, rowRules},
-		{difference{where: "mai /shared/{id} content author", kind: lost, was: "owner"}, answerRules},
-		{difference{where: "mai /shared/{id} content summary", kind: lost, was: "**x**"}, answerRules},
-		{difference{where: "mai /shared/{id} origin source", kind: changed, was: "https://a.test"}, answerRules},
-		{difference{where: "mai /library?who=shared page 1 items[] agent", kind: changed, was: "owner", row: row{"author": "shared"}}, answerRules},
-		{difference{where: "an agent of mai {id} /responses next_step", kind: changed, was: "Stop", is: "Nothing new for this session. Another session of yours has not read it"}, answerRules},
+		{difference{where: "copies.sent_by", kind: changed, was: "codex"}, rowRules, "v0.3.5"},
+		{difference{where: "copy_recipients.opened_at", kind: changed, was: "5", is: "0"}, rowRules, "v0.3.5"},
+		{difference{where: "mai /shared/{id} content author", kind: lost, was: "owner"}, answerRules, "v0.3.5"},
+		{difference{where: "mai /shared/{id} content summary", kind: lost, was: "**x**"}, answerRules, "v0.3.5"},
+		{difference{where: "mai /shared/{id} origin source", kind: changed, was: "https://a.test"}, answerRules, "v0.3.5"},
+		{difference{where: "mai /library?who=shared page 1 items[] agent", kind: changed, was: "owner", row: row{"author": "shared"}}, answerRules, "v0.3.5"},
+		{difference{where: "mai /reports reports[] name", kind: changed, was: "Ann", now: row{"own": true}}, answerRules, "v0.3.6"},
+		{difference{where: "an agent of mai {id} /artifacts/{id} posts[] attachments[] file type", kind: changed, was: "application/octet-stream", is: "text/csv", row: row{"name": "a.csv"}}, answerRules, "v0.3.6"},
+		{difference{where: "an agent of mai {id} /responses next_step", kind: changed, was: "Stop", is: "Nothing new for this session. Another session of yours has not read it"}, answerRules, ""},
+		{difference{where: "mai /reports reports[] note", kind: lost, was: "spam", now: row{"own": true}}, answerRules, "v0.3.6"},
+		{difference{where: "mai /reports reports[] note", kind: lost, was: "spam"}, answerRules, ""},
+		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "1", is: "0"}, answerRules, "v0.3.6"},
+		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "2", is: "1"}, answerRules, ""},
+		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
+		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
+		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},
 	} {
-		if _, open := (differences{c.d}).sort(c.rules); len(open) != 1 {
-			t.Errorf("%s: a rule still allows it", c.d.where)
+		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10"} {
+			want := 1
+			if c.by != "" && older(release, c.by) {
+				want = 0
+			}
+			if _, open := (differences{c.d}).sort(from(release, c.rules)); len(open) != want {
+				t.Errorf("%s from %s: %d problems, want %d", c.d.where, release, len(open), want)
+			}
+		}
+	}
+}
+
+func TestRowsAreFoundByTheKeyTheyHadBefore(t *testing.T) {
+	draft := func(key []string, owner, body string) tables {
+		r := row{"id": "d_1", "owner_id": owner, "body": body}
+		return tables{"drafts": {key: key, columns: []string{"id", "owner_id", "body"}, rows: map[string]row{r.key(key): r}}}
+	}
+	before := draft([]string{"id"}, "o_1", "text")
+	if d := compareRows(before, draft([]string{"owner_id", "id"}, "o_1", "text")); len(d) != 0 {
+		t.Errorf("only the key changed, and it says %+v", d)
+	}
+	if d := compareRows(before, draft([]string{"owner_id", "id"}, "o_1", "other")); len(d) != 1 || d[0].where != "drafts.body" {
+		t.Errorf("another text under another key: got %+v", d)
+	}
+}
+
+// An agent's list may change its order once, to newest first; any other order is a problem.
+func TestAnAgentsListMayOnlyBecomeNewestFirst(t *testing.T) {
+	const asked = "an agent of mai s_1234567890 /threads"
+	list := func(times ...int) map[string][]byte {
+		var items []string
+		for _, at := range times {
+			items = append(items, fmt.Sprintf(`{"id":"t_%d","updated_at":%d}`, at, at))
+		}
+		return map[string][]byte{asked: []byte(`{"threads":[` + strings.Join(items, ",") + `]}`)}
+	}
+	for _, c := range []struct {
+		now      []int
+		release  string
+		problems int
+	}{{[]int{9, 7, 5}, "v0.3.6", 0}, {[]int{9, 5, 7}, "v0.3.6", 1}, {[]int{9, 7}, "v0.3.6", 1}, {[]int{9, 7, 5}, "v0.3.7", 1}} {
+		if _, open := compareAnswers(list(7, 9, 5), list(c.now...)).sort(from(c.release, answerRules)); len(open) == 0 != (c.problems == 0) {
+			t.Errorf("now %v, from %s: problems %v, want %d", c.now, c.release, open, c.problems)
 		}
 	}
 }

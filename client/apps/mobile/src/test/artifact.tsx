@@ -54,7 +54,7 @@ export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock
       list: [],
       conns: {},
       library: {
-        star: jest.fn(async () => undefined),
+        star: jest.fn(async () => "taken"),
         markSeen: jest.fn(),
         removed: jest.fn(),
         returned: jest.fn(),

@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import * as ReactNative from "react-native";
 import { RowHeading } from "./RowHeading";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -63,5 +64,21 @@ describe("RowHeading", () => {
     await fireEvent.press(heading);
     expect(onFold).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);
+  });
+  it("says only a source's name while nothing else is known of it", async () => {
+    const row = { kind: "band", key: "b", sourceId: "home", name: "cz.local", detail: "", signedOut: false } as const;
+    await render(<RowHeading row={row} onSignIn={() => undefined} />);
+    expect(screen.getByRole("header", { name: "cz.local" })).toBeTruthy();
+  });
+  it("never cuts a source's or a session's heading at 200 % text", async () => {
+    const size = jest.spyOn(ReactNative, "useWindowDimensions").mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 2 });
+    const session = { kind: "session", key: "s", sourceId: "s", agent: "Claude Code", agentId: "claude-code", repo: "shop-web" } as const;
+    await render(<RowHeading row={{ ...session, box: "s:s", short: "3f2a", when: "2 h" }} onSignIn={() => undefined} />);
+    for (const words of ["Claude Code", "shop-web", "3f2a · 2 h"]) expect(screen.getByText(words).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText("shop-web").parent).toHaveStyle({ flexWrap: "wrap" });
+    const band = { kind: "band", key: "b", sourceId: "home", name: "Home", detail: "home.example · Public", signedOut: false } as const;
+    await render(<RowHeading row={band} onSignIn={() => undefined} />);
+    expect(screen.getByText(/^Home/).props.numberOfLines).toBeUndefined();
+    size.mockRestore();
   });
 });

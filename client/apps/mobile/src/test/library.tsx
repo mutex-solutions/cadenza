@@ -8,6 +8,7 @@ import {
   type Source,
   type SourceLibrary,
   type SourcesLibraryState,
+  type StarEnd,
 } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
@@ -53,7 +54,7 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
     refresh: jest.fn(async () => undefined),
     loadMore: jest.fn(async (_id: string) => undefined),
     reload: jest.fn(async (_id?: string) => undefined),
-    star: jest.fn(async (_id: string, _artifact: string, _on: boolean) => undefined),
+    star: jest.fn(async (_id: string, _artifact: string, _on: boolean): Promise<StarEnd> => "taken"),
     setGroupBy: jest.fn((_by: GroupBy) => undefined),
     showNew: jest.fn((): { source: string; id: string } | undefined => undefined),
     showMore: jest.fn(async (_id: string, _box: string) => undefined),

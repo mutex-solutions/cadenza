@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { rowThumb, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import type { KeptThumbs } from "../../lib/kept/thumbs";
+import { pictureOf, type KeptThumbs } from "../../lib/kept/thumbs";
 import { MONO, useTheme } from "../../theme";
+import { failedPictures } from "./sameRow";
 
 export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get">;
 
@@ -22,7 +23,12 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const { thumbs } = props;
   // The picture to draw; undefined while the phone looks for its kept copy.
   const [shown, setShown] = useState<string | undefined>(thumbs ? undefined : url);
+  // Each reload signs the link anew: only another picture starts over, or every reload would blank it for a moment.
+  const picture = pictureOf(url);
+  const link = useRef(url);
+  link.current = url;
   useEffect(() => {
+    const url = link.current;
     if (!url || !thumbs) {
       setShown(url);
       return;
@@ -38,7 +44,7 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
     return () => {
       live = false;
     };
-  }, [url, thumbs]);
+  }, [picture, thumbs]);
   const label = t.kind === "ext" ? t.label : "";
   const canvas = t.kind === "canvas";
   return (
@@ -53,7 +59,12 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
             testID="row-thumb-image"
             source={{ uri: shown }}
             // A kept copy that can't be drawn gives way to the source's.
-            onError={() => (shown === url ? setFailed(url) : setShown(url))}
+            onError={() => {
+              if (shown !== url) return setShown(url);
+              failedPictures.add(picture);
+              setFailed(url);
+            }}
+            onLoad={() => failedPictures.delete(picture)}
             style={StyleSheet.absoluteFill}
             resizeMode="cover"
           />
