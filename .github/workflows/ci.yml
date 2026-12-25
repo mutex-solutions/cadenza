@@ -132,6 +132,8 @@ jobs:
           pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
           sh scripts/test-compose-up.sh
           sh scripts/test-modes-android.sh
+      - name: Phone speed script
+        run: python3 -m unittest scripts/phone_speed_test.py
       - name: Hosted alert rules
         run: >-
           docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool

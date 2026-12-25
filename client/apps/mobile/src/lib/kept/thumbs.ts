@@ -21,6 +21,9 @@ function shaOf(url: string): string | undefined {
   }
 }
 
+/** What tells two pictures apart: the file a link names, whatever its signature; the link itself when it names none. */
+export const pictureOf = (url: string): string => shaOf(url) ?? url;
+
 interface Options {
   disk: Disk;
   /** Is the server known to be out of reach right now? */

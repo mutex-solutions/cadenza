@@ -68,6 +68,8 @@ export class SourcesLibraryStore {
   private readonly listeners = new Set<() => void>();
   private readonly reloadSeq = new Map<string, number>();
   private readonly moreVersion = new Map<string, number>();
+  /** The view whose next page a source is asked for right now. */
+  private readonly loadingMore = new Map<string, string>();
   /** What you removed or brought back on this phone since a source's last answer, as "<source>/<artifact>". */
   private readonly gone = new Set<string>();
   private readonly back = new Set<string>();
@@ -243,7 +245,7 @@ export class SourcesLibraryStore {
     return this.groupBy === "client" && !isFiltering(this.state.filter) ? { ...query, sessions: true } : query;
   }
 
-  /** Loads a source's next page, if it has one. */
+  /** Loads a source's next page, if it has one and it isn't on its way. A second answer could set the list back. */
   async loadMore(id: string): Promise<void> {
     const conn = this.conns.find((c) => c.source.id === id);
     const had = this.loaded.get(id);
@@ -252,6 +254,9 @@ export class SourcesLibraryStore {
     const cursor = had?.view.next;
     if (!conn?.client || !had || !cursor || !query || had.query !== queryKey) return;
     const gen = this.gen;
+    const asking = `${gen} ${queryKey}`;
+    if (this.loadingMore.get(id) === asking) return;
+    this.loadingMore.set(id, asking);
     try {
       const page = await conn.client.call("library", { query: { ...this.asked(query), limit: this.pageSize, cursor } });
       if (gen !== this.gen) return;
@@ -266,6 +271,8 @@ export class SourcesLibraryStore {
     } catch (err) {
       if (gen !== this.gen) return;
       this.failed(id, this.loaded.get(id) ?? had, err);
+    } finally {
+      if (this.loadingMore.get(id) === asking) this.loadingMore.delete(id);
     }
   }
 

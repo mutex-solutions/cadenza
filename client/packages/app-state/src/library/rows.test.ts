@@ -3,6 +3,7 @@ import type { LibraryItem } from "@cadenza/app-transport/api";
 import { libItem, yourItem } from "../test/library.ts";
 import type { GroupBy } from "./filters.ts";
 import { bandDetail, libraryRows, type LibraryRow, type SourceLibrary } from "./rows.ts";
+import { EMPTY_VIEW, sortView } from "./view.ts";
 
 const HOUR = 3600_000;
 const NOW = 10 * HOUR;
@@ -196,4 +197,18 @@ describe("bandDetail", () => {
     const s = libraryRows([lib("home", [item])], "client", { now: NOW }).find((r) => r.kind === "session");
     expect(s).toMatchObject({ repo: "shop-web", short: "3f2a", agentId: "claude-code", agent: "Claude Code" });
   });
+});
+
+it("looks at each row a few times, however many sessions there are", () => {
+  let looks = 0;
+  const rows = Array.from({ length: 400 }, (_, n) => {
+    const it = libItem(`a${n}`, { session_id: `s${n % 200}`, updated_at: NOW - n });
+    const { groups } = it;
+    return Object.defineProperty(it, "groups", { enumerable: true, get: () => (looks++, groups) });
+  });
+  const view = sortView({ ...EMPTY_VIEW, pages: rows }, NOW);
+  looks = 0;
+  const shown = libraryRows([lib("home", view.items, { view })], "client", { now: NOW, limited: true });
+  expect(shown.filter((r) => r.kind === "session")).toHaveLength(200);
+  expect(looks).toBeLessThan(10 * rows.length);
 });

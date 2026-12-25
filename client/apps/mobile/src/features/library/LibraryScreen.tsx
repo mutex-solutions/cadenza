@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
-import { isFiltering, linkOpened, rowNewLabel, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
+import { isFiltering, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
@@ -10,13 +10,13 @@ import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Sheet } from "../../ui/Sheet";
 import { AgentPublishNotices } from "./AgentPublishNotice";
-import { BoxRow, type BoxActions } from "./BoxRow";
+import type { BoxActions } from "./BoxRow";
 import { EmptyState } from "./EmptyState";
 import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
-import { ItemRow, type RowPlace } from "./ItemRow";
 import { emptyMessage, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
+import { loadAtEnd, NEAR_END } from "./loadAtEnd";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
@@ -34,6 +34,7 @@ import { useFolded } from "./useFolded";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
+import { useRowRenderer } from "./useRowRenderer";
 import { useShareRequests } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
@@ -95,7 +96,6 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const [pulls, setPulls] = useState(0);
   const shares = useShareRequests();
   const { restore, list: seen } = useArchived();
-  const { senders } = shares;
   const list = useRef<FlatList<LibraryRow>>(null);
   const kept = useScrollKeep(list, props.scroll);
   const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
@@ -106,35 +106,18 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
 
-  const renderRow = useCallback(
-    ({ item: r, index }: { item: LibraryRow; index: number }) => {
-      if (r.kind !== "item") return <BoxRow row={r} rows={rows} index={index} actions={boxes} foldable={!isFiltering(state.filter)} />;
-      const name = r.showSource ? state.libs.find((l) => l.source.id === r.sourceId)?.source.name : undefined;
-      const sel = selected?.source === r.sourceId && selected.id === r.item.id;
-      return (
-        <ItemRow
-          item={r.item}
-          sourceName={name}
-          selected={sel}
-          place={placeOf(rows, index)}
-          now={view.now}
-          thumbs={sources.conns[r.sourceId]?.thumbs}
-          newLabel={rowNewLabel(r.item, opened.entries, r.sourceId)}
-          done={r.done}
-          from={r.item.author === "shared" ? senders[`${r.sourceId}/${r.item.id}`] : undefined}
-          onOpen={(it) => {
-            if (it.author === "shared" && it.shared_url) {
-              const link = linkOpened(it.shared_url, it.title);
-              if (link) recent?.opened(link);
-              props.onOpenLink(it.shared_url);
-            } else props.onOpen(r.sourceId, it.id);
-          }}
-          onMenu={(it) => setMenuItem({ source: r.sourceId, item: it })}
-          onRestore={(it) => restore(r.sourceId, it.id)}
-        />
-      );
+  const renderRow = useRowRenderer(
+    { rows, now: view.now, libs: state.libs, foldable: !isFiltering(state.filter) },
+    {
+      selected,
+      opened: opened.entries,
+      senders: shares.senders,
+      boxes,
+      onOpen: props.onOpen,
+      onOpenLink: props.onOpenLink,
+      onMenu: setMenuItem,
+      onRestore: restore,
     },
-    [props, selected, state.libs, view.now, rows, boxes, state.filter, opened.entries, recent, sources.conns, senders, restore],
   );
   const openRecent = (e: RecentEntry) => {
     if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);
@@ -279,7 +262,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
           />
         }
         onEndReached={loadMore}
-        onEndReachedThreshold={0.5}
+        onEndReachedThreshold={NEAR_END}
+        {...loadAtEnd(loadMore, kept.onScroll)}
         ListFooterComponent={
           <View style={styles.foot}>
             {/* Folded rows add no height, so the end may never be reached by scrolling. */}
@@ -318,11 +302,6 @@ export function LibraryScreen(props: LibraryScreenProps) {
       </Sheet>
     </View>
   );
-}
-
-/** Where an item row sits among its neighbours: a group runs while rows are items. */
-function placeOf(rows: readonly LibraryRow[], i: number): RowPlace {
-  return { first: rows[i - 1]?.kind !== "item", last: rows[i + 1]?.kind !== "item" };
 }
 
 const styles = StyleSheet.create({

@@ -107,16 +107,21 @@ export async function fetchBox(client: Lists, key: string, by: GroupBy, held: re
   return { rows: mine(), whole: !page.next };
 }
 
-/** Asks until nothing else changed the list meanwhile, a few times at most: an older answer could bring back what left. */
-export async function fetchSettled<T>(ask: () => Promise<T>, stamp: () => unknown): Promise<T | undefined> {
+/**
+ * Asks until nothing else changed the list meanwhile, a few times at most: an older answer could bring back what left.
+ * `take` runs in the same step as that check, so nothing can change in between.
+ */
+export async function fetchSettled<T, R>(ask: () => Promise<T>, stamp: () => unknown, take: (got: T) => R): Promise<R | undefined> {
   for (let tries = 0; tries < 3; tries++) {
     const at = stamp();
+    let got: T;
     try {
-      const got = await ask();
-      if (stamp() === at) return got;
+      got = await ask();
     } catch (err) {
       if (stamp() === at) throw err;
+      continue;
     }
+    if (stamp() === at) return take(got);
   }
   return undefined;
 }

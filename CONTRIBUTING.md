@@ -131,6 +131,25 @@ heavy features, prefer the platform to libraries, and import icons one by one.
   prunes the originals), sends the one the client accepts, and inflates the gzip copy for a client that accepts
   neither. Files outside `assets/` are revalidated with an ETag.
 
+### Phone speed
+
+`scripts/phone-speed.py` measures the Android app on an emulator: cold start, a library of 1,000 rows, a long artifact,
+late frames while scrolling, and memory while artifacts are opened one after another. It starts an emulator and a server of
+its own and touches no other phone or database. Build a release APK of both versions
+(`npx expo prebuild --platform android --no-install`, then `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`)
+and run them on the same computer at the same time, so both meet the same load:
+
+```sh
+scripts/phone-speed.py run --label main --apk main.apk --server main/cadenza-server --cli main/cadenza --out main.json &
+scripts/phone-speed.py run --label mine --apk mine.apk --server mine/cadenza-server --cli mine/cadenza --out mine.json \
+  --port 18391 --emulator-port 5612 & wait
+scripts/phone-speed.py compare main.json mine.json
+```
+
+Compare processor time first; the clock moves with whatever else the computer does. The server needs the web app built in
+(`make web`), since it serves the viewer. Before a release, add `--times 100` for the
+99th percentile of starting and opening, and `--minutes 60 --pause 20` for memory after an hour of use.
+
 ### Agents are users too
 
 The agent guide and skills are product surface. They are generated from `internal/spec`; never edit the output. A
