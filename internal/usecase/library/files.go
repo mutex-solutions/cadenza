@@ -65,7 +65,7 @@ func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, 
 			if !threads[i].OwnerMade() {
 				return true, nil
 			}
-			ok, err := s.inLatestVersion(ctx, owner, threads[i].ID, sha256)
+			ok, err := s.inTextNow(ctx, owner, threads[i].ID, sha256)
 			if err != nil || ok {
 				return ok, err
 			}
@@ -79,6 +79,19 @@ func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, 
 
 // fileThreadsPage is how many of a file's threads the file check reads at once.
 const fileThreadsPage = 100
+
+// inTextNow is inLatestVersion after keeping what the owner wrote in the
+// canvas since: they may have removed the file. A canvas whose latest version
+// doesn't hold it is left alone.
+func (s *Service) inTextNow(ctx context.Context, owner kernel.OwnerID, id, sha256 string) (bool, error) {
+	if ok, err := s.inLatestVersion(ctx, owner, id, sha256); err != nil || !ok {
+		return false, err
+	}
+	if err := s.KeepNote(ctx, owner, id); err != nil {
+		return false, err
+	}
+	return s.inLatestVersion(ctx, owner, id, sha256)
+}
 
 // inLatestVersion reports whether the artifact's latest post holds the file
 // or its preview.

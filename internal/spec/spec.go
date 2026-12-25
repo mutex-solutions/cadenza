@@ -210,12 +210,15 @@ const (
 	// FeatureAgentArchive: agents archive their own work, and other agents'
 	// where the owner allows it (agents_archive_others in retention).
 	FeatureAgentArchive = "agent-archive"
+	// FeatureNotes: canvases save themselves (live in draft-save, keep in
+	// draft-publish); the server keeps their versions.
+	FeatureNotes = "notes"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureNotes}
 }
 
 // Discovery is whether the server announces itself on the local network.

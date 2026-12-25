@@ -66,6 +66,9 @@ type removedDraft struct {
 	UpdatedAt   int64           `json:"updated_at"`
 	Revision    int64           `json:"revision"`
 	BaseVersion int             `json:"base_version"`
+	Live        bool            `json:"live,omitempty"`
+	KeptRev     int64           `json:"kept_revision,omitempty"`
+	OnlyOwner   bool            `json:"only_owner,omitempty"`
 }
 
 // snapshot reads what restoring the artifact needs, before a delete removes
@@ -137,7 +140,8 @@ func (r *repo) removedDraft(ctx context.Context, owner kernel.OwnerID, id string
 		return nil, err
 	}
 	return &removedDraft{ID: d.ID, Title: d.Title, Body: d.Body, Files: d.Files, ClientID: d.ClientID, ClientName: d.ClientName,
-		CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), Revision: d.Revision, BaseVersion: d.BaseVersion}, nil
+		CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), Revision: d.Revision, BaseVersion: d.BaseVersion,
+		Live: d.Live, KeptRev: d.KeptRevision, OnlyOwner: d.OnlyOwner}, nil
 }
 
 // ClaimPurge locks the deleted mark if the artifact is still to be purged.
@@ -188,7 +192,7 @@ func (r *repo) RemovedForUpdate(ctx context.Context, owner kernel.OwnerID, id st
 	if d := x.Draft; d != nil {
 		out.Draft = &library.Draft{ID: d.ID, Owner: owner, ArtifactID: id, Title: d.Title, Body: d.Body, Files: d.Files,
 			ClientID: d.ClientID, ClientName: d.ClientName, CreatedAt: tm(d.CreatedAt), UpdatedAt: tm(d.UpdatedAt), Revision: d.Revision,
-			BaseVersion: d.BaseVersion}
+			BaseVersion: d.BaseVersion, Live: d.Live, KeptRevision: d.KeptRev, OnlyOwner: d.OnlyOwner}
 	}
 	return out, nil
 }

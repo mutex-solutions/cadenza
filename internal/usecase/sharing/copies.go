@@ -26,21 +26,21 @@ func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SentCopy{}, err
 	}
-	if err := s.update(ctx, sent); err != nil {
+	if err := s.update(ctx, sent, 0); err != nil {
 		return SentCopy{}, err
 	}
 	return s.sentWire(ctx, sent, "")
 }
 
-// update moves a copy to the original's latest version, as the owner may.
-func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
+// update moves a copy to a version of its original, 0 for what is written now, as the owner may.
+func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent, version int) error {
 	if sent.Removed() {
 		return errCopyRemoved()
 	}
 	if sent.Unfinished() {
 		return errUnconfirmed()
 	}
-	snap, err := s.d.Artifacts.Snapshot(ctx, sent.Owner, sent.ArtifactID, 0)
+	snap, err := s.d.Artifacts.Snapshot(ctx, sent.Owner, sent.ArtifactID, version)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 			return SentCopy{}, err
 		}
 		if latest > sent.Version {
-			if err := s.update(ctx, sent); err != nil {
+			if err := s.update(ctx, sent, 0); err != nil {
 				return SentCopy{}, err
 			}
 		}
@@ -334,5 +334,15 @@ func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host s
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return s.takenDown(sentView(sent, host, latest, seen)), nil
+	v := sentView(sent, host, latest, seen)
+	if sent.Sync == sharingdomain.SyncAuto && !sent.Removed() {
+		st, err := s.d.Artifacts.NoteState(ctx, sent.Owner, sent.ArtifactID)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return SentCopy{}, err
+		}
+		if until := waitsUntil(st); err == nil && (v.Behind > 0 || st.Dirty) && s.d.Clock.Now().Before(until) {
+			v.WaitsUntil = kernel.Millis(until)
+		}
+	}
+	return s.takenDown(v), nil
 }

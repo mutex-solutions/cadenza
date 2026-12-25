@@ -28,6 +28,9 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	err = s.checked(ctx, a, in.ThreadID, func(g *gate) error {
 		pl := *plan
 		pl.target.gate = g
+		if err := s.keepBeforeEdit(ctx, a, g, in.ThreadID); err != nil {
+			return err
+		}
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
 			out, err = s.postIn(ctx, r, rec, a, pl)
@@ -96,6 +99,15 @@ func (pl postPlan) savePost(ctx context.Context, r Repo) error {
 	return r.CreatePost(ctx, pl.post)
 }
 
+// storePost stores the post. A version of the owner's canvas becomes the
+// text the owner's editor goes on from.
+func (s *Service) storePost(ctx context.Context, r Repo, rec *recorder, to placed, pl postPlan) error {
+	if err := pl.savePost(ctx, r); err != nil || to.created || !to.t.OwnerMade() {
+		return err
+	}
+	return s.followVersion(ctx, r, rec, to.t, pl.post, pl.post.CreatedAt)
+}
+
 // placed is the thread a post or question goes to.
 type placed struct {
 	t       *Thread
@@ -141,7 +153,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return ShowOutput{}, err
 	}
-	if err := pl.savePost(ctx, r); err != nil {
+	if err := s.storePost(ctx, r, rec, to, pl); err != nil {
 		return ShowOutput{}, err
 	}
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {

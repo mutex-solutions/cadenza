@@ -48,6 +48,15 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return ThreadView{}, err
 	}
+	// The draft comes before the versions: when one is added in between, the
+	// view has it beside the draft's older revision, and a save made from that
+	// is refused. The other way round it would cover a version not shown.
+	var draft *NoteDraft
+	if row.OwnerMade() && row.Kind == librarydomain.KindCanvas {
+		if draft, err = s.noteDraft(ctx, owner, id); err != nil {
+			return ThreadView{}, err
+		}
+	}
 	posts, err := s.store.ListPosts(ctx, owner, id)
 	if err != nil {
 		return ThreadView{}, err
@@ -60,7 +69,7 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return ThreadView{}, err
 	}
-	v := ThreadView{Thread: row.Summary(), Posts: []PostView{}, Questions: []QuestionView{}, Replies: []ReplyView{}}
+	v := ThreadView{Thread: row.Summary(), Draft: draft, Posts: []PostView{}, Questions: []QuestionView{}, Replies: []ReplyView{}}
 	if v.ArchivedBy, err = s.archivedBy(ctx, &row.Thread); err != nil {
 		return ThreadView{}, err
 	}

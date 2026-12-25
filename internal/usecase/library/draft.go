@@ -34,6 +34,15 @@ type Draft struct {
 	// BaseVersion is the published version of the canvas the text was made
 	// from; 0 when the app that saved it didn't say.
 	BaseVersion int
+	// Live: the server may keep this draft's text as a version by itself
+	// (note.go). Only a save that says so makes a draft live.
+	Live bool
+	// KeptRevision is the revision last kept; equal to Revision, the draft
+	// holds nothing that is no version.
+	KeptRevision int64
+	// OnlyOwner: the canvas this draft becomes starts hidden and for the
+	// owner only.
+	OnlyOwner bool
 }
 
 // NewDraft starts a draft, of a new canvas or of the canvas artifactID.
@@ -99,7 +108,7 @@ func (d *Draft) Wire() DraftView {
 	}
 	return DraftView{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, Body: d.Body, Files: files,
 		CreatedAt: kernel.Millis(d.CreatedAt), UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision,
-		BaseVersion: d.BaseVersion}
+		BaseVersion: d.BaseVersion, Live: d.Live, Dirty: d.Dirty()}
 }
 
 // checkFiles checks the files of an upload or a canvas: at most

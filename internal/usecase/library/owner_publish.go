@@ -169,7 +169,13 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 			return PublishOutput{}, err
 		}
 	} else if in.Revision != d.Revision {
+		if in.Keep {
+			return PublishOutput{}, movedOn(d)
+		}
 		return PublishOutput{}, draftMovedOn()
+	}
+	if in.Keep {
+		return s.keepNow(ctx, d, in.BaseVersion)
 	}
 	if err := d.publishable(); err != nil {
 		return PublishOutput{}, err
@@ -188,9 +194,55 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 		if out, err = s.publishIn(ctx, r, rec, t, created, v); err != nil {
 			return err
 		}
+		if created {
+			if err := s.startAudience(ctx, r, rec, t, d, now); err != nil {
+				return err
+			}
+		}
 		return s.removeDraft(ctx, r, rec, d, t.ID, now)
 	})
 	return out, err
+}
+
+// keepNow keeps a live draft's text as a version because its app asks, when
+// the owner leaves the canvas. The draft stays. read is the draft as the
+// caller saw it, base the version the app made it from, 0 when it doesn't say.
+func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOutput, error) {
+	if !read.Live {
+		return PublishOutput{}, kernel.Invalid("draft %s is not kept by the server", read.ID).
+			WithFix("save it with live first, or publish without keep")
+	}
+	if err := s.files.Confirm(ctx, read.Owner, withPreviews(read.Files)); err != nil {
+		return PublishOutput{}, err
+	}
+	now := s.clock.Now()
+	var out kept
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		t, d, err := lockNote(ctx, r, read.Owner, read.ID)
+		if err != nil {
+			return err
+		}
+		if d.Revision != read.Revision {
+			return movedOn(d)
+		}
+		if !d.Dirty() {
+			out = kept{artifactID: d.ArtifactID, version: d.BaseVersion}
+			if t != nil {
+				latest, err := latestPost(ctx, r, t)
+				if err != nil || latest == nil {
+					return err
+				}
+				out.postID, out.version = latest.ID, latest.Seq
+			}
+			return nil
+		}
+		if t != nil && base != 0 && base != t.Version() {
+			return notFromLatest(t, base)
+		}
+		out, err = s.keepIn(ctx, r, rec, t, d, now)
+		return err
+	})
+	return PublishOutput{ArtifactID: out.artifactID, PostID: out.postID, Version: out.version}, err
 }
 
 // draftCanvas is the canvas a draft publishes to. It checks inside the
@@ -212,7 +264,8 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int
 	if err != nil {
 		return nil, false, err
 	}
-	if d.Revision != read.Revision {
+	// Keeping a new canvas gives the draft its canvas, not a new revision.
+	if d.Revision != read.Revision || d.ArtifactID != read.ArtifactID {
 		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
 	}
 	if t != nil {
@@ -267,6 +320,8 @@ type version struct {
 	blockFiles []media.FileRef
 	retryID    string
 	at         time.Time
+	// kept: the server keeps it by itself (Thread.KeepVersion).
+	kept bool
 }
 
 // attachments are the version's files in order, around its filled
@@ -294,7 +349,11 @@ func (v version) attachments() []Attachment {
 // t when it is new.
 func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Thread, created bool, v version) (PublishOutput, error) {
 	now := v.at
-	seq, err := t.PublishVersion(v.title, now)
+	add := t.PublishVersion
+	if v.kept {
+		add = t.KeepVersion
+	}
+	seq, err := add(v.title, now)
 	if err != nil {
 		return PublishOutput{}, err
 	}

@@ -38,6 +38,8 @@ type Artifacts interface {
 	AgentSnapshot(ctx context.Context, a library.Actor, id string) (library.Snapshot, error)
 	// LatestVersion is the artifact's latest published version.
 	LatestVersion(ctx context.Context, owner kernel.OwnerID, id string) (int, error)
+	// NoteState is the latest version, and for a canvas when it last changed.
+	NoteState(ctx context.Context, owner kernel.OwnerID, id string) (library.NoteState, error)
 	// DeleteUncopied deletes the artifact unless a copy of it is still out
 	// there, and reports whether it did.
 	DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)

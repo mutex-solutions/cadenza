@@ -2,10 +2,11 @@
 -- removes with it.
 
 -- name: CreateDraft :exec
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version,
+  live, kept_revision, only_owner)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
   sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(revision),
-  sqlc.arg(base_version));
+  sqlc.arg(base_version), sqlc.arg(live), sqlc.arg(kept_revision), sqlc.arg(only_owner));
 
 -- name: GetDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -19,20 +20,36 @@ UPDATE drafts SET title = title WHERE owner_id = sqlc.arg(owner_id) AND id = sql
 
 -- name: UpdateDraft :execrows
 UPDATE drafts SET title = sqlc.arg(title), body = sqlc.arg(body), files = sqlc.arg(files),
-  updated_at = sqlc.arg(updated_at), revision = revision + 1, base_version = sqlc.arg(base_version)
+  updated_at = sqlc.arg(updated_at), revision = revision + 1, base_version = sqlc.arg(base_version),
+  live = sqlc.arg(live), only_owner = sqlc.arg(only_owner)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: MarkDraftKept :execrows
+-- The draft's text is a version of the canvas now, or holds nothing to keep.
+-- The revision stays: the editor goes on saving to the same draft.
+UPDATE drafts SET artifact_id = sqlc.arg(artifact_id), base_version = sqlc.arg(base_version), kept_revision = revision
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: ListDraftsToKeep :many
+-- Live drafts of every account with text that is no version yet and no save
+-- since the given time, the longest waiting first, after a given one.
+SELECT owner_id, id, updated_at FROM drafts
+WHERE live AND revision <> kept_revision AND updated_at <= sqlc.arg(idle_since)
+  AND (updated_at > sqlc.arg(after_at) OR (updated_at = sqlc.arg(after_at) AND id > sqlc.arg(after_id)))
+ORDER BY updated_at, id
+LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: DeleteDraft :exec
 DELETE FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListDrafts :many
--- What the library lists of each draft: never the body or files. Every
--- draft: spec.MaxDrafts bounds them.
-SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name FROM drafts WHERE owner_id = sqlc.arg(owner_id)
+-- What the library lists of each draft: never the body or files.
+SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision FROM drafts WHERE owner_id = sqlc.arg(owner_id)
 ORDER BY updated_at DESC, id DESC;
 
 -- name: CountDrafts :one
-SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = sqlc.arg(owner_id);
+-- Drafts with no canvas behind them: spec.MaxDrafts bounds these.
+SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = '';
 
 -- name: RecordDeletedArtifact :exec
 INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at, snapshot)

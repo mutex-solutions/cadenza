@@ -121,7 +121,7 @@ func DraftToSpec(v library.DraftView) spec.Draft {
 // DraftInputFromSpec converts the contract's DraftInput to the use case's.
 func DraftInputFromSpec(v spec.DraftInput) library.DraftInput {
 	return library.DraftInput{ID: v.ID, NewID: v.NewID, ArtifactID: v.ArtifactID, Title: v.Title, Body: v.Body, Files: v.Files,
-		Revision: v.Revision, BaseVersion: v.BaseVersion, BaseTitle: v.BaseTitle}
+		Revision: v.Revision, BaseVersion: v.BaseVersion, BaseTitle: v.BaseTitle, Live: v.Live, OnlyYou: v.OnlyYou}
 }
 
 // DraftListToSpec converts the use case's DraftList to the contract's.
@@ -400,6 +400,7 @@ func ThreadViewToSpec(v library.ThreadView) spec.ThreadView {
 		Replies:    mapSlice(v.Replies, ReplyViewToSpec),
 		Origin:     mapPtr(v.Origin, FileOriginToSpec),
 		ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy),
+		Draft:      mapPtr(v.Draft, func(d library.NoteDraft) spec.NoteDraft { return spec.NoteDraft(d) }),
 	}
 }
 

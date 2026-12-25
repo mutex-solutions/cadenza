@@ -15,12 +15,25 @@ type ThreadView struct {
 	Origin *FileOrigin `json:"origin,omitempty"`
 	// ArchivedBy is set while an agent's archiving of it stands.
 	ArchivedBy *ArchivedBy `json:"archived_by,omitempty"`
+	// Draft is set on a canvas that has a draft.
+	Draft *NoteDraft `json:"draft,omitempty"`
 }
 
 // ArchivedBy is the agent (its id) that archived an artifact, and when (Unix ms).
 type ArchivedBy struct {
 	Agent string `json:"agent"`
 	At    int64  `json:"at"`
+}
+
+// NoteDraft is the draft of a canvas as its thread names it: where the
+// editor saves to, and whether it holds text that is no version yet.
+type NoteDraft struct {
+	ID          string `json:"id"`
+	Revision    int64  `json:"revision"`
+	BaseVersion int    `json:"base_version,omitempty"`
+	Live        bool   `json:"live,omitempty"`
+	Dirty       bool   `json:"dirty,omitempty"`
+	UpdatedAt   int64  `json:"updated_at"`
 }
 
 // PostView is one post as the owner sees it.
