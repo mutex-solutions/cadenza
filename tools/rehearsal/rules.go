@@ -81,9 +81,11 @@ var answerRules = []rule{
 		},
 		why: "agents read what a text file is (changelog)"},
 	{by: "v0.3.6", where: regexp.MustCompile(`^\S+ /reports reports\[\] (name|email|details)$`), kind: changed, when: reporterHidden, why: noReporter},
-	{by: "v0.3.6", where: regexp.MustCompile(`^\S+ /reports reports\[\] signature$`), kind: lost, when: reporterHidden, why: noReporter},
+	{by: "v0.3.6", where: regexp.MustCompile(`^\S+ /reports reports\[\] (signature|note)$`), kind: lost, when: reporterHidden, why: noReporter},
 	{by: "v0.3.6", where: regexp.MustCompile(`^an agent of \S+ \{id\} /responses next_step$`), kind: changed, when: namesMore,
 		why: "an empty inbox looks through the agent's latest 50 sessions, so it can also name older work (changelog)"},
+	{by: "v0.3.6", where: regexp.MustCompile(`^an agent of \S+ \{id\} /artifacts artifacts\[\] version$`), kind: changed,
+		when: func(d difference) bool { return d.was == "1" && d.is == "0" }, why: "a question alone is no version (changelog)"},
 	{by: "v0.3.7", where: agentThreads, kind: changed, when: func(d difference) bool { return d.was == oneOrder && d.is == newestFirst },
 		why: "what an agent may continue is listed newest first; before, what it was let edit came last, in any order"},
 }
@@ -93,7 +95,7 @@ var agentThreads = regexp.MustCompile(`^an agent of \S+ \{id\} /threads threads$
 // textFiles are the types of the text files the rehearsal stores, by the ending of their name.
 var textFiles = map[string]string{".md": "text/markdown", ".csv": "text/csv"}
 
-const noReporter = "an admin somebody reported no longer sees who sent the report or what they wrote (changelog)"
+const noReporter = "an admin somebody reported no longer sees who sent the report, what they wrote or the note of who decided it (changelog)"
 
 // reporterHidden says that a report is about the reading admin's own page, and that the field is empty now.
 func reporterHidden(d difference) bool { return d.now["own"] == true && d.is == "" }

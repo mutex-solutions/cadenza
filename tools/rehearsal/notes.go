@@ -62,13 +62,13 @@ type note struct {
 }
 
 // A secret names its owner, so that it is found in what anybody else reads.
-const secretBegins = "chưa-ai-đọc-"
+const unreadBegins = "chưa-ai-đọc-"
 
 func secretOf(who *person, n int) string {
-	return fmt.Sprintf("%s%s-số-%d", secretBegins, who.handle, n)
+	return fmt.Sprintf("%s%s-số-%d", unreadBegins, who.handle, n)
 }
 
-var secrets = regexp.MustCompile(secretBegins + `([a-z-]+)-số-\d+`)
+var secrets = regexp.MustCompile(unreadBegins + `([a-z-]+)-số-\d+`)
 
 // leaks are the readers who got words that only their writer had, by who asked what.
 func leaks(seen map[string][]byte, people []*person) []string {

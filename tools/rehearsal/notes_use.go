@@ -390,7 +390,7 @@ func (r *run) leftAlone(ctx context.Context, notes []*note) {
 // untouched says that the words in a leak are of somebody who did nothing after the upgrade.
 func (r *run) untouched(leak string) bool {
 	for i, p := range r.people {
-		if i%3 == 0 && strings.Contains(leak, secretBegins+p.handle+"-số-") {
+		if i%3 == 0 && strings.Contains(leak, unreadBegins+p.handle+"-số-") {
 			return true
 		}
 	}
