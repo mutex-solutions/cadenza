@@ -170,7 +170,7 @@ func sentEarlier(ctx context.Context, r Repo, owner kernel.OwnerID, threadID, se
 func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, in SendAnswersInput, now time.Time) ([]SentReply, error) {
 	sent := make([]SentReply, 0, len(in.Comments)+len(in.Answers)+1)
 	for i, c := range in.Comments {
-		one, err := s.storeCommentOnce(ctx, r, rec, w, c, in.SendID, now)
+		one, err := s.storeCommentOnce(ctx, r, rec, w, c, sending{id: in.SendID, now: now})
 		if err != nil {
 			return nil, ofItem(commentName(i), err)
 		}
@@ -194,19 +194,25 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, 
 	return sent, nil
 }
 
+// sending is the send an item belongs to, and when it came.
+type sending struct {
+	id  string
+	now time.Time
+}
+
 // storeCommentOnce stores a comment of a send, unless one with its id and
 // content is stored already: two tabs show one queue, so both may send it.
 // Read under the artifact's lock, as the send's own receipt is.
-func (s *Service) storeCommentOnce(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, sendID string, now time.Time) (SentReply, error) {
+func (s *Service) storeCommentOnce(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, in sending) (SentReply, error) {
 	if c.SendID == "" { // from an older app
-		return s.storeComment(ctx, r, rec, w, c, sendID, now)
+		return s.storeComment(ctx, r, rec, w, c, in)
 	}
 	// Other words under the same id are another comment: it was changed after it went.
 	mark, err := fingerprint(c)
 	if err != nil {
 		return SentReply{}, err
 	}
-	rc := AnswerReceipt{Owner: w.t.Owner, SendID: "comment:" + mark, ThreadID: w.t.ID, Fingerprint: mark, CreatedAt: now}
+	rc := AnswerReceipt{Owner: w.t.Owner, SendID: "comment:" + mark, ThreadID: w.t.ID, Fingerprint: mark, CreatedAt: in.now}
 	was, found, err := sentEarlier(ctx, r, rc.Owner, rc.ThreadID, rc.SendID, mark)
 	if err != nil {
 		return SentReply{}, err
@@ -214,14 +220,14 @@ func (s *Service) storeCommentOnce(ctx context.Context, r Repo, rec *recorder, w
 	if found {
 		return was.Replies[0], nil
 	}
-	one, err := s.storeComment(ctx, r, rec, w, c, sendID, now)
+	one, err := s.storeComment(ctx, r, rec, w, c, in)
 	if err != nil {
 		return SentReply{}, err
 	}
 	return one, keepReceipt(ctx, r, rc, sentResult{Replies: []SentReply{one}})
 }
 
-func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, sendID string, now time.Time) (SentReply, error) {
+func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, in sending) (SentReply, error) {
 	t := w.t
 	p, err := r.GetPost(ctx, t.Owner, c.PostID)
 	if err != nil {
@@ -233,13 +239,13 @@ func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w hel
 	if err := checkSpot(c.Spot, p); err != nil {
 		return SentReply{}, err
 	}
-	to, err := recipient(ctx, r, t, now, p.SessionID, c.SessionID)
+	to, err := recipient(ctx, r, t, in.now, p.SessionID, c.SessionID)
 	if err != nil {
 		return SentReply{}, err
 	}
 	rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
-		Kind: c.Kind, Text: c.Text, Spot: c.Spot, SendID: sendID, CreatedAt: now}
-	if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
+		Kind: c.Kind, Text: c.Text, Spot: c.Spot, SendID: in.id, CreatedAt: in.now}
+	if err := s.saveReply(ctx, r, rec, w, rep, in.now); err != nil {
 		return SentReply{}, err
 	}
 	return SentReply{ReplyID: rep.ID, SessionID: to}, nil
