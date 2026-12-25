@@ -10,7 +10,8 @@ export const look: Extension = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--prose)", lineHeight: "1.65", overflowX: "auto" },
   ".cm-content": { minWidth: "0", maxWidth: "45rem", margin: "0 auto", padding: "1rem 1.25rem 40vh", caretColor: "var(--pencil)" },
-  ".cm-line": { padding: "0" },
+  // Each line reads from the side its own letters start on: Arabic and Hebrew from the right.
+  ".cm-line": { padding: "0", unicodeBidi: "plaintext" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-content ::selection": {
     backgroundColor: "var(--pencilSoft)",
   },

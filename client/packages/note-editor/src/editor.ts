@@ -72,6 +72,7 @@ class Editor implements NoteEditor {
       this.finder.of(this.findNow),
       keymap.of([...noteKeys, { key: "Mod-f", run: () => (void this.openFind(), true) }, ...moveKeys, ...historyKeymap]),
       EditorView.lineWrapping,
+      EditorView.perLineTextDirection.of(true),
       EditorView.contentAttributes.of({
         "aria-label": S.noteEditor.label,
         spellcheck: "true",
