@@ -792,6 +792,17 @@ func (q *Queries) SetAccountSuspended(ctx context.Context, arg SetAccountSuspend
 	return result.RowsAffected()
 }
 
+const sumAllFileBytes = `-- name: SumAllFileBytes :one
+SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files
+`
+
+func (q *Queries) SumAllFileBytes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sumAllFileBytes)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const sumFileBytes = `-- name: SumFileBytes :one
 SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = ?1
 `

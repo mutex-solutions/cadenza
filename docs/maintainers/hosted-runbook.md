@@ -117,6 +117,60 @@ An address that used its 5 gets the same answer and no code. `cadenza_app_signup
 those, and the log has one warning an hour. A shared office address can reach it. If it climbs for everybody, the
 ingress is missing from `CADENZA_TRUSTED_PROXIES`, so every phone has the proxy's address.
 
+### SignupJump
+
+More than 50 accounts were made by open sign-up in an hour (`cadenza_accounts_created_total{by="signup"}`; invited
+people and SSO are counted apart).
+
+1. Was there a launch, a post or a talk? Then it is good news. Watch [EmailJump](#emailjump) and
+   [StorageGrowingFast](#storagegrowingfast).
+2. Look at the new accounts in the web app, under **Admin → Users**. Many addresses at one unknown domain, or names
+   that look made up, are a script.
+3. To stop it, [close sign-up](#close-sign-up).
+4. Disable the bad accounts under **Admin → Users**. Check that Turnstile is on; Admin shows it.
+
+#### Close sign-up
+
+Set `CADENZA_SIGNUP=invite` in the API's environment and restart it. New addresses then get no account, and codes
+already sent to them stop working. Existing accounts keep working and can still sign in, and invites still make
+accounts. Set it back to `open` when it is over. `/api/v1/version` shows the mode in force as `signup`.
+
+### EmailJump
+
+The server gave the mail server more than 300 emails in an hour, sent or failed. Most are sign-in codes; invites are
+the rest.
+
+1. With [SignupJump](#signupjump): somebody makes accounts in bulk. Follow that section.
+2. Without it: somebody may be asking for codes for addresses that are not theirs. The server's log has no client
+   addresses, so find who sends those requests at the edge (Cloudflare) and block them there.
+3. With open sign-up every address that asks gets an email. [Close sign-up](#close-sign-up) and only existing accounts
+   get codes.
+4. Check the mail provider's page for bounces and complaints. Too many of them can get the sender blocked.
+
+### EmailsFailing
+
+More than 10 emails failed in an hour, and they are over a fifth of all. People may not get their sign-in codes.
+
+1. The log says why: `sending a sign-in email failed`, with a reason and the mail server's code. `/healthz` also says
+   when the settings stop every email.
+2. Every email fails: is the mail provider up, is its password still valid, is its sending limit used?
+3. Only some fail: the mail server refuses the addresses. With many new addresses it is a script; see
+   [EmailJump](#emailjump).
+
+### StorageGrowingFast
+
+All accounts together stored over 10 GB of new files in 6 hours (`cadenza_stored_bytes`; a file two accounts hold
+counts twice).
+
+1. Find who: **Admin → Users** shows what each account stores.
+2. A few accounts that look like abuse: disable them. Disabling keeps their files; delete the account to remove them.
+3. Real use: give the account a limit there (**Storage limit**), or lower `CADENZA_QUOTA_MB` for all accounts without
+   their own.
+4. Many new accounts that each store a little: [close sign-up](#close-sign-up).
+
+`cadenza_stored_bytes` and `cadenza_accounts` are read once a minute. If the database can't answer in 2 seconds, both
+are missing from `/metrics` until it can, and the log says so once.
+
 ### ReportWaiting
 
 A takedown notice, an abuse report or a **Block and report** has waited a day for a decision. The owner and the
