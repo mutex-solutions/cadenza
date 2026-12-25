@@ -22,7 +22,7 @@ jest.mock("../../native/newPlace", () => ({ savePlace: jest.fn() }));
 
 const HOME = aSource("https://home.test", "Home");
 
-/** A source that answers as the 0.3.5 server does; `features` is what its version names. */
+/** A source that answers as the 0.3.7 server does; `features` is what its version names. */
 function setup(features: string[] | "unreachable") {
   const server = noteServer((call) => {
     if (call.path === "/api/v1/version")
@@ -89,7 +89,7 @@ describe("CanvasPage", () => {
     await noteMocks.notes.of(HOME.id).put({ key: "n1", text, updatedAt: 1, unsent: true, state: { newId: "x", revision: 0, base: text } });
     await render(<CanvasPage source={HOME.id} noteKey="n1" />, { wrapper: s.Wrapper });
     await waitFor(() => expect(notePage.text).toBe("Trip\npack"));
-    expect(await screen.findByText(/older than 0.3.5/)).toBeTruthy();
+    expect(await screen.findByText(/older than 0.3.7/)).toBeTruthy();
     expect(s.server.saves()).toEqual([]);
   });
 });

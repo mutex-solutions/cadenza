@@ -19,7 +19,7 @@ import { useTheme } from "../../theme";
 const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
   { category: "appearance", title: "Appearance", sub: "Theme, style, colours, font and text size." },
   { category: "notifications", title: "Notifications", sub: "Which kinds notify you, private titles and quiet hours." },
-  { category: "notes", title: "Notes", sub: "Who a new note starts for. Syncs through servers from 0.3.5." },
+  { category: "notes", title: "Notes", sub: "Who a new note starts for. Syncs through servers from 0.3.7." },
   { category: "sources", title: "List of sources", sub: "Addresses and names. Each phone signs in to each source itself." },
 ];
 

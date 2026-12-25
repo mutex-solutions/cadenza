@@ -89,6 +89,7 @@ describe("SettingsSyncSection", () => {
     expect(screen.getByText("Appearance")).toBeTruthy();
     expect(screen.getByText("Notifications")).toBeTruthy();
     expect(screen.getByText("List of sources")).toBeTruthy();
+    expect(screen.getByText(/Who a new note starts for\. Syncs through servers from 0\.3\.7\./)).toBeTruthy();
     await fireEvent(screen.getByTestId("sync-notifications"), "onChange", false);
     expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ categories: ["appearance", "sources", "notes"] }));
     await fireEvent.press(screen.getByText("Cadenza Hosted"));

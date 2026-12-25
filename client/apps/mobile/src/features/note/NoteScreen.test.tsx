@@ -335,7 +335,7 @@ describe("NoteScreen", () => {
     await show({ place: HOME.id }, s.place);
     await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
     await type("Private\nthought");
-    expect(await screen.findByText(/Home is older than 0.3.5 and can't take notes yet/)).toBeTruthy();
+    expect(await screen.findByText(/Home is older than 0.3.7 and can't take notes yet/)).toBeTruthy();
     expect(s.server.saves()).toHaveLength(0);
     expect((await notes.of(HOME.id).list())[0]).toMatchObject({ text: { body: "thought" }, unsent: true });
   });
@@ -431,7 +431,7 @@ describe("NoteScreen", () => {
       await fireEvent.press(screen.getByTestId("note-more"));
       await fireEvent.press(screen.getByTestId("note-move"));
       await fireEvent.press(screen.getByTestId("note-move-go"));
-      expect(await screen.findByText(/Home is older than 0.3.5 and can't take notes yet/)).toBeTruthy();
+      expect(await screen.findByText(/Home is older than 0.3.7 and can't take notes yet/)).toBeTruthy();
       expect(s.server.saves()).toHaveLength(0);
       expect(publishes(s)).toHaveLength(0);
       expect(await notes.of(PHONE).list()).toHaveLength(1);
@@ -446,7 +446,7 @@ describe("NoteScreen", () => {
       await fireEvent.press(screen.getByTestId("note-more"));
       await fireEvent.press(screen.getByTestId("note-move"));
       await fireEvent.press(screen.getByTestId("note-move-only-you"));
-      expect(await screen.findByText(/older than 0.3.5/)).toBeTruthy();
+      expect(await screen.findByText(/older than 0.3.7/)).toBeTruthy();
       expect(s.server.saves()).toHaveLength(0);
       expect(publishes(s)).toHaveLength(0);
     });
