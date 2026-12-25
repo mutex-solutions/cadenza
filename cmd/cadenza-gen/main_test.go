@@ -68,11 +68,11 @@ func TestGuideCoversTheSpec(t *testing.T) {
 func TestCoverageCatchesAddedAndRemovedCommands(t *testing.T) {
 	g := Guide()
 	added := specContract()
-	added.commands = append(append([]spec.Command(nil), added.commands...), spec.Command{Name: "archive", Agent: true,
-		Flags: []spec.Flag{{Name: "to", Value: true}}, Exits: []spec.ExitCode{{Code: 3, Meaning: "not archived"}}})
-	added.tools = append(append([]string(nil), added.tools...), "archive")
-	want := []string{`command "archive" has no row in the guide`, "exit code 3 (not archived) is not in the guide",
-		`MCP tool "archive" is not in the guide's "## MCP tools" section`}
+	added.commands = append(append([]spec.Command(nil), added.commands...), spec.Command{Name: "pause", Agent: true,
+		Flags: []spec.Flag{{Name: "to", Value: true}}, Exits: []spec.ExitCode{{Code: 3, Meaning: "not paused"}}})
+	added.tools = append(append([]string(nil), added.tools...), "pause")
+	want := []string{`command "pause" has no row in the guide`, "exit code 3 (not paused) is not in the guide",
+		`MCP tool "pause" is not in the guide's "## MCP tools" section`}
 	if got := coverageProblems(g, added); !reflect.DeepEqual(got, want) {
 		t.Errorf("added command: got %q, want %q", got, want)
 	}

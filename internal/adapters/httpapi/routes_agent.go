@@ -66,6 +66,9 @@ func (a *API) agentRoutes() map[string]handler {
 			}
 			return ok(w, specmap.DoneOutputToSpec(out))
 		},
+		"archive": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, a.d.Library.Archive(r.Context(), actor(p), r.PathValue("id")))
+		},
 		"threads": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var out spec.ThreadList
 			var err error

@@ -413,3 +413,45 @@ describe("another tab with the same question", () => {
     expect(kept("q_1")).toBeNull();
   });
 });
+
+describe("the server", () => {
+  const path = "/api/v1/artifacts/t1/unsent";
+  it("hears that words wait here, and that they went, never the words", async () => {
+    const { f } = open(threadView("t1", { questions: [question("q_1")] }), {
+      [`POST ${path}`]: () => ({ body: {} }),
+      "POST /api/v1/questions/q_1/answer": sent,
+    });
+    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    expect(f.of("POST", path)).toEqual([]);
+    fireEvent.click(within(card).getByRole("radio", { name: /Retry once/ }));
+    await waitFor(() => expect(f.of("POST", path).map((c) => c.body)).toEqual([{ unsent: true }]));
+    fireEvent.click(within(card).getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(f.of("POST", path).map((c) => c.body)).toEqual([{ unsent: true }, { unsent: false }]));
+  });
+
+  // The server knows the browser, not its tabs, so they tell each other.
+  it("hears again that words wait here when another tab's are gone, and the other tabs hear when these go", async () => {
+    // Its own question: the pages of earlier tests still follow theirs.
+    const { f } = open(threadView("t1", { questions: [question("q_tabs")] }), {
+      [`POST ${path}`]: () => ({ body: {} }),
+      "POST /api/v1/questions/q_tabs/answer": sent,
+    });
+    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const said = () => f.of("POST", path).map((c) => (c.body as { unsent: boolean }).unsent);
+    const heard: unknown[] = [];
+    const other = new BroadcastChannel("cadenza.unsent");
+    other.onmessage = (e) => heard.push(e.data);
+    try {
+      fireEvent.click(within(card).getByRole("radio", { name: /Retry once/ }));
+      await waitFor(() => expect(said()).toEqual([true]));
+      other.postMessage("t1");
+      await waitFor(() => expect(said()).toEqual([true, true]));
+      expect(heard).toEqual([]);
+      fireEvent.click(within(card).getByRole("button", { name: /^Send/ }));
+      await waitFor(() => expect(heard).toEqual(["t1"]));
+      expect(said()).toEqual([true, true, false]);
+    } finally {
+      other.close();
+    }
+  });
+});

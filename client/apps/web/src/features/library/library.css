@@ -675,6 +675,29 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.archby {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: -0.5rem;
+  padding: 0 0.875rem 0.375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.archby span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archby .linkbtn {
+  flex: none;
+  margin-left: auto;
+}
+.compact .archby {
+  margin-top: 0;
+  padding: 0 0.5rem 0.375rem;
+}
 /* The ⋯ button sits over the thumbnail while it shows. */
 .lrow .row-more,
 .lrow .menu-wrap .row-more {

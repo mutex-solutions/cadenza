@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   agentLabel,
+  archivedLine,
   artifactCrumbs,
   artifactMeta,
   holdsOnlyQuestions,
@@ -32,6 +33,7 @@ import { artifactPath, editPath } from "./paths.ts";
 import { PutBack } from "./PutBack.tsx";
 import { Reading } from "./Reading.tsx";
 import { jumpSection } from "./sections.ts";
+import { useUnsentMark } from "./useArchiveMarks.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import { useKeepFocus } from "./useKeepFocus.ts";
@@ -120,6 +122,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: (keyboard?: boolean) => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  useUnsentMark(id, view);
   const shown = useShownPost(view, dialog !== null, saved);
   const { round, pick } = shown;
   const setRound = (at: number) => pick(view?.posts[at]?.id);
@@ -305,7 +308,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         {access.error ? <ErrorText error={access.error} onRetry={retry} /> : null}
         {t.status === "archived" && (
           <div className="cz-archived" role="note">
-            Archived. It's out of the library; Library ⋯ → Archived lists it.
+            {view.archived_by ? archivedLine(view.archived_by) : "Archived"}. It's out of the library; Library ⋯ → Archived lists it.
             {restore && (
               <button type="button" className="cz-link" onClick={restore}>
                 {S.menu.restore}

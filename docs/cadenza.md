@@ -31,6 +31,8 @@ Pass file paths, never contents.
   Answer one of your human's comments.
 - `cadenza done --summary "Checkout redesign shipped"`
   Mark an artifact ready for review: the work is finished. Flags: --artifact --summary.
+- `cadenza archive t_123`
+  Put away work you made.
 - `cadenza artifacts`
   The open artifacts you can continue with --artifact.
 - `cadenza list`
@@ -87,13 +89,13 @@ An answer covers only its version.
 
 ## Sessions and exit codes
 
-`cadenza <command> --help` explains each flag, with notes.
-Your session comes from your agent's environment; if none is found, always pass `--session <id>` and `--agent-name <name>`,
+`cadenza <command> --help` explains each flag.
+If your session isn't found, always pass `--session <id>` and `--agent-name <name>`,
 the same each time. A new chat is a new session: `inbox` names answers left for the one before.
 `--server <url>` picks a paired server. Every command exits with 0 done, 1 error (stderr says why), 3 not found, 5 Cadenza unreachable (you decide what to do next).
-Error kind `outdated`: your CLI is too old; tell your human its fix.
+Error kind `outdated`: tell your human its fix.
 
 ## MCP tools
 
-`cadenza mcp` serves the same commands as tools: `post`, `ask`, `withdraw`, `wait`, `inbox`, `reply`, `done`, `artifacts`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /api/mcp adds `upload` for agents
+`cadenza mcp` serves the same commands as tools: `post`, `ask`, `withdraw`, `wait`, `inbox`, `reply`, `done`, `archive`, `artifacts`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /api/mcp adds `upload` for agents
 with nothing installed: it returns signed links to put files at, then post the refs.

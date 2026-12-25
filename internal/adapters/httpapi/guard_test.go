@@ -104,6 +104,7 @@ var agentCases = map[string]guardCase{
 	"reply": denied("POST", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/agent-reply" },
 		func(*guarded) any { return spec.AgentReplyInput{Text: "mine now"} }, http.StatusForbidden),
 	"done":     denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
+	"archive":  denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/archive" }, noBody, http.StatusForbidden),
 	"file-url": denied("GET", func(g *guarded) string { return "/api/v1/files/" + g.file }, noBody, http.StatusNotFound),
 	"artifact": denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread }, noBody, http.StatusForbidden),
 	"artifact-request": func(t *testing.T, g *guarded) {

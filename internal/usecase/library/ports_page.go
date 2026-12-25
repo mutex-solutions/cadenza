@@ -68,6 +68,9 @@ type RowFacts struct {
 	WantsPublish string
 	// WantsOK is set while a review of it waits for the owner's verdict.
 	WantsOK bool
+	// ArchivedBy and ArchivedAt are the agent that archived it.
+	ArchivedBy string
+	ArchivedAt time.Time
 }
 
 // Stars are the owner's marks on artifacts.

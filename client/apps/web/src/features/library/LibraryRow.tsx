@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { Suspense, useState, type MouseEvent } from "react";
 import {
   accessLabel,
   agentLabel,
@@ -17,8 +17,12 @@ import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { artifactPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { lazy } from "../../app/lazy.ts";
 import { RowMenu } from "./lazy.tsx";
 import { useRecent } from "./useRecent.ts";
+
+// Only Archived shows it, so it loads there.
+const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"));
 
 export interface LibraryRowProps {
   item: RowItem;
@@ -174,6 +178,11 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
           <span className="rtx">{body}</span>
           {!compact && <Thumb item={item} />}
         </Link>
+      )}
+      {item.archived_by && (
+        <Suspense fallback={null}>
+          <ArchivedBy item={item} now={now} />
+        </Suspense>
       )}
       <RowMenu item={item} />
     </li>

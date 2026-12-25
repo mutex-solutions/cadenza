@@ -150,11 +150,11 @@ An answer covers only its version.
 const guideExits = `
 ## Sessions and exit codes
 
-` + "`cadenza <command> --help`" + ` explains each flag, with notes.
-Your session comes from your agent's environment; if none is found, always pass ` + "`--session <id>`" + ` and ` + "`--agent-name <name>`" + `,
+` + "`cadenza <command> --help`" + ` explains each flag.
+If your session isn't found, always pass ` + "`--session <id>`" + ` and ` + "`--agent-name <name>`" + `,
 the same each time. A new chat is a new session: ` + "`inbox`" + ` names answers left for the one before.
 ` + "`--server <url>`" + ` picks a paired server. Every command exits with %s.
-Error kind ` + "`outdated`" + `: your CLI is too old; tell your human its fix.
+Error kind ` + "`outdated`" + `: tell your human its fix.
 `
 
 // guideMCPHeading starts the section the coverage check reads MCP tools from.

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
@@ -66,6 +67,9 @@ func fillAccount(t *testing.T, s Store) string {
 		CreatedAt: t0, UpdatedAt: t0}))
 	must(t, r.SetRetention(ctx, owner, 30, t0))
 	must(t, s.Files().SetKeepSharp(ctx, owner, true, t0))
+	must(t, r.SetAgentsArchiveOthers(ctx, owner, true, t0))
+	must(t, r.SaveAgentArchive(ctx, owner, th.ID, library.AgentArchive{Agent: "codex", At: t0, Was: librarydomain.ThreadReady}))
+	must(t, r.SeeAgentArchive(ctx, owner, library.SeenArchive{ID: th.ID, ArchivedAt: t0}, t0.Add(time.Hour)))
 	return th.ID
 }
 
@@ -225,9 +229,10 @@ func testArchiveSameServer(t *testing.T, s Store) {
 // archiveTests are the export and import cases Run adds to storeTests.
 func archiveTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
-		"ArchiveSharing":        testArchiveSharing,
-		"ArchiveSameServer":     testArchiveSameServer,
-		"ArchiveImportSettings": testArchiveImportSetsSettings,
+		"ArchiveSharing":         testArchiveSharing,
+		"ArchiveSameServer":      testArchiveSameServer,
+		"ArchiveImportSettings":  testArchiveImportSetsSettings,
+		"ArchiveImportOldAgents": testArchiveImportsFromBeforeAgentArchives,
 	}
 }
 

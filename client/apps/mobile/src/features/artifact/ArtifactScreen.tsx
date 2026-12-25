@@ -2,7 +2,7 @@ import { artifactCards, followSessions } from "@cadenza/app-state";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, shortAgo, statusLabel, type RowItem } from "@cadenza/app-state";
+import { agentLabel, shortAgo, type RowItem } from "@cadenza/app-state";
 import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
@@ -19,16 +19,18 @@ import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { AnsweredCard } from "./AnsweredCard";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
+import { useArchive } from "./useArchive";
 import { OriginLine } from "./OriginLine";
 import { PutBack } from "./PutBack";
 import { RoundTabs } from "./RoundTabs";
+import { StateLines } from "./StateLines";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
 import { useRememberOpened } from "./useRememberOpened";
 import { UnsentCard } from "./UnsentCard";
-import { useShownPost, useUnsent } from "./useWords";
+import { useShownPost, useUnsent, useUnsentMark } from "./useWords";
 
 /**
  * One artifact: its header, round tabs, the agent's request cards, then the chosen round in the locked-down viewer.
@@ -66,6 +68,7 @@ export function ArtifactScreen(props: {
   if (listed) lastRow.current = listed;
   const row = listed ?? lastRow.current;
   useMarkRead(props.id, view);
+  useUnsentMark(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);
 
   const offline = syncState.connection === "offline";
@@ -96,6 +99,7 @@ export function ArtifactScreen(props: {
   );
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
+  const archive = useArchive(props.id, () => void refresh());
   const kept = useKeptFiles(shown?.attachments);
   const missing = notSaved(kept.notKept);
 
@@ -191,21 +195,7 @@ export function ArtifactScreen(props: {
                   {metaLine(t, all, shown?.id, shortAgo(t.updated_at), row)}
                 </Text>
                 {view.origin ? <OriginLine origin={view.origin} /> : null}
-                {t.status === "approved" || t.status === "changes_requested" ? (
-                  <Text style={[styles.state, { color: t.status === "approved" ? colors.good : colors.text2 }]}>
-                    {statusLabel(t.status)}
-                  </Text>
-                ) : null}
-                {t.unpublished ? (
-                  <Text testID="artifact-unpublished" style={[styles.state, { color: colors.text2 }]}>
-                    Unpublished. Agents you allowed see nothing until you publish again.
-                  </Text>
-                ) : null}
-                {t.summary ? (
-                  <Text testID="artifact-summary" style={[styles.meta, { color: colors.text2 }]}>
-                    Finished: {t.summary}
-                  </Text>
-                ) : null}
+                <StateLines view={view} onRestore={() => archive(false)} />
                 {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shown?.id ?? ""} onChange={setRound} /> : null}
                 <PutBack
                   view={view}
@@ -303,5 +293,4 @@ const styles = StyleSheet.create({
   crumb: { fontFamily: MONO, fontSize: 13, lineHeight: 24 },
   title: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 8 },
   meta: { fontFamily: MONO, fontSize: 13, lineHeight: 23, marginTop: 4 },
-  state: { fontFamily: MONO, fontSize: 13, fontWeight: "600", marginTop: 10 },
 });

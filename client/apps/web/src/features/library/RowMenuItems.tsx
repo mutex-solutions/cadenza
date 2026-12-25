@@ -10,11 +10,13 @@ import { copyText } from "../../app/clipboard.ts";
 import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { rowLink } from "./rowLink.ts";
+import { useArchive } from "./useArchive.ts";
 import { useStar } from "./useLibrary.ts";
 
 export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => void }) {
-  const { client, library, toaster, source } = useServices();
+  const { toaster, source } = useServices();
   const star = useStar();
+  const archive = useArchive(item.id);
   const own = isOwn(item);
   const base = useContext(PathBase);
   const go = (a: ArtifactAction) => navigate(base + artifactAction(item.id, a));
@@ -25,16 +27,6 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
     void copyText(rowLink(item.id, source?.url)).then((ok) => toaster.show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
   };
   const archived = item.status === "archived";
-  const setArchived = async (on: boolean) => {
-    await client.call("thread-status", { params: { id: item.id }, body: { status: on ? "archived" : "active" } });
-    library.archived(item.id, on);
-  };
-  const archive = () => {
-    setArchived(!archived).then(
-      () => toaster.show(archived ? S.toast.restored : S.toast.archived, () => void setArchived(archived).catch(() => undefined)),
-      (e: unknown) => toaster.show(e instanceof Error ? e.message : String(e)),
-    );
-  };
   const run = (f: () => void) => () => {
     close();
     f();
@@ -65,7 +57,7 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
         {S.menu.copyId}
       </MenuItem>
       {item.author !== "shared" && (
-        <MenuItem icon={<Icon name="archive" size={15} />} onSelect={run(archive)}>
+        <MenuItem icon={<Icon name="archive" size={15} />} onSelect={run(() => archive(!archived))}>
           {archived ? S.menu.restore : S.menu.archive}
         </MenuItem>
       )}

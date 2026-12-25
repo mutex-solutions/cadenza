@@ -12,4 +12,6 @@ type RetentionSetting struct {
 	// GraceDays is how long a deleted artifact's content stays before it is
 	// removed for good.
 	GraceDays int `json:"grace_days"`
+	// AgentsArchiveOthers lets agents archive other agents' work.
+	AgentsArchiveOthers bool `json:"agents_archive_others"`
 }

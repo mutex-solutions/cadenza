@@ -64,6 +64,15 @@ type AdminLog struct {
 	Detail string
 }
 
+type AgentArchive struct {
+	OwnerID    string
+	ArtifactID string
+	Agent      string
+	ArchivedAt int64
+	WasStatus  string
+	SeenAt     int64
+}
+
 type AgentSession struct {
 	ID         string
 	OwnerID    string
@@ -519,9 +528,10 @@ type RequestLock struct {
 }
 
 type RetentionSetting struct {
-	OwnerID      string
-	ArchivedDays int64
-	UpdatedAt    int64
+	OwnerID             string
+	ArchivedDays        int64
+	UpdatedAt           int64
+	AgentsArchiveOthers bool
 }
 
 type SecurityLog struct {
@@ -703,6 +713,13 @@ type TrustedDevice struct {
 	RemovedAt   sql.NullInt64
 	Kind        string
 	InstallHash string
+}
+
+type UnsentMark struct {
+	OwnerID    string
+	ArtifactID string
+	ClientID   string
+	MarkedAt   int64
 }
 
 type UploadGrant struct {

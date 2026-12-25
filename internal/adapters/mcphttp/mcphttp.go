@@ -163,6 +163,10 @@ func (b *backend) Done(ctx context.Context, threadID, summary string) (any, erro
 	return specmap.Result(specmap.DoneOutputToSpec)(b.d.Library.Done(ctx, b.actor(), threadID, summary))
 }
 
+func (b *backend) Archive(ctx context.Context, id string) (any, error) {
+	return map[string]bool{"ok": true}, b.d.Library.Archive(ctx, b.actor(), id)
+}
+
 func (b *backend) Threads(ctx context.Context) (any, error) {
 	return specmap.Result(specmap.ThreadListToSpec)(b.d.Library.AgentThreads(ctx, b.actor()))
 }

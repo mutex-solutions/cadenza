@@ -197,6 +197,20 @@ cadenza done --summary "Checkout redesign shipped"
 
 `--thread` still works for now; use `--artifact`.
 
+### archive
+
+```sh
+cadenza archive <artifact-id>
+```
+
+Put away work you made.
+
+Example:
+
+```sh
+cadenza archive t_123
+```
+
 ### artifacts
 
 ```sh

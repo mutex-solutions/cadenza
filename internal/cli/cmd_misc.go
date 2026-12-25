@@ -108,6 +108,28 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 	return a.print(out)
 }
 
+func cmdArchive(ctx context.Context, a *App, args []string) error {
+	f, err := parseCommandFlags("archive", args)
+	if err != nil {
+		return err
+	}
+	if len(f.pos) != 1 || strings.TrimSpace(f.pos[0]) == "" {
+		return kernel.Invalid("archive needs one artifact id").WithFix("cadenza archive <artifact-id>; see `cadenza artifacts`")
+	}
+	c, err := a.agentClient(ctx, f)
+	if err != nil {
+		return err
+	}
+	if err := c.archive(ctx, f.pos[0]); err != nil {
+		return err
+	}
+	return a.print(map[string]bool{"ok": true})
+}
+
+func (c *client) archive(ctx context.Context, id string) error {
+	return c.call(ctx, "archive", map[string]string{"id": id}, nil, nil, nil)
+}
+
 func cmdThreads(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("artifacts", args)
 	if err != nil {

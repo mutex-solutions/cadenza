@@ -26,6 +26,7 @@ import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
 import { SignedOut } from "./SignedOut";
 import { useAlwaysShown } from "./useAlwaysShown";
+import { useArchived } from "./useArchived";
 import { useBringIntoView } from "./useBringIntoView";
 import { useFolded } from "./useFolded";
 import { useGroupByPref } from "./useGroupByPref";
@@ -75,6 +76,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const { always, fold, showNew, forget } = useAlwaysShown(state, selected, toggle);
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
   const shares = useShareRequests();
+  const { restore, list: seen } = useArchived();
   const { senders } = shares;
   const list = useRef<FlatList<LibraryRow>>(null);
   const kept = useScrollKeep(list, props.scroll);
@@ -119,10 +121,11 @@ export function LibraryScreen(props: LibraryScreenProps) {
             } else props.onOpen(r.sourceId, it.id);
           }}
           onMenu={(it) => setMenuItem({ source: r.sourceId, item: it })}
+          onRestore={(it) => restore(r.sourceId, it.id)}
         />
       );
     },
-    [props, selected, state.libs, view.now, rows, boxes, state.filter, opened.entries, recent, sources.conns, senders],
+    [props, selected, state.libs, view.now, rows, boxes, state.filter, opened.entries, recent, sources.conns, senders, restore],
   );
   const openRecent = (e: RecentEntry) => {
     if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);
@@ -154,6 +157,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <FlatList
         ref={list}
+        {...seen}
         testID="library"
         onScroll={(e) => {
           kept.onScroll(e.nativeEvent.contentOffset.y);

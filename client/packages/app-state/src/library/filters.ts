@@ -33,7 +33,7 @@ export const ALSO_OPTIONS: readonly { id: Also; label: string; hint: string }[] 
   { id: "public", label: "Public", hint: "Has a public copy" },
   { id: "readable", label: "Agents can read", hint: "Other agents or CLIs can read it" },
   { id: "approved", label: "Approved", hint: "You approved it" },
-  { id: "archived", label: "Archived", hint: "Only what you archived" },
+  { id: "archived", label: "Archived", hint: "What you or an agent archived" },
 ];
 
 export const GROUP_OPTIONS: readonly { id: GroupBy; label: string; hint: string }[] = [

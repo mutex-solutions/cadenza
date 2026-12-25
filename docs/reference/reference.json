@@ -234,6 +234,14 @@
       "exits": []
     },
     {
+      "name": "archive",
+      "usage": "archive \u003cartifact-id\u003e",
+      "summary": "Put away work you made.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
       "name": "artifacts",
       "usage": "artifacts",
       "summary": "The open artifacts you can continue with --artifact.",
@@ -805,6 +813,19 @@
       ]
     },
     {
+      "name": "archive",
+      "description": "Put away work you made.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": "the artifact's id"
+        }
+      ]
+    },
+    {
       "name": "artifacts",
       "description": "List artifacts. For an agent: the open ones it may continue.",
       "remote_only": false,
@@ -1036,6 +1057,15 @@
       "summary": "Mark an artifact ready for review: the work is finished.",
       "input": "DoneInput",
       "output": "DoneOutput"
+    },
+    {
+      "name": "archive",
+      "method": "POST",
+      "path": "/api/v1/threads/{id}/archive",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Put away work you made."
     },
     {
       "name": "threads",
@@ -1811,13 +1841,33 @@
       "summary": "Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile."
     },
     {
+      "name": "archived-seen",
+      "method": "POST",
+      "path": "/api/v1/artifacts/archived-seen",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "You saw these in Archived: what an agent archived may now be deleted after your retention time.",
+      "input": "ArchivedSeenInput"
+    },
+    {
+      "name": "artifact-unsent",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/unsent",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Say whether this phone or browser holds an unsent answer or comment, so that no agent archives the artifact.",
+      "input": "UnsentInput"
+    },
+    {
       "name": "retention",
       "method": "GET",
       "path": "/api/v1/retention",
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "How long archived artifacts are kept.",
+      "summary": "How long archived artifacts are kept, and whether agents may archive other agents' work.",
       "output": "Retention"
     },
     {
@@ -1827,7 +1877,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving.",
+      "summary": "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not.",
       "input": "RetentionInput",
       "output": "Retention"
     },

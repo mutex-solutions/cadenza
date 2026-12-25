@@ -88,6 +88,7 @@ export {
   waitingLine,
   withdrawnLine,
 } from "./questions/wording.ts";
+export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
@@ -101,6 +102,7 @@ export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
 export type { Edit } from "./artifact/markdown-edit.ts";
 export { cadenzaFile, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
+export { AGENTS_ARCHIVE } from "./settings/archiving.ts";
 export {
   CLI_INSTALL,
   codeComplete,
@@ -171,6 +173,7 @@ export {
   tabTitle,
 } from "./library/wording.ts";
 export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
+export { archivedLine, sawArchived } from "./library/archived.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
 export {

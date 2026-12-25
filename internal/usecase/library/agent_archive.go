@@ -1,0 +1,230 @@
+package library
+
+// Agents put work away. An agent archives what it made; other agents' work
+// only when the owner allows it, and the owner's own never. The owner sees
+// who did it and brings it back as it was.
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+)
+
+// UnsentFor is how long a device's word that it holds unsent text counts. The
+// app says so again whenever the artifact is opened, so a browser that was
+// thrown away doesn't hold an artifact for ever.
+const UnsentFor = 30 * 24 * time.Hour
+
+// maxSeen is how many archived artifacts one call marks seen.
+const maxSeen = 200
+
+// AgentArchive is an agent's archiving of an artifact.
+type AgentArchive struct {
+	Agent string
+	At    time.Time
+	// Was is the status the artifact had, which bringing it back restores.
+	Was string
+	// SeenAt is when the owner first saw it in Archived; zero before.
+	SeenAt time.Time
+}
+
+// SeenArchive names one archiving the owner saw: the same artifact archived
+// again later is another one.
+type SeenArchive struct {
+	ID         string
+	ArchivedAt time.Time
+}
+
+// AgentArchives stores who archived what, and what stops an agent.
+type AgentArchives interface {
+	SaveAgentArchive(ctx context.Context, owner kernel.OwnerID, id string, a AgentArchive) error
+	// GetAgentArchive is nil when no agent archived the artifact.
+	GetAgentArchive(ctx context.Context, owner kernel.OwnerID, id string) (*AgentArchive, error)
+	EndAgentArchive(ctx context.Context, owner kernel.OwnerID, id string) error
+	// SeeAgentArchive keeps the first time the owner saw this archiving;
+	// one that has ended meanwhile changes nothing.
+	SeeAgentArchive(ctx context.Context, owner kernel.OwnerID, seen SeenArchive, at time.Time) error
+	// AgentsArchiveOthers is the owner's setting; false when never set.
+	AgentsArchiveOthers(ctx context.Context, owner kernel.OwnerID) (bool, error)
+	SetAgentsArchiveOthers(ctx context.Context, owner kernel.OwnerID, on bool, at time.Time) error
+	// MarkUnsent records that a phone or browser holds unsent words for the
+	// artifact, ClearUnsent that it doesn't any more.
+	MarkUnsent(ctx context.Context, owner kernel.OwnerID, id, clientID string, at time.Time) error
+	ClearUnsent(ctx context.Context, owner kernel.OwnerID, id, clientID string) error
+	// UnsentSince reports whether any device marked the artifact after since.
+	UnsentSince(ctx context.Context, owner kernel.OwnerID, id string, since time.Time) (bool, error)
+}
+
+// ArchiveByAgent puts the thread away for an agent. What the owner had seen
+// doesn't become news, and what they hadn't stays unread.
+func (t *Thread) ArchiveByAgent(now time.Time) {
+	t.Status = librarydomain.ThreadArchived
+	t.changeQuietly(now)
+}
+
+// BringBack undoes an agent's archiving: the thread is as it was.
+func (t *Thread) BringBack(was string, now time.Time) {
+	switch was {
+	case librarydomain.ThreadChangesRequested, librarydomain.ThreadReady, librarydomain.ThreadApproved:
+		t.Status = was
+	default:
+		t.Status = librarydomain.ThreadActive
+	}
+	t.changeQuietly(now)
+}
+
+// changeQuietly moves the thread in the library and leaves it read or unread.
+func (t *Thread) changeQuietly(now time.Time) {
+	read := !t.Unread()
+	t.UpdatedAt = now
+	if read {
+		t.MarkRead(now)
+	}
+}
+
+// Archive puts an artifact away for an agent. One that is archived already
+// stays as it is.
+func (s *Service) Archive(ctx context.Context, a Actor, id string) error {
+	now := s.clock.Now()
+	return s.checked(ctx, a, id, func(g *gate) error {
+		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			t, err := getThreadForUpdate(ctx, r, a, id)
+			if err != nil {
+				return err
+			}
+			if err := mayArchive(ctx, r, g, a, t, id); err != nil || t.Archived() {
+				return err
+			}
+			if err := nothingWaits(ctx, r, t, now); err != nil {
+				return err
+			}
+			by := AgentArchive{Agent: a.Agent, At: now, Was: t.Status}
+			t.ArchiveByAgent(now)
+			if err := r.UpdateThread(ctx, t); err != nil {
+				return err
+			}
+			if err := r.SaveAgentArchive(ctx, a.Owner, t.ID, by); err != nil {
+				return err
+			}
+			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadStatus, t.ID, t.ID, now))
+			return err
+		})
+	})
+}
+
+// mayArchive checks that a's own session made t, or that a can read another
+// session's while the owner allows it. A session inherits nothing from an
+// earlier one, also not after /clear.
+func mayArchive(ctx context.Context, r Repo, g *gate, a Actor, t *Thread, id string) error {
+	if t != nil && t.owns(a) {
+		return nil
+	}
+	if !g.loaded() {
+		return errNeedPolicy
+	}
+	d := decide(g.policy, t)
+	if d == permissiondomain.Unseen {
+		return permission.NotFound(id)
+	}
+	if t.Author != permissiondomain.AuthorAgent {
+		return kernel.Forbidden("%s is your human's own; agents can't archive it", id).WithFix("ask them to archive it")
+	}
+	if d == permissiondomain.Ask {
+		return permission.NotReadable(id)
+	}
+	on, err := r.AgentsArchiveOthers(ctx, a.Owner)
+	if err != nil || on {
+		return err
+	}
+	return kernel.Forbidden("another agent session made artifact %s, and your human doesn't let agents archive each other's work", id).
+		WithFix("archive only what this session made")
+}
+
+// nothingWaits refuses while a question on t is open, whoever asked it, or
+// the owner has unsent words for t. An answer can wait on a device that is
+// offline, which only the open question shows.
+func nothingWaits(ctx context.Context, r Repo, t *Thread, now time.Time) error {
+	if t.OpenQuestions > 0 {
+		return kernel.Conflict("a question on artifact %s waits for your human's answer", t.ID).
+			WithFix("archive it once the question is closed")
+	}
+	unsent, err := r.UnsentSince(ctx, t.Owner, t.ID, now.Add(-UnsentFor))
+	if err != nil || !unsent {
+		return err
+	}
+	return kernel.Conflict("your human is writing an answer on artifact %s and hasn't sent it", t.ID).
+		WithFix("leave it; try again after `cadenza inbox` shows the answer")
+}
+
+// endAgentArchive is the owner deciding about an artifact an agent archived:
+// it returns that archiving, nil for none, and forgets it.
+func endAgentArchive(ctx context.Context, r Repo, t *Thread) (*AgentArchive, error) {
+	by, err := r.GetAgentArchive(ctx, t.Owner, t.ID)
+	if err != nil || by == nil {
+		return nil, err
+	}
+	return by, r.EndAgentArchive(ctx, t.Owner, t.ID)
+}
+
+// SeeArchived records which archived artifacts the owner has seen in
+// Archived; ones that no agent archived change nothing. It takes the rows'
+// locks in one order, so that two devices can't wait for each other.
+func (s *Service) SeeArchived(ctx context.Context, owner kernel.OwnerID, rows []SeenArchive) error {
+	if len(rows) == 0 || len(rows) > maxSeen {
+		return kernel.Invalid("send 1 to %d archived artifacts", maxSeen)
+	}
+	rows = slices.Clone(rows)
+	slices.SortFunc(rows, func(a, b SeenArchive) int { return cmp.Or(cmp.Compare(a.ID, b.ID), a.ArchivedAt.Compare(b.ArchivedAt)) })
+	rows = slices.Compact(rows)
+	now := s.clock.Now()
+	return s.store.InTx(ctx, func(r Repo) error {
+		for _, row := range rows {
+			if err := r.SeeAgentArchive(ctx, owner, row, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// SetUnsent records whether the owner's phone or browser holds words for the
+// artifact that weren't sent.
+func (s *Service) SetUnsent(ctx context.Context, owner kernel.OwnerID, id, clientID string, on bool) error {
+	return s.store.InTx(ctx, func(r Repo) error {
+		if _, err := r.GetThread(ctx, owner, id); err != nil {
+			return err
+		}
+		if on {
+			return r.MarkUnsent(ctx, owner, id, clientID, s.clock.Now())
+		}
+		return r.ClearUnsent(ctx, owner, id, clientID)
+	})
+}
+
+// SetAgentsArchiveOthers lets agents archive other agents' work, or stops it.
+func (s *Service) SetAgentsArchiveOthers(ctx context.Context, owner kernel.OwnerID, on bool) (RetentionSetting, error) {
+	if err := s.store.SetAgentsArchiveOthers(ctx, owner, on, s.clock.Now()); err != nil {
+		return RetentionSetting{}, err
+	}
+	return s.Retention(ctx, owner)
+}
+
+// archivedBy is what the owner sees of an agent's archiving of t; nil when
+// t isn't archived or the owner did it.
+func (s *Service) archivedBy(ctx context.Context, t *Thread) (*ArchivedBy, error) {
+	if !t.Archived() {
+		return nil, nil
+	}
+	by, err := s.store.GetAgentArchive(ctx, t.Owner, t.ID)
+	if err != nil || by == nil {
+		return nil, err
+	}
+	return &ArchivedBy{Agent: by.Agent, At: kernel.Millis(by.At)}, nil
+}

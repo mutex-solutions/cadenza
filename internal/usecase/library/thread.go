@@ -12,7 +12,7 @@ import (
 //
 //	active ──(owner requests changes)──► changes_requested ──(agent posts)──► active
 //	active ──(agent: done)──► ready ──(owner approves)──► approved
-//	any ──(owner archives)──► archived
+//	any ──(owner or agent archives)──► archived ──(owner brings back)──► active, or as it was
 type Thread struct {
 	ID        string
 	Owner     kernel.OwnerID
@@ -149,7 +149,7 @@ func verdictStatus(verdict string) string {
 // ApplyVerdict applies the owner's approve or request-changes.
 func (t *Thread) ApplyVerdict(verdict string, now time.Time) error {
 	if !t.Open() {
-		return kernel.Conflict("artifact %s is archived", t.ID).WithFix("reopen it first")
+		return kernel.Conflict("this artifact is archived").WithFix("restore it first")
 	}
 	switch verdict {
 	case librarydomain.VerdictApprove:

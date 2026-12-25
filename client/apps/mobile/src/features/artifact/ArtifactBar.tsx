@@ -17,6 +17,7 @@ import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
 import { ShareSheet } from "./ShareSheet";
 import { StarItem } from "./StarItem";
+import { useArchive } from "./useArchive";
 import { ExportSheet } from "../fileshare/ExportSheet";
 import { SaveCopySheet } from "../fileshare/SaveCopySheet";
 
@@ -41,29 +42,13 @@ export function ArtifactBar(props: {
   const [exporting, setExporting] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const t = props.view?.thread;
+  const archive = useArchive(t?.id, props.onChanged);
   // A copy goes to another source: with only this one signed in there is nowhere to save it.
   const canCopy = (sources.list ?? []).some((s) => s.id !== sourceId && sources.conns[s.id]?.signedIn);
   const run = (f: () => void) => () => {
     setMenu(false);
     f();
   };
-  /** What you archive or bring back moves in the library at once; the Archived filter shows the other half. */
-  function moved(id: string, archived: boolean) {
-    const { library } = sources;
-    if (archived === library.getState().filter.also.includes("archived")) library.returned(sourceId, id);
-    else library.removed(sourceId, id);
-  }
-  async function setStatus(status: string) {
-    if (!t) return;
-    try {
-      await client.call("thread-status", { params: { id: t.id }, body: { status } });
-      moved(t.id, status === "archived");
-      props.onChanged();
-      toast(status === "archived" ? "Archived" : "Reopened", () => void setStatus(status === "archived" ? "active" : "archived"));
-    } catch (err) {
-      toast(errorText(err));
-    }
-  }
   async function setPublished(on: boolean) {
     if (!t) return;
     try {
@@ -151,8 +136,8 @@ export function ArtifactBar(props: {
           ) : null}
           <SheetItem
             icon="dl"
-            label={t?.status === "archived" ? "Reopen" : "Archive"}
-            onPress={run(() => void setStatus(t?.status === "archived" ? "active" : "archived"))}
+            label={t?.status === "archived" ? S.menu.restore : S.menu.archive}
+            onPress={run(() => archive(t?.status !== "archived"))}
           />
         </CellGroup>
       </Sheet>

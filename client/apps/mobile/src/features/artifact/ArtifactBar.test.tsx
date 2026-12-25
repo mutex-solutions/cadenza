@@ -71,7 +71,7 @@ describe("ArtifactBar", () => {
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
   });
-  it("Archive sets the status, refreshes and offers Reopen as undo", async () => {
+  it("Archive sets the status, refreshes and offers Restore as undo", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await openMenu();
@@ -87,13 +87,13 @@ describe("ArtifactBar", () => {
     await waitFor(() => expect(library.returned).toHaveBeenCalledWith("src1", "t1"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } }));
   });
-  it("an archived artifact offers Reopen", async () => {
+  it("an archived artifact offers Restore", async () => {
     const s = setup(aView({ thread: aThread({ status: "archived" }) }));
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Reopen" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Restore" }));
     expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } });
-    expect(s.shell.toast.mock.calls[0]![0]).toBe("Reopened");
+    expect(s.shell.toast.mock.calls[0]![0]).toBe("Restored");
   });
   it("Reopen takes it out of the Archived list", async () => {
     const s = setup(aView({ thread: aThread({ status: "archived" }) }));

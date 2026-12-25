@@ -65,6 +65,10 @@ func (f *fakeBackend) Done(_ context.Context, _ string, summary string) (any, er
 	f.doneSummary = summary
 	return map[string]bool{"ok": true}, nil
 }
+func (f *fakeBackend) Archive(_ context.Context, id string) (any, error) {
+	f.rec("archive " + id)
+	return map[string]bool{"ok": true}, nil
+}
 func (f *fakeBackend) Threads(context.Context) (any, error) {
 	f.rec("threads")
 	return spec.ThreadList{}, nil

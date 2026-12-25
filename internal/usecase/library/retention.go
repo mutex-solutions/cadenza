@@ -53,7 +53,8 @@ type Retention interface {
 	// RetentionPolicies lists the owners who delete archived artifacts.
 	RetentionPolicies(ctx context.Context) ([]RetentionPolicy, error)
 	// ArchivedBefore lists the owner's artifacts archived (last changed) at
-	// or before before, oldest first.
+	// or before before, oldest first. One an agent archived counts from when
+	// the owner saw it in Archived, and not before.
 	ArchivedBefore(ctx context.Context, owner kernel.OwnerID, before time.Time, limit int) ([]string, error)
 	// DueDeletions lists artifacts deleted at or before before, oldest first.
 	DueDeletions(ctx context.Context, before time.Time, limit int) ([]DeletedRef, error)
@@ -76,7 +77,11 @@ type Retention interface {
 // Retention is how long the owner keeps archived artifacts.
 func (s *Service) Retention(ctx context.Context, owner kernel.OwnerID) (RetentionSetting, error) {
 	days, err := s.store.GetRetention(ctx, owner)
-	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays}, err
+	if err != nil {
+		return RetentionSetting{}, err
+	}
+	others, err := s.store.AgentsArchiveOthers(ctx, owner)
+	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays, AgentsArchiveOthers: others}, err
 }
 
 // SetRetention sets how long archived artifacts are kept.
@@ -87,7 +92,7 @@ func (s *Service) SetRetention(ctx context.Context, owner kernel.OwnerID, days i
 	if err := s.store.SetRetention(ctx, owner, days, s.clock.Now()); err != nil {
 		return RetentionSetting{}, err
 	}
-	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays}, nil
+	return s.Retention(ctx, owner)
 }
 
 // SweepResult is what one sweep did.

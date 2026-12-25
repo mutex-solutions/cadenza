@@ -85,6 +85,12 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 		{"file uses", func() error {
 			return r.q.PurgeArtifactFiles(ctx, db.PurgeArtifactFilesParams{OwnerID: o, ThreadID: id})
 		}},
+		{"agent's archive", func() error {
+			return r.q.EndAgentArchive(ctx, db.EndAgentArchiveParams{OwnerID: o, ArtifactID: id})
+		}},
+		{"unsent marks", func() error {
+			return r.q.PurgeUnsentMarks(ctx, db.PurgeUnsentMarksParams{OwnerID: o, ArtifactID: id})
+		}},
 		{"notifications", func() error {
 			return r.q.PurgeNotifications(ctx, db.PurgeNotificationsParams{OwnerID: o, ThreadID: id})
 		}},

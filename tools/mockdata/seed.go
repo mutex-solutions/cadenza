@@ -174,7 +174,7 @@ func settingsRequests(w *World) []request {
 		reqs = append(reqs, request{"POST", "/notifications/settings", w.Server.Notifications})
 	}
 	if w.Server.RetentionDays != nil {
-		reqs = append(reqs, request{"POST", "/retention", spec.RetentionInput{ArchivedDays: *w.Server.RetentionDays}})
+		reqs = append(reqs, request{"POST", "/retention", spec.RetentionInput{ArchivedDays: w.Server.RetentionDays}})
 	}
 	return reqs
 }

@@ -152,6 +152,14 @@ func (b *localBackend) Done(ctx context.Context, threadID, summary string) (any,
 	return out, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(summary)}, &out)
 }
 
+func (b *localBackend) Archive(ctx context.Context, id string) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, c.archive(ctx, id)
+}
+
 func (b *localBackend) Threads(ctx context.Context) (any, error) {
 	c, err := b.client(ctx)
 	if err != nil {

@@ -31,7 +31,8 @@ export const wordsKey = {
   send: (artifactId: string) => `${artifactId}.send`,
 };
 
-function written(w: Words): boolean {
+/** Whether there is anything to lose. */
+export function written(w: Words): boolean {
   return !!(w.choice || w.decision || w.note?.trim() || w.why?.trim() || w.text?.trim());
 }
 

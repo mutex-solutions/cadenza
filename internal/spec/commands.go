@@ -144,6 +144,7 @@ var Commands = []Command{
 	{Name: "reply", Agent: true, Usage: `reply <reply-id> "text"`, Example: `reply r_123 "fixed in round 2"`, Help: "Answer one of your human's comments."},
 	{Name: "done", Agent: true, Usage: "done [artifact-id] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: flags(valued("artifact", "summary"), []Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
+	{Name: "archive", Agent: true, Usage: "archive <artifact-id>", Example: "archive t_123"},
 	{Name: "artifacts", Agent: true, Usage: "artifacts", Help: "The open artifacts you can continue with --artifact."},
 	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, each marked read or ask. Never content."},
 	{Name: "open", Agent: true, Usage: `open <id|title> [--html] [--edit] [--reason "…"] [--wait --timeout 30m]`,

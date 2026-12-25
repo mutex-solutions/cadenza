@@ -163,6 +163,20 @@ export interface AppTokenOutput {
   refresh_token: string;
 }
 
+export interface ArchivedBy {
+  agent: string;
+  at: number;
+}
+
+export interface ArchivedRow {
+  id: string;
+  at: number;
+}
+
+export interface ArchivedSeenInput {
+  rows: ArchivedRow[];
+}
+
 export interface ArtifactAccess {
   artifact_id: string;
   rule: string;
@@ -854,6 +868,7 @@ export interface LibraryRowExtras {
   wants_read?: string;
   wants_publish?: string;
   wants_ok?: boolean;
+  archived_by?: ArchivedBy;
 }
 
 export interface LibraryRowFiles {
@@ -1441,10 +1456,12 @@ export interface ResponsesOutput {
 export interface Retention {
   archived_days: number;
   grace_days: number;
+  agents_archive_others: boolean;
 }
 
 export interface RetentionInput {
-  archived_days: number;
+  archived_days?: number;
+  agents_archive_others?: boolean;
 }
 
 export interface SSOButton {
@@ -1822,6 +1839,7 @@ export interface ThreadView {
   questions: QuestionView[];
   replies: ReplyView[];
   origin?: FileOrigin;
+  archived_by?: ArchivedBy;
 }
 
 export interface TrustedDevice {
@@ -1834,6 +1852,10 @@ export interface TrustedDevice {
 
 export interface TrustedDeviceList {
   devices: TrustedDevice[];
+}
+
+export interface UnsentInput {
+  unsent: boolean;
 }
 
 export interface Upload {
@@ -1936,6 +1958,8 @@ export const endpoints = {
   "reply": { method: "POST", path: "/api/v1/replies/{id}/agent-reply", auth: "session" },
   /** Mark an artifact ready for review: the work is finished. */
   "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session" },
+  /** Put away work you made. */
+  "archive": { method: "POST", path: "/api/v1/threads/{id}/archive", auth: "session" },
   /** List artifacts. For an agent: the open ones it may continue. */
   "threads": { method: "GET", path: "/api/v1/threads", auth: "any" },
   /** List templates. */
@@ -2088,9 +2112,13 @@ export const endpoints = {
   "artifact-delete-copies": { method: "POST", path: "/api/v1/artifacts/{id}/delete-with-copies", auth: "owner" },
   /** Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. */
   "artifact-restore": { method: "POST", path: "/api/v1/artifacts/{id}/restore", auth: "owner" },
-  /** How long archived artifacts are kept. */
+  /** You saw these in Archived: what an agent archived may now be deleted after your retention time. */
+  "archived-seen": { method: "POST", path: "/api/v1/artifacts/archived-seen", auth: "owner" },
+  /** Say whether this phone or browser holds an unsent answer or comment, so that no agent archives the artifact. */
+  "artifact-unsent": { method: "POST", path: "/api/v1/artifacts/{id}/unsent", auth: "owner" },
+  /** How long archived artifacts are kept, and whether agents may archive other agents' work. */
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner" },
-  /** Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. */
+  /** Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not. */
   "retention-set": { method: "POST", path: "/api/v1/retention", auth: "owner" },
   /** Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. */
   "pictures": { method: "GET", path: "/api/v1/pictures", auth: "any" },
@@ -2335,6 +2363,7 @@ export interface EndpointTypes {
   "responses-ack": { input: AckInput; output: void };
   "reply": { input: AgentReplyInput; output: void };
   "done": { input: DoneInput; output: DoneOutput };
+  "archive": { input: void; output: void };
   "threads": { input: void; output: ThreadList };
   "templates": { input: void; output: TemplateList };
   "template": { input: void; output: TemplateInfo };
@@ -2411,6 +2440,8 @@ export interface EndpointTypes {
   "artifact-delete": { input: void; output: DeleteArtifactOutput };
   "artifact-delete-copies": { input: void; output: DeleteArtifactOutput };
   "artifact-restore": { input: void; output: void };
+  "archived-seen": { input: ArchivedSeenInput; output: void };
+  "artifact-unsent": { input: UnsentInput; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
   "pictures": { input: void; output: Pictures };

@@ -78,16 +78,6 @@ func (a *API) artifactHandlers() map[string]handler {
 		"artifact-restore": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Restore(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"retention": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.RetentionToSpec)(a.d.Library.Retention(r.Context(), p.Owner)))
-		},
-		"retention-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.RetentionInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			return respond(w)(specmap.Result(specmap.RetentionToSpec)(a.d.Library.SetRetention(r.Context(), p.Owner, in.ArchivedDays)))
-		},
 		"pictures-set": a.setPictures,
 	}
 }

@@ -10,9 +10,12 @@ ON CONFLICT (owner_id) DO UPDATE SET archived_days = excluded.archived_days, upd
 SELECT owner_id, archived_days FROM retention_settings WHERE archived_days > 0 ORDER BY owner_id;
 
 -- name: ArchivedBefore :many
-SELECT id FROM threads
-WHERE owner_id = sqlc.arg(owner_id) AND status = 'archived' AND updated_at <= sqlc.arg(before)
-ORDER BY updated_at, id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
+-- What an agent archived counts from when the owner saw it in Archived.
+SELECT t.id FROM threads t
+WHERE t.owner_id = sqlc.arg(owner_id) AND t.status = 'archived' AND t.updated_at <= sqlc.arg(before)
+  AND NOT EXISTS (SELECT 1 FROM agent_archives a WHERE a.owner_id = t.owner_id AND a.artifact_id = t.id
+    AND (a.seen_at = 0 OR a.seen_at > sqlc.arg(before)))
+ORDER BY t.updated_at, t.id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
 
 -- name: DueDeletions :many
 SELECT owner_id, artifact_id FROM deleted_artifacts WHERE deleted_at <= sqlc.arg(before)

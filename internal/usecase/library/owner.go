@@ -61,6 +61,9 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		return ThreadView{}, err
 	}
 	v := ThreadView{Thread: row.Summary(), Posts: []PostView{}, Questions: []QuestionView{}, Replies: []ReplyView{}}
+	if v.ArchivedBy, err = s.archivedBy(ctx, &row.Thread); err != nil {
+		return ThreadView{}, err
+	}
 	questions := questionPosts(posts, qs)
 	for _, p := range posts {
 		pv := withMaker(postView(p), p, &row.Thread)
@@ -360,7 +363,13 @@ func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id 
 				return err
 			}
 		}
-		if err := t.SetStatus(in.Status, now); err != nil {
+		by, err := endAgentArchive(ctx, r, t)
+		if err != nil {
+			return err
+		}
+		if by != nil && t.Archived() && in.Status == librarydomain.ThreadActive {
+			t.BringBack(by.Was, now)
+		} else if err := t.SetStatus(in.Status, now); err != nil {
 			return err
 		}
 		if err := r.UpdateThread(ctx, t); err != nil {

@@ -76,6 +76,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   without loss, so small text in a screenshot stays readable. Your agents follow it once their CLI is updated.
 - Web: a PNG that can't be read as an image is refused, as on the phone and in the CLI, instead of stored as it is.
 - CLI: a PNG that says it is to be shown turned is stored upright.
+- **Agents archive their own work** with `cadenza archive <id>` or the MCP tool `archive`. Archived says which agent did it
+  and when, and **Restore** brings it back as it was. Agents never archive your canvases and uploads, work you have an unsent
+  answer on, or work with an open question. If archived artifacts are deleted after 30 or 90 days, the days of one an agent
+  archived start when you have seen it in Archived.
+- Settings → Data: **Agents may archive other agents' work**, off until you turn it on.
 
 ### Changed
 

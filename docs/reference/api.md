@@ -28,6 +28,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `responses-ack` | `POST /api/v1/responses/ack` | own-session | Acknowledge responses up to a cursor, or specific replies, after their files are saved. | `AckInput` |  |
 | `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments, e.g. "fixed in round 2". | `AgentReplyInput` |  |
 | `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` | `DoneOutput` |
+| `archive` | `POST /api/v1/threads/{id}/archive` | artifact | Put away work you made. |  |  |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List what exists: every listed artifact, marked read or ask. Never content. |  | `ArtifactList` |
 | `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. |  | `ArtifactContent` |
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
@@ -119,8 +120,10 @@ A signed-in person: the web and phone apps.
 | `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  | `DeleteArtifactOutput` |
 | `artifact-delete-copies` | `POST /api/v1/artifacts/{id}/delete-with-copies` | owner-only | Remove every copy of an artifact you published or sent, then delete it; if one can't be removed, the artifact stays. |  | `DeleteArtifactOutput` |
 | `artifact-restore` | `POST /api/v1/artifacts/{id}/restore` | owner-only | Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. |  |  |
-| `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept. |  | `Retention` |
-| `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. | `RetentionInput` | `Retention` |
+| `archived-seen` | `POST /api/v1/artifacts/archived-seen` | owner-only | You saw these in Archived: what an agent archived may now be deleted after your retention time. | `ArchivedSeenInput` |  |
+| `artifact-unsent` | `POST /api/v1/artifacts/{id}/unsent` | owner-only | Say whether this phone or browser holds an unsent answer or comment, so that no agent archives the artifact. | `UnsentInput` |  |
+| `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept, and whether agents may archive other agents' work. |  | `Retention` |
+| `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not. | `RetentionInput` | `Retention` |
 | `pictures-set` | `POST /api/v1/pictures` | owner-only | Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. | `Pictures` | `Pictures` |
 | `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |
 | `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore or uphold. | `DecideReportInput` | `Report` |

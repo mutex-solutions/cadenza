@@ -244,3 +244,17 @@ it("an answer that was on its way when the app closed says that it was not sent,
   expect(screen.queryByText(/^Not sent yet/)).toBeNull();
   void unsent.forget("src1");
 });
+
+describe("the server", () => {
+  it("hears that words wait here, and that they are gone, never the words", async () => {
+    const { client } = await open(aView({ questions: [aQuestion({ post_id: "p1" })] }));
+    const told = () => client.call.mock.calls.filter(([name]) => name === "artifact-unsent").map(([, opts]) => opts);
+    client.call.mockImplementation(async () => ({}));
+    expect(told()).toEqual([]);
+    const keep = (text: string) => act(async () => unsent.keep("src1", wordsKey.answer("q1"), { note: text }));
+    await keep("until Monday");
+    expect(told()).toEqual([{ params: { id: "t1" }, body: { unsent: true } }]);
+    await keep("");
+    expect(told()[1]).toEqual({ params: { id: "t1" }, body: { unsent: false } });
+  });
+});

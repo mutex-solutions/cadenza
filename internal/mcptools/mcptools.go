@@ -134,6 +134,11 @@ type DoneArgs struct {
 	Summary  string `json:"summary,omitempty"`
 }
 
+// ArchiveArgs is the archive tool's input.
+type ArchiveArgs struct {
+	Artifact string `json:"artifact" jsonschema:"the artifact's id"`
+}
+
 // OpenArgs is the open tool's input.
 type OpenArgs struct {
 	HTML     bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
@@ -189,6 +194,7 @@ type Backend interface {
 	Responses(ctx context.Context) (any, error)
 	Reply(ctx context.Context, replyID, text string) (any, error)
 	Done(ctx context.Context, threadID, summary string) (any, error)
+	Archive(ctx context.Context, id string) (any, error)
 	Threads(ctx context.Context) (any, error)
 	// List is what exists at the session's level, marked read or ask.
 	List(ctx context.Context) (any, error)
@@ -219,7 +225,7 @@ const pagesHelp = "For long work pass pages as data, with no template: each page
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "done", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "done", "archive", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -285,6 +291,12 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	})
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
 		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
+	})
+	add(s, "archive", desc("archive", ""), func(ctx context.Context, in ArchiveArgs) (any, error) {
+		if strings.TrimSpace(in.Artifact) == "" {
+			return nil, kernel.Invalid("artifact is required").WithFix(`pass "artifact": the id of what you made`)
+		}
+		return b.Archive(ctx, in.Artifact)
 	})
 	add(s, "artifacts", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
 	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })

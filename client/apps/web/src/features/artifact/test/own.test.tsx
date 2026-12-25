@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, thread } from "../../../app/test/helpers.tsx";
@@ -94,6 +94,28 @@ describe("your own artifacts", () => {
     expect(note.textContent).toMatch(/^Archived\. It's out of the library; Library ⋯ → Archived lists it\./);
     fireEvent.click(within(note).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
+  });
+
+  it("says which agent archived it and when", async () => {
+    const at = Date.now() - 3 * 3_600_000;
+    openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }), archived_by: { agent: "codex", at } }));
+    expect((await screen.findByRole("note")).textContent).toContain("Archived by Codex · 3h. It's out of the library");
+  });
+
+  it("doesn't count as seen in Archived when its page is open, on screen or in a hidden tab", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const seen = "/api/v1/artifacts/archived-seen";
+      const { f } = openArtifact(
+        threadView("t1", { thread: thread("t1", { status: "archived" }), archived_by: { agent: "codex", at: Date.now() } }),
+        { [`POST ${seen}`]: ok },
+      );
+      await screen.findByRole("note");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(f.of("POST", seen)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows no archived mark on an artifact in the library, and its Archive hint names Library ⋯ → Archived", async () => {

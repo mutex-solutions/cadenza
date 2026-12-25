@@ -1,6 +1,7 @@
 package specmap
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -184,7 +185,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, Template: v.Template, Files: (*spec.LibraryRowFiles)(v.Files),
 			CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
-			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK},
+			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy)},
 	}
 }
 
@@ -331,6 +332,13 @@ func ResponsesOutputToSpec(v library.ResponsesOutput) spec.ResponsesOutput {
 	}
 }
 
+// SeenArchives converts the rows of Archived the owner saw.
+func SeenArchives(rows []spec.ArchivedRow) []library.SeenArchive {
+	return mapSlice(rows, func(v spec.ArchivedRow) library.SeenArchive {
+		return library.SeenArchive{ID: v.ID, ArchivedAt: kernel.FromMillis(v.At)}
+	})
+}
+
 // RetentionToSpec converts the use case's Retention to the contract's.
 func RetentionToSpec(v library.RetentionSetting) spec.Retention {
 	return spec.Retention(v)
@@ -385,11 +393,12 @@ func ThreadSummaryToSpec(v library.ThreadSummary) spec.ThreadSummary {
 // ThreadViewToSpec converts the use case's ThreadView to the contract's.
 func ThreadViewToSpec(v library.ThreadView) spec.ThreadView {
 	return spec.ThreadView{
-		Thread:    ThreadSummaryToSpec(v.Thread),
-		Posts:     mapSlice(v.Posts, PostViewToSpec),
-		Questions: mapSlice(v.Questions, QuestionViewToSpec),
-		Replies:   mapSlice(v.Replies, ReplyViewToSpec),
-		Origin:    mapPtr(v.Origin, FileOriginToSpec),
+		Thread:     ThreadSummaryToSpec(v.Thread),
+		Posts:      mapSlice(v.Posts, PostViewToSpec),
+		Questions:  mapSlice(v.Questions, QuestionViewToSpec),
+		Replies:    mapSlice(v.Replies, ReplyViewToSpec),
+		Origin:     mapPtr(v.Origin, FileOriginToSpec),
+		ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy),
 	}
 }
 

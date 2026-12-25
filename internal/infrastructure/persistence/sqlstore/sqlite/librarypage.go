@@ -394,6 +394,9 @@ WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` +
 		`SELECT 6, thread_id, ` + empty + `, ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM questions
 WHERE owner_id = ` + owner + ` AND thread_id IN (` + in + `) AND status = '` + librarydomain.QuestionOpen + `' AND review`,
+		`SELECT 7, artifact_id, CAST(agent AS TEXT), CAST(archived_at AS TEXT), ` + empty + `, ` + empty + `,
+CAST(archived_at AS BIGINT), ` + empty + ` FROM agent_archives
+WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `)`,
 	}
 	return strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
 }
@@ -448,6 +451,14 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 	},
 	func(_ [4]string, f *library.RowFacts) error { // an open review
 		f.WantsOK = true
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // the agent that archived it
+		at, err := strconv.ParseInt(c[1], 10, 64)
+		if err != nil {
+			return kernel.Internal(err, "read archive time")
+		}
+		f.ArchivedBy, f.ArchivedAt = c[0], tm(at)
 		return nil
 	},
 }

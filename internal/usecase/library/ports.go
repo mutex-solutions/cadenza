@@ -140,6 +140,7 @@ type Repo interface {
 	Removal
 	Restoring
 	Retention
+	AgentArchives
 	ArtifactSettings
 	ReplyGrants
 	AgentSessions

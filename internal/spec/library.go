@@ -41,7 +41,7 @@ const (
 	AlsoPublic   = "public"   // has a copy on a share host
 	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
 	AlsoApproved = "approved" // you approved it
-	AlsoArchived = "archived" // you archived it; only archived artifacts
+	AlsoArchived = "archived" // you or an agent archived it; only archived artifacts
 )
 
 // LibraryPage is one page of the library, newest change first.
@@ -117,6 +117,8 @@ type LibraryRowExtras struct {
 	WantsPublish string `json:"wants_publish,omitempty"`
 	// WantsOK is set while a review of it waits for your verdict.
 	WantsOK bool `json:"wants_ok,omitempty"`
+	// ArchivedBy is set while the artifact is archived and an agent did it.
+	ArchivedBy *ArchivedBy `json:"archived_by,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's

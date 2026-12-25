@@ -1,10 +1,21 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { accessLabel, agentLabel, rowAccessibleLabel, rowNeed, rowStatus, rowWhat, shortAgo, type RowItem } from "@cadenza/app-state";
+import {
+  accessLabel,
+  agentLabel,
+  archivedLine,
+  rowAccessibleLabel,
+  rowNeed,
+  rowStatus,
+  rowWhat,
+  shortAgo,
+  type RowItem,
+} from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
+import { ArchivedLine } from "../../ui/ArchivedLine";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { haptics } from "../../native/haptics";
 import { useShape } from "../../ui/shape";
@@ -35,6 +46,8 @@ export const ItemRow = memo(function ItemRow(props: {
   thumbs?: ThumbKeeper;
   onOpen: (item: LibraryItem) => void;
   onMenu: (item: LibraryItem) => void;
+  /** Brings back what an agent archived. */
+  onRestore?: (item: LibraryItem) => void;
 }) {
   const { colors } = useTheme();
   const { item, place } = props;
@@ -149,6 +162,16 @@ export const ItemRow = memo(function ItemRow(props: {
         </View>
         <Thumb item={item} thumbs={props.thumbs} />
       </Pressable>
+      {item.archived_by && props.onRestore ? (
+        <View style={styles.archived}>
+          <ArchivedLine
+            text={archivedLine(item.archived_by, props.now)}
+            title={item.title || "Untitled"}
+            onRestore={() => props.onRestore?.(item)}
+            testID={`archived-${item.id}`}
+          />
+        </View>
+      ) : null}
       {place.last ? null : <DashedLine color={colors.line} />}
     </View>
   );
@@ -187,6 +210,7 @@ const styles = StyleSheet.create({
   when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
   acc: { flexShrink: 1 },
   pubm: { marginTop: 3 },
+  archived: { paddingHorizontal: 14, paddingBottom: 10 },
   ruled: { borderLeftWidth: 0, borderRightWidth: 0, marginHorizontal: 16 },
   shadow: { shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 1 },
   dashClip: { height: 1, overflow: "hidden", marginLeft: 14 },

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { keepWhileSending, unsentWords, writingOn, type Unsent, type Words } from "@cadenza/app-state";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { keepWhileSending, UnsentMarks, unsentWords, writingOn, type Unsent, type Words } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
 import { unsent } from "../../lib/unsent";
@@ -57,4 +57,19 @@ export function useShownPost(view: ThreadView | undefined, sheetOpen: boolean) {
   const at = posts.find((p) => p.id === following);
   if (following !== latest?.id && !(at && (words || sheetOpen))) setFollowing(latest?.id);
   return { shown: posts.find((p) => p.id === picked) ?? at ?? latest, pick };
+}
+
+const marks = new WeakMap<object, UnsentMarks>();
+
+/** Tells the source while words for this artifact wait here to be sent, so that no agent archives it. */
+export function useUnsentMark(id: string, view: ThreadView | undefined): void {
+  const { client, sourceId } = useApp();
+  const opened = useRef<string>(undefined);
+  useEffect(() => {
+    if (!view || view.thread.id !== id) return;
+    const of = marks.get(client) ?? new UnsentMarks(client, (key) => unsent.read(sourceId, key), unsent.subscribe);
+    marks.set(client, of);
+    of.shown(view, opened.current !== id);
+    opened.current = id;
+  }, [client, sourceId, id, view]);
 }

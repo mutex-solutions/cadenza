@@ -120,6 +120,16 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | `summary` | string | no |  |
 | `thread_id` | string | no | the artifact; defaults to your latest open one |
 
+## archive
+
+Put away work you made.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `artifact` | string | yes | the artifact's id |
+
 ## artifacts
 
 List artifacts. For an agent: the open ones it may continue.

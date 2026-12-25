@@ -47,6 +47,9 @@ func rowExtras(r PageRow, f RowFacts) RowExtras {
 	if f.PublishedBy != "" {
 		x.PublishedBy = &RowPublished{Agent: f.PublishedBy, At: kernel.Millis(f.PublishedAt)}
 	}
+	if f.ArchivedBy != "" && r.Archived() {
+		x.ArchivedBy = &ArchivedBy{Agent: f.ArchivedBy, At: kernel.Millis(f.ArchivedAt)}
+	}
 	if r.Author != permissiondomain.AuthorShared {
 		x.Access = rowAccess(r, f)
 	}

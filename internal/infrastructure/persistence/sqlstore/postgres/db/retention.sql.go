@@ -19,9 +19,11 @@ func (q *Queries) AddPendingFile(ctx context.Context, sha256 string) error {
 }
 
 const archivedBefore = `-- name: ArchivedBefore :many
-SELECT id FROM threads
-WHERE owner_id = $1 AND status = 'archived' AND updated_at <= $2
-ORDER BY updated_at, id LIMIT CAST($3 AS BIGINT)
+SELECT t.id FROM threads t
+WHERE t.owner_id = $1 AND t.status = 'archived' AND t.updated_at <= $2
+  AND NOT EXISTS (SELECT 1 FROM agent_archives a WHERE a.owner_id = t.owner_id AND a.artifact_id = t.id
+    AND (a.seen_at = 0 OR a.seen_at > $2))
+ORDER BY t.updated_at, t.id LIMIT CAST($3 AS BIGINT)
 `
 
 type ArchivedBeforeParams struct {
@@ -30,6 +32,7 @@ type ArchivedBeforeParams struct {
 	MaxRows int64
 }
 
+// What an agent archived counts from when the owner saw it in Archived.
 func (q *Queries) ArchivedBefore(ctx context.Context, arg ArchivedBeforeParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, archivedBefore, arg.OwnerID, arg.Before, arg.MaxRows)
 	if err != nil {

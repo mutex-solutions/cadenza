@@ -14,6 +14,8 @@ type ThreadView struct {
 	Replies   []ReplyView    `json:"replies"`
 	// Origin is set on an artifact opened from a .cadenza file.
 	Origin *FileOrigin `json:"origin,omitempty"`
+	// ArchivedBy is set while the artifact is archived and an agent did it.
+	ArchivedBy *ArchivedBy `json:"archived_by,omitempty"`
 }
 
 // PostView is one post as the owner sees it.
