@@ -9,8 +9,9 @@ import type { GroupBy } from "./filters.ts";
 import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import { OwnChanges } from "./ownChanges.ts";
 import type { SourceLibrary } from "./rows.ts";
-import { sourceLibrary, type KeptLibraries, type KeptLibrary, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
-import { filterSaved } from "./savedFilter.ts";
+import { sourceLibrary, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
+import { diskRows, savedRows } from "./savedRows.ts";
+import { StarTaps, type StarEnd } from "./starTaps.ts";
 import {
   addPage,
   dropRow,
@@ -38,6 +39,8 @@ export interface SourcesLibraryState {
   allLibs: SourceLibrary[];
   loading: boolean;
   refreshing: boolean;
+  /** A source gave the last pull no answer, also when a search or a live change has replaced what the pull asked for. */
+  pullMissed?: boolean;
   error: string | null;
   filter: LibraryFilter;
 }
@@ -79,6 +82,7 @@ export class SourcesLibraryStore {
   private readonly changed = new Map<string, number>();
   /** What you starred or read, for answers that don't know it yet. */
   private readonly own = new OwnChanges();
+  private readonly taps = new StarTaps();
   private groupBy: GroupBy = "client";
   /** The Group by the screen asked for; undefined until it has. Kept here because the library screen comes and goes. */
   grouping: GroupBy | undefined;
@@ -86,7 +90,7 @@ export class SourcesLibraryStore {
   private state: SourcesLibraryState = { libs: [], allLibs: [], loading: false, refreshing: false, error: null, filter: EMPTY_FILTER };
 
   constructor(opts: SourcesLibraryStoreOptions) {
-    this.conns = opts.connections;
+    this.conns = opts.connections.map((c) => ({ ...c }));
     this.now = opts.now ?? Date.now;
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE;
     this.kept = opts.kept;
@@ -111,8 +115,16 @@ export class SourcesLibraryStore {
   /** Reloads everything and makes the order new (pull to refresh). */
   async refresh(): Promise<void> {
     this.set({ refreshing: true, error: null });
-    await this.reloadAll(true);
-    this.set({ refreshing: false });
+    const answered = await this.reloadAll(true);
+    this.set({ refreshing: false, pullMissed: !answered });
+  }
+
+  /** The server said what it is: only the word beside the source's name changes. */
+  setMode(id: string, mode: string): void {
+    const conn = this.conns.find((c) => c.source.id === id);
+    if (!conn || conn.mode === mode) return;
+    conn.mode = mode;
+    this.publish();
   }
 
   /** Follows Group by, which makes the order new. */
@@ -276,31 +288,35 @@ export class SourcesLibraryStore {
     }
   }
 
-  /** Stars or unstars an artifact at once, and puts it back if the server refuses. */
-  async star(id: string, artifactId: string, on: boolean): Promise<void> {
+  /** Stars or unstars an artifact at once, and puts it back if the server refuses. The last of several quick taps counts. */
+  async star(id: string, artifactId: string, on: boolean): Promise<StarEnd> {
     const conn = this.conns.find((c) => c.source.id === id);
-    if (!conn?.client || !this.loaded.has(id)) return;
+    if (!conn?.client || !this.loaded.has(id)) return { failed: undefined };
     const key = `${id}/${artifactId}`;
     const { filter } = this.state;
     const was = this.loaded.get(id)?.view;
     // Under Starred, what you unstar leaves at once.
     const leaves = !on && filter.star;
+    const answered = this.taps.tap(key, on);
     this.own.starring(id, artifactId, on);
     if (leaves) this.gone.add(key);
     else this.gone.delete(key);
     if (leaves) this.moved(id);
     this.change(id, (v) => (leaves ? dropRow(v, artifactId) : patchRow(v, artifactId, { starred: on })));
-    try {
-      await conn.client.call(on ? "star" : "unstar", { params: { id: artifactId } });
-    } catch (err) {
-      this.own.refused(id, artifactId);
-      this.gone.delete(key);
-      const back = leaves && was && filter === this.state.filter;
-      this.change(id, (v) => (back ? undropRow(v, was, artifactId) : patchRow(v, artifactId, { starred: !on })));
-      this.set({ error: errorText(err) });
-    } finally {
-      this.own.starred(id, artifactId);
-    }
+    const failed = await conn.client.call(on ? "star" : "unstar", { params: { id: artifactId } }).then(
+      () => undefined,
+      (err: unknown) => ({ failed: err }),
+    );
+    const now = answered(!failed);
+    if (failed && now.on) this.gone.delete(key);
+    const back = failed && leaves && now.on && was && filter === this.state.filter;
+    if (back) this.change(id, (v) => undropRow(v, was, artifactId));
+    else if (failed || now.replaced) this.change(id, (v) => patchRow(v, artifactId, { starred: now.on }));
+    if (failed && !now.replaced) this.own.refused(id, artifactId);
+    if (now.settled) this.own.starred(id, artifactId);
+    if (now.replaced) return "replaced";
+    if (failed) this.set({ error: errorText(failed.failed) });
+    return failed ?? "taken";
   }
 
   /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
@@ -327,23 +343,25 @@ export class SourcesLibraryStore {
 
   /** Quietly brings one source (or every source) up to date: rows keep their place, new ones wait for the New button. */
   async reload(id?: string): Promise<void> {
-    if (id === undefined) return this.reloadAll();
+    if (id === undefined) return void (await this.reloadAll());
     const conn = this.conns.find((c) => c.source.id === id);
     if (conn) await this.loadFirst(conn, this.gen);
   }
 
-  private async reloadAll(sort = false): Promise<void> {
+  /** Whether every source answered. */
+  private async reloadAll(sort = false): Promise<boolean> {
     const gen = ++this.gen;
     if (sort) for (const c of this.conns) this.resort.add(c.source.id);
     try {
-      await Promise.all(this.conns.map((c) => this.loadFirst(c, gen)));
+      return (await Promise.all(this.conns.map((c) => this.loadFirst(c, gen)))).every(Boolean);
     } finally {
       // Only the newest load ends it: the answers of a replaced one were dropped, so the library is still unknown.
       if (gen === this.gen) this.set({ loading: false });
     }
   }
 
-  private async loadFirst(conn: SourceConnection, gen: number): Promise<void> {
+  /** Whether the server answered, also when a newer request has replaced this one. */
+  private async loadFirst(conn: SourceConnection, gen: number): Promise<boolean> {
     const id = conn.source.id;
     const had = this.loaded.get(id);
     const query = toLibraryQuery(this.state.filter, id);
@@ -352,9 +370,11 @@ export class SourcesLibraryStore {
     if (!conn.client) {
       this.whole.delete(id);
       this.loaded.set(id, { view: EMPTY_VIEW, machines: [], signedIn: false, reachable: true, query: queryKey });
-      return this.publish();
     }
-    if (!query) return this.publish();
+    if (!conn.client || !query) {
+      this.publish();
+      return true;
+    }
     if (this.kept && !had && queryKey === PLAIN) await this.showKept(this.kept, id, gen);
     const seq = (this.reloadSeq.get(id) ?? 0) + 1;
     this.reloadSeq.set(id, seq);
@@ -363,11 +383,9 @@ export class SourcesLibraryStore {
     const settled = new Set(this.gone);
     this.own.asked(id);
     try {
-      const asked = this.asked(query);
-      const by = this.groupBy;
       // Asks as far down as the person already loaded, when it is the same view.
       const [fresh, machines] = await Promise.all([
-        fetchPages(conn.client, { query: asked, by, pageSize: this.pageSize, had: same?.view }),
+        fetchPages(conn.client, { query: this.asked(query), by: this.groupBy, pageSize: this.pageSize, had: same?.view }),
         conn.client.call("machines"),
       ]);
       fresh.starred = await fetchStarred(conn.client, query, fresh, same?.view.starred);
@@ -375,13 +393,14 @@ export class SourcesLibraryStore {
       const { need, also } = this.state.filter;
       const missing = same ? unanswered(same.view, fresh, need) : [];
       const left = await leftLibrary(conn.client, missing, also.includes("archived"));
-      if (gen !== this.gen || seq !== this.reloadSeq.get(id)) return;
+      if (gen !== this.gen || seq !== this.reloadSeq.get(id)) return true;
       const now = this.loaded.get(id);
       const current = now?.query === queryKey ? now : undefined;
       const sort = this.resort.delete(id);
       if (current && (this.moreVersion.get(id) ?? 0) !== beforeMore && current.view.pages.length > fresh.pages.length) {
         // A page arrived while this reload was in flight; don't shrink the list.
-        return sort ? this.change(id, (v) => sortView(v, this.now())) : undefined;
+        if (sort) this.change(id, (v) => sortView(v, this.now()));
+        return true;
       }
       if (current) keepBrought(fresh, same?.view, current.view);
       const at = this.now();
@@ -403,9 +422,11 @@ export class SourcesLibraryStore {
       this.moved(id);
       if (queryKey === PLAIN) this.keep(id, next, at);
       this.publish();
+      return true;
     } catch (err) {
+      const answered = err instanceof ApiError && err.unauthorized;
       const current = () => gen === this.gen && seq === this.reloadSeq.get(id);
-      if (!current()) return;
+      if (!current()) return answered;
       // A pull that failed is over: the next quiet reload holds the order.
       this.resort.delete(id);
       const shown = this.loaded.get(id) ?? had;
@@ -413,6 +434,7 @@ export class SourcesLibraryStore {
       const other = err instanceof ApiError && err.offline && shown?.query !== queryKey;
       const base = other ? await this.fromSaved(id, shown, queryKey) : shown;
       if (current()) this.failed(id, base, err);
+      return answered;
     } finally {
       this.own.answered(id);
       this.fill(id);
@@ -423,24 +445,8 @@ export class SourcesLibraryStore {
   private async fromSaved(id: string, had: Loaded | undefined, query: string): Promise<Loaded | undefined> {
     const whole = had?.query === PLAIN ? had : this.whole.get(id);
     const kept = whole ? undefined : await this.kept?.load(id).catch(() => undefined);
-    const rows = whole ?? (kept ? { ...this.fromDisk(kept), lastOk: kept.at } : had);
-    if (!rows) return undefined;
-    const pages = filterSaved(rows.view.pages, this.state.filter);
-    const starred = filterSaved(rows.view.starred, this.state.filter);
-    const { counts } = rows.view;
-    const plain = query === PLAIN;
-    return {
-      view: sortView(
-        { ...EMPTY_VIEW, pages, starred, counts: counts && (plain ? counts : { ...counts, matching: pages.length }) },
-        this.now(),
-      ),
-      machines: rows.machines,
-      signedIn: true,
-      reachable: false,
-      ...(rows.lastOk === undefined ? {} : { lastOk: rows.lastOk }),
-      fromKept: true,
-      query,
-    };
+    const rows = whole ?? (kept ? { ...diskRows(kept, this.now()), lastOk: kept.at } : had);
+    return rows && savedRows(rows, this.state.filter, { query, plain: query === PLAIN, now: this.now() });
   }
 
   private keep(id: string, l: Loaded, at: number): void {
@@ -448,16 +454,11 @@ export class SourcesLibraryStore {
     void this.kept?.save(id, { items: pages, starred, counts, machines: l.machines, at }).catch(() => undefined);
   }
 
-  private fromDisk(kept: KeptLibrary): Pick<Loaded, "view" | "machines"> {
-    const { items: pages, starred = [], counts, machines } = kept;
-    return { view: sortView({ ...EMPTY_VIEW, pages, starred, counts }, this.now()), machines };
-  }
-
   /** Shows what was kept from the last run until the server answers; it stays, marked as saved, when the server can't be reached. */
   private async showKept(from: KeptLibraries, id: string, gen: number): Promise<void> {
     const kept = await from.load(id).catch(() => undefined);
     if (!kept || gen !== this.gen || this.loaded.has(id)) return;
-    this.loaded.set(id, { ...this.fromDisk(kept), signedIn: true, reachable: true, lastOk: kept.at, fromKept: true, query: PLAIN });
+    this.loaded.set(id, { ...diskRows(kept, this.now()), signedIn: true, reachable: true, lastOk: kept.at, fromKept: true, query: PLAIN });
     this.publish();
   }
 

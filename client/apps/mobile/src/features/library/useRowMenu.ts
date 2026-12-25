@@ -3,6 +3,7 @@ import { errorText } from "../../context";
 import { useRemoveReceived } from "../shared/useRemoveReceived";
 import type { Managed } from "./ManageSheets";
 import type { RowMenuActions } from "./RowMenuSheet";
+import { starSaid } from "./starSaid";
 
 /** What the screen around the library does for a row's menu. */
 export interface RowMenuLinks {
@@ -36,7 +37,11 @@ export function useRowMenu(src: string, links: RowMenuLinks, manage: (m: Managed
     removeReceived: removeReceived && ((it) => void removeReceived(it.id, it.title)),
     publish: (it, on) => setPublished(src, it.id, on),
     star: (it, on) => {
-      if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);
+      if (it.author === "shared" || it.shared_url) return;
+      void sources.library.star(src, it.id, on).then((end) => {
+        const said = starSaid(on, end);
+        if (said) toast(said);
+      });
     },
     toast: (t) => toast(t),
   };

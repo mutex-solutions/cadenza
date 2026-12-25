@@ -1,5 +1,6 @@
 // How the library list draws a row. Scrolling, a reload or a redraw of the screen draws only the rows that changed.
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type ComponentRef, type Ref } from "react";
+import type { View } from "react-native";
 import { linkOpened, rowNewLabel, type LibraryRow, type RecentEntry, type SourceLibrary } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -21,6 +22,8 @@ interface Options {
   /** Who sent a shared row, by "source/artifact". */
   senders: Record<string, string>;
   boxes: BoxActions;
+  /** The row Back returns a screen reader to: which one it was, and that one is opened now. */
+  back: { refOf: (key: string) => Ref<ComponentRef<typeof View>> | undefined; opened: (key: string) => void };
   onOpen: (source: string, id: string) => void;
   onOpenLink: (text: string) => void;
   onMenu: (row: { source: string; item: LibraryItem }) => void;
@@ -34,6 +37,7 @@ export function useRowRenderer({ rows, now, libs, foldable }: View, options: Opt
   latest.current = { options, recent };
   const open = useCallback((sourceId: string, it: LibraryItem) => {
     const { options: o, recent: opening } = latest.current;
+    o.back.opened(`${sourceId}/${it.id}`);
     if (it.author === "shared" && it.shared_url) {
       const link = linkOpened(it.shared_url, it.title);
       if (link) opening?.opened(link);
@@ -43,6 +47,7 @@ export function useRowRenderer({ rows, now, libs, foldable }: View, options: Opt
   const menu = useCallback((source: string, item: LibraryItem) => latest.current.options.onMenu({ source, item }), []);
   const restore = useCallback((source: string, item: LibraryItem) => latest.current.options.onRestore(source, item.id), []);
   const { opened, senders, boxes } = options;
+  const { refOf } = options.back;
   const { conns } = sources;
   const selected = options.selected ? `${options.selected.source}/${options.selected.id}` : "";
 
@@ -64,12 +69,13 @@ export function useRowRenderer({ rows, now, libs, foldable }: View, options: Opt
           newLabel={rowNewLabel(r.item, opened, r.sourceId)}
           done={r.done}
           from={r.item.author === "shared" ? senders[key] : undefined}
+          rowRef={refOf(key)}
           onOpen={open}
           onMenu={menu}
           onRestore={restore}
         />
       );
     },
-    [rows, now, libs, foldable, conns, opened, senders, boxes, selected, open, menu, restore],
+    [rows, now, libs, foldable, conns, opened, senders, boxes, selected, refOf, open, menu, restore],
   );
 }

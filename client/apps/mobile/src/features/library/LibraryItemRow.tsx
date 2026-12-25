@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { memo, type ComponentRef, type Ref } from "react";
+import type { View } from "react-native";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ItemRow } from "./ItemRow";
 import { sameRow } from "./sameRow";
@@ -18,6 +19,8 @@ interface Props {
   last: boolean;
   now: number;
   thumbs?: ThumbKeeper;
+  /** Set on the row Back returns a screen reader to. */
+  rowRef?: Ref<ComponentRef<typeof View>>;
   onOpen: OnRow;
   onMenu: OnRow;
   onRestore: OnRow;

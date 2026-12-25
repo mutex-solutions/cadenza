@@ -1,7 +1,5 @@
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
-
-/** Half a screen from the end counts as there, as for the list itself. */
-export const NEAR_END = 0.5;
+import { NEAR_END } from "./useLoadOn";
 
 /**
  * Says where a scroll stopped, and loads more when that is near the end. The list hears its position a few times a

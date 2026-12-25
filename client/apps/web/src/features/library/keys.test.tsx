@@ -129,6 +129,13 @@ describe("the library from the keyboard", () => {
     expect(f.calls.filter((c) => c.url.includes("/star"))).toHaveLength(1);
   });
 
+  it("s says that the star may have gone through when no answer came, not to try again", async () => {
+    await page({ "POST /api/v1/artifacts/t1/star": () => ({ status: 502 }) });
+    press("j");
+    press("s");
+    await waitFor(() => expect(document.querySelector(".toast")?.textContent).toContain("may have gone through"));
+  });
+
   it("S opens the artifact on Share; not for a question, never for what was shared with you", async () => {
     await page();
     press("j");

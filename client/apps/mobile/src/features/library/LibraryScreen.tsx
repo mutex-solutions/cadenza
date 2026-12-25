@@ -16,10 +16,11 @@ import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
 import { emptyMessage, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
-import { loadAtEnd, NEAR_END } from "./loadAtEnd";
+import { loadAtEnd } from "./loadAtEnd";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
+import { cantReach, pullResult } from "./pullResult";
 import { RecentSection } from "./RecentSection";
 import { RowMenuSheet } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
@@ -29,17 +30,18 @@ import { ShareRequestRow } from "./ShareRequestRow";
 import { SignedOut } from "./SignedOut";
 import { useAlwaysShown } from "./useAlwaysShown";
 import { useArchived } from "./useArchived";
-import { useBringIntoView } from "./useBringIntoView";
 import { useFolded } from "./useFolded";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
+import { useListPlace } from "./useListPlace";
+import { NEAR_END } from "./useLoadOn";
 import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
 import { useRowRenderer } from "./useRowRenderer";
 import { useShareRequests } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
-import { useScrollKeep, type ScrollKeep } from "./useScrollKeep";
+import type { ScrollKeep } from "./useScrollKeep";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -94,14 +96,21 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const { always, fold, showNew, forget } = useAlwaysShown(state, selected, toggle);
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
   const [pulls, setPulls] = useState(0);
+  const [draftsShown, setDraftsShown] = useState(false);
   const shares = useShareRequests();
   const { restore, list: seen } = useArchived();
   const list = useRef<FlatList<LibraryRow>>(null);
-  const kept = useScrollKeep(list, props.scroll);
   const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
   const hidden = signedOut.length > 0;
   const rows = useMemo(() => (hidden ? [] : listedRows(view.rows, state.filter)), [hidden, view.rows, state.filter]);
-  const into = useBringIntoView(list, rows);
+  const loadNext = (id: string) => void sources.library.loadMore(id);
+  const { back, bring, events, stoppedAt } = useListPlace(list, {
+    rows,
+    libs: state.libs,
+    keep: props.scroll,
+    shown: !opened.showing,
+    loadMore: loadNext,
+  });
   const boxes = useBoxActions(fold, props);
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
@@ -113,6 +122,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
       opened: opened.entries,
       senders: shares.senders,
       boxes,
+      back,
       onOpen: props.onOpen,
       onOpenLink: props.onOpenLink,
       onMenu: setMenuItem,
@@ -120,6 +130,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
     },
   );
   const openRecent = (e: RecentEntry) => {
+    back.opened(e.url);
     if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);
     else props.onOpenLink(e.url);
   };
@@ -137,40 +148,23 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   // Until a source you are signed in to has loaded, a count of 0 would be wrong.
   const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
-  const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
+  const offline = cantReach(state.libs);
   const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged, menuItem?.item.author === "shared");
-  const loadMore = () => state.libs.forEach((l) => void sources.library.loadMore(l.source.id));
-  // You took over: the list stays where you put it.
-  const touched = () => {
-    kept.stop();
-    into.stop();
-  };
+  const loadMore = () => state.libs.forEach((l) => loadNext(l.source.id));
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <FlatList
         ref={list}
         {...seen}
         testID="library"
-        onScroll={(e) => {
-          kept.onScroll(e.nativeEvent.contentOffset.y);
-        }}
-        onScrollBeginDrag={touched}
-        onTouchStart={touched}
-        onLayout={(e) => kept.onLayout(e.nativeEvent.layout.height)}
-        onContentSizeChange={(_, h) => {
-          kept.onContentSize(h);
-          into.onDrawn();
-        }}
-        onScrollToIndexFailed={into.onFailed}
-        initialNumToRender={kept.firstRows}
-        scrollEventThrottle={200}
+        {...events}
         keyboardShouldPersistTaps="handled"
         data={showingRecent ? [] : rows}
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
         ListHeaderComponent={
           <>
-            <PullStatus refreshing={state.refreshing} />
+            <PullStatus refreshing={state.refreshing} result={pullResult(state.libs, state.error, state.pullMissed)} />
             <LibraryHeader compact={props.sidebar} total={total} needsYou={view.totals.needsYou} />
             <SearchBox
               value={view.query}
@@ -197,6 +191,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 entries={opened.entries}
                 libs={state.libs}
                 query={view.query}
+                rowRef={back.refOf}
                 now={view.now}
                 onOpen={openRecent}
                 onRemove={(e) => undoable(S.library.recentRemoved, () => recent?.remove(e.url))}
@@ -204,20 +199,20 @@ export function LibraryScreen(props: LibraryScreenProps) {
               />
             ) : null}
             {/* An unreachable source says so once: in the empty state, or the quiet line below. */}
-            {state.error && !offline.length && empty.tone !== "offline" ? (
+            {state.error && !offline && empty.tone !== "offline" ? (
               <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
             ) : null}
-            {offline.length && rows.length ? (
+            {offline && (rows.length || empty.tone !== "offline") ? (
               <Text testID="offline-line" style={[styles.note, { color: colors.muted }]}>
-                Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
+                {offline} Showing what was saved.
               </Text>
             ) : null}
             {props.sidebar || showingRecent || isFiltering({ ...state.filter, q: "" }) ? null : (
-              <DraftRows now={view.now} again={pulls} query={view.query} />
+              <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
             )}
             {view.query.trim() || showingRecent ? null : <AgentPublishNotices />}
             {requests.length ? <ShareRequestsHead /> : null}
-            {!view.query.trim() && shares.error && !offline.length ? (
+            {!view.query.trim() && shares.error && !offline ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
             ) : null}
             {rows.length && !showingRecent && nothingNeedsYou(state.libs, state.filter) ? (
@@ -244,7 +239,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
             <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
-          ) : (
+          ) : draftsShown && empty.tone !== "offline" ? undefined : (
             <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
           )
         }
@@ -261,9 +256,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
             tintColor={colors.accent}
           />
         }
-        onEndReached={loadMore}
+        onEndReached={showingRecent ? undefined : loadMore}
         onEndReachedThreshold={NEAR_END}
-        {...loadAtEnd(loadMore, kept.onScroll)}
+        {...loadAtEnd(() => !showingRecent && loadMore(), stoppedAt)}
         ListFooterComponent={
           <View style={styles.foot}>
             {/* Folded rows add no height, so the end may never be reached by scrolling. */}
@@ -277,7 +272,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         count={showingRecent ? 0 : view.waiting}
         onPress={() => {
           const row = showNew();
-          if (row) into.bring(row);
+          if (row) bring(row);
         }}
       />
       <FilterSheet

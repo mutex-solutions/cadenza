@@ -192,6 +192,12 @@ describe("bandDetail", () => {
     expect(bandDetail({ ...lib("ip", []), source: src })).toBe(":8790 · Public · nothing yet");
     expect(bandDetail({ ...lib("ip", []), source: { ...src, host: "192.168.1.5" } })).toBe("Public · nothing yet");
   });
+  it("calls a source nothing until its server has said what it is", () => {
+    const src = { id: "ip", name: "Home", host: "home.example" };
+    expect(bandDetail({ ...lib("ip", [libItem("a")]), source: src })).toBe("home.example");
+    expect(bandDetail({ ...lib("ip", []), source: src })).toBe("home.example · nothing yet");
+    expect(bandDetail({ ...lib("ip", [libItem("a")]), source: { ...src, name: "home.example" } })).toBe("");
+  });
   it("names a session's repo by its short name and the session by its short id", () => {
     const item = libItem("a1", { repo: "https://github.com/acme/shop-web.git", session_id: "ses_3f2a9b" });
     const s = libraryRows([lib("home", [item])], "client", { now: NOW }).find((r) => r.kind === "session");
