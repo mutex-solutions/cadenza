@@ -60,7 +60,7 @@ describe("Settings → Access", () => {
     expect(within(dialog).getAllByRole("link", { name: "Checkout plan" })[0]!.getAttribute("href")).toBe("/a/a1");
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove Agents on vm-01 from Checkout plan" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/grants/g1")).toHaveLength(1));
-    expect(await screen.findByText("Removed. “Checkout plan” follows the level again")).toBeTruthy();
+    expect(await screen.findByText("Removed the permission for “Checkout plan”")).toBeTruthy();
     await waitFor(() => expect(within(dialog).queryByText("Agents on vm-01")).toBeNull());
     // Outside the open dialog the page is inert: the message sits inside it.
     expect(dialog.contains(screen.getByRole("button", { name: "Undo" }))).toBe(true);
@@ -121,5 +121,66 @@ describe("Settings → Requests", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/mutes/mu_1")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Requests" })).toBeNull());
+  });
+
+  it("answers a request to edit with Allow editing or View only, and names the links that update by themselves", async () => {
+    const base = { id: "r1", artifact_id: "t1", session_id: "s_1", machine_id: "m_1", status: "open", created_at: 1, expires_at: 9e15 };
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/access-requests": () => ({ body: { requests: [{ ...base, wants: "edit" }] } }),
+        "GET /api/v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+        "GET /api/v1/sessions": () => ({ body: { sessions: [session("s_1", "m_1")] } }),
+        "GET /api/v1/artifacts/t1/copies": () => ({ body: { copies: [{ id: "c1", audience: "public", sync: "auto", state: "active" }] } }),
+        "POST /api/v1/access-requests/r1/decide": () => ({}),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    expect(await screen.findByText(/wants to edit/)).toBeTruthy();
+    expect(await screen.findByText("This has a public link that updates by itself.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Allow editing" }));
+    expect(await screen.findByText("That session can edit it")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "View only" }));
+    expect(await screen.findByText("That session can view it, not edit it")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/access-requests/r1/decide").map((c) => c.body)).toEqual([
+      { decision: "allow-edit" },
+      { decision: "allow-session" },
+    ]);
+  });
+
+  it("keeps Allow editing off until it is known which copies update by themselves", async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const base = { id: "r1", artifact_id: "t1", session_id: "s_1", machine_id: "m_1", status: "open", created_at: 1, expires_at: 9e15 };
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/access-requests": () => ({ body: { requests: [{ ...base, wants: "edit" }] } }),
+        "GET /api/v1/artifacts/t1/copies": async () => (await held, { body: { copies: [] } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    const allow = (await screen.findByRole("button", { name: "Allow editing" })) as HTMLButtonElement;
+    expect(allow.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Don't allow" }) as HTMLButtonElement).disabled).toBe(false);
+    release();
+    await waitFor(() => expect(allow.disabled).toBe(false));
+  });
+
+  it("says after Remove in All permissions when that agent can still read it", async () => {
+    let grants = [grant("g1", "a1", "session", "s_1", "request")];
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/grants": () => ({ body: { grants } }),
+        "GET /api/v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+        "GET /api/v1/sessions": () => ({ body: { sessions: [session("s_1", "m_1")] } }),
+        "GET /api/v1/artifacts/a1/access": () => ({ body: { artifact_id: "a1", rule: "agents", hidden: false, grants: [], editors: [] } }),
+        "DELETE /api/v1/grants/g1": () => ((grants = []), {}),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove / }));
+    expect(
+      await screen.findByText(/^Removed the permission for “.+”\. Claude Code can still read this: all your agents can\.$/),
+    ).toBeTruthy();
   });
 });

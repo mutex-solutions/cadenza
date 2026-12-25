@@ -1,11 +1,23 @@
-import { agoText, askedText } from "@cadenza/app-state";
+import { agoText, askedText, type Recipient } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
 import { AnswerForm } from "./AnswerForm.tsx";
 
 /** A question from the agent, or a proposal to approve, change or reject. */
-export function AskCard({ q, agent, notify, canQueue }: { q: QuestionView; agent: string; notify: Notify; canQueue?: boolean }) {
+export function AskCard({
+  q,
+  agent,
+  goes,
+  notify,
+  canQueue,
+}: {
+  q: QuestionView;
+  agent: string;
+  goes?: Recipient;
+  notify: Notify;
+  canQueue?: boolean;
+}) {
   return (
     <section className="cz-ask" aria-label={`${agent} asks`} id={`ask-${q.id}`}>
       <div className="cz-ask-who">
@@ -17,7 +29,7 @@ export function AskCard({ q, agent, notify, canQueue }: { q: QuestionView; agent
       <Html className="cz-ask-q" id={`asked-${q.id}`} html={askedText(q)} />
       {q.proposal_html && <Html className="cz-proposal" html={q.proposal_html} />}
       {q.proposal_html && q.reason && <p className="cz-hint">{q.reason}</p>}
-      <AnswerForm q={q} agent={agent} notify={notify} labelledBy={`asked-${q.id}`} canQueue={canQueue} />
+      <AnswerForm q={q} agent={agent} to={goes} notify={notify} labelledBy={`asked-${q.id}`} canQueue={canQueue} />
     </section>
   );
 }

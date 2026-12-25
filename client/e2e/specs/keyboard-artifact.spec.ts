@@ -351,7 +351,7 @@ test("n says no and a says yes to an agent that wants to read it", async ({ app,
 
   await app.agent("s4").run(["open", id, "--reason", "I need the dates too"]);
   await page.reload();
-  // The row in the sidebar says "wants to read" too: wait for the card's own button.
+  // The row in the sidebar says that it asks, too: wait for the card's own button.
   await expect(card.getByRole("button", { name: /^Allow on/ })).toBeVisible();
   await expect(card).toContainText("I need the dates too");
   await press(page, "a");

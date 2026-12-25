@@ -237,3 +237,16 @@ test("Settings choices fit at default and large font sizes", async ({ app, page 
     }
   }
 });
+
+test("Settings shows a whole access request: who asks, for what and for which artifact", async ({ app, page }) => {
+  const title = "Request line in full, with a title that is longer than the screen is wide";
+  const id = await app.arrive("narrow-request", { session: "s1", title, template: "note" });
+  await app.agent("s3").run(["open", id, "--reason", "I need the dates"]);
+  await app.settings("access");
+  const line = page.getByText(new RegExp(`wants to read “${title}”`));
+  await expect(line).toBeVisible();
+  expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const row = page.getByRole("listitem").filter({ has: line });
+  await row.getByRole("button", { name: "Don't allow" }).click();
+  await expect(line).toHaveCount(0);
+});

@@ -112,6 +112,10 @@ button.set-cell {
 .set-request .set-tx {
   flex: 1 1 16rem;
 }
+/* Who asks for what is read in full, also on a narrow screen. */
+.set-request .set-ink {
+  white-space: normal;
+}
 .set-actions {
   display: flex;
   gap: 0.5rem;

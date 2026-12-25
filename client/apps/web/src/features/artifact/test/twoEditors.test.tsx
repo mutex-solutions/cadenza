@@ -1,7 +1,7 @@
 // One canvas open in two tabs: what one tab does to the draft must never cost the other its text or hold it on the page.
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DraftInput } from "@cadenza/app-transport/api";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { DraftInput, Event as ChangeEvent, MadeBy } from "@cadenza/app-transport/api";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import CanvasEditor from "../editor/CanvasEditor.tsx";
@@ -16,6 +16,8 @@ function draftState() {
     published: ["first"],
     title: "Copy rules",
     beforePublish: undefined as (() => void) | undefined,
+    /** Who made the latest version, on a server that says so. */
+    by: undefined as MadeBy | undefined,
     canvas: true,
     down: false,
     old: false,
@@ -67,7 +69,14 @@ function draftServer() {
     "GET /api/v1/threads/t1": () => {
       if (!state.canvas) return gone("canvas");
       const view = ownView("canvas", { title: state.title });
-      view.posts = state.published.map((summary, i) => ({ ...view.posts[0]!, id: `p${i}`, seq: i + 1, summary, attachments: [] }));
+      view.posts = state.published.map((summary, i) => ({
+        ...view.posts[0]!,
+        id: `p${i}`,
+        seq: i + 1,
+        summary,
+        attachments: [],
+        made_by: state.by,
+      }));
       return { body: view };
     },
   };
@@ -119,6 +128,13 @@ function begin(old: boolean): void {
 
 async function open() {
   const { services } = makeServices(server.routes);
+  const heard = new Set<(e?: ChangeEvent) => void>();
+  services.sync.onChange = (f) => {
+    heard.add(f);
+    return () => heard.delete(f);
+  };
+  /** The page hears that the canvas has a new version: an agent's, or with "artifact.published" one of yours. */
+  const arrives = (kind = "post.added") => act(() => heard.forEach((f) => f({ seq: 9, kind, thread: "t1", at: 1 })));
   const view = renderWith(<CanvasEditor id="t1" />, services);
   const ui = within(view.container);
   await waitFor(() => expect(ui.getByRole("status").textContent).not.toContain("Loading"));
@@ -129,7 +145,7 @@ async function open() {
     await waitFor(() => expect([...server.state.drafts.values()].map((d) => d.body)).toContain(value), { timeout: 3000 });
     await waitFor(() => expect(ui.getByRole("status").textContent).toContain("Draft saved"));
   };
-  return { ...view, ui, services, press, type, typeSaved };
+  return { ...view, ui, services, arrives, press, type, typeSaved };
 }
 const bodies = () => [...server.state.drafts.values()].map((d) => d.body);
 
@@ -157,7 +173,8 @@ async function changedInBoth() {
   const b = await open();
   await a.typeSaved("from A");
   b.type("from B");
-  await b.ui.findByRole("group", { name: /changed in another tab/ }, { timeout: 3000 });
+  const asks = await b.ui.findByRole("group", { name: /changed in another tab/ }, { timeout: 3000 });
+  expect(asks.closest("header")?.textContent).toContain("changed in another tab");
   expect(bodies()).toEqual(["from A"]);
   return { a, b };
 }
@@ -165,8 +182,20 @@ async function changedInBoth() {
 editors("a draft published or discarded in another editor (server before 0.3.2: %s)", { timeout: 15_000 }, (old) => {
   begin(old);
 
-  it.each(["Publish", "Discard draft"] as const)("saves what is typed after %s elsewhere to a new draft", async (first) => {
-    const b = await shared(first);
+  it("saves what is typed after Publish elsewhere to a new draft, and asks before publishing over that version", async () => {
+    const b = await shared("Publish");
+    await b.typeSaved("LONG WORK typed after");
+    b.press("Publish");
+    await b.ui.findByRole("group", { name: /^Version 2 was published somewhere else/ });
+    expect(server.state.published).not.toContain("LONG WORK typed after");
+    b.press("Use this text");
+    await waitFor(() => expect((b.ui.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(false));
+    b.press("Publish");
+    await waitFor(() => expect(server.state.published.at(-1)).toBe("LONG WORK typed after"));
+  });
+
+  it("saves what is typed after Discard draft elsewhere to a new draft", async () => {
+    const b = await shared("Discard draft");
     await b.typeSaved("LONG WORK typed after");
     b.press("Publish");
     expect((await b.ui.findByRole("alert")).textContent).toMatch(/new draft of this canvas.*Readable by 1 agent session/);
@@ -194,6 +223,10 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
     await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(bodies()).toEqual([]);
   });
+});
+
+editors("a draft that lost its place or its server (server before 0.3.2: %s)", { timeout: 15_000 }, (old) => {
+  begin(old);
 
   it("finds text that could not be saved after the draft it was typed in is gone", async () => {
     const b = await shared("Publish");
@@ -237,91 +270,136 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
   });
 });
 
-describe("a version published in another editor", { timeout: 15_000 }, () => {
+/** An agent adds a version while the canvas may be open: the server says who. */
+function codexAdds(body: string) {
+  server.state.published.push(body);
+  server.state.by = { kind: "agent", agent: "codex", machine: "vm-03" };
+}
+describe("a version added while the canvas is open", { timeout: 15_000 }, () => {
   begin(false);
 
-  it("stops the first Publish of an editor opened before it, and says so", async () => {
-    const a = await open();
-    const b = await open();
-    await b.typeSaved("first PHONE");
-    b.press("Publish");
-    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE"]));
-    await a.typeSaved("first WEB");
-    a.press("Publish");
-    expect((await a.ui.findByRole("alert")).textContent).toMatch(/published.*somewhere else.*Look at the latest version/);
-    expect(server.state.published).toEqual(["first", "first PHONE"]);
-    expect(a.ui.getByDisplayValue("first WEB")).toBeTruthy();
-    a.press("Publish");
-    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
-  });
+  const added = /Codex on vm-03 added version 2\. Your text is still here/;
 
-  it("stops again when the person went back before the message was on the screen", async () => {
-    const publish = "POST /api/v1/drafts/d_1/publish";
-    const answer = server.routes[publish]!;
-    let left = false;
-    server.routes[publish] = (c) => {
-      if (!left) a.unmount();
-      left = true;
-      return answer(c);
-    };
+  /** Text is written here, then Codex's version arrives. */
+  async function written() {
     const a = await open();
-    server.state.published.push("first PHONE");
     await a.typeSaved("first WEB");
-    a.press("Publish");
-    await waitFor(() => expect(left).toBe(true));
-    await act(() => new Promise((r) => setTimeout(r, 50)));
-    const again = await open();
-    again.press("Publish");
-    expect((await again.ui.findByRole("alert")).textContent).toMatch(/somewhere else/);
-    expect(server.state.published).toEqual(["first", "first PHONE"]);
-  });
-
-  /** Publishes in a hidden tab, over a version published elsewhere. */
-  async function refusedInTheBackground() {
-    const a = await open();
-    server.state.published.push("first PHONE");
-    await a.typeSaved("first WEB");
-    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-    a.press("Publish");
-    await a.ui.findByRole("alert");
-    await act(() => new Promise((r) => setTimeout(r, 50)));
-    return { a, visibility };
+    codexAdds("first CODEX");
+    a.arrives();
+    await a.ui.findByRole("group", { name: added });
+    return a;
   }
 
-  it("stops again when the tab was closed before the person came back to it", async () => {
-    const { a, visibility } = await refusedInTheBackground();
-    a.unmount();
-    visibility.mockRestore();
-    const again = await open();
-    again.press("Publish");
-    expect((await again.ui.findByRole("alert")).textContent).toMatch(/somewhere else/);
-    expect(server.state.published).toEqual(["first", "first PHONE"]);
+  it("asks at once, with who added it, and goes on saving; Publish waits for the choice", async () => {
+    const a = await written();
+    expect(a.ui.getByText(added)).toBeTruthy();
+    expect(a.ui.getByRole("status").textContent).toContain("Draft saved");
+    expect((a.ui.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(true);
+    a.type("first WEB, more");
+    await waitFor(() => expect(bodies()).toEqual(["first WEB, more"]), { timeout: 3000 });
+    expect(a.ui.getByRole("group", { name: added })).toBeTruthy();
+    expect(server.state.published).toEqual(["first", "first CODEX"]);
   });
 
-  it("counts the message as seen once the person comes back to the tab", async () => {
-    const { a, visibility } = await refusedInTheBackground();
-    expect([...server.state.drafts.values()][0]?.base_version).toBe(1);
-    visibility.mockRestore();
-    fireEvent(document, new Event("visibilitychange"));
-    await waitFor(() => expect([...server.state.drafts.values()][0]?.base_version).toBe(2));
+  it("Use this text: publishes it as the next version", async () => {
+    const a = await written();
+    a.press("Use this text");
+    await waitFor(() => expect(a.ui.getByRole("status").textContent).toContain("Draft saved"));
     a.press("Publish");
-    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first CODEX", "first WEB"]));
   });
 
-  it("publishes at once when the editor was closed to look at the latest version, and opened again", async () => {
+  it("Use the other text: shows it, and this text's draft is gone", async () => {
+    const a = await written();
+    a.press("Use the other text");
+    await a.ui.findByDisplayValue("first CODEX");
+    expect(bodies()).toEqual([]);
+    expect(a.ui.queryByRole("group", { name: added })).toBeNull();
+    expect(a.ui.queryByRole("button", { name: "Discard draft" })).toBeNull();
+  });
+
+  it("Keep both: this text is a new canvas's draft", async () => {
+    const a = await written();
+    a.press("Keep both");
+    await waitFor(() => expect(location.pathname).toBe("/new/d_2"));
+    expect([...server.state.drafts.values()]).toMatchObject([{ artifact_id: undefined, body: "first WEB" }]);
+    expect(server.state.published).toEqual(["first", "first CODEX"]);
+  });
+
+  it("shows the new version when nothing was written, and says so", async () => {
     const a = await open();
-    server.state.published.push("first PHONE");
+    codexAdds("first CODEX");
+    a.arrives();
+    await a.ui.findByDisplayValue("first CODEX");
+    expect(a.services.toaster.getState()?.text).toBe("Codex on vm-03 added version 2. You see it now.");
+    expect(a.ui.queryByRole("group", { name: added })).toBeNull();
+  });
+
+  // The server tells your own versions, also one put back, with another event than an agent's.
+  it("asks at once when you published or put back a version somewhere else", async () => {
+    const a = await open();
     await a.typeSaved("first WEB");
-    a.press("Publish");
-    await a.ui.findByRole("alert");
-    a.press("Cancel");
-    await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    server.state.published.push("first PHONE");
+    server.state.by = { kind: "owner" };
+    a.arrives("artifact.published");
+    await a.ui.findByRole("group", { name: /You published version 2 somewhere else/ });
+  });
+
+  // Under the text, a page of writing puts it off the screen, and Publish is off without a reason.
+  it("asks before the text in the page, so a long text can't hide it", async () => {
+    const a = await written();
+    const text = a.ui.getByRole("textbox", { name: "Body" });
+    const group = a.ui.getByRole("group", { name: added });
+    expect(group.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group.closest("header")?.contains(a.ui.getByText(added))).toBe(true);
+  });
+
+  it.each([
+    ["Use the other text", "first CODEX"],
+    ["Discard draft", ""],
+  ])("%s: nothing can be written while the server still answers", async (name, shown) => {
+    let answer!: () => void;
+    const path = "DELETE /api/v1/drafts/d_1";
+    const discard = server.routes[path]!;
+    server.routes[path] = async (c) => {
+      await new Promise<void>((r) => (answer = r));
+      return discard(c);
+    };
+    const a = shown ? await written() : await open();
+    if (!shown) await a.typeSaved("first WEB");
+    const body = a.ui.getByRole("textbox", { name: "Body" }) as HTMLTextAreaElement;
+    a.press(name);
+    await waitFor(() => expect(answer).toBeTruthy());
+    const boxes = [body, a.ui.getByRole("textbox", { name: "Title" }), a.ui.getByRole("button", { name: "Attach files" })];
+    expect(boxes.map((b) => (b as HTMLInputElement).disabled)).toEqual([true, true, true]);
+    // As a file does whose upload began before.
+    a.type("late");
+    expect(body.value).toBe("first WEB");
+    await act(async () => answer());
+    if (!shown) return waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    await a.ui.findByDisplayValue(shown);
+    await a.typeSaved("first CODEX, more");
+    expect(bodies()).toEqual(["first CODEX, more"]);
+  });
+
+  it("asks when a draft from before the version is opened", async () => {
+    const a = await open();
+    await a.typeSaved("first WEB");
     a.unmount();
-    act(() => navigate("/a/t1/edit"));
+    codexAdds("first CODEX");
     const again = await open();
+    await again.ui.findByRole("group", { name: added });
     expect(again.ui.getByDisplayValue("first WEB")).toBeTruthy();
-    again.press("Publish");
-    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
+  });
+
+  it("asks at Publish when the news never came", async () => {
+    const a = await open();
+    await a.typeSaved("first WEB");
+    codexAdds("first CODEX");
+    a.press("Publish");
+    await a.ui.findByRole("group", { name: added });
+    expect(server.state.published).toEqual(["first", "first CODEX"]);
+    expect(a.ui.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -392,12 +470,14 @@ describe("a canvas renamed while its draft is open", { timeout: 15_000 }, () => 
     let reads = 0;
     server.routes["GET /api/v1/threads/t1"] = () => (++reads === 1 ? { body: ownView("canvas") } : new Promise(() => undefined));
     const tab = await open();
+    // The editor's own look for a newer version: this one hangs.
+    await waitFor(() => expect(reads).toBe(2));
     server.state.title = "New";
     tab.type("typed here");
     tab.press("Publish");
     await waitFor(() => expect(server.state.published.at(-1)).toBe("typed here"), { timeout: 2000 });
     expect(server.state.title).toBe("New");
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
   });
 
   async function renamed() {
@@ -455,7 +535,7 @@ editors("a draft changed in two editors (server before 0.3.2: %s)", { timeout: 1
   it("asks before replacing what the other tab saved", async () => {
     const { b } = await changedInBoth();
     expect(b.ui.getByRole<HTMLButtonElement>("button", { name: "Publish" }).disabled).toBe(true);
-    expect(b.ui.getByRole("status").textContent).toContain("Your text here is not saved");
+    expect(b.ui.getByText(/Your text here is not saved/)).toBeTruthy();
     b.press("Use this text");
     await waitFor(() => expect(bodies()).toEqual(["from B"]));
     await waitFor(() => expect(b.ui.getByRole("status").textContent).toContain("Draft saved"));

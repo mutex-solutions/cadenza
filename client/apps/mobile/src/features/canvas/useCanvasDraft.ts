@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { AccessibilityInfo, AppState, Platform } from "react-native";
 import {
+  addsVersion,
   DraftConflict,
   DRAFT_REQUEST_WAIT_MS,
   DraftHold,
@@ -51,31 +52,37 @@ function useStartContent(
 }
 
 /** What the last save, publish or discard came to. */
-function useOutcome(dirty: MutableRefObject<boolean>) {
+function useOutcome(hold: DraftHold, latest: MutableRefObject<DraftText>, dirty: MutableRefObject<boolean>) {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const [conflict, setConflict] = useState(false);
+  const [, setQuestions] = useState(0);
   /** Why the last Publish didn't go through: it stays until the next one or until the draft is discarded. */
   const [stopped, setStopped] = useState<unknown>();
+
+  /** The hold has a question now, or no more: draw it. */
+  const asked = useCallback(() => setQuestions((n) => n + 1), []);
 
   const failed = useCallback(
     (e: unknown, message = errorText(e)) => {
       const both = e instanceof DraftConflict;
-      // Also after publishing or discarding: until the person has chosen, this text is nowhere else.
-      if (both) dirty.current = true;
-      setConflict(both);
+      // Also after publishing or discarding: until the person has chosen, this text may be nowhere else.
+      if (both && !hold.has(latest.current)) dirty.current = true;
+      asked();
       setError(both ? "" : message);
     },
-    [dirty],
+    [hold, latest, dirty, asked],
   );
 
-  const succeeded = useCallback((isSaved: boolean) => {
-    setSaved(isSaved);
-    setConflict(false);
-    setError("");
-  }, []);
+  const succeeded = useCallback(
+    (isSaved: boolean) => {
+      setSaved(isSaved);
+      asked();
+      setError("");
+    },
+    [asked],
+  );
 
-  return { saved, error, setError, conflict, stopped, setStopped, failed, succeeded };
+  return { saved, error, setError, stopped, setStopped, failed, succeeded, asked };
 }
 
 const app: InFront = {
@@ -87,19 +94,21 @@ const app: InFront = {
   },
 };
 
-/** Once the person sees why Publish stopped, the draft keeps that, for when it is opened again. */
-function useTold(stopped: unknown, hold: DraftHold, dirty: MutableRefObject<boolean>, save: () => Promise<void>): void {
+/** The person sees why Publish stopped, or what they have to choose. */
+function useTold(stopped: unknown, hold: DraftHold): void {
+  const { question } = hold;
+  useEffect(() => {
+    if (question && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(question, { queue: true });
+  }, [question]);
   // An effect: it runs once the message is on the screen, and never in an editor that was left.
   useEffect(() => {
     if (!stopped) return undefined;
     return onceSeen(app, () => {
       // Android reads it out itself (Note). Queued: VoiceOver may still be saying the button.
       if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(errorText(stopped), { queue: true });
-      if (!(stopped instanceof DraftMoved) || !hold.told()) return;
-      dirty.current = true;
-      void save().catch(() => undefined);
+      if (stopped instanceof DraftMoved) hold.told();
     });
-  }, [stopped, hold, dirty, save]);
+  }, [stopped, hold]);
 }
 
 type Owner = ReturnType<typeof unsavedCanvases.owner>;
@@ -162,7 +171,7 @@ function useSaving(hold: DraftHold, place: Place) {
   const latest = useRef(content);
   /** Typed since the last save that arrived. */
   const dirty = useRef(false);
-  const { succeeded, ...outcome } = useOutcome(dirty);
+  const { succeeded, ...outcome } = useOutcome(hold, latest, dirty);
   const { failed } = outcome;
   /** Until the draft is here, typing would be saved over it. */
   const loaded = useRef(false);
@@ -207,6 +216,8 @@ function useSaving(hold: DraftHold, place: Place) {
     return next;
   }, [hold, owner, failed, succeeded, done, shelve, again]);
 
+  useTold(outcome.stopped, hold);
+
   const change = useCallback(
     (patch: Partial<DraftText>) => {
       if (!loaded.current || discarding.current) return;
@@ -244,7 +255,7 @@ function useKeptText(hold: DraftHold, kept: Kept, saving: ReturnType<typeof useS
     if (!kept) return;
     show(kept.content, false);
     dirty.current = true;
-    if (hold.conflict) return failed(new DraftConflict());
+    if (hold.blocked) return failed(new DraftConflict());
     if (kept.saving) chain.current = kept.saving;
     void save().catch(() => undefined);
   }, [hold, kept, show, dirty, failed, chain, save]);
@@ -315,6 +326,39 @@ function useSaveOnLeaving(flush: () => Promise<void>, shelve: () => void, keep: 
   return open;
 }
 
+/**
+ * Hears of a version added while the editor is open, or since the draft in it was begun: a text nobody wrote on yet is
+ * replaced by the new one, and onShown says so; written text becomes a question. Publish looks again by itself.
+ */
+function useNewVersions(hold: DraftHold, saving: ReturnType<typeof useSaving>, onShown: (said: string) => void): void {
+  const { sync } = useApp();
+  const { shown, latest, dirty, show, asked, discarding } = saving;
+  const say = useRef(onShown);
+  say.current = onShown;
+  const ready = shown > 0;
+  useEffect(() => {
+    if (!ready) return undefined;
+    let live = true;
+    const look = async () => {
+      const got = await hold.look(() => ({ text: latest.current, written: dirty.current || discarding.current }));
+      if (!live) return;
+      if (!got) return asked();
+      show(got.text, false);
+      say.current(got.said);
+    };
+    // What can't be loaded now is found at Publish.
+    const run = () => void look().catch(() => undefined);
+    run();
+    const stop = sync.onChange((e) => {
+      if (addsVersion(e, hold.canvas)) run();
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [ready, hold, sync, latest, dirty, discarding, show, asked]);
+}
+
 /** Once confirm agrees, saves what is left and publishes it as the canvas's next version; returns the artifact's id. */
 function usePublishing(hold: DraftHold, saving: ReturnType<typeof useSaving>) {
   const { latest, dirty, change, save, failed, setError, setStopped } = saving;
@@ -344,11 +388,45 @@ function usePublishing(hold: DraftHold, saving: ReturnType<typeof useSaving>) {
   );
 }
 
+/** Settles which text to go on with: the draft was changed in two places, or there is a newer version. */
+function useChoosing(hold: DraftHold, saving: ReturnType<typeof useSaving>) {
+  const { latest, show, dirty, discarding, failed, save, change, settled, done } = saving;
+  return useCallback(
+    async (choice: DraftChoice) => {
+      // Nothing is added to a text that is being thrown away, not even a file whose upload ends now.
+      discarding.current = choice === "theirs";
+      let text: DraftText;
+      try {
+        await settled();
+        text = await hold.settle(choice, latest.current);
+      } catch (e) {
+        failed(e);
+        throw e;
+      } finally {
+        discarding.current = false;
+      }
+      if (choice === "mine" && text !== latest.current) change({ title: text.title });
+      if (choice === "theirs") {
+        done();
+        return show(text, !!hold.id);
+      }
+      // Until it is saved, only this editor knows the choice.
+      dirty.current = true;
+      return save();
+    },
+    [change, hold, latest, dirty, discarding, failed, save, settled, show, done],
+  );
+}
+
 /**
  * A canvas's private draft on the server: saved after each pause, then published or discarded. onKept hears when the
- * editor closed with text that could not be saved; opening the canvas again shows it.
+ * editor closed with text that could not be saved; opening the canvas again shows it. onShown hears that a newer
+ * version took the place of a text nobody wrote on.
  */
-export function useCanvasDraft(start: { artifactId?: string; draftId?: string }, onKept: (e: unknown) => void) {
+export function useCanvasDraft(
+  start: { artifactId?: string; draftId?: string },
+  { onKept, onShown }: { onKept: (e: unknown) => void; onShown: (said: string) => void },
+) {
   const { client, sourceId, sync } = useApp();
   const [owner] = useState(() => unsavedCanvases.owner(sourceId));
   const [kept] = useState(() => unsavedCanvases.take(owner, draftKey(start.draftId, start.artifactId), client));
@@ -356,8 +434,8 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   const [hold] = useState(() => kept?.hold ?? new DraftHold(client, start.artifactId, randomBytes));
   const [published, setPublished] = useState(0);
   const saving = useSaving(hold, { owner, slot, artifactId: start.artifactId, sync });
-  const { content, shown, latest, saved, error, setError, conflict, stopped } = saving;
-  const { show, save, change, flush, settled, shelve, done } = saving;
+  const { content, shown, latest, saved, error, setError, stopped } = saving;
+  const { show, change, flush, shelve } = saving;
 
   // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
   useStartContent(
@@ -371,7 +449,11 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     setError,
   );
   useKeptText(hold, kept, saving);
-  useTold(stopped, hold, saving.dirty, save);
+
+  useNewVersions(hold, saving, (said) => {
+    setPublished(0);
+    onShown(said);
+  });
 
   const open = useSaveOnLeaving(flush, shelve, (e) => {
     const key = draftKey(hold.id, start.artifactId);
@@ -381,19 +463,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   const publish = usePublishing(hold, saving);
   const discard = useDiscarding(hold, saving, open);
 
-  /** Settles a draft changed in two places. */
-  const choose = useCallback(
-    async (choice: DraftChoice) => {
-      await settled();
-      const text = hold.settle(choice, latest.current);
-      if (choice === "mine" && text !== latest.current) change({ title: text.title });
-      if (choice !== "theirs") return save();
-      show(text, true);
-      done();
-    },
-    [change, hold, latest, save, settled, show, done],
-  );
-
+  const choose = useChoosing(hold, saving);
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;
   return {
     content,
@@ -406,7 +476,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     saved,
     error,
     setError,
-    conflict,
+    question: hold.question,
     stopped: stopped ? errorText(stopped) : "",
     canvas: hold.canvas,
     empty,

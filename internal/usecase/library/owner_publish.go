@@ -302,23 +302,47 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 		return PublishOutput{}, err
 	}
 	used := withPreviews(append(slices.Clone(v.files), v.blockFiles...))
-	if err := keepFiles(ctx, r, t.Owner, used); err != nil {
-		return PublishOutput{}, err
-	}
-	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
-		SummaryHTML: v.html, CreatedAt: now, Files: hashes(used)}
-	post.RetryID = ownerRetryKey(t.Owner, post.ID)
+	post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: v.title, Summary: v.body, SummaryHTML: v.html, CreatedAt: now,
+		Attachments: v.attachments()}
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}
-	post.Attachments = v.attachments()
-	if err := r.CreatePost(ctx, post); err != nil {
-		return PublishOutput{}, err
-	}
-	if _, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventArtifactPublished, t, post.ID, now)); err != nil {
+	if err := addOwnerPost(ctx, r, rec, t, post, used); err != nil {
 		return PublishOutput{}, err
 	}
 	return PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}, nil
+}
+
+// addOwnerPost stores a version the owner made of t, keeps its files from a
+// purge, records it, and closes the reviews of the versions before.
+func addOwnerPost(ctx context.Context, r Repo, rec *recorder, t *Thread, post *Post, used []media.FileRef) error {
+	if err := keepFiles(ctx, r, t.Owner, used); err != nil {
+		return err
+	}
+	post.Owner, post.ThreadID, post.Files = t.Owner, t.ID, hashes(used)
+	if post.RetryID == "" {
+		post.RetryID = ownerRetryKey(t.Owner, post.ID)
+	}
+	if err := r.CreatePost(ctx, post); err != nil {
+		return err
+	}
+	if _, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventArtifactPublished, t, post.ID, post.CreatedAt)); err != nil {
+		return err
+	}
+	if t.OpenQuestions == 0 {
+		return nil
+	}
+	qs, err := r.ListOpenReviews(ctx, t.Owner, t.ID)
+	if err != nil {
+		return err
+	}
+	for i := range qs {
+		ev := ownerEvent(t.Owner, eventlogdomain.EventQuestionChanged, t, qs[i].ID, post.CreatedAt)
+		if err := closeReview(ctx, r, rec, &qs[i], post.ID, ev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // saveOwnerArtifact creates or updates the owner's artifact, recording its

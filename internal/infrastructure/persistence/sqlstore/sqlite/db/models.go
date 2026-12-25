@@ -373,21 +373,22 @@ type PendingFileDeletion struct {
 }
 
 type Post struct {
-	ID          string
-	OwnerID     string
-	ThreadID    string
-	Seq         int64
-	Title       string
-	Summary     string
-	SummaryHtml string
-	SessionID   string
-	RetryID     string
-	CreatedAt   int64
-	Question    bool
-	BaseSeq     int64
-	ByGrant     bool
-	ByAgent     string
-	ByMachine   string
+	ID           string
+	OwnerID      string
+	ThreadID     string
+	Seq          int64
+	Title        string
+	Summary      string
+	SummaryHtml  string
+	SessionID    string
+	RetryID      string
+	CreatedAt    int64
+	Question     bool
+	RestoredFrom int64
+	BaseSeq      int64
+	ByGrant      bool
+	ByAgent      string
+	ByMachine    string
 }
 
 type PublishRequest struct {

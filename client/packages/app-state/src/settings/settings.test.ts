@@ -38,6 +38,7 @@ const grant = (id: string, artifact: string, scope: string, subject: string, cre
   id,
   artifact_id: artifact,
   scope,
+  can_edit: false,
   subject_id: subject,
   origin,
   created_at: created,
@@ -161,7 +162,16 @@ describe("permissions", () => {
   });
 
   it("describes requests and mutes", () => {
-    const r = { id: "r1", artifact_id: "a9", session_id: "s1", machine_id: "m1", status: "open", created_at: 1, expires_at: 2 };
+    const r = {
+      id: "r1",
+      artifact_id: "a9",
+      session_id: "s1",
+      machine_id: "m1",
+      wants: "read",
+      status: "open",
+      created_at: 1,
+      expires_at: 2,
+    };
     expect(requestLine(r, names)).toBe("Claude Code · s1 on m1 wants to read “Untitled artifact”");
     expect(muteName({ id: "mu", scope: "machine", subject_id: "m1", created_at: 1 }, names)).toBe("vm0");
   });

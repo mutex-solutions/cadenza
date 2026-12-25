@@ -52,6 +52,9 @@ type Post struct {
 	ByAgent     string
 	ByMachine   string
 	Attachments []Attachment
+	// RestoredFrom is the number of the version this one puts back, 0 when
+	// it is a new one.
+	RestoredFrom int
 	// Files are the hashes of every file the post refers to, previews
 	// included; storage records them so the file check can find the thread.
 	Files []string

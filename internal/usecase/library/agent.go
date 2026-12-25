@@ -217,13 +217,8 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 			}
 			continue
 		}
-		if err := q.ReplaceWith(in.replacedBy, in.now); err != nil {
-			return err
-		}
-		if err := r.CloseQuestion(ctx, q); err != nil {
-			return err
-		}
-		if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)); err != nil {
+		ev := s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)
+		if err := closeReview(ctx, r, rec, q, in.replacedBy, ev); err != nil {
 			return err
 		}
 	}

@@ -149,6 +149,7 @@ export function anAccessRequest(over: Partial<AccessRequest> = {}): AccessReques
     session_id: "s1",
     machine_id: "m1",
     reason: "I need the spec to write tests",
+    wants: "read",
     status: "open",
     created_at: NOW,
     expires_at: NOW + 3_600_000,

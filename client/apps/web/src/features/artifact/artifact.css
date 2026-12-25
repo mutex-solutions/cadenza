@@ -356,6 +356,22 @@
   margin: 0.75rem 0;
   overflow-wrap: anywhere;
 }
+.cz-by {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.cz-goes {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.cz-goes .select {
+  max-width: 100%;
+}
+.cz-gives small {
+  display: block;
+}
 .cz-rq small {
   display: block;
   color: var(--muted);
@@ -454,6 +470,15 @@
 .cz-rounds button[aria-selected="true"] {
   background: var(--sheet);
   color: var(--ink);
+}
+.cz-older {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 /* Who can read this, Share, uploads. */
@@ -593,14 +618,17 @@
   cursor: pointer;
 }
 /* The draft was changed in two places: said in full ink, with the ways out under it. */
-.cz-ed-conflict {
-  color: var(--ink);
+.cz-ed-question {
+  flex: 1 0 100%;
+}
+.cz-ed-question p {
+  margin: 0;
 }
 .cz-ed-choices {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin: 0.5rem 0 0.75rem;
+  margin: 0.5rem 0 0.25rem;
 }
 .cz-ed-body {
   box-sizing: border-box;

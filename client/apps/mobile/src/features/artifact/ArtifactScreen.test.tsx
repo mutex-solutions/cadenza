@@ -165,11 +165,7 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
-    expect(
-      screen.getByText(
-        /session has ended, so it can't get a new answer\. Add a comment instead: if a session continues this work, it gets it\./,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(/session has ended, so it can't get a new answer\. Add a comment instead\./)).toBeTruthy();
     expect(screen.queryByTestId("send-answer")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText(/session has ended/)).toBeNull();

@@ -322,3 +322,16 @@ func (s *Service) isLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID
 	}
 	return p.Seq == t.NextSeq-1, nil
 }
+
+// closeReview closes an open review because the post by is a newer version; ev
+// tells the apps and the agent that waits.
+func closeReview(ctx context.Context, r Repo, rec *recorder, q *Question, by string, ev eventlogdomain.Event) error {
+	if err := q.ReplaceWith(by, ev.At); err != nil {
+		return err
+	}
+	if err := r.CloseQuestion(ctx, q); err != nil {
+		return err
+	}
+	_, err := rec.add(ctx, ev)
+	return err
+}

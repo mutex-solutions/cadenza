@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { singleKeysPref } from "../../../app/prefs.ts";
-import { key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
+import { access, key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
 afterEach(() => singleKeysPref.set(true));
 
@@ -192,12 +192,12 @@ describe("reading an artifact", () => {
   });
 
   it("shows who can read it when that isn't the level", async () => {
-    openArtifact(undefined, {}, { access: { artifact_id: "t1", rule: "owner", hidden: false, grants: [], readers: 0 } });
+    openArtifact(undefined, {}, { access: access({ rule: "owner" }) });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
   });
 
   it("says of your own artifact that follows the level what its library row says", async () => {
-    openArtifact(ownView("canvas"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0 } });
+    openArtifact(ownView("canvas"), {}, { access: access({ rule: "follow" }) });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
     expect(screen.queryByText(/your default/)).toBeNull();
   });
@@ -387,7 +387,7 @@ describe("questions", () => {
     expect(card.textContent).toContain("Claude Code has it");
     fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
     expect(within(card).getByRole("status").textContent).toContain(
-      "session has ended, so it can't get a new answer. Add a comment instead: if a session continues this work, it gets it.",
+      "session has ended, so it can't get a new answer. Add a comment instead.",
     );
     expect(within(card).queryByRole("radio")).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Cancel" }));

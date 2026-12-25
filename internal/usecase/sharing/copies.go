@@ -126,7 +126,14 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 	}
 	sent.SetSync(on)
 	sent.UpdatedAt = s.d.Clock.Now()
-	if err := s.d.Store.SetSentSync(ctx, owner, sent.ID, sent.Sync, sent.UpdatedAt); err != nil {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.SetSentSync(ctx, owner, sent.ID, sent.Sync, sent.UpdatedAt); err != nil {
+			return err
+		}
+		// Whoever is about to let an agent edit hears that its versions go out by themselves, or no longer do.
+		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
+	})
+	if err != nil {
 		return SentCopy{}, err
 	}
 	return s.sentWire(ctx, sent, "")

@@ -54,6 +54,7 @@ func (a *API) artifactHandlers() map[string]handler {
 			in.ClientID, _ = p.Client()
 			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.PublishDraft(r.Context(), p.Owner, in)))
 		},
+		"artifact-put-back": a.putBack,
 		"artifact-rename": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.RenameArtifactInput
 			if err := decode(r, &in); err != nil {
@@ -88,6 +89,15 @@ func (a *API) artifactHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.RetentionToSpec)(a.d.Library.SetRetention(r.Context(), p.Owner, in.ArchivedDays)))
 		},
 	}
+}
+
+func (a *API) putBack(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	var in spec.PutBackInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	out, err := a.d.Library.PutBack(r.Context(), p.Owner, r.PathValue("id"), library.PutBackInput(in))
+	return created(w)(specmap.PublishOutputToSpec(out), err)
 }
 
 // publishDraftInput reads the draft and spec.PublishDraftQuery of a publish.

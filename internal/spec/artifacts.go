@@ -168,6 +168,16 @@ type DraftList struct {
 	Revisions bool `json:"revisions"`
 }
 
+// PutBackInput names an earlier version of an artifact to put back.
+type PutBackInput struct {
+	// Version is the earlier version's number (the seq of its post).
+	Version int `json:"version"`
+	// BaseVersion is the newest number the person has seen: when the
+	// artifact has another one by now, nothing is put back, and the conflict
+	// names the artifact.
+	BaseVersion int `json:"base_version"`
+}
+
 // RenameArtifactInput renames one of the owner's artifacts.
 type RenameArtifactInput struct {
 	Title string `json:"title"`

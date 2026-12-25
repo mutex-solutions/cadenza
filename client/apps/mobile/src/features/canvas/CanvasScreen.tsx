@@ -55,7 +55,10 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const { client, sourceId, sync } = useApp();
   const { nav, toast } = useShell();
   const insets = useSafeAreaInsets();
-  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, (e) => toast(unsavedWords.later(e)));
+  const d = useCanvasDraft(
+    { artifactId: props.artifactId, draftId: props.draftId },
+    { onKept: (e) => toast(unsavedWords.later(e)), onShown: toast },
+  );
   // Once it is a new canvas, it is not the one it began as, nor has it that one's readers.
   const editing = !!d.canvas;
   const [mode, setMode] = useState<Mode>("write");
@@ -115,7 +118,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       await d.choose(choice);
       if (choice === "both") toast(draftConflictWords.kept);
     } catch {
-      // The save's error is on the screen already.
+      // The error is on the screen already.
     } finally {
       setBusy(false);
     }
@@ -128,7 +131,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     setBusy(false);
   }
 
-  const disabled = d.empty || busy || d.conflict || attaching > 0;
+  const disabled = d.empty || busy || !!d.question || attaching > 0;
   return (
     <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
@@ -157,6 +160,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           </Note>
         </View>
       ) : null}
+      {d.question ? <Question text={d.question} busy={busy} choose={(c) => void choose(c)} /> : null}
       <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
         {d.shown ? (
           <TextInput
@@ -220,7 +224,11 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
           </View>
         ) : null}
-        <Notices d={d} busy={busy} choose={(c) => void choose(c)} />
+        {d.error ? (
+          <Note tone="error" testID="canvas-error">
+            {d.error}
+          </Note>
+        ) : null}
         {readers !== undefined ? <Text style={[styles.draft, { color: colors.text2 }]}>{readersLine(readers)}</Text> : null}
         <View style={styles.draftRow}>
           <Text style={[styles.draft, { color: colors.muted }]}>
@@ -228,7 +236,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>
-          {d.saved && !d.conflict ? (
+          {d.saved && !d.question ? (
             <LinkButton label="Discard draft" danger disabled={busy || attaching > 0} onPress={() => void discard()} />
           ) : null}
         </View>
@@ -309,26 +317,17 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
   return { attach, attaching };
 }
 
-/** What the person has to know or choose before the canvas can be saved or published. */
-function Notices({ d, busy, choose }: { d: ReturnType<typeof useCanvasDraft>; busy: boolean; choose: (c: DraftChoice) => void }) {
+/** What the person has to choose before the canvas can be published. */
+function Question({ text, busy, choose }: { text: string; busy: boolean; choose: (c: DraftChoice) => void }) {
   return (
-    <>
-      {d.conflict ? (
-        <View testID="canvas-conflict">
-          <Note tone="strong">{draftConflictWords.what}</Note>
-          <View style={styles.choices}>
-            {CHOICES.map((c) => (
-              <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => choose(c)} />
-            ))}
-          </View>
-        </View>
-      ) : null}
-      {d.error ? (
-        <Note tone="error" testID="canvas-error">
-          {d.error}
-        </Note>
-      ) : null}
-    </>
+    <View testID="canvas-conflict" accessibilityLiveRegion="polite" style={styles.stopped}>
+      <Note tone="strong">{text}</Note>
+      <View style={styles.choices}>
+        {CHOICES.map((c) => (
+          <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => choose(c)} />
+        ))}
+      </View>
+    </View>
   );
 }
 

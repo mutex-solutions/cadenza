@@ -1166,6 +1166,7 @@ export interface PostView {
   created_at: number;
   made_by?: MadeBy;
   base_version?: number;
+  restored_from?: number;
 }
 
 export interface PublishDecisionInput {
@@ -1226,6 +1227,11 @@ export interface PushConfig {
   vapid_public_key?: string;
   relay_url?: string;
   relay_server?: string;
+}
+
+export interface PutBackInput {
+  version: number;
+  base_version: number;
 }
 
 export interface QuestionView {
@@ -2051,6 +2057,8 @@ export const endpoints = {
   "draft-discard": { method: "DELETE", path: "/api/v1/drafts/{id}", auth: "owner" },
   /** Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. */
   "draft-publish": { method: "POST", path: "/api/v1/drafts/{id}/publish", auth: "owner" },
+  /** Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased. */
+  "artifact-put-back": { method: "POST", path: "/api/v1/artifacts/{id}/put-back", auth: "owner" },
   /** Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. */
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner" },
   /** Take back one of your artifacts: agents see nothing of it until you publish it again. */
@@ -2377,6 +2385,7 @@ export interface EndpointTypes {
   "draft-save": { input: DraftInput; output: DraftOutput };
   "draft-discard": { input: void; output: void };
   "draft-publish": { input: void; output: PublishOutput };
+  "artifact-put-back": { input: PutBackInput; output: PublishOutput };
   "artifact-rename": { input: RenameArtifactInput; output: void };
   "artifact-unpublish": { input: void; output: void };
   "artifact-publish": { input: void; output: void };

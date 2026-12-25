@@ -57,6 +57,28 @@ describe("versionTabs", () => {
     expect(tabs.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  it("says which version one repeats, by the numbers in the list, and leaves that one its title", () => {
+    const at = (seq: number, title: string, restored_from?: number) => ({ ...work(`p${seq}`, title), seq, restored_from });
+    const tabs = versionTabs(
+      [
+        { ...decision("d", "Which?"), seq: 1 },
+        at(2, "Layout options"),
+        at(3, "Colours"),
+        at(4, "Layout options", 2),
+        at(5, "Layout options", 4),
+      ],
+      [],
+      "Checkout",
+    );
+    expect(tabs.map((t) => t.label)).toEqual([
+      "? Which?",
+      "Version 1 · Layout options",
+      "Version 2 · Colours",
+      "Version 3 · restored from version 1",
+      "Version 4 · restored from version 3",
+    ]);
+  });
+
   it("falls back to what the version's template opens with: its summary, verdict or headline", () => {
     const filled = (id: string, ...slots: unknown[]) => ({
       id,

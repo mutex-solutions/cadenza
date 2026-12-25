@@ -7,6 +7,7 @@ import { useUnsent } from "./cards/answers.ts";
 import { PublishRequestCards } from "./cards/PublishRequestCards.tsx";
 import { ReviewCard } from "./cards/ReviewCard.tsx";
 import { UnsentCard } from "./cards/UnsentCard.tsx";
+import { answeredBy, askedBy } from "./GoesTo.tsx";
 import type { Notify } from "./notify.ts";
 import type { Questions } from "./questions/useQuestions.ts";
 import type { AccessData } from "./useArtifactAccess.ts";
@@ -40,14 +41,20 @@ export function RequestCards({
   return (
     <div className="cz-cards" id="requests">
       {cards.reviews.map((q) => (
-        <ReviewCard key={q.id} q={q} agent={agent} posts={view.posts} notify={notify} questions={questions} />
+        <ReviewCard key={q.id} q={q} {...askedBy(q.asked_by, access, agent)} posts={view.posts} notify={notify} questions={questions} />
       ))}
       {top}
       {unsent.map((u) => (
         <UnsentCard key={u.key} unsent={u} />
       ))}
       {verdicts.map((c) => (
-        <AnsweredCard key={c.reply.id} card={c} agent={agent} posts={view.posts} notify={notify} />
+        <AnsweredCard
+          key={c.reply.id}
+          card={c}
+          {...answeredBy(c.reply.to, c.question.asked_by, access, agent)}
+          posts={view.posts}
+          notify={notify}
+        />
       ))}
       {access.requests.map((r) => (
         <AccessRequestCard key={r.id} req={r} names={access.names} notify={notify} />

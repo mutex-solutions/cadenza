@@ -9,6 +9,17 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
   can dismiss it until the app starts again, and nothing is blocked.
+- **Put this version back**, on the web and the phone: open an earlier version from the version tabs of your canvas or an
+  agent's artifact and add it again as the newest one, marked "restored from version 3". Nothing is erased. A review that
+  waits on the version before closes. Canvases now show their version tabs on the web too. It needs both the server and
+  the app updated.
+- Web: when an agent asks to edit an artifact, choose **Allow editing**, **View only** or **Don't allow**. The card says
+  when a public link or a copy you sent updates by itself, and **Allow editing** waits until that is known.
+- Web: **Who can read this** names the agent that made the artifact and switches each session between **Can edit** and
+  **Can view**. After **Remove** it says when that agent can still read it.
+- Web: each version says who made it, and each answer or comment says which agent gets it. When that agent is gone, you
+  pick another one; nothing is sent until you do. A review whose agent is gone can be dismissed. A comment on a version
+  you made yourself goes to the artifact's agent in the same way. Only the agent named on screen gets it.
 - Releases are signed: the container images, `checksums.txt` (which covers every archive) and the Android APK, which is
   no longer listed in `checksums.txt`. [SECURITY.md](SECURITY.md#supply-chain) says how to check them.
 - For contributors: `scripts/e2e-together.sh` tests several agents, browsers and older CLIs on one server, on SQLite and
@@ -175,6 +186,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - An artifact you archive again while the server clears old archived ones is no longer deleted.
 - Web and phone: turning **Private titles** off waits until the app knows who will carry the titles on this server.
 - Web and phone: changing one notification setting no longer undoes what you changed in another tab or on another device.
+- Web: pressing `a` while **Approve** is off no longer allows another agent's request further down.
+- Web and phone: a canvas draft from an older version is not published while the server can't be asked what it supports.
+- Web and phone: a library row says "Codex asks for access", not "wants to read" when the agent asks to edit. Removing a
+  permission in Settings says when that agent can still read or edit the artifact.
+- Web: Settings shows a whole access request on a narrow screen. Turning Keep up to date on or off shows at once in
+  other open windows.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.
@@ -188,11 +205,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
 - Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
   correction still waiting when its session ends says "Not picked up: the agent's session has ended".
-- Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
-  without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
-  device. Press Publish again to add your text as the next version. It needs both the server and the app updated. An
-  older app can't ask: it doesn't publish over a version added since the draft was begun, says to update, and your draft
-  is kept.
+- Publishing a canvas from an editor opened before a newer version was added elsewhere no longer replaces that version
+  without a word: the web and the phone say who added it and ask **Keep both**, **Use this text** or **Use the other
+  text**. An open editor asks as soon as the version arrives, and shows it at once if you wrote nothing. It needs both the
+  server and the app updated. An older app can't ask: it doesn't publish over a version added since the draft was begun,
+  says to update, and your draft is kept. A draft saved before the update asks once, if the canvas has more than one
+  version.
 - Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
 - If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
 - The push relay limits each phone on its own, so a burst to one phone no longer holds back notifications to the

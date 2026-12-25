@@ -30,6 +30,9 @@ type PostView struct {
 	MadeBy *MadeBy `json:"made_by,omitempty"`
 	// BaseVersion is the version it was made from, when its maker said.
 	BaseVersion int `json:"base_version,omitempty"`
+	// RestoredFrom is the seq of the version this one puts back; left out for
+	// a new one, and in what agents and copies get.
+	RestoredFrom int `json:"restored_from,omitempty"`
 }
 
 // MadeBy is who made a version: the owner, or an agent session with the

@@ -58,6 +58,27 @@ func TestCopyUpdateSyncRemove(t *testing.T) {
 	}
 }
 
+// Turning Keep up to date on or off tells the owner's open apps: they say
+// which links show an agent's next version by themselves.
+func TestKeepUpToDateTellsTheOwnersApps(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@bao")
+	sub := f.Bus.Subscribe(4)
+	defer sub.Close()
+	for _, on := range []bool{true, false} {
+		_, err := f.Sharing.SetSync(ctx, f.ana, sent.ID, on)
+		must(t, err)
+		select {
+		case e := <-sub.C:
+			if e.Kind != sharingdomain.EventCopyChanged || e.ThreadID != f.artifact || e.RefID != sent.ID {
+				t.Fatalf("keep up to date %v: wrong event %+v", on, e)
+			}
+		default:
+			t.Fatalf("keep up to date %v: no event", on)
+		}
+	}
+}
+
 func hasEvent(t *testing.T, f *fixture, who kernel.OwnerID, kind string) bool {
 	t.Helper()
 	evs, err := f.Store.Events().ListEvents(ctx, who, 0, 100)

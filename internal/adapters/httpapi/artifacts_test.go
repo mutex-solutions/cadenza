@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -120,7 +121,7 @@ func TestDraftRevisionsOverHTTP(t *testing.T) {
 }
 
 // An editor names the published version it began on. Its draft keeps that number for whoever opens it next, and a
-// version published since stops the publish, also from an app that names none.
+// version published since stops the publish, also from an app from before 0.3.4, which names none.
 func TestPublishStopsOnANewerVersionOverHTTP(t *testing.T) {
 	h, owner, _, _ := libraryHarness(t)
 	save := func(in map[string]any) (d spec.DraftOutput) {
@@ -159,11 +160,12 @@ func TestPublishStopsOnANewerVersionOverHTTP(t *testing.T) {
 	if code, e := h.call(t, "POST", "/api/v1/drafts", owner, in, nil); code != http.StatusBadRequest || e.Fix == "" {
 		t.Fatalf("save on version -1: %d %+v, want invalid with a fix", code, e)
 	}
-	if code, e, _ := publish(late, ""); code != http.StatusConflict || e.ArtifactID != canvas {
-		t.Fatalf("publish by an app that names no version: %d %+v, want a conflict: the draft knows its own", code, e)
+	if code, e, _ := publish(late, ""); code != http.StatusConflict || !strings.Contains(e.Fix, "update the app") {
+		t.Fatalf("publish over a newer version by an app that names none: %d %+v, want a conflict that says to update", code, e)
 	}
-	if code, e, out := publish(late, "&base_version=2"); code != http.StatusCreated || out.Version != 3 {
-		t.Fatalf("publish after seeing version 2: %d %+v %+v", code, e, out)
+	h.mustCall(t, "DELETE", "/api/v1/drafts/"+late.ID, owner, nil, nil)
+	if code, e, out := publish(save(map[string]any{"artifact_id": canvas, "body": "OLD"}), ""); code != http.StatusCreated || out.Version != 3 {
+		t.Fatalf("publish by an app that names no version, begun on the newest one: %d %+v %+v", code, e, out)
 	}
 }
 

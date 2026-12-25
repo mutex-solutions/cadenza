@@ -1,7 +1,8 @@
 // Saves canvas text whose editor is closed: when the app starts, when the connection is back, and after pauses. It
 // only ever saves a private draft. Text that met another one waits for the person, who chooses in the editor.
 import type { Client } from "@cadenza/app-transport";
-import { canSaveLater, DraftConflict } from "./drafts.ts";
+import { canSaveLater } from "./drafts.ts";
+import { DraftConflict } from "./draftTexts.ts";
 import { SaveAgain, type Connection } from "./saveAgain.ts";
 import type { UnsavedDrafts } from "./unsavedDrafts.ts";
 

@@ -11,8 +11,7 @@ export const answerWords = {
   correctionSent: (agent: string) => `Correction sent to ${agent}`,
   correctionTakenBack: (agent: string) => `Taken back. ${agent} keeps your earlier answer`,
   corrected: "You corrected this since",
-  sessionEnded: (agent: string) =>
-    `That ${agent} session has ended, so it can't get a new answer. Add a comment instead: if a session continues this work, it gets it.`,
+  sessionEnded: (agent: string) => `That ${agent} session has ended, so it can't get a new answer. Add a comment instead.`,
   /** On a comment about a version that isn't the latest. */
   olderVersion: (n?: number) => `There's a newer version. This goes with ${n ? `version ${n}, ` : ""}the one you were reading.`,
   notSent: "Not sent",
@@ -27,9 +26,12 @@ export const answerWords = {
   },
 };
 
-/** What a reply the agent doesn't have says. Only a correction stays with its session; anything else goes to the next. */
-export function notPickedUp(r: Pick<ReplyView, "correction" | "session_ended">): string {
-  return r.correction && r.session_ended ? "Not picked up: the agent's session has ended" : "Not picked up yet";
+/**
+ * What a reply the agent doesn't have says. It stays with the session it is for; on a server that doesn't name that one
+ * (to), only a correction does, and anything else goes to the next.
+ */
+export function notPickedUp(r: Pick<ReplyView, "correction" | "session_ended" | "to">): string {
+  return (r.correction || r.to) && r.session_ended ? "Not picked up: the agent's session has ended" : "Not picked up yet";
 }
 
 /** What you can say to a proposal. */

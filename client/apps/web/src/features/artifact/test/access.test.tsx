@@ -67,7 +67,7 @@ describe("access requests", () => {
 
 describe("the ⋯ menu and Who can read this", () => {
   it("counts the agents you allowed in the line and the menu", async () => {
-    const grant = { id: "g1", artifact_id: "t1", scope: "machine", subject_id: "m_1", origin: "request", created_at: 1 };
+    const grant = { id: "g1", artifact_id: "t1", scope: "machine", subject_id: "m_1", origin: "request", created_at: 1, can_edit: false };
     openArtifact(ownView("canvas"), {}, { access: access({ grants: [grant] }) });
     expect((await screen.findByText(/^Readable by/)).textContent).toBe("Readable by Agents on vm0");
     key(".");
@@ -94,7 +94,15 @@ describe("the ⋯ menu and Who can read this", () => {
   });
 
   it("sets the rule, a machine, Hidden, and gives and removes access", async () => {
-    const grant = { id: "g_1", artifact_id: "t1", scope: "session", subject_id: "s_3f2abc", origin: "direct", created_at: 0 };
+    const grant = {
+      id: "g_1",
+      artifact_id: "t1",
+      scope: "session",
+      subject_id: "s_3f2abc",
+      origin: "direct",
+      created_at: 0,
+      can_edit: false,
+    };
     const { f } = openArtifact(
       undefined,
       { "POST /api/v1/artifacts/t1/access": ok, "POST /api/v1/grants": () => ({ body: { id: "g_2" } }), "DELETE /api/v1/grants/g_1": ok },

@@ -23,9 +23,12 @@ export function WhoCanReadDialog({
   access,
   level,
   names,
+  artifact,
   onClose,
   onChanged,
 }: {
+  /** What it is: uploads and copies from others can't be edited. */
+  artifact: { kind?: string; origin?: unknown };
   access: ArtifactAccess;
   level: number;
   names: Names;
@@ -84,7 +87,7 @@ export function WhoCanReadDialog({
           </select>
         </label>
       )}
-      <GrantList access={access} names={names} onChanged={onChanged} />
+      <GrantList access={access} level={level} names={names} artifact={artifact} onChanged={onChanged} />
       <div className="cz-switch-row">
         <span>
           Hidden from agents' list

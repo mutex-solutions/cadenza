@@ -46,8 +46,10 @@ function inDoneCard(): boolean {
 export function pressRequest(key: string, root: ParentNode = document): boolean {
   if (inDoneCard()) return false;
   for (const card of openCards(root)) {
-    const button = card.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts~="${key}"]:not(:disabled)`);
+    const button = card.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts~="${key}"]`);
     if (!button) continue;
+    // One that is off never lets the key press another card's button instead.
+    if (button.disabled) return false;
     button.click();
     return true;
   }

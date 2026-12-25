@@ -97,7 +97,8 @@ export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "g
   if (it.wants_ok || (it.status === "ready" && (it.needs_you || it.open_questions > 0)))
     return { text: `${who} wants your OK`, icon: "needs" };
   if (it.open_questions > 0) return { text: `${who} asks a question`, icon: "needs" };
-  if (it.wants_read) return { text: `${agentLabel(it.wants_read)} wants to read`, icon: "key" };
+  // The row says who asks, not whether it is to read or to edit.
+  if (it.wants_read) return { text: `${agentLabel(it.wants_read)} asks for access`, icon: "key" };
   if (it.wants_publish) return { text: `${agentLabel(it.wants_publish)} wants to publish`, icon: "globe" };
   if (it.needs_you)
     return { text: it.author === "shared" ? "Wants to share with you" : "Needs you", icon: it.author === "shared" ? "users" : "needs" };

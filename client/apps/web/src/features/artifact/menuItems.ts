@@ -7,6 +7,8 @@ export interface MenuState {
   /** Your own upload or canvas. */
   own: boolean;
   kind?: string;
+  /** The version shown is an agent's, so a comment has someone to go to, also on your canvas. */
+  byAgent?: boolean;
   unpublished?: boolean;
   starred?: boolean;
   /** The "Who can read this" line, e.g. "Only you". */
@@ -35,7 +37,7 @@ export interface MenuActions {
 /** The artifact ⋯ menu, about the artifact only; Comment lives here, never as a default button. */
 export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
   const items: (MenuItem | false)[] = [
-    !s.own && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },
+    (!s.own || !!s.byAgent) && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },
     s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
     s.nothingToShare
       ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }

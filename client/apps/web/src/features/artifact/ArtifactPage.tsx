@@ -1,5 +1,15 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { agentLabel, artifactCrumbs, artifactMeta, holdsOnlyQuestions, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
+import {
+  agentLabel,
+  artifactCrumbs,
+  artifactMeta,
+  holdsOnlyQuestions,
+  isOwnArtifact,
+  madeByAgent,
+  ruleLabel,
+  versionBy,
+  versionOnScreen,
+} from "@cadenza/app-state";
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -19,6 +29,7 @@ import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { OriginLine } from "./OriginLine.tsx";
 import { artifactPath, editPath } from "./paths.ts";
+import { PutBack } from "./PutBack.tsx";
 import { Reading } from "./Reading.tsx";
 import { jumpSection } from "./sections.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
@@ -163,6 +174,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     {
       own,
       kind: t?.kind,
+      byAgent: madeByAgent(view?.posts[round]),
       unpublished: t?.unpublished,
       access: accessText,
       id,
@@ -258,9 +270,11 @@ export default function ArtifactPage({ id }: { id: string }) {
   }
 
   const agent = agentLabel(t.agent);
+  const by = versionBy(view.posts, view.posts[round]?.id, t);
   const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
-  // Counted back from the latest, so the line under the title names the version on screen.
-  const shownVersion = Math.max(1, t.posts - (view.posts.length - 1 - round));
+  // Questions between are not versions, here as in the tabs.
+  const newest = Math.max(1, versionOnScreen(view.posts));
+  const shownVersion = Math.max(1, versionOnScreen(view.posts, view.posts[round]?.id));
   return (
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} />
@@ -270,7 +284,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta({ ...t, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
+          {artifactMeta({ ...t, posts: newest, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
@@ -308,9 +322,17 @@ export default function ArtifactPage({ id }: { id: string }) {
           </div>
         )}
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
-        {t.kind !== "canvas" && (
-          <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
-        )}
+        <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
+        {by && <p className="cz-by">{by}</p>}
+        <PutBack
+          view={view}
+          postId={view.posts[round]?.id}
+          onDone={(text, postId) => {
+            pick(postId);
+            notify.done(text);
+          }}
+          onRefused={notify.changed}
+        />
         <Reading view={view} shown={shown} access={access} agent={agent} notify={notify} keys={!dialog} attempt={attempt} />
       </div>
       <ArtifactDialogs
@@ -319,6 +341,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         thread={t}
         post={view.posts[round]}
         posts={view.posts}
+        origin={view.origin}
         access={access}
         agent={agent}
         notify={notify}

@@ -9,12 +9,14 @@ import {
   questionWords,
   wordsKey,
   type PostPart,
+  type Recipient,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
+import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import { ReviewComments } from "../questions/ReviewComments.tsx";
 import type { Questions } from "../questions/useQuestions.ts";
 import { useAnswers } from "./answers.ts";
@@ -31,9 +33,12 @@ export function Verdict({
   stale = false,
   again = false,
   questions,
+  to,
 }: {
   q: QuestionView;
   agent: string;
+  /** Who gets it; nothing on a server that doesn't say. */
+  to?: Recipient;
   notify: Notify;
   /** The version reviewed: its parts can be pointed at. */
   post?: PostView;
@@ -46,6 +51,7 @@ export function Verdict({
   const { client } = useServices();
   const answers = useAnswers();
   const [changing, setChanging] = useState(false);
+  const goes = useGoes(to);
   const kept = again ? wordsKey.again(q.id) : wordsKey.changes(q.id);
   const collects = !!questions && !!post && !again && !stale;
   const along = collects && questions.bar.waiting > 0;
@@ -53,16 +59,15 @@ export function Verdict({
   const held = along && !questions.canQueue;
   const submit = async (verdict: "approve" | "request_changes", text?: string, part?: PostPart) => {
     if (along) return questions.send({ questionId: q.id, verdict, text, part });
-    const out = await client.call("answer", {
-      params: { id: q.id },
-      body: {
-        verdict,
-        ...(text ? await changesBody(client, text, part) : {}),
-        ...(postId ? { post_id: postId } : {}),
-        ...(again ? { again } : {}),
-      },
-    });
-    const sent = verdict === "approve" ? `Approved. Sent to ${agent}` : "Sent: what should change";
+    const body = {
+      verdict,
+      ...(text ? await changesBody(client, text, part) : {}),
+      ...(postId ? { post_id: postId } : {}),
+      ...(again ? { again } : {}),
+      ...(goes.session ? { session_id: goes.session } : {}),
+    };
+    const out = await orAskAgain(() => client.call("answer", { params: { id: q.id }, body }), notify.changed);
+    const sent = verdict === "approve" ? `Approved. Sent to ${sentTo(goes, agent)}` : "Sent: what should change";
     notify.done(again ? answerWords.correctionSent(agent) : sent, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
@@ -83,6 +88,7 @@ export function Verdict({
           {questions.canQueue === false ? questionWords.notTogether : questionWords.asking}
         </p>
       )}
+      <GoesTo goes={goes} />
       <div className="cz-send two">
         <button
           type="button"
@@ -98,7 +104,7 @@ export function Verdict({
           type="button"
           className="cz-btn primary"
           onClick={() => void answer.run()}
-          disabled={answer.busy || stale || held}
+          disabled={answer.busy || stale || held || !goes.ready}
           aria-keyshortcuts="a"
         >
           Approve
@@ -113,12 +119,16 @@ export function Verdict({
           title="What should change?"
           placeholder="What should change?"
           hint={
-            along
-              ? sendsLine(questions.bar.waiting - questions.comments.length, questions.comments.length)
-              : `${agent} reads it the next time it checks, and answers with a new version.`
+            along ? (
+              sendsLine(questions.bar.waiting - questions.comments.length, questions.comments.length)
+            ) : goes.to ? (
+              <GoesTo goes={goes} />
+            ) : (
+              `${agent} reads it the next time it checks, and answers with a new version.`
+            )
           }
           action="Send"
-          disabled={stale || held}
+          disabled={stale || held || !goes.ready}
           warning={stale ? S.artifact.staleReview : undefined}
           parts={postParts(post)}
           optional={along}
@@ -135,17 +145,19 @@ export function Verdict({
 
 /**
  * The agent asked for your OK (`cadenza post --review`). Once a newer round arrives, verdicts are disabled and the
- * stale card can be dismissed.
+ * stale card can be dismissed, as can one whose agent can't get an answer any more.
  */
 export function ReviewCard({
   q,
   agent,
+  goes,
   notify,
   posts,
   questions,
 }: {
   q: QuestionView;
   agent: string;
+  goes?: Recipient;
   notify: Notify;
   posts: PostView[];
   questions?: Questions;
@@ -178,13 +190,14 @@ export function ReviewCard({
       <Verdict
         q={q}
         agent={agent}
+        to={goes}
         notify={notify}
         post={posts.find((p) => p.id === postId)}
         postId={postId}
         stale={stale}
         questions={questions}
       />
-      {stale ? (
+      {stale || goes?.blocked ? (
         <div className="cz-more-acts">
           <button type="button" onClick={() => void dismiss.run()} disabled={dismiss.busy}>
             {S.artifact.dismiss}

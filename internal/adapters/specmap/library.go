@@ -216,6 +216,7 @@ func PostViewToSpec(v library.PostView) spec.PostView {
 		CreatedAt:    v.CreatedAt,
 		MadeBy:       mapPtr(v.MadeBy, func(m library.MadeBy) spec.MadeBy { return spec.MadeBy(m) }),
 		BaseVersion:  v.BaseVersion,
+		RestoredFrom: v.RestoredFrom,
 	}
 }
 
@@ -231,6 +232,7 @@ func PostViewFromSpec(v spec.PostView) library.PostView {
 		SummaryHTML:  v.SummaryHTML,
 		Attachments:  mapSlice(v.Attachments, AttachmentViewFromSpec),
 		CreatedAt:    v.CreatedAt,
+		RestoredFrom: v.RestoredFrom,
 	}
 }
 

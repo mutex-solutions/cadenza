@@ -75,6 +75,7 @@ var Unmeasured = map[string]string{
 	"share-host-remove":         "sharing (v0.2.2): measured once its load model exists",
 	"artifact-delete-copies":    "a delete that first removes the copies: once per artifact, on nobody's hot path",
 	"artifact-restore":          "undo of a delete: once per undo, on nobody's hot path",
+	"artifact-put-back":         "one version put back: rare, the same writes as a publish",
 	"artifact-copies":           "measured separately in BenchmarkSharingReads on a multi-account server",
 	"copy-publish":              "sharing (v0.2.2): measured once its load model exists",
 	"copy-send":                 "sharing (v0.2.2): measured once its load model exists",

@@ -1,5 +1,7 @@
 import type { AccessRequest, Grant, Machine, Mute, PairApproveOutput, PendingPairing, Session } from "@cadenza/app-transport/api";
 import type { Client } from "@cadenza/app-transport";
+import { grantAgain, type GrantAgain } from "../artifact/access.ts";
+import { stillEditsLine, stillReadsLine } from "../artifact/editing.ts";
 import { DEFAULT_LEVEL } from "./levels.ts";
 import { normalizeCode } from "./machines.ts";
 
@@ -95,14 +97,19 @@ export class SettingsStore {
     await this.load();
   }
 
-  async removeGrant(id: string): Promise<void> {
+  async removeGrant(id: string): Promise<string | undefined> {
+    const g = this.state.grants.find((x) => x.id === id);
     await this.client.call("grant-remove", { params: { id } });
     await this.load();
+    if (g?.scope !== "session") return undefined;
+    // The permission is gone either way: without an answer nothing more is said.
+    const access = await this.client.call("artifact-access", { params: { id: g.artifact_id } }).catch(() => undefined);
+    return access && (stillEditsLine(g.subject_id, access) ?? stillReadsLine(g.subject_id, access, this.state.level, this.state));
   }
 
-  /** Undo for Remove: gives the same reading permission again. */
-  async restoreGrant(g: Pick<Grant, "artifact_id" | "scope" | "subject_id">): Promise<void> {
-    await this.client.call("grant-add", { body: { artifact_id: g.artifact_id, scope: g.scope, subject_id: g.subject_id } });
+  /** Undo for Remove: gives the same permission again. */
+  async restoreGrant(g: GrantAgain): Promise<void> {
+    await this.client.call("grant-add", { body: grantAgain(g) });
     await this.load();
   }
 
@@ -117,7 +124,7 @@ export class SettingsStore {
     await this.load();
   }
 
-  /** Answers an access request: allow, allow-session, deny, deny-mute-session or deny-mute-machine. */
+  /** Answers an access request: allow, allow-edit, allow-session, deny, deny-mute-session or deny-mute-machine. */
   async decide(id: string, decision: string): Promise<void> {
     await this.client.call("access-request-decide", { params: { id }, body: { decision } });
     await this.load();

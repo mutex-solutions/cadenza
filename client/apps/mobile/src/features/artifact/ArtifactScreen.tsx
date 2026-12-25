@@ -20,6 +20,7 @@ import { AnsweredCard } from "./AnsweredCard";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { OriginLine } from "./OriginLine";
+import { PutBack } from "./PutBack";
 import { RoundTabs } from "./RoundTabs";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useFullScreen } from "./useFullScreen";
@@ -206,6 +207,15 @@ export function ArtifactScreen(props: {
                   </Text>
                 ) : null}
                 {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shown?.id ?? ""} onChange={setRound} /> : null}
+                <PutBack
+                  view={view}
+                  postId={shown?.id}
+                  onDone={(postId) => {
+                    setRound(postId);
+                    void refresh();
+                  }}
+                  onRefused={() => void refresh()}
+                />
               </View>
               {offline ? (
                 <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>

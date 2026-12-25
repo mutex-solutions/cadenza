@@ -194,11 +194,13 @@ const (
 	// FeatureEditing: agents the owner allows edit an artifact (grant-edit,
 	// the allow-edit decision, who made each version).
 	FeatureEditing = "editing"
+	// FeaturePutBack: artifact-put-back.
+	FeaturePutBack = "put-back"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
-	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing}
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack}
 }
 
 // Discovery is whether the server announces itself on the local network.

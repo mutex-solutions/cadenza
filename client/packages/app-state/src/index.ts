@@ -11,6 +11,7 @@ export {
   LEVEL_NAMES,
   decisionMessage,
   expiresIn,
+  grantAgain,
   grantLabel,
   machineName,
   openRequestsFor,
@@ -18,13 +19,31 @@ export {
   sessionName,
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
+export {
+  canSwitchEditing,
+  editWords,
+  grantRole,
+  madeByAgent,
+  makerRow,
+  commentRecipient,
+  correctionRecipient,
+  recipient,
+  settingEditors,
+  stillEditsLine,
+  stillReadsLine,
+  versionBy,
+  wantsEdit,
+} from "./artifact/editing.ts";
+export type { AgentRef, Recipient } from "./artifact/editing.ts";
+export { loadFollowing } from "./sharing/following.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
-export { DRAFT_REQUEST_WAIT_MS, DraftConflict, draftConflictWords, DraftHold, DraftMoved } from "./artifact/drafts.ts";
-export type { DraftChoice, DraftText } from "./artifact/drafts.ts";
+export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
+export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftTexts.ts";
+export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export { followSessions } from "./artifact/followSessions.ts";
@@ -71,7 +90,8 @@ export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
 export type { Original } from "./artifact/origin.ts";
-export { exportTitle, newerLine, versionTabs, workVersion } from "./artifact/versions.ts";
+export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";
+export { olderVersion, putBackWords, putVersionBack, type OlderVersion } from "./artifact/putBack.ts";
 export type { Crumb } from "./artifact/heading.ts";
 export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";

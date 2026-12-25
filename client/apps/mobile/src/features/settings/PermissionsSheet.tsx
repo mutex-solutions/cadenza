@@ -20,7 +20,7 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [error, setError] = useState("");
   // The last removal, with its Undo inside the sheet: a toast would sit behind it.
-  const [removed, setRemoved] = useState<{ grant: Grant; title: string } | null>(null);
+  const [removed, setRemoved] = useState<{ grant: Grant; title: string; still?: string } | null>(null);
   useEffect(() => {
     if (props.visible) void store.load();
     setRemoved(null);
@@ -29,8 +29,8 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
   async function remove(g: Grant, title: string) {
     setError("");
     try {
-      await store.removeGrant(g.id);
-      setRemoved({ grant: g, title });
+      const still = await store.removeGrant(g.id);
+      setRemoved({ grant: g, title, still });
     } catch (e) {
       setError(errorText(e));
     }
@@ -57,7 +57,7 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
       </Text>
       {removed ? (
         <View testID="permission-removed" style={[styles.removed, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
-          <Text style={[styles.removedText, { color: colors.text }]}>{grantRemovedMessage(removed.title)}</Text>
+          <Text style={[styles.removedText, { color: colors.text }]}>{grantRemovedMessage(removed.title, removed.still)}</Text>
           <LinkButton label="Undo" accessibilityLabel={`Undo removing ${removed.title}`} onPress={() => void undo()} />
         </View>
       ) : null}

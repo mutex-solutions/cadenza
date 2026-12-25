@@ -26,7 +26,7 @@ export function WriteDialog({
   keepAs: string;
   title: string;
   placeholder: string;
-  hint: string;
+  hint: ReactNode;
   action: string;
   /** What the words are about: the question, or the version. */
   about?: ReactNode;
@@ -89,7 +89,7 @@ export function WriteDialog({
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ok) void send.run();
           }}
         />
-        <p className="cz-hint">{hint}</p>
+        {typeof hint === "string" ? <p className="cz-hint">{hint}</p> : hint}
         {warning && (
           <p className="cz-hint" role="status">
             {warning}

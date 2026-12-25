@@ -45,7 +45,7 @@ export function Reading({
   const spots = useMemo(() => spotsOf(questions.asked), [questions.asked]);
   const go = (dir: 1 | -1) => (e: KeyboardEvent) => inReadingPane(e.target) && questions.step(dir);
   useKeys(keys && !listed ? { "question-next": go(1), "question-prev": go(-1) } : {});
-  const spot = { questions, agent, posts: view.posts, notify, onList: () => setListed(true) };
+  const spot = { questions, agent, access, posts: view.posts, notify, onList: () => setListed(true) };
   return (
     <>
       <div className="cz-qtop">

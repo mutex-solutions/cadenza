@@ -64,7 +64,7 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	questions := questionPosts(posts, qs)
 	for _, p := range posts {
 		pv := withMaker(postView(p), p, &row.Thread)
-		pv.QuestionOnly = questions[p.ID]
+		pv.QuestionOnly, pv.RestoredFrom = questions[p.ID], p.RestoredFrom
 		v.Posts = append(v.Posts, pv)
 	}
 	who, err := s.threadRefs(ctx, owner, id, qs, reps)

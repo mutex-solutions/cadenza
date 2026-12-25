@@ -32,7 +32,7 @@ describe("PermissionsSheet", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("grant-remove", { params: { id: "g1" } }));
     expect(screenReaderProblems()).toEqual([]);
     // Undo is in the sheet, not in a toast hidden behind it.
-    expect(await screen.findByText("Removed. “Plan” follows the level again")).toBeTruthy();
+    expect(await screen.findByText("Removed the permission for “Plan”")).toBeTruthy();
     expect(shell.toast).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Undo removing Plan" }));
     await waitFor(() => expect(screen.queryByTestId("permission-removed")).toBeNull());

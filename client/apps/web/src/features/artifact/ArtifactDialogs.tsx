@@ -1,8 +1,9 @@
-import { answerWords, deleteArtifact, exportTitle, shareVersions, showDeleted, wordsKey, workVersion } from "@cadenza/app-state";
+import { deleteArtifact, exportTitle, shareVersions, showDeleted } from "@cadenza/app-state";
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { ShareDialog } from "../sharing/index.ts";
 import { useServices } from "../../app/services.tsx";
+import { CommentDialog } from "./CommentDialog.tsx";
 import { DeleteDialog } from "./DeleteDialog.tsx";
 import { ExportDialog } from "./fileshare/ExportDialog.tsx";
 import type { DialogName } from "./menuItems.ts";
@@ -12,7 +13,6 @@ import { artifactPath } from "./paths.ts";
 import { RenameDialog } from "./RenameDialog.tsx";
 import type { AccessData } from "./useArtifactAccess.ts";
 import { WhoCanReadDialog } from "./WhoCanReadDialog.tsx";
-import { WriteDialog } from "./WriteDialog.tsx";
 
 /** Whichever dialog the ⋯ menu (or its key) opened on an artifact. */
 export function ArtifactDialogs({
@@ -21,6 +21,7 @@ export function ArtifactDialogs({
   thread,
   post,
   posts,
+  origin,
   access,
   agent,
   notify,
@@ -30,13 +31,14 @@ export function ArtifactDialogs({
   thread: ThreadSummary;
   post?: PostView;
   posts: PostView[];
+  /** Set on a copy that came from someone else. */
+  origin?: unknown;
   access: AccessData & { reload: () => Promise<void> };
   agent: string;
   notify: Notify;
 }) {
   const { client, source, library, toaster } = useServices();
   const id = thread.id;
-  const version = workVersion(posts, post?.id);
   switch (open) {
     case null:
       return null;
@@ -46,6 +48,7 @@ export function ArtifactDialogs({
           access={access.access}
           level={access.level}
           names={access.names}
+          artifact={{ kind: thread.kind, origin }}
           onClose={onClose}
           onChanged={() => void access.reload()}
         />
@@ -76,23 +79,7 @@ export function ArtifactDialogs({
         />
       );
     case "comment":
-      return post ? (
-        <WriteDialog
-          keepAs={wordsKey.comment(post.id)}
-          title="Comment"
-          about={posts.length > 1 && version ? <p className="cz-hint">About version {version}</p> : undefined}
-          warning={post.id === posts[posts.length - 1]?.id ? undefined : answerWords.olderVersion(version)}
-          placeholder="What should change?"
-          hint={`${agent} reads it the next time it checks.`}
-          action="Add comment"
-          onClose={onClose}
-          onSend={async (text) => {
-            const out = await client.call("add-reply", { body: { post_id: post.id, kind: "note", text } });
-            onClose();
-            notify.done("Comment added", () => client.call("reply-take-back", { params: { id: out.reply } }));
-          }}
-        />
-      ) : null;
+      return post ? <CommentDialog post={post} posts={posts} access={access} agent={agent} notify={notify} onClose={onClose} /> : null;
     case "rename":
       return (
         <RenameDialog

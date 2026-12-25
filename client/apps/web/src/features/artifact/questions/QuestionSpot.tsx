@@ -3,7 +3,9 @@ import { doneLine, shownIn, type Asked, type AskedSpot } from "@cadenza/app-stat
 import type { PostView } from "@cadenza/app-transport/api";
 import { AnsweredCard } from "../cards/AnsweredCard.tsx";
 import { AskCard } from "../cards/AskCard.tsx";
+import { answeredBy, askedBy } from "../GoesTo.tsx";
 import type { Notify } from "../notify.ts";
+import type { AccessData } from "../useArtifactAccess.ts";
 import type { Questions } from "./useQuestions.ts";
 import { WaitingCard } from "./WaitingCard.tsx";
 import { WithdrawnCard } from "./WithdrawnCard.tsx";
@@ -13,19 +15,23 @@ const FEW = 3;
 
 export interface SpotProps {
   questions: Questions;
+  /** The artifact's agent; each card names the agent that asked, when the server says who. */
   agent: string;
+  access: AccessData;
   posts: PostView[];
   notify: Notify;
   onList: () => void;
 }
 
-function Card({ item, questions, agent, posts, notify }: Omit<SpotProps, "onList"> & { item: Asked }) {
+function Card({ item, questions, agent, access, posts, notify }: Omit<SpotProps, "onList"> & { item: Asked }) {
   const { q, state } = item;
-  if (state === "open") return <AskCard q={q} agent={agent} notify={notify} canQueue={questions.canQueue} />;
+  const asker = askedBy(q.asked_by, access, agent);
+  if (state === "open") return <AskCard q={q} {...asker} notify={notify} canQueue={questions.canQueue} />;
   if (state === "waiting") return <WaitingCard q={q} />;
-  if (state === "withdrawn") return <WithdrawnCard q={q} agent={agent} />;
+  if (state === "withdrawn") return <WithdrawnCard q={q} agent={asker.agent} />;
   const card = questions.answers.find((c) => c.question.id === q.id);
-  return card ? <AnsweredCard card={card} agent={agent} posts={posts} notify={notify} /> : null;
+  if (!card) return null;
+  return <AnsweredCard card={card} {...answeredBy(card.reply.to, q.asked_by, access, agent)} posts={posts} notify={notify} />;
 }
 
 /** The question a place shows. When its answer replaces the form that had the focus, the focus stays on its card. */

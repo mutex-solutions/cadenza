@@ -9,11 +9,13 @@ import {
   sendWords,
   wordsKey,
   type ProposalDecision,
+  type Recipient,
   type Words,
 } from "@cadenza/app-state";
 import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
+import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import type { Notify } from "../notify.ts";
 import { useAnswers } from "./answers.ts";
 import { ChoiceList, type Choice } from "./ChoiceList.tsx";
@@ -65,9 +67,12 @@ export function AnswerForm({
   labelledBy,
   again = false,
   canQueue = false,
+  to,
 }: {
   q: QuestionView;
   agent: string;
+  /** Who gets it; nothing on a server that doesn't say. */
+  to?: Recipient;
   notify: Notify;
   /** The id of the question's text: several forms can be on one page. */
   labelledBy: string;
@@ -76,6 +81,7 @@ export function AnswerForm({
   canQueue?: boolean;
 }) {
   const { client } = useServices();
+  const goes = useGoes(to);
   // A half-written answer survives closing the tab: kept in this browser until it's sent.
   const answers = useAnswers();
   const key = again ? wordsKey.again(q.id) : wordsKey.answer(q.id);
@@ -90,7 +96,12 @@ export function AnswerForm({
   const picked = (q.proposal_html ? words.decision : words.choice) ?? null;
   const pick = (value: string) => change(q.proposal_html ? { decision: value } : { choice: value });
 
-  const post = (body: object) => client.call("answer", { params: { id: q.id }, body });
+  // The agent named on screen gets it. When the server refuses, who can get it is asked again; the words stay.
+  const post = (body: object) =>
+    orAskAgain(
+      () => client.call("answer", { params: { id: q.id }, body: { ...body, ...(goes.session ? { session_id: goes.session } : {}) } }),
+      notify.changed,
+    );
   const said = (out: ReplyOutput, done: string) =>
     notify.done(done, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
@@ -99,14 +110,14 @@ export function AnswerForm({
   const send = useAction(async () => {
     const body = { ...answerBody(q, words), ...(again ? { again } : {}) };
     const out = await sendWords(answers.whileSending(key, words), words, () => post(body));
-    said(out, again ? answerWords.correctionSent(agent) : `Sent to ${agent}`);
+    said(out, again ? answerWords.correctionSent(agent) : `Sent to ${sentTo(goes, agent)}`);
   });
   // What is written stays, for Answer after all.
   const skip = useAction(async () => said(await post({ skip: true }), questionWords.skipped));
   const busy = send.busy || skip.busy;
   useHoldPage(busy);
 
-  const ready = canSend(q, words) && !busy;
+  const ready = canSend(q, words) && !busy && goes.ready;
   const trySend = () => {
     if (ready) void send.run();
   };
@@ -146,9 +157,10 @@ export function AnswerForm({
           }}
         />
       )}
+      <GoesTo goes={goes} />
       <div className="cz-send">
         {canQueue && !again ? (
-          <button type="button" className="cz-link" disabled={busy} onClick={() => void skip.run()}>
+          <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => void skip.run()}>
             {questionWords.skip}
           </button>
         ) : (

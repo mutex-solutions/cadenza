@@ -2,7 +2,8 @@
 // shows it, also after the app closed. It belongs to the person who typed it in the source it was typed for, and
 // nobody else gets it: whoever fills the shelf empties it when that person signs out or someone else signs in.
 import type { Client } from "@cadenza/app-transport";
-import { DraftHold, type DraftText, type HoldState } from "./drafts.ts";
+import { DraftHold, type HoldState } from "./drafts.ts";
+import type { DraftText } from "./draftTexts.ts";
 
 interface UnsavedDraft {
   content: DraftText;

@@ -1721,6 +1721,17 @@
       "output": "PublishOutput"
     },
     {
+      "name": "artifact-put-back",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/put-back",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased.",
+      "input": "PutBackInput",
+      "output": "PublishOutput"
+    },
+    {
       "name": "artifact-rename",
       "method": "POST",
       "path": "/api/v1/artifacts/{id}/rename",

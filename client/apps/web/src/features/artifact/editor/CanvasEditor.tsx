@@ -39,7 +39,7 @@ const STATUS: Record<DraftStatus, string> = {
   saving: "Saving…",
   saved: "Draft saved. Agents see it only after you publish.",
   error: "Not saved —",
-  conflict: draftConflictWords.what,
+  conflict: "Not saved until you choose which text to keep.",
 };
 
 /** The canvas editor: an autosaved private draft, and Publish, which makes the next version agents can read. */
@@ -53,8 +53,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const titleBox = useRef<HTMLInputElement>(null);
   const { title, body } = draft.content;
   const ready = draft.status !== "loading" && draft.status !== "load-error";
-  const locked = !ready || draft.publishing;
-  const conflict = draft.status === "conflict";
+  const { question } = draft;
 
   useLayoutEffect(() => {
     if (!id && ready) titleBox.current?.focus();
@@ -104,6 +103,8 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     toaster.show(draftConflictWords.kept);
     navigate(base + draftPath(kept));
   });
+  // What is typed while a draft is being thrown away would go with it.
+  const locked = !ready || draft.publishing || discard.busy || choose.busy;
   const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;
 
   return (
@@ -116,13 +117,26 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         <button
           type="button"
           className="cz-btn primary"
-          disabled={empty || publish.busy || locked || conflict}
+          disabled={empty || publish.busy || locked || !!question}
           onClick={() => void publish.run()}
         >
           Publish
         </button>
         {/* Beside the button, which stays in view: a long text puts everything under it off the screen. */}
         <ErrorText error={publish.error instanceof DraftConflict ? null : publish.error} />
+        {question && (
+          <div className="cz-ed-question">
+            <p aria-live="polite">{question}</p>
+            <div className="cz-ed-choices" role="group" aria-label={question}>
+              {CHOICES.map((c) => (
+                <Button key={c} disabled={choose.busy} onClick={() => void choose.run(c)}>
+                  {draftConflictWords[c]}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+        <ErrorText error={choose.error instanceof DraftConflict ? null : choose.error} />
       </header>
       <div className="cz-col">
         <input
@@ -169,7 +183,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           <MarkdownPreview body={body} files={draft.content.files} resolveFile={resolveFile} />
         )}
         <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} disabled={locked} />
-        <p className={conflict ? "cz-hint cz-ed-conflict" : "cz-hint"} role="status">
+        <p className="cz-hint" role="status">
           {STATUS[draft.status]}
           {draft.status === "error" && (
             <>
@@ -187,21 +201,12 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
               </button>
             </>
           )}{" "}
-          {ready && !conflict && draft.hasDraft() && (
-            <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void discard.run()}>
+          {ready && !question && draft.hasDraft() && (
+            <button type="button" className="cz-link" disabled={locked} onClick={() => void discard.run()}>
               Discard draft
             </button>
           )}
         </p>
-        {conflict && (
-          <div className="cz-ed-choices" role="group" aria-label={draftConflictWords.what}>
-            {CHOICES.map((c) => (
-              <Button key={c} disabled={choose.busy} onClick={() => void choose.run(c)}>
-                {draftConflictWords[c]}
-              </Button>
-            ))}
-          </div>
-        )}
         {readers !== undefined && <p className="cz-hint">{readersLine(readers)}</p>}
         <ErrorText error={publish.error ? null : draft.error} />
       </div>

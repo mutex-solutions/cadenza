@@ -6,6 +6,7 @@ import {
   correctionArrived,
   notPickedUp,
   questionWords,
+  type Recipient,
   wordsKey,
 } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
@@ -22,7 +23,20 @@ import { Verdict } from "./ReviewCard.tsx";
  * corrected stands again. Once the agent has it, Answer again sends a correction; one half written is open again.
  * When that session has ended, it says so instead.
  */
-export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; agent: string; posts: PostView[]; notify: Notify }) {
+export function AnsweredCard({
+  card,
+  agent,
+  goes,
+  posts,
+  notify,
+}: {
+  card: Answered;
+  agent: string;
+  /** Who gets a correction. */
+  goes?: Recipient;
+  posts: PostView[];
+  notify: Notify;
+}) {
   const { client } = useServices();
   const { question: q, reply } = card;
   const box = useRef<HTMLElement>(null);
@@ -102,9 +116,9 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
       {again &&
         !ended &&
         (q.review ? (
-          <Verdict q={q} agent={agent} notify={notify} post={posts.find((p) => p.id === reply.post)} postId={reply.post} again />
+          <Verdict q={q} agent={agent} notify={notify} post={posts.find((p) => p.id === reply.post)} postId={reply.post} to={goes} again />
         ) : (
-          <AnswerForm q={q} agent={agent} notify={notify} labelledBy={`asked-${q.id}`} again />
+          <AnswerForm q={q} agent={agent} notify={notify} labelledBy={`asked-${q.id}`} to={goes} again />
         ))}
     </section>
   );

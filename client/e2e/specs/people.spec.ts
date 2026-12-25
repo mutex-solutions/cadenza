@@ -371,7 +371,7 @@ guideCase("perm-all", "Review all permissions", ["settings"], async ({ app, page
   const dialog = app.dialog("All permissions");
   await expect(dialog.getByRole("heading", { name: /macbook/ })).toBeVisible();
   await dialog.getByRole("button", { name: /^Remove .* from Checkout redesign$/ }).click();
-  await expect(app.toast("“Checkout redesign” follows the level again")).toBeVisible();
+  await expect(app.toast("Removed the permission for “Checkout redesign”")).toBeVisible();
   await app.undo();
   await expect(dialog.getByRole("link", { name: "Checkout redesign" })).toBeVisible();
   await revoke();
