@@ -37,6 +37,11 @@ type Service struct {
 	refused *refusals
 	// looks orders what sources say of the copies they hold.
 	looks *looks
+	// reserved are the handles nobody can choose here.
+	reserved sharingdomain.Reserved
+	// notFree and nobody count handles tried that aren't free, and sends to
+	// handles nobody has: many are a search for who is here.
+	notFree, nobody *hourly
 }
 
 // Deps are the Service's collaborators.
@@ -71,6 +76,14 @@ type Deps struct {
 	// WebURL is where this server's web app is, for confirm links; BaseURL
 	// when unset.
 	WebURLFn func() string
+	// NameReader asks a source how the owner appears there; nil when none
+	// can be asked.
+	NameReader NameReader
+	// ReservedNames are handles nobody can choose here, on top of our own.
+	ReservedNames []string
+	// OffersEverybody lets the people field offer everyone with a live
+	// handle; otherwise only people its owner knows.
+	OffersEverybody bool
 }
 
 // WebURL is this server's web app address.
@@ -87,7 +100,9 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks()}
+	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(),
+		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
+		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour)}
 }
 
 // server is this server's host name, shown with every handle.

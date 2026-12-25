@@ -46,7 +46,7 @@ func TestAnAnswerNeverCrossesAPublish(t *testing.T) {
 			must(t, err)
 			flip(true)
 			b.before = func() {
-				_, err := svc.DecidePublish(ctx, f.ana, ask.RequestID, decision, 1)
+				_, err := svc.DecidePublish(ctx, f.ana, ask.RequestID, sharing.PublishAnswer{Decision: decision, Version: 1})
 				wantKind(t, err, kernel.KindConflict, "answering while the link is being made")
 			}
 			_, err = svc.AgentShare(ctx, f.agent, f.artifact, toHost)
@@ -59,7 +59,7 @@ func TestAnAnswerNeverCrossesAPublish(t *testing.T) {
 			if len(reqs.Requests) != 0 {
 				t.Fatalf("still waiting: %+v", reqs.Requests)
 			}
-			_, err = svc.DecidePublish(ctx, f.ana, ask.RequestID, decision, 1)
+			_, err = svc.DecidePublish(ctx, f.ana, ask.RequestID, sharing.PublishAnswer{Decision: decision, Version: 1})
 			wantKind(t, err, kernel.KindConflict, "answering once the link is there")
 		})
 	}
@@ -97,7 +97,7 @@ func TestAPublishNeverCrossesAnAllow(t *testing.T) {
 		_, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 		wantKind(t, err, kernel.KindConflict, "publishing while the allowed link is being made")
 	}
-	_, err = svc.DecidePublish(ctx, f.ana, ask.RequestID, sharingdomain.PublishAllow, 1)
+	_, err = svc.DecidePublish(ctx, f.ana, ask.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	_, err = svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 	must(t, err)

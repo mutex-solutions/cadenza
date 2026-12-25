@@ -212,10 +212,63 @@ ORDER BY r.created_at, c.id;
 SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send)
-VALUES (sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(name), sqlc.arg(email), sqlc.arg(who_can_send))
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+VALUES (sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(name), sqlc.arg(email), sqlc.arg(who_can_send), sqlc.arg(kept),
+  sqlc.arg(kept_from), sqlc.arg(handle_key), sqlc.arg(asked), sqlc.arg(changed_at), sqlc.arg(taken))
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
-  who_can_send = excluded.who_can_send;
+  who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken;
+
+-- name: CountHandlesLike :one
+-- The other accounts whose live or kept handle has this look-alike form.
+SELECT COUNT(*) FROM share_profiles
+WHERE handle_key = sqlc.arg(handle_key) AND handle_key <> '' AND owner_id <> sqlc.arg(except_owner);
+
+-- name: LiveHandles :many
+SELECT * FROM share_profiles WHERE handle <> '' ORDER BY handle;
+
+-- name: KnownPeople :many
+-- Whom viewer knows: those they always accept from, sent to by handle, or
+-- accepted something from. One reached by email is left out, so nobody learns
+-- which handle an address has.
+SELECT * FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
+  SELECT c.person_id FROM share_contacts c WHERE c.owner_id = sqlc.arg(viewer)
+  UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = sqlc.arg(viewer) AND s.recipient_id <> ''
+    AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
+  UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
+    WHERE r.person_id = sqlc.arg(viewer) AND r.state IN ('accepted', 'removed')
+) ORDER BY p.handle;
+
+-- name: KnownOldHandles :many
+-- The handles those people had, with how each appears today.
+SELECT o.*, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
+WHERE o.why = 'changed' AND o.owner_id IN (
+  SELECT c.person_id FROM share_contacts c WHERE c.owner_id = sqlc.arg(viewer)
+  UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = sqlc.arg(viewer) AND s.recipient_id <> ''
+    AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
+  UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
+    WHERE r.person_id = sqlc.arg(viewer) AND r.state IN ('accepted', 'removed')
+) ORDER BY o.ended_at DESC, o.id;
+
+-- name: ListOldHandles :many
+SELECT * FROM share_old_handles WHERE owner_id = sqlc.arg(owner_id) ORDER BY ended_at DESC, id;
+
+-- name: OldHandlesByHash :many
+SELECT * FROM share_old_handles WHERE key_hash = sqlc.arg(key_hash) ORDER BY ended_at DESC, id;
+
+-- name: AddOldHandle :exec
+INSERT INTO share_old_handles (id, key_hash, owner_id, handle, why, ended_at, held_until)
+VALUES (sqlc.arg(id), sqlc.arg(key_hash), sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(why), sqlc.arg(ended_at), sqlc.arg(held_until));
+
+-- name: DropOldHandle :exec
+-- Its owner has it again.
+DELETE FROM share_old_handles WHERE owner_id = sqlc.arg(owner_id) AND key_hash = sqlc.arg(key_hash) AND why = 'changed';
+
+-- name: PurgeOldHandles :execrows
+-- Those whose last use is over: a deleted account's once others can have the
+-- handle, any other once nobody is told of its last owner. One an admin took
+-- away (held_until 0) stays.
+DELETE FROM share_old_handles WHERE held_until > 0 AND (held_until <= sqlc.arg(told_until) OR (owner_id = '' AND held_until <= sqlc.arg(now)));
 
 -- name: ProfileByHandle :one
 SELECT * FROM share_profiles WHERE handle = sqlc.arg(handle) AND handle <> '';

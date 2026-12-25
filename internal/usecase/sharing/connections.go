@@ -351,14 +351,19 @@ func (c *connections) prune(now time.Time) {
 // hostName names a connected source after its address: "Cadenza Hosted" for
 // the hosted service, else its host name.
 func hostName(webURL string) string {
-	host := webURL
-	if i := strings.Index(host, "://"); i >= 0 {
-		host = host[i+3:]
-	}
-	host = strings.SplitN(host, "/", 2)[0]
+	host := hostOf(webURL)
 	if isHosted(host) {
 		return "Cadenza Hosted"
 	}
+	return host
+}
+
+// hostOf is the host of a web address.
+func hostOf(webURL string) string {
+	if _, rest, ok := strings.Cut(webURL, "://"); ok {
+		webURL = rest
+	}
+	host, _, _ := strings.Cut(webURL, "/")
 	return host
 }
 

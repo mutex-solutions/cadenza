@@ -122,7 +122,7 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 
 // Sender is who sent a copy, as others see them.
 func (s *Service) Sender(ctx context.Context, c *Copy) (Person, error) {
-	return s.person(ctx, c.Owner, nil)
+	return s.person(ctx, c.Owner, &viewer{server: s.server()})
 }
 
 // PersonRequest is the share request at /s/<slug> while it waits for
@@ -143,11 +143,7 @@ func (s *Service) PersonRequest(ctx context.Context, viewer kernel.OwnerID, slug
 	if err != nil {
 		return SharedItem{}, err
 	}
-	contacts, err := s.d.Store.ListContacts(ctx, viewer)
-	if err != nil {
-		return SharedItem{}, err
-	}
-	return s.item(ctx, row, contacts)
+	return s.ownItem(ctx, row)
 }
 
 // CopyFile signs a link to one of a copy's files, for its page.

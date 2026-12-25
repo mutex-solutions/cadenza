@@ -148,6 +148,13 @@ var EnvVars = []EnvVar{
 			"then when the server has them. The answer to asking for a code is the same whether or not the address has an account. " +
 			"Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. " +
 			"Requires `CADENZA_SMTP_URL`. Local mode ignores it."},
+	{Name: "CADENZA_PEOPLE_FIELD", Shown: "`everybody`, or `known` with `CADENZA_SIGNUP=open`", Mode: InPublicMode, Group: GroupAccounts,
+		About: "Whom the field for a person offers when somebody shares: `everybody` with an @name on this server, or `known`, only people " +
+			"they already dealt with. It shows names and @names, never email addresses, and agents never get this list. A whole @name or " +
+			"email typed by hand always works."},
+	{Name: "CADENZA_RESERVED_NAMES", Mode: InPublicMode, Group: GroupAccounts,
+		About: "@names nobody can choose on this server, comma-separated, such as `hr,it,acme`, with everything that looks like one of them. " +
+			"Names like `admin`, `support` and `cadenza` are reserved already. Somebody who has one keeps it."},
 	{Name: "CADENZA_INVITES_PER_DAY", Default: "0", Shown: "`0`: 20", Mode: InPublicMode, Group: GroupAccounts,
 		About: "How many account invites each admin may send a day."},
 	{Name: "CADENZA_INVITE_DOMAINS", Shown: "empty: any domain", Mode: InAnyMode, Group: GroupAccounts,

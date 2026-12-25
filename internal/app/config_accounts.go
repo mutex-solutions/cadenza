@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // AccountsConfig is how accounts run: the mode, email and limits.
@@ -25,6 +26,13 @@ type AccountsConfig struct {
 	// OwnerEmail is CADENZA_OWNER_EMAIL, normalized: first-run setup makes
 	// only this address the owner, after an emailed link proves it.
 	OwnerEmail string
+	// ReservedNames are CADENZA_RESERVED_NAMES: @names nobody can choose, on
+	// top of ours.
+	ReservedNames []string
+	// OffersEverybody is CADENZA_PEOPLE_FIELD=everybody: the people field
+	// offers everyone on the server, not only people its owner knows. The
+	// default follows OpenSignup, as strangers can join there.
+	OffersEverybody bool
 	// TurnstileSiteKey and TurnstileSecret (CADENZA_TURNSTILE_SITE_KEY,
 	// CADENZA_TURNSTILE_SECRET) turn on Cloudflare Turnstile for the web
 	// app's public forms; both or neither.
@@ -49,6 +57,10 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 	if c.OpenSignup, err = signupMode(get("CADENZA_SIGNUP"), c.SMTPURL); err != nil {
 		return c, err
 	}
+	if c.OffersEverybody, err = peopleField(get("CADENZA_PEOPLE_FIELD"), c.OpenSignup); err != nil {
+		return c, err
+	}
+	c.ReservedNames = lowerList(splitList(get("CADENZA_RESERVED_NAMES")))
 	if c.OwnerEmail, err = ownerEmail(get("CADENZA_OWNER_EMAIL"), c.SMTPURL); err != nil {
 		return c, err
 	}
@@ -96,6 +108,19 @@ func signupMode(v, smtpURL string) (bool, error) {
 		return true, nil
 	}
 	return false, fmt.Errorf("CADENZA_SIGNUP must be invite or open")
+}
+
+// peopleField reads CADENZA_PEOPLE_FIELD: whether it offers everybody.
+func peopleField(v string, openSignup bool) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "":
+		return !openSignup, nil
+	case sharing.OffersEverybody:
+		return true, nil
+	case sharing.OffersKnown:
+		return false, nil
+	}
+	return false, fmt.Errorf("CADENZA_PEOPLE_FIELD must be everybody or known")
 }
 
 func nonNegative(get func(string) string, key string) (int64, error) {

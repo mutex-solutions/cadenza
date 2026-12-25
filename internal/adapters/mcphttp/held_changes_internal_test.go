@@ -341,7 +341,7 @@ func TestAShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 		req := &sharingdomain.PublishRequest{ID: "pr_1", Owner: w.owner, SessionID: w.b.p.SessionID, MachineID: w.b.p.MachineID, Agent: w.b.p.Agent,
 			ArtifactID: w.post.ThreadID, Dest: sharingdomain.DestPerson, To: "@mai", Status: sharingdomain.RequestOpen, CreatedAt: time.Now()}
 		must(t, w.Store.Sharing().InTx(t.Context(), func(r sharing.Repo) error { return r.CreatePublishRequest(t.Context(), req) }))
-		_, err := shares.DecidePublish(t.Context(), w.owner, req.ID, sharingdomain.PublishDeny, 0)
+		_, err := shares.DecidePublish(t.Context(), w.owner, req.ID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 		must(t, err)
 		time.Sleep(9 * time.Second)
 		if h := w.wait(req.ID, func() {}); h.err != nil || h.status != spec.ShareDenied || !h.in(time.Second) {

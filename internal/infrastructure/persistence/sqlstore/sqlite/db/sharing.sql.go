@@ -42,6 +42,34 @@ func (q *Queries) AddContact(ctx context.Context, arg AddContactParams) error {
 	return err
 }
 
+const addOldHandle = `-- name: AddOldHandle :exec
+INSERT INTO share_old_handles (id, key_hash, owner_id, handle, why, ended_at, held_until)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+`
+
+type AddOldHandleParams struct {
+	ID        string
+	KeyHash   string
+	OwnerID   string
+	Handle    string
+	Why       string
+	EndedAt   int64
+	HeldUntil int64
+}
+
+func (q *Queries) AddOldHandle(ctx context.Context, arg AddOldHandleParams) error {
+	_, err := q.db.ExecContext(ctx, addOldHandle,
+		arg.ID,
+		arg.KeyHash,
+		arg.OwnerID,
+		arg.Handle,
+		arg.Why,
+		arg.EndedAt,
+		arg.HeldUntil,
+	)
+	return err
+}
+
 const cancelShareInvites = `-- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = ?1 WHERE email = ?2 AND claimed_at IS NULL AND expires_at > ?1
 `
@@ -107,6 +135,24 @@ type CountAgentLinksSinceParams struct {
 // The public links one computer's agents made, removed ones too.
 func (q *Queries) CountAgentLinksSince(ctx context.Context, arg CountAgentLinksSinceParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countAgentLinksSince, arg.OwnerID, arg.MachineID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countHandlesLike = `-- name: CountHandlesLike :one
+SELECT COUNT(*) FROM share_profiles
+WHERE handle_key = ?1 AND handle_key <> '' AND owner_id <> ?2
+`
+
+type CountHandlesLikeParams struct {
+	HandleKey   string
+	ExceptOwner string
+}
+
+// The other accounts whose live or kept handle has this look-alike form.
+func (q *Queries) CountHandlesLike(ctx context.Context, arg CountHandlesLikeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countHandlesLike, arg.HandleKey, arg.ExceptOwner)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -431,6 +477,21 @@ func (q *Queries) DeleteShareHost(ctx context.Context, arg DeleteShareHostParams
 	return err
 }
 
+const dropOldHandle = `-- name: DropOldHandle :exec
+DELETE FROM share_old_handles WHERE owner_id = ?1 AND key_hash = ?2 AND why = 'changed'
+`
+
+type DropOldHandleParams struct {
+	OwnerID string
+	KeyHash string
+}
+
+// Its owner has it again.
+func (q *Queries) DropOldHandle(ctx context.Context, arg DropOldHandleParams) error {
+	_, err := q.db.ExecContext(ctx, dropOldHandle, arg.OwnerID, arg.KeyHash)
+	return err
+}
+
 const dropUnfinishedSent = `-- name: DropUnfinishedSent :exec
 DELETE FROM sent_copies WHERE owner_id = ?1 AND id = ?2 AND host_id <> '' AND remote_id = ''
 `
@@ -590,7 +651,7 @@ func (q *Queries) GetCopyBySlug(ctx context.Context, slug string) (Copy, error) 
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT owner_id, handle, name, email, who_can_send FROM share_profiles WHERE owner_id = ?1
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE owner_id = ?1
 `
 
 func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile, error) {
@@ -602,6 +663,12 @@ func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile,
 		&i.Name,
 		&i.Email,
 		&i.WhoCanSend,
+		&i.Kept,
+		&i.KeptFrom,
+		&i.HandleKey,
+		&i.Asked,
+		&i.ChangedAt,
+		&i.Taken,
 	)
 	return i, err
 }
@@ -774,6 +841,109 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const knownOldHandles = `-- name: KnownOldHandles :many
+SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
+WHERE o.why = 'changed' AND o.owner_id IN (
+  SELECT c.person_id FROM share_contacts c WHERE c.owner_id = ?1
+  UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = ?1 AND s.recipient_id <> ''
+    AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
+  UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
+    WHERE r.person_id = ?1 AND r.state IN ('accepted', 'removed')
+) ORDER BY o.ended_at DESC, o.id
+`
+
+type KnownOldHandlesRow struct {
+	ID        string
+	KeyHash   string
+	OwnerID   string
+	Handle    string
+	Why       string
+	EndedAt   int64
+	HeldUntil int64
+	Name      string
+}
+
+// The handles those people had, with how each appears today.
+func (q *Queries) KnownOldHandles(ctx context.Context, viewer string) ([]KnownOldHandlesRow, error) {
+	rows, err := q.db.QueryContext(ctx, knownOldHandles, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KnownOldHandlesRow{}
+	for rows.Next() {
+		var i KnownOldHandlesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KeyHash,
+			&i.OwnerID,
+			&i.Handle,
+			&i.Why,
+			&i.EndedAt,
+			&i.HeldUntil,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const knownPeople = `-- name: KnownPeople :many
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
+  SELECT c.person_id FROM share_contacts c WHERE c.owner_id = ?1
+  UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = ?1 AND s.recipient_id <> ''
+    AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
+  UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
+    WHERE r.person_id = ?1 AND r.state IN ('accepted', 'removed')
+) ORDER BY p.handle
+`
+
+// Whom viewer knows: those they always accept from, sent to by handle, or
+// accepted something from. One reached by email is left out, so nobody learns
+// which handle an address has.
+func (q *Queries) KnownPeople(ctx context.Context, viewer string) ([]ShareProfile, error) {
+	rows, err := q.db.QueryContext(ctx, knownPeople, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShareProfile{}
+	for rows.Next() {
+		var i ShareProfile
+		if err := rows.Scan(
+			&i.OwnerID,
+			&i.Handle,
+			&i.Name,
+			&i.Email,
+			&i.WhoCanSend,
+			&i.Kept,
+			&i.KeptFrom,
+			&i.HandleKey,
+			&i.Asked,
+			&i.ChangedAt,
+			&i.Taken,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listActiveSent = `-- name: ListActiveSent :many
@@ -1123,6 +1293,41 @@ func (q *Queries) ListHostKeys(ctx context.Context, ownerID string) ([]HostKey, 
 	return items, nil
 }
 
+const listOldHandles = `-- name: ListOldHandles :many
+SELECT id, key_hash, owner_id, handle, why, ended_at, held_until FROM share_old_handles WHERE owner_id = ?1 ORDER BY ended_at DESC, id
+`
+
+func (q *Queries) ListOldHandles(ctx context.Context, ownerID string) ([]ShareOldHandle, error) {
+	rows, err := q.db.QueryContext(ctx, listOldHandles, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShareOldHandle{}
+	for rows.Next() {
+		var i ShareOldHandle
+		if err := rows.Scan(
+			&i.ID,
+			&i.KeyHash,
+			&i.OwnerID,
+			&i.Handle,
+			&i.Why,
+			&i.EndedAt,
+			&i.HeldUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenPublishRequests = `-- name: ListOpenPublishRequests :many
 SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = ?1 AND status IN ('open', 'publishing')
 ORDER BY created_at, id
@@ -1452,6 +1657,80 @@ func (q *Queries) ListShareHosts(ctx context.Context, ownerID string) ([]ShareHo
 	return items, nil
 }
 
+const liveHandles = `-- name: LiveHandles :many
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle <> '' ORDER BY handle
+`
+
+func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
+	rows, err := q.db.QueryContext(ctx, liveHandles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShareProfile{}
+	for rows.Next() {
+		var i ShareProfile
+		if err := rows.Scan(
+			&i.OwnerID,
+			&i.Handle,
+			&i.Name,
+			&i.Email,
+			&i.WhoCanSend,
+			&i.Kept,
+			&i.KeptFrom,
+			&i.HandleKey,
+			&i.Asked,
+			&i.ChangedAt,
+			&i.Taken,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const oldHandlesByHash = `-- name: OldHandlesByHash :many
+SELECT id, key_hash, owner_id, handle, why, ended_at, held_until FROM share_old_handles WHERE key_hash = ?1 ORDER BY ended_at DESC, id
+`
+
+func (q *Queries) OldHandlesByHash(ctx context.Context, keyHash string) ([]ShareOldHandle, error) {
+	rows, err := q.db.QueryContext(ctx, oldHandlesByHash, keyHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShareOldHandle{}
+	for rows.Next() {
+		var i ShareOldHandle
+		if err := rows.Scan(
+			&i.ID,
+			&i.KeyHash,
+			&i.OwnerID,
+			&i.Handle,
+			&i.Why,
+			&i.EndedAt,
+			&i.HeldUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openShareInviteFor = `-- name: OpenShareInviteFor :one
 SELECT COUNT(*) FROM share_invites WHERE copy_id = ?1 AND claimed_at IS NULL AND expires_at > ?2
 `
@@ -1469,7 +1748,7 @@ func (q *Queries) OpenShareInviteFor(ctx context.Context, arg OpenShareInviteFor
 }
 
 const profileByHandle = `-- name: ProfileByHandle :one
-SELECT owner_id, handle, name, email, who_can_send FROM share_profiles WHERE handle = ?1 AND handle <> ''
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = ?1 AND handle <> ''
 `
 
 func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProfile, error) {
@@ -1481,8 +1760,34 @@ func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProf
 		&i.Name,
 		&i.Email,
 		&i.WhoCanSend,
+		&i.Kept,
+		&i.KeptFrom,
+		&i.HandleKey,
+		&i.Asked,
+		&i.ChangedAt,
+		&i.Taken,
 	)
 	return i, err
+}
+
+const purgeOldHandles = `-- name: PurgeOldHandles :execrows
+DELETE FROM share_old_handles WHERE held_until > 0 AND (held_until <= ?1 OR (owner_id = '' AND held_until <= ?2))
+`
+
+type PurgeOldHandlesParams struct {
+	ToldUntil int64
+	Now       int64
+}
+
+// Those whose last use is over: a deleted account's once others can have the
+// handle, any other once nobody is told of its last owner. One an admin took
+// away (held_until 0) stays.
+func (q *Queries) PurgeOldHandles(ctx context.Context, arg PurgeOldHandlesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, purgeOldHandles, arg.ToldUntil, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const releasePublishRequest = `-- name: ReleasePublishRequest :execrows
@@ -1661,10 +1966,12 @@ func (q *Queries) ReopenPublishRequest(ctx context.Context, arg ReopenPublishReq
 }
 
 const saveProfile = `-- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send)
-VALUES (?1, ?2, ?3, ?4, ?5)
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+  ?7, ?8, ?9, ?10, ?11)
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
-  who_can_send = excluded.who_can_send
+  who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken
 `
 
 type SaveProfileParams struct {
@@ -1673,6 +1980,12 @@ type SaveProfileParams struct {
 	Name       string
 	Email      string
 	WhoCanSend string
+	Kept       string
+	KeptFrom   string
+	HandleKey  string
+	Asked      bool
+	ChangedAt  int64
+	Taken      string
 }
 
 func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error {
@@ -1682,6 +1995,12 @@ func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error 
 		arg.Name,
 		arg.Email,
 		arg.WhoCanSend,
+		arg.Kept,
+		arg.KeptFrom,
+		arg.HandleKey,
+		arg.Asked,
+		arg.ChangedAt,
+		arg.Taken,
 	)
 	return err
 }

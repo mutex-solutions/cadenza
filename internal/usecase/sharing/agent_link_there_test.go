@@ -38,7 +38,7 @@ func TestSharingAgainGivesTheLinkThatIsThere(t *testing.T) {
 	must(t, err)
 	once, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost) // as before the fix: a second card
 	must(t, err)
-	made, err := svc.DecidePublish(ctx, f.ana, asked.RequestID, sharingdomain.PublishAllow, 1)
+	made, err := svc.DecidePublish(ctx, f.ana, asked.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	again := func(when string) {
 		t.Helper()
@@ -48,7 +48,7 @@ func TestSharingAgainGivesTheLinkThatIsThere(t *testing.T) {
 			t.Fatalf("%s: %+v, want the link %s", when, out, made.Link)
 		}
 	}
-	_, err = svc.DecidePublish(ctx, f.ana, once.RequestID, sharingdomain.PublishDeny, 0)
+	_, err = svc.DecidePublish(ctx, f.ana, once.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	f.Clock.Advance(time.Minute)
 	again("after the yes, and a no to the second card")
@@ -94,7 +94,7 @@ func TestTheLinkThatIsThereEndsTheRequestForIt(t *testing.T) {
 	must(t, err)
 	synced, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: linkHost, Sync: true})
 	must(t, err)
-	made, err := svc.DecidePublish(ctx, f.ana, synced.RequestID, sharingdomain.PublishAllow, 1)
+	made, err := svc.DecidePublish(ctx, f.ana, synced.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	again, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 	must(t, err)
@@ -124,7 +124,7 @@ func TestAOneOffLinkLeavesTheRequestToKeepItUpToDate(t *testing.T) {
 	must(t, err)
 	synced, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: linkHost, Sync: true})
 	must(t, err)
-	_, err = svc.DecidePublish(ctx, f.ana, once.RequestID, sharingdomain.PublishAllow, 1)
+	_, err = svc.DecidePublish(ctx, f.ana, once.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	out, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 	must(t, err)

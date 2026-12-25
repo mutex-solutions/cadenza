@@ -2,27 +2,187 @@ package sharing
 
 import (
 	"context"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 )
 
-// FindPeople is who the people field offers for q.
-func (s *Service) FindPeople(ctx context.Context, owner kernel.OwnerID, q string) (PeopleFound, error) {
-	return PeopleFound{People: []FoundPerson{}}, nil
+// Whom the people field offers (Names.PeopleField).
+const (
+	OffersEverybody = "everybody"
+	OffersKnown     = "known"
+)
+
+// names is what the owner's own apps show of their handle; nothing in Local
+// mode, where nobody else is.
+func (s *Service) names(ctx context.Context, p *sharingdomain.Profile) (Names, error) {
+	if !s.publicMode() {
+		return Names{}, nil
+	}
+	now := s.d.Clock.Now()
+	n := Names{PeopleField: OffersKnown, Suggested: p.Kept, SuggestedFrom: p.KeptFrom, AskHandle: p.Handle == "" && !p.Asked, HandleTaken: p.Taken}
+	if s.d.OffersEverybody {
+		n.PeopleField = OffersEverybody
+	}
+	if at := p.ChangeHandleAt(now); !at.IsZero() {
+		n.HandleChangeAt = kernel.Millis(at)
+	}
+	old, err := s.d.Store.OldHandles(ctx, p.Owner)
+	if err != nil {
+		return Names{}, err
+	}
+	for i := range old {
+		if o := &old[i]; o.Why == sharingdomain.HandleChanged && o.Held(now) {
+			n.OldHandles = append(n.OldHandles, OldHandle{Handle: o.Handle, Until: kernel.Millis(o.Until)})
+		}
+	}
+	return n, nil
 }
 
-// HostHandle is how the owner appears on one of their sources.
+// FindPeople is who the people field offers for q: those the owner knows
+// first, then, where the server says so, everyone with a live handle. It
+// never shows an email, and finds nobody by one. Suspended people and those
+// the owner blocked are left out.
+func (s *Service) FindPeople(ctx context.Context, owner kernel.OwnerID, q string) (PeopleFound, error) {
+	out := PeopleFound{People: []FoundPerson{}}
+	words := searchtext.Words(searchtext.Plain(q))
+	if !s.publicMode() || sharingdomain.ByEmail(q) || len(words) == 0 && strings.Trim(q, " @") != "" {
+		return out, nil
+	}
+	v, err := s.viewer(ctx, owner)
+	if err != nil {
+		return PeopleFound{}, err
+	}
+	blocked, err := s.d.Store.ListBlocked(ctx, owner)
+	if err != nil {
+		return PeopleFound{}, err
+	}
+	skip := map[kernel.OwnerID]bool{owner: true}
+	for _, p := range blocked {
+		skip[p.Owner] = true
+	}
+	known, err := s.d.Store.KnownPeople(ctx, owner)
+	if err != nil {
+		return PeopleFound{}, err
+	}
+	s.offer(&out, v, known, words, skip, true)
+	if !s.d.OffersEverybody || len(out.People) == sharingdomain.HandlesOffered {
+		return out, nil
+	}
+	all, err := s.d.Store.LiveHandles(ctx)
+	if err != nil {
+		return PeopleFound{}, err
+	}
+	s.offer(&out, v, all, words, skip, false)
+	return out, nil
+}
+
+// offer adds the people who match words, and marks them in skip.
+func (s *Service) offer(out *PeopleFound, v *viewer, people []sharingdomain.Profile, words []string, skip map[kernel.OwnerID]bool, known bool) {
+	for _, p := range people {
+		if len(out.People) == sharingdomain.HandlesOffered {
+			return
+		}
+		if skip[p.Owner] || s.suspended(p.Owner) || !matches(p, words) {
+			continue
+		}
+		skip[p.Owner] = true
+		who := v.person(p)
+		out.People = append(out.People, FoundPerson{ID: who.ID, Handle: who.Handle, Name: who.Name, Known: known, Was: who.Was, WasUntil: who.WasUntil})
+	}
+}
+
+// matches reports whether each word starts a word of the person's handle or
+// name, whatever their accents.
+func matches(p sharingdomain.Profile, words []string) bool {
+	theirs := searchtext.Words(searchtext.Plain(p.Handle + " " + p.Name))
+	for _, w := range words {
+		if !slices.ContainsFunc(theirs, func(t string) bool { return strings.HasPrefix(t, w) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// HostHandle is how the owner appears on one of their sources, which their
+// app shows before a send goes through it.
 func (s *Service) HostHandle(ctx context.Context, owner kernel.OwnerID, hostID string) (SourceHandle, error) {
 	h, err := s.host(ctx, s.d.Store, owner, hostID)
 	if err != nil {
 		return SourceHandle{}, err
 	}
-	return SourceHandle{Server: h.Name}, nil
+	if err := s.checkHosted(h.URL); err != nil {
+		return SourceHandle{}, err
+	}
+	if s.isHere(h.URL) {
+		k, err := s.AuthenticateHostKey(ctx, h.Key)
+		if err != nil {
+			return SourceHandle{}, err
+		}
+		return s.IncomingHandle(ctx, k)
+	}
+	old := SourceHandle{Server: hostOf(h.URL)}
+	if s.d.NameReader == nil {
+		return old, nil
+	}
+	out, err := s.d.NameReader.SourceHandle(ctx, Conn{URL: h.URL, Key: h.Key})
+	s.refused.hear(h.Key, err)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return old, nil
+	}
+	return out, err
 }
 
 // IncomingHandle is how the account of a host key appears here.
 func (s *Service) IncomingHandle(ctx context.Context, k *sharingdomain.HostKey) (SourceHandle, error) {
-	p, err := s.d.Store.GetProfile(ctx, k.Owner)
-	return SourceHandle{Handle: p.Handle, Server: s.server()}, err
+	if err := s.checkActive(k.Owner); err != nil {
+		return SourceHandle{}, err
+	}
+	p, err := s.keep(ctx, k.Owner, "")
+	return SourceHandle{Handle: p.Handle, Suggested: p.Kept, SuggestedFrom: p.KeptFrom, Server: s.server()}, err
+}
+
+// viewer is what somebody may learn of the people they see: which look like
+// their contacts, and which handles the people they know had before.
+type viewer struct {
+	server   string
+	now      time.Time
+	contacts []sharingdomain.Profile
+	old      []sharingdomain.OldHandle
+}
+
+func (s *Service) viewer(ctx context.Context, owner kernel.OwnerID) (*viewer, error) {
+	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	old, err := s.d.Store.KnownOldHandles(ctx, owner)
+	return &viewer{server: s.server(), now: s.d.Clock.Now(), contacts: contacts, old: old}, err
+}
+
+// person is a profile as the viewer sees it, with the handle a person they
+// know had until lately. When somebody they know had this one before, it says
+// so: this is another person.
+func (v *viewer) person(p sharingdomain.Profile) Person {
+	out := personView(p, v.server, v.contacts)
+	if p.Handle == "" {
+		return out
+	}
+	for i := range v.old {
+		o := &v.old[i]
+		switch {
+		case o.Owner == p.Owner:
+			if out.Was == "" && o.Held(v.now) && o.Handle != p.Handle {
+				out.Was, out.WasUntil = o.Handle, kernel.Millis(o.Until)
+			}
+		case out.UsedBefore == "" && v.now.Before(o.Until.Add(sharingdomain.UsedBeforeFor)) &&
+			sharingdomain.Skeleton(o.Handle) == sharingdomain.Skeleton(p.Handle):
+			out.UsedBefore, out.UsedBeforeUntil = kernel.CleanName(o.Name), kernel.Millis(o.EndedAt)
+		}
+	}
+	return out
 }

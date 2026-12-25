@@ -69,7 +69,8 @@ func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
 		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail,
-		OpenSignup: c.Accounts.OpenSignup, HostedOff: c.HostedOff}
+		OpenSignup: c.Accounts.OpenSignup, HostedOff: c.HostedOff,
+		ReservedNames: c.Accounts.ReservedNames, OffersEverybody: c.Accounts.OffersEverybody}
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {

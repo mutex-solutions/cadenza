@@ -104,6 +104,7 @@ var NotArchived = map[string]string{
 	"copy_heads":             "what the library reads of the copies held here",
 	"copy_recipients":        "who copies here were sent to",
 	"share_profiles":         "a handle is this server's; choose it again",
+	"share_old_handles":      "handles this server holds for a while",
 	"share_contacts":         "people on this server",
 	"share_blocks":           "people on this server",
 	"share_invites":          "the server's invitations",

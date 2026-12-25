@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // An open report has room for three long reasons. A further one is refused in
@@ -45,17 +46,17 @@ func TestBlockingWithAReasonWithoutRoomBlocksNobody(t *testing.T) {
 	f.send(t, "@chi")
 	id := f.shared(t, f.chi)[0].ID
 	for _, letter := range []string{"a", "b", "c"} {
-		_, err := f.Sharing.DecideBecause(ctx, f.chi, id, sharingdomain.ShareBlock, strings.Repeat(letter, 1000))
+		_, err := f.Sharing.Answer(ctx, f.chi, id, sharing.Answer{Decision: sharingdomain.ShareBlock, Reason: strings.Repeat(letter, 1000)})
 		must(t, err)
 		_, err = f.Sharing.Undo(ctx, f.chi, id)
 		must(t, err)
 	}
-	_, err := f.Sharing.DecideBecause(ctx, f.chi, id, sharingdomain.ShareBlock, strings.Repeat("d", 1000))
+	_, err := f.Sharing.Answer(ctx, f.chi, id, sharing.Answer{Decision: sharingdomain.ShareBlock, Reason: strings.Repeat("d", 1000)})
 	wantKind(t, err, kernel.KindConflict, "blocking with a reason that has no room")
 	if len(f.shared(t, f.chi)) != 1 {
 		t.Fatal("the refused answer blocked the sender")
 	}
-	_, err = f.Sharing.DecideBecause(ctx, f.chi, id, sharingdomain.ShareBlock, "")
+	_, err = f.Sharing.Answer(ctx, f.chi, id, sharing.Answer{Decision: sharingdomain.ShareBlock, Reason: ""})
 	must(t, err)
 	if len(f.shared(t, f.chi)) != 0 {
 		t.Fatal("blocking without a reason blocked nobody")

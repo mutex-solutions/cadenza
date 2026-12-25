@@ -1,0 +1,128 @@
+package account_test
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+func TestAnInvitedMemberHasAHandleKept(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	out, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai.tran@acme.dev"})
+	must(t, err)
+	a, err := e.Accounts.AcceptInvite(ctx, tokenOf(t, out.Link), "mai.tran@acme.dev", "Mai Tran")
+	must(t, err)
+	p, err := e.Sharing.People(ctx, a.ID)
+	must(t, err)
+	if p.Handle != "" || p.Suggested != "mai.tran" || !p.AskHandle {
+		t.Fatalf("%+v", p.Names)
+	}
+}
+
+// An admin takes a handle away: nobody gets it again, the person reads why
+// in their security log and an email and has another one kept; what they
+// sent stays, under the new one once it is live.
+func TestAnAdminTakesAHandleAway(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	e.Handle(t, owner, "ana")
+	bao, _ := e.Person(t, "mai.boss")
+	d, err := e.Library.SaveDraft(ctx, bao, library.DraftInput{Title: "Plan", Body: "text"})
+	must(t, err)
+	art, err := e.Library.PublishDraft(ctx, bao, library.PublishDraftInput{ID: d.ID})
+	must(t, err)
+
+	wantKind(t, e.Accounts.RemoveHandle(ctx, bao, owner, "ana"), kernel.KindForbidden, "a member")
+	wantKind(t, e.Accounts.RemoveHandle(ctx, owner, bao, "bao.other"), kernel.KindConflict, "a handle they no longer have")
+	must(t, e.Accounts.RemoveHandle(ctx, owner, bao, "@mai.boss"))
+	wantKind(t, e.Accounts.RemoveHandle(ctx, owner, bao, "mai.boss"), kernel.KindConflict, "taking it twice")
+
+	log, err := e.Accounts.AdminLog(ctx)
+	must(t, err)
+	if l := log.Items[0]; l.Action != "handle-remove" || !strings.Contains(fmt.Sprintf("%+v", l), "@mai.boss") {
+		t.Errorf("admin log %+v", l)
+	}
+	mine, err := e.Signin.SecurityLog(ctx, bao)
+	must(t, err)
+	if s := fmt.Sprintf("%+v", mine); !strings.Contains(s, "handle_removed") || !strings.Contains(s, "@mai.boss") {
+		t.Errorf("security log %s", s)
+	}
+	if m := e.Mail.Last(); m.To != "mai.boss@example.com" || !strings.Contains(m.Text, "@mai.boss") {
+		t.Errorf("mail %+v", m)
+	}
+	p, err := e.Sharing.People(ctx, bao)
+	must(t, err)
+	if p.Handle != "" || p.HandleTaken != "mai.boss" || p.Suggested == "" || p.Suggested == "mai.boss" {
+		t.Fatalf("%+v", p.Names)
+	}
+	// The next send goes out under the new one.
+	_, err = e.Sharing.Send(ctx, bao, art.ArtifactID, sharing.SendInput{To: "@ana"})
+	must(t, err)
+	got, err := e.Sharing.Shared(ctx, owner, "")
+	must(t, err)
+	if len(got.Items) != 1 || got.Items[0].From.Handle != p.Suggested || got.Items[0].From.Was != "" || got.Items[0].From.UsedBefore != "" {
+		t.Fatalf("the owner sees %+v", got.Items)
+	}
+	for _, who := range []kernel.OwnerID{bao, owner} {
+		handle := "mai-b0ss"
+		e.Clock.Advance(1000 * sharingdomain.HandleHeldFor)
+		if _, err := e.Sharing.SetPeople(ctx, who, sharing.PeopleInput{Handle: &handle}); !kernel.HasReason(err, kernel.ReasonHandleNotFree) {
+			t.Errorf("%s can have it again: %v", who, err)
+		}
+	}
+}
+
+// An account made from an export is offered the handle it had, and one like
+// it when somebody has that already.
+func TestAnImportOffersTheHandleFromTheExport(t *testing.T) {
+	src := testkit.New(t)
+	ana, _ := src.Public(t)
+	src.Handle(t, ana, "ana.le")
+	var buf bytes.Buffer
+	must(t, src.Accounts.Export(ctx, ana, &buf))
+	for taken, want := range map[bool]string{false: `^ana\.le$`, true: `^ana\.le\.[1-9]\d$`} {
+		dst := testkit.New(t)
+		dst.Public(t)
+		me, _ := dst.Member(t, "someone@example.com", account.RoleMember)
+		if taken {
+			dst.Person(t, "ana.le")
+		}
+		must(t, importInto(t, dst, me, buf.Bytes()))
+		p, err := dst.Sharing.People(ctx, me)
+		must(t, err)
+		if p.Handle != "" || !regexp.MustCompile(want).MatchString(p.Suggested) || p.SuggestedFrom != sharingdomain.KeptFromExport {
+			t.Errorf("taken %v: %+v", taken, p.Names)
+		}
+	}
+}
+
+// Nobody gets a deleted account's handle for 90 days.
+func TestADeletedAccountsHandleIsHeld(t *testing.T) {
+	e := testkit.New(t)
+	e.Public(t)
+	mai, _ := e.Person(t, "mai")
+	must(t, setHandle(e, mai, "mai.old"))
+	must(t, e.Accounts.DeleteSelf(ctx, mai, "mai@example.com"))
+
+	bao, _ := e.Person(t, "bao")
+	if err := setHandle(e, bao, "mai.old"); !kernel.HasReason(err, kernel.ReasonHandleNotFree) {
+		t.Fatalf("a deleted account's handle: %v", err)
+	}
+	e.Clock.Advance(sharingdomain.HandleHeldFor)
+	must(t, setHandle(e, bao, "mai.old"))
+}
+
+func setHandle(e *testkit.Env, who kernel.OwnerID, handle string) error {
+	_, err := e.Sharing.SetPeople(ctx, who, sharing.PeopleInput{Handle: &handle})
+	return err
+}

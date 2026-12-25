@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // peopleHandlers serve sending to people with their consent: Shared with
@@ -33,7 +34,7 @@ func (a *API) peopleHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.DecideBecause(r.Context(), p.Owner, r.PathValue("id"), in.Decision, in.Reason)))
+			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.Answer(r.Context(), p.Owner, r.PathValue("id"), sharing.Answer(in))))
 		},
 		"shared-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.Undo(r.Context(), p.Owner, r.PathValue("id"))))
@@ -63,7 +64,7 @@ func (a *API) peopleHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := sh.DecidePublish(r.Context(), p.Owner, r.PathValue("id"), in.Decision, in.Version)
+			out, err := sh.DecidePublish(r.Context(), p.Owner, r.PathValue("id"), sharing.PublishAnswer(in))
 			return respond(w)(specmap.AgentShareOutputToSpec(out), err)
 		},
 		"publish-request-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {

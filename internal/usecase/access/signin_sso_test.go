@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 const issuer = "https://id.acme.dev/realms/acme"
@@ -451,4 +452,32 @@ func TestHandedOffSignInIsAsOldAsItsBrowser(t *testing.T) {
 	must(t, err)
 	app := e.auth(t, out.AccessToken)
 	wantKind(t, e.sg.RecentSignIn(ctx, app), kernel.KindForbidden)
+}
+
+// A company sign-in keeps the handle the company knows a new person by, not
+// what their address says; it isn't live until they saw it.
+func TestSSOKeepsTheCompanysName(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	if _, err := e.Accounts.SetMode(ctx, e.owner.Owner, account.ModePublic); err != nil {
+		t.Fatal(err)
+	}
+	e.sg.OnSSOJoin(e.Sharing.KeepCompanyName)
+	e.sso.claims.Username = `ACME\Long`
+	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.Sharing.People(ctx, g.Device.Account)
+	if err != nil || p.Handle != "" || p.Suggested != "long" || p.SuggestedFrom != "company" || !p.AskHandle {
+		t.Fatalf("%+v, %v", p.Names, err)
+	}
+	// Later sign-ins change nothing.
+	e.sso.claims.Username = "other"
+	if _, _, err := ssoRound(t, e, browser(), "", "good-code"); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := e.Sharing.People(ctx, g.Device.Account); err != nil || again.Suggested != "long" {
+		t.Fatalf("after signing in again %+v, %v", again.Names, err)
+	}
 }

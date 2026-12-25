@@ -88,14 +88,11 @@ func (s *Service) personHost(ctx context.Context, owner kernel.OwnerID, name str
 // askTheHuman is err for an agent when only its human can do the fix.
 func askTheHuman(err error) error {
 	told, ok := errors.AsType[*kernel.Error](err)
-	if !ok || told.Fix != fixHandle && told.Fix != fixSource {
+	if !ok || told.Fix != fixSource {
 		return err
 	}
 	out := *told
 	out.Fix = "ask your human to " + told.Fix
-	if told.Fix == fixHandle {
-		out.Msg = "your human has no handle yet, and a send shows the person who it's from"
-	}
 	return &out
 }
 

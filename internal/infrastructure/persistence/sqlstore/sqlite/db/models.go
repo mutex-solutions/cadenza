@@ -689,12 +689,28 @@ type ShareInvite struct {
 	ClaimedAt sql.NullInt64
 }
 
+type ShareOldHandle struct {
+	ID        string
+	KeyHash   string
+	OwnerID   string
+	Handle    string
+	Why       string
+	EndedAt   int64
+	HeldUntil int64
+}
+
 type ShareProfile struct {
 	OwnerID    string
 	Handle     string
 	Name       string
 	Email      string
 	WhoCanSend string
+	Kept       string
+	KeptFrom   string
+	HandleKey  string
+	Asked      bool
+	ChangedAt  int64
+	Taken      string
 }
 
 type SigninDevice struct {

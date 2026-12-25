@@ -33,8 +33,9 @@ var confusables = strings.NewReplacer(
 	".", "", "-", "", "_", "", " ", "",
 )
 
-// skeleton is the form two names share when they look alike.
-func skeleton(s string) string {
+// Skeleton is the form two names share when they look alike. The database
+// keeps it for each handle, so a change here needs a migration.
+func Skeleton(s string) string {
 	return confusables.Replace(strings.ToLower(strings.TrimSpace(s)))
 }
 
@@ -51,7 +52,7 @@ func LooksLike(p Profile, contacts []Profile) string {
 				continue
 			}
 			for _, theirs := range []string{c.Handle, c.Name} {
-				if theirs != "" && skeleton(mine) == skeleton(theirs) {
+				if theirs != "" && Skeleton(mine) == Skeleton(theirs) {
 					return c.Handle
 				}
 			}

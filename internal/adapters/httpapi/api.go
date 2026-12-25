@@ -284,11 +284,15 @@ func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
 
 // accountPerMinute limits endpoints that make work outside the account for
 // each call: a test notification posts to an address the account chose, and
-// a report lands on the admins' list.
+// a report lands on the admins' list. Finding people reads who is here.
 var accountPerMinute = map[string]int{
 	"notification-test": 5,
 	"shared-report":     reportsPerMinute,
+	"people-find":       findsPerMinute,
 }
+
+// findsPerMinute is enough for somebody typing a name.
+const findsPerMinute = 60
 
 // agentWritesPerMinute is far more than any agent at work needs.
 const agentWritesPerMinute = 600

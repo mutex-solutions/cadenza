@@ -8,17 +8,14 @@ import (
 
 func TestProfileApply(t *testing.T) {
 	p := DefaultProfile("o")
-	h, e, bad := "@Mai", "Mai@Example.com", "everyone"
-	if err := p.Apply(ProfileChange{Handle: &h}); err == nil {
-		t.Fatal("uppercase handle")
-	}
-	h = "@mai"
-	if err := p.Apply(ProfileChange{Handle: &h, Email: &e}); err != nil || p.Handle != "mai" || p.Email != "mai@example.com" {
+	e, bad, seen := "Mai@Example.com", "everyone", true
+	if err := p.Apply(ProfileChange{Email: &e, Seen: &seen}); err != nil || p.Email != "mai@example.com" || !p.Asked {
 		t.Fatalf("apply: %+v %v", p, err)
 	}
 	if err := p.Apply(ProfileChange{WhoCanSend: &bad}); err == nil {
 		t.Fatal("unknown who can send")
 	}
+	p.Handle = "mai"
 	if p.Label() != "@mai" {
 		t.Fatalf("label: %q", p.Label())
 	}

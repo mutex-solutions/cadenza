@@ -31,6 +31,7 @@ const (
 const (
 	pathUploads = "/api/v1/incoming/uploads"
 	pathCopies  = "/api/v1/incoming/copies"
+	pathHandle  = "/api/v1/incoming/handle"
 	// counterPath is the counter-notice form every taken-down page names,
 	// also one that no longer links to it.
 	counterPath = "/report/counter?id=rp_"
@@ -82,6 +83,7 @@ func New(hc *http.Client, version string) *Client {
 var (
 	_ sharing.Remote      = (*Client)(nil)
 	_ sharing.LinkChecker = (*Client)(nil)
+	_ sharing.NameReader  = (*Client)(nil)
 )
 
 // uploadResponse is the contract's UploadResponse.
@@ -175,6 +177,13 @@ func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in sh
 // Remove removes a copy on the host.
 func (c *Client) Remove(ctx context.Context, conn sharing.Conn, id string) error {
 	return c.call(ctx, conn, http.MethodDelete, pathCopies+"/"+id, nil, nil)
+}
+
+// SourceHandle asks the host how the key's account appears there.
+func (c *Client) SourceHandle(ctx context.Context, conn sharing.Conn) (sharing.SourceHandle, error) {
+	var out sharing.SourceHandle
+	err := c.call(ctx, conn, http.MethodGet, pathHandle, nil, &out)
+	return out, err
 }
 
 // CheckLink reads a copy's link signed out. A proxy answers 404 too while the

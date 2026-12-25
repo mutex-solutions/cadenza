@@ -80,6 +80,7 @@ type Service struct {
 	onRemoved func(ctx context.Context, copyID string) error
 	// onReport tells the admins about a stored report (OnReport).
 	onReport         func(ctx context.Context, id string, by kernel.OwnerID)
+	onHandle         func(ctx context.Context, id kernel.OwnerID, handle string) error // OnHandleImported
 	canAcceptInvites func(context.Context) (bool, error)
 	// signedUp and invited count the accounts made since the server started
 	// (SignedUp, Invited).

@@ -82,8 +82,9 @@ from the secrets store marked `CHANGE`; [the configuration reference](../../docs
 every variable. The ones hosted depends on: `CADENZA_PUBLIC_URL` and `CADENZA_WEB_URL` (both
 `https://cadenza.mutex.solutions`), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
 R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (the owner's address), `CADENZA_SIGNUP`
-(`invite` until launch, then `open`), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
-and the legal links.
+(`invite` until launch, then `open`), `CADENZA_PEOPLE_FIELD=known` (the field for a person offers only people
+somebody already dealt with), `CADENZA_RESERVED_NAMES` (@names nobody can choose, on top of ours),
+`CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress) and the legal links.
 
 **Cloudflare Turnstile (optional).** Set `CADENZA_TURNSTILE_SITE_KEY` (public: the ConfigMap) and
 `CADENZA_TURNSTILE_SECRET` (secret: `infra-k8s/cadenza`) on the server; the web app reads the key from

@@ -3469,6 +3469,21 @@
         "description": "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it."
       },
       {
+        "name": "CADENZA_PEOPLE_FIELD",
+        "default": "",
+        "shown_default": "`everybody`, or `known` with `CADENZA_SIGNUP=open`",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "Whom the field for a person offers when somebody shares: `everybody` with an @name on this server, or `known`, only people they already dealt with. It shows names and @names, never email addresses, and agents never get this list. A whole @name or email typed by hand always works."
+      },
+      {
+        "name": "CADENZA_RESERVED_NAMES",
+        "default": "",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "@names nobody can choose on this server, comma-separated, such as `hr,it,acme`, with everything that looks like one of them. Names like `admin`, `support` and `cadenza` are reserved already. Somebody who has one keeps it."
+      },
+      {
         "name": "CADENZA_INVITES_PER_DAY",
         "default": "0",
         "shown_default": "`0`: 20",

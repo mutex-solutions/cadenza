@@ -96,6 +96,8 @@ type SSORequest struct {
 
 // SSOClaims is what a checked ID token says about the person.
 type SSOClaims struct {
+	// Username is what the company calls the person (preferred_username).
+	Username      string
 	Issuer        string
 	Subject       string
 	Nonce         string

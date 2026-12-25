@@ -225,24 +225,19 @@ func TestASecondAddressNotifiesOnlyOfANewerVersion(t *testing.T) {
 	}
 }
 
-// Someone with no handle can't send to a person: the request would not say
-// who it is from. Nothing is sent and no invite goes out.
-func TestSendNeedsTheSendersHandle(t *testing.T) {
+// Somebody who never chose a handle can send: the one kept for them goes live
+// with it, so the request says who it is from.
+func TestASendMakesTheKeptHandleLive(t *testing.T) {
 	f := setup(t)
 	must(t, f.Store.Sharing().SaveProfile(ctx, sharingdomain.DefaultProfile(f.ana)))
-	for _, to := range []string{"@bao", "new@acme.dev"} {
-		_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})
-		wantKind(t, err, kernel.KindInvalid, "a send with no handle to "+to)
-	}
-	if len(f.shared(t, f.bao)) != 0 || len(f.Mail.Sent) != 0 {
-		t.Fatal("a send with no handle reached someone")
-	}
-	handle := "ana"
-	_, err := f.Sharing.SetPeople(ctx, f.ana, sharing.PeopleInput{Handle: &handle})
+	p, err := f.Sharing.People(ctx, f.ana)
 	must(t, err)
+	if p.Handle != "" || p.Suggested == "" {
+		t.Fatalf("before the send %+v", p.Names)
+	}
 	f.send(t, "@bao")
-	if items := f.shared(t, f.bao); len(items) != 1 || items[0].From.Handle != "ana" {
-		t.Fatalf("after choosing a handle: %+v", items)
+	if items := f.shared(t, f.bao); len(items) != 1 || items[0].From.Handle != p.Suggested {
+		t.Fatalf("bao sees %+v, want from @%s", items, p.Suggested)
 	}
 }
 

@@ -29,7 +29,7 @@ func (f *fixture) sentVersions(t *testing.T) []int {
 
 func (f *fixture) allow(t *testing.T, id string, version int) error {
 	t.Helper()
-	_, err := f.Sharing.DecidePublish(ctx, f.ana, id, sharingdomain.PublishAllow, version)
+	_, err := f.Sharing.DecidePublish(ctx, f.ana, id, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: version})
 	return err
 }
 
@@ -210,7 +210,7 @@ func TestAskForANewVersionIsANewRequest(t *testing.T) {
 func TestANoCoversEveryVersionAndMode(t *testing.T) {
 	f := setup(t)
 	out := f.ask(t, f.agent, "")
-	_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
+	_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	f.Clock.Advance(sharingdomain.UndoWindow)
 	_, err = f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao", Sync: true})

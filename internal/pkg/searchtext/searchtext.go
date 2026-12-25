@@ -99,6 +99,9 @@ func Name(s string) string {
 	return s
 }
 
+// Plain is s lowercased, with plain letters for accented Latin and Greek ones.
+func Plain(s string) string { return plain(lower(s)) }
+
 type list struct {
 	words []string
 	seen  map[string]bool

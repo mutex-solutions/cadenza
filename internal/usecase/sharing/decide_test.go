@@ -179,7 +179,7 @@ func TestBlockAndReportKeepsTheReason(t *testing.T) {
 		}
 		told = append(told, id)
 	})
-	_, err := f.Sharing.DecideBecause(ctx, f.chi, items[0].ID, sharingdomain.ShareBlock, "  spam, again  ")
+	_, err := f.Sharing.Answer(ctx, f.chi, items[0].ID, sharing.Answer{Decision: sharingdomain.ShareBlock, Reason: "  spam, again  "})
 	must(t, err)
 	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)

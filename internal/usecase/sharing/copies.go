@@ -358,6 +358,15 @@ func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host s
 		return SentCopy{}, err
 	}
 	v := sentView(sent, host, latest, seen)
+	if sent.Recipient != "" && !sharingdomain.ByEmail(sent.To) {
+		p, err := s.d.Store.GetProfile(ctx, sent.Recipient)
+		if err != nil {
+			return SentCopy{}, err
+		}
+		if p.Handle != "" { // the one they have now
+			v.To = "@" + p.Handle
+		}
+	}
 	if sent.Sync == sharingdomain.SyncAuto && !sent.Removed() {
 		st, err := s.d.Artifacts.NoteState(ctx, sent.Owner, sent.ArtifactID)
 		if err != nil && !kernel.Is(err, kernel.KindNotFound) {

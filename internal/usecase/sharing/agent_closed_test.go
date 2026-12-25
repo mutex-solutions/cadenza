@@ -34,7 +34,7 @@ func (f *fixture) wantAsked(t *testing.T, svc *sharing.Service, remote *goneRemo
 	if out.Status != sharingdomain.ShareWaiting || out.Link != "" {
 		t.Fatalf("sharing again: %+v, want the owner to be asked", out)
 	}
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 1)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	if remote.count() != 2 {
 		t.Fatalf("allowed: %d pages made, want a second one", remote.count())
@@ -46,7 +46,7 @@ var linkMakers = map[string]func(*testing.T, *fixture, *sharing.Service, string)
 	"allowed": func(t *testing.T, f *fixture, svc *sharing.Service, _ string) {
 		req, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 		must(t, err)
-		_, err = svc.DecidePublish(ctx, f.ana, req.RequestID, sharingdomain.PublishAllow, 1)
+		_, err = svc.DecidePublish(ctx, f.ana, req.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 		must(t, err)
 	},
 	"the owner's": func(t *testing.T, f *fixture, svc *sharing.Service, host string) {
@@ -136,7 +136,7 @@ func TestAgentsHearThatTheirPageWasTakenDown(t *testing.T) {
 		_, svc, _, check := f.checked(t, false)
 		req, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 		must(t, err)
-		_, err = svc.DecidePublish(ctx, f.ana, req.RequestID, sharingdomain.PublishAllow, 1)
+		_, err = svc.DecidePublish(ctx, f.ana, req.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 		must(t, err)
 		check.state = sharing.LinkTakenDown
 		out, err := svc.PublishRequestState(ctx, f.agent, req.RequestID)

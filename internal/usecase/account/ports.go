@@ -75,6 +75,12 @@ type Repo interface {
 	// already.
 	RemoveCopy(ctx context.Context, id string, at time.Time) error
 
+	// Handles are the live handles by account.
+	Handles(ctx context.Context) (map[kernel.OwnerID]string, error)
+	// TakeHandle takes a live handle away for good, writes it into the
+	// person's security log, and reports false when it isn't theirs now.
+	TakeHandle(ctx context.Context, id kernel.OwnerID, handle string, at time.Time) (bool, error)
+
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)
 

@@ -248,3 +248,24 @@ func TestCheckLink(t *testing.T) {
 		t.Errorf("unreachable: %d %v", got, err)
 	}
 }
+
+// The host says how the key's account appears there; one from before answers
+// not found, which the caller tells from a host that can't be reached.
+func TestAsksTheHostForTheHandle(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/incoming/handle" || r.Header.Get("Authorization") != "Bearer cz_hk_k" {
+			w.WriteHeader(http.StatusNotFound) // as every Cadenza answers a call it doesn't know
+			_, _ = w.Write([]byte(`{"error":{"kind":"not_found","message":"no such API call"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"suggested":"mai","suggested_from":"email","server":"h.test"}`))
+	}))
+	defer srv.Close()
+	got, err := New(nil, "test").SourceHandle(context.Background(), sharing.Conn{URL: srv.URL, Key: "cz_hk_k"})
+	if err != nil || got != (sharing.SourceHandle{Suggested: "mai", SuggestedFrom: "email", Server: "h.test"}) {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if _, err := New(nil, "test").SourceHandle(context.Background(), sharing.Conn{URL: srv.URL + "/old", Key: "cz_hk_k"}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a host from before: %v", err)
+	}
+}
