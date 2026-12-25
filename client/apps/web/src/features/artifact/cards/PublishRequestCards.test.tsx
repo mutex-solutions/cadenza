@@ -43,7 +43,7 @@ describe("publish and send request cards", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/pr1/decide")[0]?.body).toEqual({ decision: "allow" }));
     // The copy is out: an allow has no Undo. A request without a reason shows no quote.
     await waitFor(() => expect(notify.done).toHaveBeenCalled());
-    expect(notify.done).toHaveBeenCalledWith("Allowed. Sent to mai@acme.dev as from you, sent by Claude Code", undefined);
+    expect(notify.done).toHaveBeenCalledWith("Allowed. Sent to mai@acme.dev as from you", undefined);
     expect(screen.queryByText(/own words/)).toBeNull();
   });
 

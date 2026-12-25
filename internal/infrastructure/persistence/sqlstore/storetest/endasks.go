@@ -45,11 +45,11 @@ type askWorld struct {
 type snapshots struct{ sharing.Artifacts }
 
 func (snapshots) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
-	return library.Snapshot{Own: true, Version: 1}, nil
+	return library.Snapshot{Version: 1}, nil
 }
 
 func (snapshots) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
-	return library.Snapshot{Own: true, Version: 1}, nil
+	return library.Snapshot{Version: 1}, nil
 }
 
 // publicServer is a server in Public mode, where people send to each other.

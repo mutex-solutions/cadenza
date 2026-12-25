@@ -63,7 +63,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	c.KeyID, c.SentBy = k.ID, in.SentBy
+	c.KeyID = k.ID
 	if in.ID != "" {
 		if !kernel.HasPrefix(in.ID, "sc") {
 			return IncomingCopyOutput{}, kernel.Invalid("the copy's id is not one a server makes")

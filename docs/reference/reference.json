@@ -882,7 +882,7 @@
     },
     {
       "name": "share",
-      "description": "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.",
+      "description": "Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.",
       "remote_only": false,
       "arguments": [
         {
@@ -2573,7 +2573,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK.",
+      "summary": "Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK.",
       "input": "AgentShareInput",
       "output": "AgentShareOutput"
     },
@@ -2711,6 +2711,35 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Forget a share host. The copies on it stay until you remove them there."
+    },
+    {
+      "name": "agent-publishing",
+      "method": "GET",
+      "path": "/api/v1/agent-publishing",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Whether agents may make public links to what they can open, where, and whether you still have to be told.",
+      "output": "AgentPublishing"
+    },
+    {
+      "name": "agent-publishing-seen",
+      "method": "POST",
+      "path": "/api/v1/agent-publishing/seen",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "You saw the notice about what agents may publish: no device shows it again."
+    },
+    {
+      "name": "agent-links",
+      "method": "GET",
+      "path": "/api/v1/agent-links",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The public links agents made that are still there, newest first.",
+      "output": "SentCopyList"
     },
     {
       "name": "artifact-copies",

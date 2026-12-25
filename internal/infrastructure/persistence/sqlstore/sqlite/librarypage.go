@@ -194,9 +194,9 @@ func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID, after
 	defer rows.Close()
 	out := make([]library.PageRow, 0, limit)
 	for rows.Next() {
-		var id, slug, title, kind, author string
+		var id, slug, title, kind string
 		var version, created, updated int64
-		if err := rows.Scan(&id, &slug, &title, &kind, &author, &version, &created, &updated); err != nil {
+		if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated); err != nil {
 			return nil, wrap(err, "read accepted share")
 		}
 		if version < 1 {
@@ -209,7 +209,7 @@ func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID, after
 			Thread: library.Thread{ID: id, Owner: owner, Author: permissiondomain.AuthorShared, Kind: kind, Title: title,
 				Status: librarydomain.ThreadActive, NextSeq: int(version) + 1, CreatedAt: tm(created), UpdatedAt: tm(updated),
 				ReadAt: tm(updated)},
-			Agent: author, Posts: int(version)}, SharedSlug: slug})
+			Posts: int(version)}, SharedSlug: slug})
 	}
 	return out, wrap(rows.Err(), "list accepted shares")
 }

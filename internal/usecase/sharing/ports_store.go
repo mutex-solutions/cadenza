@@ -62,6 +62,8 @@ type HostRepo interface {
 	UpdateShareHost(ctx context.Context, h *sharingdomain.Host) error
 	DeleteShareHost(ctx context.Context, owner kernel.OwnerID, id string) error
 	ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error)
+	// ClearPublishNotice records that the owner was told what agents may publish.
+	ClearPublishNotice(ctx context.Context, owner kernel.OwnerID) error
 
 	CreateHostKey(ctx context.Context, k *sharingdomain.HostKey) error
 	// HostKeyByHash finds a key by the hash of its secret, of any owner.
@@ -94,8 +96,18 @@ type CopyRepo interface {
 	SetSentTakenDown(ctx context.Context, owner kernel.OwnerID, id string, down bool) error
 	// RemoveSent marks a sent copy removed; the first removal's time stays.
 	RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
-	// SetSentSync changes only the copy's sync setting and update time.
+	// SetSentSync changes only the copy's sync setting and update time, as
+	// the owner's own choice (SyncSet).
 	SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync string, at time.Time) error
+	// SyncAgentLink turns Keep up to date on for a link an agent made; false
+	// if the owner chose its setting or removed it.
+	SyncAgentLink(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+	// ListAgentLinks lists every public link agents made that is still
+	// there, newest first.
+	ListAgentLinks(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Sent, error)
+	// CountAgentLinksSince counts the public links the agents of one
+	// computer made since a time, removed ones too.
+	CountAgentLinksSince(ctx context.Context, owner kernel.OwnerID, machineID string, since time.Time) (int, error)
 	// ListSent lists the copies of one artifact an owner sent out, newest
 	// first, removed ones too.
 	ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)

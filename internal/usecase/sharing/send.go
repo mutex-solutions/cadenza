@@ -23,6 +23,7 @@ type sending struct {
 	snap       library.Snapshot
 	in         SendInput
 	sentBy     string
+	machineID  string
 	sentID     string
 }
 
@@ -70,14 +71,13 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	if m.sentID != "" {
 		sent.ID = m.sentID
 	}
-	sent.To, sent.SentBy = to, m.sentBy
+	sent.To, sent.SentBy, sent.MachineID, sent.SyncSet = to, m.sentBy, m.machineID, true
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", "", m.artifactID, m.snap).Origin, now)
+		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", m.artifactID, m.snap).Origin, now)
 		if err != nil {
 			return err
 		}
-		c.SentBy = m.sentBy
 		// The account, the artifact, then the copy's files: the order every
 		// change to an artifact takes them, and an account deletion too.
 		if err := r.LockOwner(ctx, m.owner); err != nil {
@@ -241,8 +241,9 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if m.sentID != "" {
 		sent.ID = m.sentID
 	}
-	sent.HostID, sent.To, sent.SentBy = h.ID, m.in.To, m.sentBy
-	out, err := s.createOn(ctx, h, sent, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.sentBy, m.artifactID, m.snap), keepsIDs, false)
+	sent.HostID, sent.To = h.ID, m.in.To
+	sent.SentBy, sent.MachineID, sent.SyncSet = m.sentBy, m.machineID, true
+	out, err := s.createOn(ctx, h, sent, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.artifactID, m.snap), keepsIDs, false)
 	if err != nil {
 		return SentCopy{}, err
 	}

@@ -13,6 +13,7 @@ import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { EditGives, useFollowing } from "../../../app/EditGives.tsx";
 import { useServices } from "../../../app/services.tsx";
+import { AlsoLinks } from "../../sharing/AlsoLinks.tsx";
 import type { Notify } from "../notify.ts";
 
 /**
@@ -63,6 +64,7 @@ export function AccessRequestCard({ req, names, notify }: { req: AccessRequest; 
           “{req.reason}”<small>The agent's own words, not checked. Make sure they fit what you asked it to do.</small>
         </blockquote>
       )}
+      <AlsoLinks about="request" className="cz-hint" />
       <div className="cz-send two">
         <button type="button" className="cz-btn" onClick={() => void decide.run("deny")} disabled={decide.busy} aria-keyshortcuts="n">
           Don't allow

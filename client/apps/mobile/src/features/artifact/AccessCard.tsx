@@ -6,6 +6,7 @@ import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
+import { AlsoLinks } from "../sharing/AlsoLinks";
 import { CardButton } from "./CardButton";
 import { req as reqStyle } from "./requestCard";
 
@@ -90,6 +91,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
         </View>
       ) : (
         <>
+          <AlsoLinks about="request" client={client} />
           <View style={reqStyle.actions}>
             <CardButton grow testID="deny" label="Don't allow" onPress={() => decide("deny")} disabled={busy} />
             <CardButton grow testID="allow" label={`Allow on ${machine}`} primary onPress={() => decide("allow")} busy={busy} />

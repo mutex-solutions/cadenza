@@ -38,10 +38,11 @@ UPDATE host_keys SET last_used_at = sqlc.arg(last_used_at) WHERE id = sqlc.arg(i
 
 -- name: CreateSent :exec
 INSERT INTO sent_copies (id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id,
-  version, sync, sent_by, created_at, updated_at, removed_at)
+  version, sync, sync_set, sent_by, machine_id, created_at, updated_at, removed_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(audience), sqlc.arg(host_id),
   sqlc.arg(remote_id), sqlc.arg(copy_id), sqlc.arg(link), sqlc.arg(to_person), sqlc.arg(recipient_id), sqlc.arg(version),
-  sqlc.arg(sync), sqlc.arg(sent_by), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(removed_at));
+  sqlc.arg(sync), sqlc.arg(sync_set), sqlc.arg(sent_by), sqlc.arg(machine_id), sqlc.arg(created_at), sqlc.arg(updated_at),
+  sqlc.narg(removed_at));
 
 -- name: GetSent :one
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -73,8 +74,31 @@ UPDATE sent_copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT), update
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: SetSentSync :execrows
-UPDATE sent_copies SET sync = sqlc.arg(sync), updated_at = sqlc.arg(updated_at)
+-- The owner's choice, which no agent changes afterwards (sync_set).
+UPDATE sent_copies SET sync = sqlc.arg(sync), sync_set = 1, updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: SyncAgentLink :execrows
+-- An agent turns Keep up to date on. 0 rows: the owner chose this link's
+-- setting, or it was removed.
+UPDATE sent_copies SET sync = 'auto', updated_at = sqlc.arg(updated_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND sync_set = 0 AND sent_by <> '' AND removed_at IS NULL;
+
+-- name: ListAgentLinks :many
+-- Every public link agents made that is still there: no limit, so none that
+-- can still be removed is left out.
+SELECT * FROM sent_copies
+WHERE owner_id = sqlc.arg(owner_id) AND audience = 'public' AND sent_by <> '' AND removed_at IS NULL
+ORDER BY created_at DESC, id DESC;
+
+-- name: CountAgentLinksSince :one
+-- The public links one computer's agents made, removed ones too.
+SELECT COUNT(*) FROM sent_copies
+WHERE owner_id = sqlc.arg(owner_id) AND audience = 'public' AND sent_by <> '' AND machine_id = sqlc.arg(machine_id)
+  AND created_at >= sqlc.arg(since);
+
+-- name: ClearPublishNotice :exec
+UPDATE share_hosts SET publish_notice = 0 WHERE owner_id = sqlc.arg(owner_id) AND publish_notice <> 0;
 
 -- name: ListSent :many
 -- One artifact's history: copies that were removed too.
@@ -99,7 +123,8 @@ ORDER BY created_at DESC, id DESC;
 -- version, after (updated_at, id) for paging. Up-to-date copies never take
 -- a slot, and failing ones cannot starve the rest.
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
-  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at, sc.taken_down
+  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at,
+  sc.machine_id, sc.sync_set, sc.taken_down
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version

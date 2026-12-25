@@ -37,7 +37,7 @@ func flag(b bool) int64 {
 
 func toHost(h db.ShareHost) sharingdomain.Host {
 	return sharingdomain.Host{ID: h.ID, Owner: kernel.OwnerID(h.OwnerID), Name: h.Name, URL: h.Url, Key: h.HostKey,
-		AgentsMayPublish: h.AgentsMayPublish != 0, Publishes: h.Publishes != 0, CreatedAt: tm(h.CreatedAt)}
+		AgentsMayPublish: h.AgentsMayPublish != 0, Publishes: h.Publishes != 0, PublishNotice: h.PublishNotice != 0, CreatedAt: tm(h.CreatedAt)}
 }
 
 func (r *repo) CreateShareHost(ctx context.Context, h *sharingdomain.Host) error {
@@ -131,7 +131,7 @@ func (r *repo) TouchHostKey(ctx context.Context, id string, at time.Time) error 
 func toSent(s db.SentCopy) sharingdomain.Sent {
 	return sharingdomain.Sent{ID: s.ID, Owner: kernel.OwnerID(s.OwnerID), ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience,
 		HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, To: s.ToPerson, Recipient: kernel.OwnerID(s.RecipientID),
-		Version: int(s.Version), Sync: s.Sync, SentBy: s.SentBy, CreatedAt: tm(s.CreatedAt), UpdatedAt: tm(s.UpdatedAt),
+		Version: int(s.Version), Sync: s.Sync, SyncSet: s.SyncSet != 0, SentBy: s.SentBy, MachineID: s.MachineID, CreatedAt: tm(s.CreatedAt), UpdatedAt: tm(s.UpdatedAt),
 		RemovedAt: nullTime(s.RemovedAt), TakenDown: s.TakenDown != 0}
 }
 
@@ -146,7 +146,8 @@ func toSents(rows []db.SentCopy) []sharingdomain.Sent {
 func (r *repo) CreateSent(ctx context.Context, s *sharingdomain.Sent) error {
 	return wrap(r.q.CreateSent(ctx, db.CreateSentParams{ID: s.ID, OwnerID: string(s.Owner), ArtifactID: s.ArtifactID, Title: s.Title,
 		Audience: s.Audience, HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, ToPerson: s.To,
-		RecipientID: string(s.Recipient), Version: int64(s.Version), Sync: s.Sync, SentBy: s.SentBy, CreatedAt: ms(s.CreatedAt),
+		RecipientID: string(s.Recipient), Version: int64(s.Version), Sync: s.Sync,
+		SyncSet: flag(s.SyncSet), SentBy: s.SentBy, MachineID: s.MachineID, CreatedAt: ms(s.CreatedAt),
 		UpdatedAt: ms(s.UpdatedAt), RemovedAt: nullMS(s.RemovedAt)}), "record sent copy")
 }
 
@@ -194,6 +195,27 @@ func (r *repo) SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync s
 	return updated(n, err, "copy", id)
 }
 
+// SyncAgentLink turns Keep up to date on for a link an agent made; false if
+// the owner chose its setting or removed it.
+func (r *repo) SyncAgentLink(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error) {
+	n, err := r.q.SyncAgentLink(ctx, db.SyncAgentLinkParams{UpdatedAt: ms(at), OwnerID: string(owner), ID: id})
+	return n > 0, wrap(err, "keep an agent's link up to date")
+}
+
+func (r *repo) ListAgentLinks(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Sent, error) {
+	rows, err := r.q.ListAgentLinks(ctx, string(owner))
+	return toSents(rows), wrap(err, "list agents' links")
+}
+
+func (r *repo) CountAgentLinksSince(ctx context.Context, owner kernel.OwnerID, machineID string, since time.Time) (int, error) {
+	n, err := r.q.CountAgentLinksSince(ctx, db.CountAgentLinksSinceParams{OwnerID: string(owner), MachineID: machineID, Since: ms(since)})
+	return int(n), wrap(err, "count agents' links")
+}
+
+func (r *repo) ClearPublishNotice(ctx context.Context, owner kernel.OwnerID) error {
+	return wrap(r.q.ClearPublishNotice(ctx, string(owner)), "clear the publishing notice")
+}
+
 func (r *repo) ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error) {
 	rows, err := r.q.ListSent(ctx, db.ListSentParams{OwnerID: string(owner), ArtifactID: artifactID})
 	return toSents(rows), wrap(err, "list sent copies")
@@ -231,7 +253,7 @@ func (r *repo) CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID,
 }
 
 func fromCopy(x db.Copy) (sharing.Copy, error) {
-	c := sharing.Copy{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), Slug: x.Slug, Audience: x.Audience, SentBy: x.SentBy, KeyID: x.KeyID,
+	c := sharing.Copy{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), Slug: x.Slug, Audience: x.Audience, KeyID: x.KeyID,
 		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), RemovedAt: nullTime(x.RemovedAt)}
 	var err error
 	if c.Content, err = fromJSON[sharing.CopyContent](x.Content); err != nil {
@@ -245,7 +267,7 @@ func fromCopy(x db.Copy) (sharing.Copy, error) {
 
 func (r *repo) CreateCopy(ctx context.Context, c *sharing.Copy) error {
 	return wrap(r.q.CreateCopy(ctx, db.CreateCopyParams{ID: c.ID, OwnerID: string(c.Owner), Slug: c.Slug, Audience: c.Audience,
-		Content: toJSON(c.Content), Origin: toJSON(c.Origin), SentBy: c.SentBy, KeyID: c.KeyID, CreatedAt: ms(c.CreatedAt),
+		Content: toJSON(c.Content), Origin: toJSON(c.Origin), KeyID: c.KeyID, CreatedAt: ms(c.CreatedAt),
 		UpdatedAt: ms(c.UpdatedAt), RemovedAt: nullMS(c.RemovedAt)}), "store copy")
 }
 

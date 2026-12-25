@@ -3,6 +3,7 @@ import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { EditGives, useFollowing } from "../../app/EditGives.tsx";
 import { Link } from "../../app/router.tsx";
+import { AlsoLinks } from "../sharing/AlsoLinks.tsx";
 import { sessionWhere } from "./sessionWhere.ts";
 import type { Say } from "./Notice.tsx";
 
@@ -77,6 +78,7 @@ export function RequestsSection({ store, state, say }: { store: SettingsStore; s
       <h2 id="set-requests" className="set-lbl">
         Requests
       </h2>
+      {state.requests.length > 0 && <AlsoLinks about="many" className="set-note set-before" />}
       <ul className="set-cells">
         {state.requests.map((r) => (
           <RequestRow key={r.id} r={r} state={state} busy={decide.busy} decide={(...how) => void decide.run(r.id, ...how)} />

@@ -54,6 +54,12 @@ func SentCopyListToSpec(v sharing.SentCopyList) spec.SentCopyList {
 	return spec.SentCopyList{Copies: mapSlice(v.Copies, SentCopyToSpec)}
 }
 
+// AgentPublishingToSpec converts the use case's AgentPublishing to the contract's.
+func AgentPublishingToSpec(v sharing.AgentPublishing) spec.AgentPublishing {
+	return spec.AgentPublishing{On: v.On, Notice: v.Notice,
+		Hosts: mapSlice(v.Hosts, func(h sharing.AgentPublishingHost) spec.AgentPublishingHost { return spec.AgentPublishingHost(h) })}
+}
+
 // PublishInputFromSpec converts the contract's PublishInput to the use case's.
 func PublishInputFromSpec(v spec.PublishInput) sharing.PublishInput {
 	return sharing.PublishInput{HostID: v.HostID, Sync: v.Sync, Version: v.Version}
@@ -66,19 +72,19 @@ func SendInputFromSpec(v spec.SendInput) sharing.SendInput {
 
 // CopyContentToSpec converts the use case's CopyContent to the contract's.
 func CopyContentToSpec(v sharing.CopyContent) spec.CopyContent {
-	return spec.CopyContent{Title: v.Title, Kind: v.Kind, Author: v.Author, Version: v.Version, Summary: v.Summary,
+	return spec.CopyContent{Title: v.Title, Kind: v.Kind, Version: v.Version, Summary: v.Summary,
 		Post: PostViewToSpec(v.Post)}
 }
 
 // CopyContentFromSpec converts the contract's CopyContent to the use case's.
 func CopyContentFromSpec(v spec.CopyContent) sharing.CopyContent {
-	return sharing.CopyContent{Title: v.Title, Kind: v.Kind, Author: v.Author, Version: v.Version, Summary: v.Summary,
+	return sharing.CopyContent{Title: v.Title, Kind: v.Kind, Version: v.Version, Summary: v.Summary,
 		Post: PostViewFromSpec(v.Post)}
 }
 
 // IncomingCopyFromSpec converts the contract's IncomingCopy to the use case's.
 func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
-	return sharing.IncomingCopy{ID: v.ID, Audience: v.Audience, To: v.To, SentBy: v.SentBy, Content: CopyContentFromSpec(v.Content),
+	return sharing.IncomingCopy{ID: v.ID, Audience: v.Audience, To: v.To, Content: CopyContentFromSpec(v.Content),
 		Origin: sharing.CopyOrigin(v.Origin)}
 }
 
@@ -102,7 +108,7 @@ func PersonToSpec(v sharing.Person) spec.Person {
 // SharedItemToSpec converts the use case's SharedItem to the contract's.
 func SharedItemToSpec(v sharing.SharedItem) spec.SharedItem {
 	return spec.SharedItem{ID: v.ID, From: PersonToSpec(v.From), State: v.State, Kind: v.Kind, Title: v.Title, Version: v.Version,
-		SentBy: v.SentBy, Link: v.Link, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+		Link: v.Link, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 
 // SharedListToSpec converts the use case's SharedList to the contract's.

@@ -25,7 +25,13 @@ type Sent struct {
 	Recipient kernel.OwnerID
 	Version   int
 	Sync      string
+	// SyncSet: the owner chose whether the copy keeps up to date, so no
+	// agent changes that.
+	SyncSet bool
+	// SentBy is the agent that made or asked for the copy, on the computer
+	// MachineID. Only the owner ever sees either.
 	SentBy    string
+	MachineID string
 	// TakenDown is what the source last said of a public copy it holds: an
 	// admin there took it down after a report.
 	TakenDown bool
@@ -56,6 +62,20 @@ func (s *Sent) SetSync(on bool) {
 	if on {
 		s.Sync = SyncAuto
 	}
+}
+
+// PublicOn reports whether the copy is a public link on a host.
+func (s *Sent) PublicOn(hostID string) bool {
+	return s.Audience == AudiencePublic && s.HostID == hostID
+}
+
+// ByAgent reports whether an agent made or asked for the copy.
+func (s *Sent) ByAgent() bool { return s.SentBy != "" }
+
+// Shows reports whether the copy already is what an agent asks for: it holds
+// version, or will soon, and it keeps up to date if that is asked.
+func (s *Sent) Shows(version int, sync bool) bool {
+	return s.Sync == SyncAuto || !sync && s.Version >= version
 }
 
 // Updated records that the copy now holds version v.

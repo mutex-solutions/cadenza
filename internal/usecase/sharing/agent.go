@@ -11,18 +11,17 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
-// AgentShare is `cadenza share`. Reading never grants
-// publishing: an agent publishes its own work at once to a host that lets
-// agents publish; anything else, and every send to a person, waits for the
-// owner's OK as a publish request for the version the agent shares. Sharing
-// the same version to the same place in the same way again answers with what
-// is already there: the link, the waiting request, or the owner's no.
+// AgentShare is `cadenza share`. An agent publishes at once whatever it can
+// open, to a host that lets agents publish. To any other host, and for every
+// send to a person, it waits for the owner's OK as a publish request for the
+// version the agent shares. Sharing the same version to the same place in the
+// same way again answers with what is already there: the link, the waiting
+// request, or the owner's no.
 func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in AgentShareInput) (AgentShareOutput, error) {
 	if (in.To == "") == (in.ToPerson == "") {
 		return AgentShareOutput{}, kernel.Invalid("say where to share it").
@@ -38,30 +37,37 @@ func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in
 	}
 	req := &sharingdomain.PublishRequest{ID: kernel.NewID("pr"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Agent: a.Agent,
 		ArtifactID: id, Dest: sharingdomain.DestPerson, To: strings.TrimSpace(in.ToPerson), Sync: in.Sync, Version: snap.Version, Reason: reason, Status: sharingdomain.RequestOpen, CreatedAt: s.d.Clock.Now()}
-	if in.To != "" {
-		h, err := s.hostNamed(ctx, a.Owner, in.To)
-		if err != nil {
+	if in.To == "" {
+		if req.HostID, err = s.personHost(ctx, a.Owner, in.Host); err != nil {
 			return AgentShareOutput{}, err
 		}
-		if err := s.checkHosted(h.URL); err != nil {
-			return AgentShareOutput{}, err
-		}
-		if !h.Publishes {
-			return AgentShareOutput{}, kernel.Forbidden("publishing to %s is turned off", h.Name).
-				WithFix("ask the owner to turn it on in Settings → Sharing → %s", h.Name)
-		}
-		if snap.Own && h.AgentsMayPublish {
-			if link, found, err := s.publicLink(ctx, a.Owner, id, h.ID, snap.Version); err != nil || found {
-				return AgentShareOutput{Status: sharingdomain.SharePublished, Link: link}, err
-			}
-			out, err := s.publish(ctx, h, outgoing{owner: a.Owner, artifactID: id, snap: snap, sync: in.Sync, sentBy: accessdomain.AgentLabel(a.Agent), ownWork: true})
-			return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link}, err
-		}
-		req.Dest, req.HostID, req.To = sharingdomain.DestHost, h.ID, ""
-	} else if req.HostID, err = s.personHost(ctx, a.Owner, in.Host); err != nil {
+		return s.request(ctx, req)
+	}
+	h, err := s.publishHost(ctx, a.Owner, in.To)
+	if err != nil {
 		return AgentShareOutput{}, err
 	}
+	req.Dest, req.HostID, req.To = sharingdomain.DestHost, h.ID, ""
+	if h.AgentsMayPublish {
+		return s.publishUnasked(ctx, h, snap, req)
+	}
 	return s.request(ctx, req)
+}
+
+// publishHost is the source an agent named to publish to, if it takes copies.
+func (s *Service) publishHost(ctx context.Context, owner kernel.OwnerID, name string) (*sharingdomain.Host, error) {
+	h, err := s.hostNamed(ctx, owner, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return nil, err
+	}
+	if !h.Publishes {
+		return nil, kernel.Forbidden("publishing to %s is turned off", h.Name).
+			WithFix("ask the owner to turn it on in Settings → Sharing → %s", h.Name)
+	}
+	return h, nil
 }
 
 // personHost is the id of the source an agent's send goes through: the one
@@ -75,29 +81,6 @@ func (s *Service) personHost(ctx context.Context, owner kernel.OwnerID, name str
 		return "", err
 	}
 	return h.ID, s.checkHosted(h.URL)
-}
-
-// publicLink is the link of the artifact's public copy already on a host,
-// brought up to version first, so a repeated share does not make a second one.
-func (s *Service) publicLink(ctx context.Context, owner kernel.OwnerID, artifactID, hostID string, version int) (string, bool, error) {
-	sent, err := s.d.Store.ListActiveSent(ctx, owner, artifactID)
-	if err != nil {
-		return "", false, err
-	}
-	for i := range sent {
-		c := &sent[i]
-		// One that was not confirmed has no link yet: publishing takes it up again.
-		if c.Audience != sharingdomain.AudiencePublic || c.HostID != hostID || c.Unfinished() {
-			continue
-		}
-		if c.Version < version {
-			if err := s.update(ctx, c); err != nil {
-				return "", false, err
-			}
-		}
-		return c.Link, true, nil
-	}
-	return "", false, nil
 }
 
 // answered is the earlier request whose copy is there and holds what req asks
@@ -263,8 +246,7 @@ func refusedBefore(earlier []sharingdomain.PublishRequest, req *sharingdomain.Pu
 	if i := slices.IndexFunc(earlier, func(e sharingdomain.PublishRequest) bool { return e.Undoable(req.CreatedAt) }); i >= 0 {
 		return &earlier[i], nil
 	}
-	return nil, kernel.Forbidden("your human said no to sharing this there").
-		WithFix("don't ask again; they can share it themselves in the app")
+	return nil, errSaidNo()
 }
 
 // stillCovered is the waiting request whose answer settles req too. The

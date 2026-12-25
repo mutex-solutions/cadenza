@@ -63,7 +63,6 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
   }, [postId, place, goTo]);
   const resolveFile = async (sha256: string) => (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url;
   const viewerJs = useCallback(() => viewer.get(), [viewer]);
-  const by = copy?.item.sent_by ? `, sent by ${copy.item.sent_by}` : "";
   return (
     <View style={[styles.fill, { backgroundColor: colors.bg }]}>
       <View style={around}>
@@ -91,8 +90,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
               {copy.content.title || "Untitled"}
             </Text>
             <Text style={[styles.text, { color: colors.muted }]}>
-              From {personLabel(copy.item.from)}
-              {by} · Read-only · v{copy.content.version}
+              From {personLabel(copy.item.from)} · Read-only · v{copy.content.version}
             </Text>
             <LinkButton label={S.sharing.report} danger onPress={() => setReporting(true)} />
           </View>

@@ -203,13 +203,15 @@ type Copy struct {
 	Sync     bool   `json:"sync,omitempty"`
 }
 
-// AgentShare is an agent publishing or sending; the ones that wait are the
-// owner's publish requests.
+// AgentShare is an agent publishing or sending. A send to a person waits for
+// the owner; a link waits only with AsksFirst, made while the host has agents ask.
 type AgentShare struct {
 	Session  string `json:"session"`
 	Artifact string `json:"artifact"`
 	Host     string `json:"host,omitempty"`
 	ToPerson string `json:"to_person,omitempty"`
+
+	AsksFirst bool `json:"asks_first,omitempty"`
 }
 
 // Received is a canvas a member sends to the owner.

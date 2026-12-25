@@ -17,7 +17,6 @@ type SharedItem struct {
 	Kind      string `json:"kind"`
 	Title     string `json:"title,omitempty"`
 	Version   int    `json:"version,omitempty"`
-	SentBy    string `json:"sent_by,omitempty"`
 	Link      string `json:"link,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`

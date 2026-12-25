@@ -19,6 +19,7 @@ import { MONO, useTheme } from "../../theme";
 import { placesOf, startPlace } from "../../lib/newPlace";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { PlaceChoice } from "../place/PlaceChoice";
+import { AlsoLinks } from "../sharing/AlsoLinks";
 import {
   fileLine,
   publishUpload,
@@ -308,6 +309,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
             ))}
             <SheetItem kind="radio" label="All my agents" checked={who === "agents"} onPress={() => setChoice("agents")} />
           </CellGroup>
+          <AlsoLinks about="artifact" client={client} />
           {noMachines ? <Note testID="upload-no-machines">Couldn&apos;t list your computers. Trying again…</Note> : null}
         </>
       ) : (

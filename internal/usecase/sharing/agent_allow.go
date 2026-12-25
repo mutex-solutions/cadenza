@@ -12,12 +12,13 @@ import (
 )
 
 // DecidePublish answers an agent's publish or send request. Allowed, it
-// goes out under the owner's name, "sent by" the agent: exactly the version
+// goes out under the owner's name: exactly the version
 // the owner was shown, which the app names. If that is not the latest any
 // more, nothing goes out and the owner decides again about the newer one. An
 // allow claims the request before the copy goes out, so only one answer can run;
 // a failed copy returns it to open, and a retry after a crash finds the
 // copy already recorded by its stable id instead of sending a second one.
+// No answer about a public link is taken while an agent publishes it itself.
 func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, decision string, version int) (AgentShareOutput, error) {
 	req, err := s.d.Store.GetPublishRequest(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -28,6 +29,14 @@ func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, d
 	}
 	if err := sharingdomain.CheckDecision(decision); err != nil {
 		return AgentShareOutput{}, err
+	}
+	if req.Dest == sharingdomain.DestHost {
+		done, ok := s.claimPlace(req)
+		if !ok {
+			return AgentShareOutput{}, kernel.Conflict("a link to this is being made there right now").
+				WithFix("look at the request again in a moment")
+		}
+		defer done()
 	}
 	now := s.d.Clock.Now()
 	if decision == sharingdomain.PublishDeny {
@@ -145,7 +154,7 @@ func (s *Service) recordedOutput(ctx context.Context, req *sharingdomain.Publish
 		return AgentShareOutput{}, false, nil
 	}
 	if req.Dest == sharingdomain.DestHost {
-		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: sent.Link}, true, nil
+		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: sent.Link, Sync: sent.Sync == sharingdomain.SyncAuto}, true, nil
 	}
 	w, err := s.sentWire(ctx, sent, "")
 	if err != nil {
@@ -226,10 +235,10 @@ func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishReques
 			return AgentShareOutput{}, err
 		}
 		out, err := s.publish(ctx, h, outgoing{owner: req.Owner, artifactID: req.ArtifactID, snap: snap, sync: req.Sync,
-			sentBy: by, sentID: sentID})
-		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link}, err
+			sentBy: by, machineID: req.MachineID, sentID: sentID})
+		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link, Sync: out.Sync == sharingdomain.SyncAuto}, err
 	}
 	out, err := s.send(ctx, sending{owner: req.Owner, artifactID: req.ArtifactID, snap: snap,
-		in: SendInput{To: req.To, HostID: req.HostID, Sync: req.Sync}, sentBy: by, sentID: sentID})
+		in: SendInput{To: req.To, HostID: req.HostID, Sync: req.Sync}, sentBy: by, machineID: req.MachineID, sentID: sentID})
 	return AgentShareOutput{Status: out.State}, err
 }

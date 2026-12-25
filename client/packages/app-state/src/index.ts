@@ -286,6 +286,16 @@ export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersion
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
+export {
+  agentLinkLine,
+  agentLinks,
+  agentPublishing,
+  agentPublishWords,
+  agentsPublished,
+  agentSwitchLabel,
+  onAgentsPublish,
+  removeAgentLinkAsk,
+} from "./sharing/agentPublishing.ts";
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";

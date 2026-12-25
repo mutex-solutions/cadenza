@@ -301,7 +301,7 @@ func TestReceiverAnswersARepeatedIDWithTheCopyItHas(t *testing.T) {
 	k2, err := f.Sharing.AuthenticateHostKey(ctx, other.Key)
 	must(t, err)
 	in := sharing.IncomingCopy{ID: kernel.NewID("sc"), Audience: sharingdomain.AudiencePerson, To: "@bao",
-		Content: sharing.CopyContent{Title: "Plan", Kind: "note", Author: "a", Version: 1},
+		Content: sharing.CopyContent{Title: "Plan", Kind: "note", Version: 1},
 		Origin:  sharing.CopyOrigin{Source: "https://home.test", ArtifactID: "t_1", Version: 1}}
 	first, err := f.Sharing.Receive(ctx, k, in)
 	must(t, err)

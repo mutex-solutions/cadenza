@@ -15,8 +15,8 @@ import (
 // incoming is a copy another server sends, with template data rendered
 // there and HTML in its summary that must never be kept.
 func incoming(audience, to string, file media.FileRef) sharing.IncomingCopy {
-	return sharing.IncomingCopy{Audience: audience, To: to, SentBy: "Claude Code",
-		Content: sharing.CopyContent{Title: "From afar", Kind: "post", Author: "Claude Code", Version: 1, Summary: "**hi**",
+	return sharing.IncomingCopy{Audience: audience, To: to,
+		Content: sharing.CopyContent{Title: "From afar", Kind: "post", Version: 1, Summary: "**hi**",
 			Post: library.PostView{SummaryHTML: "<script>x</script>", Attachments: []library.AttachmentView{
 				{Index: 0, File: &file}, {Index: 1, Template: "notes", Data: json.RawMessage(`{"html":"<b>x</b>"}`)}}}},
 		Origin: sharing.CopyOrigin{Source: "https://home.test", ArtifactID: "t_1", Version: 1}}
@@ -59,7 +59,7 @@ func TestReceiveWithAHostKey(t *testing.T) {
 	sent, err := f.Sharing.Receive(ctx, k, incoming(sharingdomain.AudiencePerson, "@bao", f.file))
 	must(t, err)
 	items := f.shared(t, f.bao)
-	if sent.State != sharingdomain.CopySent || len(items) != 1 || items[0].SentBy != "Claude Code" {
+	if sent.State != sharingdomain.CopySent || len(items) != 1 {
 		t.Fatalf("a person copy %+v %+v", sent, items)
 	}
 	_, err = f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptOnce)

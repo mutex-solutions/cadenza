@@ -170,7 +170,7 @@ No arguments.
 
 ## share
 
-Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.
+Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

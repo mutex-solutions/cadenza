@@ -90,8 +90,10 @@ guideCase(
     await app.settings("people");
     const who = page.getByRole("combobox", { name: "Who can send to you" });
     for (const choice of ["Nobody", "Only people you always accept", "Anyone, after you accept"]) {
+      // A reload before the server has saved the choice would cut the save off.
+      const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v1/people"));
       await who.selectOption({ label: choice });
-      await expect(who).toBeEnabled();
+      expect((await saved).ok()).toBe(true);
       await page.reload();
       await expect(who.getByRole("option", { selected: true })).toHaveText(choice);
     }

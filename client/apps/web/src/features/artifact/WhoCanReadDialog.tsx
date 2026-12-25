@@ -2,6 +2,7 @@ import { LEVEL_NAMES, type Names, type Rule } from "@cadenza/app-state";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { AlsoLinks } from "../sharing/AlsoLinks.tsx";
 import { useSourceHere } from "../sources/useSources.ts";
 import { GrantList } from "./GrantList.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
@@ -56,6 +57,7 @@ export function WhoCanReadDialog({
         Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Access). Anything else
         needs your OK.
       </p>
+      <AlsoLinks about="artifact" className="cz-hint" />
       <div className="cz-radios" role="radiogroup" aria-label="Who can read this">
         {RULES.map((r) => (
           <Radio

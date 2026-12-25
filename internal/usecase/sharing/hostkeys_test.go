@@ -74,7 +74,7 @@ func TestSuspensionStopsHostKeysAndPages(t *testing.T) {
 	k, err := f.Sharing.AuthenticateHostKey(ctx, out.Key)
 	must(t, err)
 	c := &sharing.Copy{ID: "c_susp", Owner: f.bao, Slug: "susp-slug", Audience: sharingdomain.AudiencePublic,
-		Content:   sharing.CopyContent{Title: "Plan", Kind: "post", Author: "Bao", Version: 1, Post: library.PostView{Attachments: []library.AttachmentView{}}},
+		Content:   sharing.CopyContent{Title: "Plan", Kind: "post", Version: 1, Post: library.PostView{Attachments: []library.AttachmentView{}}},
 		Origin:    sharing.CopyOrigin{Source: "https://home.test", ArtifactID: "t_1", Version: 1},
 		CreatedAt: f.Clock.Now(), UpdatedAt: f.Clock.Now()}
 	must(t, f.Store.Sharing().CreateCopy(ctx, c))

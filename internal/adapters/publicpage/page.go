@@ -46,7 +46,11 @@ func pageHTML(v view) string {
 // writeCopy writes a copy: its heading, the attachments as JSON for the
 // viewer script, and the same attachments drawn without script.
 func writeCopy(b *strings.Builder, v view) {
-	b.WriteString("\n<header>\n<p class=\"by\">" + escText(v.By) + "</p>\n<h1>" + escText(v.Copy.Content.Title) +
+	b.WriteString("\n<header>")
+	if v.By != "" {
+		b.WriteString("\n<p class=\"by\">" + escText(v.By) + "</p>")
+	}
+	b.WriteString("\n<h1>" + escText(v.Copy.Content.Title) +
 		"</h1>\n<p class=\"meta\">Version " + strconv.Itoa(v.Copy.Content.Version) + " · " + escText(v.Note) + "</p>\n</header>")
 	if v.Summary != "" {
 		b.WriteString(`<section class="summary">` + string(v.Summary) + "</section>")

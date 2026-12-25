@@ -36,6 +36,18 @@ export async function seedShareHost(owner: Owner, canvasId: string | undefined):
   }
 }
 
+/** Runs run while agents have to ask before they publish to the host, then lets them publish again. */
+export async function whileAgentsAsk<T>(owner: Owner, host: Pick<SeededHost, "id">, run: () => Promise<T>): Promise<T> {
+  const allow = (agents_may_publish: boolean) =>
+    owner.client.call("share-host-set", { params: { id: host.id }, body: { agents_may_publish } });
+  await allow(false);
+  try {
+    return await run();
+  } finally {
+    await allow(true);
+  }
+}
+
 /**
  * A .cadenza file someone else made: a canvas on the host, exported there
  * under `sender`, as the bytes a browser would pick.

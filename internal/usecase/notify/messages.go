@@ -16,7 +16,8 @@ const (
 	phrasePosted   = "posted work to look at"
 	phraseReady    = "has finished"
 	phraseRequest  = "wants to read or publish something of yours"
-	phrasePublish  = "published something"
+	phrasePublish  = "made a public link"
+	phraseSynced   = "made a public link that keeps up to date"
 )
 
 // Bodies with private titles off, under the agent's own title. They never
@@ -28,7 +29,8 @@ const (
 	bodyPosted   = "Posted work to look at."
 	bodyReady    = "Finished: ready for your review."
 	bodyRequest  = "Wants to read or publish an artifact. Open the request to answer."
-	bodyPublish  = "Published a copy of its work."
+	bodyPublish  = "Made a public link to this."
+	bodySynced   = "Made a public link to this. It keeps up to date."
 	bodyPrivate  = "Open Cadenza to see it."
 	// bodyOpenRequest never offers to approve: the app does that.
 	bodyOpenRequest = "Open the request to answer."

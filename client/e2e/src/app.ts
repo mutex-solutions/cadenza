@@ -3,7 +3,7 @@ import type { CliResult, Machine } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
 import { sessionCookie } from "./owner.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
-import { fileFromSomeoneElse } from "./seed-share.ts";
+import { fileFromSomeoneElse, whileAgentsAsk } from "./seed-share.ts";
 
 /** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
 const paths = {
@@ -117,7 +117,9 @@ export class App {
    */
   async asksToShare(key: string, session: SessionKey, to: string[], reason: string): Promise<void> {
     const revoke = await this.grant(key, sessions[session].machine);
-    const r = await this.agent(session).run(["share", this.id(key), ...to, "--reason", reason]);
+    const host = this.cadenza.seed.host;
+    const ask = () => this.agent(session).run(["share", this.id(key), ...to, "--reason", reason]);
+    const r = host ? await whileAgentsAsk(this.cadenza.owner, host, ask) : await ask();
     await revoke();
     if (r.code !== 2) throw new Error(`cadenza share ${key} should wait for the owner (exit 2), got ${r.code}: ${r.stderr}`);
   }

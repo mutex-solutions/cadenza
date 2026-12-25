@@ -8,6 +8,7 @@ import { useLibrary, useRecent, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Sheet } from "../../ui/Sheet";
+import { AgentPublishNotices } from "./AgentPublishNotice";
 import { BoxRow, type BoxActions } from "./BoxRow";
 import { EmptyState } from "./EmptyState";
 import { FilterLine } from "./FilterLine";
@@ -228,6 +229,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
               </Text>
             ) : null}
             {props.sidebar || showingRecent ? null : <DraftRows now={view.now} again={pulls} />}
+            {view.query.trim() || showingRecent ? null : <AgentPublishNotices />}
             {requests.length ? <ShareRequestsHead /> : null}
             {!view.query.trim() && shares.error && !offline.length ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>

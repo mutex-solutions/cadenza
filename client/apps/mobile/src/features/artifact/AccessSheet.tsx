@@ -11,6 +11,7 @@ import { SheetItem } from "../../ui/SheetItem";
 import { Cell } from "../../ui/Cell";
 import { LinkButton } from "../../ui/LinkButton";
 import { SectionLabel } from "../../ui/SectionLabel";
+import { AlsoLinks } from "../sharing/AlsoLinks";
 import { MONO, useTheme } from "../../theme";
 
 /** The rules for one artifact (spec permission.go Rule*), with Follow the level first. */
@@ -102,6 +103,7 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
     <Sheet visible={props.id !== null} title="Who can read this" onClose={props.onClose} testID="access-sheet">
       {error ? <Text style={[styles.note, { color: colors.danger }]}>{error}</Text> : null}
       {!a && !error ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
+      {a ? <AlsoLinks about="artifact" client={client} /> : null}
       {a ? (
         <CellGroup>
           {RULES.map((r) => (

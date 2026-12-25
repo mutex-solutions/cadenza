@@ -22,6 +22,7 @@ type EventInfo struct {
 	Asks         bool // a post that asks a question, which notifies too
 	Questions    int  // how many questions were sent together with the post
 	OnlyAsks     bool // a post that is only its question
+	Synced       bool // a public link that keeps up to date
 }
 
 // Describe looks up what an event is about. For an access request, the
@@ -129,6 +130,11 @@ func (s *Service) sentWith(ctx context.Context, q *Question) (int, error) {
 		}
 	}
 	return n, err
+}
+
+// MachineName is what the owner calls one of their computers.
+func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	return s.sessions.MachineName(ctx, owner, id)
 }
 
 // describeRequester is who asked to read or publish an artifact.

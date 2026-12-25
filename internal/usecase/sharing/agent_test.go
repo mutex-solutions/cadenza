@@ -12,8 +12,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// Every send to a person waits for the owner's OK and goes out "sent by"
-// the agent; a denied one never goes out.
+// Every send to a person waits for the owner's OK; a denied one never goes
+// out.
 func TestAgentSendsWaitForTheOwner(t *testing.T) {
 	f := setup(t)
 	_, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{})
@@ -35,7 +35,7 @@ func TestAgentSendsWaitForTheOwner(t *testing.T) {
 	allowed, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
 	must(t, err)
 	items := f.shared(t, f.bao)
-	if allowed.Status != sharingdomain.CopyPending || len(items) != 1 || items[0].SentBy != "Claude Code" {
+	if allowed.Status != sharingdomain.CopyPending || len(items) != 1 {
 		t.Fatalf("allowed %+v %+v", allowed, items)
 	}
 	denied, err := f.Sharing.DecidePublish(ctx, f.ana, deny.RequestID, sharingdomain.PublishDeny, 0)
@@ -227,7 +227,7 @@ func TestDeniedAgentShareStaysDenied(t *testing.T) {
 	must(t, err)
 }
 
-// An agent publishing its own work twice to the same host gets the same
+// An agent publishing the same work twice to the same host gets the same
 // link: one public copy, not two.
 func TestRepeatedAgentPublishKeepsOneLink(t *testing.T) {
 	f := setup(t)

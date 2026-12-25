@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -30,8 +29,7 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string,
 }
 
 // AgentSnapshot is Snapshot for an agent, through the permission check:
-// hidden or missing is "not found", listed but unreadable is refused. Own
-// says whether it may publish it without asking.
+// hidden or missing is "not found", listed but unreadable is refused.
 func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapshot, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {
@@ -51,9 +49,7 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapsh
 	case permissiondomain.Ask:
 		return Snapshot{}, permission.NotReadable(id)
 	}
-	snap, err := s.snapshot(ctx, row, 0)
-	snap.Own = row.ContinuableBy(a, row.Holder, s.clock.Now())
-	return snap, err
+	return s.snapshot(ctx, row, 0)
 }
 
 // LatestVersion is the artifact's latest published version.
@@ -93,12 +89,8 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 				WithFix("pick a published version from 1 to %d", latest.Seq)
 		}
 	}
-	author := permissiondomain.AuthorOwner
-	if row.Author == permissiondomain.AuthorAgent {
-		author = accessdomain.AgentLabel(row.Agent)
-	}
 	title := versionTitle(row.Title, chosen, posts)
-	snap := Snapshot{Title: title, Kind: row.Kind, Author: author, Version: chosen.Seq, Number: number,
+	snap := Snapshot{Title: title, Kind: row.Kind, Version: chosen.Seq, Number: number,
 		Summary: chosen.Summary, Post: postView(chosen), Files: postFiles(chosen)}
 	return snap, nil
 }

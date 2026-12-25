@@ -7,6 +7,7 @@ import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
+import { AlsoLinks } from "../../sharing/AlsoLinks.tsx";
 import { Radio } from "../ui/Radio.tsx";
 // The file list is styled here; the dialog also opens from the library, before any artifact page loaded it.
 import "../artifact.css";
@@ -115,6 +116,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
             ))}
             <Radio checked={who === "agents"} onPick={() => setWho("agents")} label="All my agents" />
           </div>
+          <AlsoLinks about="artifact" className="cz-hint" />
         </>
       ) : (
         <p className="cz-hint">Nothing here can be uploaded.</p>

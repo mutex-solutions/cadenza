@@ -45,20 +45,21 @@ func (s *Service) checkSyncVersion(ctx context.Context, owner kernel.OwnerID, ar
 }
 
 // outgoing is a copy about to leave: whose artifact, the version frozen,
-// whether it follows the original, and the agent it is sent by ("" for
-// the owner).
+// whether it follows the original, and the agent it is sent by on which
+// computer ("" for the owner).
 type outgoing struct {
 	owner      kernel.OwnerID
 	artifactID string
 	snap       library.Snapshot
 	sync       bool
 	sentBy     string
+	machineID  string
 	// sentID is the stable id of the sent copy for an owner-approved request
 	// that may be retried; empty for other copies.
 	sentID string
-	// ownWork: an agent published its own work without asking, which
-	// notifies the owner (copy.published).
-	ownWork bool
+	// unasked: an agent published it without asking, which notifies the
+	// owner (copy.published).
+	unasked bool
 }
 
 func original(owner kernel.OwnerID, artifactID string, snap library.Snapshot) sharingdomain.Original {
@@ -66,7 +67,7 @@ func original(owner kernel.OwnerID, artifactID string, snap library.Snapshot) sh
 }
 
 func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing) (SentCopy, error) {
-	owner, artifactID, snap, sync, sentBy := o.owner, o.artifactID, o.snap, o.sync, o.sentBy
+	owner, artifactID, snap := o.owner, o.artifactID, o.snap
 	if !h.Publishes {
 		return SentCopy{}, kernel.Forbidden("publishing to %s is turned off", h.Name).
 			WithFix("turn it on in Settings → Sharing → %s", h.Name)
@@ -74,11 +75,12 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err
 	}
-	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePublic, sync, s.d.Clock.Now())
+	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePublic, o.sync, s.d.Clock.Now())
 	if o.sentID != "" {
 		sent.ID = o.sentID
 	}
-	sent.HostID, sent.SentBy = h.ID, sentBy
+	sent.HostID = h.ID
+	sent.SentBy, sent.MachineID, sent.SyncSet = o.sentBy, o.machineID, !o.unasked
 	release, err := s.claimCopy(sent)
 	if err != nil {
 		return SentCopy{}, err
@@ -92,17 +94,16 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err != nil {
 		return SentCopy{}, err
 	}
-	in := s.incoming(sharingdomain.AudiencePublic, "", sentBy, artifactID, snap)
-	if _, err := s.createOn(ctx, h, sent, in, keepsIDs, o.ownWork); err != nil {
+	in := s.incoming(sharingdomain.AudiencePublic, "", artifactID, snap)
+	if _, err := s.createOn(ctx, h, sent, in, keepsIDs, o.unasked); err != nil {
 		return SentCopy{}, err
 	}
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{}), nil
 }
 
-func (s *Service) incoming(audience, to, sentBy, artifactID string, snap library.Snapshot) IncomingCopy {
-	c := contentOf(snap)
-	return IncomingCopy{Audience: audience, To: to, SentBy: sentBy, Content: c,
-		Origin: CopyOrigin{Source: s.d.BaseURL, ArtifactID: artifactID, Version: c.Version, Author: c.Author, At: kernel.Millis(s.d.Clock.Now())}}
+func (s *Service) incoming(audience, to, artifactID string, snap library.Snapshot) IncomingCopy {
+	return IncomingCopy{Audience: audience, To: to, Content: contentOf(snap),
+		Origin: CopyOrigin{Source: s.d.BaseURL, ArtifactID: artifactID, Version: snap.Version, At: kernel.Millis(s.d.Clock.Now())}}
 }
 
 // pushFiles copies the version's files to the host, reading them here

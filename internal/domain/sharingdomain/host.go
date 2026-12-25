@@ -21,7 +21,10 @@ type Host struct {
 	Key              string
 	AgentsMayPublish bool
 	Publishes        bool
-	CreatedAt        time.Time
+	// PublishNotice: agents could publish here before that covered all they
+	// can read, and the owner has not been told yet.
+	PublishNotice bool
+	CreatedAt     time.Time
 }
 
 // HostChange is a change to a host's settings; nil fields stay as they are.

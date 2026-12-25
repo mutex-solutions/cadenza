@@ -17,15 +17,7 @@ func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID s
 	if err != nil {
 		return SentCopyList{}, err
 	}
-	out := SentCopyList{Copies: make([]SentCopy, 0, len(sent))}
-	for i := range sent {
-		w, err := s.sentWire(ctx, &sent[i], "")
-		if err != nil {
-			return SentCopyList{}, err
-		}
-		out.Copies = append(out.Copies, w)
-	}
-	return out, nil
+	return s.sentWires(ctx, sent)
 }
 
 // UpdateCopy moves a copy to the original's latest version (Update copy).
@@ -40,6 +32,7 @@ func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	return s.sentWire(ctx, sent, "")
 }
 
+// update moves a copy to the original's latest version, as the owner may.
 func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	if sent.Removed() {
 		return errCopyRemoved()
@@ -51,6 +44,11 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	if err != nil {
 		return err
 	}
+	return s.updateTo(ctx, sent, snap)
+}
+
+// updateTo moves a copy to snap.
+func (s *Service) updateTo(ctx context.Context, sent *sharingdomain.Sent, snap library.Snapshot) error {
 	if sent.HostID != "" {
 		if err := s.updateRemote(ctx, sent, snap); err != nil {
 			return err
@@ -58,7 +56,7 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	}
 	now := s.d.Clock.Now()
 	sent.Updated(snap.Version, snap.Title, now)
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if sent.CopyID != "" {
 			if err := s.replaceHeld(ctx, r, sent, snap, now); err != nil {
 				return err
@@ -91,7 +89,7 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 	if _, err := s.pushFiles(ctx, sent.Owner, conn, snap.Files); err != nil {
 		return err
 	}
-	out, err := s.remote(conn).Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.SentBy, sent.ArtifactID, snap))
+	out, err := s.remote(conn).Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.ArtifactID, snap))
 	if err != nil {
 		return err
 	}
@@ -108,7 +106,7 @@ func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.S
 	if err != nil {
 		return err
 	}
-	if err := c.Replace(s.safe(contentOf(snap)), s.incoming("", "", "", sent.ArtifactID, snap).Origin, now); err != nil {
+	if err := c.Replace(s.safe(contentOf(snap)), s.incoming("", "", sent.ArtifactID, snap).Origin, now); err != nil {
 		return err
 	}
 	if err := keepFiles(ctx, r, c); err != nil {

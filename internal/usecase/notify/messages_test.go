@@ -20,7 +20,7 @@ func TestSharedWithYouShowsTheTitleOnlyWhenNotPrivate(t *testing.T) {
 func TestPublishAndRequestMessages(t *testing.T) {
 	info := library.EventInfo{ThreadID: "t_2", Agent: "Codex", Machine: "build-1", Title: "Release notes"}
 	pub := note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}
-	if m := pub.message(true); m.Title != "Codex published something · build-1" || m.Body != bodyPrivate {
+	if m := pub.message(true); m.Title != "Codex made a public link · build-1" || m.Body != bodyPrivate {
 		t.Fatalf("publish, private: %+v", m)
 	}
 	if m := pub.message(false); m.Title != "Codex · build-1 — Release notes" || m.Body != bodyPublish {

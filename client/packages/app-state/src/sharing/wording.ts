@@ -51,8 +51,7 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
     return shownTitle
       ? `${who} wants to share “${shownTitle}”`
       : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
-  const by = it.sent_by ? `, sent by ${it.sent_by}` : "";
-  return `${it.title ?? "Untitled"} · from ${who}${by}`;
+  return `${it.title ?? "Untitled"} · from ${who}`;
 }
 
 /** What the owner is asked about an agent's publish or send request, naming the artifact. */
@@ -70,7 +69,7 @@ export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny")
   const who = agentLabel(r.agent);
   const send = r.dest !== "host";
   if (decision === "deny") return `Not ${send ? "sent" : "published"}. ${who} is told no`;
-  return send ? `Allowed. Sent to ${r.to ?? "them"} as from you, sent by ${who}` : `Allowed. Published to ${r.host ?? "the other source"}`;
+  return send ? `Allowed. Sent to ${r.to ?? "them"} as from you` : `Allowed. Published to ${r.host ?? "the other source"}`;
 }
 
 /** From when an agent that waits is told a no: the server's sharingdomain.UndoWindow. */

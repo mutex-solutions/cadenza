@@ -568,6 +568,8 @@ type SentCopy struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	RemovedAt   sql.NullInt64
+	MachineID   string
+	SyncSet     int64
 	TakenDown   int64
 }
 
@@ -602,6 +604,7 @@ type ShareHost struct {
 	AgentsMayPublish int64
 	Publishes        int64
 	CreatedAt        int64
+	PublishNotice    int64
 }
 
 type ShareInvite struct {

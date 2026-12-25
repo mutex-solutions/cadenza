@@ -34,7 +34,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
-| `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
+| `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
 
 ## Agent or owner calls
@@ -186,6 +186,9 @@ A signed-in person: the web and phone apps.
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
+| `agent-publishing` | `GET /api/v1/agent-publishing` | owner-only | Whether agents may make public links to what they can open, where, and whether you still have to be told. |  | `AgentPublishing` |
+| `agent-publishing-seen` | `POST /api/v1/agent-publishing/seen` | owner-only | You saw the notice about what agents may publish: no device shows it again. |  |  |
+| `agent-links` | `GET /api/v1/agent-links` | owner-only | The public links agents made that are still there, newest first. |  | `SentCopyList` |
 | `artifact-copies` | `GET /api/v1/artifacts/{id}/copies` | owner-only | The copies of one artifact you sent: public links and people. |  | `SentCopyList` |
 | `copy-publish` | `POST /api/v1/artifacts/{id}/copies` | owner-only | Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. | `PublishInput` | `SentCopy` |
 | `copy-send` | `POST /api/v1/artifacts/{id}/send` | owner-only | Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. | `SendInput` | `SentCopy` |

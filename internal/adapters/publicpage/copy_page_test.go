@@ -143,3 +143,39 @@ func TestCopyPageNamesTheSenderOfTheirOwnWork(t *testing.T) {
 		t.Fatalf("page %d %s", w.Code, body)
 	}
 }
+
+// A public page names nobody: not the owner, and not the agent that made the
+// version.
+func TestPublicPageNamesNobody(t *testing.T) {
+	e := testkit.New(t)
+	ctx := context.Background()
+	ana, _ := e.Public(t)
+	e.Handle(t, ana, "ana")
+	_, agent := e.Session(t, e.Machine(t, "vm"), "s1")
+	f := e.UploadAs(t, agent, "a.bin", "application/octet-stream", []byte("x"))
+	show, err := e.Library.Show(ctx, agent, library.ShowInput{Title: "Offsite", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &f}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := e.Sharing.PublishHere(ctx, ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.Sharing.AgentShare(ctx, agent, show.ThreadID, sharing.AgentShareInput{To: h.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := New(Deps{Sharing: e.Sharing, Access: e.Access, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session"})
+	_, slug, _ := strings.Cut(out.Link, "/p/")
+	w := httptest.NewRecorder()
+	pages.ServeHTTP(w, httptest.NewRequest("GET", "https://cadenza.test/p/"+slug, nil))
+	body := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(body, "Offsite") {
+		t.Fatalf("page %d %s", w.Code, body)
+	}
+	for _, name := range []string{"Claude", `class="by"`, "@ana"} {
+		if strings.Contains(body, name) {
+			t.Errorf("the page says %q", name)
+		}
+	}
+}

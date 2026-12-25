@@ -91,7 +91,7 @@ WHERE shown.state = '` + sharingdomain.ShareAccepted + `'`
 	}
 	page += order + " LIMIT " + b.arg(limit)
 	sql := `SELECT c.id, c.slug, ` + b.json("c.content", "title") + `, ` + b.json("c.content", "kind") + `, ` +
-		b.json("c.content", "author") + `, ` + b.jsonInt("c.content", "version") + `, c.created_at, c.updated_at
+		b.jsonInt("c.content", "version") + `, c.created_at, c.updated_at
 FROM (` + page + `) page JOIN copies c ON c.id = page.id` + order
 	return b.finish(sql), b.args
 }

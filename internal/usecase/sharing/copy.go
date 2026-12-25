@@ -22,8 +22,6 @@ type Copy struct {
 	Audience string
 	Content  CopyContent
 	Origin   CopyOrigin
-	// SentBy is the agent that sent it with its owner's OK.
-	SentBy string
 	// KeyID is the host key that made it, which alone may change it.
 	KeyID     string
 	CreatedAt time.Time
@@ -91,7 +89,7 @@ func (c *Copy) Remove(now time.Time) {
 func (c *Copy) Removed() bool { return c.RemovedAt != nil }
 
 func contentOf(snap library.Snapshot) CopyContent {
-	return CopyContent{Title: snap.Title, Kind: snap.Kind, Author: snap.Author, Version: snap.Version, Summary: snap.Summary, Post: snap.Post}
+	return CopyContent{Title: snap.Title, Kind: snap.Kind, Version: snap.Version, Summary: snap.Summary, Post: snap.Post}
 }
 
 // HasFile reports whether the copy holds the file: attached, as an

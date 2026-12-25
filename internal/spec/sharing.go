@@ -57,7 +57,7 @@ const (
 
 // What an agent's share answers.
 const (
-	SharePublished = "published" // its own work, on a host that lets agents publish
+	SharePublished = "published" // it is out: the host lets agents publish, or the owner said yes
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
 	ShareDenied    = "denied"    // the owner said no to the request
 )
@@ -86,6 +86,9 @@ const (
 	InvitesPerDay = 20
 	// InviteDays is how long an invite stays open.
 	InviteDays = 14
+	// AgentLinksPerHour is how many public links the agents of one computer
+	// may make in an hour without asking.
+	AgentLinksPerHour = 30
 )
 
 // Events of the sharing context.
@@ -107,7 +110,8 @@ type ShareHost struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	URL  string `json:"url"`
-	// AgentsMayPublish lets agents publish their own work there.
+	// AgentsMayPublish lets agents make public links there to anything they
+	// can open, without asking.
 	AgentsMayPublish bool `json:"agents_may_publish"`
 	// Publishes is "<your server> publishes copies here": it signs in to
 	// the host itself, so Update copy works while the app is closed.
@@ -169,8 +173,10 @@ type SentCopy struct {
 	Behind int    `json:"behind"`
 	Sync   string `json:"sync"`
 	State  string `json:"state"`
-	// SentBy is the agent that sent it with your OK, if one did.
+	// SentBy is the agent that made or asked for it, if one did, on the
+	// computer MachineID (empty before v0.3.4). Nobody you share with sees it.
 	SentBy    string `json:"sent_by,omitempty"`
+	MachineID string `json:"machine_id,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
 }
@@ -228,13 +234,13 @@ type HostKeyOutput struct {
 	Key string `json:"key"`
 }
 
-// CopyContent is the frozen version a copy holds. The receiving server
+// CopyContent is the frozen version a copy holds. It never says who made it,
+// a person or an agent. The receiving server
 // renders Summary itself and shows template data as text: content from
 // another server is never trusted as HTML.
 type CopyContent struct {
 	Title   string   `json:"title"`
 	Kind    string   `json:"kind"`
-	Author  string   `json:"author"`
 	Version int      `json:"version"`
 	Summary string   `json:"summary,omitempty"`
 	Post    PostView `json:"post"`
@@ -245,7 +251,6 @@ type CopyOrigin struct {
 	Source     string `json:"source"`
 	ArtifactID string `json:"artifact_id"`
 	Version    int    `json:"version"`
-	Author     string `json:"author"`
 	At         int64  `json:"at"`
 }
 
@@ -258,7 +263,6 @@ type IncomingCopy struct {
 	ID       string      `json:"id,omitempty"`
 	Audience string      `json:"audience"`
 	To       string      `json:"to,omitempty"`
-	SentBy   string      `json:"sent_by,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
 }
@@ -292,7 +296,6 @@ type SharedItem struct {
 	// Title is empty on a request until you ask for it (Show title).
 	Title     string `json:"title,omitempty"`
 	Version   int    `json:"version,omitempty"`
-	SentBy    string `json:"sent_by,omitempty"`
 	Link      string `json:"link,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
@@ -379,9 +382,14 @@ type AgentShareInput struct {
 
 // AgentShareOutput is published (with the link) or waiting for the owner.
 type AgentShareOutput struct {
-	Status    string `json:"status"`
-	Link      string `json:"link,omitempty"`
+	Status string `json:"status"`
+	Link   string `json:"link,omitempty"`
+	// Sync says the link keeps up to date with the original.
+	Sync      bool   `json:"sync,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	// Note says what you asked for and didn't get, such as Keep up to date
+	// on a link whose setting is the owner's.
+	Note string `json:"note,omitempty"`
 }
 
 // PublishRequest is an agent asking to publish or send something.

@@ -74,7 +74,7 @@ describe("people and requests", () => {
   it("hide a request's title until asked", () => {
     expect(sharedLine(item())).toBe("Mai wants to share a post");
     expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
-    expect(sharedLine(item({ state: "accepted", title: "Plan", sent_by: "Codex" }))).toBe("Plan · from Mai, sent by Codex");
+    expect(sharedLine(item({ state: "accepted", title: "Plan" }))).toBe("Plan · from Mai");
   });
   it("say when Undo came so late that the agent may have heard the no", () => {
     const r = { agent: "codex" } as PublishRequest;
@@ -98,7 +98,7 @@ describe("people and requests", () => {
     expect(publishRequestLine({ ...r, agent: "gemini" })).toBe("Gemini asks to publish an artifact to Mutex");
     expect(publishRequestLine(r)).toBe("Codex asks to publish an artifact to Mutex");
     expect(publishAnswerLine(r, "allow")).toBe("Allowed. Published to Mutex");
-    expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "allow")).toBe("Allowed. Sent to @bao as from you, sent by Codex");
+    expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "allow")).toBe("Allowed. Sent to @bao as from you");
     expect(publishAnswerLine(r, "deny")).toBe("Not published. Codex is told no");
     expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "deny")).toBe("Not sent. Codex is told no");
   });

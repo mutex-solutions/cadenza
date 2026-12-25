@@ -97,6 +97,19 @@ export interface AgentHostList {
   hosts: AgentHost[];
 }
 
+export interface AgentPublishing {
+  on: boolean;
+  notice: boolean;
+  hosts: AgentPublishingHost[];
+}
+
+export interface AgentPublishingHost {
+  id: string;
+  name: string;
+  url: string;
+  agents_may_publish: boolean;
+}
+
 export interface AgentRef {
   session_id: string;
   agent?: string;
@@ -120,7 +133,9 @@ export interface AgentShareInput {
 export interface AgentShareOutput {
   status: string;
   link?: string;
+  sync?: boolean;
   request_id?: string;
+  note?: string;
 }
 
 export interface AnswerInput {
@@ -352,7 +367,6 @@ export interface ConnectionStartInput {
 export interface CopyContent {
   title: string;
   kind: string;
-  author: string;
   version: number;
   summary?: string;
   post: PostView;
@@ -362,7 +376,6 @@ export interface CopyOrigin {
   source: string;
   artifact_id: string;
   version: number;
-  author: string;
   at: number;
 }
 
@@ -740,7 +753,6 @@ export interface IncomingCopy {
   id?: string;
   audience: string;
   to?: string;
-  sent_by?: string;
   content: CopyContent;
   origin: CopyOrigin;
 }
@@ -1538,6 +1550,7 @@ export interface SentCopy {
   sync: string;
   state: string;
   sent_by?: string;
+  machine_id?: string;
   created_at: number;
   updated_at: number;
 }
@@ -1676,7 +1689,6 @@ export interface SharedItem {
   kind: string;
   title?: string;
   version?: number;
-  sent_by?: string;
   link?: string;
   created_at: number;
   updated_at: number;
@@ -2256,7 +2268,7 @@ export const endpoints = {
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner" },
   /** List the share hosts: name, address, and whether agents may publish there. */
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session" },
-  /** Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. */
+  /** Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. */
   "share": { method: "POST", path: "/api/v1/artifacts/{id}/share", auth: "session" },
   /** Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. */
   "share-wait": { method: "GET", path: "/api/v1/publish-requests/{id}/wait", auth: "session" },
@@ -2284,6 +2296,12 @@ export const endpoints = {
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** Forget a share host. The copies on it stay until you remove them there. */
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner" },
+  /** Whether agents may make public links to what they can open, where, and whether you still have to be told. */
+  "agent-publishing": { method: "GET", path: "/api/v1/agent-publishing", auth: "owner" },
+  /** You saw the notice about what agents may publish: no device shows it again. */
+  "agent-publishing-seen": { method: "POST", path: "/api/v1/agent-publishing/seen", auth: "owner" },
+  /** The public links agents made that are still there, newest first. */
+  "agent-links": { method: "GET", path: "/api/v1/agent-links", auth: "owner" },
   /** The copies of one artifact you sent: public links and people. */
   "artifact-copies": { method: "GET", path: "/api/v1/artifacts/{id}/copies", auth: "owner" },
   /** Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. */
@@ -2527,6 +2545,9 @@ export interface EndpointTypes {
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };
   "share-host-remove": { input: void; output: void };
+  "agent-publishing": { input: void; output: AgentPublishing };
+  "agent-publishing-seen": { input: void; output: void };
+  "agent-links": { input: void; output: SentCopyList };
   "artifact-copies": { input: void; output: SentCopyList };
   "copy-publish": { input: PublishInput; output: SentCopy };
   "copy-send": { input: SendInput; output: SentCopy };

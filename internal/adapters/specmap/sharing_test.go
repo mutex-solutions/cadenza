@@ -29,6 +29,7 @@ func TestSharingValuesMatchTheContract(t *testing.T) {
 		"deny":       {sharingdomain.PublishDeny, spec.PublishDeny},
 		"dest":       {sharingdomain.DestPerson, spec.DestPerson},
 		"per hour":   {sharingdomain.SendsPerHour, spec.SendsPerHour},
+		"links":      {sharingdomain.AgentLinksPerHour, spec.AgentLinksPerHour},
 		"per day":    {sharingdomain.InvitesPerDay, spec.InvitesPerDay},
 		"days":       {sharingdomain.InviteDays, spec.InviteDays},
 		"shared":     {eventlogdomain.EventCopyShared, spec.EventCopyShared},
@@ -50,12 +51,12 @@ func TestSharingValuesMatchTheContract(t *testing.T) {
 // A copy another server sends maps to the use case and back unchanged, so
 // what one server sends is what the other reads.
 func TestIncomingCopyRoundTrips(t *testing.T) {
-	in := spec.IncomingCopy{Audience: spec.AudiencePerson, To: "@bao", SentBy: "Claude Code",
-		Content: spec.CopyContent{Title: "Plan", Kind: "post", Author: "Claude Code", Version: 2, Summary: "**x**",
+	in := spec.IncomingCopy{Audience: spec.AudiencePerson, To: "@bao",
+		Content: spec.CopyContent{Title: "Plan", Kind: "post", Version: 2, Summary: "**x**",
 			Post: spec.PostView{ID: "p", Seq: 2, Summary: "**x**", Attachments: []spec.AttachmentView{
 				{Index: 0, File: &media.FileRef{SHA256: "ab", Size: 1, Type: "image/png", Name: "a.png"}},
 				{Index: 1, Template: "ui-change", Version: 1, Data: json.RawMessage(`{"a":1}`)}}}},
-		Origin: spec.CopyOrigin{Source: "https://a.test", ArtifactID: "t_1", Version: 2, Author: "Claude Code", At: 5}}
+		Origin: spec.CopyOrigin{Source: "https://a.test", ArtifactID: "t_1", Version: 2, At: 5}}
 	uc := IncomingCopyFromSpec(in)
 	ucJSON, _ := json.Marshal(uc)
 	specJSON, _ := json.Marshal(in)

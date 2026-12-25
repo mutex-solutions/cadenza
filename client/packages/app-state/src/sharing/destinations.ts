@@ -57,7 +57,8 @@ export type ShareRow =
   | { kind: "connect"; hosted: boolean; lead?: string; title: string; address: string; line: string };
 
 /** The address people see: host and port, no scheme. */
-function addressOf(url: string): string {
+/** "cadenza.acme.com": a place by its address, for one without a name. */
+export function addressOf(url: string): string {
   try {
     return new URL(url).host;
   } catch {

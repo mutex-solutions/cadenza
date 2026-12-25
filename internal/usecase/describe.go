@@ -34,6 +34,24 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 		e.SessionID = session
 	case eventlogdomain.EventCopyTakenDown:
 		return d.sh.DescribeTakenDown(ctx, e.Owner, e.RefID)
+	case eventlogdomain.EventCopyPublished:
+		return d.published(ctx, e)
 	}
 	return d.lib.Describe(ctx, e)
+}
+
+// published names the agent that made the link, which may not be the one that
+// made the artifact.
+func (d eventDescriber) published(ctx context.Context, e eventlogdomain.Event) (library.EventInfo, error) {
+	info, err := d.lib.Describe(ctx, e)
+	if err != nil {
+		return info, err
+	}
+	link, err := d.sh.PublishedBy(ctx, e.Owner, e.RefID)
+	if err != nil {
+		return info, err
+	}
+	info.Agent, info.Synced = link.Agent, link.Sync
+	info.Machine, err = d.lib.MachineName(ctx, e.Owner, link.MachineID)
+	return info, err
 }

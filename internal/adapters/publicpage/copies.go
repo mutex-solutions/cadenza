@@ -7,7 +7,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -113,15 +112,12 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only")
-	if c.Content.Author == spec.AuthorOwner {
-		// The sender's own work: "owner" would read as the viewer.
-		from, err := p.d.Sharing.Sender(r.Context(), c)
-		if err != nil {
-			p.fail(w, err)
-			return
-		}
-		v.By = byLine(sender(from), c.SentBy)
+	from, err := p.d.Sharing.Sender(r.Context(), c)
+	if err != nil {
+		p.fail(w, err)
+		return
 	}
+	v.By = sender(from)
 	v.Live = c.ID
 	v.App = p.appBar(r)
 	p.render(w, http.StatusOK, v)

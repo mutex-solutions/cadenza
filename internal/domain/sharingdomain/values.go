@@ -55,7 +55,7 @@ const (
 
 // What an agent's share did.
 const (
-	SharePublished = "published" // its own work, on a host that lets agents publish
+	SharePublished = "published" // it is out: the host lets agents publish, or the owner said yes
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
 	ShareDenied    = "denied"    // the owner said no to the request
 )
@@ -88,6 +88,9 @@ const (
 	SendsPerHour  = 60 // copies one account sends to people in an hour
 	InvitesPerDay = 20 // invites one account sends in a day
 	InviteDays    = 14 // how long an invite stays open
+	// AgentLinksPerHour is how many public links the agents of one computer
+	// make in an hour without asking.
+	AgentLinksPerHour = 30
 )
 
 // InviteTTL is how long an invite stays open.

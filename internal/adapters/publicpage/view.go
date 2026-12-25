@@ -13,8 +13,9 @@ import (
 
 // view is what the page shows: a copy, or a message with an optional form.
 type view struct {
-	Title   string
-	Copy    *sharing.Copy
+	Title string
+	Copy  *sharing.Copy
+	// By is who sent a copy to a person; a public page names nobody.
 	By      string
 	Note    string
 	Summary markup
@@ -76,7 +77,7 @@ type part struct {
 // summary already shows is in neither.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
-	v := view{Copy: c, Note: note, By: byLine(c.Content.Author, c.SentBy), Summary: markup(summary), Base: base}
+	v := view{Copy: c, Note: note, Summary: markup(summary), Base: base}
 	for _, a := range content.Post.Attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			continue
@@ -159,12 +160,4 @@ func article(kind string) string {
 		return "an " + kind
 	}
 	return "a " + kind
-}
-
-// byLine is a copy's author, and the agent that sent it when that is another.
-func byLine(author, sentBy string) string {
-	if sentBy != "" && sentBy != author {
-		return author + ", sent by " + sentBy
-	}
-	return author
 }

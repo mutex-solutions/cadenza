@@ -139,6 +139,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 func sharingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"ShareHosts":           testShareHosts,
+		"AgentLinks":           testAgentLinks,
 		"Copies":               testCopies,
 		"People":               testPeople,
 		"ShareInvites":         testShareInvites,

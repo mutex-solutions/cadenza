@@ -110,6 +110,23 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - Web and phone: **Private titles** says who carries the titles when you turn it off, such as our relay and Apple or
   Google.
+- **Settings → Sharing → Links agents made** lists every public link an agent made, with the agent, the computer, the
+  place, the version and **Remove link**.
+
+### Changed
+
+- Agents may publish whatever they can open, not only what they made, and may turn on **Keep up to date**. This covers
+  what you let them read before the update. It is on unless you turned **Agents may publish here** off: then they
+  ask first. After you said no to a link, they can't make it. Your own links stay as you set them. Sending to a person
+  always asks.
+- After the update the library shows one notice about this, with the switch. Every **Allow** for reading says that it
+  covers public links too.
+- The agents on one computer can make 30 public links an hour.
+- If you removed a page on the server that holds it, an agent that shares the artifact there again gets a new link.
+  Before, it got the dead link or an error.
+- `cadenza share --sync` says in `note` when a link is not kept up to date because its setting is yours.
+- The notification about a link names the agent and the computer that made it, and says if the link keeps up to date.
+- A shared copy no longer says who or which agent made it. A copy sent to a person still says who sent it.
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
 - CLI: `cadenza <command> --help` explains every flag and has notes on what goes wrong most. `--json`, `--session`,
   `--agent-name` and `--server` also work before the command.
@@ -166,6 +183,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- A long title with accents, such as a Vietnamese one, can be published and sent: the limit of 200 counts characters, as
+  for the artifact itself. The server that takes the copy needs this version.
 - **Allow** on an agent's publish or send request sends the version the card names, by the number its tab has, and the
   card says **Once** or **Keeps up to date**. If the agent posted a newer version meanwhile, nothing goes out: the card
   shows the new version and you decide again. Before, Allow sent whatever was newest, and asking for a copy that keeps

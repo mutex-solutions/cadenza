@@ -219,8 +219,8 @@ func sharedCopy(spec sharedCopySpec) *sharing.Copy {
 		spec.version = 2
 	}
 	c := &sharing.Copy{ID: spec.id, Owner: "o_sender", Slug: "slug-" + spec.id, Audience: sharingdomain.AudiencePerson,
-		Content:   sharing.CopyContent{Title: spec.title, Kind: librarydomain.KindPost, Author: "Mai", Version: 2},
-		Origin:    sharing.CopyOrigin{Source: "other.example", ArtifactID: spec.of(), Version: spec.version, Author: "Mai", At: kernel.Millis(spec.at)},
+		Content:   sharing.CopyContent{Title: spec.title, Kind: librarydomain.KindPost, Version: 2},
+		Origin:    sharing.CopyOrigin{Source: "other.example", ArtifactID: spec.of(), Version: spec.version, At: kernel.Millis(spec.at)},
 		CreatedAt: fixtureNow, UpdatedAt: spec.at}
 	if spec.removed {
 		c.Remove(fixtureNow)

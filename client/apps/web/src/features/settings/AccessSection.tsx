@@ -8,6 +8,7 @@ import {
   type SettingsState,
   type SettingsStore,
 } from "@cadenza/app-state";
+import { AlsoLinks } from "../sharing/AlsoLinks.tsx";
 import type { Say } from "./Notice.tsx";
 import { PermissionsDialog } from "./PermissionsDialog.tsx";
 
@@ -53,6 +54,7 @@ export function AccessSection({ store, state, say }: { store: SettingsStore; sta
         </p>
       )}
       <p className="set-note">Agents always read what they made. Anything else needs your OK once.</p>
+      <AlsoLinks about="many" className="set-note" />
       {reviewing && (
         <PermissionsDialog store={store} state={state} say={say} afterNarrowing={reviewing === "kept"} onClose={() => setReviewing(null)} />
       )}

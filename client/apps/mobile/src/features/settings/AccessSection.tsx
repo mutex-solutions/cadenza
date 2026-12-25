@@ -9,6 +9,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
+import { AlsoLinks } from "../sharing/AlsoLinks";
 import { PermissionsSheet } from "./PermissionsSheet";
 import { useLoadError } from "./settingsErrors";
 
@@ -71,6 +72,7 @@ export function AccessSection(props: { title: string }) {
         ))}
       </CellGroup>
       <Note>Agents always read what they made. Anything else needs your OK once.</Note>
+      <AlsoLinks about="many" client={client} />
       {kept ? (
         <View style={styles.kept}>
           <Note>{kept}</Note>

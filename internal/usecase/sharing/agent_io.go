@@ -9,11 +9,15 @@ type AgentShareInput struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
-// AgentShareOutput says whether it went out or waits for the owner.
+// AgentShareOutput says whether it went out, and as a link that keeps up to
+// date (Sync), or waits for the owner. Note says what the agent asked for and
+// didn't get.
 type AgentShareOutput struct {
 	Status    string `json:"status"`
 	Link      string `json:"link,omitempty"`
+	Sync      bool   `json:"sync,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 // PublishRequestView is an agent's publish or send request as the app shows it.

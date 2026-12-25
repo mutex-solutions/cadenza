@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { test, expect, type Cadenza } from "../src/fixtures.ts";
 import { sessions } from "../src/scenario.ts";
 import { exampleData } from "../src/seed.ts";
+import { whileAgentsAsk } from "../src/seed-share.ts";
 
 // Allow on an agent's publish request sends only a version the owner had time to see, by the number the page uses.
 
@@ -16,7 +17,7 @@ function agents({ seed, owner }: Cadenza) {
       return (await m.json<{ thread: string }>(sessions.s1, args)).thread;
     },
     async asks(artifact: string, ...more: string[]): Promise<void> {
-      const r = await m.run(sessions.s2, ["share", artifact, "--to", "Mutex share", ...more]);
+      const r = await whileAgentsAsk(owner, seed.host!, () => m.run(sessions.s2, ["share", artifact, "--to", "Mutex share", ...more]));
       expect(r.code, r.stderr).toBe(2);
     },
     question: (artifact: string) =>
