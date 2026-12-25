@@ -2,6 +2,7 @@
 package app
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,22 @@ func TestInstallersAreTriedWhereTheyRun(t *testing.T) {
 		"sh scripts/test-install.sh\n", "sh scripts/test-install-server.sh\n", "sh scripts/test-install-docker.sh\n",
 		"CADENZA_VERSION: v0.3.5\n", "sh install.sh ", "sh install-server.sh --yes --no-service --no-cli ",
 		"grep -q 'Signature verified' \"$RUNNER_TEMP/install.log\"", "grep -q 'Signature verified' \"$RUNNER_TEMP/server.log\"")
+	requireAll(t, "macos.yml installers: the real install runs also after failed tests", mac,
+		"- name: Install the real v0.3.5\n        if: ${{ always() }}\n")
+	whole, err := os.ReadFile("../../.github/workflows/windows-installer.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireAll(t, "windows-installer.yml starts", string(whole),
+		"  pull_request:\n    paths:\n      - install.ps1\n      - scripts/test-install.ps1\n      - .github/workflows/windows-installer.yml\n", "  workflow_dispatch:\n")
+	// The test's own certificates: LibreSSL reads no variable in a settings file.
+	signing, err := os.ReadFile("../../scripts/test-signing.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(signing), "${ENV::") {
+		t.Error("scripts/test-signing.sh: a settings file with ${ENV::…} stops macOS's openssl")
+	}
 	win := workflowJobs(t, "windows-installer.yml")["install"]
 	requireAll(t, "windows-installer.yml", win, "shell: [powershell, pwsh]", "& ./scripts/test-install.ps1\n",
 		"CADENZA_VERSION: v0.3.5\n", "& ./install.ps1 ", "-Pattern \"Signature verified\"")

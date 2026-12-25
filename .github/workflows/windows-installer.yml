@@ -2,10 +2,19 @@ name: Windows installer
 
 # install.ps1 on a real Windows, with the PowerShell 5.1 that comes with it and
 # with PowerShell 7: its tests, then the real v0.3.5 from GitHub with its
-# signature checked. By hand only: Actions → Windows installer → Run workflow.
-# Do this for a change to install.ps1.
+# signature checked. It runs for a pull request that changes install.ps1, its
+# test or this file, and by hand: Actions → Windows installer → Run workflow.
 on:
+  pull_request:
+    paths:
+      - install.ps1
+      - scripts/test-install.ps1
+      - .github/workflows/windows-installer.yml
   workflow_dispatch:
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

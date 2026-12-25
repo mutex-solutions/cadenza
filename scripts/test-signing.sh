@@ -12,6 +12,8 @@
 
 signer="https://github.com/mutex-solutions/cadenza/.github/workflows/release.yml"
 
+# The settings files hold no variables: LibreSSL, which is macOS's openssl,
+# reads none from the environment. So each certificate gets a file of its own.
 make_ca() {
   mkdir -p "$1"
   cat >"$1/ca.cnf" <<'CNF'
@@ -21,19 +23,14 @@ distinguished_name = dn
 [ca]
 basicConstraints = critical, CA:TRUE
 keyUsage = critical, keyCertSign
-[leaf]
-keyUsage = critical, digitalSignature
-extendedKeyUsage = codeSigning
-subjectAltName = critical, URI:${ENV::SIGN_URI}
-1.3.6.1.4.1.57264.1.1 = DER:${ENV::SIGN_ISSUER_HEX}
 CNF
   for who in root inter leaf; do
     openssl ecparam -name prime256v1 -genkey -noout -out "$1/$who.key" 2>/dev/null
   done
-  SIGN_URI=x SIGN_ISSUER_HEX=00 openssl req -new -x509 -key "$1/root.key" -subj "/CN=test root" -days 3650 \
+  openssl req -new -x509 -key "$1/root.key" -subj "/CN=test root" -days 3650 \
     -config "$1/ca.cnf" -extensions ca -out "$1/root.pem"
-  SIGN_URI=x SIGN_ISSUER_HEX=00 openssl req -new -key "$1/inter.key" -subj "/CN=test intermediate" -config "$1/ca.cnf" -out "$1/inter.csr"
-  SIGN_URI=x SIGN_ISSUER_HEX=00 openssl x509 -req -in "$1/inter.csr" -CA "$1/root.pem" -CAkey "$1/root.key" -CAcreateserial \
+  openssl req -new -key "$1/inter.key" -subj "/CN=test intermediate" -config "$1/ca.cnf" -out "$1/inter.csr"
+  openssl x509 -req -in "$1/inter.csr" -CA "$1/root.pem" -CAkey "$1/root.key" -CAcreateserial \
     -days 3650 -extfile "$1/ca.cnf" -extensions ca -out "$1/inter.pem" 2>/dev/null
   cat "$1/root.pem" "$1/inter.pem" >"$1/ca.pem"
 }
@@ -47,12 +44,20 @@ trusting() {
 
 sign_release() {
   ca=$1 release=$2
-  SIGN_URI="${SIGN_AS:-$signer@refs/tags/v$3}"
-  SIGN_ISSUER_HEX=$(printf '%s' "${SIGN_ISSUER:-https://token.actions.githubusercontent.com}" | od -An -tx1 | tr -d ' \n')
-  export SIGN_URI SIGN_ISSUER_HEX
-  openssl req -new -key "$ca/leaf.key" -subj "/CN=test signer" -config "$ca/ca.cnf" -out "$ca/leaf.csr"
+  issuer_hex=$(printf '%s' "${SIGN_ISSUER:-https://token.actions.githubusercontent.com}" | od -An -tx1 | tr -d ' \n')
+  cat >"$ca/leaf.cnf" <<CNF
+[req]
+distinguished_name = dn
+[dn]
+[leaf]
+keyUsage = critical, digitalSignature
+extendedKeyUsage = codeSigning
+subjectAltName = critical, URI:${SIGN_AS:-$signer@refs/tags/v$3}
+1.3.6.1.4.1.57264.1.1 = DER:$issuer_hex
+CNF
+  openssl req -new -key "$ca/leaf.key" -subj "/CN=test signer" -config "$ca/leaf.cnf" -out "$ca/leaf.csr"
   openssl x509 -req -in "$ca/leaf.csr" -CA "$ca/inter.pem" -CAkey "$ca/inter.key" -CAcreateserial -days 1 \
-    -extfile "$ca/ca.cnf" -extensions leaf -outform DER -out "$ca/leaf.der" 2>/dev/null
+    -extfile "$ca/leaf.cnf" -extensions leaf -outform DER -out "$ca/leaf.der" 2>/dev/null
   openssl dgst -sha256 -sign "$ca/leaf.key" -out "$ca/sig" "$release/checksums.txt"
   # Spaces and line breaks as in a real bundle, which has them anywhere.
   printf '{"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",\n "verificationMaterial": {"certificate": {"rawBytes": "%s"}, "tlogEntries": []},\n "messageSignature": {"messageDigest": {"algorithm": "SHA2_256", "digest": "AAAA"}, "signature": "%s"}}\n' \

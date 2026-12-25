@@ -75,7 +75,9 @@ jobs:
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
       # The first release with signed checksums, from GitHub, signature checked.
+      # Also when the tests above failed, so one run shows both.
       - name: Install the real v0.3.5
+        if: ${{ always() }}
         env:
           CADENZA_VERSION: v0.3.5
           CADENZA_NO_GUIDE_REFRESH: "1"
@@ -83,6 +85,7 @@ jobs:
           export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
           export HOME="$RUNNER_TEMP/home" CADENZA_INSTALL_DIR="$RUNNER_TEMP/bin"
           mkdir -p "$HOME" "$CADENZA_INSTALL_DIR"
+          openssl version
           sh install.sh 2>&1 | tee "$RUNNER_TEMP/install.log"
           grep -q 'Signature verified' "$RUNNER_TEMP/install.log"
           "$CADENZA_INSTALL_DIR/cadenza" version
