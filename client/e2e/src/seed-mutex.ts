@@ -3,13 +3,13 @@ import { Machine, type Session } from "./agent.ts";
 import { makeCanvas } from "./canvas.ts";
 import { signInOwner } from "./owner.ts";
 import { exampleData } from "./seed.ts";
-import { startServer, type RunningServer } from "./server.ts";
+import { startServer, type OwnServer } from "./server.ts";
 
 const session: Session = { agent: "claude-code", id: "e2e-build", repo: "infra" };
 
 /** The second source, named Mutex in the browser: a Public server with its own CLI and artifacts. */
 export interface Mutex {
-  readonly server: RunningServer;
+  readonly server: OwnServer;
   /** Its id in the browser's list and in addresses: the host and port. */
   readonly id: string;
   readonly client: Client;

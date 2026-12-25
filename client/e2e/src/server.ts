@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomInt } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { scratchDir, serverBin } from "./paths.ts";
@@ -22,6 +22,11 @@ export interface OwnServer extends RunningServer {
    * update or a reboot, SIGKILL a crash.
    */
   outage(during: () => Promise<void>, signal?: "SIGTERM" | "SIGKILL"): Promise<void>;
+  /**
+   * Keeps a copy of everything in dir as it is now. The function it returns throws away what happened since and starts
+   * the server again from that copy, at the same address.
+   */
+  keep(): Promise<() => Promise<void>>;
 }
 
 const startTimeoutMs = 15_000;
@@ -65,6 +70,8 @@ export async function startServer(env: Record<string, string> = {}, host = "127.
     return proc;
   };
   let proc = await start();
+  const kept = `${dir}-kept`;
+  const copy = { recursive: true, preserveTimestamps: true };
   return {
     url,
     dir,
@@ -77,15 +84,28 @@ export async function startServer(env: Record<string, string> = {}, host = "127.
         proc = await start();
       }
     },
+    keep: async () => {
+      // Stopped, so that the database is whole on disk.
+      await end(proc);
+      await cp(dir, kept, copy);
+      proc = await start();
+      return async () => {
+        // Its data goes away, so it need not end in order.
+        await end(proc, "SIGKILL");
+        await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+        await cp(kept, dir, copy);
+        proc = await start();
+      };
+    },
     stop: async () => {
       await end(proc);
-      await rm(dir, { recursive: true, force: true });
+      for (const d of [dir, kept]) await rm(d, { recursive: true, force: true });
     },
   };
 }
 
 /** A second server that holds public copies for the first: only a Public one takes host keys and copies. */
-export function startShareHost(): Promise<RunningServer> {
+export function startShareHost(): Promise<OwnServer> {
   return startServer({ CADENZA_MODE: "public" });
 }
 
@@ -98,7 +118,7 @@ export async function waitHealthy(url: string, proc: ChildProcess): Promise<void
     } catch {
       // Not listening yet: try again shortly.
     }
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 20));
   }
   throw new Error(`not healthy after ${startTimeoutMs} ms`);
 }

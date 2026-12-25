@@ -1,24 +1,8 @@
 // A canvas opened for editing without a connection: it fills by itself once the connection is back.
-import { expect, test as base, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { makeCanvas } from "../src/canvas.ts";
-import { sessionCookie, signInOwner, type Owner } from "../src/owner.ts";
-import { startServer, type OwnServer } from "../src/server.ts";
+import { emptyTest as test, expect } from "../src/fixtures.ts";
 
-const test = base.extend<object, { own: { server: OwnServer; owner: Owner } }>({
-  own: [
-    async ({}, use) => {
-      const server = await startServer();
-      await use({ server, owner: await signInOwner(server.url) });
-      await server.stop();
-    },
-    { scope: "worker", timeout: 60_000 },
-  ],
-  context: async ({ context, own }, use) => {
-    await context.addCookies([{ name: sessionCookie, value: own.owner.token, url: own.server.url }]);
-    await use(context);
-  },
-  baseURL: async ({ own }, use) => use(own.server.url),
-});
 test.describe.configure({ timeout: 90_000 });
 
 const TEXT = `# Kế hoạch\n\n${"Đường phố đông đúc: ắ ằ ẳ ẵ ặ ế ề ể ễ ệ. ".repeat(200)}`;
@@ -30,8 +14,8 @@ for (const size of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
 ])
-  test(`opened offline, it shows its text and can be published ${size.width}`, async ({ page, context, own }) => {
-    const id = await makeCanvas(own.owner.client, `Offline ${size.width}`, TEXT);
+  test(`opened offline, it shows its text and can be published ${size.width}`, async ({ page, context, cadenza }) => {
+    const id = await makeCanvas(cadenza.owner.client, `Offline ${size.width}`, TEXT);
     await page.setViewportSize(size);
     // The editor's scripts are here from an earlier visit.
     await page.goto(`/a/${id}`);
@@ -54,12 +38,12 @@ for (const size of [
     await expect(page.getByText(/Draft saved/)).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByRole("heading", { name: `Back online ${size.width}` }).first()).toBeVisible();
-    const view = await own.owner.client.call("thread-view", { params: { id } });
+    const view = await cadenza.owner.client.call("thread-view", { params: { id } });
     expect(view.posts).toHaveLength(2);
   });
 
-test("one draft opened offline in two tabs opens in both, and a clash still asks", async ({ page, context, own }) => {
-  await own.owner.client.call("draft-save", { body: { title: "Two tabs", body: "one" } });
+test("one draft opened offline in two tabs opens in both, and a clash still asks", async ({ page, context, cadenza }) => {
+  await cadenza.owner.client.call("draft-save", { body: { title: "Two tabs", body: "one" } });
   const two = await context.newPage();
   const row = (p: Page) => p.getByRole("link", { name: /Two tabs/ }).first();
   await page.goto("/");
