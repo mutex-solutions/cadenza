@@ -65,6 +65,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### For admins and self-hosters
 
 - Server: four migrations (0061 to 0064) add three columns to drafts, change how drafts are keyed, and add an index that keeps uploads fast on an account with thousands of uploads a day: 0.9 ms instead of 66 ms for each.
+- Server: searching the library takes about half the time with SQLite and about a third less with PostgreSQL, and opening or filtering it about a third less. In a library of 10,000 artifacts and 660 received copies a search takes 8 ms instead of 15 with SQLite.
 - A new canvas can start for you only. Drafts from before this version stay private, and one that was never published becomes a canvas for you only.
 - The 200-draft limit now counts only drafts that are no canvas yet. It stops neither editing a canvas nor Undo after deleting one.
 - When an admin removes a reported copy, it closes at once where it is open.
