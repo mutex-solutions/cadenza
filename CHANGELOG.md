@@ -103,7 +103,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Security
 
-- Server and CLI: `golang.org/x/net` 0.64.0 fixes CVE-2026-97044 and CVE-2026-97047. Cadenza did not call the affected
+- Server: `golang.org/x/net` 0.64.0 fixes CVE-2026-97044 and CVE-2026-97047. Cadenza did not call the affected
   code, but scanners reported the server image.
 
 ## v0.3.3
