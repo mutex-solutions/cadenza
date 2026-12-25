@@ -54,7 +54,7 @@ export function sourceLink(
       await needNotes(source);
       return hold.useOld(mine);
     },
-    discardOld: async () => void (await hold.discardOld()),
+    discardOld: (mine) => hold.discardOld(mine),
     deleteNew: () => hold.deleteNew(),
   };
 }

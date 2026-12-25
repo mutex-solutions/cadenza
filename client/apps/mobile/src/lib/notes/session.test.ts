@@ -57,8 +57,11 @@ function fakeLink(start: { text?: DraftText; old?: { text: DraftText; updatedAt:
       link.usedWith = mine;
       return start.old?.text ?? T("");
     },
-    async discardOld() {
+    /** What Discard answers; without one, mine goes on as it is. */
+    discarded: undefined as ((mine?: DraftText) => Promise<DraftText>) | undefined,
+    async discardOld(mine?: DraftText) {
       calls.push("discardOld");
+      return link.discarded ? link.discarded(mine) : (mine ?? T(""));
     },
     snapshot: (next?: DraftText) => ({ newId: "new1", revision, draftId: revision ? "d1" : undefined, ...(next && { next }) }),
   };
@@ -480,6 +483,40 @@ describe("a note on a source, with things happening at once", () => {
     await n.session.discardOld();
     expect(n.link.saved).toEqual([T("Plan", "typed")]);
     expect(n.session.state).toMatchObject({ old: undefined, status: "saved" });
+  });
+
+  it("keeps a line written elsewhere while Discard was pressed: it comes into the editor before anything is saved", async () => {
+    const n = await opened();
+    n.link.answer = async (mine) => {
+      n.link.old = { text: T("Plan", "private"), updatedAt: 7 };
+      throw new Waits(mine);
+    };
+    n.type(T("Plan", "typed"));
+    await n.pause();
+    n.link.answer = undefined;
+    n.link.old = undefined;
+    n.link.discarded = async () => T("Plan", "typed\nfrom the agent");
+    await n.session.discardOld();
+    expect(n.editor.text).toEqual(T("Plan", "typed\nfrom the agent"));
+    expect(n.link.saved).toEqual([T("Plan", "typed\nfrom the agent")]);
+  });
+
+  it("shows what was written elsewhere when a choice is refused, and leaves the choice open", async () => {
+    const n = await opened();
+    const old = { text: T("Plan", "private"), updatedAt: 7 };
+    n.link.answer = async (mine) => {
+      n.link.old = old;
+      throw new Waits(mine);
+    };
+    n.type(T("Plan", "typed"));
+    await n.pause();
+    n.link.discarded = async () => {
+      throw new Waits(T("Plan", "typed\nfrom the agent"));
+    };
+    await n.session.discardOld();
+    expect(n.editor.text).toEqual(T("Plan", "typed\nfrom the agent"));
+    expect(n.session.state.old).toEqual(old);
+    expect(n.link.saved).toEqual([]);
   });
 
   it("gives what is typed to the older draft the person goes on with", async () => {

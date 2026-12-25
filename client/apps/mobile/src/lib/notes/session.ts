@@ -49,7 +49,8 @@ export interface NoteLink {
   keep(): Promise<void>;
   /** The earlier draft becomes the note's text, with `mine`, what was typed and not sent, brought into it. */
   useOld(mine?: DraftText): Promise<DraftText>;
-  discardOld(): Promise<void>;
+  /** The earlier draft goes. Gives the text to go on with: `mine`, with what was written elsewhere meanwhile. */
+  discardOld(mine?: DraftText): Promise<DraftText>;
   readonly artifactId: string | undefined;
   readonly version: number;
   /** An earlier draft that waits for the person's choice. */
@@ -283,8 +284,10 @@ export class NoteSession {
   /** "Discard": the earlier draft is deleted, and what was typed before it appeared goes on. */
   discardOld(): Promise<void> {
     return this.choose(async (link) => {
-      await link.discardOld();
+      const from = this.state.text;
+      const text = await link.discardOld(from);
       this.set({ old: undefined, error: undefined });
+      await this.bring(text, from);
       await this.send();
     });
   }
@@ -293,10 +296,14 @@ export class NoteSession {
     return this.request(async () => {
       const link = this.d.link;
       if (!link || !this.state.old) return;
+      const from = this.state.text;
       try {
         await f(link);
       } catch (e) {
-        this.set({ error: this.d.errorText(e) });
+        // Something changed since the choice was offered: what was written elsewhere is shown, and the choice stays open.
+        const text = this.d.waits?.(e)?.text;
+        if (text) await this.bring(text, from);
+        this.set({ old: link.old ?? this.state.old, error: this.d.errorText(e) });
       }
     });
   }
