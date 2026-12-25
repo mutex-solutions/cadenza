@@ -21,7 +21,7 @@ func TestAPageOnAnotherServerIsSwitchedOffAndMoved(t *testing.T) {
 		t.Fatalf("switched off: %+v", set)
 	}
 	code, body := w.page(t, pub.Link, "")
-	if code != http.StatusNotFound || !strings.Contains(body, "This link was switched off") || strings.Contains(body, "Checkout redesign") ||
+	if code != http.StatusForbidden || !strings.Contains(body, "This link was switched off") || strings.Contains(body, "Checkout redesign") ||
 		strings.Contains(body, "/remove") {
 		t.Errorf("a visitor gets %d: %s", code, body)
 	}
@@ -35,9 +35,19 @@ func TestAPageOnAnotherServerIsSwitchedOffAndMoved(t *testing.T) {
 		t.Error("another account is offered Remove link")
 	}
 	w.home.mustCall(t, "POST", at, w.owner, spec.CopySetInput{On: new(true)}, nil)
-	w.home.mustCall(t, "POST", at+"/renew", w.owner, nil, &moved)
+	w.home.mustCall(t, "POST", at+"/renew", w.owner, spec.CopyRenewInput{Link: pub.Link}, &moved)
 	if code, body := w.page(t, pub.Link, ""); code != http.StatusNotFound || strings.Contains(body, "switched off") {
 		t.Errorf("the old address answers %d: %s", code, body)
+	}
+	var again spec.SentCopy
+	w.home.mustCall(t, "POST", at+"/renew", w.owner, spec.CopyRenewInput{Link: pub.Link}, &again)
+	if again.Link != moved.Link {
+		t.Errorf("asked again: %s, want %s", again.Link, moved.Link)
+	}
+	var can spec.ShareHostCan
+	w.home.mustCall(t, "GET", "/api/v1/share-hosts/"+w.hostID+"/can", w.owner, nil, &can)
+	if !can.SetPages || can.Tell || can.MatchEmail {
+		t.Errorf("the host can %+v", can)
 	}
 	if code, body := w.page(t, moved.Link, ""); code != http.StatusOK || strings.Contains(body, "Secret customer") {
 		t.Errorf("the new address answers %d", code)

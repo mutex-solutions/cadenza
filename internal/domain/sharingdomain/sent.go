@@ -38,7 +38,10 @@ type Sent struct {
 	// Name is what the owner calls a public page. Nobody else sees it.
 	Name string
 	// Page is the end and the switch of a public page, as its host has them.
-	Page      Page
+	Page Page
+	// Pressed says while the page is made that its id names a press of
+	// Publish: asked again it is this page, and no other press goes on with it.
+	Pressed   bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	RemovedAt *time.Time

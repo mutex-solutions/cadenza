@@ -2758,6 +2758,16 @@
       "output": "ShareHost"
     },
     {
+      "name": "share-host-can",
+      "method": "GET",
+      "path": "/api/v1/share-hosts/{id}/can",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people.",
+      "output": "ShareHostCan"
+    },
+    {
       "name": "share-host-remove",
       "method": "DELETE",
       "path": "/api/v1/share-hosts/{id}",
@@ -2867,6 +2877,7 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Give a public page a new address. The old one stops for good.",
+      "input": "CopyRenewInput",
       "output": "SentCopy"
     },
     {

@@ -24,6 +24,7 @@ type across struct {
 	to      *sharing.Service
 	old     bool  // a server from before ids were kept
 	noPages bool  // a server from before pages had an end and a switch
+	loseSet bool  // the next answer to setting a page is lost
 	lose    int   // answers to Create that get lost
 	deny    error // what Create answers instead of taking the copy
 	away    bool  // Remove can't reach the receiver
@@ -111,7 +112,12 @@ func (a *across) SetPage(ctx context.Context, c sharing.Conn, id string, in shar
 	if err != nil {
 		return sharing.IncomingCopyOutput{}, err
 	}
-	return a.to.ReceiveSet(ctx, k, id, in)
+	out, err := a.to.ReceiveSet(ctx, k, id, in)
+	if a.loseSet && err == nil {
+		a.loseSet = false
+		return sharing.IncomingCopyOutput{}, kernel.Unavailable("no answer")
+	}
+	return out, err
 }
 
 func (a *across) Remove(ctx context.Context, c sharing.Conn, id string) error {

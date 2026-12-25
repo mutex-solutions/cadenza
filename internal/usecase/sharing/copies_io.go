@@ -105,14 +105,16 @@ type IncomingCopy struct {
 
 // IncomingCopySet sets a public copy on its host; nil fields stay.
 type IncomingCopySet struct {
-	On         *bool  `json:"on,omitempty"`
-	EndsAt     *int64 `json:"ends_at,omitempty"`
-	NewAddress bool   `json:"new_address,omitempty"`
+	On     *bool  `json:"on,omitempty"`
+	EndsAt *int64 `json:"ends_at,omitempty"`
+	Renew  string `json:"renew,omitempty"`
 }
 
 // IncomingCopyOutput is the host's answer: the copy's id, link and state.
 type IncomingCopyOutput struct {
-	ID    string `json:"id"`
-	Link  string `json:"link"`
-	State string `json:"state"`
+	ID     string `json:"id"`
+	Link   string `json:"link"`
+	State  string `json:"state"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	OffAt  int64  `json:"off_at,omitempty"`
 }

@@ -137,6 +137,17 @@ type ShareHostInput struct {
 	Key  string `json:"key"`
 }
 
+// ShareHostCan is what a share host is able to do, asked from it now. An older
+// one does none of it: Unpublish works there.
+type ShareHostCan struct {
+	// SetPages: end a public page, switch it off and on, give it a new address.
+	SetPages bool `json:"set_pages"`
+	// Tell: tell people there about a public page.
+	Tell bool `json:"tell"`
+	// MatchEmail: an invite is for the invited address only.
+	MatchEmail bool `json:"match_email"`
+}
+
 // ShareHostSettings changes a host's name or switches; unset fields stay.
 type ShareHostSettings struct {
 	Name             *string `json:"name,omitempty"`
@@ -213,13 +224,21 @@ type PublishInput struct {
 	SendID string `json:"send_id,omitempty"`
 }
 
-// CopySetInput sets a public page; unset fields stay as they are.
+// CopySetInput sets a public page; unset fields stay as they are. With none
+// set, the answer is what the host has: ask so after an answer was lost.
 type CopySetInput struct {
 	On *bool `json:"on,omitempty"`
 	// EndsAt is in Unix milliseconds, at most ten years ahead; 0 is never.
 	EndsAt *int64 `json:"ends_at,omitempty"`
 	// Name is at most 80 characters.
 	Name *string `json:"name,omitempty"`
+}
+
+// CopyRenewInput names the link to replace. When the page has another by now,
+// the answer is the page as it is, so the call can be repeated. Without a link
+// the page gets a new address every time.
+type CopyRenewInput struct {
+	Link string `json:"link,omitempty"`
 }
 
 // PageTellInput is who to tell about a public page: @handle or email.
@@ -316,9 +335,11 @@ type IncomingCopy struct {
 type IncomingCopySet struct {
 	On     *bool  `json:"on,omitempty"`
 	EndsAt *int64 `json:"ends_at,omitempty"`
-	// NewAddress gives it another address, which the answer has; the old one
-	// stops for good.
-	NewAddress bool `json:"new_address,omitempty"`
+	// Renew is the link to replace: the copy gets a new address, which the
+	// answer has, and this one stops for good. When the copy has another
+	// address by now, nothing changes and the answer has that one, so the call
+	// can be repeated.
+	Renew string `json:"renew,omitempty"`
 }
 
 // IncomingCopyOutput is where the copy now lives.
@@ -326,6 +347,10 @@ type IncomingCopyOutput struct {
 	ID    string `json:"id"`
 	Link  string `json:"link"`
 	State string `json:"state"`
+	// EndsAt and OffAt are what a public copy is set to, answered to
+	// incoming-copy-set: 0 is never, and not switched off.
+	EndsAt int64 `json:"ends_at,omitempty"`
+	OffAt  int64 `json:"off_at,omitempty"`
 }
 
 // Person is someone who can send to you or receive from you, always with
@@ -367,6 +392,9 @@ type SharedItem struct {
 // SharedQuery narrows Shared with you to one sender (Filter → From).
 type SharedQuery struct {
 	From string `json:"from,omitempty"`
+	// Pages also asks for public pages you were told about; without it only
+	// copies are listed, as before v0.3.9.
+	Pages bool `json:"pages,omitempty"`
 }
 
 // SharedList is Shared with you and the share requests.

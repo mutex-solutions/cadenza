@@ -1,10 +1,12 @@
 package sharing
 
 import (
+	"cmp"
 	"context"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -14,30 +16,51 @@ import (
 // Its host decides who gets in, so it is asked first; this server keeps what
 // the host said for the owner's list, and the name for itself.
 
-// SetPage sets a public page: its name, its end, and whether it is on.
+// SetPage sets a public page: its name, its end, and whether it is on. With
+// nothing to set it only reads what the host has, which can differ after an
+// answer was lost.
 func (s *Service) SetPage(ctx context.Context, owner kernel.OwnerID, id string, in CopySetInput) (SentCopy, error) {
-	return s.changePage(ctx, owner, id, func(sent *sharingdomain.Sent) (IncomingCopySet, error) {
+	return s.changePage(ctx, owner, id, func(sent *sharingdomain.Sent) (*IncomingCopySet, error) {
 		if in.Name != nil {
 			name, err := pageName(*in.Name)
 			if err != nil {
-				return IncomingCopySet{}, err
+				return nil, err
 			}
 			sent.Name = name
+			if in.On == nil && in.EndsAt == nil {
+				return nil, nil // the name stays here
+			}
 		}
-		return IncomingCopySet{On: in.On, EndsAt: in.EndsAt}, sent.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now())
+		return &IncomingCopySet{On: in.On, EndsAt: in.EndsAt}, sent.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now())
 	})
 }
 
-// RenewPage gives a public page a new address; the old one stops for good.
-func (s *Service) RenewPage(ctx context.Context, owner kernel.OwnerID, id string) (SentCopy, error) {
-	return s.changePage(ctx, owner, id, func(*sharingdomain.Sent) (IncomingCopySet, error) {
-		return IncomingCopySet{NewAddress: true}, nil
+// RenewPage gives a public page a new address in place of old, which stops for
+// good; without old, in place of the one it has. A page that was renewed since
+// stays as it is, so asking again after a lost answer finds the new address.
+func (s *Service) RenewPage(ctx context.Context, owner kernel.OwnerID, id, old string) (SentCopy, error) {
+	return s.changePage(ctx, owner, id, func(sent *sharingdomain.Sent) (*IncomingCopySet, error) {
+		return &IncomingCopySet{Renew: cmp.Or(old, sent.Link)}, nil
 	})
 }
 
-// changePage applies change to a page and tells its host, one call at a time
+// HostCan asks a share host what it is able to do.
+func (s *Service) HostCan(ctx context.Context, owner kernel.OwnerID, id string) (ShareHostCan, error) {
+	h, err := s.host(ctx, s.d.Store, owner, id)
+	if err != nil {
+		return ShareHostCan{}, err
+	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return ShareHostCan{}, err
+	}
+	can, err := s.setsPages(ctx, h)
+	return ShareHostCan{SetPages: can}, err
+}
+
+// changePage applies change to a page, tells its host what change returns (nil
+// is nothing) and keeps what the host has then, one call at a time
 // for a page, so that this server and the host end with the same.
-func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id string, change func(*sharingdomain.Sent) (IncomingCopySet, error)) (SentCopy, error) {
+func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id string, change func(*sharingdomain.Sent) (*IncomingCopySet, error)) (SentCopy, error) {
 	claim := "page " + id
 	if !s.claim(claim) {
 		return SentCopy{}, kernel.Conflict("this page is being changed right now").WithFix("wait a moment, then try again")
@@ -51,12 +74,12 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SentCopy{}, err
 	}
-	if set != (IncomingCopySet{}) {
-		out, err := s.setOnHost(ctx, sent, set)
+	if set != nil {
+		out, err := s.setOnHost(ctx, sent, *set)
 		if err != nil {
 			return SentCopy{}, err
 		}
-		sent.Link = out.Link
+		sent.Link, sent.Page = out.Link, sharingdomain.Page{EndsAt: timeOf(out.EndsAt), OffAt: timeOf(out.OffAt)}
 		ctx = context.WithoutCancel(ctx) // the host did it, whoever asked is still there or not
 	}
 	sent.UpdatedAt = s.d.Clock.Now()
@@ -118,19 +141,24 @@ func (s *Service) pageRemote(c Conn) PageRemote {
 
 // checkSetsPages refuses a host from before pages had an end and a switch.
 func (s *Service) checkSetsPages(ctx context.Context, h *sharingdomain.Host) error {
-	conn := Conn{URL: h.URL, Key: h.Key}
-	can := false
-	if r := s.pageRemote(conn); r != nil {
-		var err error
-		if can, err = r.SetsPages(ctx, conn); err != nil {
-			return err
-		}
+	can, err := s.setsPages(ctx, h)
+	if err != nil {
+		return err
 	}
 	if !can {
 		return kernel.Conflict("%s is an older server: it can't end a page, switch it off or give it a new address", h.Name).
 			WithFix("Unpublish works there; to set a page, ask for an upgrade of %s", h.Name).WithReason(kernel.ReasonOldHost)
 	}
 	return nil
+}
+
+func (s *Service) setsPages(ctx context.Context, h *sharingdomain.Host) (bool, error) {
+	conn := Conn{URL: h.URL, Key: h.Key}
+	r := s.pageRemote(conn)
+	if r == nil {
+		return false, nil
+	}
+	return r.SetsPages(ctx, conn)
 }
 
 // ReceiveSet sets a public copy k made: its end, its switch or its address.
@@ -153,7 +181,7 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 		if err := c.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now()); err != nil {
 			return err
 		}
-		if in.NewAddress {
+		if in.Renew != "" && slugIn(in.Renew) == c.Slug {
 			// A takedown is of an address: a new one would get around it.
 			if s.TakenDown(c) {
 				return errPageDown()
@@ -169,8 +197,23 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 	if s.TakenDown(c) {
 		state = sharingdomain.CopyTakenDown
 	}
-	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
+	out := IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state, EndsAt: endMillis(c.Page)}
+	if !c.Page.OffAt.IsZero() {
+		out.OffAt = c.Page.OffAt.UnixMilli()
+	}
+	return out, nil
 }
+
+// timeOf is ms as a time, the zero time for 0.
+func timeOf(ms int64) time.Time {
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms).UTC()
+}
+
+// slugIn is the last part of a copy's link.
+func slugIn(link string) string { return link[strings.LastIndexByte(link, '/')+1:] }
 
 func errPageDown() error {
 	return kernel.Conflict("an admin took this page down after a report, so it gets no new address").

@@ -13,6 +13,13 @@ type ShareHost struct {
 	CreatedAt        int64      `json:"created_at"`
 }
 
+// ShareHostCan is what a share host is able to do.
+type ShareHostCan struct {
+	SetPages   bool `json:"set_pages"`
+	Tell       bool `json:"tell"`
+	MatchEmail bool `json:"match_email"`
+}
+
 // ShareHostList is every share host.
 type ShareHostList struct {
 	Hosts []ShareHost `json:"hosts"`

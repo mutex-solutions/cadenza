@@ -189,6 +189,7 @@ A signed-in person: the web and phone apps.
 | `share-hosts` | `GET /api/v1/share-hosts` | owner-only | The share hosts, each with the copies you sent there. |  | `ShareHostList` |
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
+| `share-host-can` | `GET /api/v1/share-hosts/{id}/can` | owner-only | What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people. |  | `ShareHostCan` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
 | `agent-publishing` | `GET /api/v1/agent-publishing` | owner-only | Whether agents may make public links to what they can open, where, and whether you still have to be told. |  | `AgentPublishing` |
 | `agent-publishing-seen` | `POST /api/v1/agent-publishing/seen` | owner-only | You saw the notice about what agents may publish: no device shows it again. |  |  |
@@ -199,7 +200,7 @@ A signed-in person: the web and phone apps.
 | `copy-update` | `POST /api/v1/copies/{id}/update` | owner-only | Update a copy to the original's latest version. |  | `SentCopy` |
 | `copy-sync` | `POST /api/v1/copies/{id}/sync` | owner-only | Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first. | `CopySyncInput` | `SentCopy` |
 | `copy-set` | `POST /api/v1/copies/{id}` | owner-only | Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its address stays. | `CopySetInput` | `SentCopy` |
-| `copy-renew` | `POST /api/v1/copies/{id}/renew` | owner-only | Give a public page a new address. The old one stops for good. |  | `SentCopy` |
+| `copy-renew` | `POST /api/v1/copies/{id}/renew` | owner-only | Give a public page a new address. The old one stops for good. | `CopyRenewInput` | `SentCopy` |
 | `publish-tell` | `POST /api/v1/copies/{id}/tell` | owner-only | Tell one person about a public page: an email with its address, and a row in their Shared with you. Tell several with one call each. | `PageTellInput` | `PageTold` |
 | `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed. |  |  |
 | `host-keys` | `GET /api/v1/host-keys` | owner-only | Keys other servers use to publish copies to your account here. |  | `HostKeyList` |

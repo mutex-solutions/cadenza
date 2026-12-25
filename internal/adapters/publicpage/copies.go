@@ -37,14 +37,15 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 
 // switchedOff is the page at an address that was switched off or ended. The
 // account it belongs to, and an admin, can still remove it here. The server
-// that sent the page reads from the header that it is not gone.
+// that sent the page reads from the header that it is not gone. The answer is
+// 403 because servers from before v0.3.9 take a page that answers 404 as gone.
 func (p *Pages) switchedOff(w http.ResponseWriter, r *http.Request) {
 	v := view{Title: "This link was switched off", Message: "Ask the person who gave it to you for a new one.", App: p.appBar(r)}
 	if _, err := p.removable(r); err == nil {
 		v.Remove = "/p/" + r.PathValue("slug") + "/remove"
 	}
 	w.Header().Set("Cadenza-Copy-State", "off")
-	p.render(w, http.StatusNotFound, v)
+	p.render(w, http.StatusForbidden, v)
 }
 
 // removable is the page at the address if the signed-in viewer may take it down.

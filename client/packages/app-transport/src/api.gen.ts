@@ -389,6 +389,10 @@ export interface CopyOrigin {
   at: number;
 }
 
+export interface CopyRenewInput {
+  link?: string;
+}
+
 export interface CopySetInput {
   on?: boolean;
   ends_at?: number;
@@ -793,12 +797,14 @@ export interface IncomingCopyOutput {
   id: string;
   link: string;
   state: string;
+  ends_at?: number;
+  off_at?: number;
 }
 
 export interface IncomingCopySet {
   on?: boolean;
   ends_at?: number;
-  new_address?: boolean;
+  renew?: string;
 }
 
 export interface Invite {
@@ -1756,6 +1762,12 @@ export interface ShareHost {
   created_at: number;
 }
 
+export interface ShareHostCan {
+  set_pages: boolean;
+  tell: boolean;
+  match_email: boolean;
+}
+
 export interface ShareHostInput {
   name: string;
   url: string;
@@ -1807,6 +1819,7 @@ export interface SharedList {
 
 export interface SharedQuery {
   from?: string;
+  pages?: boolean;
 }
 
 export interface ShowInput {
@@ -2427,6 +2440,8 @@ export const endpoints = {
   "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner" },
   /** Rename a share host, change its key, or switch agents' publishing and your server's publishing. */
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
+  /** What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people. */
+  "share-host-can": { method: "GET", path: "/api/v1/share-hosts/{id}/can", auth: "owner" },
   /** Forget a share host. The copies on it stay until you remove them there. */
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** Whether agents may make public links to what they can open, where, and whether you still have to be told. */
@@ -2693,6 +2708,7 @@ export interface EndpointTypes {
   "share-hosts": { input: void; output: ShareHostList };
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };
+  "share-host-can": { input: void; output: ShareHostCan };
   "share-host-remove": { input: void; output: void };
   "agent-publishing": { input: void; output: AgentPublishing };
   "agent-publishing-seen": { input: void; output: void };
@@ -2703,7 +2719,7 @@ export interface EndpointTypes {
   "copy-update": { input: void; output: SentCopy };
   "copy-sync": { input: CopySyncInput; output: SentCopy };
   "copy-set": { input: CopySetInput; output: SentCopy };
-  "copy-renew": { input: void; output: SentCopy };
+  "copy-renew": { input: CopyRenewInput; output: SentCopy };
   "publish-tell": { input: PageTellInput; output: PageTold };
   "copy-remove": { input: void; output: void };
   "host-keys": { input: void; output: HostKeyList };

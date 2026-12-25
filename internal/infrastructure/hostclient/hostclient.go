@@ -226,13 +226,12 @@ func (c *Client) CheckLink(ctx context.Context, link, copyID string) (sharing.Li
 	case (res.StatusCode == http.StatusOK || res.StatusCode == http.StatusUnauthorized) && slices.Contains(res.Header.Values("X-Robots-Tag"), pageRobots):
 		return sharing.LinkUp, nil
 	case res.StatusCode == http.StatusNotFound && res.Header.Get("X-Robots-Tag") != "":
-		switch res.Header.Get(stateHeader) {
-		case stateHidden:
+		if res.Header.Get(stateHeader) == stateHidden {
 			return sharing.LinkHidden, nil
-		case stateOff:
-			return sharing.LinkShut, nil
 		}
 		return sharing.LinkGone, nil
+	case res.StatusCode == http.StatusForbidden && res.Header.Get(stateHeader) == stateOff:
+		return sharing.LinkShut, nil
 	case res.StatusCode == http.StatusUnavailableForLegalReasons:
 		body, err := io.ReadAll(io.LimitReader(res.Body, maxErrBody))
 		if err != nil {

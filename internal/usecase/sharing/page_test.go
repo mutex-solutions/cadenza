@@ -110,7 +110,7 @@ func TestAPageEndsByTheClockAndALaterEndOpensIt(t *testing.T) {
 func TestANewAddressStopsTheOldOne(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{Name: "Customer"})
-		n, err := p.svc.RenewPage(ctx, p.ana, c.ID)
+		n, err := p.svc.RenewPage(ctx, p.ana, c.ID, "")
 		must(t, err)
 		if n.Link == c.Link || n.ID != c.ID || n.Name != "Customer" {
 			t.Fatalf("renewed %+v from %+v", n, c)
@@ -129,12 +129,53 @@ func TestANewAddressStopsTheOldOne(t *testing.T) {
 	})
 }
 
+// A lost answer to New address: asked again, the owner gets the address the
+// page moved to, and it doesn't move once more.
+func TestANewAddressAskedForAgainIsTheSameOne(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	p := published{fixture: f, svc: home, host: h.ID, w: w}
+	c := p.make(t, sharing.PublishInput{})
+	w.loseSet = true
+	_, err := home.RenewPage(ctx, f.ana, c.ID, c.Link)
+	wantKind(t, err, kernel.KindUnavailable, "a lost answer")
+	n, err := home.RenewPage(ctx, f.ana, c.ID, c.Link)
+	must(t, err)
+	again, err := home.RenewPage(ctx, f.ana, c.ID, c.Link)
+	must(t, err)
+	if n.Link == c.Link || again.Link != n.Link {
+		t.Errorf("%s, then %s, in place of %s", n.Link, again.Link, c.Link)
+	}
+	p.opens(t, n.Link, true)
+}
+
+// A lost answer to the switch leaves this server behind the host; an empty
+// call reads what the host has.
+func TestAPagesSettingsAreReadBackFromItsHost(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	p := published{fixture: f, svc: home, host: h.ID, w: w}
+	end := f.Clock.Now().Add(time.Hour).UnixMilli()
+	c := p.make(t, sharing.PublishInput{Name: "Lan"})
+	w.loseSet = true
+	_, err := home.SetPage(ctx, f.ana, c.ID, sharing.CopySetInput{On: new(false), EndsAt: &end})
+	wantKind(t, err, kernel.KindUnavailable, "a lost answer")
+	if l := copiesOf(t, home, f)[0]; l.Off {
+		t.Fatalf("listed before the host answered: %+v", l)
+	}
+	if got := p.set(t, c.ID, sharing.CopySetInput{}); !got.Off || got.EndsAt != end || got.Name != "Lan" || got.Link != c.Link {
+		t.Errorf("read back: %+v", got)
+	}
+	if l := copiesOf(t, home, f)[0]; !l.Off || l.EndsAt != end {
+		t.Errorf("listed: %+v", l)
+	}
+	p.opens(t, c.Link, false)
+}
+
 // A takedown is of an address, so a page that is down gets no other one.
 func TestAPageThatWasTakenDownGetsNoNewAddress(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{})
 		p.Sharing.UseTakedowns(func(link string) bool { return strings.HasSuffix(link, "/p/"+slugOf(c.Link)) })
-		_, err := p.svc.RenewPage(ctx, p.ana, c.ID)
+		_, err := p.svc.RenewPage(ctx, p.ana, c.ID, "")
 		wantKind(t, err, kernel.KindConflict, "a new address for a page that is down")
 		if l := copiesOf(t, p.svc, p.fixture); l[0].Link != c.Link {
 			t.Errorf("listed: %+v", l)
@@ -195,6 +236,23 @@ func TestALostPageIsFinishedUnderItsOwnName(t *testing.T) {
 	p.opens(t, b.Link, true)
 }
 
+// Two presses under one name are two pages, also when the first answer was lost.
+func TestAnotherPressDoesNotGoOnWithALostPage(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	p := published{fixture: f, svc: home, host: h.ID, w: w}
+	first := sharing.PublishInput{HostID: h.ID, SendID: "press-0001"}
+	w.lose = 1
+	_, err := home.Publish(ctx, f.ana, f.artifact, first)
+	wantKind(t, err, kernel.KindUnavailable, "a lost answer")
+	b := p.make(t, sharing.PublishInput{SendID: "press-0002"})
+	if a := p.make(t, first); a.ID == b.ID || a.Link == b.Link {
+		t.Errorf("both presses gave %+v", a)
+	}
+	if n := len(copiesOf(t, home, f)); n != 2 || len(w.made) != 2 {
+		t.Errorf("%d listed, %d made", n, len(w.made))
+	}
+}
+
 // Two publishes at once: one makes a page, the other is refused or makes its
 // own; no page is made that the list doesn't have.
 func TestTwoPublishesAtOnceLeaveNoUnlistedPage(t *testing.T) {
@@ -227,6 +285,9 @@ func TestAnOlderHostMakesNoPageWithAnEnd(t *testing.T) {
 	}
 	c, err := home.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
 	must(t, err)
+	if can, err := home.HostCan(ctx, f.ana, h.ID); err != nil || can.SetPages {
+		t.Errorf("it says it can: %+v %v", can, err)
+	}
 	_, err = home.SetPage(ctx, f.ana, c.ID, sharing.CopySetInput{On: new(false)})
 	if !kernel.HasReason(err, kernel.ReasonOldHost) || copiesOf(t, home, f)[0].Off {
 		t.Errorf("switched off on an older host: %v", err)
@@ -242,7 +303,7 @@ func TestOnlyTheOwnerSetsAPublicPage(t *testing.T) {
 		off := sharing.CopySetInput{On: new(false)}
 		_, err := p.svc.SetPage(ctx, p.bao, c.ID, off)
 		wantKind(t, err, kernel.KindNotFound, "somebody else's page")
-		_, err = p.svc.RenewPage(ctx, p.bao, c.ID)
+		_, err = p.svc.RenewPage(ctx, p.bao, c.ID, "")
 		wantKind(t, err, kernel.KindNotFound, "a new address for somebody else's page")
 		_, err = p.svc.SetPage(ctx, p.ana, c.ID, sharing.CopySetInput{Name: new(strings.Repeat("x", 81))})
 		wantKind(t, err, kernel.KindInvalid, "a long name")

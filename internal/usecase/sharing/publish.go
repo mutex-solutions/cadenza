@@ -110,7 +110,7 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 		if made != nil {
 			return s.sentWire(ctx, made, h.Name)
 		}
-		sent.ID = id
+		sent.ID, sent.Pressed = id, true
 	}
 	if !o.page.EndsAt.IsZero() {
 		if err := s.checkSetsPages(ctx, h); err != nil {
