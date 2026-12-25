@@ -137,22 +137,29 @@ accounts. Set it back to `open` when it is over. `/api/v1/version` shows the mod
 
 ### EmailJump
 
-The server gave the mail server more than 300 emails in an hour, sent or failed. Most are sign-in codes; invites are
-the rest.
+The server gave the mail server more than 300 emails in an hour, sent or failed. All kinds count together: sign-in
+codes, invites, address checks, and the emails about reports and takedowns. Each new report is one email to every admin.
 
 1. With [SignupJump](#signupjump): somebody makes accounts in bulk. Follow that section.
 2. Without it: somebody may be asking for codes for addresses that are not theirs. The server's log has no client
    addresses, so find who sends those requests at the edge (Cloudflare) and block them there.
 3. With open sign-up every address that asks gets an email. [Close sign-up](#close-sign-up) and only existing accounts
    get codes.
-4. Check the mail provider's page for bounces and complaints. Too many of them can get the sender blocked.
+4. Many new reports under **Admin → Content reports**: the emails are about those, and closing sign-up doesn't stop
+   them, since the report form needs no account. Block the senders at the edge, and check that Turnstile is on.
+5. Check the mail provider's page for bounces and complaints. Too many of them can get the sender blocked.
 
 ### EmailsFailing
 
 More than 10 emails failed in an hour, and they are over a fifth of all. People may not get their sign-in codes.
 
-1. The log says why: `sending a sign-in email failed`, with a reason and the mail server's code. `/healthz` also says
-   when the settings stop every email.
+1. Look in the log. `/healthz` also says when the settings stop every email.
+   - Sign-in codes: `sending a sign-in email failed`, with a reason and the mail server's code.
+   - Invites sent when sharing something: `sending an invite email failed`.
+   - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines, which
+     start with `emailing the reporter` and `emailing the account`.
+   - Not logged: a failed account invite and a failed address check. The person who asked sees it in the app. With
+     no line in the log it is one of these; ask for a sign-in code yourself, and if that fails too, the log says why.
 2. Every email fails: is the mail provider up, is its password still valid, is its sending limit used?
 3. Only some fail: the mail server refuses the addresses. With many new addresses it is a script; see
    [EmailJump](#emailjump).
