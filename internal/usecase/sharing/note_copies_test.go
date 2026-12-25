@@ -3,6 +3,8 @@ package sharing_test
 import (
 	"context"
 	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
+
+var tags = regexp.MustCompile(`<[^>]*>`)
 
 // writer is Ana writing a canvas that saves itself.
 type writer struct {
@@ -62,7 +66,8 @@ func (w *writer) sentTo(t *testing.T) (sent sharing.SentCopy, reads func() strin
 		t.Helper()
 		got, err := w.Sharing.SharedCopy(ctx, w.bao, item)
 		must(t, err)
-		return got.Content.Summary
+		// The reader's app gets the text as shown, never its Markdown.
+		return strings.TrimSpace(tags.ReplaceAllString(got.Content.Post.SummaryHTML, ""))
 	}
 }
 

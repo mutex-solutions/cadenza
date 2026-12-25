@@ -14,8 +14,8 @@ import (
 // Random runs of two devices saving, an agent reading and posting, pauses,
 // late saves and versions put back, in any order. After every step: a text the server took is
 // a version or the text now, unless a save was made from it; a late save
-// changes nothing; and no agent version is taken that was made without the
-// text now.
+// changes nothing; and an agent version is taken only when every version
+// since the one it was made from is that agent's own, and no text waits.
 func TestNoLetterIsLostInAnyOrder(t *testing.T) {
 	for seed := int64(1); seed <= 12; seed++ {
 		t.Run(fmt.Sprint("seed ", seed), func(t *testing.T) {
@@ -40,6 +40,10 @@ type randomRun struct {
 	agentBase int
 	agentRead string
 	next      int
+	// count is how many versions there are; others is the last one the agent did not make.
+	count, others int
+	// took: the step's agent version was taken.
+	took bool
 }
 
 func newRandomRun(t *testing.T, rng *rand.Rand) *randomRun {
@@ -47,7 +51,7 @@ func newRandomRun(t *testing.T, rng *rand.Rand) *randomRun {
 	n.typed(t, "Note", "start")
 	n.rest(t, library.KeepAfter)
 	n.allowEdit(t, n.ed)
-	return &randomRun{notes: n, rng: rng, devs: []*device{{rev: n.rev}, {rev: n.rev}}, owed: map[string]bool{"start": true}}
+	return &randomRun{notes: n, rng: rng, devs: []*device{{rev: n.rev}, {rev: n.rev}}, owed: map[string]bool{"start": true}, count: 1, others: 1}
 }
 
 func (r *randomRun) fresh(who string) string {
@@ -84,6 +88,10 @@ func (r *randomRun) step(t *testing.T, i int) {
 		mustOK(t, err)
 	}
 	after, versions := r.now(t), r.texts(t)
+	if len(versions) > r.count && !r.took {
+		r.others = len(versions)
+	}
+	r.count, r.took = len(versions), false
 	for text := range r.owed {
 		if text != after.Body && !slices.Contains(versions, text) {
 			t.Fatalf("step %d, %s: %q is neither a version nor the text now", i, what, text)
@@ -155,18 +163,19 @@ func (r *randomRun) agentReads(t *testing.T, before library.DraftView) string {
 }
 
 // agentPosts: the agent posts what it made from its last read. It is taken
-// exactly when that read is still the text now.
+// exactly when nobody else made a version since that read and no text waits:
+// its own versions may follow each other.
 func (r *randomRun) agentPosts(t *testing.T, before library.DraftView) string {
 	text := r.fresh("agent")
 	// A version put back may repeat the text the agent read: it is newer all the same.
-	seen := r.agentBase == before.BaseVersion && r.agentRead == before.Body
+	seen := !before.Dirty && r.agentBase >= r.others
 	what := fmt.Sprintf("agent posts %q from version %d", text, r.agentBase)
 	_, err := r.Library.Show(ctx, r.ed, library.ShowInput{Title: "Note", ThreadID: r.art, RetryID: text, BaseVersion: r.agentBase, Attachments: note(text)})
 	switch {
 	case err == nil && !seen:
 		t.Fatalf("%s: taken, but the agent had read %q and the text now was %q", what, r.agentRead, before.Body)
 	case err == nil:
-		r.owed[text] = true
+		r.owed[text], r.took = true, true
 	case !kernel.Is(err, kernel.KindConflict) || seen:
 		t.Fatalf("%s: refused, read %q, text now %q: %v", what, r.agentRead, before.Body, err)
 	}
