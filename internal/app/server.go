@@ -155,7 +155,11 @@ func assemble(p parts) *Server {
 	mux.HandleFunc("GET /api/v1/server/qr.svg", s.serveQR)
 	api.SetChecks(hc)
 	requests := observe.NewRequests()
-	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
+	met := &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)}
+	if m, ok := p.Mailer.(mailCounter); ok {
+		met.mails = m.Sent
+	}
+	mux.Handle("GET /metrics", met)
 	if cfg.Split() {
 		mux.Handle("/", toWebApp(cfg.Hosted.WebURL))
 		// The /p/ and /s/ pages draw with the viewer from this server.

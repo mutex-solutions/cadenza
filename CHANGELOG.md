@@ -67,6 +67,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - CLI and MCP: `cadenza open` has `--edit`, prints `can_edit` and your human's earlier decisions, and remembers the
   version each agent session opened in `.cadenza/versions/`, which `cadenza post --artifact` sends by itself (MCP:
   `base_version`). When the last post is only a question, `open` gives the latest version and the question.
+- Server: `/metrics` has `cadenza_accounts`, `cadenza_stored_bytes` and `cadenza_emails_total` (sent and failed).
+  The hosted alert rules warn on a sudden rise in accounts, emails or stored files and when emails fail. The log says why
+  an invite email failed.
+- Server: a test runs every PostgreSQL migration as a database user that only owns its database, so an upgrade
+  never needs a superuser.
 
 ### Changed
 
@@ -192,6 +197,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   permission in Settings says when that agent can still read or edit the artifact.
 - Web: Settings shows a whole access request on a narrow screen. Turning Keep up to date on or off shows at once in
   other open windows.
+- Server: an email counts as sent once the mail server took it, also when that server then hangs up. Until now the app
+  could say that an invite was not emailed although it had arrived.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.

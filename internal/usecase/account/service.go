@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,6 +45,8 @@ type Deps struct {
 	Renderer Renderer
 	Clock    kernel.Clock
 	Config   Config
+	// Log is for what goes wrong after an action succeeded; nil drops it.
+	Log *slog.Logger
 }
 
 // Service implements the account use cases. The mode and the suspended
@@ -77,6 +80,9 @@ func (s *Service) DefaultQuota() Quota { return s.d.Config.DefaultQuota }
 func NewService(d Deps) *Service {
 	if d.Config.InvitesPerDay <= 0 {
 		d.Config.InvitesPerDay = DefaultInvitesPerDay
+	}
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
 	}
 	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
 		exports:   map[kernel.OwnerID]*lastExport{},

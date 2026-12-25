@@ -15,6 +15,12 @@ import (
 // counts the messages it accepted.
 func plainServer(t *testing.T) (addr string, accepted *int) {
 	t.Helper()
+	return plainServerWithGoodbye(t, "221 bye\r\n")
+}
+
+// plainServerWithGoodbye answers QUIT with bye and hangs up.
+func plainServerWithGoodbye(t *testing.T, bye string) (addr string, accepted *int) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +58,7 @@ func plainServer(t *testing.T) (addr string, accepted *int) {
 						inData = true
 						w("354 go on")
 					case line == "QUIT":
-						w("221 bye")
+						_, _ = c.Write([]byte(bye))
 						return
 					default:
 						w("250 ok")
@@ -93,5 +99,39 @@ func TestPlainSMTPToAnotherComputerFailsLoudly(t *testing.T) {
 	local := mailerTo(t, "smtp://localhost:25", addr)
 	if err := local.Send(context.Background(), account.Mail{To: "a@example.com", Subject: "s", Text: "t"}); err != nil || !local.Enabled() {
 		t.Fatalf("local plain: %v", err)
+	}
+}
+
+// Every message the mail server took and every attempt that failed is
+// counted, for the operator's alert on a sudden rise.
+func TestSendsAreCounted(t *testing.T) {
+	addr, _ := plainServer(t)
+	mail := account.Mail{To: "a@example.com", Subject: "s", Text: "t"}
+	local := mailerTo(t, "smtp://localhost:25", addr)
+	for range 2 {
+		if err := local.Send(context.Background(), mail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sent, failed := local.Sent(); sent != 2 || failed != 0 {
+		t.Fatalf("local: %d sent, %d failed", sent, failed)
+	}
+	remote := mailerTo(t, "smtp://relay.example.com:25", addr)
+	_ = remote.Send(context.Background(), mail)
+	if sent, failed := remote.Sent(); sent != 0 || failed != 1 {
+		t.Fatalf("remote: %d sent, %d failed", sent, failed)
+	}
+}
+
+// A mail server that took the message and then hangs up, or complains, instead
+// of saying goodbye has the message: it is sent, not failed.
+func TestAMessageTheServerTookIsSentHoweverItSaysGoodbye(t *testing.T) {
+	for _, bye := range []string{"", "421 too busy\r\n"} {
+		addr, _ := plainServerWithGoodbye(t, bye)
+		m := mailerTo(t, "smtp://localhost:25", addr)
+		err := m.Send(context.Background(), account.Mail{To: "a@example.com", Subject: "s", Text: "t"})
+		if sent, failed := m.Sent(); err != nil || sent != 1 || failed != 0 {
+			t.Fatalf("goodbye %q: err %v, %d sent, %d failed", bye, err, sent, failed)
+		}
 	}
 }

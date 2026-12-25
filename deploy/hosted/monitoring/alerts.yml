@@ -1,6 +1,6 @@
 # Alerts for the hosted service. severity "page" wakes the on-call person;
 # "ticket" waits for working hours. Every alert links to its runbook section.
-# A Go test checks that every cadenza_* metric named here exists in /metrics.
+# A Go test checks that every cadenza_* metric named here exists in /metrics; alerts_test.yml tests the growth rules.
 groups:
   - name: cadenza-availability
     rules:
@@ -96,3 +96,33 @@ groups:
         annotations:
           summary: "A counter-noticed takedown's waiting period ended: restore it or record court action"
           runbook: docs/maintainers/hosted-runbook.md#restoredue
+
+  # Sign-up is open: a sudden rise in accounts, email or stored files is abuse until shown otherwise.
+  # Gauges are compared with the lowest value of the last hour: a delete before the rise hides nothing, and a new
+  # pod, which is a new series, changes nothing. increase() estimates a little high, so floor() gives whole emails.
+  - name: cadenza-growth
+    rules:
+      - alert: SignupsJump
+        expr: max(cadenza_accounts) - min(min_over_time(cadenza_accounts[1h])) > 20
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than 20 new accounts in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#signupsjump
+      - alert: EmailsJump
+        expr: floor(sum(increase(cadenza_emails_total[1h]))) > 100
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than 100 emails sent or tried in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#emailsjump
+      - alert: EmailsFailing
+        expr: floor(sum(increase(cadenza_emails_total{result="failed"}[30m]))) > 5
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than 5 emails failed in half an hour: sign-in links and invites may not arrive"
+          runbook: docs/maintainers/hosted-runbook.md#emailsfailing
+      - alert: StorageJump
+        expr: max(cadenza_stored_bytes) - min(min_over_time(cadenza_stored_bytes[1h])) > 5 * 1024 * 1024 * 1024
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than 5 GB of new files in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#storagejump

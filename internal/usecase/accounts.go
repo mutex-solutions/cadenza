@@ -33,7 +33,7 @@ type AccountPorts struct {
 func NewAccount(ctx context.Context, s Settings, p AccountPorts) (*account.Service, error) {
 	bytes, _ := p.Blobs.(account.Blobs) // disk and S3 storage both read and write bytes
 	svc := account.NewService(account.Deps{Store: p.Store, Settings: p.Settings, Mailer: p.Mailer, Archive: p.Archive,
-		Blobs: bytes, Sweeper: p.Sweeper, Remover: p.Remover, Renderer: p.Renderer, Clock: p.Clock, Config: s.Account})
+		Blobs: bytes, Sweeper: p.Sweeper, Remover: p.Remover, Renderer: p.Renderer, Clock: p.Clock, Config: s.Account, Log: p.Log})
 	if err := svc.Load(ctx); err != nil {
 		return nil, fmt.Errorf("accounts: %w", err)
 	}

@@ -67,9 +67,9 @@ hand: its files would have no signature.
 Never create a release for the tag by hand either: the workflow refuses a tag that already has a public release, so that
 no unsigned file gets into it. If there is one, delete that release but keep the tag, then run the failed jobs again.
 
-The hosted server then updates through Argo CD: the infrastructure repository's Image Updater follows the image's
-semver tags and rolls it out ([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md),
-including rollback).
+The hosted server then updates through Argo CD: the infrastructure repository names the versions it may take, and a new
+stable tag that fits rolls out by itself. Make a database dump before you push the tag
+([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md), including rollback).
 
 `install.sh`, `install.ps1`, `install-server.sh`, `install-docker.sh` and `brew install mutex-solutions/tap/cadenza`
 read from that release.

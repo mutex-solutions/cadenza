@@ -120,6 +120,10 @@ jobs:
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
           sh scripts/test-compose-up.sh
+      - name: Hosted alert rules
+        run: >-
+          docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool
+          prom/prometheus:v3.5.0 test rules alerts_test.yml
       # Dependencies change only with Go or web code.
       - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6

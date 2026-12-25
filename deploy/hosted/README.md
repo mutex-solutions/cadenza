@@ -29,7 +29,7 @@ The release workflow (`.github/workflows/release.yml`) builds and pushes two ima
 release tag (`v0.2.5`); stable `vX.Y.Z` tags also move `latest`, prereleases do not. Both are `linux/amd64` for now.
 
 The hosted server runs on a Kubernetes cluster deployed by Argo CD from a **separate infrastructure repository**; this repository holds no Kubernetes manifests and no deploy scripts
-for it. Argo CD Image Updater follows the image's semver release tags. What those manifests must respect:
+for it. Argo CD Image Updater takes the newest release tag that repository allows. What those manifests must respect:
 
 - **One API replica, never overlapping.** Live updates are put in order inside the server process, so only one
   server may use the database. The server holds a Postgres advisory lock while it runs; a second one refuses to
@@ -98,7 +98,7 @@ Cloudflare can't be reached those forms are refused with "try again in a minute"
 | File | What it is |
 |---|---|
 | `cadenza.env.example` | The hosted API's environment, for the infrastructure repository to set. |
-| `monitoring/` | Prometheus scrape config, alert rules, blackbox probes, an Alertmanager example. |
+| `monitoring/` | Prometheus scrape config, alert rules and their tests, blackbox probes, an Alertmanager example. |
 
 The on-call runbook is [docs/maintainers/hosted-runbook.md](../../docs/maintainers/hosted-runbook.md). How a
 release reaches production is in
@@ -114,14 +114,17 @@ setting.
 
 1. **DNS and TLS.** `cadenza.mutex.solutions` → the cluster through Cloudflare Tunnel; Cloudflare's edge holds the
    certificate.
-2. **Postgres.** Create the `cadenza` database and user; note the URL with `sslmode=require`. Turn on daily
-   backups and point-in-time recovery.
+2. **Postgres.** Create the `cadenza` database and a user that owns it; note the URL with `sslmode=require`.
+   The user must not be a superuser: one that is reads every other database on the same server. Cadenza needs
+   no more than its own database (a test runs every migration that way). Turn on daily backups and
+   point-in-time recovery.
 3. **R2.** Create the `cadenza` bucket and an API token limited to it. Add a CORS rule:
    origins `https://cadenza.mutex.solutions`; methods `GET, PUT, HEAD`; headers `content-type,
    x-amz-checksum-sha256, x-amz-meta-upload-id`; expose `ETag`; max age 3600.
 4. **Secrets and settings.** Put the API's environment (`cadenza.env.example`) into the infrastructure repository
    and its secrets store.
-5. **Deploy** a release tag through Argo CD (Image Updater picks up the newest semver tag).
+5. **Deploy** a release that the infrastructure repository allows
+   ([deploying hosted](../../docs/maintainers/deploying-hosted.md)).
 6. **First account.** Set `CADENZA_OWNER_EMAIL` to the owner's address before the first start (it needs
    `CADENZA_SMTP_URL`) and confirm Public mode (`CADENZA_MODE=public` locks it). There is no setup step and no setup
    token: the server works from the start, shows the normal sign-in page and stays invite-only. Its log says
@@ -173,11 +176,14 @@ are shown for reference and are not enforced as account quotas.
 - **Reports:** anyone reports a page or file at `https://cadenza.mutex.solutions/report`. Each report logs a
   `content reported` warning and raises `cadenza_reports_open`; the `ReportWaiting` alert opens a ticket if one
   waits a day. Decisions, counter-notices and the 10-business-day wait are in the runbook.
+- **Open sign-up:** `/metrics` has `cadenza_accounts`, `cadenza_emails_total` and `cadenza_stored_bytes`. The
+  alerts `SignupsJump`, `EmailsJump` and `StorageJump` open a ticket on a sudden rise; `CADENZA_SIGNUP=invite`
+  closes sign-up while accounts keep working (runbook).
 - **Takedown:** disabling a report makes its address, and everything under it, answer `451`, with a link to the
   counter-notice form.
 - **Rate limits** on every call that needs no sign-in, and quotas per account (above).
 - **Repeat infringers:** look up earlier reports for the same account in `GET /api/v1/reports` before deciding;
-  account suspension exists today (Settings → Accounts); permanent account deletion is not implemented yet.
+  an account can be disabled today (**Admin → Users**); permanent account deletion is not implemented yet.
 
 ## What the infra teammate must provide
 

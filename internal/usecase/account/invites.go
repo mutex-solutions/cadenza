@@ -122,12 +122,17 @@ func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID,
 }
 
 // mail sends m if email is set up; false if it is off or failed (the
-// invite stands, and its link can be copied instead).
+// invite stands, and its link can be copied instead). The log says why it
+// failed, for the operator.
 func (s *Service) mail(ctx context.Context, m Mail) bool {
 	if s.d.Mailer == nil || !s.d.Mailer.Enabled() {
 		return false
 	}
-	return s.d.Mailer.Send(ctx, m) == nil
+	if err := s.d.Mailer.Send(ctx, m); err != nil {
+		s.d.Log.Warn("sending an invite email failed", "error", err)
+		return false
+	}
+	return true
 }
 
 func inviteMail(to, by, link string) Mail {

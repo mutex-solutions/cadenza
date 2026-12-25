@@ -134,6 +134,40 @@ A takedown was answered with a counter-notice and the waiting period (10–14 bu
 person who sent the notice told us they filed a court action, restore the content (`restore`); if they did, keep
 it down for good with `uphold` and a note.
 
+### SignupsJump
+
+The server has over 20 accounts more than at the lowest point of the last hour (`cadenza_accounts`). Accounts made and
+deleted again in between are not counted. Look at the newest ones in the web app under **Admin → Users**, at the end of
+the list: many addresses of one made-up domain, or names that are random letters, are somebody's script. Open each and
+choose **Disable**.
+
+If it goes on, close sign-up: set `CADENZA_SIGNUP=invite` and restart. Everybody who has an account keeps it and signs
+in as before. Meanwhile only admins can invite people, and somebody new who is sent a copy by email can't sign up to see
+it. Set it back to `open` when it is over.
+
+### EmailsJump
+
+Cadenza sent or tried to send more than 100 emails in an hour (`cadenza_emails_total`). Every sign-in code, email check
+and invite is one, and one that failed counts too: with [EmailsFailing](#emailsfailing), look there first.
+With [SignupsJump](#signupsjump) it is the same event. Alone, somebody asks for sign-in codes for other people's
+addresses, or one account sends many invites. Each address and each account already has a limit, so the harm is to
+the sender's reputation: if the mail provider complains, close sign-up as above.
+
+### EmailsFailing
+
+The mail server refused or did not answer more than 5 emails in half an hour (`cadenza_emails_total{result="failed"}`).
+If it takes none, nobody gets a sign-in code or an invite meanwhile; people who use a passkey or a password are not
+affected. The log says why (`connecting to the mail server failed`, `the mail server refused the sign-in`). Check that the mail
+server is up, that the password in `CADENZA_SMTP_URL` still works and that the network lets the server reach it.
+
+### StorageJump
+
+Stored files grew by more than 5 GB since the lowest point of the last hour (`cadenza_stored_bytes`: what counts against
+the accounts' limits). **Admin → Users** shows how much each account stores, never what: open the newest ones. A new
+account that fills its limit at once and publishes pages is the usual abuse. You can read only what is public: a link
+somebody sent you, or the page kept with a report under **Admin → Content reports**. If it is abuse, choose **Disable**.
+Many new accounts doing so is [SignupsJump](#signupsjump).
+
 ## Takedown notices
 
 Notices come in through the form at `https://cadenza.mutex.solutions/report` (or by email to the designated agent;
@@ -163,15 +197,14 @@ went to court; no counter-notice is accepted after that).
 
 ## Deploy
 
-A stable release tag publishes the image, which Argo CD Image Updater picks up and Argo CD rolls out
-([deploying hosted](deploying-hosted.md)). The server is one replica with the `Recreate` strategy: the
-old server stops before the new one starts. Never start a new server next to the old one: only one server may use
+A stable release tag publishes the image. It goes live by itself when the infrastructure repository allows that version,
+so make a database dump first ([deploying hosted](deploying-hosted.md)). The server is one replica with the `Recreate`
+strategy: the old server stops before the new one starts. Never start a new server next to the old one: only one server may use
 the database (advisory lock), so the new one would refuse to start.
 
 ## Rollback
 
-Pin the API image to the previous release tag in the infrastructure repository and let Argo CD sync (pause Image
-Updater for it until a fix is released).
+Name exactly the previous release in the infrastructure repository, by a merge request, and let Argo CD sync.
 
 **Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
 `pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling

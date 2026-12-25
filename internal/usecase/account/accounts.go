@@ -84,6 +84,22 @@ func (s *Service) CheckSignIn(ctx context.Context, id kernel.OwnerID) error {
 	return nil
 }
 
+// Totals is how many accounts the server has and how many bytes of files
+// count against them, for metrics.
+func (s *Service) Totals(ctx context.Context) (accounts, bytes int64, err error) {
+	if accounts, err = s.d.Store.CountAccounts(ctx); err != nil {
+		return 0, 0, err
+	}
+	usage, err := s.d.Store.AllUsage(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, u := range usage {
+		bytes += u.Bytes
+	}
+	return accounts, bytes, nil
+}
+
 // Accounts lists every account with its role and usage, never content.
 func (s *Service) Accounts(ctx context.Context) (List, error) {
 	all, err := s.d.Store.ListAccounts(ctx)

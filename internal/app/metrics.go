@@ -21,7 +21,10 @@ type metrics struct {
 	token    string
 	requests *observe.Requests
 	streams  func() int64
-	version  string
+	// mails is how many emails were sent and how many attempts failed since
+	// the start; nil without a mail server.
+	mails   func() (sent, failed uint64)
+	version string
 }
 
 func (m *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -40,9 +43,15 @@ func (m *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.s.log.Debug("writing metrics", "error", err)
 		return
 	}
-	if err := observe.WriteFamilies(w, append(m.families(), m.legalFamilies(r.Context())...)); err != nil {
+	fams := append(m.families(), m.legalFamilies(r.Context())...)
+	if err := observe.WriteFamilies(w, append(fams, m.growthFamilies(r.Context())...)); err != nil {
 		m.s.log.Debug("writing metrics", "error", err)
 	}
+}
+
+// mailCounter is a mailer that counts what it sent (the SMTP mailer).
+type mailCounter interface {
+	Sent() (sent, failed uint64)
 }
 
 // families are the values read at scrape time.
@@ -97,6 +106,27 @@ func (m *metrics) legalFamilies(ctx context.Context) []observe.Family {
 			Help:    "Counter-noticed takedowns whose waiting period ended: restore them or record the court case.",
 			Samples: []observe.Sample{{Value: float64(due)}}},
 	}
+}
+
+// growthFamilies are what open sign-up can be abused for: accounts, email
+// and storage. An alert on a sudden rise tells the operator before the mail
+// server's reputation or the disk is spent.
+func (m *metrics) growthFamilies(ctx context.Context) []observe.Family {
+	var sent, failed uint64
+	if m.mails != nil {
+		sent, failed = m.mails()
+	}
+	fams := []observe.Family{{Name: "cadenza_emails_total", Type: "counter", Help: "Emails since the start: taken by the mail server, or failed.",
+		Samples: []observe.Sample{{Labels: []string{"result", "sent"}, Value: float64(sent)}, {Labels: []string{"result", "failed"}, Value: float64(failed)}}}}
+	accounts, bytes, err := m.s.accounts.Totals(ctx)
+	if err != nil {
+		m.s.log.Warn("counting accounts for metrics", "error", err)
+		return fams
+	}
+	return append(fams,
+		observe.Family{Name: "cadenza_accounts", Type: "gauge", Help: "Accounts on this server.", Samples: []observe.Sample{{Value: float64(accounts)}}},
+		observe.Family{Name: "cadenza_stored_bytes", Type: "gauge", Help: "Bytes of files that count against the accounts' storage limits.",
+			Samples: []observe.Sample{{Value: float64(bytes)}}})
 }
 
 // walReporter is a store that checkpoints a write-ahead log (SQLite).
