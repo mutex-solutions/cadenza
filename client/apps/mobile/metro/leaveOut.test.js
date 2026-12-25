@@ -40,5 +40,10 @@ describe("code left out of the phone app", () => {
 
   // -- Drawing --
 
+  it("says so when the app draws an svg with a transform text after all", () => {
+    const { parse } = load("./metro/empty/svgTransform.js");
+    expect(() => parse("rotate(45)")).toThrow(/leaves out react-native-svg's transform text/);
+  });
+
   // -- What the engine has itself --
 });

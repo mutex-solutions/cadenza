@@ -6,6 +6,17 @@ const path = require("node:path");
 /** Each rule: the file left out, the only file that may ask for it, and what takes its place. */
 const LEFT_OUT = [
   // -- Drawing --
+  // Reads transform="rotate(45)" and style transforms. Our icons are fixed shapes without one (src/ui/svgShapes.ts).
+  {
+    file: "react-native-svg/src/lib/extract/transform.js",
+    from: "react-native-svg/src/lib/extract/extractTransform.ts",
+    instead: "svgTransform.js",
+  },
+  {
+    file: "react-native-svg/src/lib/extract/transformToRn.js",
+    from: "react-native-svg/src/lib/extract/extractTransform.ts",
+    instead: "svgTransform.js",
+  },
 
   // -- What the engine has itself --
 ];
