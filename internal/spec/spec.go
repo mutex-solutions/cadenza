@@ -227,13 +227,17 @@ const (
 	FeatureQueuedFiles = "queued-files"
 	// FeatureReplyFiles: files.
 	FeatureReplyFiles = "reply-files"
+	// FeatureSendOnce: copy-send knows a send by its send_id, so asking again
+	// after a lost answer makes no second copy. An older server ignores the
+	// id, and sends again to somebody whose copy was removed meanwhile.
+	FeatureSendOnce = "send-once"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
-		FeatureQueuedFiles, FeatureReplyFiles}
+		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce}
 }
 
 // Discovery is whether the server announces itself on the local network.
