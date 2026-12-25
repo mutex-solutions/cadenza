@@ -344,7 +344,7 @@ export {
   removeAgentLinkAsk,
 } from "./sharing/agentPublishing.ts";
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
-export { MAX_REPORT_REASON, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
+export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {

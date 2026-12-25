@@ -72,6 +72,24 @@ describe("SharedCopyScreen", () => {
     expect(client.call).toHaveBeenLastCalledWith("shared-report", { params: { id: "c1" }, body: { reason: "rude", version: 2 } });
   });
 
+  it("takes a reason of 1,000 characters of any kind, and with one more says so and sends nothing", async () => {
+    const client = fakeClient({ shared: () => ({ items: [item] }), "shared-copy": () => copy, "shared-report": () => undefined });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await fireEvent.press(await screen.findByRole("button", { name: "Report" }));
+    expect(screen.getByTestId("report-why").props.maxLength).toBeUndefined(); // it would cut, and count some characters twice
+    await fireEvent.changeText(screen.getByTestId("report-why"), "𠀀".repeat(1001));
+    expect(screen.getByText(/At most 1,000 characters fit here, and this is 1,001\./)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-send"));
+    expect(client.call).not.toHaveBeenCalledWith("shared-report", expect.anything());
+    await fireEvent.changeText(screen.getByTestId("report-why"), "𠀀".repeat(1000));
+    await fireEvent.press(screen.getByTestId("report-send"));
+    await waitFor(() => expect(screen.queryByTestId("report-why")).toBeNull());
+    expect(client.call).toHaveBeenLastCalledWith("shared-report", {
+      params: { id: "c1" },
+      body: { reason: "𠀀".repeat(1000), version: 2 },
+    });
+  });
+
   it("takes the copy out of the library and goes back, on a source that can", async () => {
     let fail = true;
     const client = fakeClient({

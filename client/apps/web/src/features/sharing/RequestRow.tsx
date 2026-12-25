@@ -1,10 +1,11 @@
 /** One share request: who sent it and what kind of thing, never the title until you choose Show title. */
 import { useState } from "react";
-import { looksLikeWarning, MAX_REPORT_REASON, sharedLine } from "@cadenza/app-state";
+import { looksLikeWarning, reasonProblem, sharedLine } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { ReasonField } from "./ReasonField.tsx";
 
 export function RequestRow({
   item,
@@ -68,6 +69,7 @@ export function RequestRow({
           title={`Block and report @${item.from.handle}?`}
           confirmLabel={S.sharing.block}
           danger
+          disabled={!!reasonProblem(reason)}
           onClose={() => setBlocking(false)}
           onConfirm={() => decide("block", reason.trim())}
         >
@@ -75,10 +77,7 @@ export function RequestRow({
             Everything they sent you is hidden and they can't send you more. The server's admins get a report with what they sent. Undo
             lifts the block.
           </p>
-          <label className="share-reason">
-            Why? (optional, the admins read it)
-            <textarea value={reason} maxLength={MAX_REPORT_REASON} rows={3} onChange={(e) => setReason(e.target.value)} />
-          </label>
+          <ReasonField value={reason} onChange={setReason} />
         </Confirm>
       )}
     </li>

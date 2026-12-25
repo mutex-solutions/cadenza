@@ -4,7 +4,15 @@ import { ApiError, type Client } from "@cadenza/app-transport";
 const TOO_OLD = "This server is too old to take reports. Ask its admin to update it.";
 
 /** The most characters a reason may hold, with Report and with Block and report. A server before v0.4.0 refuses or cuts one over 900 bytes. */
-export const MAX_REPORT_REASON = 1000;
+const MAX_REPORT_REASON = 1000;
+
+/** What is wrong with a reason that is too long to send, or "". It counts characters as the server does: an emoji is one. */
+export function reasonProblem(why: string): string {
+  const length = [...why.trim()].length;
+  if (length <= MAX_REPORT_REASON) return "";
+  const text = (n: number) => n.toLocaleString("en-US");
+  return `At most ${text(MAX_REPORT_REASON)} characters fit here, and this is ${text(length)}. Shorten it to send it.`;
+}
 
 /** The copy to report, and the version on screen when it is known: the sender can change the copy meanwhile. */
 export interface CopyToReport {
