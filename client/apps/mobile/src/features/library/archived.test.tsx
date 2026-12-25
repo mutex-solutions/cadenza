@@ -32,7 +32,7 @@ describe("Archived on the phone", () => {
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: "Restore Checkout" }));
     expect(call).toHaveBeenCalledWith("thread-status", { params: { id: "a1" }, body: { status: "active" } });
-    expect(library.reload).toHaveBeenCalledWith("home");
+    expect(library.returned).toHaveBeenCalledWith("home", "a1");
     expect(toast.mock.calls[0]![0]).toBe("Restored");
   });
 

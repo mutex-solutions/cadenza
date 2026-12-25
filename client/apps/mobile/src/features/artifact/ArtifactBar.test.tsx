@@ -95,13 +95,13 @@ describe("ArtifactBar", () => {
     expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } });
     expect(s.shell.toast.mock.calls[0]![0]).toBe("Restored");
   });
-  it("Reopen takes it out of the Archived list", async () => {
+  it("Restore takes it out of the Archived list", async () => {
     const s = setup(aView({ thread: aThread({ status: "archived" }) }));
     const library = fakeLibrary({ filter: { ...EMPTY_FILTER, also: ["archived"] } });
     s.shell.sources = { ...s.shell.sources, library } as never;
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Reopen" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Restore" }));
     await waitFor(() => expect(library.removed).toHaveBeenCalledWith("src1", "t1"));
     expect(library.returned).not.toHaveBeenCalled();
   });
