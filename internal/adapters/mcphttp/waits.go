@@ -57,7 +57,7 @@ func (b *backend) waitPosted(ctx context.Context, id string, d time.Duration) (a
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()
 	defer sub.close()
-	return b.waitPost(ctx, id, deadline, func(thread string) bool {
+	return b.waitPost(ctx, listening, id, deadline, func(thread string) bool {
 		return sub.napFor(listening, deadline, func(e eventlogdomain.Event) bool {
 			return e.Kind == spec.EventQuestionChanged && e.ThreadID == thread
 		})
@@ -115,7 +115,7 @@ func (b *backend) hold(d time.Duration, kind, id string, state func() (waiting b
 	for {
 		waiting, err := state()
 		if err != nil {
-			return err
+			return b.endedOr(ctx, err)
 		}
 		if !waiting {
 			if taken, err := b.handOver(ctx, take); taken || err != nil {
@@ -142,6 +142,15 @@ func (b *backend) handOver(ctx context.Context, take func(context.Context) (bool
 		return false, kernel.Unavailable("the wait ended before you got the answer").WithFix("make the same call again; the answer is still there")
 	}
 	return taken, err
+}
+
+// endedOr is err, or that the key ended: that comes before what else the state
+// of a wait says.
+func (b *backend) endedOr(ctx context.Context, err error) error {
+	if _, ended := b.d.Access.Authenticate(ctx, b.key); kernel.Is(ended, kernel.KindUnauthorized) {
+		return ended
+	}
+	return err
 }
 
 // waker wakes a polling wait when an event names what it waits on; without

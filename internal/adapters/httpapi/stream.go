@@ -109,7 +109,8 @@ func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner ker
 	return a.holdUntil(w, r, owner, h, func(e eventlogdomain.Event) bool { return e.Kind == h.kind && e.RefID == h.id }, state)
 }
 
-// holdUntil is holdUntilDecided for any event that may change the state.
+// holdUntil is holdUntilDecided for any event that may change the state. A key
+// that ended while the call was held gets no answer.
 func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, h held, changed func(eventlogdomain.Event) bool,
 	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
@@ -130,6 +131,11 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 	last := timeout == 0
 	for {
 		out, waiting, err := state(r.Context())
+		if timeout > 0 && (err != nil || !waiting || last) {
+			if _, ended := a.authenticate(r, spec.AuthSession); ended != nil {
+				return ended // the reason comes before what else the state says
+			}
+		}
 		if err != nil {
 			return err
 		}

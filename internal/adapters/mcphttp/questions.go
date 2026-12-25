@@ -21,24 +21,26 @@ func (b *backend) Withdraw(ctx context.Context, ids []string) (any, error) {
 // waitPost checks the questions the session asked on post id until none is
 // open or the deadline passes, again as soon as one of that artifact changes.
 // Only the answers it returns are acknowledged: a call that ends before leaves
-// them in the inbox.
-// nap sleeps until a question of that artifact changes; false ends the wait.
-func (b *backend) waitPost(ctx context.Context, id string, deadline time.Time, nap func(thread string) bool) (any, error) {
+// them in the inbox. A key that ended during the wait gets none. listening ends
+// with the caller; nap sleeps until a question of that artifact changes, and
+// false ends the wait.
+func (b *backend) waitPost(ctx, listening context.Context, id string, deadline time.Time, nap func(thread string) bool) (any, error) {
 	for gone := 0; ; {
 		out, err := b.d.Library.PostAnswers(ctx, b.actor(), id)
 		if err != nil {
-			return nil, err
+			return nil, b.endedOr(ctx, err)
 		}
 		wire := specmap.PostAnswersToSpec(out)
 		if out.Status != spec.AnswersOpen || !time.Now().Before(deadline) {
-			err := b.pickUp(ctx, wire)
+			_, err := b.handOver(listening, func(ctx context.Context) (bool, error) { return true, b.pickUp(ctx, wire) })
 			if gone++; kernel.Is(err, kernel.KindNotFound) && gone < 5 {
 				continue // one was taken back just now: read the state again
 			}
 			return wire, err
 		}
 		if !nap(out.ThreadID) {
-			return wire, nil // nobody may be there to read it, so not acknowledged
+			_, err := b.d.Access.Authenticate(ctx, b.key)
+			return wire, err // nobody may be there to read it, so not acknowledged
 		}
 	}
 }

@@ -37,6 +37,7 @@ func rawCall(ctx context.Context, url, sk, host, body string) (*http.Response, e
 type heldWait struct {
 	e             *testkit.Env
 	url, key, qid string
+	id            string // what the wait names: the question, or its post
 	entered, left chan struct{}
 	stopServer    context.CancelFunc
 	result        chan string
@@ -66,7 +67,23 @@ func newHeldWait(t *testing.T, change ...func(*testkit.Env, *mcphttp.Deps)) *hel
 	w.e, w.url, w.key = e, srv.URL, sk
 	out, _ := call(t, connect(t, srv.URL, sk), "ask", map[string]any{"why": "w", "text": "Which?", "choices": []string{"a", "b"}})
 	w.qid = regexp.MustCompile(`q_[a-z2-7]+`).FindString(out)
+	w.id = w.qid
 	return w
+}
+
+// onPost makes the wait name the question's post instead.
+func (w *heldWait) onPost(t *testing.T) {
+	t.Helper()
+	owner, _ := w.e.Owner(t)
+	list, err := w.e.Library.Inbox(context.Background(), owner, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := w.e.Library.ThreadView(context.Background(), owner, list.Threads[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.id = view.Posts[0].ID
 }
 
 // start waits as request 7 until ctx ends and returns once the wait runs.
@@ -79,7 +96,7 @@ func (w *heldWait) start(ctx context.Context) {
 func (w *heldWait) call(ctx context.Context, tool string) {
 	args := `{}`
 	if tool == "wait" {
-		args = `{"question_id":"` + w.qid + `","seconds":20}`
+		args = `{"question_id":"` + w.id + `","seconds":20}`
 	}
 	res, err := rawCall(ctx, w.url, w.key, "", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+args+`}}`)
 	if err != nil {
@@ -162,12 +179,19 @@ func (c *ackClock) Now() time.Time {
 // meanwhile in the moment before the answer is marked as delivered.
 func atHandOver(t *testing.T, tool string, meanwhile func(w *heldWait)) (*heldWait, string) {
 	t.Helper()
+	return atHandOverOf(t, tool, func(*heldWait) {}, meanwhile)
+}
+
+// atHandOverOf is atHandOver after prepare.
+func atHandOverOf(t *testing.T, tool string, prepare, meanwhile func(w *heldWait)) (*heldWait, string) {
+	t.Helper()
 	c := &ackClock{reached: make(chan struct{}), goOn: make(chan struct{})}
 	w := newHeldWait(t, func(e *testkit.Env, d *mcphttp.Deps) {
 		c.Clock = e.Clock
 		d.Library = library.NewService(library.Deps{Store: e.Store.Library(), Files: e.Files, Templates: e.Catalog, Renderer: testkit.Markdown{},
 			Clock: c, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	})
+	prepare(w)
 	w.answer(t)
 	go w.call(context.Background(), tool)
 	<-c.reached
@@ -178,9 +202,17 @@ func atHandOver(t *testing.T, tool string, meanwhile func(w *heldWait)) (*heldWa
 
 // Until the answer is marked as delivered a cancel keeps it new.
 func TestACancelAtTheHandOverLeavesTheAnswer(t *testing.T) {
-	for _, tool := range []string{"wait", "inbox"} {
-		t.Run(tool, func(t *testing.T) {
-			w, _ := atHandOver(t, tool, func(w *heldWait) { w.cancelCall(t) })
+	question := func(*heldWait) {}
+	for name, c := range map[string]struct {
+		tool    string
+		prepare func(w *heldWait)
+	}{
+		"wait":           {"wait", question},
+		"wait on a post": {"wait", func(w *heldWait) { w.onPost(t) }},
+		"inbox":          {"inbox", question},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, _ := atHandOverOf(t, c.tool, c.prepare, func(w *heldWait) { w.cancelCall(t) })
 			if out, _ := call(t, connect(t, w.url, w.key), "inbox", map[string]any{}); !strings.Contains(out, `"choice":"b"`) {
 				t.Errorf("nobody got the answer, yet the inbox has nothing new: %s", out)
 			}
@@ -219,28 +251,37 @@ func TestCancellingAnotherCallLeavesTheWait(t *testing.T) {
 	}
 }
 
-// A session the person revokes during its wait doesn't get the answer.
+// A session the person revokes during its wait doesn't get the answer, whether
+// it waits on the question or on its post.
 func TestARevokedSessionsWaitGetsNoAnswer(t *testing.T) {
-	w := newHeldWait(t)
-	w.start(context.Background())
-	p, err := w.e.Access.Authenticate(context.Background(), w.key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := w.e.Access.RevokeSession(context.Background(), p.Owner, p.SessionID); err != nil {
-		t.Fatal(err)
-	}
-	// An answer for a session that is gone is refused, and what happens to
-	// the question next finds the wait still there.
-	owner, _ := w.e.Owner(t)
-	if _, err := w.e.Library.Answer(context.Background(), owner, w.qid, library.AnswerInput{Choice: "b"}); !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("an answer for a revoked session: %v", err)
-	}
-	if err := w.e.Library.Dismiss(context.Background(), owner, w.qid); err != nil {
-		t.Fatal(err)
-	}
-	if got := <-w.result; !strings.Contains(got, "this agent session was revoked") || strings.Contains(got, "answered") {
-		t.Fatalf("the revoked session's wait: %s", got)
+	for name, prepare := range map[string]func(t *testing.T, w *heldWait){
+		"question": func(*testing.T, *heldWait) {},
+		"post":     func(t *testing.T, w *heldWait) { w.onPost(t) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newHeldWait(t)
+			prepare(t, w)
+			w.start(context.Background())
+			p, err := w.e.Access.Authenticate(context.Background(), w.key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := w.e.Access.RevokeSession(context.Background(), p.Owner, p.SessionID); err != nil {
+				t.Fatal(err)
+			}
+			// An answer for a session that is gone is refused, and what
+			// happens to the question next finds the wait still there.
+			owner, _ := w.e.Owner(t)
+			if _, err := w.e.Library.Answer(context.Background(), owner, w.qid, library.AnswerInput{Choice: "b"}); !kernel.Is(err, kernel.KindConflict) {
+				t.Fatalf("an answer for a revoked session: %v", err)
+			}
+			if err := w.e.Library.Dismiss(context.Background(), owner, w.qid); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-w.result; !strings.Contains(got, "this agent session was revoked") || strings.Contains(got, "answered") {
+				t.Fatalf("the revoked session's wait: %s", got)
+			}
+		})
 	}
 }
 

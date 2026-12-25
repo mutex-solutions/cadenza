@@ -248,6 +248,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - MCP over `/api/mcp` works behind a proxy on the server's own computer; it answered 403.
 - MCP over `/api/mcp`: a wait no longer holds up stopping the server for 10 seconds, and an agent session you revoke during
   its wait no longer gets the answer.
+- Waiting on a question or a whole post works the same way in the CLI and over MCP when the agent's session ends: the agent
+  hears that its session ended. When a wait on a post is cancelled, its answers stay new in the agent's `inbox`.
 - An account with 200 calls open is told so, not “too many attempts”.
 - A closed report stays with the admin who handled it: opening it later no longer changes that or shows its content.
 - Files that storage is slow to delete no longer keep every later file from being deleted.

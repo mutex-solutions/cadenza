@@ -20,13 +20,17 @@ import (
 // A no is told to a waiting agent once Undo is over, which is no event: the
 // held call reads the state again by itself.
 func TestHeldCallReadsItsStateAgain(t *testing.T) {
-	a := New(Deps{Bus: eventlog.NewBus(0), Clock: kernel.SystemClock{}})
+	e := testkit.New(t)
+	key, _ := e.Session(t, e.Machine(t, "vm0"), "agent-1")
+	a := New(Deps{Access: e.Access, Bus: eventlog.NewBus(0), Clock: kernel.SystemClock{}})
 	if a.shareRecheck != sharingdomain.UndoWindow {
 		t.Fatalf("share requests are read again after %v, want %v", a.shareRecheck, sharingdomain.UndoWindow)
 	}
 	reads := 0
 	w := httptest.NewRecorder()
-	err := a.holdUntilDecided(w, httptest.NewRequest(http.MethodGet, "/?timeout=10", nil), "o_1", held{kind: "k", id: "pr_1", recheck: time.Millisecond},
+	r := httptest.NewRequest(http.MethodGet, "/?timeout=10", nil)
+	r.Header.Set("Authorization", "Bearer "+key)
+	err := a.holdUntilDecided(w, r, "o_1", held{kind: "k", id: "pr_1", recheck: time.Millisecond},
 		func(context.Context) (any, bool, error) {
 			reads++
 			return map[string]string{"status": "denied"}, reads < 3, nil
@@ -55,7 +59,7 @@ func (c *undoEnds) Now() time.Time {
 func TestHeldShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
-	_, actor := e.Session(t, e.Machine(t, "vm0"), "agent-1")
+	key, actor := e.Session(t, e.Machine(t, "vm0"), "agent-1")
 	now := e.Clock.Now()
 	req := &sharingdomain.PublishRequest{ID: "pr_1", Owner: owner, SessionID: actor.SessionID, MachineID: actor.MachineID, Agent: actor.Agent,
 		ArtifactID: "t_1", Dest: sharingdomain.DestPerson, To: "@mai", Status: sharingdomain.RequestOpen, CreatedAt: now}
@@ -66,13 +70,14 @@ func TestHeldShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock := &undoEnds{at: now}
-	a := New(Deps{Bus: e.Bus, Clock: kernel.SystemClock{}, Sharing: sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Clock: clock})})
+	a := New(Deps{Access: e.Access, Bus: e.Bus, Clock: kernel.SystemClock{}, Sharing: sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Clock: clock})})
 	a.shareRecheck = time.Millisecond
 	// The client leaves long before the timeout, so a call that only answers then fails here.
 	ctx, leave := context.WithTimeout(t.Context(), 10*time.Second)
 	defer leave()
 	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/?timeout=50", nil)
 	r.SetPathValue("id", req.ID)
+	r.Header.Set("Authorization", "Bearer "+key)
 	w := httptest.NewRecorder()
 	err := a.shareWait(w, r, &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: owner, SessionID: actor.SessionID, MachineID: actor.MachineID, Agent: actor.Agent})
 	if err != nil || clock.reads != 2 || !strings.Contains(w.Body.String(), `"`+spec.ShareDenied+`"`) {

@@ -18,7 +18,7 @@ func TestWaitPostPicksUpOnlyWhatItReturns(t *testing.T) {
 	ctx := context.Background()
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
-	_, a := e.Session(t, e.Machine(t, "vm"), "s1")
+	key, a := e.Session(t, e.Machine(t, "vm"), "s1")
 	post, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Plan", RetryID: "r1",
 		Attachments: []library.AttachmentInput{{Template: "note", Data: []byte(`{"body":"x"}`)}},
 		Questions:   []library.PostQuestion{{Text: "One?"}, {Text: "Two?"}}})
@@ -29,9 +29,9 @@ func TestWaitPostPicksUpOnlyWhatItReturns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &backend{d: Deps{Library: e.Library}, p: &accessdomain.Principal{Owner: owner, SessionID: a.SessionID, MachineID: a.MachineID}}
+	b := &backend{d: Deps{Access: e.Access, Library: e.Library}, key: key, p: &accessdomain.Principal{Owner: owner, SessionID: a.SessionID, MachineID: a.MachineID}}
 	naps := 0
-	if _, err := b.waitPost(ctx, post.PostID, time.Now().Add(time.Hour), func(string) bool { naps++; return false }); err != nil || naps != 1 {
+	if _, err := b.waitPost(ctx, ctx, post.PostID, time.Now().Add(time.Hour), func(string) bool { naps++; return false }); err != nil || naps != 1 {
 		t.Fatalf("%d naps, %v", naps, err)
 	}
 	if err := e.Library.TakeBack(ctx, owner, rep.ReplyID); err != nil {
@@ -41,7 +41,7 @@ func TestWaitPostPicksUpOnlyWhatItReturns(t *testing.T) {
 		t.Fatal(err)
 	}
 	// At the deadline the call returns what there is, and that is picked up.
-	out, err := b.waitPost(ctx, post.PostID, time.Now(), nil)
+	out, err := b.waitPost(ctx, ctx, post.PostID, time.Now(), nil)
 	if st, ok := out.(spec.PostAnswers); err != nil || !ok || st.Open != 1 || st.Items[0].Answer == nil {
 		t.Fatalf("at the deadline: %+v %v", out, err)
 	} else if err := e.Library.TakeBack(ctx, owner, st.Items[0].Answer.ID); !kernel.Is(err, kernel.KindConflict) {
