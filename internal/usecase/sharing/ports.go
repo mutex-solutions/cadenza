@@ -36,6 +36,9 @@ type Artifacts interface {
 	// the permission check (hidden or missing is "not found", listed but
 	// unreadable is refused).
 	AgentSnapshot(ctx context.Context, a library.Actor, id string) (library.Snapshot, error)
+	// CheckRead is only that check. AgentSnapshot also keeps what the owner
+	// wrote in a canvas as a version.
+	CheckRead(ctx context.Context, a library.Actor, id string) error
 	// LatestVersion is the artifact's latest published version.
 	LatestVersion(ctx context.Context, owner kernel.OwnerID, id string) (int, error)
 	// NoteState is the latest version, and for a canvas when it last changed.

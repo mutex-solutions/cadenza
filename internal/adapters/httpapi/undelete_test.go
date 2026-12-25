@@ -92,11 +92,11 @@ func TestWaitThroughDeleteAndUndo(t *testing.T) {
 		t.Fatalf("deleted and brought back: %+v", a)
 	}
 	a := hold(remove)
-	if a.code != http.StatusNotFound || !strings.Contains(a.body.Message, "owner deleted the artifact") {
+	if a.code != http.StatusNotFound || a.body.Reason != "deleted" || !strings.Contains(a.body.Message, "owner deleted the artifact") {
 		t.Fatalf("deleted while waiting: %+v", a)
 	}
 	other, _ := h.Session(t, h.Machine(t, "vm-04"), "s2")
-	if code, body := h.call(t, "GET", wait+"?timeout=0", other, nil, nil); code != http.StatusNotFound || strings.Contains(body.Message, "deleted") {
+	if code, body := h.call(t, "GET", wait+"?timeout=0", other, nil, nil); code != http.StatusNotFound || body.Reason != "" || strings.Contains(body.Message, "deleted") {
 		t.Fatalf("another agent learns about it: %d %+v", code, body)
 	}
 	undo()

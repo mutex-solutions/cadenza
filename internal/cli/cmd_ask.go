@@ -94,17 +94,23 @@ const (
 	waitMaxFailures  = 15
 )
 
+// undoOffered is how long after hearing of a delete a wait asks once more: by
+// then the apps no longer offer Undo.
+const undoOffered = 10 * time.Second
+
 // pollRetry tracks consecutive transient failures of one wait loop.
 type pollRetry struct {
 	delay    time.Duration
 	failures int
 	told     bool
+	deleted  bool // the server said so when last asked
 }
 
 // fail prints a notice on the first failure and sleeps before the next try.
 // A server that takes no more calls for now is asked again when it says, for
-// as long as the wait lasts. fail returns the original error when it is not
-// transient, or the retry cap or the deadline is reached.
+// as long as the wait lasts, and one that says the artifact was deleted once
+// more, in case the owner undoes it. fail returns the original error when it
+// is not transient, or the retry cap or the deadline is reached.
 func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, deadline time.Time, limited bool) error {
 	pause := r.delay
 	var ke *kernel.Error
@@ -116,12 +122,11 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 			return err
 		}
 		r.delay = min(r.delay*2, waitRetryMax)
+	case kernel.HasReason(err, kernel.ReasonDeleted) && !r.deleted:
+		r.deleted = true
+		pause = undoOffered
 	default:
 		return err
-	}
-	if !r.told {
-		r.told = true
-		a.notice(fmt.Sprintf("%s failed: %v; retrying", what, err))
 	}
 	if limited {
 		left := time.Until(deadline)
@@ -130,10 +135,23 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 		}
 		pause = min(pause, left)
 	}
+	if !r.told {
+		r.told = true
+		a.notice(fmt.Sprintf("%s failed: %v; retrying", what, err))
+	}
 	if serr := a.sleep(ctx, pause); serr != nil {
 		return err
 	}
 	return nil
+}
+
+// hold is how long the server may hold the next call, at most d: not at all
+// when it only has to say whether the artifact is still deleted.
+func (r *pollRetry) hold(d time.Duration) time.Duration {
+	if r.deleted {
+		return 0
+	}
+	return d
 }
 
 func (r *pollRetry) ok() {
@@ -264,7 +282,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 		if !forever {
 			hold = min(hold, max(time.Until(deadline), 0))
 		}
-		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
+		q := url.Values{"timeout": {strconv.Itoa(int(retry.hold(hold).Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
 		if err := c.poll(ctx, "wait", id, q, &out, &out.Status); err != nil {
 			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {

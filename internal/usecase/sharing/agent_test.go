@@ -3,7 +3,9 @@ package sharing_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -199,6 +201,84 @@ func TestSessionsAskingForTheSameShareFollowOneRequest(t *testing.T) {
 	must(t, err)
 	f.Clock.Advance(sharingdomain.UndoWindow)
 	want(sharingdomain.ShareDenied)
+}
+
+// The session that asked gets the link only while it may read the artifact,
+// as any other that follows the request does. Of a deleted artifact it hears
+// that its request was closed, and nothing of the page.
+func TestTheSessionThatAskedGetsTheLinkOnlyWhileItMayRead(t *testing.T) {
+	f := setup(t)
+	_, svc, _ := f.asking(t)
+	_, asker := f.Session(t, f.Machine(t, "vm2"), "session-2")
+	f.level(t, permissiondomain.LevelAllAgents)
+	asked, err := svc.AgentShare(ctx, asker, f.artifact, toHost)
+	must(t, err)
+	same, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+	must(t, err)
+	if same.RequestID != asked.RequestID {
+		t.Fatalf("two requests: %+v, %+v", asked, same)
+	}
+	made, err := svc.DecidePublish(ctx, f.ana, asked.RequestID, sharingdomain.PublishAllow, 1)
+	must(t, err)
+	want := func(when string, a library.Actor, link string, says string) {
+		t.Helper()
+		out, err := svc.PublishRequestState(ctx, a, asked.RequestID)
+		if link != "" && (err != nil || out.Link != link) {
+			t.Fatalf("%s: %+v, %v, want the link", when, out, err)
+		}
+		if link == "" && (out != sharing.AgentShareOutput{} || !kernel.Is(err, kernel.KindNotFound) || !strings.Contains(err.Error(), says)) {
+			t.Fatalf("%s: %+v, %v, want %q", when, out, err, says)
+		}
+	}
+	want("it may read", asker, made.Link, "")
+	f.level(t, permissiondomain.LevelOwnWork)
+	want("it may no longer read", asker, "", "not found")
+	want("the maker, which follows", f.agent, made.Link, "")
+	f.level(t, permissiondomain.LevelAllAgents)
+	want("it may read again", asker, made.Link, "")
+
+	must(t, f.Library.Delete(ctx, f.ana, f.artifact))
+	want("the asker, once deleted", asker, "", "was closed")
+	want("the maker, once deleted", f.agent, "", "not found")
+	must(t, f.Library.Restore(ctx, f.ana, f.artifact))
+	want("brought back", asker, made.Link, "")
+}
+
+// Asking where a share stands only reads: a canvas its owner goes on writing
+// gets no version from it, whoever of the sessions that share it asks.
+func TestAskingWhereAShareStandsKeepsNoVersion(t *testing.T) {
+	f := setup(t)
+	f.level(t, permissiondomain.LevelEverything)
+	_, other := f.Session(t, f.Machine(t, "vm2"), "session-2")
+	var note library.DraftOutput
+	write := func(body string) {
+		t.Helper()
+		var err error
+		f.Clock.Advance(time.Second)
+		rev := note.Revision
+		note, err = f.Library.SaveDraft(ctx, f.ana, library.DraftInput{ID: note.ID, Title: "Note", Body: body, Revision: &rev, Live: true})
+		must(t, err)
+	}
+	write("one")
+	f.Clock.Advance(library.KeepAfter)
+	_, err := f.Library.KeepResting(ctx)
+	must(t, err)
+	saved, err := f.Library.Draft(ctx, f.ana, note.ID)
+	must(t, err)
+	note.ArtifactID, note.Revision = saved.ArtifactID, saved.Revision
+	asked, err := f.Sharing.AgentShare(ctx, f.agent, note.ArtifactID, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	for i, a := range []library.Actor{f.agent, other, f.agent} {
+		write(fmt.Sprintf("one, and %d", i))
+		state, err := f.Sharing.PublishRequestState(ctx, a, asked.RequestID)
+		must(t, err)
+		if state.Status != sharingdomain.ShareWaiting {
+			t.Fatalf("state %+v", state)
+		}
+	}
+	if n, err := f.Library.LatestVersion(ctx, f.ana, note.ArtifactID); err != nil || n != 1 {
+		t.Fatalf("three questions made it version %d, %v", n, err)
+	}
 }
 
 // After a no the agent reads denied, and asking again is refused without a

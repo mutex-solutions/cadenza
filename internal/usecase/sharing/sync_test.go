@@ -69,6 +69,10 @@ func (a *failingArtifacts) Snapshot(context.Context, kernel.OwnerID, string, int
 	return library.Snapshot{}, kernel.Unavailable("not used")
 }
 
+func (a *failingArtifacts) CheckRead(context.Context, library.Actor, string) error {
+	return kernel.Unavailable("not used")
+}
+
 func (a *failingArtifacts) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
 	return library.Snapshot{}, kernel.Unavailable("not used")
 }
@@ -190,6 +194,10 @@ func (dueArtifacts) NoteState(context.Context, kernel.OwnerID, string) (library.
 
 func (dueArtifacts) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
 	return library.Snapshot{Version: 2, Title: "Plan"}, nil
+}
+
+func (dueArtifacts) CheckRead(context.Context, library.Actor, string) error {
+	return kernel.Unavailable("not used")
 }
 
 func (dueArtifacts) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {

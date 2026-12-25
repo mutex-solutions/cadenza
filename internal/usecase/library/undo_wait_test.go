@@ -89,7 +89,7 @@ func TestAWaitGoesOnWhenADeleteIsUndoneWhileItReads(t *testing.T) {
 			}
 
 			s = serviceWithStore(f, &undoneStore{Store: f.Store.Library(), beforeThread: remove})
-			if _, err := wait(s, f.a, post); !kernel.Is(err, kernel.KindNotFound) || !strings.Contains(err.Error(), "owner deleted the artifact") {
+			if _, err := wait(s, f.a, post); !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonDeleted) || !strings.Contains(err.Error(), "owner deleted the artifact") {
 				t.Fatalf("deleted for good: %v", err)
 			}
 		})
@@ -97,25 +97,35 @@ func TestAWaitGoesOnWhenADeleteIsUndoneWhileItReads(t *testing.T) {
 }
 
 // The permission to edit goes with the artifact and comes back with it: a
-// wait that read it in between isn't told that the owner took it away.
+// wait that read it in between isn't told that the owner took it away. Nor
+// when the undo comes only after the wait's second read: a third one settles it.
 func TestAnEditorsWaitGoesOnWhenADeleteIsUndoneWhileItReads(t *testing.T) {
 	for name, wait := range waits {
-		t.Run(name, func(t *testing.T) {
-			f := setupTogether(t)
-			f.allowEdit(t, f.ed)
-			post := askOnPost(t, f.fixture, f.ed, library.ShowInput{Title: "Plan", ThreadID: f.art, RetryID: "r2", BaseVersion: 1})
-			store := &undoneStore{Store: f.Store.Library(),
-				beforePolicy: func() { mustOK(t, f.Library.Delete(ctx, f.owner, f.art)) },
-				afterPolicy:  func() { mustOK(t, f.Library.Restore(ctx, f.owner, f.art)) }}
-			s := library.NewService(library.Deps{Store: store, Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
-				Clock: f.Clock, Publisher: f.Bus, Permissions: undonePermissions{f.Permission, store}, Sessions: f.Access,
-				Quota: f.Accounts, BaseURL: f.BaseURL})
-			if status, err := wait(s, f.ed, post); err != nil || status != librarydomain.QuestionOpen {
-				t.Fatalf("deleted and brought back: %q, %v", status, err)
-			}
-			if store.afterPolicy != nil {
-				t.Fatal("the wait never read what the editor may do")
-			}
-		})
+		for when, undoAt := range map[string]func(*undoneStore) *func(){
+			"after the first read": func(s *undoneStore) *func() { return &s.afterPolicy },
+			"after the second read": func(s *undoneStore) *func() {
+				var undo func()
+				s.beforeCheck = func() { s.beforeCheck = func() { runOnce(&undo) } }
+				return &undo
+			},
+		} {
+			t.Run(name+" "+when, func(t *testing.T) {
+				f := setupTogether(t)
+				f.allowEdit(t, f.ed)
+				post := askOnPost(t, f.fixture, f.ed, library.ShowInput{Title: "Plan", ThreadID: f.art, RetryID: "r2", BaseVersion: 1})
+				store := &undoneStore{Store: f.Store.Library(), beforePolicy: func() { mustOK(t, f.Library.Delete(ctx, f.owner, f.art)) }}
+				undo := undoAt(store)
+				*undo = func() { mustOK(t, f.Library.Restore(ctx, f.owner, f.art)) }
+				s := library.NewService(library.Deps{Store: store, Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
+					Clock: f.Clock, Publisher: f.Bus, Permissions: undonePermissions{f.Permission, store}, Sessions: f.Access,
+					Quota: f.Accounts, BaseURL: f.BaseURL})
+				if status, err := wait(s, f.ed, post); err != nil || status != librarydomain.QuestionOpen {
+					t.Fatalf("deleted and brought back: %q, %v", status, err)
+				}
+				if *undo != nil {
+					t.Fatal("the wait never got to the undo")
+				}
+			})
+		}
 	}
 }
