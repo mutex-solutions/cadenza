@@ -207,6 +207,11 @@ p {
   white-space: nowrap;
   color: var(--text2);
 }
+.crumb:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .crumbs a,
 .crumbs button {
   color: var(--text2);
@@ -225,8 +230,6 @@ p {
 .crumbs [aria-current="page"] {
   color: var(--ink);
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .page-pad {
   max-width: 60rem;

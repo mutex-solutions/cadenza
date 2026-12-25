@@ -19,7 +19,7 @@ export function watchTableScroll(box: HTMLElement, label: string): () => void {
     setOverflow(true);
     return () => undefined;
   }
-  const observer = new ResizeObserver(() => setOverflow(box.scrollWidth > box.clientWidth));
+  const observer = new ResizeObserver(() => setOverflow(box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight));
   observer.observe(box);
   observer.observe(table);
   return () => observer.disconnect();

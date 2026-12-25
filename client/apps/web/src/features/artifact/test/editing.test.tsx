@@ -131,7 +131,7 @@ describe("who made a version and who gets what you write", () => {
 
   it("names the agent or you beside the version, and nothing on an older server", async () => {
     openArtifact(by({ kind: "agent", ...codex }));
-    expect(await screen.findByText("v1 · Codex on vm0")).toBeTruthy();
+    expect(await screen.findByText("By Codex on vm0")).toBeTruthy();
   });
 
   it("sends an answer to the agent that asked, named on the card", async () => {
@@ -214,7 +214,7 @@ describe("who made a version and who gets what you write", () => {
       { "POST /api/v1/replies": () => ({ body: { reply: "r_5" } }) },
       { access: access(editors(codex)) },
     );
-    await screen.findByText("v1 · Codex on vm0");
+    await screen.findByText("By Codex on vm0");
     key("c");
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     expect(within(dialog).getByText("Goes to Codex on vm0")).toBeTruthy();

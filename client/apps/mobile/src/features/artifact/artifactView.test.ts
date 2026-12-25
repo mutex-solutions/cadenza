@@ -74,9 +74,9 @@ describe("roundTabs and metaLine", () => {
     ]);
   });
   it("says which round of how many, and when", () => {
-    expect(metaLine(t, posts, "p2", "4m")).toBe("version 2 of 2 · 4m ago");
+    expect(metaLine(t, posts, "p2", "4m")).toBe("4m ago");
     expect(metaLine(t, posts, "p1", "now")).toBe("version 1 of 2 · just now");
-    expect(metaLine(t, [{ id: "p1" }], "p1", "2h")).toBe("1 version · 2h ago");
+    expect(metaLine(t, [{ id: "p1" }], "p1", "2h")).toBe("2h ago");
   });
   it("counts only work versions: a decision between them is a named question tab", () => {
     const mixed = [{ id: "p1" }, { id: "d1", title: "Purple sign?", attachments: [{ template: "decision" }] as never }, { id: "p2" }];
@@ -85,11 +85,11 @@ describe("roundTabs and metaLine", () => {
       "? Purple sign?",
       "Version 2",
     ]);
-    expect(metaLine({ ...t, posts: 3 }, mixed, "p2", "4m")).toBe("version 2 of 2 · 4m ago");
+    expect(metaLine({ ...t, posts: 3 }, mixed, "p2", "4m")).toBe("4m ago");
     expect(metaLine({ ...t, posts: 3 }, mixed, "d1", "4m")).toBe("version 1 of 2 · 4m ago");
   });
   it("calls a canvas by its version and an upload a file", () => {
-    expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v3", "2h")).toBe("Canvas · version 3 · 2h ago");
+    expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v3", "2h")).toBe("Canvas · 2h ago");
     expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v1", "2h")).toBe(
       "Canvas · version 1 of 3 · 2h ago",
     );

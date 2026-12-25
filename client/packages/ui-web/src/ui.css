@@ -828,6 +828,10 @@ html:has(main.auth):not([data-text-size]) {
   text-decoration: underline;
   cursor: pointer;
 }
+.fix + .error-retry {
+  display: block;
+  margin: 0.5rem 0 0;
+}
 .msg {
   min-height: 1.375rem;
   margin: 0;

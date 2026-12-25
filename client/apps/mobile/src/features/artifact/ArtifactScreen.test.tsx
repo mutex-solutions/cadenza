@@ -247,7 +247,7 @@ describe("ArtifactScreen", () => {
     const s = setup(two, []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByRole("tab", { name: "Version 2 · Second draft" }).props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 2 of 2/);
+    expect(screen.getByTestId("artifact-meta").props.children).not.toMatch(/version/);
     await fireEvent.press(screen.getByRole("tab", { name: "Version 1 · First draft" }));
     expect(screen.getByRole("tab", { name: "Version 1 · First draft" }).props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 1 of 2/);
@@ -258,7 +258,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" at={1} bar={bar} />, s);
     expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 1 of 2/);
     await fireEvent.press(screen.getByRole("tab", { name: "Version 2 · Second draft" }));
-    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 2 of 2/);
+    expect(screen.getByTestId("artifact-meta").props.children).not.toMatch(/version/);
   });
   it("shows the done summary on a finished thread", async () => {
     const s = setup(aView({ thread: aThread({ status: "ready", summary: "Shipped the redesign" }) }), []);
@@ -409,7 +409,7 @@ describe("ArtifactScreen", () => {
     });
     await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(aView(), []), shell });
     const line = screen.getByTestId("artifact-meta").props.children as string;
-    expect(line).toMatch(/^Before after · 1 version/);
+    expect(line).toMatch(/^Before after · /);
     await act(async () => {
       state = { libs: [{ items: [] }] };
       changed();

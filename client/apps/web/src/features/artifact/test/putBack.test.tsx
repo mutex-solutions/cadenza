@@ -73,7 +73,7 @@ describe("Put this version back", () => {
     openArtifact(view, can);
     await screen.findByRole("tab", { name: "Version 3 · restored from version 1" });
     const line = () => document.querySelector(".cz-tempo")?.textContent;
-    expect(line()).toMatch(/version 3( of 3)? ·/i);
+    expect(line()).not.toMatch(/version/i);
     fireEvent.click(tab("? Blue or green?"));
     expect(line()).toMatch(/version 1 of 3 ·/i);
     fireEvent.click(tab("Version 1"));
