@@ -97,8 +97,10 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            // A web page here is a proxy's, answering in the server's place: kept, it would hide the real file for good.
-            if (res.ok && url.pathname.startsWith("/assets/") && !isWebPage(res)) {
+            // A web page here is a proxy's, answering in the server's place. Kept here it would hide the real file for
+            // good, and WebKit keeps what the page gets under a script's address, also over a reload.
+            if (url.pathname.startsWith("/assets/") && isWebPage(res)) return Response.error();
+            if (res.ok && url.pathname.startsWith("/assets/")) {
               const copy = res.clone();
               caches
                 .open(SHELL)
