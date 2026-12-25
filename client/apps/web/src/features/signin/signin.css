@@ -59,7 +59,13 @@
 .connect-browser .cmd-line {
   margin: 0.25rem 0 0.75rem;
   color: var(--ink);
+  font-family: var(--mono);
   overflow-wrap: anywhere;
+}
+
+/* Where the password will work: room before the first field. */
+.auth .msg + .form {
+  margin-top: 1rem;
 }
 
 /* The owner's way in under SSO only: room between its note and the first button. */
