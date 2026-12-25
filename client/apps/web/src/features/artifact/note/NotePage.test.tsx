@@ -574,6 +574,29 @@ describe("the page over time", () => {
     expect(screen.getByText("Only you")).toBeTruthy();
   });
 
+  it("says at once that it was deleted elsewhere", async () => {
+    server.note("t_1", "one");
+    const { news } = await open({ id: "t_1" });
+    server.notes.get("t_1")!.deleted = true;
+    news("artifact.deleted");
+    expect(await screen.findByText(/was deleted somewhere else/)).toBeTruthy();
+  });
+
+  it("goes on in the canvas an older tab published a new one to", async () => {
+    const { editor, news } = await open();
+    await type(editor, "Plan\none");
+    await pause();
+    const [id = "", d] = [...server.drafts][0] ?? [];
+    await server.fetch(`/api/v1/drafts/${id}/publish?revision=${d?.revision}`, { method: "POST" });
+    news("draft.changed", { thread: "t_1", ref: id });
+    await waitFor(() => expect(location.pathname).toBe("/a/t_1/edit"));
+    await type(editor, "Plan\none and more");
+    await pause();
+    await pause();
+    expect(server.text("t_1")).toBe("one and more");
+    expect(server.notes.size).toBe(1);
+  });
+
   it("does not name a public link that was taken down", async () => {
     server.note("t_1", "one", "two");
     world.copies = [

@@ -64,7 +64,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const ready = note.phase === "ready";
   const waits = !!view?.old;
   // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.
-  const refused = view?.status === "failed" && !(view.error instanceof ApiError && view.error.offline);
+  const refused = !!view?.error && !(view.error instanceof ApiError && view.error.offline);
   const tools = ready && !waits && !versions;
 
   // Pictures pasted or dropped onto the page go in at the caret.

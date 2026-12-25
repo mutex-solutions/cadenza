@@ -1,7 +1,8 @@
 import { createClient } from "@cadenza/app-transport";
 import { describe, expect, it } from "vitest";
 import { noteServer } from "../test/noteServer.ts";
-import { NoteHold, NoteWaits } from "./noteHold.ts";
+import { NoteHold } from "./noteHold.ts";
+import { NoteWaits } from "./noteHoldState.ts";
 
 const note = (body: string, title = "T") => ({ title, body, files: [] });
 const madeUp: unknown = expect.stringMatching(/^d_[a-z2-7]{26}$/);
@@ -365,6 +366,41 @@ describe("hearing of a change", () => {
     expect(out.text.body).toBe("a mine\nb\nagent");
     expect(server.saves().length).toBe(2);
     expect(server.saves()[1]).toMatchObject({ base_version: 2, body: "a mine\nb\nagent" });
+  });
+});
+
+describe("a note without a version, open in two places", () => {
+  /** Two editors on one new note that says "a", "b". */
+  const twoOf = async () => {
+    const w = world();
+    const one = w.hold();
+    await one.open();
+    await one.save(note("a\nb"));
+    const two = w.hold({ draftId: one.draftId });
+    await two.open();
+    return { ...w, one, two, id: one.draftId ?? "" };
+  };
+
+  it("brings in what the other place saved, and writes nothing", async () => {
+    const { server, one, two } = await twoOf();
+    await two.save(note("a\nb two"));
+    const saves = server.saves().length;
+    expect((await one.refresh(note("a\nb"))).text).toEqual(note("a\nb two"));
+    expect(server.saves().length).toBe(saves);
+    // It goes on from there: the next save is not refused, so no version is made of every change.
+    await one.save(note("a one\nb two"));
+    expect(server.notes.size).toBe(0);
+    expect([...server.drafts.values()][0]?.body).toBe("a one\nb two");
+  });
+
+  it("goes on in the canvas an older app published it to, not in a second one", async () => {
+    const { server, client, one, id } = await twoOf();
+    await client.call("draft-publish", { params: { id }, query: { revision: 1 } });
+    // What the event of the Publish says.
+    one.became("t_1");
+    await one.save(note("a one\nb"));
+    expect(server.text("t_1")).toBe("a one\nb");
+    expect(server.notes.size).toBe(1);
   });
 });
 

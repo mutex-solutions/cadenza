@@ -36,6 +36,7 @@ export function sourceLink(
       return hold.old;
     },
     snapshot: (next) => hold.snapshot(next),
+    became: (id) => hold.became(id),
     open: () => hold.open(),
     async save(mine) {
       await needNotes(source);

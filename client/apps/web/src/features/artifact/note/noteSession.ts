@@ -2,6 +2,7 @@
 // pause, the server's other text comes into the editor around the caret, and leaving asks the server to keep a version.
 // No React and no editor code in here: the page hands in how to read and change the editor.
 import {
+  isGone,
   isRefused,
   mergeNote,
   NoteHold,
@@ -23,6 +24,7 @@ export const SAVE_AFTER_MS = 800;
 const STORE_AFTER_MS = 250;
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MOST_MS = 60_000;
+const DELETED = "This canvas was deleted somewhere else. What you write here now becomes a new one.";
 
 export interface NoteView {
   status: "saved" | "saving" | "failed";
@@ -204,7 +206,8 @@ export class NoteSession {
   /** Saves now what is not saved. */
   flush(): Promise<void> {
     clearTimeout(this.saveTimer);
-    clearTimeout(this.retryTimer);
+    // With nothing to save, it is waiting to read again.
+    if (this.dirty) clearTimeout(this.retryTimer);
     return this.run(true);
   }
 
@@ -346,7 +349,7 @@ export class NoteSession {
       if (out.strip) this.strip = out.strip;
       this.failed = undefined;
       this.retryAfter = RETRY_FIRST_MS;
-      await this.takeIn(out.text, mine);
+      await this.takeIn(out.text, mine, out.unkept);
     } catch (e) {
       this.busy = Math.max(0, this.busy - 1);
       this.sending = false;
@@ -358,7 +361,8 @@ export class NoteSession {
       } else if (wasDirty) {
         this.failed = e;
         this.retrySoon();
-      }
+      } else if (isGone(e)) this.failed = new Error(DELETED);
+      else this.retrySoon();
       this.store();
       this.render();
       if (save) throw e;
@@ -378,13 +382,16 @@ export class NoteSession {
     this.render();
   }
 
-  /** Puts the server's text into the editor. Whatever was typed since `sent` stays: it is merged in first. */
-  private async takeIn(target: DraftText, sent: DraftText): Promise<void> {
+  /**
+   * Puts the server's text into the editor. Whatever was typed since `sent` stays: it is merged in first. unkept: no
+   * version holds the other side's lines, so they stay too.
+   */
+  private async takeIn(target: DraftText, sent: DraftText, unkept?: boolean): Promise<void> {
     // Until it is in the editor, text kept or saved from there lacks the other side's lines.
-    if (!sameText(target, sent)) this.hold.notShown(sent, target);
+    if (!sameText(target, sent)) this.hold.notShown(sent, target, undefined, unkept);
     for (;;) {
       const now = this.current();
-      const next = sameText(now, sent) ? target : mergeNote(sent, now, target).text;
+      const next = sameText(now, sent) ? target : mergeNote(sent, now, target, unkept).text;
       const sameWords = next.title === now.title && next.body === now.body;
       if (sameWords || (await this.o.paper.apply(next, now))) {
         this.takeFiles(next.files, now.files);
@@ -412,7 +419,10 @@ export class NoteSession {
     clearTimeout(this.retryTimer);
     // A closed page's text waits in this browser. When it can't, this page's memory is all there is: it tries on.
     if (this.closed && this.kept) return;
-    this.retryTimer = setTimeout(() => void this.flush().catch(() => undefined), this.retryAfter);
+    this.retryTimer = setTimeout(() => {
+      if (this.dirty) void this.flush().catch(() => undefined);
+      else this.heard();
+    }, this.retryAfter);
     this.retryAfter = Math.min(this.retryAfter * 2, RETRY_MOST_MS);
   }
 

@@ -2,61 +2,12 @@
 // going on when the server has another text by then. That text is merged by line and mine stay; nobody is asked.
 // It keeps nothing on the device: snapshot says what to store beside the text.
 import type { Client } from "@cadenza/app-transport";
-import type { DraftOutput, MadeBy, NoteDraft, ThreadView } from "@cadenza/app-transport/api";
+import type { Draft, DraftOutput, MadeBy, NoteDraft, ThreadView } from "@cadenza/app-transport/api";
 import { hasKind, isGone, latestOf, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
 import { mergeNote } from "./noteMerge.ts";
+import { NoteWaits, type Ahead, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeStrip, type NoteStrip } from "./noteWords.ts";
 import { withoutBorrowedTitle } from "./noteTitle.ts";
-
-/** What to store beside text kept on the device, to go on from it later. */
-export interface NoteHoldState {
-  artifactId?: string;
-  draftId?: string;
-  newId: string;
-  revision: number;
-  baseVersion: number;
-  /** The last text the server confirmed to this editor. */
-  base: DraftText;
-  /** A text whose save got no answer: it may be on the server, and then it is this editor's own. */
-  unanswered?: DraftText;
-  ahead?: Ahead;
-  onlyYou?: boolean;
-}
-
-/**
- * The other side's text is brought in, but the editor doesn't show it yet: the save of it failed, or the editor waits.
- * What the editor has was made from `from`; `text` is the same with the other side's lines.
- */
-interface Ahead {
-  from: DraftText;
-  text: DraftText;
-  strip?: NoteStrip;
-}
-
-/** A draft from before notes saved themselves, on a note: private text agents have not seen. */
-export interface OldDraft {
-  text: DraftText;
-  updatedAt: number;
-}
-
-export interface NoteSaved {
-  /** What the server has now. When it is not what was given, the editor takes it. */
-  text: DraftText;
-  /** Lines of both were changed, and mine stayed. */
-  strip?: NoteStrip;
-}
-
-/** An older app's private draft is on the note: the person chooses before anything is saved (old). */
-export class NoteWaits extends Error {
-  /** text is mine with the note's latest version brought in: the editor shows it while the choice is open. */
-  constructor(
-    readonly text?: DraftText,
-    message = "An earlier draft of this note waits for your choice.",
-  ) {
-    super(message);
-    this.name = "NoteWaits";
-  }
-}
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -73,6 +24,13 @@ interface Now {
   draft?: NoteDraft;
   version: number;
   view: ThreadView;
+}
+
+/** The server's text and mine in one; same: it is the server's. */
+interface Met {
+  text: DraftText;
+  same: boolean;
+  strip?: NoteStrip;
 }
 
 export class NoteHold {
@@ -173,11 +131,12 @@ export class NoteHold {
     if (this.waiting) throw new NoteWaits();
     let text = mine;
     let strip: NoteStrip | undefined;
+    const unkept = this.ahead?.unkept;
     if (this.ahead) {
       // The editor never got what an earlier save brought in: without it here, this save would take it out again.
-      text = mergeNote(this.ahead.from, mine, this.ahead.text).text;
+      text = mergeNote(this.ahead.from, mine, this.ahead.text, unkept).text;
       strip = this.ahead.strip;
-      this.notShown(mine, text, strip);
+      this.notShown(mine, text, strip, unkept);
     }
     for (let tries = 0; ; tries++) {
       try {
@@ -197,19 +156,19 @@ export class NoteHold {
         strip = met.strip ?? strip;
         text = met.text;
         if (met.same) break;
-        this.notShown(mine, text, strip);
+        this.notShown(mine, text, strip, unkept);
       }
     }
     this.ahead = undefined;
-    return { text, strip };
+    return { text, strip, unkept };
   }
 
   /**
    * Remembers that the editor still has `from` where this hold goes on from `text`, so the next save brings the
    * difference in again, also after a restart. shown() ends it.
    */
-  notShown(from: DraftText, text: DraftText, strip?: NoteStrip): void {
-    this.ahead = { from, text, ...(strip && { strip }) };
+  notShown(from: DraftText, text: DraftText, strip?: NoteStrip, unkept?: boolean): void {
+    this.ahead = { from, text, ...(strip && { strip }), ...(unkept && { unkept }) };
   }
 
   shown(): void {
@@ -223,18 +182,30 @@ export class NoteHold {
   async refresh(mine: DraftText): Promise<NoteSaved> {
     if (this.waiting) return { text: mine };
     if (this.ahead) return this.save(mine);
-    if (!this.canvas && this.id) await this.findCanvas(this.id);
-    if (!this.canvas) return { text: mine };
-    const now = await this.readNow();
-    if (this.isHere(now)) {
-      // The same text may be a version by now.
-      this.baseVersion = now.draft?.base_version || now.version;
-      return { text: mine };
-    }
-    const met = this.merge(mine, now);
-    if (met.same) return { text: met.text, strip: met.strip };
-    this.notShown(mine, met.text, met.strip);
+    const d = !this.canvas && this.id ? await this.client.call("draft", { params: { id: this.id } }) : undefined;
+    if (d?.artifact_id) this.canvas = d.artifact_id;
+    let met: Met;
+    let unkept = true;
+    if (this.canvas) {
+      const now = await this.readNow();
+      if (this.isHere(now)) {
+        // The same text may be a version by now.
+        this.baseVersion = now.draft?.base_version || now.version;
+        return { text: mine };
+      }
+      unkept = !!now.draft?.dirty;
+      met = this.merge(mine, now, unkept);
+    } else if (d && d.revision !== this.revision) met = this.mergeDraft(mine, d, unkept);
+    else return { text: mine };
+    const { text, same, strip } = met;
+    if (same) return { text, strip, unkept };
+    this.notShown(mine, text, strip, unkept);
     return this.save(mine);
+  }
+
+  /** The draft's event named its canvas. When an older app's Publish ended the draft, nothing else says which one. */
+  became(canvas: string): void {
+    this.canvas ??= canvas;
   }
 
   /** Asks the server to keep the text as a version now: on leaving. It never throws; the server keeps it later anyway. */
@@ -333,12 +304,6 @@ export class NoteHold {
     return text;
   }
 
-  /** A new note the server kept by itself has its first version, and with it a canvas. */
-  private async findCanvas(id: string): Promise<void> {
-    const d = await this.client.call("draft", { params: { id } });
-    if (d.artifact_id) this.canvas = d.artifact_id;
-  }
-
   /** A first save without an answer may have made the note: then this is its draft, or its canvas. */
   private async findUnanswered(): Promise<void> {
     if (this.id || !this.unanswered) return;
@@ -402,7 +367,7 @@ export class NoteHold {
   }
 
   /** After a refusal: the text now, merged with mine. Nothing when the refusal was about something else. */
-  private async meet(mine: DraftText, e: unknown): Promise<{ text: DraftText; same: boolean; strip?: NoteStrip } | undefined> {
+  private async meet(mine: DraftText, e: unknown): Promise<Met | undefined> {
     const named = (e as { artifactId?: string }).artifactId;
     if (named) this.canvas = named;
     if (this.canvas) {
@@ -424,12 +389,17 @@ export class NoteHold {
       if (!this.id && this.unanswered) this.base = this.unanswered;
       return this.merge(mine, await this.readNow());
     }
+    // An app from before notes wrote into this new note: the server keeps no version of that text, so where both
+    // changed the same lines, its lines stay under mine.
+    return this.mergeDraft(mine, d, !d.live);
+  }
+
+  /** Mine with the text now of a note that has no version. */
+  private mergeDraft(mine: DraftText, d: Draft, keepTheirs: boolean): Met {
     const theirs = { title: d.title, body: d.body, files: d.files };
     // Under an id only this editor has, the text there is an earlier try of its own.
     const own = !this.id || (this.unanswered && sameText(this.unanswered, theirs));
-    // An app from before notes wrote into this new note: the server keeps no version of that text, so where both
-    // changed the same lines, its lines stay under mine.
-    const merged = own ? { text: mine, clashes: 0 } : mergeNote(this.base, mine, theirs, !d.live);
+    const merged = own ? { text: mine, clashes: 0 } : mergeNote(this.base, mine, theirs, keepTheirs);
     this.id = d.id;
     this.revision = d.revision;
     this.base = theirs;
@@ -437,10 +407,10 @@ export class NoteHold {
     return { text: merged.text, same: sameText(merged.text, theirs), strip };
   }
 
-  private merge(mine: DraftText, now: Now): { text: DraftText; same: boolean; strip?: NoteStrip } {
+  private merge(mine: DraftText, now: Now, keepTheirs = false): Met {
     // An earlier save of this editor that arrived without its answer is no one else's text.
     const own = this.unanswered && sameText(this.unanswered, now.theirs);
-    const merged = mergeNote(own ? now.theirs : this.base, mine, now.theirs);
+    const merged = mergeNote(own ? now.theirs : this.base, mine, now.theirs, keepTheirs);
     this.follow(now);
     if (this.waiting) {
       this.ahead = undefined;

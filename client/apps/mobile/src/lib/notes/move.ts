@@ -2,7 +2,8 @@
 // a second try after a lost answer can't make two notes. The phone's file goes only after the source confirmed
 // the same text. Earlier texts kept on the phone do not move.
 import type { DraftText } from "@cadenza/app-state";
-import { sameNote, type NoteLink } from "./session";
+import { sameNote } from "./sameNote";
+import type { NoteLink } from "./session";
 import type { NoteRecord, NoteStore } from "./store";
 
 /** What the phone says before a note moves: who will read it on the source, by the person's access level. */
