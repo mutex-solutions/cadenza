@@ -149,12 +149,14 @@ func (s *Service) ackAll(ctx context.Context, a Actor, cursor int64, replyIDs []
 		if err != nil {
 			return err
 		}
-		n, err := deliverUpTo(ctx, r, a, unread, cursor, now)
+		n, seen, err := deliverUpTo(ctx, r, a, unread, cursor, now)
 		if err != nil {
 			return err
 		}
-		if err := r.SetCursor(ctx, a.SessionID, cursor); err != nil {
-			return err
+		if seen > cur {
+			if err := r.SetCursor(ctx, a.SessionID, seen); err != nil {
+				return err
+			}
 		}
 		if n == 0 {
 			return nil
@@ -170,29 +172,37 @@ func (s *Service) ackAll(ctx context.Context, a Actor, cursor int64, replyIDs []
 
 // deliverUpTo marks the session's replies up to cursor delivered and returns
 // how many. Those of an artifact it can't edit any more stay undelivered: it
-// never read them.
-func deliverUpTo(ctx context.Context, r Repo, a Actor, unread []Reply, cursor int64, now time.Time) (int, error) {
-	kept, hidden, err := newReader(r, a, now).kept(ctx, unread)
+// never read them. seen is where its inbox goes on: before the first one in a
+// deleted artifact, which it gets if the owner undoes the delete.
+func deliverUpTo(ctx context.Context, r Repo, a Actor, unread []Reply, cursor int64, now time.Time) (n int, seen int64, err error) {
+	still := newReader(r, a, now)
+	kept, hidden, err := still.kept(ctx, unread)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if !hidden {
-		return r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
+		n, err = r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
+		return n, cursor, err
 	}
-	var n int
+	seen = cursor
+	for i := range unread {
+		if still.gone[unread[i].ThreadID] {
+			seen = min(seen, unread[i].Seq-1)
+		}
+	}
 	for i := range kept {
 		if kept[i].Seq > cursor {
 			continue
 		}
 		ok, err := r.MarkReplyDelivered(ctx, a.Owner, kept[i].ID, now)
 		if err != nil {
-			return n, err
+			return n, seen, err
 		}
 		if ok {
 			n++
 		}
 	}
-	return n, nil
+	return n, seen, nil
 }
 
 // threadsUpTo returns the threads of the replies numbered up to cursor, each
