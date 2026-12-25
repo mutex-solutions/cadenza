@@ -47,6 +47,14 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title)
 -- name: GetSent :one
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: SendTookUp :exec
+INSERT INTO sent_took_up (owner_id, send_id, sent_id) VALUES (sqlc.arg(owner_id), sqlc.arg(send_id), sqlc.arg(sent_id))
+ON CONFLICT (owner_id, send_id) DO NOTHING;
+
+-- name: SentTakenUp :one
+SELECT s.* FROM sent_took_up u JOIN sent_copies s ON s.owner_id = u.owner_id AND s.id = u.sent_id
+WHERE u.owner_id = sqlc.arg(owner_id) AND u.send_id = sqlc.arg(send_id);
+
 -- name: UpdateSent :execrows
 -- Version-related columns only: an update in flight must not overwrite a
 -- sync setting changed meanwhile (SetSentSync owns sync). 0 rows means the

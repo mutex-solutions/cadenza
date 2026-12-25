@@ -99,6 +99,7 @@ var NotArchived = map[string]string{
 	"share_hosts":            "each holds a key for another server; add the hosts again",
 	"host_keys":              "keys other servers publish here with; make new ones",
 	"sent_copies":            "copies sent from this server stay where they went",
+	"sent_took_up":           "which sends made them",
 	"copies":                 "copies held here belong to their hosts and recipients",
 	"copy_heads":             "what the library reads of the copies held here",
 	"copy_recipients":        "who copies here were sent to",

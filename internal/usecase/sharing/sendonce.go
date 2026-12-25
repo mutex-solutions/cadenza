@@ -17,7 +17,7 @@ import (
 
 var sendIDForm = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 
-// sentBefore returns the copy an earlier call of the same send made, nil for
+// sentBefore returns the copy an earlier call of the same send made or finished, nil for
 // none, and gives m the id that copy gets. The id also stands for the
 // artifact, the place, the address and the version: with another of them it
 // is another send, which the rule of one copy for each address judges.
@@ -27,7 +27,7 @@ func (s *Service) sentBefore(ctx context.Context, m *sending) (*sharingdomain.Se
 	}
 	m.sentID = kernel.DerivedID("sc", strings.Join([]string{"send", string(m.owner), m.in.SendID, m.artifactID, m.in.HostID,
 		strconv.Itoa(m.in.Version), sharingdomain.Address(m.in.To)}, " "))
-	x, err := s.d.Store.GetSent(ctx, m.owner, m.sentID)
+	x, err := s.d.Store.SentBySend(ctx, m.owner, m.sentID)
 	switch {
 	case kernel.Is(err, kernel.KindNotFound):
 		return nil, nil

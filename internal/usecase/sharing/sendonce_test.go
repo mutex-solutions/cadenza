@@ -140,6 +140,9 @@ func TestWhatIsLeftDoesNotGiveAwayWhoStoppedInvites(t *testing.T) {
 	}
 	after, err := f.Sharing.Copies(ctx, f.ana, other)
 	must(t, err)
+	if before.Left == nil || after.Left == nil {
+		t.Fatal("the list doesn't say what is left")
+	}
 	if after.Left.Invites != before.Left.Invites || after.Left.Copies != before.Left.Copies-1 {
 		t.Fatalf("left %+v, before %+v", *after.Left, *before.Left)
 	}
