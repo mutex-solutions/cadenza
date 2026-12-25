@@ -27,8 +27,9 @@ printf '{\n  "tag_name": "%s",\n  "name": "x"\n}\n' "\$(cat "$t/latest")"
 EOF
 cat >"$t/bin/docker" <<EOF
 #!/bin/sh
-[ "\$1 \$2" != "compose config" ] || exec "$real" "\$@"
+case "\$*" in "compose config"|"compose -f - config") exec "$real" "\$@" ;; esac
 echo "\$*" >>"$t/docker.log"
+[ ! -e "$t/broken" ] || [ "\$2" != "\$(cat "$t/broken")" ] || exit 1
 EOF
 chmod +x "$t/bin/curl" "$t/bin/docker"
 cp "$root"/deploy/compose/* "$t/stack/"
@@ -149,7 +150,7 @@ breaks_off() { # <what> [argument]
   cmp -s "$t/empty/.env" "$t/env-before" || fail "$1: the settings are damaged: $(wc -c <"$t/empty/.env") bytes left"
   [ ! -e "$t/empty/.env.new" ] || fail "$1: a copy of the settings stays"
   [ "$(cat "$t/modes" 2>/dev/null)" = 600 ] || fail "$1: the copy had the mode $(cat "$t/modes" 2>/dev/null)"
-  [ ! -s "$t/docker.log" ] || fail "$1: the stack was started"
+  lacks "$t/docker.log" "compose up" # an update has pulled by then, which starts nothing
 }
 broken
 breaks_off "filling in a port"
@@ -236,7 +237,7 @@ has "$t/out" "start one with ./up.sh first"
 
 # The update check is said before the first start that has it on, and once.
 # Off in the shell is saved, says nothing, and stays off later.
-said="Update check: once a day, after its first whole day of running"
+said="Update check:" # what follows is up to internal/app/updatecheck_texts_test.go
 fresh() { rm -rf "$t/new"; mkdir "$t/new"; cp "$root"/deploy/compose/* "$t/new/"; : >"$t/docker.log"; }
 new() { env "$@" PATH="$t/bin:$PATH" sh "$t/new/up.sh" >"$t/out" 2>&1; }
 new_update() { env "$@" PATH="$t/bin:$PATH" sh "$t/new/up.sh" update >"$t/out" 2>&1; }
@@ -281,7 +282,7 @@ for preset in "$all" CADENZA_UPDATE_CHECK=ON 'CADENZA_UPDATE_CHECK="on"' DO_NOT_
   lacks "$t/out" "Update check:"
 done
 # In every way the server reads as off, or as only a preview, nothing is said.
-for preset in CADENZA_UPDATE_CHECK=OFF "CADENZA_UPDATE_CHECK='off'" CADENZA_UPDATE_CHECK=no 'CADENZA_UPDATE_CHECK=off # mine' DO_NOT_TRACK=True CADENZA_UPDATE_CHECK=Log; do
+for preset in "DO_NOT_TRACK = 1" "export DO_NOT_TRACK=1" "DO_NOT_TRACK: 1" CADENZA_UPDATE_CHECK=OFF "CADENZA_UPDATE_CHECK='off'" CADENZA_UPDATE_CHECK=no 'CADENZA_UPDATE_CHECK=off # mine' DO_NOT_TRACK=True CADENZA_UPDATE_CHECK=Log; do
   fresh
   in_env "$preset"
   new || fail "run with $preset failed: $(cat "$t/out")"
@@ -381,6 +382,39 @@ before
 grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml" >"$t/new/sqlite.yml"
 refused "an update of an old stack file" new_update CADENZA_UPDATE_CHECK=off
 has "$t/new/.env" "CADENZA_VERSION=v0.3.7"
+grep -qx CADENZA_UPDATE_CHECK=off "$t/new/.env" || fail "a refused update did not save CADENZA_UPDATE_CHECK=off"
+# However .env writes it: Compose reads it, so it counts.
+before
+grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml" >"$t/new/sqlite.yml"
+echo "DO_NOT_TRACK = 1" >>"$t/new/.env"
+refused "an update of an old stack file with spaces in .env" new_update A=
+has "$t/new/.env" "CADENZA_VERSION=v0.3.7"
+# What counts is what the new release gets: a file of settings per release may
+# turn the check on for the new one alone, whether or not .env says off.
+for off in "" DO_NOT_TRACK=1; do
+  before
+  sed '/^ *DO_NOT_TRACK:/d' "$t/new/sqlite.yml" >"$t/env" && cp "$t/env" "$t/new/sqlite.yml"
+  # shellcheck disable=SC2016 # for Compose
+  override '  cadenza: {env_file: ["${CADENZA_VERSION}.env"]}'
+  echo DO_NOT_TRACK=1 >"$t/new/v0.3.7.env"
+  echo DO_NOT_TRACK=0 >"$t/new/v0.3.8.env"
+  refused "an update with a file per release and '$off'" new_update "${off:-A=}"
+  grep -qx CADENZA_VERSION=v0.3.7 "$t/new/.env" || fail "a refused update with a file per release moved the pin"
+  echo DO_NOT_TRACK=1 >"$t/new/v0.3.8.env"
+  new_update "${off:-A=}" || fail "update with a file per release that says off failed: $(cat "$t/out")"
+  grep -qx CADENZA_VERSION=v0.3.8 "$t/new/.env" || fail "the update with a file per release did not move the pin"
+done
+# A pull that fails leaves the release from before for the next start, and the
+# choice. Once the start was tried, .env names what may run.
+for broken in pull up; do
+  before
+  echo "$broken" >"$t/broken"
+  if new_update DO_NOT_TRACK=1; then fail "an update without $broken succeeded"; fi
+  rm "$t/broken"
+  grep -qx DO_NOT_TRACK=1 "$t/new/.env" || fail "$broken failed, and the choice is lost"
+  case "$broken" in pull) want=v0.3.7 ;; *) want=v0.3.8 ;; esac
+  grep -qx "CADENZA_VERSION=$want" "$t/new/.env" || fail "$broken failed: .env names $(grep '^CADENZA_VERSION=' "$t/new/.env"), want $want"
+done
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failure(s)" >&2

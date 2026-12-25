@@ -98,7 +98,11 @@ main() {
   mkdir -p "$dir"
   copy_stacks
   chmod +x "$dir/up.sh"
-  pin_version "$version"
+  # up.sh writes the release to .env once nothing but the start is left; until
+  # then the next start stays with the one from before. The up.sh of a release
+  # before the update check expects it there.
+  pin=""
+  if grep -q CADENZA_PIN "$dir/up.sh"; then pin=$version; save_env "$old"; else save_env "$version"; fi
   if [ -z "$old" ]; then
     info "Put the stacks in $dir"
   elif [ "$old" = "$version" ]; then
@@ -109,13 +113,9 @@ main() {
 
   # up.sh fills in the rest of .env and runs docker compose up.
   if [ -n "$stack" ]; then set -- "$stack"; else set --; fi
-  sh "$dir/up.sh" "$@" || {
+  CADENZA_PIN="$pin" sh "$dir/up.sh" "$@" || {
     code=$?
-    # 3: refused before anything started, so the next start stays with the version from before.
-    if [ "$code" = 3 ] && [ -n "$old" ]; then
-      pin_version "$old"
-      info "Still Cadenza $old in $dir."
-    fi
+    [ -z "$old" ] || [ "$(get CADENZA_VERSION)" != "$old" ] || info "Still Cadenza $old in $dir."
     exit "$code"
   }
   [ -z "$old" ] || return 0
@@ -178,16 +178,16 @@ in .env and compose.override.yml stay.
 USAGE
 }
 
-# pin_version sets the image tag $1 in .env, keeping every other line, and
-# with it what this shell says about the update check: no later start has the
-# new version without that.
-pin_version() {
+# save_env sets the image tag $1 in .env, or none, keeping every other line,
+# and with it what this shell says about the update check: no later start has
+# the new version without that.
+save_env() {
   old_umask=$(umask)
   umask 077
   {
     [ ! -f "$dir/.env" ] || grep -v -e '^CADENZA_VERSION=' ${CADENZA_UPDATE_CHECK:+-e '^CADENZA_UPDATE_CHECK='} \
       ${DO_NOT_TRACK:+-e '^DO_NOT_TRACK='} "$dir/.env" || true
-    printf 'CADENZA_VERSION=%s\n' "$1"
+    [ -z "$1" ] || printf 'CADENZA_VERSION=%s\n' "$1"
     [ -z "${CADENZA_UPDATE_CHECK:-}" ] || printf 'CADENZA_UPDATE_CHECK=%s\n' "$CADENZA_UPDATE_CHECK"
     [ -z "${DO_NOT_TRACK:-}" ] || printf 'DO_NOT_TRACK=%s\n' "$DO_NOT_TRACK"
   } >"$dir/.env.tmp"

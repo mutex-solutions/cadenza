@@ -613,7 +613,7 @@ rm "$t/enable-fails"
 # also when an existing install is updated.
 rm -rf "$home/.config" "${t:?}/bin"
 run --yes --service --no-cli || { cat "$t/out"; fail "install with the update check"; }
-has "$t/out" "Update check: once a day, after its first whole day of running"
+has "$t/out" "Update check:"
 has "$t/out" "add the line CADENZA_UPDATE_CHECK=off to $envf"
 [ "$(grep -n 'Update check:' "$t/out" | cut -d: -f1)" -lt "$(grep -n 'Started the systemd' "$t/out" | cut -d: -f1)" ] \
   || fail "the update check is said after the start"
@@ -637,7 +637,7 @@ VER=0.2.11 run --yes --no-service || { cat "$t/out"; fail "install a release wit
 lacks "$t/out" "Update check:"
 # The update that brings the check says it, the next one does not.
 run --no-service || { cat "$t/out"; fail "update to a release with the update check"; }
-has "$t/out" "Update check: once a day, after its first whole day of running"
+has "$t/out" "Update check:"
 run --no-service || { cat "$t/out"; fail "second update with the update check"; }
 lacks "$t/out" "Update check:"
 # The settings are read as the server reads them, whatever their case.
