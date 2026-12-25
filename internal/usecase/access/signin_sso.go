@@ -99,6 +99,7 @@ func checkClaims(c *SSOClaims, issuer, nonce string) error {
 // and nobody has their email yet. Roles follow the groups each time.
 func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, error) {
 	var acct *Account
+	made := false
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		id, err := r.SSOAccount(ctx, c.Issuer, c.Subject)
 		switch {
@@ -106,6 +107,7 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 			acct, err = r.Account(ctx, id)
 		case kernel.Is(err, kernel.KindNotFound):
 			acct, err = s.firstSSO(ctx, r, cfg, c, link)
+			made = link == ""
 		}
 		if err != nil {
 			return err
@@ -122,8 +124,15 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 		}
 		return nil
 	})
+	if err == nil && made {
+		s.ssoJoined.Add(1)
+	}
 	return acct, err
 }
+
+// SSOJoined is how many accounts first SSO sign-ins made since the server
+// started (for metrics).
+func (s *Signin) SSOJoined() int64 { return s.ssoJoined.Load() }
 
 func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, error) {
 	now := s.d.Clock.Now()

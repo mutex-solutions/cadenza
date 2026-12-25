@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -72,6 +73,8 @@ type Signin struct {
 	appJoins appSignups
 	// onSignUp runs once an open sign-up made an account (OnSignUp).
 	onSignUp func(ctx context.Context, id kernel.OwnerID) error
+	// ssoJoined counts the accounts first SSO sign-ins made (SSOJoined).
+	ssoJoined atomic.Int64
 }
 
 // NewSignin returns the sign-in use cases over their ports.

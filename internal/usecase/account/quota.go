@@ -99,6 +99,16 @@ func (s *Service) Usage(ctx context.Context, id kernel.OwnerID) (Usage, error) {
 	return u, nil
 }
 
+// Totals are how many accounts the server has and the bytes they store
+// together (for metrics and alerts). It reads the record of every file.
+func (s *Service) Totals(ctx context.Context) (accounts, bytes int64, err error) {
+	if accounts, err = s.d.Store.CountAccounts(ctx); err != nil {
+		return 0, 0, err
+	}
+	bytes, err = s.d.Store.StoredBytes(ctx)
+	return accounts, bytes, err
+}
+
 // AllowBytes refuses new files that would take the account over its storage
 // limit (files.Quota). Without a limit it reads nothing.
 func (s *Service) AllowBytes(ctx context.Context, id kernel.OwnerID, add int64) error {

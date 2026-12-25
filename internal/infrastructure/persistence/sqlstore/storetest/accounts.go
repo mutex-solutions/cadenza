@@ -74,6 +74,12 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if all[owner].Bytes != 1024 || len(all) != 1 {
 		t.Fatalf("all usage = %+v", all)
 	}
+	other := fileRecord(sha('a'), 1000)
+	other.Owner = "o_2"
+	must(t, s.Files().SaveFile(ctx, other))
+	if n, err := r.StoredBytes(ctx); err != nil || n != 2024 {
+		t.Fatalf("stored bytes of all accounts = %d %v, want 2024", n, err)
+	}
 	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 5, MaxBytes: 10}, t0))
 	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 6}, t0))
 	qs, err := r.AllQuotas(ctx)

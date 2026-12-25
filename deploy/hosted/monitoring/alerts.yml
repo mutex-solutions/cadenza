@@ -75,6 +75,37 @@ groups:
           summary: "New people can't sign up from the phone app: the hour's sign-ups are used"
           runbook: docs/maintainers/hosted-runbook.md#appsignupsfull
 
+  # Signs of abuse on a server with open sign-up. The thresholds are examples a
+  # small server does not reach on a normal day; raise them as it grows.
+  - name: cadenza-abuse
+    rules:
+      - alert: SignupJump
+        expr: sum(increase(cadenza_accounts_created_total{by="signup"}[1h])) > 50
+        labels: {severity: page}
+        annotations:
+          summary: "More than 50 people signed up in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#signupjump
+      - alert: EmailJump
+        expr: sum(increase(cadenza_emails_total[1h])) > 300
+        labels: {severity: page}
+        annotations:
+          summary: "The server sent, or tried to send, more than 300 emails in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#emailjump
+      - alert: EmailsFailing
+        expr: |
+          sum(increase(cadenza_emails_total{result="failed"}[1h])) > 10
+            and sum(increase(cadenza_emails_total{result="failed"}[1h])) > 0.2 * sum(increase(cadenza_emails_total[1h]))
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than 10 emails, and a fifth of all, failed in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#emailsfailing
+      - alert: StorageGrowingFast
+        expr: delta(cadenza_stored_bytes[6h]) > 10 * 1024 ^ 3
+        labels: {severity: ticket}
+        annotations:
+          summary: "Accounts stored more than 10 GB of new files in 6 hours"
+          runbook: docs/maintainers/hosted-runbook.md#storagegrowingfast
+
   - name: cadenza-takedown
     rules:
       - alert: ReportWaiting

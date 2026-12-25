@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -43,6 +44,8 @@ type Mailer struct {
 	// /healthz report email as not set up instead of failing quietly.
 	mu      sync.Mutex
 	problem error
+
+	sent, failed atomic.Int64
 }
 
 var _ account.Mailer = (*Mailer)(nil)
@@ -85,6 +88,20 @@ func (m *Mailer) Problem() error {
 // Send delivers one message. Over the internet the connection is always
 // encrypted; only a server on this computer may be reached in plain text.
 func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
+	err := m.send(ctx, mail)
+	if err != nil {
+		m.failed.Add(1)
+	} else {
+		m.sent.Add(1)
+	}
+	return err
+}
+
+// Counts are how many emails were sent and how many failed since the server
+// started (for metrics and alerts).
+func (m *Mailer) Counts() (sent, failed int64) { return m.sent.Load(), m.failed.Load() }
+
+func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
 	c, err := m.dial(ctx)
