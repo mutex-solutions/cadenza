@@ -2,7 +2,6 @@ package mcphttp
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
@@ -47,10 +46,9 @@ func (b *backend) waitPost(ctx, listening context.Context, id string, deadline t
 
 // pickUp acknowledges the answers in out, or none when one is gone.
 func (b *backend) pickUp(ctx context.Context, out spec.PostAnswers) error {
-	for ids := range slices.Chunk(mcptools.PickedUp(out), mcptools.MaxAckReplies) {
-		if err := b.d.Library.AckReplies(ctx, b.actor(), 0, ids); err != nil {
-			return err
-		}
+	ids := mcptools.PickedUp(out)
+	if len(ids) == 0 {
+		return nil
 	}
-	return nil
+	return b.d.Library.PickUp(ctx, b.actor(), ids)
 }

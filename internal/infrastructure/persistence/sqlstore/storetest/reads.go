@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -79,6 +80,49 @@ func testReviewsAndReads(t *testing.T, s Store) {
 	if _, has, _ := r.InboxState(ctx, owner, reader); has {
 		t.Fatal("nothing newer to report")
 	}
+}
+
+// testQuestionsAreNoVersions: a post that is only a question has a number of
+// its own, but the agents' list and what is new of what they read go by the
+// latest version.
+func testQuestionsAreNoVersions(t *testing.T, s Store) {
+	r := s.Library()
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "Copy rules", t0)
+	must(t, r.CreateThread(ctx, th))
+	post := func(question bool) {
+		t.Helper()
+		seq := th.NextSeq
+		must(t, r.CreatePost(ctx, &library.Post{ID: fmt.Sprintf("p_%d", seq), Owner: owner, ThreadID: th.ID, Seq: seq, SessionID: sID,
+			RetryID: fmt.Sprintf("r%d", seq), CreatedAt: t0, Question: question}))
+		th.NextSeq++
+		must(t, r.UpdateThread(ctx, th))
+	}
+	must(t, r.RecordRead(ctx, owner, "s_reader", library.ReadVersion{ArtifactID: th.ID, Version: 1}, t0))
+	check := func(after string, version int, isNews bool) {
+		t.Helper()
+		list, err := r.ListThreadsPage(ctx, owner, 0, 10)
+		if err != nil || len(list) != 1 || list[0].LatestVersion != version {
+			t.Fatalf("%s: listed %+v %v, want version %d", after, list, err, version)
+		}
+		ups, err := r.ArtifactUpdates(ctx, owner, "s_reader", 10)
+		if err != nil || (len(ups) == 1) != isNews || isNews && ups[0].LatestVersion != version {
+			t.Fatalf("%s: updates %+v %v, want version %d: %v", after, ups, err, version, isNews)
+		}
+		if _, has, err := r.InboxState(ctx, owner, "s_reader"); err != nil || has != isNews {
+			t.Fatalf("%s: something new %v %v, want %v", after, has, err, isNews)
+		}
+	}
+	post(true)
+	check("a question", 0, false)
+	post(false)
+	check("a version", 2, true)
+	must(t, r.RecordRead(ctx, owner, "s_reader", library.ReadVersion{ArtifactID: th.ID, Version: 2}, t0))
+	post(true)
+	check("a question after what was read", 2, false)
+	post(false)
+	post(true)
+	check("another version and a question", 4, true)
 }
 
 // checkInboxState: reader has a newer version to hear of; a new session has

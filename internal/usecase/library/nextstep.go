@@ -15,13 +15,7 @@ func NextStep(items []Response) string {
 		return "Nothing new from the owner. Carry on."
 	}
 	var answers, comments, notes, sketches int
-	var approved, changes bool
 	for _, it := range items {
-		// A verdict, or the answer to a review; the latest one wins.
-		if it.Verdict != "" {
-			approved = it.Verdict == librarydomain.VerdictApprove
-			changes = it.Verdict == librarydomain.VerdictRequestChanges
-		}
 		switch it.Kind {
 		case librarydomain.ReplyAnswer:
 			answers++
@@ -50,9 +44,13 @@ func NextStep(items []Response) string {
 	if len(parts) > 0 {
 		got = " The owner sent " + join(parts) + "."
 	}
+	changes, approved := verdicts(items)
 	switch {
-	case changes:
-		return "Changes requested: address every comment and note below, then post a new version with `cadenza post`." + got
+	case len(changes) == 1:
+		return "Changes requested: address every comment and note below, then post a new version with `cadenza post --artifact " + changes[0] + "`." + got
+	case len(changes) > 1:
+		return "Changes requested: address every comment and note below, then post a new version of each with `cadenza post --artifact <id>`: " +
+			join(changes) + "." + got
 	case approved:
 		return "Approved: carry on with the next step." + got
 	case comments > 0 || notes > 0 || sketches > 0:
@@ -60,6 +58,31 @@ func NextStep(items []Response) string {
 	default:
 		return "Use the answers below and carry on." + got
 	}
+}
+
+// verdicts are the artifacts whose latest verdict (or answer to a review)
+// asks for changes, and whether another one's approves.
+func verdicts(items []Response) (changes []string, approved bool) {
+	latest := map[string]string{}
+	var artifacts []string
+	for _, it := range items {
+		if it.Verdict == "" {
+			continue
+		}
+		if latest[it.ThreadID] == "" {
+			artifacts = append(artifacts, it.ThreadID)
+		}
+		latest[it.ThreadID] = it.Verdict
+	}
+	for _, id := range artifacts {
+		switch latest[id] {
+		case librarydomain.VerdictRequestChanges:
+			changes = append(changes, id)
+		case librarydomain.VerdictApprove:
+			approved = true
+		}
+	}
+	return changes, approved
 }
 
 // withCorrections puts first that an answer replaces one the agent acted on.

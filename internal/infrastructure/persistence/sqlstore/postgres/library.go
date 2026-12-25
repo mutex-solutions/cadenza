@@ -105,7 +105,11 @@ func (r *repo) ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset
 	}
 	out := make([]library.ThreadRow, 0, len(rs))
 	for _, x := range rs {
-		out = append(out, toRow(db.GetThreadRowRow(x)))
+		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
+			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
+			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
+		row.LatestVersion = int(x.LatestVersion)
+		out = append(out, row)
 	}
 	return out, nil
 }

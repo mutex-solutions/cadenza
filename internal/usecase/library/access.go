@@ -296,7 +296,7 @@ func (s *Service) listVisible(ctx context.Context, a Actor, p *permissiondomain.
 // entry is a listed artifact as an agent sees it.
 func entry(r ThreadRow, d permissiondomain.Decision) ArtifactEntry {
 	e := ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: AccessAsk,
-		Kind: r.Kind, Version: r.Posts}
+		Kind: r.Kind, Version: r.LatestVersion}
 	if r.Author == permissiondomain.AuthorAgent {
 		e.Agent, e.Machine = r.Agent, r.MachineName
 	}

@@ -31,7 +31,7 @@ func prepareImage(ctx context.Context, path string, src media.Source, opts Optio
 	if err != nil {
 		return nil, err
 	}
-	img = upright(raw, img)
+	img = upright(raw, img, opts.Limits.ImageSide)
 	main, warning, err := sharpImage(ctx, filepath.Base(path), raw, opts)
 	if err != nil {
 		return nil, err

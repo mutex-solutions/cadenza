@@ -196,11 +196,13 @@ func (b *localBackend) List(ctx context.Context) (any, error) {
 // Open reads an artifact, saving its files as `cadenza open` does, or asks
 // the owner for it.
 func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
-	c, err := b.client(ctx)
+	ask := in.Ask()
+	c, wait, err := b.a.openClient(ctx, b.f, ask.Wait)
 	if err != nil {
 		return nil, err
 	}
-	res, err := mcptools.OpenFor(ctx, cliOpener{c: c}, in.Ask())
+	ask.Wait = wait
+	res, err := mcptools.OpenFor(ctx, newOpener(c, wait), ask)
 	if err != nil || res.Content == nil {
 		return res, err
 	}

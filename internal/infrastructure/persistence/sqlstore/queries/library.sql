@@ -48,9 +48,12 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 -- name: ListThreadsPage :many
 -- The agents' list: unpublished artifacts are left out here, as no agent
 -- may see them, so a few of them at the top never cost a second page.
+-- latest_version is the last post that is not only a question, 0 without one.
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions
+  t.post_count, t.open_questions,
+  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
