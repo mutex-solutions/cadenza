@@ -2,6 +2,7 @@ package mcphttp
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -71,5 +72,81 @@ func TestASessionEndedWithOneAnswerInGetsNothing(t *testing.T) {
 				t.Fatalf("the ended session got %+v, %v", out, err)
 			}
 		})
+	}
+}
+
+// hangUp ends the caller as the last of many answers is marked.
+type hangUp struct {
+	library.Store
+	left int
+	end  func()
+}
+
+type hangUpTx struct {
+	library.Repo
+	h *hangUp
+}
+
+func (h *hangUp) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	return h.Store.InTx(ctx, func(r library.Repo) error { return fn(hangUpTx{r, h}) })
+}
+
+func (x hangUpTx) MarkReplyDelivered(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error) {
+	if x.h.left--; x.h.left == 0 {
+		x.h.end()
+	}
+	return x.Repo.MarkReplyDelivered(ctx, owner, id, at)
+}
+
+// A post can have more answers than one acknowledgement of the API names. Its
+// wait still takes all of them or none.
+func TestAPostsManyAnswersArePickedUpTogether(t *testing.T) {
+	const first, all = 100, 201 // a post brings 100 questions at most, more are asked about it later
+	ctx := t.Context()
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	key, a := e.Session(t, e.Machine(t, "vm"), "s1")
+	qs := make([]library.PostQuestion, first)
+	for i := range qs {
+		qs[i].Text = fmt.Sprintf("Question %d?", i)
+	}
+	post, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Plan", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: "note", Data: []byte(`{"body":"x"}`)}}, Questions: qs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := post.QuestionIDs
+	for i := first; i < all; i++ {
+		q, err := e.Library.Ask(ctx, a, library.AskInput{PostID: post.PostID, Text: fmt.Sprintf("Question %d?", i), RetryID: fmt.Sprintf("q%d", i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, q.QuestionID)
+	}
+	var replies []string
+	for _, id := range ids {
+		rep, err := e.Library.Answer(ctx, owner, id, library.AnswerInput{Text: "yes"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		replies = append(replies, rep.ReplyID)
+	}
+	listening, end := context.WithCancel(ctx)
+	defer end()
+	lib := library.NewService(library.Deps{Store: &hangUp{e.Store.Library(), all, end}, Files: e.Files, Templates: e.Catalog, Renderer: testkit.Markdown{},
+		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
+	b := &backend{d: Deps{Access: e.Access, Library: lib}, key: key, p: &accessdomain.Principal{Owner: owner, SessionID: a.SessionID, MachineID: a.MachineID}}
+	if _, err := b.waitPost(ctx, listening, post.PostID, time.Now(), nil); err == nil {
+		t.Fatal("a wait whose caller hung up says nothing")
+	}
+	if err := e.Library.TakeBack(ctx, owner, replies[0]); err != nil {
+		t.Fatalf("an answer the agent never got can't be taken back: %v", err)
+	}
+	b.d.Library = e.Library
+	if _, err := b.waitPost(ctx, ctx, post.PostID, time.Now(), nil); err != nil {
+		t.Fatalf("the next wait: %v", err)
+	}
+	if err := e.Library.TakeBack(ctx, owner, replies[all-1]); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a returned answer is not picked up: %v", err)
 	}
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"strings"
@@ -161,8 +162,7 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 			return err
 		}
 		if a.JSON {
-			// The definition holds the guide and the example: once is enough.
-			return a.print(map[string]any{"name": out.Name, "version": out.Version, "source": out.Source, "definition": out.Definition})
+			return a.print(mcptools.ShownTemplateOf(out))
 		}
 		return a.print(out)
 	}
@@ -207,7 +207,10 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	return a.print(out)
 }
 
-func cmdVersion(_ context.Context, a *App, _ []string) error {
+func cmdVersion(_ context.Context, a *App, args []string) error {
+	if _, err := parseCommandFlags("version", args); err != nil {
+		return err
+	}
 	return a.print(map[string]string{"cadenza": a.Version})
 }
 
@@ -254,13 +257,15 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	return a.print(out)
 }
 
-// checkPaired fails when the server no longer takes this computer's key. The
+// checkPaired fails when the server no longer takes this computer's key, or
+// when something in between, such as a proxy, answers in its place. The
 // key can only ask for a session key, so it asks for one without naming a
 // session: the server checks the key first, then refuses the request as
 // invalid and creates nothing.
 func (a *App) checkPaired(ctx context.Context, server, machineKey string) error {
 	err := a.do(ctx, server, "session-key", nil, nil, machineKey, spec.SessionKeyInput{}, nil)
-	if kernel.Is(err, kernel.KindUnauthorized) {
+	var foreign *foreignRefusal
+	if kernel.Is(err, kernel.KindUnauthorized) || kernel.Is(err, kernel.KindUnavailable) || kernel.Is(err, kernel.KindRateLimited) || errors.As(err, &foreign) {
 		return err
 	}
 	return nil

@@ -28,6 +28,7 @@ func TestFixesNameToolsAndArguments(t *testing.T) {
 		"pass --session <id>, or run cadenza inside an agent that sets its session id":                                                                                                   "pass --session <id>, or run cadenza inside an agent that sets its session id",
 		"reply to comments with `cadenza reply <id> <text>` when done":                                                                                                                   "reply to comments with the reply tool when done",
 		"upload it first: cadenza does this for you; retry the command":                                                                                                                  "send its bytes to storage, then make this call again",
+		"post a new version with `cadenza post --artifact t_1`. The owner sent 1 note.":                                                                                                  `post a new version with post and "thread_id": "t_1". The owner sent 1 note.`,
 	} {
 		if got := toolFix(in); got != want {
 			t.Errorf("%s\n got %s\nwant %s", in, got, want)

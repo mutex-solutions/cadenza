@@ -50,6 +50,41 @@ func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 	}
 }
 
+// A question asked on the artifact has a number of its own but is no version:
+// the list and the inbox name the version that opening gives, and a question
+// alone is no news.
+func TestAQuestionIsNoNewVersion(t *testing.T) {
+	f := setup(t)
+	_, reader := f.Session(t, f.mk, "session-2")
+	first := showRound(t, f, "", "r1", false)
+	ask := func(id string) {
+		t.Helper()
+		_, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "OK?", ThreadID: first.ThreadID, RetryID: id, Attachments: []library.AttachmentInput{
+			{Template: library.DecisionTemplate, Data: []byte(`{"what":"OK?","why":"check","if_yes":"go","if_no":"stop"}`)}}})
+		mustOK(t, err)
+	}
+	mustOK(t, f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{ArtifactID: first.ThreadID, Version: 1}}}))
+	ask("q1")
+	resp, err := f.Library.Responses(ctx, reader)
+	mustOK(t, err)
+	if len(resp.Updates) != 0 {
+		t.Fatalf("a question is told as a new version: %+v", resp.Updates)
+	}
+	f.postVersions(t, first.ThreadID, "r2") // number 3
+	ask("q2")
+	opened, err := f.Library.ReadArtifact(ctx, reader, first.ThreadID)
+	mustOK(t, err)
+	list, err := f.Library.Artifacts(ctx, reader)
+	mustOK(t, err)
+	if resp, err = f.Library.Responses(ctx, reader); err != nil || len(resp.Updates) != 1 {
+		t.Fatalf("updates %+v %v", resp.Updates, err)
+	}
+	if opened.Version != 3 || list.Artifacts[0].Version != opened.Version || resp.Updates[0].Version != opened.Version {
+		t.Fatalf("opening gives version %d, the list %d, the inbox %d", opened.Version, list.Artifacts[0].Version, resp.Updates[0].Version)
+	}
+	toldOnce(t, f, reader, resp.Updates[0].ArtifactVersion)
+}
+
 // postVersions posts a new version to thread for each retry id.
 func (f *fixture) postVersions(t *testing.T, thread string, retryIDs ...string) {
 	t.Helper()

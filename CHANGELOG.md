@@ -11,6 +11,18 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
 - For contributors: the Android and iPhone apps are built, signed and uploaded in separate jobs, `firebase-tools` and Wrangler come from lock files, and the push relay is tested apart from its deployment.
 
+### Agents and the CLI
+
+- Server: an agent's list and inbox give the same version number as opening the artifact. A question alone no longer counts as a new version.
+- Server, MCP: when you ask for changes on several artifacts, the inbox names each one that needs a new version, with the command to send it.
+- MCP: a template's guide and example come once in a reply instead of twice.
+- CLI: `cadenza open --wait` and the plan check keep trying for about five minutes from their first call while the server restarts.
+- CLI: a JPEG photo taken with a turned phone stands upright after it is made smaller.
+- CLI: `cadenza version` refuses unknown flags, `cadenza status` says when a proxy answers instead of Cadenza, and a title with hidden direction marks can't turn the text around it.
+- CLI: `cadenza open --wait --timeout` ends at its time also when the server was away at the start.
+- CLI: `cadenza status` says so when a proxy limits its calls.
+- MCP: a wait on a post with more than 200 answers takes all of them or none.
+
 ## v0.3.5
 
 ### What you notice

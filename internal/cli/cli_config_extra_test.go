@@ -410,6 +410,51 @@ func TestStatusSaysWhenThisComputerWasRemoved(t *testing.T) {
 	}
 }
 
+// status without an agent session says when a proxy answers in the server's
+// place, whatever the status of its page.
+func TestStatusWithoutASessionSaysWhenAProxyAnswers(t *testing.T) {
+	for _, code := range []int{http.StatusOK, http.StatusForbidden, http.StatusBadGateway} {
+		h := newCLIHarness(t)
+		f := newFakeAPI(t)
+		must(t, h.app(io.Discard, io.Discard).saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"))
+		f.answer("GET /api/v1/version", spec.Version{Server: "0.1.0"})
+		f.handle("POST /api/v1/sessions", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(code)
+			_, _ = io.WriteString(w, "<html>Sign in to continue</html>")
+		})
+		if out, errOut, exit := h.run("status"); exit == spec.ExitOK || !strings.Contains(errOut, "is a Cadenza server") {
+			t.Errorf("a proxy's %d: exit %d %s %s", code, exit, out, errOut)
+		}
+		f.refuse("POST /api/v1/sessions", http.StatusBadRequest, "invalid", "agent is required", "")
+		if _, errOut, exit := h.run("status"); exit != spec.ExitOK {
+			t.Errorf("the server's own answer: exit %d %s", exit, errOut)
+		}
+	}
+}
+
+// A proxy that limits calls says nothing about the pairing.
+func TestStatusWithoutASessionReportsARateLimit(t *testing.T) {
+	h, f := newCLIHarness(t), newFakeAPI(t)
+	must(t, h.app(io.Discard, io.Discard).saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"))
+	f.answer("GET /api/v1/version", spec.Version{Server: "0.1.0"})
+	f.handle("POST /api/v1/sessions", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "<html>Slow down</html>", http.StatusTooManyRequests)
+	})
+	if out, errOut, exit := h.run("status"); exit == spec.ExitOK || !strings.Contains(errOut, kernel.RateLimited(time.Minute).Msg) {
+		t.Fatalf("a proxy's 429: exit %d %s %s", exit, out, errOut)
+	}
+}
+
+func TestVersionRefusesUnknownFlags(t *testing.T) {
+	h := newCLIHarness(t)
+	if out, errOut, code := h.run("version", "--bogus"); code != spec.ExitError || out != "" || !strings.Contains(errOut, "--bogus") {
+		t.Fatalf("exit %d %s %s", code, out, errOut)
+	}
+	if out, errOut, code := h.run("version", "--session", "s", "--agent-name", "me"); code != spec.ExitOK || !strings.Contains(out, "cadenza") {
+		t.Fatalf("the flags every command takes: exit %d %s %s", code, out, errOut)
+	}
+}
+
 // logout with anything after it changes nothing: a flag or word it does not
 // know may have meant something narrower than forgetting every server.
 func TestLogoutRefusesArguments(t *testing.T) {

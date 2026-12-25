@@ -6,16 +6,19 @@ import (
 	"io"
 	"strings"
 	"unicode"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // plainText writes text for a person: a control character, which a terminal
-// may act on, becomes U+FFFD. Newlines and tabs stay. Titles, replies and
+// may act on, and a mark that turns the direction of the text around it become
+// U+FFFD. Newlines and tabs stay. Titles, replies and
 // error messages come from others, so everything but JSON goes through it.
 type plainText struct{ w io.Writer }
 
 func (p plainText) Write(b []byte) (int, error) {
 	clean := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+		if r != '\n' && r != '\t' && !kernel.OneCleanLine(string(r)) {
 			return unicode.ReplacementChar
 		}
 		return r
@@ -41,15 +44,15 @@ func (a *App) notice(msg string) {
 func (a *App) errText() io.Writer { return plainText{a.Stderr} }
 
 // jsonText writes encoded JSON so that a terminal acts on none of it. The
-// encoder escapes the control characters below U+0020 and leaves DEL and
-// U+0080 to U+009F as they are; here they become \u escapes, which a program
-// reads as the same text. Outside strings JSON holds none of them.
+// encoder escapes the control characters below U+0020 and leaves DEL, U+0080 to
+// U+009F and the marks that turn text as they are; here they become \u escapes,
+// which a program reads as the same text. Outside strings JSON holds none of them.
 type jsonText struct{ w io.Writer }
 
 func (j jsonText) Write(b []byte) (int, error) {
 	var out strings.Builder
 	for _, r := range string(b) {
-		if r >= 0x7f && r <= 0x9f {
+		if r >= 0x7f && !kernel.OneCleanLine(string(r)) {
 			fmt.Fprintf(&out, `\u%04x`, r)
 			continue
 		}

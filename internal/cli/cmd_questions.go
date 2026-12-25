@@ -228,8 +228,18 @@ func (c *client) pickUp(ctx context.Context, out spec.PostAnswers) error {
 			c.a.warnResponseSave(err)
 		}
 	}
-	for ids := range slices.Chunk(mcptools.PickedUp(out), mcptools.MaxAckReplies) {
-		if err := c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: ids}, nil); err != nil {
+	ids := mcptools.PickedUp(out)
+	err := c.acknowledge(ctx, ids, mcptools.MaxAckReplies)
+	if kernel.Is(err, kernel.KindInvalid) && len(ids) > mcptools.MaxAckRepliesOld {
+		return c.acknowledge(ctx, ids, mcptools.MaxAckRepliesOld) // an older server takes fewer at once
+	}
+	return err
+}
+
+// acknowledge marks the replies ids picked up, at most limit in one call.
+func (c *client) acknowledge(ctx context.Context, ids []string, limit int) error {
+	for part := range slices.Chunk(ids, limit) {
+		if err := c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: part}, nil); err != nil {
 			return err
 		}
 	}

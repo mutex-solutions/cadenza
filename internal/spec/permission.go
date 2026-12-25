@@ -255,9 +255,8 @@ type ArtifactEntry struct {
 	Access    string `json:"access"`
 	// Kind is post, upload or canvas.
 	Kind string `json:"kind"`
-	// Version counts the published versions (an agent's posts, or the
-	// owner's publishes), in a list also the posts that are only a question.
-	// Reading an upload or a canvas gives the latest.
+	// Version is the number of the latest version (an agent's post, or the
+	// owner's publish), as reading it gives; 0 when it holds only questions.
 	Version int `json:"version"`
 }
 

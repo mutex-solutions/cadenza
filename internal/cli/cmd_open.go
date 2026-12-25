@@ -50,11 +50,11 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := a.agentClient(ctx, f)
+	c, wait, err := a.openClient(ctx, f, wait)
 	if err != nil {
 		return err
 	}
-	res, err := mcptools.OpenFor(ctx, cliOpener{c: c}, mcptools.Ask{Ref: strings.Join(f.pos, " "), Reason: media.Redact(f.str("reason")),
+	res, err := mcptools.OpenFor(ctx, newOpener(c, wait), mcptools.Ask{Ref: strings.Join(f.pos, " "), Reason: media.Redact(f.str("reason")),
 		Edit: f.bool("edit"), Wait: wait})
 	if err != nil {
 		return a.openFailed(err)
@@ -88,6 +88,15 @@ func openWait(f *flags) (time.Duration, error) {
 	return limit, err
 }
 
+// openClient is agentClient, or waitClient for an open that waits.
+func (a *App) openClient(ctx context.Context, f *flags, wait time.Duration) (*client, time.Duration, error) {
+	if wait > 0 {
+		return a.waitClient(ctx, f, wait, false)
+	}
+	c, err := a.agentClient(ctx, f)
+	return c, 0, err
+}
+
 // openFailed ends open, share and wait with exit 3, as for something not
 // found, when it is not allowed: hidden and missing look the same.
 func (a *App) openFailed(err error) error {
@@ -98,28 +107,51 @@ func (a *App) openFailed(err error) error {
 	return &exitError{code: spec.ExitNotAllowed}
 }
 
-// cliOpener reaches artifacts over HTTP as the CLI's session.
-type cliOpener struct{ c *client }
+// cliOpener reaches artifacts over HTTP as the CLI's session. With a deadline
+// a call that finds the server away is made again until then.
+type cliOpener struct {
+	c        *client
+	deadline time.Time
+}
+
+// newOpener is a cliOpener for an open that waits up to wait, if at all.
+func newOpener(c *client, wait time.Duration) cliOpener {
+	if wait <= 0 {
+		return cliOpener{c: c}
+	}
+	return cliOpener{c: c, deadline: time.Now().Add(wait)}
+}
+
+func (o cliOpener) call(ctx context.Context, name string, params map[string]string, in, out any) error {
+	call := func() error { return o.c.call(ctx, name, params, nil, in, out) }
+	if o.deadline.IsZero() {
+		return call()
+	}
+	return o.c.a.untilBack(ctx, "opening", o.deadline, true, call)
+}
 
 func (o cliOpener) List(ctx context.Context) (spec.ArtifactList, error) {
 	var out spec.ArtifactList
-	return out, o.c.call(ctx, "artifacts", nil, nil, nil, &out)
+	return out, o.call(ctx, "artifacts", nil, nil, &out)
 }
 
 func (o cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
 	var out spec.ArtifactContent
-	return out, o.c.call(ctx, "artifact", map[string]string{"id": id}, nil, nil, &out)
+	return out, o.call(ctx, "artifact", map[string]string{"id": id}, nil, &out)
 }
 
 func (o cliOpener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
 	var out spec.OpenRequestOutput
-	return out, o.c.call(ctx, "artifact-request", map[string]string{"id": id}, nil, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
+	return out, o.call(ctx, "artifact-request", map[string]string{"id": id}, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
 }
 
 // RequestState waits for the owner's answer, one held call at a time,
 // retrying transient poll failures with the same backoff and cap as wait.
 func (o cliOpener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
 	deadline := time.Now().Add(d)
+	if !o.deadline.IsZero() && o.deadline.Before(deadline) {
+		deadline = o.deadline // what the calls before took counts too
+	}
 	retry := pollRetry{delay: waitRetryInitial}
 	for {
 		hold := min(serverWait, max(time.Until(deadline), 0))

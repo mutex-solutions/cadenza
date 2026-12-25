@@ -174,6 +174,28 @@ func (a ShareArgs) Input() spec.AgentShareInput {
 	return spec.AgentShareInput{To: a.To, ToPerson: a.ToPerson, Host: a.Host, Sync: a.Sync, Reason: media.Redact(a.Reason)}
 }
 
+// ShownTemplate is a template as an agent reads it. The definition holds the
+// guide and the example: once is enough.
+type ShownTemplate struct {
+	Name       string          `json:"name"`
+	Version    int             `json:"version"`
+	Source     string          `json:"source"`
+	Definition json.RawMessage `json:"definition"`
+}
+
+// ShownTemplateOf is t without what its definition holds too.
+func ShownTemplateOf(t spec.TemplateInfo) ShownTemplate {
+	return ShownTemplate{Name: t.Name, Version: t.Version, Source: t.Source, Definition: t.Definition}
+}
+
+// shownOnce is a template as an agent reads it; a list of them stays as it is.
+func shownOnce(out any, err error) (any, error) {
+	if t, ok := out.(spec.TemplateInfo); ok {
+		out = ShownTemplateOf(t)
+	}
+	return out, err
+}
+
 // TemplatesArgs is the templates tool's input.
 type TemplatesArgs struct {
 	Name string `json:"name,omitempty" jsonschema:"show one template's slots, guide and example; leave out to list all"`
@@ -314,7 +336,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.Share(ctx, in)
 	})
 	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, in TemplatesArgs) (any, error) {
-		return b.Templates(ctx, in.Name)
+		return shownOnce(b.Templates(ctx, in.Name))
 	})
 	add(s, "add-template", desc("add-template", ""), func(ctx context.Context, in MakeTemplateArgs) (any, error) {
 		def, err := json.Marshal(in.Definition)
