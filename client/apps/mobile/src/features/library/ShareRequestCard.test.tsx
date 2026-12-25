@@ -49,6 +49,10 @@ describe("ShareRequestCard", () => {
     const action = screen.getByRole("button", { name: "Accept this time" });
     expect(action).toHaveStyle({ flexGrow: 1 });
     expect(action.parent).toHaveStyle({ flexWrap: "wrap" });
+    // The filled button is the one that promises nothing for later.
+    const { ink } = colorsFor("light", null).colors;
+    expect(action).toHaveStyle({ backgroundColor: ink });
+    expect(screen.getByRole("button", { name: "Always accept" })).not.toHaveStyle({ backgroundColor: ink });
     const choices: [name: string, decision: string][] = [
       ["Decline", "decline"],
       ["Accept this time", "once"],

@@ -19,6 +19,11 @@ describe("RequestRow", () => {
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ title: "Roadmap" }), "always"));
     expect(f.of("POST", "/api/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "always" });
   });
+  it("fills the answer that promises nothing for later", () => {
+    renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, makeServices({}).services);
+    const filled = screen.getAllByRole("button").filter((b) => b.classList.contains("pri"));
+    expect(filled.map((b) => b.textContent)).toEqual(["Accept this time"]);
+  });
   it("warns when the sender looks like a contact", () => {
     const { services } = makeServices({});
     renderWith(<RequestRow item={shared({ from: { ...mai, looks_like: "mai.tran" } })} onAnswered={() => {}} />, services);
