@@ -246,6 +246,19 @@ so make a database dump first ([deploying hosted](deploying-hosted.md)). The ser
 strategy: the old server stops before the new one starts. Never start a new server next to the old one: only one server may use
 the database (advisory lock), so the new one would refuse to start.
 
+**After the first start of v0.3.8** the server answers at once and reads older artifacts for search in the background,
+the last changed ones first. Until it is done, older artifacts are found by their titles, and the library says "Still
+reading older artifacts" under a search. With about 4,000 artifacts on Postgres it took 4 minutes. A restart, a restore or an import
+goes on where it stopped or starts again by itself, so there is nothing to run.
+
+| In the log | Meaning |
+|---|---|
+| `reading older artifacts for search; until then their titles are found` | It began. |
+| `reading older artifacts for search` with `read` and `left` | Once a minute. `left` falls to 0. |
+| `reading artifacts for search stopped; it goes on shortly` | A warning. One is no reason to act; when it repeats, look at the database. |
+
+An artifact that can't be read three times is named in the log and left out until the next start. Its title is found.
+
 ## Rollback
 
 Name exactly the previous release in the infrastructure repository, by a merge request, and let Argo CD sync.

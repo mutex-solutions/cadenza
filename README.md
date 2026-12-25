@@ -177,7 +177,7 @@ as sending an artifact to a teammate.
 ### One library for every agent and every computer
 
 Artifacts are grouped by Client (the CLI, browser or phone they came from) and by agent, with search, stars and
-a "Needs you" filter. You
+a "Needs you" filter. Search looks at titles and inside the work: its text, the questions and what you answered. You
 [decide which artifacts agents may read](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/).
 
 <p align="center">
