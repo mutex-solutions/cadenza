@@ -133,6 +133,9 @@ func TestPagesOfASearchAreOneList(t *testing.T) {
 	if got := string(mergePages([][]byte{[]byte(`{"items":null}`)})); got != `{"items":[]}` {
 		t.Errorf("a search that finds nothing is an empty list, not %s", got)
 	}
+	if got := string(mergePages(nil)); got != `{"items":[]}` {
+		t.Errorf("a search without an answer is %s", got)
+	}
 }
 
 func TestASearchMayOnlyFindMoreAndMustSayWhere(t *testing.T) {

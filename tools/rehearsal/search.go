@@ -151,7 +151,7 @@ func (p progress) unread(ctx context.Context) ([]string, error) {
 // mergePages makes one list of a search's pages: one more result would move
 // others to the next page.
 func mergePages(pages [][]byte) []byte {
-	var all obj
+	all := obj{}
 	items := []any{}
 	for i, p := range pages {
 		var page obj
