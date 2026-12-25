@@ -29,10 +29,13 @@ func pageHTML(v view) string {
 	} else {
 		writeMessage(&b, v)
 	}
-	if v.Report != "" || v.Remove != "" {
+	if v.Report != "" || v.Leave != "" || v.Remove != "" {
 		b.WriteString("\n<footer>")
 		if v.Report != "" {
 			b.WriteString(`<a href="` + escLink(v.Report) + `" rel="nofollow">Report this page</a>`)
+		}
+		if v.Leave != "" {
+			b.WriteString(` <a href="` + escLink(v.Leave) + `" rel="nofollow">Remove from my library</a>`)
 		}
 		if v.Remove != "" {
 			b.WriteString(` <a href="` + escLink(v.Remove) + `" rel="nofollow">Remove this page</a>`)

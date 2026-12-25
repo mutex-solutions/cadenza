@@ -181,6 +181,10 @@ export const S = {
       "The server's admins get your reason, your name, and the artifact's title and text, but not its files. If the sender is an admin, they can see the report too. The artifact stays, and nobody is blocked.",
     reportWhy: "Why? (optional, the admins read it)",
     reported: "Reported to the server's admins",
+    remove: "Remove from my library",
+    removeTitle: (title: string) => `Remove “${title || "Untitled"}” from your library?`,
+    removeHint: "The sender isn't told",
+    removeGone: "This isn't in your library any more",
   },
   settings: {
     mutedRequests: "Muted requests",

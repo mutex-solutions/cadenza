@@ -309,6 +309,7 @@ export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersion
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
+export { arrivals, canRemoveReceived, removeReceived } from "./sharing/received.ts";
 export {
   agentLinkLine,
   agentLinks,

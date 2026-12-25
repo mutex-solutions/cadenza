@@ -1,6 +1,6 @@
 /** Shared with you: accepted copies, share requests (which never notify) and agents' publish requests. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type CopyToReport, versionIn } from "@cadenza/app-state";
+import { shareEvent, versionIn, type CopyToReport } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, useSearch } from "../../app/router.tsx";
@@ -9,35 +9,43 @@ import { useServices } from "../../app/services.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { SHARED_PATH } from "./path.ts";
 import { PublishRequests } from "./PublishRequests.tsx";
+import { RemoveDialog } from "./RemoveDialog.tsx";
 import { ReportDialog } from "./ReportDialog.tsx";
 import { RequestRow } from "./RequestRow.tsx";
 import { SharedRow } from "./SharedRow.tsx";
+import { useRemoveReceived } from "./useRemoveReceived.ts";
 // Shared with you sits on the Settings layout; its styles load with it (they are not in the first bundle).
 import "../settings/settings.css";
 import "./sharing.css";
 
-/** The copy a link asks to report (?report=, see reportPath). The question opens once and leaves the address. */
-function useReporting() {
+/**
+ * What a copy's own page asks for: to report it (?report=, see reportPath) or remove it (?remove=). The question opens
+ * once and leaves the address.
+ */
+function useAsked() {
   const search = useSearch();
   const [reporting, setReporting] = useState<CopyToReport | null>(null);
+  const [removing, setRemoving] = useState("");
   useEffect(() => {
     const q = new URLSearchParams(search);
     const id = q.get("report");
-    if (!id) return;
-    setReporting({ id, version: versionIn(q) });
+    const remove = q.get("remove");
+    if (!id && !remove) return;
+    if (id) setReporting({ id, version: versionIn(q) });
+    else setRemoving(remove ?? "");
     navigate(SHARED_PATH, { replace: true });
   }, [search]);
-  return [reporting, setReporting] as const;
+  return { reporting, setReporting, removing, setRemoving };
 }
 
 export default function SharedPage() {
-  const { client } = useServices();
+  const { client, onChange } = useServices();
   const [items, setItems] = useState<SharedItem[] | null>(null);
   const [from, setFrom] = useState("");
   const [last, setLast] = useState<SharedItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  const [reporting, setReporting] = useReporting();
+  const { reporting, setReporting, removing, setRemoving } = useAsked();
   const seq = useRef(0);
   const load = useCallback(() => {
     const n = ++seq.current;
@@ -56,7 +64,19 @@ export default function SharedPage() {
       },
     );
   }, [client, from]);
-  useEffect(load, [load]);
+  // An Undo pressed later loads what is chosen by then.
+  const latest = useRef(load);
+  useEffect(() => {
+    latest.current = load;
+    load();
+    return onChange((e) => {
+      if (!e || shareEvent(e.kind) || e.kind === "copy.taken_back") load();
+    });
+  }, [load, onChange]);
+  const remove = useRemoveReceived(true, (id) => {
+    setLast((it) => (it?.id === id ? null : it));
+    latest.current();
+  });
   const undo = useAction(async (id: string) => {
     await client.call("shared-undo", { params: { id } });
     setLast(null);
@@ -113,7 +133,7 @@ export default function SharedPage() {
         )}
         <ul ref={list} className="set-cells" aria-label="Shared with you" data-keylist>
           {accepted.map((i) => (
-            <SharedRow key={i.id} item={i} onFilter={setFrom} onReport={setReporting} />
+            <SharedRow key={i.id} item={i} onFilter={setFrom} onReport={setReporting} onRemove={remove && ((it) => void remove(it))} />
           ))}
           {items !== null && !error && accepted.length === 0 && requests.length === 0 && (
             <li className="set-cell">
@@ -121,6 +141,9 @@ export default function SharedPage() {
             </li>
           )}
         </ul>
+        {removing && items && remove && (
+          <RemoveDialog id={removing} listed={accepted.find((i) => i.id === removing)} onRemove={remove} onClose={() => setRemoving("")} />
+        )}
         {reporting && reported && <ReportDialog copy={reporting} title={reported.title ?? ""} onClose={() => setReporting(null)} />}
       </div>
     </>

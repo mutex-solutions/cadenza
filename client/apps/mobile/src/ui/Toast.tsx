@@ -5,8 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { useKeyboardCover } from "./useKeyboardHeight";
 
-/** A message at the bottom, above the keyboard when it is up, with Undo when the action can be undone, and × when it stays. */
-export function Toast(props: { text: string; onUndo?: () => void; onClose?: () => void }) {
+/** A message at the bottom, above the keyboard when it is up, with Undo when the action can be undone, Open for news, and × when it stays. */
+export function Toast(props: { text: string; onUndo?: () => void; onOpen?: () => void; onClose?: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardCover();
@@ -19,6 +19,11 @@ export function Toast(props: { text: string; onUndo?: () => void; onClose?: () =
       {props.onUndo ? (
         <Pressable accessibilityRole="button" onPress={props.onUndo} style={styles.undo}>
           <Text style={[styles.text, { color: colors.bg, fontWeight: "700" }]}>Undo</Text>
+        </Pressable>
+      ) : null}
+      {props.onOpen ? (
+        <Pressable accessibilityRole="button" onPress={props.onOpen} style={styles.undo}>
+          <Text style={[styles.text, { color: colors.bg, fontWeight: "700" }]}>Open</Text>
         </Pressable>
       ) : null}
       {props.onClose ? (

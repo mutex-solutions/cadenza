@@ -1,45 +1,95 @@
 /** The one message at the bottom of the app, and how long it stays. */
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import type { Shell } from "./shell";
 
 /** @internal */
 export const TOAST_MS = 5000;
+/** News waits this long for the answer to an Undo, at most. */
+const UNDO_ANSWER_MS = 4000;
 
-interface ToastState {
-  id: number;
+interface Message {
   text: string;
   undo?: () => void;
+  open?: () => void;
+  /** Something that happened by itself, not an answer to what you did. */
+  news?: boolean;
+  /** How long it stays, when that is not the usual time. */
+  ms?: number;
+}
+
+interface ToastState {
+  text: string;
+  undo?: () => void;
+  open?: () => void;
   /** Set on one that stays until it is closed. */
   close?: () => void;
 }
 
-export function useToast() {
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const last = useRef(0);
-  const show = useCallback<Shell["toast"]>((text, undo, ms) => {
-    const id = ++last.current;
-    const hide = () => setToast((now) => (now?.id === id ? null : now));
-    const undoAndHide = () => {
-      undo?.();
-      hide();
-    };
-    setToast({ id, text, undo: undo && undoAndHide });
+/** One message at a time, each for a while. Pressing its button takes it away. */
+function messages(show: (t: ToastState | null) => void) {
+  let now: Message | null = null;
+  let waiting: Message | null = null;
+  let undoing = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const put = (m: Message | null) => {
+    clearTimeout(timer);
+    undoing = false;
+    now = m;
+    if (!m) return show(null);
+    const state = { text: m.text, undo: m.undo && (() => undo(m)), open: m.open && (() => open(m)) };
+    show(state);
     // Said, not a live region: TalkBack stays silent about a live view that has just been added.
-    AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });
-    clearTimeout(timer.current);
-    timer.current = setTimeout(hide, ms ?? TOAST_MS);
-    if (!undo) return;
-    // With a screen reader on, Undo comes after the whole screen, any number of swipes away: no time is long enough.
-    void AccessibilityInfo.isScreenReaderEnabled().then(
+    AccessibilityInfo.announceForAccessibilityWithOptions(m.text, { queue: true });
+    timer = setTimeout(next, m.ms ?? TOAST_MS);
+    if (m.undo) void stayForReader(m, state);
+  };
+  // With a screen reader on, Undo comes after the whole screen, any number of swipes away: no time is long enough.
+  const stayForReader = (m: Message, state: ToastState) =>
+    AccessibilityInfo.isScreenReaderEnabled().then(
       (on) => {
-        if (!on || last.current !== id) return;
-        clearTimeout(timer.current);
-        setToast((now) => now && { ...now, close: hide });
+        if (!on || now !== m) return;
+        clearTimeout(timer);
+        show({ ...state, close: () => now === m && next() });
       },
       () => undefined,
     );
-  }, []);
-  return { toast, show };
+  const next = () => {
+    const news = waiting;
+    waiting = null;
+    put(news);
+  };
+  const undo = (m: Message) => {
+    if (now !== m) return;
+    put(null);
+    undoing = true;
+    timer = setTimeout(next, UNDO_ANSWER_MS);
+    m.undo?.();
+  };
+  const open = (m: Message) => {
+    if (now !== m) return;
+    next();
+    m.open?.();
+  };
+  const toast: Shell["toast"] = (text, undo, ms) => {
+    if (now?.news) waiting ??= now;
+    put({ text, undo, ms });
+  };
+  const news: Shell["news"] = (text, open) => {
+    const m = { text, open, news: true };
+    if (undoing || now?.undo) waiting = m;
+    else put(m);
+  };
+  return { toast, news, stop: () => clearTimeout(timer) };
+}
+
+/**
+ * The message at the bottom. A new one replaces the old, but news waits while there is an Undo, and comes back after a
+ * message that replaced it.
+ */
+export function useToast(): { toast: ToastState | null; show: Shell["toast"]; news: Shell["news"] } {
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [m] = useState(() => messages(setToast));
+  useEffect(() => m.stop, [m]);
+  return { toast, show: m.toast, news: m.news };
 }

@@ -13,6 +13,7 @@ import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { phoneRecent } from "./src/app/recent";
+import { useArrivals } from "./src/app/useArrivals";
 import { publishers, useAlso } from "./src/app/useAlso";
 import { useKeptWords } from "./src/app/useKeptWords";
 import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
@@ -87,7 +88,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
-  const { toast, show: showToast } = useToast();
+  const { toast, show: showToast, news } = useToast();
   const [updateHidden, setUpdateHidden] = useState(false);
   const settingsSync = useSettingsSync({ ...props, sources });
   useForgetPeople(sourceStore, sources.conns, recent);
@@ -109,11 +110,12 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       look: props.look,
       setLook: props.setLook,
       toast: showToast,
+      news,
       dismissUpdate: updateHidden ? undefined : () => setUpdateHidden(true),
       settingsSync,
       recent,
     }),
-    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, updateHidden, settingsSync, recent],
+    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, news, updateHidden, settingsSync, recent],
   );
 
   useEffect(() => {
@@ -137,7 +139,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
           </ScreenBoundary>
         )}
       </ShellContext.Provider>
-      {toast ? <Toast text={toast.text} onUndo={toast.undo} onClose={toast.close} /> : null}
+      {toast ? <Toast text={toast.text} onUndo={toast.undo} onOpen={toast.open} onClose={toast.close} /> : null}
     </SafeAreaView>
   );
 }
@@ -152,6 +154,7 @@ function Screens(props: ScreensProps) {
   const { sources, nav, toast } = useShell();
   const [upload, setUpload] = useState<PendingUpload | null>(null);
   const links = useLinkOpener();
+  useArrivals((link) => void links.open(link));
   const list = sources.list ?? [];
   useIncoming(
     { links: true, sources: list.length > 0 },

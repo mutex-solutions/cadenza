@@ -62,6 +62,113 @@ describe("reporting an accepted copy", () => {
   });
 });
 
+describe("removing an accepted copy", () => {
+  const removable = (more: Parameters<typeof makeServices>[0] = {}, features = ["remove-received"]) => {
+    let items = [PLAN];
+    return makeServices({
+      "GET /api/v1/version": () => ({ body: { features } }),
+      "GET /api/v1/shared": () => ({ body: { items } }),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [] } }),
+      "DELETE /api/v1/shared/c2": () => ((items = []), { body: {} }),
+      "POST /api/v1/shared/c2/undo": () => ((items = [PLAN]), { body: PLAN }),
+      ...more,
+    });
+  };
+
+  it("goes at once from its row, and Undo brings it back", async () => {
+    const { services } = removable();
+    renderWith(<SharedPage />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from my library: Plan" }));
+    expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
+    expect(services.toaster.getState()?.text).toBe("Removed “Plan” from your library");
+    services.toaster.undo();
+    expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
+  });
+
+  it("asks first when a copy's own page links here: an address alone removes nothing", async () => {
+    history.replaceState(null, "", "/shared?remove=c2");
+    const { services, f } = removable();
+    renderWith(<SharedPage />, services);
+    const dialog = await screen.findByRole("dialog", { name: "Remove “Plan” from your library?" });
+    expect(location.pathname + location.search).toBe("/shared");
+    expect(dialog.textContent).toContain("The sender isn't told");
+    expect(f.of("DELETE", "/api/v1/shared/c2")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove from my library" }));
+    expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(f.of("DELETE", "/api/v1/shared/c2")).toHaveLength(1);
+  });
+
+  it("asks also about a copy the list leaves out, by its title alone", async () => {
+    history.replaceState(null, "", "/shared?remove=c_old");
+    const { services, f } = removable({ "GET /api/v1/shared/c_old/title": () => ({ body: { title: "Old plan" } }) });
+    renderWith(<SharedPage />, services);
+    expect(await screen.findByRole("dialog", { name: "Remove “Old plan” from your library?" })).toBeTruthy();
+    expect(f.of("GET", "/api/v1/shared/c_old")).toHaveLength(0);
+  });
+
+  it("keeps the question open when removing failed, and says why", async () => {
+    history.replaceState(null, "", "/shared?remove=c2");
+    const { services } = removable({
+      "DELETE /api/v1/shared/c2": () => ({ status: 500, body: { error: { kind: "internal", message: "try later" } } }),
+    });
+    renderWith(<SharedPage />, services);
+    const dialog = await screen.findByRole("dialog", { name: "Remove “Plan” from your library?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove from my library" }));
+    expect(await within(dialog).findByText(/try later/i)).toBeTruthy();
+    expect(services.toaster.getState()).toBeNull();
+  });
+
+  it("takes away the Undo of the answer when the copy it is about is removed", async () => {
+    let items = [shared({ id: "c2" })];
+    const { services } = removable({
+      "GET /api/v1/shared": () => ({ body: { items } }),
+      "POST /api/v1/shared/c2/decide": () => ((items = [PLAN]), { body: PLAN }),
+      "DELETE /api/v1/shared/c2": () => ((items = []), { body: {} }),
+    });
+    renderWith(<SharedPage />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept this time" }));
+    expect(await screen.findByText("Answered.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from my library: Plan" }));
+    expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
+    expect(screen.queryByText("Answered.")).toBeNull();
+  });
+
+  it("keeps the person chosen meanwhile when Undo loads the list again", async () => {
+    const budget = shared({ id: "c3", state: "accepted", title: "Budget", from: { ...PLAN.from, id: "o_bao", name: "Bao" } });
+    const { services, f } = removable({ "GET /api/v1/shared": () => ({ body: { items: [PLAN, budget] } }) });
+    const lists = () => f.of("GET", "/api/v1/shared").map((c) => c.url.split("?")[1]);
+    renderWith(<SharedPage />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from my library: Plan" }));
+    await waitFor(() => expect(services.toaster.getState()?.undo).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Only from Bao" }));
+    await waitFor(() => expect(lists().at(-1)).toBe("from=o_bao"));
+    const before = lists().length;
+    services.toaster.undo();
+    await waitFor(() => expect(lists().length).toBeGreaterThan(before));
+    expect(lists().at(-1)).toBe("from=o_bao");
+  });
+
+  it("says so when the copy isn't in the library any more", async () => {
+    history.replaceState(null, "", "/shared?remove=c_gone");
+    renderWith(
+      <SharedPage />,
+      removable({ "GET /api/v1/shared/c_gone/title": () => ({ status: 404, body: { error: { kind: "not_found", message: "gone" } } }) })
+        .services,
+    );
+    expect(await screen.findByText("This isn't in your library any more")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("isn't offered by an older server", async () => {
+    const { services, f } = removable({}, []);
+    renderWith(<SharedPage />, services);
+    await screen.findByRole("button", { name: "Report Plan" });
+    await waitFor(() => expect(f.of("GET", "/api/v1/version")).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^Remove from my library/ })).toBeNull();
+  });
+});
+
 describe("SharedPage", () => {
   it("lists requests and copies, filters by person, and undoes an answer", async () => {
     const { services, f } = makeServices({
@@ -96,5 +203,23 @@ describe("SharedPage", () => {
     expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
     expect(screen.queryByText("Shared down.")).toBeNull();
     expect(screen.queryByText("Nothing shared with you yet.")).toBeNull();
+  });
+
+  it("lists what arrives, and drops what goes, while the page is open", async () => {
+    let items = [shared({ id: "c1", state: "accepted", title: "Plan" })];
+    const { services } = makeServices({
+      "GET /api/v1/shared": () => ({ body: { items } }),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [] } }),
+    });
+    let tell: (e?: { seq: number; kind: string; at: number }) => void = () => {};
+    services.onChange = (f) => ((tell = f), () => undefined);
+    renderWith(<SharedPage />, services);
+    expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
+    items = [...items, shared({ id: "c2", state: "accepted", title: "Budget" })];
+    tell({ seq: 1, kind: "copy.shared", at: 1 });
+    expect(await screen.findByText(/Budget · from Mai/)).toBeTruthy();
+    items = items.slice(1);
+    tell({ seq: 2, kind: "copy.taken_back", at: 1 });
+    await waitFor(() => expect(screen.queryByText(/Plan · from Mai/)).toBeNull());
   });
 });

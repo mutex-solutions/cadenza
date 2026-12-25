@@ -96,7 +96,7 @@ const (
 	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated or removed, or its Keep up to date changed
 	EventCopyShared       = "copy.shared"       // a contact sent you something: it notifies
 	EventShareRequested   = "share.requested"   // someone new sent you something: it never pushes
-	EventShareDecided     = "share.decided"     // you answered a share request or undid it
+	EventShareDecided     = "share.decided"     // you answered a share request, removed a copy sent to you, or undid either
 	EventPublishRequested = "publish.requested" // an agent asks to publish or send
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventPublishChanged   = "publish.changed"   // you took back a no, or the agent gave another reason

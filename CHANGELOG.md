@@ -39,6 +39,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: a copy you have open leaves the screen as soon as its sender takes it back or an admin takes it down, as on the web.
 - Web: **Report** on a copy someone sent you, also after you accepted it: in Shared with you, in the row's menu and on the copy's own page. The phone had it already.
 - Web: **Report** on a copy that was taken back says that it is no longer shared with you, instead of asking about "Untitled".
+- Web, Phone: when someone you always accept shares something with you, a message says who and what, with **Open**. A phone that gets notifications shows only the notification.
+- Server, Web, Phone: **Remove from my library** for a copy someone sent you, in the row's menu, in Shared with you and on the copy's page, with Undo. The sender isn't told. It needs both the server and the app updated.
+- Server: Undo no longer brings back something you declined or removed when you blocked its sender since.
+- Web: **Shared with you** follows changes while it is open. The buttons of a copy stand under its title, so long titles keep their width.
 
 ### For admins and self-hosters
 

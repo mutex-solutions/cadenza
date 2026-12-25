@@ -17,9 +17,10 @@ const B = "https://b.example";
 const HOME = "https://home.example";
 
 /** Two fake servers. Each mints tokens named after itself and answers the library with its needs. */
-function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?: string } = {}) {
+function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?: string; events?: object[] } = {}) {
   const sent: Sent[] = [];
   let n = 0;
+  let polls = 0;
   const fn = async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
     const auth = new Headers(init.headers).get("Authorization");
@@ -42,8 +43,11 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?
         return json({ api: 1, mode: "public", web_sources: false });
       case "/api/v1/me":
         return opts.me ? json({ owner_id: opts.me }) : json({}, 404);
+      case "/api/v1/threads":
+        return json({ threads: [] });
       case "/api/v1/events":
-        return json({ events: [], last: 0 });
+        // The first answer only says where the feed is: what comes after it is news.
+        return json(polls++ ? { events: opts.events ?? [], last: 1 } : { events: [], last: 0 });
       default:
         return json({});
     }
@@ -397,6 +401,27 @@ describe("SourceRegistry", () => {
     needs.a = 3;
     await r.scope("a.example")?.library.reload();
     expect(seen).toEqual(["A:3"]);
+    r.stop();
+  });
+
+  it("passes a source's changes on, with the client that talks to it", async () => {
+    const heard: { client: unknown; kind: string; id: string }[] = [];
+    const s = shelf();
+    const net = servers({ events: [{ seq: 1, kind: "copy.shared", ref: "c1", at: 1 }] });
+    const r = new SourceRegistry({
+      shelf: s,
+      fetch: net.fetch,
+      assign: () => undefined,
+      origin: HOME,
+      crypto,
+      pollMs: 20,
+      onEvent: (client, e, id) => heard.push({ client, kind: e.kind, id }),
+    });
+    r.setEnabled(true);
+    r.add(A);
+    s.setItem("cadenza.source-token.a.example", "a-refresh-0");
+    r.start();
+    await vi.waitFor(() => expect(heard[0]).toEqual({ client: r.scope("a.example")?.client, kind: "copy.shared", id: "a.example" }));
     r.stop();
   });
 

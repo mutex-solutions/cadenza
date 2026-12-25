@@ -4,14 +4,14 @@ import { libItem, libPage, makeServices } from "./test/helpers.tsx";
 
 /** The live stream as the browser gives it: it reports errors and is closed by whoever listens. */
 class Stream {
-  listeners = new Map<string, (() => void)[]>();
+  listeners = new Map<string, ((m: { data: string }) => void)[]>();
   onerror: (() => void) | null = null;
   readyState = 0;
-  addEventListener(type: string, fn: () => void) {
+  addEventListener(type: string, fn: (m: { data: string }) => void) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
   }
-  emit(type: string) {
-    for (const fn of this.listeners.get(type) ?? []) fn();
+  emit(type: string, data: object = {}) {
+    for (const fn of this.listeners.get(type) ?? []) fn({ data: JSON.stringify(data) });
   }
   close() {
     this.readyState = 2;
@@ -22,6 +22,30 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
+
+describe("something shared with you", () => {
+  it("says so when a copy arrives, and not on other changes", async () => {
+    const stream = new Stream();
+    const from = { id: "o_mai", handle: "mai", name: "Mai" };
+    const { services } = makeServices(
+      {
+        "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+        "GET /api/v1/shared": () => ({
+          body: { items: [{ id: "c1", from, state: "accepted", kind: "post", title: "Plan", link: "https://c.test/s/plan1234" }] },
+        }),
+      },
+      { eventSource: () => stream as unknown as EventSource, pollMs: 1000 },
+    );
+    await services.sync.start();
+    stream.emit("change", { seq: 2, kind: "share.decided", ref: "c1", at: Date.now() });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(services.toaster.getState()).toBeNull();
+    stream.emit("change", { seq: 3, kind: "copy.shared", ref: "c1", at: Date.now() });
+    await vi.waitFor(() => expect(services.toaster.getState()?.text).toBe("Mai shared “Plan” with you"));
+    services.sync.stop();
+    services.library.stop();
+  });
+});
 
 describe("the library after the server restarts", () => {
   it("lists what was made while the server was away, without a reload", async () => {

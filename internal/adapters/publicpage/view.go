@@ -34,6 +34,9 @@ type view struct {
 	Link    *link
 	// Report links to the report form about this page; empty hides it.
 	Report string
+	// Leave asks in the web app whether the reader takes this copy, sent to
+	// them, out of their library; empty hides it.
+	Leave string
 	// Remove links to the page that takes this public page down, for the
 	// account it was published to and admins; empty hides it.
 	Remove string
@@ -60,6 +63,12 @@ func reportLink(publicURL, path string, version int) string {
 // the reader is reported: the admins get its text, so it needs their sign-in.
 func personReportLink(appURL string, c *sharing.Copy) string {
 	return strings.TrimRight(appURL, "/") + "/shared?report=" + url.QueryEscape(c.ID) + "&version=" + strconv.Itoa(c.Content.Version)
+}
+
+// personRemoveLink asks in the web app's Shared with you before the copy leaves
+// the reader's library: opening an address must change nothing by itself.
+func personRemoveLink(appURL string, c *sharing.Copy) string {
+	return strings.TrimRight(appURL, "/") + "/shared?remove=" + url.QueryEscape(c.ID)
 }
 
 // form is a one-button form posting an invite's secret and its CSRF token.

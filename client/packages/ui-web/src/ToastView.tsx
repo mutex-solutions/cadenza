@@ -22,6 +22,17 @@ export function ToastView({ toaster }: { toaster: Toaster }) {
               Undo
             </button>
           )}
+          {t.open && (
+            <button
+              type="button"
+              onClick={() => {
+                toaster.dismiss();
+                t.open?.();
+              }}
+            >
+              Open
+            </button>
+          )}
         </>
       )}
     </div>

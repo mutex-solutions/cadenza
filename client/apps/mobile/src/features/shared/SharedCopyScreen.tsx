@@ -18,6 +18,7 @@ import { usePostPages } from "../artifact/usePostPages";
 import { ScreenBar } from "../settings/ScreenBar";
 import { ReportSheet } from "./ReportSheet";
 import { LiveText } from "../../ui/spoken";
+import { useRemoveReceived } from "./useRemoveReceived";
 
 const NOT_YOURS = "Nothing at this link is shared with you here. If it waits as a share request, accept it in your library first.";
 const NO_MARKERS = {};
@@ -80,7 +81,8 @@ function useCopy(slug: string) {
  */
 export function SharedCopyScreen(props: { slug: string; /** The page its link names. */ place?: PagePlace; onBack: () => void }) {
   const { colors } = useTheme();
-  const { client, serverUrl, viewer } = useApp();
+  const { client, serverUrl, viewer, sourceId } = useApp();
+  const remove = useRemoveReceived(client, sourceId);
   const { copy, failure, load } = useCopy(props.slug);
   const [reporting, setReporting] = useState(false);
   const full = useFullScreen();
@@ -133,6 +135,13 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
               From {personLabel(copy.item.from)} · Read-only · v{copy.content.version}
             </Text>
             <LinkButton label={S.sharing.report} danger onPress={() => setReporting(true)} />
+            {remove ? (
+              <LinkButton
+                label={S.sharing.remove}
+                danger
+                onPress={() => void remove(copy.item.id, copy.content.title).then((gone) => gone && props.onBack())}
+              />
+            ) : null}
           </View>
           <PostWebView
             serverUrl={serverUrl}

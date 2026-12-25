@@ -86,15 +86,38 @@ func answerOthers(ctx context.Context, r Repo, row *Shared, decision string, now
 	return nil
 }
 
-// undoOthers takes the same answer back on the person's other copies of the
-// same original; was is the answer.
-func undoOthers(ctx context.Context, r Repo, row *Shared, was string, now time.Time) error {
+// removeOthers takes the person's other copies of the same original out of
+// their library too.
+func removeOthers(ctx context.Context, r Repo, row *Shared, now time.Time) error {
 	rows, err := others(ctx, r, row.Recipient.Person, &row.Copy)
 	if err != nil {
 		return err
 	}
 	for i := range rows {
-		if rows[i].State != was || rows[i].Prev == "" {
+		if !rows[i].Visible() {
+			continue
+		}
+		rows[i].Leave(now)
+		if err := r.UpdateRecipient(ctx, &rows[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// undoOthers takes the same answer back on the person's other copies of the
+// same original; was is row as it was answered. A copy removed at another time
+// was another removal, which stays.
+func undoOthers(ctx context.Context, r Repo, row *Shared, was sharingdomain.Recipient, now time.Time) error {
+	rows, err := others(ctx, r, row.Recipient.Person, &row.Copy)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if rows[i].State != was.State || rows[i].Prev == "" {
+			continue
+		}
+		if was.State == sharingdomain.ShareRemoved && !rows[i].UpdatedAt.Equal(was.UpdatedAt) {
 			continue
 		}
 		if err := rows[i].Undo(now); err != nil {

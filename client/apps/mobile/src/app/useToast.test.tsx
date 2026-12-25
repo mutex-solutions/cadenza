@@ -94,4 +94,51 @@ describe("useToast", () => {
     await act(async () => t.result.current.toast?.close?.());
     expect(t.text()).toBeUndefined();
   });
+  it("keeps an Undo on screen when news arrives, also without Open, and shows the news after it", async () => {
+    reader.mockResolvedValue(false);
+    for (const open of [jest.fn(), undefined]) {
+      const { result } = await renderHook(() => useToast());
+      await act(async () => result.current.show("Deleted", jest.fn()));
+      await act(async () => result.current.news("Mai shared something", open));
+      expect(result.current.toast?.text).toBe("Deleted");
+      await act(async () => jest.advanceTimersByTime(TOAST_MS));
+      expect(result.current.toast?.text).toBe("Mai shared something");
+      expect(!!result.current.toast?.open).toBe(!!open);
+      await act(async () => result.current.toast?.open?.());
+      if (open) {
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(result.current.toast).toBeNull();
+      }
+    }
+  });
+
+  it("shows news that waited after Undo has answered, not for a moment before it", async () => {
+    reader.mockResolvedValue(false);
+    const { result } = await renderHook(() => useToast());
+    const undo = jest.fn(() => void setTimeout(() => result.current.show("“Plan” is back"), 500));
+    await act(async () => result.current.show("Removed “Plan” from your library", undo));
+    await act(async () => result.current.news("Mai shared “Budget” with you", jest.fn()));
+    await act(async () => result.current.toast?.undo?.());
+    await act(async () => jest.advanceTimersByTime(499));
+    expect(result.current.toast).toBeNull();
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(result.current.toast?.text).toBe("“Plan” is back");
+    await act(async () => jest.advanceTimersByTime(TOAST_MS));
+    expect(result.current.toast?.text).toBe("Mai shared “Budget” with you");
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows news after an Undo that says nothing, and again after a message that replaced it", async () => {
+    reader.mockResolvedValue(false);
+    const { result } = await renderHook(() => useToast());
+    await act(async () => result.current.show("Deleted", jest.fn()));
+    await act(async () => result.current.news("Mai shared “Plan” with you", jest.fn()));
+    await act(async () => result.current.toast?.undo?.());
+    await act(async () => jest.advanceTimersByTime(TOAST_MS));
+    expect(result.current.toast?.text).toBe("Mai shared “Plan” with you");
+    await act(async () => result.current.show("Copied"));
+    expect(result.current.toast?.text).toBe("Copied");
+    await act(async () => jest.advanceTimersByTime(TOAST_MS));
+    expect(result.current.toast?.text).toBe("Mai shared “Plan” with you");
+  });
 });

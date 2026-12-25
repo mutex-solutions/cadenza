@@ -147,8 +147,8 @@ func TestPersonPageOverHTTPS(t *testing.T) {
 }
 
 // The person a copy was sent to can report it from its page, once accepted;
-// the sender sees no such link on their own copy.
-func TestAcceptedCopyPageLinksToReport(t *testing.T) {
+// or take it out of their library; the sender sees no such links on their own copy.
+func TestAcceptedCopyPageLinksToReportAndRemove(t *testing.T) {
 	rp := newRequestPage(t)
 	const link = "https://app.cadenza.test/shared?report="
 	if _, body := rp.open(rp.baoToken); strings.Contains(body, link) {
@@ -165,7 +165,10 @@ func TestAcceptedCopyPageLinksToReport(t *testing.T) {
 	if code, body := rp.open(rp.baoToken); code != 200 || !strings.Contains(body, `<a href="`+link+id+`&amp;version=1" rel="nofollow">Report this page</a>`) {
 		t.Fatalf("the accepted copy's page %d lacks Report: %s", code, body)
 	}
-	if code, body := rp.open(rp.anaToken); code != 200 || strings.Contains(body, link) {
+	if _, body := rp.open(rp.baoToken); !strings.Contains(body, `<a href="https://app.cadenza.test/shared?remove=`+id+`" rel="nofollow">Remove from my library</a>`) {
+		t.Fatalf("the accepted copy's page lacks Remove from my library: %s", body)
+	}
+	if code, body := rp.open(rp.anaToken); code != 200 || strings.Contains(body, "app.cadenza.test/shared?") {
 		t.Fatalf("the sender's page %d: %s", code, body)
 	}
 }

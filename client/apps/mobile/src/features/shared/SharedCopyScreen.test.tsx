@@ -72,6 +72,35 @@ describe("SharedCopyScreen", () => {
     expect(client.call).toHaveBeenLastCalledWith("shared-report", { params: { id: "c1" }, body: { reason: "rude", version: 2 } });
   });
 
+  it("takes the copy out of the library and goes back, on a source that can", async () => {
+    let fail = true;
+    const client = fakeClient({
+      version: () => ({ features: ["remove-received"] }),
+      shared: () => ({ items: [item] }),
+      "shared-copy": () => copy,
+      "shared-remove": () => {
+        if (fail) throw new ApiError("internal", "try later", 500);
+        return undefined;
+      },
+    });
+    const onBack = jest.fn();
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={onBack} />, { client });
+    await fireEvent.press(await screen.findByRole("button", { name: "Remove from my library" }));
+    await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("shared-remove", { params: { id: "c1" } }));
+    expect(onBack).not.toHaveBeenCalled();
+    fail = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Remove from my library" }));
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers no Remove on a source that can't", async () => {
+    const client = fakeClient({ version: () => ({ features: [] }), shared: () => ({ items: [item] }), "shared-copy": () => copy });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await screen.findByRole("button", { name: "Report" });
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("version"));
+    expect(screen.queryByRole("button", { name: "Remove from my library" })).toBeNull();
+  });
+
   it("shows the copy its link names, and gets its files, with the phone's own sign-in", async () => {
     const client = fakeClient({
       shared: () => ({ items: [{ ...item, id: "c0", link: "https://cadenza.test/s/other123" }, item] }),

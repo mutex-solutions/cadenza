@@ -155,7 +155,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   // Until a source you are signed in to has loaded, a count of 0 would be wrong.
   const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
-  const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged);
+  const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged, menuItem?.item.author === "shared");
   const loadMore = () => state.libs.forEach((l) => void sources.library.loadMore(l.source.id));
   // You took over: the list stays where you put it.
   const touched = () => {

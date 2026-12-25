@@ -8,10 +8,13 @@ export function SharedRow({
   item,
   onFilter,
   onReport,
+  onRemove,
 }: {
   item: SharedItem;
   onFilter: (personId: string) => void;
   onReport: (item: SharedItem) => void;
+  /** Takes it out of the library; absent on a server that can't. */
+  onRemove?: (item: SharedItem) => void;
 }) {
   return (
     <li className="set-cell share-copy">
@@ -25,6 +28,11 @@ export function SharedRow({
       <Button small aria-label={`${S.sharing.report} ${item.title || "Untitled"}`} onClick={() => onReport(item)}>
         {S.sharing.report}
       </Button>
+      {onRemove && (
+        <Button small aria-label={`${S.sharing.remove}: ${item.title || "Untitled"}`} onClick={() => onRemove(item)}>
+          {S.sharing.remove}
+        </Button>
+      )}
     </li>
   );
 }

@@ -208,7 +208,8 @@ A signed-in person: the web and phone apps.
 | `shared-file` | `GET /api/v1/shared/{id}/files/{sha256}` | owner-only | A signed download link for a file of an accepted copy. |  | `FileURL` |
 | `shared-title` | `GET /api/v1/shared/{id}/title` | owner-only | Show a share request's title. |  | `ShareTitle` |
 | `shared-decide` | `POST /api/v1/shared/{id}/decide` | owner-only | Accept a share request this time or always, decline it, or block and report the sender. | `ShareDecisionInput` | `SharedItem` |
-| `shared-undo` | `POST /api/v1/shared/{id}/undo` | owner-only | Undo your answer to a share request. |  | `SharedItem` |
+| `shared-undo` | `POST /api/v1/shared/{id}/undo` | owner-only | Undo your answer to a share request, or bring back a copy you removed. |  | `SharedItem` |
+| `shared-remove` | `DELETE /api/v1/shared/{id}` | owner-only | Take an accepted copy out of your library. The sender isn't told. To send it again they first remove their copy. |  |  |
 | `shared-report` | `POST /api/v1/shared/{id}/report` | owner-only | Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. | `ShareReportInput` |  |
 | `people` | `GET /api/v1/people` | owner-only | Your handle, who can send to you, the always-accept list and the blocked list. |  | `PeopleSettings` |
 | `people-set` | `POST /api/v1/people` | owner-only | Change your handle, name, email or who can send to you. | `PeopleInput` | `PeopleSettings` |

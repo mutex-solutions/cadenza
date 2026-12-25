@@ -120,6 +120,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	v.By = sender(from)
 	if c.Owner != viewer {
 		v.Report = personReportLink(p.d.AppURL, c)
+		v.Leave = personRemoveLink(p.d.AppURL, c)
 	}
 	v.Live = c.ID
 	v.App = p.appBar(r)

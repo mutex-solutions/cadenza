@@ -103,6 +103,7 @@ export function shellOf(
     look: { style: "terminal", scheme: "cadenza", font: "geist", textSize: "m" },
     setLook: jest.fn(),
     toast: jest.fn(),
+    news: jest.fn(),
     ...opts.over,
   };
   function Wrapper(props: { children: ReactNode }) {
