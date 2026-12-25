@@ -94,31 +94,33 @@ func (s *Service) answerFor(ctx context.Context, a Actor, q *Question) (resp *Re
 }
 
 // throughUndo runs read, which returns the question its error is about. A read
-// takes several looks at the store, and the owner may delete the artifact and
-// undo it between them: when the session's own question is refused although
-// its artifact isn't deleted, read runs once more.
+// takes several looks at the store, and the owner may answer, delete the
+// artifact and undo that between them. So when the session's own question is
+// refused, read runs again until two in a row find the artifact deleted, or
+// not, at most three times.
 //
 // For one in a deleted artifact the error says so: "not found" alone reads as
 // a wrong id. It doesn't say to ask again: the same words would find the same
 // question.
 func (s *Service) throughUndo(ctx context.Context, a Actor, read func() (*Question, error)) error {
-	for again := false; ; again = true {
+	before := false
+	for try := 1; ; try++ {
 		q, err := read()
-		missing := kernel.Is(err, kernel.KindNotFound)
-		// Forbidden: the permission to edit goes and comes back with the artifact.
-		if q == nil || q.SessionID != a.SessionID || !missing && !kernel.Is(err, kernel.KindForbidden) {
+		if q == nil || q.SessionID != a.SessionID || !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindForbidden) {
 			return err
 		}
-		if missing {
-			if deleted, derr := s.store.WasDeleted(ctx, a.Owner, q.ThreadID); derr != nil {
-				return err
-			} else if deleted {
-				return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
-					WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
-			}
-		}
-		if again {
+		deleted, derr := s.store.WasDeleted(ctx, a.Owner, q.ThreadID)
+		if derr != nil {
 			return err
 		}
+		if try < 3 && (try == 1 || deleted != before) {
+			before = deleted
+			continue
+		}
+		if !deleted {
+			return err
+		}
+		return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
+			WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
 	}
 }

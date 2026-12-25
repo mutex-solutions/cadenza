@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -62,14 +63,23 @@ func liveSince(now time.Time) time.Time { return now.Add(-accessdomain.SessionKe
 // writes reports whether the session can take a reply in t: it is live, and
 // it made t or the owner lets it edit t.
 func writes(ctx context.Context, r Repo, t *Thread, now time.Time, sessionID string) (bool, error) {
+	ok, _, err := writesBy(ctx, r, t, now, sessionID)
+	return ok, err
+}
+
+// writesBy is writes, and how the owner lets the session edit t
+// (permissiondomain.EditBy); "" for the one that made it.
+func writesBy(ctx context.Context, r Repo, t *Thread, now time.Time, sessionID string) (ok bool, by string, err error) {
 	if !t.OwnerMade() && sessionID == t.SessionID {
-		return r.SessionLiveSince(ctx, t.Owner, sessionID, liveSince(now))
+		ok, err = r.SessionLiveSince(ctx, t.Owner, sessionID, liveSince(now))
+		return ok, "", err
 	}
 	p, err := r.SessionPolicy(ctx, t.Owner, sessionID, t.ID, liveSince(now))
 	if err != nil || p == nil {
-		return false, err
+		return false, "", err
 	}
-	return p.MayEdit(t.Artifact()), nil
+	by = p.EditBy(t.Artifact())
+	return by != permissiondomain.EditNo, by, nil
 }
 
 // refs looks agent sessions up once each, for one view.
