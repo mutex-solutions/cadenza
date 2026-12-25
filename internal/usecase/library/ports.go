@@ -110,6 +110,9 @@ type Repo interface {
 	// agent's work it holds, not the owner's canvas) and, when it made any,
 	// whether it is live as for SessionLiveSince, in one read.
 	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (made map[string]bool, live bool, err error)
+	// MadeDeleted is MadeBy for one artifact that is deleted and can still be
+	// brought back; false for any other.
+	MadeDeleted(ctx context.Context, owner kernel.OwnerID, sessionID, id string) (bool, error)
 	// PickedUp lists the latest limit replies in an artifact that their agent
 	// picked up, or of those before the reply with the id before (NotFound
 	// when that is none of them), oldest first, in one read.
