@@ -39,7 +39,6 @@ import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
 import { useScrollKeep, type ScrollKeep } from "./useScrollKeep";
-import { LiveText } from "../../ui/spoken";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {

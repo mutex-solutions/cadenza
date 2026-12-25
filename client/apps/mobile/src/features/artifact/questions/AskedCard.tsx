@@ -9,7 +9,6 @@ import { Text } from "../../../ui/Text";
 import { cardStyles } from "../cardStyles";
 import { RecipientLine } from "../Recipient";
 import { Choices } from "./Choices";
-import { LiveText } from "../../../ui/spoken";
 
 /** The question at the top of a version, as the page draws the ones at a part. Your own words open a sheet. */
 export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct, choice?: number) => void }) {

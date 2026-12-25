@@ -34,7 +34,6 @@ import { CanvasPlace } from "./CanvasPlace";
 import { CanvasPreview } from "./CanvasPreview";
 import { useCanvasDraft } from "./useCanvasDraft";
 import { useCaretInView } from "./useCaretInView";
-import { useSpokenOnIOS } from "../../ui/spoken";
 
 type Mode = "write" | "preview";
 const MODES = [

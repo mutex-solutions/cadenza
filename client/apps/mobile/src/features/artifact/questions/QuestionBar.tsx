@@ -5,7 +5,6 @@ import { IconButton } from "../../../ui/IconButton";
 import { LinkButton } from "../../../ui/LinkButton";
 import { LiveText } from "../../../ui/spoken";
 import { Text } from "../../../ui/Text";
-import { LiveText } from "../../../ui/spoken";
 
 /**
  * The bar that stays on top while you read a version with questions: where you are, how many are left, arrows to the
