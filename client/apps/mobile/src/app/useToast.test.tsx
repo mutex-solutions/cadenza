@@ -80,17 +80,18 @@ describe("useToast", () => {
     await pass(TOAST_MS);
     expect(result.current.toast).toBeNull();
   });
-  it("stays as long as it is told to, and with a screen reader its Undo still stays until closed", async () => {
-    reader.mockResolvedValue(false);
-    const { result } = await renderHook(() => useToast());
-    await act(async () => result.current.show("Not allowed", () => undefined, 10_000));
+  it("stays as long as it is told to, and with a screen reader until it is closed", async () => {
+    const t = await shown(false);
+    await act(async () => t.result.current.show("Not allowed", jest.fn(), 10_000));
     await pass(9_999);
-    expect(result.current.toast?.text).toBe("Not allowed");
+    expect(t.text()).toBe("Not allowed");
     await pass(1);
-    expect(result.current.toast).toBeNull();
+    expect(t.text()).toBeUndefined();
     reader.mockResolvedValue(true);
-    await act(async () => result.current.show("Not allowed", () => undefined, 10_000));
+    await act(async () => t.result.current.show("Not allowed", jest.fn(), 10_000));
     await pass(3_600_000);
-    expect(result.current.toast?.close).toBeDefined();
+    expect(t.text()).toBe("Not allowed");
+    await act(async () => t.result.current.toast?.close?.());
+    expect(t.text()).toBeUndefined();
   });
 });

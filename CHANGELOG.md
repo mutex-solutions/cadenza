@@ -29,6 +29,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: a computer you haven't used for long is "seen 2026-01-05", not "seen 2026-01-05 ago".
 - Server: a shared page names the server once for a sender without a name.
 - Server, CLI, Web, Phone: a file says what it is: its card shows "MD · 1 KB" instead of "application/octet-stream", and agents read `text/markdown`. A picture you upload is titled without its ending, so no more "IMG_0005.JPG".
+- Phone: a screen that can't be shown no longer takes the whole app. It has **Back** beside **Try again**, and a notification or link still opens what it names.
+- Phone: **Library** in Settings works when a notification opened Settings.
+- Web, Phone: **Settings → People** opens again with a server older than 0.3.1.
+- Phone: tapping the pin of a comment opens **Reply** at that comment.
+- Phone: a switch also reacts to a tap on its words, in menus and in Settings.
+- Phone (Android): notifications show Cadenza's mark instead of a plain ring or square. It needs the new app from the store.
 
 ### For admins and self-hosters
 

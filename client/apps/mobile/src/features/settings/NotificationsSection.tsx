@@ -13,7 +13,7 @@ import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
-import { Switch } from "../../ui/Switch";
+import { SwitchCell } from "../../ui/SwitchCell";
 import { useLoadError } from "./settingsErrors";
 
 /** Settings → Notifications for one source: this phone on or off, a test, and the delivery log. */
@@ -93,21 +93,17 @@ export function NotificationsSection(props: { title: string }) {
         ) : problem && !on ? (
           <Cell testID="notify-problem" title="This phone" sub={problem} />
         ) : (
-          <Cell
+          <SwitchCell
+            testID="notify-phone"
             title="This phone"
+            label="Notifications on this phone"
             sub={on ? (serverCantSend ? problem : "Gets a notification when an agent needs you.") : "Notifications are off on this phone."}
-            right={
-              <Switch
-                testID="notify-phone"
-                label="Notifications on this phone"
-                value={on}
-                disabled={busy}
-                onChange={(next) =>
-                  void (next
-                    ? run(() => enableNotifications(client, ids), "Notifications are on.")
-                    : run(() => disableNotifications(client, ids), "Notifications are off."))
-                }
-              />
+            value={on}
+            disabled={busy}
+            onChange={(next) =>
+              void (next
+                ? run(() => enableNotifications(client, ids), "Notifications are on.")
+                : run(() => disableNotifications(client, ids), "Notifications are off."))
             }
           />
         )}

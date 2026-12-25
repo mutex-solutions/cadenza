@@ -22,9 +22,11 @@ const copy = (id: string, title: string) => ({
   updated_at: 0,
 });
 
-async function show() {
+const PEOPLE = { handle: "me", name: "Me", who_can_send: "approve", contacts: [MAI], blocked: [ALEX], sent_to: [BAO] };
+
+async function show(people: object = PEOPLE) {
   const { client, call } = fakeClient({
-    people: { handle: "me", name: "Me", who_can_send: "approve", contacts: [MAI], blocked: [ALEX], sent_to: [BAO] },
+    people,
     "people-set": {},
     "person-unblock": undefined,
     person: { person: MAI, sent: [copy("c1", "Plan"), copy("c2", "Notes")], received: [], always: true, blocked: false },
@@ -74,5 +76,11 @@ describe("PeopleSection", () => {
     expect(await screen.findByText("You sent to · @bao")).toBeTruthy();
     await fireEvent.press(screen.getByText("Bao Vu"));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("person", { params: { id: "p3" } }));
+  });
+
+  it("shows people of a server that doesn't say who you sent to", async () => {
+    await show({ handle: "me", name: "Me", who_can_send: "approve", contacts: [MAI], blocked: [] });
+    expect(await screen.findByText("Mai Tran")).toBeTruthy();
+    expect(screen.queryByText(/^You sent to/)).toBeNull();
   });
 });

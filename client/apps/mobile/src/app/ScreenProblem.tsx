@@ -4,7 +4,7 @@ import { Button } from "../ui/Button";
 import { Text } from "../ui/Text";
 
 /** What the app shows when a screen failed to draw: what happened and a way back. */
-export function ScreenProblem(props: { onRetry: () => void }) {
+export function ScreenProblem(props: { onRetry: () => void; trying?: boolean; onBack?: () => void }) {
   const { colors } = useTheme();
   return (
     <View style={styles.box} accessibilityRole="alert">
@@ -12,7 +12,8 @@ export function ScreenProblem(props: { onRetry: () => void }) {
         Something went wrong
       </Text>
       <Text style={[styles.body, { color: colors.muted }]}>Cadenza couldn't show this screen.</Text>
-      <Button title="Try again" kind="primary" onPress={props.onRetry} />
+      <Button title="Try again" kind="primary" busy={props.trying} onPress={props.onRetry} />
+      {props.onBack ? <Button title="Back" onPress={props.onBack} /> : null}
     </View>
   );
 }

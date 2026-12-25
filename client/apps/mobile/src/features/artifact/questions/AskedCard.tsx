@@ -4,6 +4,7 @@ import { htmlToText } from "../../../lib/text";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { FermataIcon } from "../../../ui/Icon";
+import { LiveText } from "../../../ui/spoken";
 import { Text } from "../../../ui/Text";
 import { cardStyles } from "../cardStyles";
 import { RecipientLine } from "../Recipient";

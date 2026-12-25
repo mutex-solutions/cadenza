@@ -27,7 +27,7 @@ import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { findNotificationSource, navReducer } from "./src/lib/nav";
+import { findNotificationSource, navReducer, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
@@ -142,7 +142,13 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   );
 }
 
-function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; onLater: () => void }) {
+interface ScreensProps {
+  stack: Screen[];
+  later: boolean;
+  onLater: () => void;
+}
+
+function Screens(props: ScreensProps) {
   const { sources, nav, toast } = useShell();
   const [upload, setUpload] = useState<PendingUpload | null>(null);
   const links = useLinkOpener();
@@ -160,7 +166,9 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
       onShareProblem: (message) => toast(message),
       onNotification: (t) => {
         if (t.settings) {
-          nav({ type: "reset", screen: { name: "settings" } });
+          // The library underneath, as for an artifact, so that Back leads there.
+          nav({ type: "reset", screen: { name: "library" } });
+          nav({ type: "push", screen: { name: "settings" } });
           return;
         }
         void findNotificationSource(list, t, {
@@ -186,6 +194,21 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
 
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the stack always holds the first screen
   const top = props.stack[props.stack.length - 1]!;
+  // A saved artifact that can't be drawn would fail the same way again: Try again asks the source for it first.
+  const reload = top.name === "artifact" ? () => sources.conns[top.source]?.sync.refreshThread(top.id) : undefined;
+  // One that fails to draw leaves the others, and what links and notifications open, working.
+  return (
+    <ScreenBoundary at={top} reload={reload} onBack={props.stack.length > 1 ? () => nav({ type: "pop" }) : undefined}>
+      <TopScreen {...props} top={top} upload={upload} setUpload={setUpload} />
+    </ScreenBoundary>
+  );
+}
+
+/** The screen on top of the stack, or the Welcome before the first source. */
+function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | null; setUpload: (upload: PendingUpload | null) => void }) {
+  const { sources, nav, toast } = useShell();
+  const { top, upload, setUpload } = props;
+  const list = sources.list ?? [];
   const alsoUse = useAlso();
   const canPublish = publishers(sources).map((c) => c.source.name);
   const addSource = async (url: string, token: Parameters<typeof sources.add>[1], also: Parameters<typeof alsoUse>[1]) => {

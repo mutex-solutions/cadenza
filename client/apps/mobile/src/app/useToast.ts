@@ -18,8 +18,7 @@ export function useToast() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const last = useRef(0);
-  // ms is how long it stays for someone who sees it; with a screen reader a message with Undo has no timer at all.
-  const show = useCallback<Shell["toast"]>((text, undo, ms = TOAST_MS) => {
+  const show = useCallback<Shell["toast"]>((text, undo, ms) => {
     const id = ++last.current;
     const hide = () => setToast((now) => (now?.id === id ? null : now));
     const undoAndHide = () => {
@@ -30,7 +29,7 @@ export function useToast() {
     // Said, not a live region: TalkBack stays silent about a live view that has just been added.
     AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });
     clearTimeout(timer.current);
-    timer.current = setTimeout(hide, ms);
+    timer.current = setTimeout(hide, ms ?? TOAST_MS);
     if (!undo) return;
     // With a screen reader on, Undo comes after the whole screen, any number of swipes away: no time is long enough.
     void AccessibilityInfo.isScreenReaderEnabled().then(

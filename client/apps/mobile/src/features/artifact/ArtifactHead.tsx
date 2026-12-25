@@ -3,6 +3,7 @@ import { StyleSheet, View, type Text as NativeText } from "react-native";
 import { newerLine, shortAgo, type RowItem } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
+import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { crumbs, metaLine } from "./artifactView";
 import { MadeBy } from "./MadeBy";
