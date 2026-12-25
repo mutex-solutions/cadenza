@@ -135,9 +135,12 @@ func (s *Service) usable(ctx context.Context, c *sharingdomain.Sent, req *sharin
 func (s *Service) renewLink(ctx context.Context, c *sharingdomain.Sent, req *sharingdomain.PublishRequest, snap library.Snapshot) (LinkState, error) {
 	state, update := LinkUnknown, c.Version < snap.Version
 	if !update {
-		state = s.pageState(ctx, c)
-		// The host says again whether a page it had down is still down.
-		update = c.Version == snap.Version && (state == LinkGone || c.TakenDown)
+		state = s.askPage(ctx, c)
+		// Its page can't say whether it is still down: the host's answer to the same version does.
+		update = c.Version == snap.Version && (state == LinkGone || state == LinkUnknown && s.knownState(c) == LinkTakenDown)
+		if state != LinkGone {
+			state = s.knownState(c)
+		}
 	}
 	if update {
 		err := s.updateTo(ctx, c, snap)

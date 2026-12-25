@@ -3,6 +3,7 @@ package account_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -217,5 +218,100 @@ func TestAnAnswerThatLosesTheRaceDoesNothing(t *testing.T) {
 				t.Error("the answer that lost suspended the account")
 			}
 		})
+	}
+}
+
+// When the sign-ins could not be ended after a suspension, the same answer
+// again ends them, once; never after somebody ended the suspension.
+func TestTheSameAnswerEndsTheSignInsThatWereLeft(t *testing.T) {
+	for _, lifted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("lifted meanwhile: %v", lifted), func(t *testing.T) {
+			e, admin, about, id := reported(t)
+			tries, fail := 0, errors.New("disk full")
+			e.Accounts.OnDisable(func(context.Context, kernel.OwnerID) error { tries++; return fail })
+			answer := func() error {
+				return e.Accounts.ResolveReport(ctx, admin, id, account.ReportResolveInput{Action: account.ReportSuspended})
+			}
+			if err := answer(); err == nil {
+				t.Fatal("sign-ins that were not ended are no error")
+			}
+			want := 2
+			if lifted {
+				_ = e.Accounts.Suspend(ctx, admin, about, account.SuspendInput{})
+			}
+			fail = nil
+			must(t, answer())
+			must(t, answer())
+			if tries != want || e.Accounts.Suspended(about) == lifted {
+				t.Errorf("tried %d times, want %d; suspended: %v", tries, want, e.Accounts.Suspended(about))
+			}
+			if n := logged(t, e, "report-suspended"); n != 1 {
+				t.Errorf("logged %d times", n)
+			}
+		})
+	}
+}
+
+// afterCommit is a store that runs after once, between the next commit and
+// what its caller does with it.
+type afterCommit struct {
+	account.Store
+	after func()
+}
+
+func (s *afterCommit) InTx(ctx context.Context, fn func(account.Repo) error) error {
+	err := s.Store.InTx(ctx, fn)
+	if after := s.after; err == nil && after != nil {
+		s.after = nil
+		after()
+	}
+	return err
+}
+
+// An account enabled right after a suspension was stored stays enabled,
+// whether the account was just suspended or the same answer to a report came
+// again; a repeated answer ends nobody's sign-ins then.
+func TestEnablingWinsOverASuspensionStoredBefore(t *testing.T) {
+	for _, again := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the same answer again: %v", again), func(t *testing.T) {
+			e, admin, about, id := reported(t)
+			store := &afterCommit{Store: e.Store.Account()}
+			svc := account.NewService(account.Deps{Store: store, Settings: e.Store.Settings(), Clock: e.Clock})
+			tries, fail := 0, errors.New("disk full")
+			svc.OnDisable(func(context.Context, kernel.OwnerID) error { tries++; return fail })
+			answer := func() error {
+				return svc.ResolveReport(ctx, admin, id, account.ReportResolveInput{Action: account.ReportSuspended})
+			}
+			if again && answer() == nil {
+				t.Fatal("sign-ins that were not ended are no error")
+			}
+			fail = nil
+			store.after = func() { must(t, svc.Suspend(ctx, admin, about, account.SuspendInput{})) }
+			must(t, answer())
+			stored, err := store.SuspendedAccounts(ctx)
+			must(t, err)
+			if len(stored) != 0 || svc.Suspended(about) || tries != 2 {
+				t.Errorf("stored as suspended: %v, treated as suspended: %v, sign-ins ended %d times, want none, false, 2", stored, svc.Suspended(about), tries)
+			}
+		})
+	}
+}
+
+// unreadable is a store whose accounts can't be read outside a transaction.
+type unreadable struct{ account.Store }
+
+func (unreadable) GetAccount(context.Context, kernel.OwnerID) (*account.Account, error) {
+	return nil, errors.New("disk full")
+}
+
+// A stored suspension counts also when the account can't be read after it.
+func TestASuspensionCountsWhenTheAccountCantBeReadAfterIt(t *testing.T) {
+	e, admin, about, _ := reported(t)
+	svc := account.NewService(account.Deps{Store: unreadable{e.Store.Account()}, Settings: e.Store.Settings(), Clock: e.Clock})
+	ended := 0
+	svc.OnDisable(func(context.Context, kernel.OwnerID) error { ended++; return nil })
+	must(t, svc.Suspend(ctx, admin, about, account.SuspendInput{Suspended: true}))
+	if !svc.Suspended(about) || ended != 1 {
+		t.Errorf("treated as suspended: %v, sign-ins ended %d times", svc.Suspended(about), ended)
 	}
 }

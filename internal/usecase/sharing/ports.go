@@ -109,10 +109,11 @@ type LinkState int
 
 // What a copy's link can answer.
 const (
-	LinkUnknown   LinkState = iota // the page is up, or a proxy answered for its source
+	LinkUnknown   LinkState = iota // it can't be told, for example when a proxy answered for the source
 	LinkGone                       // the source says nothing is there
 	LinkTakenDown                  // an admin took the page down after a report; it may be restored
 	LinkHidden                     // the page's account is suspended; it comes back when that ends
+	LinkUp                         // the source answered: no admin has the page down
 )
 
 // LinkChecker reads a copy's link the way anyone with it would. Only the

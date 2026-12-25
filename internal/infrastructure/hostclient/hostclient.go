@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,8 @@ const (
 	// counterPath is the counter-notice form every taken-down page names,
 	// also one that no longer links to it.
 	counterPath = "/report/counter?id=rp_"
+	// pageRobots is the X-Robots-Tag of every Cadenza page (publicpage).
+	pageRobots = "noindex, nofollow"
 	// copyHeader names the copy's id on the host to its page, and a page that
 	// is only hidden answers with stateHeader (publicpage).
 	copyHeader  = "Cadenza-Copy"
@@ -176,7 +179,9 @@ func (c *Client) Remove(ctx context.Context, conn sharing.Conn, id string) error
 // CheckLink reads a copy's link signed out. A proxy answers 404 too while the
 // server behind it is down, and 451 for its own reasons, so only Cadenza's
 // pages count: they carry X-Robots-Tag (publicpage), and a taken-down one
-// names the counter-notice form. A page hidden while its account is suspended
+// names the counter-notice form. A source answers that before anything else, so
+// its page, or its sign-in page for a copy sent to a person, says that the copy
+// is not taken down. A page hidden while its account is suspended
 // answers 404 as well; it says so only to who names the copy's id.
 func (c *Client) CheckLink(ctx context.Context, link, copyID string) (sharing.LinkState, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -197,6 +202,8 @@ func (c *Client) CheckLink(ctx context.Context, link, copyID string) (sharing.Li
 	}
 	defer res.Body.Close()
 	switch {
+	case (res.StatusCode == http.StatusOK || res.StatusCode == http.StatusUnauthorized) && slices.Contains(res.Header.Values("X-Robots-Tag"), pageRobots):
+		return sharing.LinkUp, nil
 	case res.StatusCode == http.StatusNotFound && res.Header.Get("X-Robots-Tag") != "":
 		if res.Header.Get(stateHeader) == stateHidden {
 			return sharing.LinkHidden, nil

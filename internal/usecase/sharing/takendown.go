@@ -3,6 +3,8 @@ package sharing
 import (
 	"context"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -81,7 +83,13 @@ func (s *Service) TellReaders(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	return s.tellReaders(ctx, func(r Repo) ([]sharingdomain.Recipient, error) { return r.ListRecipients(ctx, c.ID) })
+	return s.TellReadersOfCopy(ctx, c.ID)
+}
+
+// TellReadersOfCopy is TellReaders for the copy with this id, which an admin
+// removed after a report.
+func (s *Service) TellReadersOfCopy(ctx context.Context, copyID string) error {
+	return s.tellReaders(ctx, func(r Repo) ([]sharingdomain.Recipient, error) { return r.ListRecipients(ctx, copyID) })
 }
 
 // TellReadersOf is TellReaders for every copy owner sent: an admin suspended
@@ -119,3 +127,65 @@ func (s *Service) takenDown(w SentCopy) SentCopy {
 
 // linkDown reports whether link is on this server and an admin took it down.
 func (s *Service) linkDown(link string) bool { return s.down != nil && link != "" && s.down(link) }
+
+// linkHere reports whether link is a page on this server, whose takedowns it knows.
+func (s *Service) linkHere(link string) bool {
+	return s.down != nil && strings.HasPrefix(link, s.d.BaseURL+"/")
+}
+
+// learnTakenDown keeps what the source of c said at look, for Share, and tells
+// the owner's apps when that is news. An answer that a later look overtook is
+// dropped. c then says what is kept. It is kept also when whoever asked is gone.
+func (s *Service) learnTakenDown(ctx context.Context, c *sharingdomain.Sent, look *look, down bool) {
+	look.keeping.Lock()
+	defer look.keeping.Unlock()
+	ctx = context.WithoutCancel(ctx)
+	now, err := s.d.Store.GetSent(ctx, c.Owner, c.ID)
+	if err != nil {
+		c.TakenDown = down
+		s.log.Error("what a source said of a copy was not kept", "copy", c.ID, "taken_down", down, "error", err)
+		return
+	}
+	if look.overtaken() || now.TakenDown == down {
+		c.TakenDown = now.TakenDown
+		return
+	}
+	c.TakenDown = down
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.SetSentTakenDown(ctx, c.Owner, c.ID, down); err != nil {
+			return err
+		}
+		return rec.add(ctx, c.Owner, sharingdomain.EventCopyChanged, c.ArtifactID, c.ID, s.d.Clock.Now())
+	})
+	if err != nil {
+		s.log.Error("what a source said of a copy was not kept", "copy", c.ID, "taken_down", down, "error", err)
+	}
+}
+
+// How long Share waits for the sources of copies that were taken down, and
+// how many it asks at a time.
+const (
+	restoredCheck  = 3 * time.Second
+	restoredAtOnce = 8
+)
+
+// askRestored asks the sources of the copies known to be down whether they
+// still are, so one that was restored reads as before. A source that didn't
+// answer in the last minute is not waited for again.
+func (s *Service) askRestored(ctx context.Context, sent []sharingdomain.Sent) {
+	ctx, cancel := context.WithTimeout(ctx, restoredCheck)
+	defer cancel()
+	var asking sync.WaitGroup
+	free := make(chan struct{}, restoredAtOnce)
+	now := s.d.Clock.Now()
+	for i := range sent {
+		if c := &sent[i]; c.TakenDown && !c.Removed() && !s.looks.silent(c.HostID, now) {
+			free <- struct{}{}
+			asking.Go(func() {
+				defer func() { <-free }()
+				s.askPage(ctx, c)
+			})
+		}
+	}
+	asking.Wait()
+}
