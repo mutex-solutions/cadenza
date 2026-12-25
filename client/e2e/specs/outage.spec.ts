@@ -231,6 +231,27 @@ test.describe("when something else answers", () => {
     expect(loads()).toBe(0);
   });
 
+  test("a proxy's page that the browser kept for a script isn't used in its place when the server is back", async ({ page }) => {
+    const loads = pageLoads(page);
+    const { port } = new URL(server.url);
+    await server.outage(async () => {
+      const proxy = createServer((_, res) =>
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<title>Maintenance</title><h1>Back soon</h1>"),
+      );
+      await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
+      try {
+        await link(page, "First plan").click();
+        await expect(elsewhere(page)).toBeVisible();
+      } finally {
+        proxy.closeAllConnections();
+        await new Promise((r) => proxy.close(r));
+      }
+    });
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    await expect(elsewhere(page)).toBeHidden();
+    expect(loads()).toBe(0);
+  });
+
   for (const [why, contentType, body] of [
     ["comes as a proxy's web page", "text/html", "<h1>Sign in</h1>"],
     ["fails with words nobody knows", "text/javascript", 'throw new Error("Engine 99 can\'t have this")'],
