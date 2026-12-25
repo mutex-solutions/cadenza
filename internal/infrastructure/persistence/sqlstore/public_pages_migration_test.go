@@ -11,7 +11,7 @@ import (
 func TestPagesFromBeforeAreOnAndNeverEnd(t *testing.T) {
 	eachEngine(t, "cadenza_public_pages_test", func(t *testing.T, d *sql.DB, engine string) {
 		ctx := context.Background()
-		if err := MigrateTo(ctx, d, engine, 69); err != nil {
+		if err := MigrateTo(ctx, d, engine, 67); err != nil {
 			t.Fatal(err)
 		}
 		exec(t, d, engine, `INSERT INTO copies (id, owner_id, slug, audience, content, origin, sent_by, key_id, created_at, updated_at)

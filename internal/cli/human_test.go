@@ -214,8 +214,8 @@ func TestHumanAttachments(t *testing.T) {
 func TestTheWarningAboutAnAnswersFilesIsPlainText(t *testing.T) {
 	var stderr bytes.Buffer
 	a := &App{Stderr: &stderr}
-	a.warnResponseSave(errors.New("download a\x1b[2K.webp: read-only file system"))
-	if got := stderr.String(); !strings.Contains(got, "download a\ufffd[2K.webp") || strings.ContainsRune(got, 0x1b) {
+	a.warnResponseSave("r_1", errors.New("download a\x1b[2K.webp: read-only file system"))
+	if got := stderr.String(); !strings.Contains(got, "download a\ufffd[2K.webp") || !strings.Contains(got, "`cadenza files r_1`") || strings.ContainsRune(got, 0x1b) {
 		t.Fatalf("%q", got)
 	}
 }

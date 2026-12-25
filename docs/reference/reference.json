@@ -212,6 +212,14 @@
       "exits": []
     },
     {
+      "name": "files",
+      "usage": "files \u003creply-id\u003e",
+      "summary": "Get a reply's files again.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
       "name": "done",
       "usage": "done [artifact-id] [--summary S]",
       "summary": "Mark an artifact ready for review: the work is finished.",
@@ -360,7 +368,7 @@
     {
       "name": "add-template",
       "usage": "add-template \u003cfile.json|-\u003e",
-      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "summary": "Add a custom template made of blocks.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -542,7 +550,7 @@
     },
     {
       "code": 5,
-      "meaning": "Cadenza unreachable (you decide what to do next)"
+      "meaning": "Cadenza unreachable"
     }
   ],
   "mcp_tools": [
@@ -755,7 +763,7 @@
     },
     {
       "name": "wait",
-      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting.",
+      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Pictures your human sent come with the result, at most 4; other files as links or paths.",
       "remote_only": false,
       "arguments": [
         {
@@ -774,7 +782,7 @@
     },
     {
       "name": "inbox",
-      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
+      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply. Pictures your human sent come with the result, at most 4; other files as links or paths.",
       "remote_only": false,
       "arguments": []
     },
@@ -794,6 +802,19 @@
           "type": "string",
           "required": true,
           "description": "your answer, e.g. fixed in round 2"
+        }
+      ]
+    },
+    {
+      "name": "files",
+      "description": "Get the files of a reply sent to this session again: links stop working after a few minutes. Pictures your human sent come with the result, at most 4; other files as links or paths.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "reply_id",
+          "type": "string",
+          "required": true,
+          "description": "the id of the answer, comment or note, from wait or inbox"
         }
       ]
     },
@@ -948,7 +969,7 @@
     },
     {
       "name": "add-template",
-      "description": "Add a custom template made of blocks. Usable at once, no approval.",
+      "description": "Add a custom template made of blocks.",
       "remote_only": false,
       "arguments": [
         {
@@ -1058,6 +1079,16 @@
       "input": "AgentReplyInput"
     },
     {
+      "name": "files",
+      "method": "GET",
+      "path": "/api/v1/replies/{id}/files",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Get the files of a reply sent to this session again: links stop working after a few minutes.",
+      "output": "ReplyFiles"
+    },
+    {
       "name": "done",
       "method": "POST",
       "path": "/api/v1/threads/{id}/done",
@@ -1114,7 +1145,7 @@
       "auth": "any",
       "guard": "catalog",
       "agent": true,
-      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "summary": "Add a custom template made of blocks.",
       "input": "MakeTemplateInput",
       "output": "MakeTemplateOutput"
     },
@@ -2611,6 +2642,27 @@
       "output": "ServerStatus"
     },
     {
+      "name": "update-check",
+      "method": "GET",
+      "path": "/api/v1/admin/update-check",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "The daily update check: whether it is on, exactly what it sends, and a newer version if one is out.",
+      "output": "UpdateCheck"
+    },
+    {
+      "name": "update-check-set",
+      "method": "POST",
+      "path": "/api/v1/admin/update-check",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Switch the daily update check. Refused when the server's environment sets it.",
+      "input": "UpdateCheckInput",
+      "output": "UpdateCheck"
+    },
+    {
       "name": "hosts",
       "method": "GET",
       "path": "/api/v1/hosts",
@@ -3607,6 +3659,27 @@
         "mode": "Both",
         "group": "Proxies, logs and metrics",
         "description": "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."
+      },
+      {
+        "name": "CADENZA_UPDATE_CHECK",
+        "default": "on",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`on`, `off` or `log`. Once a day, after its first whole day of running, a release built with a key asks the Cadenza project for the newest version; the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). `off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes an example of the request to the log at each start and sends nothing. Any other value is `off`."
+      },
+      {
+        "name": "DO_NOT_TRACK",
+        "default": "",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`1` turns the update check off, whatever the other settings say."
+      },
+      {
+        "name": "CADENZA_INSTALL_METHOD",
+        "default": "",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "The Docker Compose stacks set it to `compose`, which the update check sends. Any other value is ignored."
       },
       {
         "name": "CADENZA_LOG_FORMAT",

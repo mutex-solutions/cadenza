@@ -1,0 +1,103 @@
+/**
+ * A field that takes several people: a box for each, by Enter, a comma or a pasted list. What a person is, and what
+ * they are chosen for, is up to the PeopleList it is given.
+ */
+import { useLayoutEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
+import { fullLine, peoplePlaceholder, type PeopleList, type PersonBox } from "@cadenza/app-state";
+import { Icon } from "@cadenza/ui-web";
+
+export function PeopleField({
+  people,
+  label,
+  input,
+}: {
+  people: PeopleList;
+  /** What the field takes, for a screen reader. */
+  label: string;
+  input: RefObject<HTMLInputElement | null>;
+}) {
+  const state = useSyncExternalStore(people.subscribe, people.getState);
+  // A long list makes the field scroll: what was added last and the input stay in view.
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef(0);
+  const n = state.boxes.length;
+  useLayoutEffect(() => {
+    if (n > shown.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+    shown.current = n;
+  }, [n]);
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    // In the empty field Enter is the form's, but not one still held down from adding somebody.
+    if (e.key === "Enter" && (state.typed || e.repeat)) {
+      e.preventDefault();
+      if (!e.repeat) people.add();
+    }
+    // Not while the key is held down: clearing a word would take the boxes too.
+    if (e.key === "Backspace" && !state.typed && !e.repeat) people.removeLast();
+  };
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    if (people.paste(e.clipboardData.getData("text"), selectionStart ?? 0, selectionEnd ?? 0)) e.preventDefault();
+  };
+  const back = (change: () => void) => () => {
+    change();
+    input.current?.focus();
+  };
+  const full = fullLine(state);
+  return (
+    <div className="people">
+      <div ref={box} className="people-box">
+        {state.boxes.length > 0 && (
+          <ul aria-label="People added">
+            {state.boxes.map((b) => (
+              <Person
+                key={b.id}
+                box={b}
+                busy={state.busy}
+                onChange={back(() => people.change(b.id))}
+                onRemove={back(() => people.remove(b.id))}
+              />
+            ))}
+          </ul>
+        )}
+        <input
+          ref={input}
+          value={state.typed}
+          onChange={(e) => people.type(e.target.value)}
+          onKeyDown={onKey}
+          onPaste={onPaste}
+          placeholder={peoplePlaceholder(state)}
+          aria-label={label}
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </div>
+      {full && <small>{full}</small>}
+      <span className="sr-only" role="status">
+        {state.said}
+      </span>
+    </div>
+  );
+}
+
+function Person({ box, busy, onChange, onRemove }: { box: PersonBox; busy: boolean; onChange: () => void; onRemove: () => void }) {
+  const why = box.wrong ?? box.failed;
+  return (
+    <li data-bad={why ? "" : undefined}>
+      <span>
+        {why ? (
+          <button type="button" className="people-name" aria-label={`Change ${box.name}`} disabled={busy} onClick={onChange}>
+            {box.name}
+          </button>
+        ) : (
+          box.name
+        )}
+        {why && <small>{why}</small>}
+      </span>
+      <button type="button" className="people-x" aria-label={`Remove ${box.name}`} disabled={busy} onClick={onRemove}>
+        <Icon name="close" size={16} />
+      </button>
+    </li>
+  );
+}

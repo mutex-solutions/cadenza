@@ -3,7 +3,6 @@ package sharing
 import (
 	"cmp"
 	"context"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -225,13 +224,10 @@ func pageName(name string) (string, error) {
 	return name, kernel.CheckChars("name", name, sharingdomain.MaxPageName)
 }
 
-// publishID is the form of PublishInput.SendID, the same as a send's.
-var publishID = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
-
 // pageSendID is the id of the page one press of Publish makes. It also stands
 // for the artifact, the host and the version: another of them is another page.
 func pageSendID(owner kernel.OwnerID, artifactID string, in PublishInput) (string, error) {
-	if !publishID.MatchString(in.SendID) {
+	if !sendIDForm.MatchString(in.SendID) {
 		return "", kernel.Invalid("send_id must be 8 to 64 letters, digits, dashes or underscores")
 	}
 	return kernel.DerivedID("sc", strings.Join([]string{"publish", string(owner), in.SendID, artifactID, in.HostID, strconv.Itoa(in.Version)}, " ")), nil

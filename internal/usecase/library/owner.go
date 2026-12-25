@@ -419,6 +419,10 @@ func (s *Service) checkReplyBody(ctx context.Context, owner kernel.OwnerID, text
 	if err := checkText("text", text, false, MaxReplyText); err != nil {
 		return err
 	}
+	return s.checkReplyFiles(ctx, owner, files)
+}
+
+func (s *Service) checkReplyFiles(ctx context.Context, owner kernel.OwnerID, files []media.FileRef) error {
 	if len(files) > MaxReplyFiles {
 		return kernel.Invalid("at most %d files per reply", MaxReplyFiles)
 	}

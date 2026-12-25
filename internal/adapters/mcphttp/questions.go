@@ -27,7 +27,7 @@ func (b *backend) Withdraw(ctx context.Context, ids []string) (any, error) {
 // A delete counts once the owner can hardly undo it (library.DeleteWatch).
 // listening ends with the caller; nap sleeps until a question of that artifact
 // changes, and false ends the wait.
-func (b *backend) waitPost(ctx, listening context.Context, id string, deadline time.Time, nap func(thread string) bool) (any, error) {
+func (b *backend) waitPost(ctx, listening context.Context, id string, deadline time.Time, ready mcptools.Ready, nap func(thread string) bool) (any, error) {
 	var deleted library.DeleteWatch
 	thread := "" // the last known: a read that fails names none
 	for gone := 0; ; {
@@ -38,6 +38,9 @@ func (b *backend) waitPost(ctx, listening context.Context, id string, deadline t
 			}
 		} else if deleted = (library.DeleteWatch{}); out.Status != spec.AnswersOpen || !time.Now().Before(deadline) {
 			wire := specmap.PostAnswersToSpec(out)
+			if out.Status != spec.AnswersOpen {
+				ready(ctx, wire)
+			}
 			_, err := b.handOver(listening, func(ctx context.Context) (bool, error) { return true, b.pickUp(ctx, wire) })
 			if gone++; kernel.Is(err, kernel.KindNotFound) && gone < 5 {
 				continue // one was taken back just now: read the state again

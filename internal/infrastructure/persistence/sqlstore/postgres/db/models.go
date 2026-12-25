@@ -617,6 +617,12 @@ type SentCopy struct {
 	SyncPaused  int64
 }
 
+type SentTookUp struct {
+	OwnerID string
+	SendID  string
+	SentID  string
+}
+
 type SessionCursor struct {
 	SessionID string
 	AckedSeq  int64

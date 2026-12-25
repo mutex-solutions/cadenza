@@ -90,7 +90,7 @@ test("invalid form entries produce feedback without failed network requests", as
   await page.goto(`${url}/a/${world.ids.a7}?do=share`);
   await page.getByLabel("Email or @handle").fill("hello world");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "@handle" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "People added" }).filter({ hasText: "Enter an @handle" })).toBeVisible();
   for (const path of ["report", "report/counter"]) {
     await page.goto(`${url}/${path}`);
     await page.locator("form button[type=submit]").click();

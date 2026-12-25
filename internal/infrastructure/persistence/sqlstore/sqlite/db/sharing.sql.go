@@ -1723,6 +1723,64 @@ func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error 
 	return err
 }
 
+const sendTookUp = `-- name: SendTookUp :exec
+INSERT INTO sent_took_up (owner_id, send_id, sent_id) VALUES (?1, ?2, ?3)
+ON CONFLICT (owner_id, send_id) DO NOTHING
+`
+
+type SendTookUpParams struct {
+	OwnerID string
+	SendID  string
+	SentID  string
+}
+
+func (q *Queries) SendTookUp(ctx context.Context, arg SendTookUpParams) error {
+	_, err := q.db.ExecContext(ctx, sendTookUp, arg.OwnerID, arg.SendID, arg.SentID)
+	return err
+}
+
+const sentTakenUp = `-- name: SentTakenUp :one
+SELECT s.id, s.owner_id, s.artifact_id, s.title, s.audience, s.host_id, s.remote_id, s.copy_id, s.link, s.to_person, s.recipient_id, s.version, s.sync, s.sent_by, s.created_at, s.updated_at, s.removed_at, s.machine_id, s.sync_set, s.taken_down, s.name, s.ends_at, s.off_at, s.sync_paused FROM sent_took_up u JOIN sent_copies s ON s.owner_id = u.owner_id AND s.id = u.sent_id
+WHERE u.owner_id = ?1 AND u.send_id = ?2
+`
+
+type SentTakenUpParams struct {
+	OwnerID string
+	SendID  string
+}
+
+func (q *Queries) SentTakenUp(ctx context.Context, arg SentTakenUpParams) (SentCopy, error) {
+	row := q.db.QueryRowContext(ctx, sentTakenUp, arg.OwnerID, arg.SendID)
+	var i SentCopy
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ArtifactID,
+		&i.Title,
+		&i.Audience,
+		&i.HostID,
+		&i.RemoteID,
+		&i.CopyID,
+		&i.Link,
+		&i.ToPerson,
+		&i.RecipientID,
+		&i.Version,
+		&i.Sync,
+		&i.SentBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RemovedAt,
+		&i.MachineID,
+		&i.SyncSet,
+		&i.TakenDown,
+		&i.Name,
+		&i.EndsAt,
+		&i.OffAt,
+		&i.SyncPaused,
+	)
+	return i, err
+}
+
 const setCopyPage = `-- name: SetCopyPage :execrows
 UPDATE copies SET ends_at = ?1, off_at = ?2, slug = ?3
 WHERE id = ?4 AND removed_at IS NULL

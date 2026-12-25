@@ -2,7 +2,7 @@
 -- and on, which every page from before gets. The host's row decides who gets
 -- in; the sender's row keeps what its list shows, with a name that never
 -- leaves this server. sync_paused: Keep up to date waits for the owner.
--- Keep in step with schema/postgres/0070_public_pages.sql.
+-- Keep in step with schema/postgres/0069_public_pages.sql.
 ALTER TABLE copies ADD COLUMN ends_at BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE copies ADD COLUMN off_at BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE sent_copies ADD COLUMN name TEXT NOT NULL DEFAULT '';

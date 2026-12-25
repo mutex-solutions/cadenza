@@ -326,6 +326,11 @@ func ResponseFileToSpec(v library.ResponseFile) spec.ResponseFile {
 	return spec.ResponseFile(v)
 }
 
+// ReplyFilesToSpec converts the use case's ReplyFiles to the contract's.
+func ReplyFilesToSpec(v library.ReplyFiles) spec.ReplyFiles {
+	return spec.ReplyFiles{ReplyID: v.ReplyID, NextStep: v.NextStep, Files: mapSlice(v.Files, ResponseFileToSpec)}
+}
+
 // ResponsesOutputToSpec converts the use case's ResponsesOutput to the contract's.
 func ResponsesOutputToSpec(v library.ResponsesOutput) spec.ResponsesOutput {
 	return spec.ResponsesOutput{
@@ -419,6 +424,6 @@ func WaitOutputToSpec(v library.WaitOutput) spec.WaitOutput {
 		QuestionID: v.QuestionID,
 		Status:     v.Status,
 		Answer:     mapPtr(v.Answer, ResponseToSpec),
-		ReplacedBy: v.ReplacedBy,
+		ReplacedBy: v.ReplacedBy, NextStep: v.NextStep,
 	}
 }

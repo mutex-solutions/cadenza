@@ -10,5 +10,7 @@ What stays here:
   [configuration](reference/configuration.md), [errors](reference/errors.md), [templates](reference/templates.md) and
   the [agent guide](reference/agent-guide.md), with [reference.json](reference/reference.json) for checking the site's
   pages against the code. [cadenza.md](cadenza.md) is the agent guide as the CLI prints its path.
+- [update-check.md](update-check.md): the server's daily update check: what it sends, how to turn it off and what the
+  project keeps.
 - [maintainers/](maintainers/): release, store and benchmark setup for contributors.
 - [release-notes/](release-notes/): the notes for each release.

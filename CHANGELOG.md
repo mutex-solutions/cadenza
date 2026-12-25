@@ -9,6 +9,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
+- Web, Phone: **Share → Send to a person** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
+- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way.
+- Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
 - Web: reloading the library keeps your search. It is in the address now.
 - A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
 - Web, Phone: a very long text pasted into the search is cut to 256 letters. It gave an error before.
@@ -16,12 +19,25 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Agents and the CLI
 
+- Files sent together with several answers now reach the agent. The server dropped them before.
+- Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
+- MCP: agents see the pictures you send as pictures, up to 4 at once and at most 1568 px on the longer side. The others stay links.
+- CLI, MCP: `cadenza files <reply id>` gives an agent the files of one of your replies again.
 - A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
+- API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server.
 
 ### For admins and self-hosters
 
-- Server: two migrations (0065 and 0066) build the search index anew. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup.
+- **Upgrade: from this version a server asks the project once a day for the newest version, and the project counts servers by it.** The first request leaves after the first whole day of running with the new version. To send none at all, turn it off within that day under **Admin → Server → Updates**, which shows when it begins, or set `CADENZA_UPDATE_CHECK=off` (or `DO_NOT_TRACK=1`) in front of `sh` for `install-server.sh` and `install-docker.sh`, or in the server's settings. A server built from source never asks. [What is sent, and what the project keeps](docs/update-check.md).
+- **Upgrade with Docker Compose: to turn the update check off by the setting, run `install-docker.sh` with `CADENZA_UPDATE_CHECK=off`, not `./up.sh update`.** The stack file of an older folder does not pass the setting to the server, so `./up.sh update` starts v0.3.8 with the check on, even with `off` in `.env`. The switch in **Admin → Server** works on every server, and nothing is sent in the first day. [The command, and a way that keeps the old files](docs/update-check.md#a-compose-folder-from-before-v038).
+- Server, Web: the server's owner and admins see a line when a newer version is out, in the library's menu and under **Admin → Server → Updates**. The same place shows an example of the daily request with the server's id and when the first one leaves, and turns it off; the **Admin** item in the menu names the check once before it begins. Nothing is downloaded.
+- Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
+- Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
+- Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
+- Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
+- Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
+- Server: three migrations (0065 to 0067) build the search index anew and add a small table for repeated sends. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup.
 
 ## v0.3.7 (unreleased)
 
@@ -54,6 +70,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A name you give a canvas stays, also when the canvas was named by its first line.
 - Arabic and Hebrew lines in a canvas are written from the right.
 - A source whose server is older than 0.3.7 keeps the page with drafts and Publish. Apps from 0.3.2 to 0.3.6 keep working with a new server: what they save stays a private draft until they publish it. When such an app and a new one changed the same line of a canvas that has no version yet, both lines stay.
+- Web, Phone, public pages: a web page an agent posted is drawn in the artifact like the rest of it: no box, no bar, as tall as what it shows. It grows and shrinks with its content (#496).
+- Web, Phone, public pages: a web page reads in your theme: background, text, font and text size, light or dark. Whites and grays the page wrote itself become your theme's background, cards, lines and text, in their order, so a white page with gray cards is no white block on a dark screen. Colors that mean something (charts, warnings, a brand) stay; text that would be hard to read is moved lighter or darker until it reads. A change of theme reaches an open page without loading it again.
+- Web, Phone, public pages: a page with a design meant as one (a dark or strongly colored background, a mock as tall as its window, a background picture, or its own rules for light and dark) starts as **Original** and is left alone. **My theme** and **Original** under a page with colors of its own switch between the two. Your choice is kept for that page on this device, and forgotten when you sign out.
+- **Full screen** shows only where it helps: under a page that is wider than the column, that fills its window like a mock, or that is very long.
+- A page as tall as its window (a mock with `100vh`) gets 70% of the screen's height and scrolls inside. A page taller than 50,000 px scrolls inside for the rest.
+- Diagrams follow your light or dark theme, not the device's.
+- Phone: the headings of a template's parts use the code font you chose.
+- Where a public page's host keeps scripts off, a web page is still drawn in the page and themed; what its own scripts would draw stays empty, as before.
 - Web, Phone: the bar over an artifact names the question that is on screen while you scroll, not the one you used last.
 - Share says "Taken down" for a copy on another server as soon as this server hears of it, also when an agent or Remove found out.
 - When an admin of the other server restores a copy, Share and your agents read it as before. Opening Share, or an agent sharing it again, asks that server once more; no new version is needed.
@@ -100,6 +124,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Agents and the CLI
 
+- Agents: a web page can use the theme's colors as `var(--cz-text)`, `--cz-bg`, `--cz-surface`, `--cz-line`, `--cz-muted`, `--cz-accent`, `--cz-good`, `--cz-bad`, `--cz-warn`, and `--cz-font`, `--cz-mono`, `--cz-radius`. The guide says to leave out backgrounds and fonts unless the design needs them.
 - What an agent reads of a canvas always has a version number. An agent's version made from text older than yours is refused, and the agent is told you are writing. It may still post over its own later versions, as since 0.3.5; what you or others wrote it must have read first.
 - When an agent adds a version or a version is put back, your editor goes on from that text.
 - A save that did not start from the text now is refused, and the text it would have covered is kept as a version first.

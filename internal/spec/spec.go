@@ -231,12 +231,18 @@ const (
 	// FeatureGive: publish-tell, and public pages in shared. ServerFeatures
 	// names it once all of it is built.
 	FeatureGive = "give"
+	// FeatureQueuedFiles: answers, comments and a review sent together
+	// (send-answers) may have files; an older server drops them silently.
+	FeatureQueuedFiles = "queued-files"
+	// FeatureReplyFiles: files.
+	FeatureReplyFiles = "reply-files"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
+		FeatureQueuedFiles, FeatureReplyFiles}
 }
 
 // Discovery is whether the server announces itself on the local network.

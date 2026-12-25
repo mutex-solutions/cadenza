@@ -19,6 +19,9 @@ func TestRunCommands(t *testing.T) {
 	if err := run([]string{"help"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := run([]string{"update-check"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := run([]string{"nope"}); err == nil || !strings.Contains(err.Error(), "unknown command") {
 		t.Fatalf("unknown command: %v", err)
 	}
@@ -117,6 +120,25 @@ func TestConsoleCommandsAreQuiet(t *testing.T) {
 		cfg, err := loadConfig(c.cmd)
 		if err != nil || cfg.LogLevel != c.want {
 			t.Errorf("%s with %q: level %q, %v; want %q", c.cmd, c.set, cfg.LogLevel, err, c.want)
+		}
+	}
+}
+
+func TestInstallMethod(t *testing.T) {
+	for _, c := range []struct {
+		exe       string
+		container bool
+		want      string
+	}{
+		{"/home/me/.local/bin/cadenza-server", false, "binary"},
+		{"/opt/homebrew/Cellar/cadenza-server/0.4.0/bin/cadenza-server", false, "homebrew"},
+		{"/home/linuxbrew/.linuxbrew/Cellar/cadenza-server/0.4.0/bin/cadenza-server", false, "homebrew"},
+		{"/nix/store/abc-cadenza/bin/cadenza-server", false, "unknown"},
+		{"/cadenza-server", true, "unknown"},
+		{"", false, "unknown"},
+	} {
+		if got := installMethod(c.exe, c.container); got != c.want {
+			t.Errorf("%+v: %q", c, got)
 		}
 	}
 }

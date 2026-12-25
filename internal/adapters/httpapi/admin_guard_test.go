@@ -20,6 +20,7 @@ var serverWide = []string{
 	"server-mode-set", "accounts", "account-role", "account-suspend", "account-remove", "account-quota",
 	"invites", "invite-create", "invite-revoke",
 	"account-reports", "account-report", "account-report-resolve", "admin-log", "admin-status",
+	"update-check", "update-check-set",
 }
 
 func TestServerWideCallsAreAdminOnly(t *testing.T) {

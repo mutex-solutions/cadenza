@@ -7,7 +7,11 @@ export function validEmail(address: string): boolean {
   return /^[^\s@<>;,]+@[^\s@<>;,]+\.[^\s@<>;,]+$/.test(address.trim());
 }
 
-export function recipientError(to: string): string {
-  const name = to.trim().replace(/^@/, "").toLowerCase();
-  return validHandle(name) || validEmail(to) ? "" : "Enter an @handle or an email address, like mai@example.com.";
+/** A typed recipient as it is written, a bare handle with its @, and why it is none. */
+export function readRecipient(typed: string): { name: string; wrong?: string } {
+  const to = typed.trim();
+  const handle = to.replace(/^@/, "");
+  if (validHandle(handle.toLowerCase())) return { name: `@${handle}` };
+  if (validEmail(to)) return { name: to };
+  return { name: to, wrong: "Enter an @handle or an email address, like mai@example.com." };
 }

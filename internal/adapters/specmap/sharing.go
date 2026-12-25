@@ -51,7 +51,7 @@ func SentCopyToSpec(v sharing.SentCopy) spec.SentCopy {
 
 // SentCopyListToSpec converts the use case's SentCopyList to the contract's.
 func SentCopyListToSpec(v sharing.SentCopyList) spec.SentCopyList {
-	return spec.SentCopyList{Copies: mapSlice(v.Copies, SentCopyToSpec)}
+	return spec.SentCopyList{Copies: mapSlice(v.Copies, SentCopyToSpec), Left: (*spec.SendsLeft)(v.Left)}
 }
 
 // AgentPublishingToSpec converts the use case's AgentPublishing to the contract's.
@@ -78,7 +78,7 @@ func PageToldToSpec(v sharing.PageTold) spec.PageTold { return spec.PageTold(v) 
 
 // SendInputFromSpec converts the contract's SendInput to the use case's.
 func SendInputFromSpec(v spec.SendInput) sharing.SendInput {
-	return sharing.SendInput{To: v.To, HostID: v.HostID, Sync: v.Sync, Version: v.Version}
+	return sharing.SendInput(v)
 }
 
 // CopyContentToSpec converts the use case's CopyContent to the contract's.

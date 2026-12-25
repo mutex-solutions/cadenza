@@ -149,6 +149,9 @@ type Repo interface {
 	// permission check needs of each), by id: at most limit of them after the
 	// thread id after ("" for the first page).
 	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]Thread, error)
+	// SentToOthers is whether the thread has the file, or picture preview, only
+	// from replies to sessions other than f's: no version shows it.
+	SentToOthers(ctx context.Context, owner kernel.OwnerID, f FileFor) (bool, error)
 
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
 	SetCursor(ctx context.Context, sessionID string, seq int64) error
@@ -165,6 +168,9 @@ type Repo interface {
 	ReplyGrants
 	AgentSessions
 }
+
+// FileFor is a file of a thread, and the session that wants it.
+type FileFor struct{ ThreadID, SessionID, SHA256 string }
 
 // LeftUnread is the sessions of an agent on its computer, in no order, and
 // what waits for them: one entry for each artifact and session.

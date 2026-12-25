@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -448,6 +449,30 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256,
 		return FileURL{}, kernel.Unavailable("file storage is not reachable")
 	}
 	return u, nil
+}
+
+// Read returns the bytes of a file the owner has, refusing one over limit.
+func (s *Service) Read(ctx context.Context, owner kernel.OwnerID, sha256 string, limit int64) ([]byte, error) {
+	if !media.ValidSHA256(sha256) {
+		return nil, kernel.Invalid("bad sha256")
+	}
+	rec, err := s.repo.GetFile(ctx, owner, sha256)
+	if err != nil {
+		return nil, err
+	}
+	if rec.Size > limit {
+		return nil, kernel.Invalid("file %q %s", rec.Name, media.OverLimit(rec.Size, limit, media.KindOf(rec.Type)))
+	}
+	rc, err := s.blobs.ReadBlob(ctx, rec.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	raw, err := io.ReadAll(io.LimitReader(rc, limit))
+	if err != nil {
+		return nil, kernel.Unavailable("file storage is not reachable")
+	}
+	return raw, nil
 }
 
 // RowURL signs a link to a file from its stored reference, with no read of

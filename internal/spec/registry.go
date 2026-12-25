@@ -27,6 +27,9 @@ var Endpoints = append([]Endpoint{
 	{Name: "reply", Method: "POST", Path: "/api/v1/replies/{id}/agent-reply", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Answer one of the owner's comments, e.g. \"fixed in round 2\".",
 		Input:   AgentReplyInput{}},
+	{Name: "files", Method: "GET", Path: "/api/v1/replies/{id}/files", Auth: AuthSession, Guard: GuardOwnSession, Agent: true,
+		Summary: "Get the files of a reply sent to this session again: links stop working after a few minutes.",
+		Output:  ReplyFiles{}},
 	{Name: "done", Method: "POST", Path: "/api/v1/threads/{id}/done", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Mark an artifact ready for review: the work is finished.",
 		Input:   DoneInput{}, Output: DoneOutput{}},
@@ -40,7 +43,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "template", Method: "GET", Path: "/api/v1/templates/{name}", Auth: AuthAny, Guard: GuardCatalog, Agent: true,
 		Summary: "Show one template: its slots, guide and example.", Output: TemplateInfo{}},
 	{Name: "add-template", Method: "POST", Path: "/api/v1/templates", Auth: AuthAny, Guard: GuardCatalog, Agent: true,
-		Summary: "Add a custom template made of blocks. Usable at once, no approval.",
+		Summary: "Add a custom template made of blocks.",
 		Input:   MakeTemplateInput{}, Output: MakeTemplateOutput{}},
 	{Name: "upload", Method: "POST", Path: "/api/v1/uploads", Auth: AuthAny, Guard: GuardUpload,
 		Summary: "Ask which files are new and get signed upload links for them.",
@@ -342,6 +345,10 @@ var accountEndpoints = []Endpoint{
 		Summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes.", Output: AdminLog{}},
 	{Name: "admin-status", Method: "GET", Path: "/api/v1/admin/status", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas.", Output: ServerStatus{}},
+	{Name: "update-check", Method: "GET", Path: "/api/v1/admin/update-check", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "The daily update check: whether it is on, exactly what it sends, and a newer version if one is out.", Output: UpdateCheck{}},
+	{Name: "update-check-set", Method: "POST", Path: "/api/v1/admin/update-check", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Switch the daily update check. Refused when the server's environment sets it.", Input: UpdateCheckInput{}, Output: UpdateCheck{}},
 }
 
 // AgentReachable returns the endpoints an agent's session key can call.

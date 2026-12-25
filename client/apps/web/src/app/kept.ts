@@ -6,6 +6,8 @@ export const SIGNED_IN = "cadenza.signedIn";
 export const ACCOUNT_KEY = "cadenza.account";
 /** The session a sign-out could not end because the server was out of reach, by its CSRF value. */
 export const OWED_KEY = "cadenza.signout-owed";
+/** How single web pages were shown, My theme or Original: the viewer writes it, signing out drops it. */
+export const PAGE_LOOK_KEY = "cadenza.pageLook";
 
 export function read(key: string): string | null {
   try {

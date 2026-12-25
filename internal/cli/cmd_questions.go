@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -204,7 +205,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 				retry.ok()
 				continue
 			}
-			err = c.pickUp(ctx, out)
+			err = c.pickUp(ctx, &out)
 			if err == nil {
 				return out, nil
 			}
@@ -221,19 +222,25 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 
 // pickUp saves the files of out's answers and acknowledges all of them, or
 // none when one is gone. Repeating it is safe.
-func (c *client) pickUp(ctx context.Context, out spec.PostAnswers) error {
+func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers) error {
+	files := 0
 	for _, it := range out.Items {
 		if it.Answer == nil {
 			continue
 		}
+		files += len(it.Answer.Files)
 		if err := c.a.saveResponseFiles(ctx, it.Answer); err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				return err
 			}
-			c.a.warnResponseSave(err)
+			c.a.warnResponseSave(it.Answer.ID, err)
 		}
 	}
-	ids := mcptools.PickedUp(out)
+	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it
+	if out.Status != spec.AnswersOpen {
+		c.isReady(ctx, *out)
+	}
+	ids := mcptools.PickedUp(*out)
 	err := c.acknowledge(ctx, ids, mcptools.MaxAckReplies)
 	if kernel.Is(err, kernel.KindInvalid) && len(ids) > mcptools.MaxAckRepliesOld {
 		return c.acknowledge(ctx, ids, mcptools.MaxAckRepliesOld) // an older server takes fewer at once

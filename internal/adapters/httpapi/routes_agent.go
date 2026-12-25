@@ -55,6 +55,9 @@ func (a *API) agentRoutes() map[string]handler {
 			}
 			return done(w, a.d.Library.AgentReply(r.Context(), actor(p), r.PathValue("id"), in.Text))
 		},
+		"files": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.ReplyFilesToSpec)(a.d.Library.ReplyFiles(r.Context(), actor(p), r.PathValue("id"))))
+		},
 		"done": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DoneInput
 			if err := decode(r, &in); err != nil {

@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>retry.go</title>
+<style>
+pre { font-family: Courier, monospace; font-size: 13px; line-height: 1.5; margin: 0; padding: 16px; background: #f6f8fa; color: #24292f; overflow-x: auto; }
+.k { color: #cf222e; }
+.s { color: #0a3069; }
+.c { color: #6e7781; font-style: italic; }
+.f { color: #8250df; }
+.n { color: #0550ae; }
+.ln { color: #8c959f; user-select: none; }
+</style>
+</head>
+<body style="margin:0">
+<pre><span class="ln"> 1 </span><span class="c">// Package retry runs a call again until it works or the time is up.</span>
+<span class="ln"> 2 </span><span class="k">package</span> retry
+<span class="ln"> 3 </span>
+<span class="ln"> 4 </span><span class="k">import</span> (
+<span class="ln"> 5 </span>	<span class="s">"context"</span>
+<span class="ln"> 6 </span>	<span class="s">"errors"</span>
+<span class="ln"> 7 </span>	<span class="s">"time"</span>
+<span class="ln"> 8 </span>)
+<span class="ln"> 9 </span>
+<span class="ln">10 </span><span class="c">// ErrGaveUp is returned after the last try.</span>
+<span class="ln">11 </span><span class="k">var</span> ErrGaveUp = errors.<span class="f">New</span>(<span class="s">"retry: gave up"</span>)
+<span class="ln">12 </span>
+<span class="ln">13 </span><span class="c">// Do calls fn up to tries times, waiting twice as long after each failure.</span>
+<span class="ln">14 </span><span class="k">func</span> <span class="f">Do</span>(ctx context.Context, tries <span class="k">int</span>, first time.Duration, fn <span class="k">func</span>() <span class="k">error</span>) <span class="k">error</span> {
+<span class="ln">15 </span>	wait := first
+<span class="ln">16 </span>	<span class="k">for</span> i := <span class="n">0</span>; i &lt; tries; i++ {
+<span class="ln">17 </span>		<span class="k">if</span> err := <span class="f">fn</span>(); err == <span class="k">nil</span> {
+<span class="ln">18 </span>			<span class="k">return</span> <span class="k">nil</span>
+<span class="ln">19 </span>		}
+<span class="ln">20 </span>		<span class="k">select</span> {
+<span class="ln">21 </span>		<span class="k">case</span> &lt;-ctx.<span class="f">Done</span>():
+<span class="ln">22 </span>			<span class="k">return</span> ctx.<span class="f">Err</span>()
+<span class="ln">23 </span>		<span class="k">case</span> &lt;-time.<span class="f">After</span>(wait):
+<span class="ln">24 </span>			wait *= <span class="n">2</span>
+<span class="ln">25 </span>		}
+<span class="ln">26 </span>	}
+<span class="ln">27 </span>	<span class="k">return</span> ErrGaveUp
+<span class="ln">28 </span>}
+</pre>
+</body>
+</html>

@@ -15,6 +15,7 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 | `oidc`, `webauthn` | SSO and passkeys for signing in |
 | `markdown` | Markdown rendering |
 | `discovery`, `discovery/transport` | LAN discovery: UDP multicast protocol and announcer ([docs/maintainers/lan-discovery.md](../../docs/maintainers/lan-discovery.md), package `AGENTS.md`) |
+| `updatecheck` | The daily update check's request, signed with a key only releases have ([docs/update-check.md](../../docs/update-check.md)); `updatecheck/maskkey` runs in a release's build |
 | `backup` | `cadenza-server backup` and `restore` |
 
 ## Rules here

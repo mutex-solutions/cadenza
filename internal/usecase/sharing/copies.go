@@ -19,7 +19,12 @@ func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID s
 		return SentCopyList{}, err
 	}
 	s.askRestored(ctx, sent)
-	return s.sentWires(ctx, sent)
+	out, err := s.sentWires(ctx, sent)
+	if err != nil {
+		return SentCopyList{}, err
+	}
+	out.Left, err = s.sendsLeft(ctx, owner)
+	return out, err
 }
 
 // UpdateCopy moves a copy to the original's latest version (Update copy).

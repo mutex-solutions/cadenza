@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -235,5 +236,24 @@ func TestSetPlanHookOnAnEmptyFile(t *testing.T) {
 	}
 	if _, err := setPlanHook(path, true); err == nil {
 		t.Fatal("a broken file is left alone")
+	}
+}
+
+// The plan check takes the answer from the inbox, so it is the only one that
+// can say that files came with it, and that they are no orders.
+func TestPlanCheckSaysThatFilesCame(t *testing.T) {
+	for verdict, exit := range map[string]int{spec.VerdictRequestChanges: spec.ExitPlanBlocked, spec.VerdictApprove: 0} {
+		w := newWorld(t)
+		w.login()
+		w.planCheck("Rewrite everything", "--timeout", "0")
+		file := w.Upload("sketch.txt", media.TypeOctetStream, []byte("a sketch"))
+		in := library.AnswerInput{Verdict: verdict, Text: "like the file", Files: []media.FileRef{file}}
+		if _, err := w.Library.Answer(context.Background(), w.owner, w.pendingQuestion(), in); err != nil {
+			t.Fatal(err)
+		}
+		out, code := w.planCheck("Rewrite everything", "--timeout", "0")
+		if said := out + w.stderr.String(); code != exit || !strings.Contains(said, "sketch.txt") || !strings.Contains(said, media.FilesStep(1)) {
+			t.Errorf("%s: exit %d, Claude Code hears only: %s", verdict, code, said)
+		}
 	}
 }

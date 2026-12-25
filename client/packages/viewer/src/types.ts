@@ -108,6 +108,8 @@ export interface ViewerOptions {
    * host's own policy blocks inline scripts; default: a srcdoc frame, which inherits the host's policy.
    */
   pageFrame?: string;
+  /** Where the reader's choice between My theme and Original is kept for each web page. Default: this browser. */
+  pageLook?: PageLookStore;
   /** A line to show under a webpage, given its HTML. */
   pageNote?: (html: string) => string | undefined;
   /** Opens a link or file. Default: window.open(url, "_blank", "noopener,noreferrer"). */
@@ -179,12 +181,57 @@ export interface PagesModule {
   openPages(args: PagesArgs): PagedView;
 }
 
-/** How the code for charts, diagrams and pages is loaded, only when needed. */
+/** How a web page is shown: in the reader's theme, or as its author made it. */
+export type PageLookName = "theme" | "original";
+
+/** Keeps the look the reader chose for a web page, by the page's file. */
+export interface PageLookStore {
+  get(sha256: string): PageLookName | undefined;
+  set(sha256: string, look: PageLookName): void;
+}
+
+/** What the part that draws a web page in the page works on. */
+export interface InPageArgs {
+  doc: Document;
+  /** The area around the page's frame, and the frame. */
+  wrap: HTMLElement;
+  frame: HTMLIFrameElement;
+  /** The line under the page, and its Full screen button. */
+  line: HTMLElement;
+  full: HTMLButtonElement;
+  /** The page's file. */
+  sha: string;
+  store?: PageLookStore;
+  /** Sends to our script in the frame. */
+  post(message: object): void;
+  /** Who scrolls the post where the page itself does not. */
+  scroller?: Scroller;
+  cleanups: (() => void)[];
+}
+
+/** One web page drawn in the page. */
+export interface InPage {
+  /** The style the frame starts with. */
+  css(): string;
+  /** The frame is in the document. */
+  placed(): void;
+  /** What our script in the frame reported. */
+  say(data: unknown): void;
+  /** Full screen went on or off. */
+  full(on: boolean): void;
+}
+export interface InPageModule {
+  inPage(args: InPageArgs): InPage;
+}
+
+/** How the code for charts, diagrams, pages and web pages is loaded, only when needed. */
 export interface LazyLoaders {
   chart(): Promise<ChartModule>;
   diagram(): Promise<DiagramModule>;
   /** A host that sets only the other two keeps the loader it had for pages. */
   pages?(): Promise<PagesModule>;
+  /** Draws a web page in the page. Without it a web page keeps a fixed height and the browser's plain look. */
+  inpage?(): Promise<InPageModule>;
 }
 
 /** What renderers share while drawing one attachment. */

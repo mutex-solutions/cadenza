@@ -165,6 +165,23 @@ func (r *repo) GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*s
 	return &out, nil
 }
 
+func (r *repo) SendTookUp(ctx context.Context, owner kernel.OwnerID, sendID, sentID string) error {
+	return wrap(r.q.SendTookUp(ctx, db.SendTookUpParams{OwnerID: string(owner), SendID: sendID, SentID: sentID}), "record which copy a send finished")
+}
+
+func (r *repo) SentBySend(ctx context.Context, owner kernel.OwnerID, sendID string) (*sharingdomain.Sent, error) {
+	own, err := r.GetSent(ctx, owner, sendID)
+	if !kernel.Is(err, kernel.KindNotFound) {
+		return own, err
+	}
+	s, err := r.q.SentTakenUp(ctx, db.SentTakenUpParams{OwnerID: string(owner), SendID: sendID})
+	if err := notFound(err, "copy"); err != nil {
+		return nil, err
+	}
+	out := toSent(s)
+	return &out, nil
+}
+
 func (r *repo) UpdateSent(ctx context.Context, s *sharingdomain.Sent) error {
 	n, err := r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version),
 		RecipientID: string(s.Recipient), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})

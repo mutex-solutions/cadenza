@@ -83,6 +83,11 @@ type CopyRepo interface {
 	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
+	// SendTookUp records that the send whose copy would have got the id sendID
+	// finished the copy sentID, which an earlier send had left unconfirmed.
+	SendTookUp(ctx context.Context, owner kernel.OwnerID, sendID, sentID string) error
+	// SentBySend is the copy with the id sendID, or the one that send finished.
+	SentBySend(ctx context.Context, owner kernel.OwnerID, sendID string) (*sharingdomain.Sent, error)
 	// UpdateSent updates the version-related columns of a sent copy; it never
 	// changes sync, which SetSentSync owns. A NotFound error if the copy was
 	// removed since it was read: removal is final.

@@ -1,7 +1,7 @@
 // The sandbox policy and the only link path from a webpage to the host.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WEBPAGE_CSP, renderAttachment, sandboxSrcdoc } from "./core.ts";
-import { connectPageLinks, sendPage } from "./sandbox.ts";
+import { WEBPAGE_CSP, renderAttachment, renderPost, sandboxSrcdoc, setLazyLoaders } from "./core.ts";
+import { connectPage, sendPage } from "./page-port.ts";
 import { ref } from "./test/fixtures.ts";
 import { ctx, flush, installIO, options } from "./test/setup.ts";
 
@@ -30,7 +30,7 @@ describe("sandboxSrcdoc", () => {
   it("puts the CSP first for a full document", () => {
     const html = "<!DOCTYPE html><html><head><title>t</title><script>fetch('https://x')</script></head><body>b</body></html>";
     const out = sandboxSrcdoc(html);
-    expect(out.startsWith(`<!DOCTYPE html><html><head>${META}<script>`)).toBe(true);
+    expect(out.startsWith(`<!DOCTYPE html><html><head>${META}<style></style><script>`)).toBe(true);
     const doc = firstInHead(html);
     expect(doc.title).toBe("t");
   });
@@ -82,6 +82,26 @@ describe("sandboxSrcdoc", () => {
   });
 });
 
+describe("the reader's look", () => {
+  it("is the one style right before our script, ahead of everything the page brings", () => {
+    const doc = new DOMParser().parseFromString(
+      sandboxSrcdoc("<head><style>body{color:red}</style></head><p>x</p>", ":root{--cz-bg:#000}"),
+      "text/html",
+    );
+    const [meta, look, script, own] = [...doc.head.children];
+    expect(meta!.tagName).toBe("META");
+    expect(look!.textContent).toBe(":root{--cz-bg:#000}");
+    expect(script!.tagName).toBe("SCRIPT");
+    expect(own!.textContent).toBe("body{color:red}");
+  });
+
+  it("can't close its style and start a script", () => {
+    const doc = new DOMParser().parseFromString(sandboxSrcdoc("<p>x</p>", "</style><script>alert(1)</script>"), "text/html");
+    expect(doc.scripts).toHaveLength(1);
+    expect(new DOMParser().parseFromString(doc.documentElement.outerHTML, "text/html").scripts).toHaveLength(1);
+  });
+});
+
 describe("webpage links", () => {
   it("keeps nested fragment clicks local and forwards only real external clicks", () => {
     const doc = new DOMParser().parseFromString(sandboxSrcdoc('<a href="#part%202"><b>Next</b></a>'), "text/html");
@@ -109,6 +129,12 @@ describe("webpage links", () => {
     expect(send).not.toHaveBeenCalled();
     click(event);
     expect(send).toHaveBeenCalledExactlyOnceWith("https://example.org/");
+    // A link to the top of the page says only how far down that is; one made by the page's script says nothing.
+    doc.querySelector("a")!.setAttribute("href", "#top");
+    click({ ...event, isTrusted: false });
+    expect(send).toHaveBeenCalledTimes(1);
+    click(event);
+    expect(send).toHaveBeenLastCalledWith({ to: 0 });
   });
 
   it("accepts one port from the opaque frame and opens only web URLs with user activation", () => {
@@ -123,7 +149,11 @@ describe("webpage links", () => {
     const send = (data: unknown) => port.onmessage?.(new MessageEvent("message", { data }));
     Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
     try {
-      connectPageLinks(c, frame);
+      const said = vi.fn();
+      const post = connectPage(c, frame, said);
+      // What is sent before the frame's port is there waits for it.
+      post({ css: "a" });
+      Object.assign(port, { postMessage: vi.fn() });
       connect({} as Window, "null");
       connect(frame.contentWindow, "https://elsewhere.test");
       expect(port.onmessage).toBeNull();
@@ -134,6 +164,14 @@ describe("webpage links", () => {
       expect(c.opts.openLink).not.toHaveBeenCalled();
       send("https://example.org");
       expect(c.opts.openLink).toHaveBeenCalledExactlyOnceWith("https://example.org/");
+      // Anything but a text is a report of the page: never a link, and only from a frame still in the page.
+      expect(said.mock.calls).toEqual([[null]]);
+      send({ want: 300, at: 600 });
+      expect(said).toHaveBeenLastCalledWith({ want: 300, at: 600 });
+      expect(c.opts.openLink).toHaveBeenCalledOnce();
+      expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({ css: "a" });
+      post({ fit: false });
+      expect(port.postMessage).toHaveBeenLastCalledWith({ fit: false });
     } finally {
       Reflect.deleteProperty(navigator, "userActivation");
       c.cleanups.forEach((cleanup) => cleanup());
@@ -156,9 +194,76 @@ describe("webpage attachments", () => {
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(frame.hasAttribute("src")).toBe(false);
     expect(frame.getAttribute("title")).toBe("report.html");
-    expect(frame.getAttribute("srcdoc")!.startsWith(`<html><head>${META}<script>`)).toBe(true);
+    expect(frame.getAttribute("srcdoc")!.startsWith(`<html><head>${META}<style></style><script>`)).toBe(true);
     expect(frame.getAttribute("srcdoc")).toContain("<body>hi</body>");
     expect(o.fetchText).toHaveBeenCalledWith(`https://files.test/${f.sha256}`, expect.any(AbortSignal));
+  });
+
+  it("without the part that follows it, a page is shown at once, at a fixed height, with Full screen", async () => {
+    const el = renderAttachment({ index: 0, file: ref("./report.html", "text/html") }, options());
+    await flush();
+    await flush();
+    expect(el.querySelector(".cz-page")!.classList.contains("cz-measuring")).toBe(false);
+    expect(el.querySelector(".cz-loading")).toBeNull();
+    expect(el.querySelector<HTMLElement>(".cz-page")!.style.getPropertyValue("--cz-page-h")).toBe("");
+    expect(el.querySelector<HTMLElement>(".cz-page-line")!.hidden).toBe(false);
+    expect(el.querySelector(".cz-fullscreen-btn")!.textContent).toBe("Full screen");
+  });
+
+  it("with it, a page starts with the reader's look and is followed from the frame's reports", async () => {
+    const never = () => Promise.reject(new Error("not here"));
+    setLazyLoaders({ chart: never, diagram: never, inpage: () => import("./lazy/inpage.ts") });
+    const kept = { get: vi.fn(() => undefined), set: vi.fn() };
+    try {
+      const f = ref("./report.html", "text/html");
+      const el = renderAttachment({ index: 0, file: f }, options({ pageLook: kept }));
+      document.body.append(el);
+      await flush();
+      await flush();
+      await flush();
+      const frame = el.querySelector("iframe")!;
+      const doc = new DOMParser().parseFromString(frame.getAttribute("srcdoc")!, "text/html");
+      expect(doc.head.children[1]!.textContent).toContain("@layer cz-base{:where(:root){--cz-theme:1;--cz-bg:");
+      expect(kept.get).toHaveBeenCalledWith(f.sha256);
+      expect(el.querySelector(".cz-page")!.classList.contains("cz-measuring")).toBe(true);
+      expect(el.querySelector<HTMLElement>(".cz-page-line")!.hidden).toBe(true);
+      // The frame's port: what our script reports reaches the page's height.
+      const port = { onmessage: null as ((e: MessageEvent) => void) | null, close: vi.fn(), postMessage: vi.fn() };
+      Object.defineProperty(frame, "contentWindow", { value: window });
+      window.dispatchEvent(
+        new MessageEvent("message", { source: window, origin: "null", data: "cz-page-links", ports: [port as unknown as MessagePort] }),
+      );
+      port.onmessage!(new MessageEvent("message", { data: { want: 1200, at: 0, wide: false, own: false } }));
+      expect(el.querySelector<HTMLElement>(".cz-page")!.style.getPropertyValue("--cz-page-h")).toBe("1200px");
+      expect(port.postMessage).toHaveBeenLastCalledWith({ at: 1200 });
+      el.remove();
+    } finally {
+      setLazyLoaders({ chart: never, diagram: never, inpage: never });
+    }
+  });
+
+  it("draw no page and listen to nothing when the post was closed while its file was on the way", async () => {
+    const never = () => Promise.reject(new Error("not here"));
+    setLazyLoaders({ chart: never, diagram: never, inpage: () => import("./lazy/inpage.ts") });
+    try {
+      const root = document.createElement("div");
+      document.body.append(root);
+      let arrive!: (text: string) => void;
+      const fetchText = vi.fn(() => new Promise<string>((done) => (arrive = done)));
+      const viewer = renderPost(root, [{ index: 0, file: ref("./report.html", "text/html") }], options({ fetchText }));
+      await flush();
+      expect(fetchText).toHaveBeenCalledOnce();
+      viewer.destroy();
+      const listens = vi.spyOn(window, "addEventListener");
+      arrive("<p>Report</p>");
+      await flush();
+      await flush();
+      expect(listens.mock.calls.map(([name]) => name)).not.toContain("cz-look");
+      expect(root.querySelector("iframe")).toBeNull();
+      listens.mockRestore();
+    } finally {
+      setLazyLoaders({ chart: never, diagram: never, inpage: never });
+    }
   });
 
   it("load the host's frame page instead of a srcdoc when the host names one", async () => {

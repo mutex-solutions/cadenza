@@ -31,6 +31,8 @@ export type BridgeMessage =
   | { type: "fullscreen"; on: boolean }
   /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
   | { type: "page"; postId: string; page: string; part?: string; depth: number; contents: boolean }
+  /** The reader chose how one web page is shown: in their theme, or as its author made it. */
+  | { type: "pageLook"; sha256: string; look: "theme" | "original" }
   /** A paged post asks the screen to scroll, to put a part or the place the reader left at the top. */
   | { type: "scrollBy"; px: number }
   | { type: "error"; message: string };
@@ -108,6 +110,26 @@ export function fromHost(raw: string, key: string): BridgeMessage | null {
   return parseBridgeMessage(raw);
 }
 
+/** Where the questions on the page shown are. */
+function parsePlaces(v: Record<string, unknown>): BridgeMessage | null {
+  if (!Array.isArray(v.list) || v.list.length > 1000) return null;
+  const list = v.list.flatMap((c: unknown) =>
+    isObj(c) && typeof c.id === "string" && ID.test(c.id) && isInt(c.top) && isInt(c.bottom)
+      ? [{ id: c.id, top: c.top, bottom: c.bottom }]
+      : [],
+  );
+  return { type: "places", list };
+}
+
+/** The page of a post the reader is on. */
+function parsePage(v: Record<string, unknown>): BridgeMessage | null {
+  if (typeof v.postId !== "string" || !ID.test(v.postId) || !isInt(v.depth) || v.depth > 10_000) return null;
+  if (typeof v.page !== "string" || !PAGE.test(v.page)) return null;
+  const part = v.part || undefined;
+  if (part !== undefined && (typeof part !== "string" || !PART.test(part))) return null;
+  return { type: "page", postId: v.postId, page: v.page, ...(part ? { part } : {}), depth: v.depth, contents: v.contents === true };
+}
+
 /**
  * Parses and validates one raw message; anything unexpected gives null.
  * @internal Exported for its tests.
@@ -144,6 +166,9 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "marker":
       if (typeof v.id !== "string" || !ID.test(v.id)) return null;
       return { type: "marker", id: v.id };
+    case "pageLook":
+      if (typeof v.sha256 !== "string" || !SHA.test(v.sha256) || (v.look !== "theme" && v.look !== "original")) return null;
+      return { type: "pageLook", sha256: v.sha256, look: v.look };
     case "height":
       // The page's height, so the app can size the viewer inside its own scroll.
       if (!isInt(v.px) || v.px > 2_000_000) return null;
@@ -162,25 +187,13 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "where":
       if (typeof v.id !== "string" || !ID.test(v.id) || !isInt(v.px) || v.px > 2_000_000) return null;
       return { type: "where", id: v.id, px: v.px };
-    case "places": {
-      if (!Array.isArray(v.list) || v.list.length > 1000) return null;
-      const list = v.list.flatMap((c: unknown) =>
-        isObj(c) && typeof c.id === "string" && ID.test(c.id) && isInt(c.top) && isInt(c.bottom)
-          ? [{ id: c.id, top: c.top, bottom: c.bottom }]
-          : [],
-      );
-      return { type: "places", list };
-    }
+    case "places":
+      return parsePlaces(v);
     case "fullscreen":
       if (typeof v.on !== "boolean") return null;
       return { type: "fullscreen", on: v.on };
-    case "page": {
-      if (typeof v.postId !== "string" || !ID.test(v.postId) || !isInt(v.depth) || v.depth > 10_000) return null;
-      if (typeof v.page !== "string" || !PAGE.test(v.page)) return null;
-      const part = v.part || undefined;
-      if (part !== undefined && (typeof part !== "string" || !PART.test(part))) return null;
-      return { type: "page", postId: v.postId, page: v.page, ...(part ? { part } : {}), depth: v.depth, contents: v.contents === true };
-    }
+    case "page":
+      return parsePage(v);
     case "scrollBy":
       if (typeof v.px !== "number" || !Number.isFinite(v.px) || Math.abs(v.px) > 2_000_000) return null;
       return { type: "scrollBy", px: Math.round(v.px) };

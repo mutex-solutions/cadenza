@@ -77,6 +77,9 @@ type Repo interface {
 
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)
+
+	// Settings of the server, inside a transaction with the rest.
+	Settings
 }
 
 // Store runs fn in one transaction.
@@ -90,6 +93,10 @@ type Settings interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string) error
 }
+
+// Place names the open database, so that a copy of it is told from the
+// original.
+type Place func(ctx context.Context) (string, error)
 
 // Mail is one email.
 type Mail struct {

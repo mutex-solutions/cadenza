@@ -206,6 +206,16 @@ type SentCopy struct {
 // SentCopyList is the copies of one artifact.
 type SentCopyList struct {
 	Copies []SentCopy `json:"copies"`
+	// Left is what the account may still send to people here; missing where
+	// it isn't known: on a Local server, and in the list of agents' links.
+	Left *SendsLeft `json:"left,omitempty"`
+}
+
+// SendsLeft is how many copies to people this server still takes from an
+// account in this hour, and how many of them may be invites today.
+type SendsLeft struct {
+	Copies  int `json:"copies"`
+	Invites int `json:"invites"`
 }
 
 // PublishInput sends a public copy to a share host. Version is the
@@ -232,6 +242,10 @@ type SendInput struct {
 	HostID  string `json:"host_id,omitempty"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// SendID names this send, made by the app: 8 to 64 letters, digits,
+	// dashes or underscores. The same send again with it sends nothing and
+	// returns the first copy.
+	SendID string `json:"send_id,omitempty"`
 }
 
 // CopySyncInput turns Keep up to date on or off.

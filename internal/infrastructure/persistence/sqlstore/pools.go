@@ -22,6 +22,8 @@ import (
 type Pools struct {
 	Write *sql.DB
 	Read  *sql.DB
+	// Address is where the database server is (Postgres); "" on SQLite.
+	Address string
 	// gate holds the right to write; nil when writes are not serialized.
 	gate chan struct{}
 	// reads is held shared while a read starts, and exclusively by Pause.

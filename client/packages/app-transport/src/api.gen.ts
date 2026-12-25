@@ -1267,6 +1267,7 @@ export interface PostAnswers {
   status: string;
   open: number;
   items: PostAnswer[];
+  next_step?: string;
 }
 
 export interface PostQuestion {
@@ -1394,6 +1395,7 @@ export interface QueuedAnswer {
   note?: string;
   skip?: boolean;
   session_id?: string;
+  files?: FileRef[];
 }
 
 export interface QueuedComment {
@@ -1403,6 +1405,7 @@ export interface QueuedComment {
   spot?: Spot;
   session_id?: string;
   send_id?: string;
+  files?: FileRef[];
 }
 
 export interface QueuedReview {
@@ -1412,6 +1415,7 @@ export interface QueuedReview {
   post_id?: string;
   spot?: Spot;
   session_id?: string;
+  files?: FileRef[];
 }
 
 export interface QuietHours {
@@ -1442,6 +1446,12 @@ export interface RenameArtifactInput {
 
 export interface RenameMachineInput {
   name: string;
+}
+
+export interface ReplyFiles {
+  reply: string;
+  next_step?: string;
+  files: ResponseFile[];
 }
 
 export interface ReplyInput {
@@ -1640,6 +1650,12 @@ export interface SendInput {
   host_id?: string;
   sync?: boolean;
   version?: number;
+  send_id?: string;
+}
+
+export interface SendsLeft {
+  copies: number;
+  invites: number;
 }
 
 export interface SentCopy {
@@ -1668,6 +1684,7 @@ export interface SentCopy {
 
 export interface SentCopyList {
   copies: SentCopy[];
+  left?: SendsLeft;
 }
 
 export interface SentReply {
@@ -2008,6 +2025,20 @@ export interface UnsentInput {
   unsent: boolean;
 }
 
+export interface UpdateCheck {
+  state: string;
+  request?: string[];
+  first_at?: number;
+  last_at?: number;
+  last_result?: string;
+  new_version?: string;
+  new_version_url?: string;
+}
+
+export interface UpdateCheckInput {
+  on: boolean;
+}
+
 export interface Upload {
   sha256: string;
   url: string;
@@ -2072,6 +2103,7 @@ export interface WaitOutput {
   status: string;
   answer?: Response;
   replaced_by?: string;
+  next_step?: string;
 }
 
 export interface WithdrawInput {
@@ -2108,6 +2140,8 @@ export const endpoints = {
   "responses-ack": { method: "POST", path: "/api/v1/responses/ack", auth: "session" },
   /** Answer one of the owner's comments, e.g. "fixed in round 2". */
   "reply": { method: "POST", path: "/api/v1/replies/{id}/agent-reply", auth: "session" },
+  /** Get the files of a reply sent to this session again: links stop working after a few minutes. */
+  "files": { method: "GET", path: "/api/v1/replies/{id}/files", auth: "session" },
   /** Mark an artifact ready for review: the work is finished. */
   "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session" },
   /** Put away work you made. */
@@ -2118,7 +2152,7 @@ export const endpoints = {
   "templates": { method: "GET", path: "/api/v1/templates", auth: "any" },
   /** Show one template: its slots, guide and example. */
   "template": { method: "GET", path: "/api/v1/templates/{name}", auth: "any" },
-  /** Add a custom template made of blocks. Usable at once, no approval. */
+  /** Add a custom template made of blocks. */
   "add-template": { method: "POST", path: "/api/v1/templates", auth: "any" },
   /** Ask which files are new and get signed upload links for them. */
   "upload": { method: "POST", path: "/api/v1/uploads", auth: "any" },
@@ -2412,6 +2446,10 @@ export const endpoints = {
   "admin-log": { method: "GET", path: "/api/v1/admin/log", auth: "owner" },
   /** The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. */
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner" },
+  /** The daily update check: whether it is on, exactly what it sends, and a newer version if one is out. */
+  "update-check": { method: "GET", path: "/api/v1/admin/update-check", auth: "owner" },
+  /** Switch the daily update check. Refused when the server's environment sets it. */
+  "update-check-set": { method: "POST", path: "/api/v1/admin/update-check", auth: "owner" },
   /** List the share hosts: name, address, and whether agents may publish there. */
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session" },
   /** Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. */
@@ -2542,6 +2580,7 @@ export interface EndpointTypes {
   "inbox": { input: void; output: ResponsesOutput };
   "responses-ack": { input: AckInput; output: void };
   "reply": { input: AgentReplyInput; output: void };
+  "files": { input: void; output: ReplyFiles };
   "done": { input: DoneInput; output: DoneOutput };
   "archive": { input: void; output: void };
   "threads": { input: void; output: ThreadList };
@@ -2694,6 +2733,8 @@ export interface EndpointTypes {
   "account-report-resolve": { input: ReportResolveInput; output: void };
   "admin-log": { input: void; output: AdminLog };
   "admin-status": { input: void; output: ServerStatus };
+  "update-check": { input: void; output: UpdateCheck };
+  "update-check-set": { input: UpdateCheckInput; output: UpdateCheck };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
   "share-wait": { input: void; output: AgentShareOutput };

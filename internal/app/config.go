@@ -87,7 +87,12 @@ type Config struct {
 	// HostedOff (CADENZA_HOSTED=off) removes Cadenza Hosted from this
 	// server's apps, for companies that want no outside service named.
 	HostedOff bool
-	Accounts  AccountsConfig // the mode, email and limits
+	// UpdateCheck is on, off or log (CADENZA_UPDATE_CHECK, DO_NOT_TRACK).
+	UpdateCheck string
+	// InstallMethod is compose (CADENZA_INSTALL_METHOD), or what
+	// cmd/cadenza-server finds out: homebrew, binary or unknown.
+	InstallMethod string
+	Accounts      AccountsConfig // the mode, email and limits
 	// AgentWritesPerMinute limits each agent session's writes: 0 is the
 	// default (600), below 0 none. No variable sets it: only cadenza-bench
 	// turns it off on its throwaway server, to measure writes.
@@ -141,12 +146,8 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		PublicURL: strings.TrimRight(get("CADENZA_PUBLIC_URL"), "/"),
 		DataDir:   get("CADENZA_DATA_DIR"),
 		Mode:      strings.ToLower(get("CADENZA_MODE")),
-		S3: S3Config{
-			Endpoint: get("CADENZA_S3_ENDPOINT"), PublicEndpoint: get("CADENZA_S3_PUBLIC_ENDPOINT"),
-			Region: get("CADENZA_S3_REGION"), Bucket: get("CADENZA_S3_BUCKET"),
-			AccessKey: get("CADENZA_S3_ACCESS_KEY"), SecretKey: get("CADENZA_S3_SECRET_KEY"),
-			Checksum: get("CADENZA_S3_CHECKSUM"), SetCORS: get("CADENZA_S3_CORS") == "1",
-		},
+		S3:        s3Config(get),
+
 		VAPIDSubject:       get("CADENZA_VAPID_SUBJECT"),
 		ExpoEnabled:        get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
 		ExpoAccessToken:    get("CADENZA_EXPO_ACCESS_TOKEN"),
@@ -165,6 +166,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY"), "/"); c.PushRelay == "off" {
 		c.PushRelay = ""
 	}
+	c.UpdateCheck, c.InstallMethod = loadUpdateCheck(get)
 	var err error
 	if c.TrustedProxies, err = parseProxies(get("CADENZA_TRUSTED_PROXIES")); err != nil {
 		return c, err
@@ -323,4 +325,12 @@ func phoneApps(get func(string) string) linksdomain.Apps {
 // database and file storage without changing them.
 func (c Config) UnusedFiles(ctx context.Context, now time.Time) (files.LeftoverReport, error) {
 	return infrastructure.UnusedFiles(ctx, infrastructureSettings(c, ""), now)
+}
+
+// s3Config is the object storage for uploaded files.
+func s3Config(get func(string) string) S3Config {
+	return S3Config{Endpoint: get("CADENZA_S3_ENDPOINT"), PublicEndpoint: get("CADENZA_S3_PUBLIC_ENDPOINT"),
+		Region: get("CADENZA_S3_REGION"), Bucket: get("CADENZA_S3_BUCKET"),
+		AccessKey: get("CADENZA_S3_ACCESS_KEY"), SecretKey: get("CADENZA_S3_SECRET_KEY"),
+		Checksum: get("CADENZA_S3_CHECKSUM"), SetCORS: get("CADENZA_S3_CORS") == "1"}
 }
