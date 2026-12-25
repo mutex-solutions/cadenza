@@ -49,16 +49,18 @@ func TestCopyViewPlacesInlineFiles(t *testing.T) {
 	red := media.FileRef{SHA256: strings.Repeat("a", 64), Name: "red.png", Type: media.TypePNG}
 	pdf := media.FileRef{SHA256: strings.Repeat("b", 64), Name: "r&d.pdf", Type: media.TypePDF}
 	below := media.FileRef{SHA256: strings.Repeat("c", 64), Name: "below.png", Type: media.TypePNG}
+	clip := media.FileRef{SHA256: strings.Repeat("e", 64), Name: "demo.mp4", Type: media.TypeMP4}
 	foreign := media.FileRef{SHA256: strings.Repeat("d", 64), Name: "secret.png", Type: media.TypePNG}
-	html := library.RenderWithFiles(markdown.New(), `Here ![the "red" 1 < 2](red.png "title") and ![x](r&d.pdf) and ![only words](secret.png)`+
-		"\n\n`<img src=\"cadenza-file:x\" alt=\"y\">`", []media.FileRef{red, pdf, below, foreign})
+	html := library.RenderWithFiles(markdown.New(), `Here ![the "red" 1 < 2](red.png "title") and ![x](r&d.pdf) and ![only words](secret.png) and ![clip](demo.mp4)`+
+		"\n\n`<img src=\"cadenza-file:x\" alt=\"y\">`", []media.FileRef{red, pdf, below, foreign, clip})
 	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{
-		{File: &red}, {File: &pdf}, {File: &below}}}}
+		{File: &red}, {File: &pdf}, {File: &below}, {File: &clip}}}}
 	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
 	got := string(v.Summary)
 	for _, want := range []string{
 		`Here <img src="/p/s/files/` + red.SHA256 + `" alt="the &quot;red&quot; 1 &lt; 2"> and`,
-		`<a href="/p/s/files/` + pdf.SHA256 + `" rel="noopener">r&amp;d.pdf</a> and only words</p>`,
+		`<a href="/p/s/files/` + pdf.SHA256 + `" rel="noopener">r&amp;d.pdf</a> and only words and <video src="/p/s/files/` + clip.SHA256 + `" controls playsinline preload="metadata" aria-label="demo.mp4"></video>` +
+			` <a href="/p/s/files/` + clip.SHA256 + `" rel="noopener">demo.mp4</a></p>`,
 		`&lt;img src=&quot;cadenza-file:x&quot;`,
 	} {
 		if !strings.Contains(got, want) {

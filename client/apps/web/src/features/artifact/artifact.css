@@ -111,6 +111,9 @@
   border-radius: 0.5rem;
   box-shadow: 0 0 0 1px var(--line);
 }
+video.cz-inline-img {
+  max-height: 70vh;
+}
 .cz-archived {
   display: flex;
   flex-wrap: wrap;

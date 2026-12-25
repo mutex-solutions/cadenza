@@ -10,7 +10,7 @@ import (
 
 func TestQuestionWithdrawAgainstOldApp(t *testing.T) {
 	d := newQuestionDesk(t)
-	d.cliVersion = "0.3.4"
+	d.cliVersion = "0.4.0"
 	p, first, last := d.pair(t)
 	d.must(t, d.owner, "questions/"+last+"/answer", spec.AnswerInput{Text: "Tall"}, nil)
 	before := d.seq(t)

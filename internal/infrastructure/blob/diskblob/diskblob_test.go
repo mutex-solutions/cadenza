@@ -256,6 +256,13 @@ func TestGetDispositionAndSandbox(t *testing.T) {
 		t.Errorf("other: type=%q disp=%q", resp.Header.Get("Content-Type"), resp.Header.Get("Content-Disposition"))
 	}
 
+	// A video plays in the apps all the same; its link opened directly saves it.
+	link, _ = e.store.PresignGet(ctx, shaHex(page), media.TypeMP4, "demo.mp4", time.Minute)
+	resp, _ = do(t, http.MethodGet, link.URL, nil, nil)
+	if resp.Header.Get("Content-Type") != media.TypeMP4 || resp.Header.Get("Content-Disposition") != "attachment; filename=demo.mp4" {
+		t.Errorf("video: type=%q disp=%q", resp.Header.Get("Content-Type"), resp.Header.Get("Content-Disposition"))
+	}
+
 	link, _ = e.store.PresignGet(ctx, shaHex(page), media.TypeOctetStream, "notes v2.txt", time.Minute)
 	resp, _ = do(t, http.MethodGet, link.URL, nil, nil)
 	if resp.Header.Get("Content-Disposition") != `attachment; filename="notes v2.txt"` {

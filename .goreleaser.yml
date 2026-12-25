@@ -115,4 +115,5 @@ release:
   draft: true
   replace_existing_draft: true
   prerelease: auto
-  make_latest: false
+  # A patch for an older line is not Latest (scripts/release-line.sh).
+  make_latest: '{{ envOrDefault "MAKE_LATEST" "true" }}'

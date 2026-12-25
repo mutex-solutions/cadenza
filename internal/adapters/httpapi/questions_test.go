@@ -164,7 +164,7 @@ func TestWithdrawOverHTTP(t *testing.T) {
 		getAs(t, h, "/api/v1/questions/"+out.QuestionIDs[0]+"/wait?timeout=0", agent, version, &st)
 		return st.Status
 	}
-	if got := wait("0.3.4"); got != spec.QuestionWithdrawn {
+	if got := wait("0.4.0"); got != spec.QuestionWithdrawn {
 		t.Errorf("a current CLI reads %q", got)
 	}
 	if got := wait("0.3.3"); got != spec.QuestionDismissed {

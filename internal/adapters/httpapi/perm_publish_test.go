@@ -251,7 +251,7 @@ func (x *two) missing(t *testing.T, token string, calls [][3]any) {
 	}
 }
 
-// One account never reaches another's artifacts through the calls 0.3.4
+// One account never reaches another's artifacts through the calls 0.4.0
 // adds: not its owner, and not its agents.
 func TestAccountsStayApartInNewCalls(t *testing.T) {
 	x := newTwo(t)

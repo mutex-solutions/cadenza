@@ -2,13 +2,16 @@
 # Publishes the draft release GoReleaser made for a tag, if every file in it is
 # the one the signed checksums name. release.yml runs it after signing.
 #
-#   sh scripts/publish-release.sh v1.2.3 FOLDER
+#   sh scripts/publish-release.sh v1.2.3 FOLDER true
 #
 # FOLDER holds checksums.txt and its signature, checksums.txt.sigstore.json.
+# The third word is `latest` of scripts/release-line.sh: true makes the release
+# Latest; a candidate, or a patch for an older line, is published without it.
 set -eu
 
 tag=$1
 signed=$2
+latest=${3:-false}
 repo=${GITHUB_REPOSITORY:-mutex-solutions/cadenza}
 bundle=checksums.txt.sigstore.json
 
@@ -44,8 +47,7 @@ if [ "$public" = true ]; then
 fi
 
 gh release upload "$tag" "$signed/$bundle" --clobber --repo "$repo"
-# A stable vX.Y.Z is always the Latest release.
-if printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+if [ "$latest" = true ]; then
 	gh release edit "$tag" --draft=false --prerelease=false --latest --repo "$repo"
 else
 	gh release edit "$tag" --draft=false --latest=false --repo "$repo"

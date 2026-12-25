@@ -1,9 +1,9 @@
 # Changelog
 
-Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
+Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.4 (unreleased)
+## v0.4.0 (unreleased)
 
 ### Added
 
@@ -15,8 +15,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: each version says who made it, and each answer or comment says which agent gets it. When that agent is gone, you
   pick another one; nothing is sent until you do. A review whose agent is gone can be dismissed. On your own canvas,
   **Reply** and **Comment** show only for a version an agent made.
-- Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
-  can dismiss it until the app starts again, and nothing is blocked.
 - Server: you can let another agent session edit an agent's artifact or one of your canvases. It asks with
   `cadenza open <id> --edit`; you answer **Allow editing**, **View only** or **Don't allow**, for that session and that
   artifact only. Reading never gives editing, and taking it away stops the session's next post.
@@ -44,8 +42,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: each version says who made it, and each answer or comment says which agent gets it. When that agent is gone, you
   pick another one; nothing is sent until you do. A review whose agent is gone can be dismissed. A comment on a version
   you made yourself goes to the artifact's agent in the same way. Only the agent named on screen gets it.
-- Releases are signed: the container images, `checksums.txt` (which covers every archive) and the Android APK, which is
-  no longer listed in `checksums.txt`. [SECURITY.md](SECURITY.md#supply-chain) says how to check them.
+- More of a release is signed: besides the container images, `checksums.txt` (which covers every archive) and the
+  Android APK, which is no longer listed in `checksums.txt`. A release is published only once its files are signed. [SECURITY.md](SECURITY.md#supply-chain) says how to check them.
 - For contributors: `scripts/e2e-together.sh` tests several agents, browsers and older CLIs on one server, on SQLite and
   Postgres.
 - For contributors: `scripts/upgrade-rehearsal.sh <commit>` rehearses the upgrade of a used server, kills it inside each
@@ -155,7 +153,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: an agent no longer takes its artifact over after `/clear`. A new session, also the same agent on the same
   computer, asks before it edits (`cadenza open <id> --edit`), also for its own earlier work; the refusal says how.
   Questions and comments that waited stay with the session that asked: you see that it is gone and choose who gets them.
-  A resumed session is the same session and goes on as before. CLIs before 0.3.4 can't ask to edit: update them.
+  A resumed session is the same session and goes on as before. CLIs before 0.4.0 can't ask to edit: update them.
 - Server: your **Don't allow** to an agent that asked to edit stays when you change the access level.
 - With private titles on, the official phone app's alert for a new version says "An agent posted work or wants your OK",
   also when an agent changed your canvas. It used to say that the agent wants your OK.
@@ -165,7 +163,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   was made from. Markdown that draws nothing, such as a comment, no longer travels with a public page.
 - The person a copy was sent to is no longer told the address of the sender's own server or the original's id there.
   No app showed them.
-- CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
 - CLI: `cadenza <command> --help` explains every flag and has notes on what goes wrong most. `--json`, `--session`,
   `--agent-name` and `--server` also work before the command.
 - CLI: `cadenza done` prints the artifact it marked. `cadenza share` says what to do next when your human must OK it.
@@ -177,44 +174,22 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   are only warned about.
 - Server: the program is about 8 MB smaller (39 MB instead of 47 MB). Nothing else changes: public pages and the
   readable page in a `.cadenza` file are the same, byte for byte.
-- **A server that holds copies now permanently deletes the content of removed ones.** 7 days after a public link is
-  removed or a copy is taken back, its text goes, and its files that nothing else uses. **This includes copies removed
-  before the upgrade: deleting those older than 7 days begins when the new version starts, and only a backup can bring
-  them back.** The server works on these for about a minute every hour, so a server with thousands of removed copies can
-  need several days. A copy stays while a report about it is open or an admin can still undo its takedown. That it existed
-  and was removed stays on record.
-- Setting up a new server in Public mode always asks for the setup token from the server's log. `cadenza-server address`
-  shows it too. A Local server's own computer still needs none.
-- One account can hold 200 live streams and waits open at once. Past that the server says when to try again, and
-  `cadenza wait` asks again by itself.
-- Sign-ups from the phone app: one address can start 5 of the server's 30 an hour. Behind a reverse proxy, name it in
-  `CADENZA_TRUSTED_PROXIES`, or all visitors share one address's 5. The log says when the hour's 30 are used, and
-  `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`. It also says, once an hour, when an
-  address used its 5, and counts those in `cadenza_app_signups_refused_address_total`.
 - Sign-ups from the phone app: an email address counts once an hour, so asking for another code takes nobody's place.
 - `/metrics` counts the streams and waits refused for an account that holds too many, in
   `cadenza_open_calls_refused_total`.
 - One account's devices get at most 120 notifications a minute together. What is past that is not sent, and the
   account's delivery log says so once a minute.
 - A phone notification the push relay refuses as "too many" is tried once more two seconds later.
-- A report about a copy an admin sent is opened and decided by another admin, if the server has one.
 - A report about a public page an admin published is decided by another admin too, if the server has one.
 - Reporting the same copy again with another reason adds that reason to the open report. The admin who opens a report
   is told when the sender has changed the copy since, or when it is no longer shared.
-- Pictures and video in artifacts load only from your server, its file store and the servers you added, also in Local
-  mode and on the phone. A picture linked from another website no longer loads; attach it instead. The web app keeps the
-  addresses of the servers you added in a cookie for this, which `PRIVACY.md` describes.
-- What you see of a copy you sent (Pending, Sent, Opened) no longer goes back after the person changes their settings.
-- **Remove the page** on a report says that a copy someone already saved to their library stays, and the report names the
-  version it shows.
 - Web and phone: a finished diagram is cleaned of addresses on other servers before it is shown, not after. While it is
   drawn, the page's own rules block them.
-- Names of people and of `.cadenza` senders are plain text on one line. Names saved earlier are shown that way too.
 - The email that invites someone to a copy names the sender by handle first, then their name on its own line. A name
   that reads as a link is left out of the email.
 - The agent guide tells agents to send several questions with their post, not on a web page, and in a long post each at
   its part.
-- Update the phone apps and CLIs with the server: an app from before v0.3.4 shows a skipped question or a rejected
+- Update the phone apps and CLIs with the server: an app from before v0.4.0 shows a skipped question or a rejected
   proposal as an answer without words. An older CLI gets both in words.
 - Library: rows stay where they are until you reload. New artifacts wait behind a button, "3 new · Show".
 - Library: under **Needs you**, what you answered stays in its place as **Done**.
@@ -236,12 +211,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   up to date could hide behind a request for a single copy.
 - **Allow** can be pressed a second after its card appeared or changed, so a double tap never allows what just moved
   under your finger.
-- An app from before v0.3.4 can allow only a single copy of the version the agent asked about. For anything else it
+- An app from before v0.4.0 can allow only a single copy of the version the agent asked about. For anything else it
   says to answer in the web app or update. **Don't allow** works as before.
 - After you say no, an agent can't ask again for the same place with a newer version or by writing the person's name
   another way. Once you allow sending something to a person, other requests to send it to them close.
 - An agent's request to send a copy to a handle nobody has no longer waits for ever: when you allow it, the request
-  closes, and the agent hears why. Through a connected source this needs v0.3.4 there too.
+  closes, and the agent hears why. Through a connected source this needs v0.4.0 there too.
 - CLI: a question without choices is refused with a message that says it is read as yes/no and how to give choices.
   `cadenza open` no longer points to `cadenza wait`, which can't wait for a read request. `cadenza wait` on another
   session's question no longer advises a new artifact. Text over 100,000 characters is no longer advised to be posted
@@ -312,19 +287,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   from Shared with you, the library, its search and its counts. A page that shows it is loaded again. One file that was
   taken down no longer opens in the apps either.
 - The library no longer lists copies from a sender whose account is suspended. They could not be opened.
-- CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
-  they are, so it warns you instead of hiding anything.
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.
   Notes and web pages are sent as UTF-8, so their words are readable.
-- CLI: secrets in template data are hidden in quoted values too.
 - CLI: Markdown posted together with a picture shows it: `flow.png` is sent as `flow.webp`, and the text now says so too.
 - CLI: `cadenza open` exits 3, not 2 (waiting), when nobody answered the request in 24 hours.
 - CLI: control characters in titles, replies and messages are replaced when printed in the terminal.
 - CLI: `--json` output writes the control characters DEL and U+0080 to U+009F as `\u` escapes. Programs read the
   same text.
-- Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
-- Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
-  correction still waiting when its session ends says "Not picked up: the agent's session has ended".
 - Publishing a canvas from an editor opened before a newer version was added elsewhere no longer replaces that version
   without a word: the web and the phone say who added it and ask **Keep both**, **Use this text** or **Use the other
   text**. An open editor asks as soon as the version arrives, and shows it at once if you wrote nothing. It needs both the
@@ -338,40 +307,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   server and the app updated. A draft saved before the update asks once, if the canvas has more than one version. An
   older app can't ask: it doesn't publish over a version added since the draft was begun, says to update, and your
   draft is kept.
-- Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
-- If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
-- The push relay limits each phone on its own, so a burst to one phone no longer holds back notifications to the
-  others on the same server.
-- Building your own Android app with EAS works without the `CADENZA_UPLOAD_*` variables; EAS signs it with the key it
-  manages.
-- iOS: the privacy manifests of the app and its share extension declare the storage they share.
-- Phone app updates: images and fonts in an over-the-air update are listed under the name the app looks them up by.
-- Account imports and opening `.cadenza` files with attachments now work with RustFS and other S3 storage over HTTP.
-  Deleted files leave storage sooner, and one that can't be deleted no longer holds up the rest.
-- Reporting the same copy again while the first report is open adds no second report, unless the copy has changed.
-- The phone app's update service tells caches not to keep error answers.
-- Phone: signed out of every source, the library says so and offers Sign in, instead of "Nothing here yet".
-- Phone: a source's Settings always show Notifications. When its server can't send to phones they say to ask its
-  owner, and quiet hours, private titles and which kinds notify can still be changed.
-- Web: an artifact, dialog or diagram first opened while the server is down shows up by itself once it answers again, and
-  what you typed meanwhile stays.
-- Web: in Safari, what you opened while a proxy's page answered in the server's place opens once the server is back,
-  instead of asking for a reload that didn't help.
-- Sharing: an older version keeps its title in a `.cadenza` file. The message after Remove in People refers only to the
-  copy you took back. Connecting a server explains that it can publish public copies and send copies to people under your name.
-- Phone and web screen readers and web tooltips say “new activity” for marked library rows when the app can't confirm a
-  change since you opened it.
-- Web: Notifications in Settings no longer shows its heading twice for a moment.
 - Web: the arrow keys move between the choices in Settings → Access, and focus stays on the choice you made.
 - When you widen what agents can read, the requests that this answers go away and the waiting agents hear it.
-- Web: long titles and large Settings choices wrap, keyboard focus stays in view after Undo, and answer shortcuts are easier to read.
-- Web and phone: use Tab and the arrow keys to read every column of a wide table.
-- A file downloads under the name it has in the artifact, reply or copy you are reading, also when the same file was
-  added elsewhere under another name.
-- Sending a copy to a second address of someone who already has that version no longer notifies them again.
-- The link of a page that was taken down resolves as not found.
-- Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
-- Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
 - Web: text keeps its place while the fonts load, also in Vietnamese; now and then a line still breaks differently. The
   main font starts loading with the page.
 - `cadenza open` and the text inside a `.cadenza` file show a report's figures: tables, key numbers, checklists and chart data
@@ -406,6 +343,99 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Library: a search finds, and counts, copies you accepted behind more than 1,000 newer ones.
 - Settings → Clients in the web app follows what another tab or phone approves or removes, and removing a phone that is
   already gone takes it off the list instead of showing an error, on the phone too.
+
+## v0.3.4
+
+### Added
+
+- A video in an artifact has a **Download** button, also on the phone and on shared pages, and plays inside a canvas's
+  text ([#469](https://github.com/mutex-solutions/cadenza/issues/469)).
+- Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
+  can dismiss it until the app starts again, and nothing is blocked.
+- The container images are signed. [How to check a signature](SECURITY.md#verify-a-container-image) before you run an
+  image.
+
+### Changed
+
+- Phone: a fix can now reach every store build of the same minor version over the air, so most fixes need no update from
+  the store. The version in Settings names both, for example `0.3.5, on 0.3.3`.
+- The Latest release, the `latest` images and the Homebrew formulas follow only the newest stable release. A release
+  candidate or a fix for an older version no longer moves them.
+- CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
+- **A server that holds copies now permanently deletes the content of removed ones.** 7 days after a public link is
+  removed or a copy is taken back, its text goes, and its files that nothing else uses. **This includes copies removed
+  before the upgrade: deleting those older than 7 days begins when the new version starts, and only a backup can bring
+  them back.** The server works on these for about a minute every hour, so a server with thousands of removed copies can
+  need several days. A copy stays while a report about it is open or an admin can still undo its takedown. That it existed
+  and was removed stays on record.
+- Setting up a new server in Public mode always asks for the setup token from the server's log. `cadenza-server address`
+  shows it too. A Local server's own computer still needs none.
+- One account can hold 200 live streams and waits open at once. Past that the server says when to try again, and
+  `cadenza wait` asks again by itself.
+- Sign-ups from the phone app: one address can start 5 of the server's 30 an hour. Behind a reverse proxy, name it in
+  `CADENZA_TRUSTED_PROXIES`, or all visitors share one address's 5. The log says when the hour's 30 are used, and
+  `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`. It also says, once an hour, when an
+  address used its 5, and counts those in `cadenza_app_signups_refused_address_total`.
+- A report about a copy an admin sent is opened and decided by another admin, if the server has one.
+- Pictures and video in artifacts load only from your server, its file store and the servers you added, also in Local
+  mode and on the phone. A picture linked from another website no longer loads; attach it instead. The web app keeps the
+  addresses of the servers you added in a cookie for this, which `PRIVACY.md` describes.
+- What you see of a copy you sent (Pending, Sent, Opened) no longer goes back after the person changes their settings.
+- **Remove the page** on a report says that a copy someone already saved to their library stays, and the report names the
+  version it shows.
+- Names of people and of `.cadenza` senders are plain text on one line. Names saved earlier are shown that way too.
+
+### Fixed
+
+- CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
+  they are, so it warns you instead of hiding anything.
+- CLI: secrets in template data are hidden in quoted values too.
+- CLI: control characters in titles, replies and messages are replaced when printed in the terminal. `--json` output
+  is unchanged.
+- Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
+- Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
+  correction still waiting when its session ends says "Not picked up: the agent's session has ended".
+- Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
+  without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
+  device. Press Publish again to add your text as the next version. It needs both the server and the app updated; a
+  draft saved before the update is still published without the stop.
+- Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
+- If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
+- The push relay limits each phone on its own, so a burst to one phone no longer holds back notifications to the
+  others on the same server.
+- Building your own Android app with EAS works without the `CADENZA_UPLOAD_*` variables; EAS signs it with the key it
+  manages.
+- iOS: the privacy manifests of the app and its share extension declare the storage they share.
+- Phone app updates: images and fonts in an over-the-air update are listed under the name the app looks them up by.
+- Account imports and opening `.cadenza` files with attachments now work with RustFS and other S3 storage over HTTP.
+  Deleted files leave storage sooner, and one that can't be deleted no longer holds up the rest.
+- Reporting the same copy again while the first report is open adds no second report, unless the copy has changed.
+- The phone app's update service tells caches not to keep error answers.
+- Phone: signed out of every source, the library says so and offers Sign in, instead of "Nothing here yet".
+- Phone: a source's Settings always show Notifications. When its server can't send to phones they say to ask its
+  owner, and quiet hours, private titles and which kinds notify can still be changed.
+- Web: an artifact, dialog or diagram first opened while the server is down shows up by itself once it answers again, and
+  what you typed meanwhile stays.
+- Web: in Safari, what you opened while a proxy's page answered in the server's place opens once the server is back,
+  instead of asking for a reload that didn't help.
+- Sharing: an older version keeps its title in a `.cadenza` file. The message after Remove in People refers only to the
+  copy you took back. Connecting a server explains that it can publish public copies and send copies to people under your name.
+- Phone and web screen readers and web tooltips say “new activity” for marked library rows when the app can't confirm a
+  change since you opened it.
+- Web: Notifications in Settings no longer shows its heading twice for a moment.
+- Web: long titles and large Settings choices wrap, keyboard focus stays in view after Undo, and answer shortcuts are easier to read.
+- Web and phone: use Tab and the arrow keys to read every column of a wide table.
+- A file downloads under the name it has in the artifact, reply or copy you are reading, also when the same file was
+  added elsewhere under another name.
+- Sending a copy to a second address of someone who already has that version no longer notifies them again.
+- The link of a page that was taken down resolves as not found.
+- Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
+- Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
+
+### Security
+
+- Server and CLI: `golang.org/x/net` 0.64.0 fixes CVE-2026-97044 and CVE-2026-97047. Cadenza did not call the affected
+  code, but scanners reported the server image.
 
 ## v0.3.3
 

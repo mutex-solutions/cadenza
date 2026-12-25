@@ -58,3 +58,5 @@ cd client && pnpm -r test     # web and phone tests
 - Tests with every change: no network, no services, no sleeps.
 - Commit messages are one short plain sentence: `Server: …`, `CLI: …`, `Web: …`.
 - One concern per pull request; `make check` passes before you push.
+- Pull requests go to `main`, always. Releasing, backporting a fix or sending an update to phones:
+  [.claude/skills/release/SKILL.md](.claude/skills/release/SKILL.md). Never push a tag without your human's yes.

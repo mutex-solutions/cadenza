@@ -101,7 +101,7 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	id := orDefault(threadID, spec.LatestThread)
-	out := spec.DoneOutput{OK: true} // a server before 0.3.4 answers nothing
+	out := spec.DoneOutput{OK: true} // a server before 0.4.0 answers nothing
 	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(f.str("summary"))}, &out); err != nil {
 		return err
 	}

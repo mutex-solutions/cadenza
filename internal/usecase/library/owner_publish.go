@@ -227,7 +227,7 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int
 }
 
 // unseen refuses to publish d over a version of t its text was not made from.
-// base is the version the app names; an app before 0.3.4 names none (0), and
+// base is the version the app names; an app before 0.4.0 names none (0), and
 // then the draft's own counts. A draft that has none either is refused when a
 // version was added after it was begun.
 func unseen(ctx context.Context, r Repo, t *Thread, d *Draft, base int) error {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,9 +68,11 @@ func TestReleaseToolsAreLocked(t *testing.T) {
 	}
 	requireAll(t, "Gemfile.lock", string(lock), "\n  arm64-darwin\n", "\n  x86_64-linux\n",
 		"\n    fastlane ("+string(version[1])+")\n")
-	for _, name := range []string{"release.yml", "android-release.yml"} {
-		if !regexp.MustCompile(`(?m)^ {10}cosign-release: v\d+\.\d+\.\d+\s*$`).MatchString(workflowJobs(t, name)["sign"]) {
-			t.Errorf("%s must pin one exact Cosign version", name)
+	for name, signers := range signingJobs {
+		for _, job := range signers {
+			if !regexp.MustCompile(`(?m)^ {10}cosign-release: v\d+\.\d+\.\d+\s*$`).MatchString(workflowJobs(t, name)[job]) {
+				t.Errorf("%s: %s must pin one exact Cosign version", name, job)
+			}
 		}
 	}
 	builder := workflowJobs(t, "release.yml")["goreleaser"]
@@ -89,23 +92,31 @@ func TestReleaseBuildsTheWebAppWithoutKeys(t *testing.T) {
 	requireAll(t, "release.yml web", jobs["web"], "needs: verify", "make web", "name: webapp")
 	requireNone(t, "release.yml web", jobs["web"], "secrets.", "environment:", "permissions:", "cache:")
 	builder := jobs["goreleaser"]
-	requireAll(t, "release.yml goreleaser", builder, "needs: web", "environment: release", "name: webapp", "cache: false")
+	requireAll(t, "release.yml goreleaser", builder, "needs: [sign, web]", "environment: release", "name: webapp", "cache: false")
 	requireNone(t, "release.yml goreleaser", builder, append([]string{"setup-node", "packages: write"}, runsPackages...)...)
 }
 
+// signingJobs are the jobs that may ask for a signing identity. A release signs
+// its images before anything is built from the tag, and its checksums once the
+// archives are there.
+var signingJobs = map[string][]string{"release.yml": {"sign", "sign-checksums"}, "android-release.yml": {"sign"}}
+
 func TestOnlyTheSigningJobsCanSign(t *testing.T) {
-	release, android := workflowJobs(t, "release.yml"), workflowJobs(t, "android-release.yml")
-	for name, jobs := range map[string]map[string]string{"release.yml": release, "android-release.yml": android} {
+	for name, signers := range signingJobs {
+		jobs := workflowJobs(t, name)
 		for job, text := range jobs {
-			if strings.Contains(text, "id-token: write") != (job == "sign") {
-				t.Errorf("%s: the job sign, and no other, may ask for a signing identity; look at %s", name, job)
+			if strings.Contains(text, "id-token: write") != slices.Contains(signers, job) {
+				t.Errorf("%s: only %v may ask for a signing identity; look at %s", name, signers, job)
 			}
 		}
-		if strings.Count(readWorkflow(t, name), "id-token: write") != 1 {
-			t.Errorf("%s: id-token must be granted to one job, not to the workflow", name)
+		if strings.Count(readWorkflow(t, name), "id-token: write") != len(signers) {
+			t.Errorf("%s: id-token must be granted to the signing jobs, not to the workflow", name)
 		}
-		requireAll(t, name, jobs["sign"], "cosign sign-blob --yes --bundle", "cosign verify-blob")
-		requireNone(t, name+" sign", jobs["sign"], "actions/checkout", "contents: write", "continue-on-error")
+		last := jobs[signers[len(signers)-1]]
+		requireAll(t, name, last, "cosign sign-blob --yes --bundle", "cosign verify-blob")
+		for _, job := range signers {
+			requireNone(t, name+" "+job, jobs[job], "actions/checkout", "contents: write", "continue-on-error", "imagetools")
+		}
 	}
 }
 
@@ -119,19 +130,26 @@ func TestReleaseSignsBeforeItPublishes(t *testing.T) {
 		t.Error("the builds must push only by digest")
 	}
 	requireNone(t, "images", images, ":latest", "tags:", "environment:")
-	requireAll(t, "sign", sign, "needs: [images, goreleaser]", "packages: write",
+	requireAll(t, "sign", sign, "needs: images", "packages: write",
 		"SERVER: ${{ needs.images.outputs.server }}", "WEB: ${{ needs.images.outputs.web }}")
 	last := -1
 	for _, step := range []string{`cosign sign --yes "$SERVER" "$WEB"`, `cosign verify "${signer[@]}" "$SERVER"`,
-		`cosign verify "${signer[@]}" "$WEB"`, "cosign verify-blob", "imagetools create --prefer-index=false"} {
+		`cosign verify "${signer[@]}" "$WEB"`} {
 		at := strings.Index(sign, step)
 		if at <= last {
 			t.Errorf("sign: %q is missing or comes too early", step)
 		}
 		last = at
 	}
-	requireAll(t, "publish", jobs["publish"], "needs: sign", "scripts/publish-release.sh")
-	requireAll(t, "homebrew", jobs["homebrew"], "needs: publish", "environment: release")
+	// Each job waits for the one before: archives after signed images, their
+	// signature, the public release, and only then the tags Hosted deploys by.
+	requireAll(t, "goreleaser", jobs["goreleaser"], "needs: [sign, web]")
+	requireAll(t, "sign-checksums", jobs["sign-checksums"], "needs: goreleaser")
+	requireAll(t, "publish", jobs["publish"], "needs: sign-checksums", "scripts/publish-release.sh",
+		`"$GITHUB_REF_NAME" signed "$LATEST"`, "LATEST: ${{ steps.line.outputs.latest }}")
+	requireAll(t, "homebrew", jobs["homebrew"], "needs: publish", "environment: release",
+		"if: needs.publish.outputs.latest == 'true'")
+	requireAll(t, "tag-images", jobs["tag-images"], "needs: [images, publish]", "imagetools create --prefer-index=false")
 	for job, text := range jobs {
 		if job != "publish" {
 			requireNone(t, job, text, "gh release edit", "publish-release.sh")
@@ -175,7 +193,7 @@ func write(t *testing.T, path, body string, mode os.FileMode) {
 
 // publishDraft runs publish-release.sh on a draft that change may alter, and
 // returns what it changed on GitHub.
-func publishDraft(t *testing.T, tag string, change func(draft, signed string)) (string, error) {
+func publishDraft(t *testing.T, tag string, change func(draft, signed string), latest ...string) (string, error) {
 	t.Helper()
 	bin, draft, signed := t.TempDir(), t.TempDir(), t.TempDir()
 	log := filepath.Join(bin, "log")
@@ -188,7 +206,7 @@ func publishDraft(t *testing.T, tag string, change func(draft, signed string)) (
 	if change != nil {
 		change(draft, signed)
 	}
-	cmd := exec.Command("sh", "../../scripts/publish-release.sh", tag, signed)
+	cmd := exec.Command("sh", append([]string{"../../scripts/publish-release.sh", tag, signed}, latest...)...) //nolint:gosec // a script of this repository
 	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"DRAFT="+draft, "GH_LOG="+log, "GITHUB_REPOSITORY=o/r")
 	out, err := cmd.CombinedOutput()
@@ -204,12 +222,15 @@ func TestPublishRelease(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the release runs on Linux")
 	}
-	publishes := map[string]string{
-		"v1.2.3":      "--draft=false --prerelease=false --latest --repo",
-		"v1.2.3-rc.1": "--draft=false --latest=false --repo",
+	// The tag and whether release-line.sh calls it latest: a patch for an older line is not.
+	publishes := map[[2]string]string{
+		{"v1.2.3", "true"}:       "--draft=false --prerelease=false --latest --repo",
+		{"v1.2.3", "false"}:      "--draft=false --latest=false --repo",
+		{"v1.2.3-rc.1", "false"}: "--draft=false --latest=false --repo",
 	}
-	for tag, flags := range publishes {
-		calls, err := publishDraft(t, tag, nil)
+	for release, flags := range publishes {
+		tag := release[0]
+		calls, err := publishDraft(t, tag, nil, release[1])
 		want := "upload " + tag + " checksums.txt.sigstore.json: signature\nrelease edit " + tag + " " + flags + " o/r\n"
 		if err != nil || calls != want {
 			t.Errorf("%s: want the calls\n%sgot %v and\n%s", tag, want, err, calls)

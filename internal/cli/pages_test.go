@@ -83,7 +83,7 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 // A server from before pages is never sent them: nothing is uploaded, and
 // the fix says what to do.
 func TestPostPagesToAnOlderServer(t *testing.T) {
-	for server, refused := range map[string]bool{"0.3.3": true, "0.3.4": false, "0.4.0": false, "dev": false,
+	for server, refused := range map[string]bool{"0.3.3": true, "0.3.4": true, "0.4.0": false, "dev": false,
 		"v0.3.3-43-g05ab2949": false, "v0.3.3-43-g05ab2949-dirty": false, "<b>x</b>": false} {
 		f := newFakeAPI(t)
 		f.answer("GET /api/v1/version", spec.Version{Server: server})
@@ -101,7 +101,7 @@ func TestPostPagesToAnOlderServer(t *testing.T) {
 			}
 			continue
 		}
-		if got := res.errOut.String(); !strings.Contains(got, "this server (0.3.3) can't show pages") || !strings.Contains(got, "upgrade it to 0.3.4 or newer") {
+		if got := res.errOut.String(); !strings.Contains(got, "this server ("+server+") can't show pages") || !strings.Contains(got, "upgrade it to 0.4.0 or newer") {
 			t.Errorf("stderr: %s", got)
 		}
 		if f.called("POST /api/v1/posts") != 0 {

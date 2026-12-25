@@ -84,16 +84,19 @@ func TestNothingIsBuiltIntoAPublicRelease(t *testing.T) {
 
 func TestOnlyStableImagesBecomeLatest(t *testing.T) {
 	const create = "buildx imagetools create --prefer-index=false "
-	for tag, want := range map[string]string{
-		"v1.2.3": create + "--tag r/server:v1.2.3 --tag r/server:latest r/server@sha256:aa\n" +
+	// The tag and whether release-line.sh calls it latest.
+	for release, want := range map[[2]string]string{
+		{"v1.2.3", "true"}: create + "--tag r/server:v1.2.3 --tag r/server:latest r/server@sha256:aa\n" +
 			create + "--tag r/web:v1.2.3 --tag r/web:latest r/web@sha256:bb\n",
-		"v1.2.3-rc.1": create + "--tag r/server:v1.2.3-rc.1 r/server@sha256:aa\n" +
+		{"v1.2.3", "false"}: create + "--tag r/server:v1.2.3 r/server@sha256:aa\n" +
+			create + "--tag r/web:v1.2.3 r/web@sha256:bb\n",
+		{"v1.2.3-rc.1", "false"}: create + "--tag r/server:v1.2.3-rc.1 r/server@sha256:aa\n" +
 			create + "--tag r/web:v1.2.3-rc.1 r/web@sha256:bb\n",
 	} {
-		calls, err := runStep(t, "release.yml", "sign", "Tag the signed images", map[string]string{"docker": `echo "$*" >> "$CALLS"`},
-			"GITHUB_REF_NAME="+tag, "SERVER=r/server@sha256:aa", "WEB=r/web@sha256:bb")
+		calls, err := runStep(t, "release.yml", "tag-images", "Tag the signed images", map[string]string{"docker": `echo "$*" >> "$CALLS"`},
+			"GITHUB_REF_NAME="+release[0], "LATEST="+release[1], "SERVER=r/server@sha256:aa", "WEB=r/web@sha256:bb")
 		if err != nil || calls != want {
-			t.Errorf("%s: want the calls\n%sgot %v and\n%s", tag, want, err, calls)
+			t.Errorf("%v: want the calls\n%sgot %v and\n%s", release, want, err, calls)
 		}
 	}
 }

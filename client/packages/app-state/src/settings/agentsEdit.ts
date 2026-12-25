@@ -1,5 +1,5 @@
 // Settings → Access → "Agents may edit": whether your agents edit each other's work without asking. A server before
-// 0.3.4 doesn't send the choice, and then the apps don't show it.
+// 0.4.0 doesn't send the choice, and then the apps don't show it.
 
 /** One choice of "Agents may edit". */
 export interface AgentsEditChoice {

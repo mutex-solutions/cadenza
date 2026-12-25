@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { nativeApplicationVersion } from "expo-application";
 import { useOfflineRetry } from "./useOfflineRetry";
 import {
   addSource,
@@ -19,6 +18,7 @@ import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import { oweSignOut, unreached } from "../lib/owedSignOuts";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { versionOlder } from "../lib/versionOlder";
+import { runningVersion } from "../native/appVersion";
 import { connect, type SourceConn } from "./connections";
 import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
@@ -293,7 +293,7 @@ function useSourceModes(
   return {
     modes,
     hostedOffBy: list?.find((s) => hostedOff[s.id]),
-    updateFor: list?.find((s) => versionOlder(nativeApplicationVersion, minApp[s.id])),
+    updateFor: list?.find((s) => versionOlder(runningVersion(), minApp[s.id])),
   };
 }
 

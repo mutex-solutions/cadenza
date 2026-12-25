@@ -20,4 +20,13 @@ describe("canvas files in the text", () => {
     expect([...root.querySelectorAll("img.cz-inline-img")].map((i) => i.getAttribute("src"))).toEqual(["/blob/a", "/blob/a"]);
     expect(root.querySelector("a.cz-inline-file")?.getAttribute("href")).toBe("/blob/b");
   });
+
+  it("plays a named video in place, with its download link after it", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = safeHtml('<p><img src="cadenza-file:c" alt="demo"></p>');
+    await placeInlineFiles(root, [{ sha256: "c", name: "demo.mp4", type: "video/mp4", size: 1 }], async (sha) => `/blob/${sha}`);
+    const video = root.querySelector("video[controls]")!;
+    expect(video.getAttribute("src")).toBe("/blob/c");
+    expect(video.nextElementSibling?.matches('a[download="demo.mp4"][href="/blob/c"]')).toBe(true);
+  });
 });

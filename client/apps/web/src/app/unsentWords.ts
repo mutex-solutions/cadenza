@@ -8,7 +8,7 @@ export const HOME = "home";
 
 const PREFIX = "cadenza.unsent/";
 const MARK = "cadenza.unsent-mark/";
-/** Half-written answers of a tab opened before 0.3.4. */
+/** Half-written answers of a tab opened before 0.4.0. */
 export const OLD_ANSWERS = "cadenza.answer.";
 
 export const placeOf = (source: string) => `${PREFIX}${encodeURIComponent(source)}/`;

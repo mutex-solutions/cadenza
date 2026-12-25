@@ -74,6 +74,36 @@ func TestReleaseWorkflowsValidateTheirTags(t *testing.T) {
 	requireAll(t, "release.yml", release, "scripts/check-action-pins.sh")
 }
 
+func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
+	const name = "release.yml"
+	text := readWorkflow(t, name)
+	build, rest, _ := strings.Cut(text, "\n  sign:\n")
+	sign, publish, _ := strings.Cut(rest, "\n  goreleaser:\n")
+	requireAll(t, name, build, "images:\n    needs: verify",
+		"server: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}",
+		"web: ${{ env.WEB_IMAGE }}@${{ steps.web.outputs.digest }}")
+	if strings.Count(build, "push-by-digest=true") != 2 || strings.Contains(build, ":latest") {
+		t.Error("the builds must push only by digest")
+	}
+	requireAll(t, name, sign, "needs: images", "id-token: write", "packages: write",
+		"SERVER: ${{ needs.images.outputs.server }}", "WEB: ${{ needs.images.outputs.web }}")
+	// The second one signs the checksums of the archives, which are built after this job.
+	if strings.Count(text, "id-token: write") != 2 || strings.Contains(sign, "continue-on-error") {
+		t.Error("only the two signing jobs may request OIDC and they must fail on error")
+	}
+	requireAll(t, name, sign, `cosign sign --yes "$SERVER" "$WEB"`)
+	if strings.Contains(sign, "actions/checkout@") || strings.Contains(sign, "imagetools") {
+		t.Error("the signing job must only sign")
+	}
+	publish, tags, _ := strings.Cut(publish, "\n  tag-images:\n")
+	requireAll(t, name, publish, "needs: sign", "goreleaser/goreleaser-action@", "--latest")
+	if strings.Contains(publish, "imagetools") {
+		t.Error("the images get their tags after the release is out, in a job that can run again")
+	}
+	requireAll(t, name, tags, "needs: [images, publish]", `for image in "$SERVER" "$WEB"`,
+		"LATEST: ${{ steps.line.outputs.latest }}", `if [ "$LATEST" = true ]`, ":latest", "imagetools create --prefer-index=false")
+}
+
 func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {
 	requireAll(t, "android-release.yml", readWorkflow(t, "android-release.yml"),
 		"outputs:\n      sha: ${{ steps.tag.outputs.sha }}", "id: tag", "sha: ${{ needs.preflight.outputs.sha }}")
@@ -99,32 +129,85 @@ func TestSingleJobReleaseWorkflowsCheckTrustedTag(t *testing.T) {
 	}
 }
 
-// A release stops before anything is built when the phone app's version isn't
-// the tag's: the check runs here as the workflow has it.
-func TestReleaseChecksThePhoneAppsVersion(t *testing.T) {
-	const name = "The phone app's version is the tag's"
-	text := readWorkflow(t, "release.yml")
-	// The verify job, which every job that builds waits for: up to the next job.
-	_, verify, _ := strings.Cut(text, "\n  verify:\n")
-	verify = regexp.MustCompile(`(?m)^  [a-z-]+:$`).Split(verify, 2)[0]
-	_, step, found := strings.Cut(verify, "- name: "+name+"\n        run: |\n")
-	if !found || !strings.Contains(text, "\n    needs: verify\n") {
-		t.Fatalf("release.yml: the verify job must have the step %q", name)
-	}
-	script, _, _ := strings.Cut(step, "\n\n")
-	dir := t.TempDir()
-	app := filepath.Join(dir, "client/apps/mobile/app.json")
-	if err := os.MkdirAll(filepath.Dir(app), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(app, []byte(`{"expo":{"version":"0.3.4"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for tag, want := range map[string]bool{"v0.3.4": true, "v0.3.4-rc.1": true, "v0.3.5": false, "v0.3.40": false} {
-		cmd := exec.Command("bash", "-e", "-c", script)
-		cmd.Dir, cmd.Env = dir, append(os.Environ(), "GITHUB_REF_NAME="+tag)
-		if out, err := cmd.CombinedOutput(); (err == nil) != want {
-			t.Errorf("tag %s with app version 0.3.4: passed %v, want %v: %s", tag, err == nil, want, out)
+// Which releases are out decides what a tag may move: a patch for an older
+// line must take nobody back.
+func TestReleaseLine(t *testing.T) {
+	for _, c := range []struct{ tag, out, want string }{
+		{"v0.3.4", "v0.3.3 v0.3.2", "branch=release/v0.3 newest=true latest=true"},
+		{"v0.3.10", "v0.3.9 v0.3.2", "branch=release/v0.3 newest=true latest=true"},
+		{"v0.4.0-rc.1", "v0.3.5", "branch=release/v0.4 newest=true latest=false"},
+		{"v0.3.5", "v0.4.0-rc.1 v0.3.4", "branch=release/v0.3 newest=false latest=true"}, // testers are on the candidate
+		{"v0.4.0", "v0.3.5 v0.4.0-rc.1", "branch=release/v0.4 newest=true latest=true"},
+		{"v0.4.0", "v0.4.0 v0.3.5", "branch=release/v0.4 newest=true latest=true"}, // run again
+		{"v0.4.0-rc.2", "v0.4.0 v0.3.5", "branch=release/v0.4 newest=false latest=false"},
+		{"v0.3.6", "v0.4.0 v0.3.5", "branch=release/v0.3 newest=false latest=false"},
+		{"v0.1.0", "", "branch=release/v0.1 newest=true latest=true"},
+	} {
+		got, err := runScript(t, c.out, "TAG="+c.tag, "release-line.sh")
+		if err != nil || strings.Join(strings.Fields(got), " ") != c.want {
+			t.Errorf("%s with %q out: %q, %v; want %q", c.tag, c.out, got, err, c.want)
 		}
 	}
+	for _, tag := range []string{"v0.3", "v0.3.4; true", "main"} {
+		if got, err := runScript(t, "", "TAG="+tag, "release-line.sh"); err == nil {
+			t.Errorf("%q passed: %q", tag, got)
+		}
+	}
+}
+
+// GoReleaser picks a tag of the commit by itself, and takes v0.4.0-rc.2 for
+// v0.4.0 when both are on it.
+func TestReleaseNamesItsTag(t *testing.T) {
+	requireAll(t, "release.yml", readWorkflow(t, "release.yml"), "GORELEASER_CURRENT_TAG: ${{ github.ref_name }}")
+}
+
+func TestUpdateTagRuntime(t *testing.T) {
+	for _, c := range []struct{ ref, version, runtime, want string }{
+		{"v0.3.5", "0.3.5", `"0.3.3"`, "0.3.3"},
+		{"v0.4.0-rc.1", "0.4.0", `"0.4.0"`, "0.4.0"},
+		{"v0.3.3", "0.3.3", `{"policy": "appVersion"}`, "0.3.3"}, // a tag from before
+		{"v0.3.5", "0.3.4", `"0.3.3"`, ""},                       // the version was not raised
+		{"v0.4.0", "0.4.0", `"0.3.3"`, ""},                       // a new minor on the old native side
+		{"v0.3.5", "0.3.5", `"0.3.6"`, ""},
+		{"v0.3.5", "0.3.5", `"0.3"`, ""},
+		{"v0.3.5", "0.3.5", `{"policy": "fingerprint"}`, ""},
+	} {
+		dir := t.TempDir()
+		file := filepath.Join(dir, "client/apps/mobile/app.json")
+		if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		app := `{"expo": {"version": "` + c.version + `", "runtimeVersion": ` + c.runtime + `}}`
+		if err := os.WriteFile(file, []byte(app), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := runScript(t, "", "REF="+c.ref, "check-update-tag.sh", "runtime", dir)
+		if strings.TrimSpace(got) != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%+v: %q, %v", c, got, err)
+		}
+	}
+}
+
+// An update goes to phones only from a stable release.
+func TestUpdateTagName(t *testing.T) {
+	for ref, want := range map[string]bool{"v0.3.5": true, "v0.4.0-rc.1": false, "v0.3.3-ota.1": false, "main": false, "v0.3": false} {
+		if _, err := runScript(t, "", "REF="+ref, "check-update-tag.sh", "name"); (err == nil) != want {
+			t.Errorf("%s: %v, want %t", ref, err, want)
+		}
+	}
+}
+
+// runScript runs a script of scripts/ with one variable and a gh that answers
+// with the releases in out, and returns what it prints.
+func runScript(t *testing.T, out, env, name string, args ...string) (string, error) {
+	t.Helper()
+	bin := t.TempDir()
+	gh := "#!/bin/sh\nprintf '%s\\n' " + out + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o755); err != nil { //nolint:gosec // a program for this test
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", append([]string{filepath.Join("../../scripts", name)}, args...)...) //nolint:gosec // scripts of this repository
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", env)
+	body, err := cmd.Output()
+	return string(body), err
 }

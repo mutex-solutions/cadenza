@@ -58,7 +58,7 @@ describe("an agent's publish or send request", () => {
     expect(publishScope(ask({ version: 4, number: 2 }))).toBe("Version 2 · Once");
   });
 
-  it("names no version when a server before v0.3.4 sent none", () => {
+  it("names no version when a server before v0.4.0 sent none", () => {
     expect(publishScope(ask())).toBe("Latest version · Once");
     expect(publishScope(ask({ sync: true }))).toBe("Latest version · Keeps up to date");
   });

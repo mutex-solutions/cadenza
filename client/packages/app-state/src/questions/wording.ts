@@ -36,7 +36,7 @@ export const questionWords = {
   nothingOpen: "Nothing is open",
   addComment: "Add a comment",
   asking: "Checking with the server…",
-  /** A server before 0.3.4, with something in the queue. */
+  /** A server before 0.4.0, with something in the queue. */
   notTogether: "This server can't take several things at once. Send your answers one by one, and take out the comments.",
   /** Something that waits is for an agent that can't get it. */
   chooseWho: "Choose who gets what waits, or take it out. The agent it was for can't get it any more.",

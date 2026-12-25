@@ -2,9 +2,52 @@
 
 Releases are built by GoReleaser when a version tag is pushed.
 
+The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.md](.claude/skills/release/SKILL.md).
+
+## Branches and tags
+
+- **`main` takes every pull request, at any time**, from the team and from outside. It holds the next minor. A release
+  never freezes it, and it carries no release tags.
+- **`release/vX.Y`** is made from `main` once per minor. It takes only fixes. **A fix goes to `main` first** and is then
+  cherry-picked (`git cherry-pick -x`) to the release branch through a pull request. Only a bug that `main` no longer has
+  is fixed on the release branch directly.
+- **Every tag is on its release branch**: `v0.3.5` on `release/v0.3`. The Release workflow refuses any other.
+- **Two branches are maintained**, `main` and the newest release branch. While the stores review a new minor there are
+  three: phones still run the old one, so it keeps getting fixes for serious bugs. When the stores have released the new
+  minor, the old branch ends: no more picks or tags.
+
+| Tag | Hosted server | Phone apps | Latest, `latest` images, Homebrew |
+|---|---|---|---|
+| `v0.4.0-rc.1`, a candidate | No | Test builds only | No |
+| `v0.4.0`, a new minor | Updates itself | Test builds; the store builds are submitted by hand | Yes |
+| `v0.4.1`, a patch for the newest line | Updates itself | Test builds; over the air by hand | Yes |
+| `v0.3.6`, a patch for an older line | No, it runs v0.4 | Over the air by hand, no test builds | No |
+
+`scripts/release-line.sh` decides what is newest, from the releases that are out. While `v0.4.0-rc.1` is with testers, a
+`v0.3.6` still becomes Latest and reaches the hosted server, but sends testers no builds.
+
+**A patch release** holds no new features and, once the line's first release is out, two things CI refuses in a pull
+request to its branch (`cadenza-check patch`):
+
+- **no change to the phone app's native side.** All releases of a minor share one `expo.runtimeVersion`
+  (`client/apps/mobile/app.json`), so their fixes reach phones over the air, which can replace only JavaScript;
+- **no database migration.** Migrations are numbered in one row, and a server refuses to start with two of one number.
+
+## Start a new minor
+
+1. Check that `main` already carries it: `expo.version` and `expo.runtimeVersion` in `client/apps/mobile/app.json` are both
+   `X.Y.0`. If not, merge that first. A new `runtimeVersion` means new store builds; the Release workflow refuses a new minor without one.
+2. Make the branch: `git push origin origin/main:refs/heads/release/vX.Y`.
+3. Move `main` on at once, with a pull request that sets both versions to the next minor and starts its changelog section.
+4. Release candidates (`vX.Y.0-rc.1`) and then `vX.Y.0` from the branch, as below.
+5. Submit the store builds by hand (App Store Connect, Google Play Console).
+
 ## Cut a release
 
-1. Validate locally:
+1. On the release branch, with a pull request: set `expo.version` in `client/apps/mobile/app.json` to the release, leave
+   `expo.runtimeVersion` as it is, and give the release its section in `CHANGELOG.md`.
+
+2. Validate locally:
 
    ```sh
    make check
@@ -15,25 +58,31 @@ Releases are built by GoReleaser when a version tag is pushed.
    go run github.com/goreleaser/goreleaser/v2@v2.20.5 release --snapshot --clean --skip=publish
    ```
 
-2. Merge it and wait until **CI passed** is green on `main`. The release workflow checks
-   that the tagged commit is an ancestor of `main` and that CI succeeded on it, so tag only after this.
-
-   macOS and iOS don't run on pushes, and the release needs them on the same commit. Start them and wait for green:
+3. Wait until **CI passed** is green for the merged commit on the release branch. macOS and iOS don't run on pushes, and
+   the release needs them on the same commit. Start them and wait for green:
 
    ```sh
-   gh workflow run macos.yml --ref main
+   gh workflow run macos.yml --ref release/vX.Y
    ```
 
-3. Tag and push:
+4. Tag and push:
 
    ```sh
-   git tag -a vX.Y.Z -m "cadenza vX.Y.Z"
+   git fetch origin
+   git tag -a vX.Y.Z -m "cadenza vX.Y.Z" origin/release/vX.Y
    git push origin vX.Y.Z
    ```
 
+5. Send the update to phones when the app changed: [Phone app updates](#phone-app-updates-ota).
+
 `.github/workflows/release.yml` then:
 
-- verifies the tag is on `main`, and that CI and the macOS and iOS run passed on that commit,
+- verifies the tag is on its release branch, that the phone app's versions fit it, and that CI and the macOS and iOS run
+  passed on that commit,
+- pushes two images by digest, without a tag, and signs both with keyless Cosign:
+  - `ghcr.io/mutex-solutions/cadenza`, the server for `linux/amd64` and `linux/arm64` (`Dockerfile`);
+  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment, `linux/amd64` (`web.Dockerfile`;
+    its settings are in [deploy/hosted](deploy/hosted/README.md)),
 - builds the web app in a job without secrets; the next job embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `nodynamic` (never load a system libwebp). The server also uses `nopgxregisterdefaulttypes`:
@@ -45,23 +94,20 @@ Releases are built by GoReleaser when a version tag is pushed.
   `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz`, `cadenza-compose.tar.gz` (the
   Docker Compose stacks, `up.sh` and their README from `deploy/compose`, which `install-docker.sh` downloads) and
   `checksums.txt` into a **draft** GitHub release,
-- pushes two images by digest, without a tag:
-  - `ghcr.io/mutex-solutions/cadenza`, the server for `linux/amd64` and `linux/arm64` (`Dockerfile`);
-  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment, `linux/amd64` (`web.Dockerfile`;
-    its settings are in [deploy/hosted](deploy/hosted/README.md)),
-- signs both images and `checksums.txt` in a job that runs nothing else, verifies the signatures, and only then tags
-  the images with the release tag; `latest` moves only for stable `vX.Y.Z` tags,
+- signs `checksums.txt` in a job that runs nothing else and verifies the signature,
 - publishes the draft if its files are the ones in the signed checksums (`scripts/publish-release.sh`), and adds
-  `checksums.txt.sigstore.json`; a stable `vX.Y.Z` tag is marked **Latest**, a tag with a suffix (`v1.2.3-rc.1`) is a
-  pre-release,
-- regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
-  workflow updates the tap for **every** tag, prereleases included; only the `latest` image tag is restricted to
-  stable `vX.Y.Z`. (If the tap should follow stable tags only, the workflow needs a condition there.)
+  `checksums.txt.sigstore.json`; the newest stable `vX.Y.Z` is marked **Latest**, a tag with a suffix
+  (`v1.2.3-rc.1`) is a pre-release,
+- tags the two signed digests with the release tag, last of all; `latest` moves only for the newest stable `vX.Y.Z`,
+  prereleases and patches of an older line stay pinned to their tag
+  ([how to check a signature](SECURITY.md#verify-a-container-image)),
+- regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap`, from the signed
+  checksums, when the tap deploy key secret is set and this is the newest stable release.
 
 Images are published only for release tags, never for pushes to `main`.
 
 If a job fails, run the failed jobs again (`gh run rerun <run> --failed`). Until the job **Publish the release**, people
-see nothing of a release that failed, except its images once they are signed and tagged. Never publish the draft by
+see nothing of a release that failed: its images have no tag yet. Never publish the draft by
 hand: its files would have no signature.
 
 Never create a release for the tag by hand either: the workflow refuses a tag that already has a public release, so that
@@ -138,7 +184,7 @@ After the Release workflow succeeds for a version tag, `.github/workflows/androi
 `android.yml`) `cadenza-android-arm64.apk` and attaches it to that release, for installing on a phone with
 `adb install`, with its own signature (`cadenza-android-arm64.apk.sigstore.json`). It only runs for a successful Release workflow on a `v*` tag pushed to this repository, and it
 refuses to create a release: if the release does not exist or is still a draft it fails with an error, so a rejected tag (for example,
-one whose commit is not on `main` or has no green CI run) never gets a release or APK. That APK is signed with
+one whose commit is not on its release branch or has no green CI run) never gets a release or APK. That APK is signed with
 the same upload key as the test distributions, so a phone can move between them without uninstalling. In a fork
 without the `ANDROID_UPLOAD_*` secrets it is signed with the public debug key: fine for your own devices only. To
 attach an APK to an existing release, run
@@ -148,28 +194,35 @@ The same Release-success gate applies to the test distributions, which send a bu
 key when the secrets are set: `.github/workflows/android-firebase.yml` through Firebase App Distribution (testers
 install from App Tester; see [docs/maintainers/android-firebase-setup.md](docs/maintainers/android-firebase-setup.md)) and
 `.github/workflows/android-play.yml` to a Google Play testing track (see
-[docs/maintainers/android-play-setup.md](docs/maintainers/android-play-setup.md)). Both still run by hand for builds that are not tied to
+[docs/maintainers/android-play-setup.md](docs/maintainers/android-play-setup.md)). They skip a tag that is older than another release or
+candidate that is out, which would move testers back. Both still run by hand for builds that are not tied to
 a release; a rejected tag triggers neither. Google Play requires a yearly target SDK update: plan it into the
 yearly upgrade window with the other dependency updates.
 
 ## iOS app
 
-After the Release workflow succeeds for a version tag, `.github/workflows/ios-testflight.yml` builds the signed
-iOS release IPA and uploads it to TestFlight for internal testers (see
+After the Release workflow succeeds for a version tag of the newest line, `.github/workflows/ios-testflight.yml` builds
+the signed iOS release IPA and uploads it to TestFlight for internal testers; a candidate goes there as its release's
+version (see
 [docs/maintainers/ios-testflight-setup.md](docs/maintainers/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
 are not tied to a release; a rejected tag triggers neither. The unsigned iOS simulator
 app builds nightly and before a release (`.github/workflows/macos.yml`).
 
-A build run by hand takes its version from `expo.version` in `client/apps/mobile/app.json`. Set it to the
-next release (for example 0.2.9 while v0.2.8 is out) when work for it starts: TestFlight hides a build whose
-version is below one testers already have.
+A build run by hand takes its version from `expo.version` in `client/apps/mobile/app.json`, which on `main` is the
+next minor: TestFlight hides a build whose version is below one testers already have.
 
 ## Phone app updates (OTA)
 
-A fix to the phone app's JavaScript can reach store builds without a store release: run
-`.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only `main`
-may use), giving a tag like `v0.3.3-ota.1` whose `app.json` version equals those builds' version. Such a tag starts no
-release. Native changes still need a store build. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
+A patch release reaches the phones that have a store build of its minor without a store release. It never happens by
+itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only
+`main` may use), giving the release's tag:
+
+```sh
+gh workflow run ota.yml --ref main -f ref=vX.Y.Z -f platform=all -f message="What it fixes"
+```
+
+The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews the first
+build of the line, or the reviewer gets it too. Native changes need a store build, so they wait for the next minor. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
 
 ## Homebrew tap

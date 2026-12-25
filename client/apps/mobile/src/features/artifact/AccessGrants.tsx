@@ -121,7 +121,7 @@ export function AccessGrants(props: {
               key={g.id}
               icon={g.scope === "machine" ? "server" : "key"}
               title={name}
-              // A server before 0.3.4 doesn't know editing, so there is nothing to tell apart.
+              // A server before 0.4.0 doesn't know editing, so there is nothing to tell apart.
               sub={g.can_edit === undefined ? where : `${grantRole(g)} · ${where}`}
               right={<LinkButton label="Remove" danger accessibilityLabel={`Remove ${name}`} onPress={() => void revoke(g, name)} />}
             />,

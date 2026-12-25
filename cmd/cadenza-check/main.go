@@ -14,6 +14,7 @@ func main() {
 const usage = `usage: cadenza-check size [-update] [-seed] [-v] [-baseline file]
        cadenza-check licenses [-policy file]
        cadenza-check baselines [-against branch]
+       cadenza-check patch [-against branch]
        cadenza-check changes (-base commit [-head commit] | -all)
        cadenza-check shard -total n -index i [-weights file] [-packages file]
        cadenza-check quarantine [-list file]
@@ -27,6 +28,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) error{
 	"size":       func(a []string, o, _ io.Writer) error { return runSize(a, o) },
 	"licenses":   func(a []string, o, _ io.Writer) error { return runLicenses(a, o) },
 	"baselines":  func(a []string, o, _ io.Writer) error { return runBaselines(a, o) },
+	"patch":      func(a []string, o, _ io.Writer) error { return runPatch(a, o) },
 	"changes":    runChanges,
 	"shard":      func(a []string, o, _ io.Writer) error { return runShard(a, o) },
 	"quarantine": func(a []string, o, _ io.Writer) error { return runQuarantine(a, o) },

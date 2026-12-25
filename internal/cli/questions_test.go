@@ -119,11 +119,11 @@ func TestWithdrawCommand(t *testing.T) {
 	w.login()
 	_, post, qs := w.postAsking(3)
 	q1 := qs[0].(string)
-	out, code := w.runAs("0.3.4", "withdraw", q1)
+	out, code := w.runAs("0.4.0", "withdraw", q1)
 	if code != 0 || !strings.Contains(out, `"withdrawn":["`+q1+`"]`) {
 		t.Fatalf("withdraw one: %d %s %s", code, out, w.stderr.String())
 	}
-	if out, code := w.runAs("0.3.4", "wait", q1, "--timeout", "0"); code != spec.ExitDismissed || !strings.Contains(out, `"status":"withdrawn"`) {
+	if out, code := w.runAs("0.4.0", "wait", q1, "--timeout", "0"); code != spec.ExitDismissed || !strings.Contains(out, `"status":"withdrawn"`) {
 		t.Fatalf("wait on a withdrawn question: %d %s", code, out)
 	}
 	// A CLI from before withdrawing reads it as dismissed and stops waiting.

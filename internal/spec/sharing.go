@@ -175,7 +175,7 @@ type SentCopy struct {
 	Sync   string `json:"sync"`
 	State  string `json:"state"`
 	// SentBy is the agent that made or asked for it, if one did, on the
-	// computer MachineID (empty before v0.3.4). Nobody you share with sees it.
+	// computer MachineID (empty before v0.4.0). Nobody you share with sees it.
 	SentBy    string `json:"sent_by,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
 	CreatedAt int64  `json:"created_at"`
@@ -410,7 +410,7 @@ type PublishRequest struct {
 	// the copy goes out once.
 	Sync bool `json:"sync,omitempty"`
 	// Version is the published version Allow sends: the latest when the
-	// list was read. Send it back with an allow. A server before v0.3.4
+	// list was read. Send it back with an allow. A server before v0.4.0
 	// leaves it out.
 	Version int `json:"version,omitempty"`
 	// Number is Version as the apps' tabs count it, without the posts that

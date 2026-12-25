@@ -136,7 +136,7 @@ func TestOpenEditOnAnOlderServer(t *testing.T) {
 	readable(f)
 	f.answer("POST "+openPath+"/request", spec.OpenRequestOutput{Status: spec.OpenReadable})
 	r := f.run("", "open", openID, "--edit")
-	if r.code != spec.ExitNotAllowed || !strings.Contains(r.errOut.String(), "0.3.4") || strings.Contains(r.out.String(), "editable") {
+	if r.code != spec.ExitNotAllowed || !strings.Contains(r.errOut.String(), "0.4.0") || strings.Contains(r.out.String(), "editable") {
 		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
 	}
 	var in spec.OpenRequestInput

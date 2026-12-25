@@ -5,7 +5,7 @@ import { useServices } from "../../../app/services.tsx";
 const ASK_AGAIN_MS = 5000;
 
 /**
- * Whether this server takes answers together, Skip and proposals (since 0.3.4); undefined until it has said so. Asked
+ * Whether this server takes answers together, Skip and proposals (since 0.4.0); undefined until it has said so. Asked
  * only where something is open, and again while it can't be reached.
  */
 export function useCanQueue(ask: boolean): boolean | undefined {

@@ -154,9 +154,10 @@ What the operator of a Public server should know:
 ## Supply chain
 
 Dependencies are pinned and at least 14 days old when adopted; CI runs vulnerability and secret scans. Releases
-publish `checksums.txt`, which `cadenza upgrade` and the install scripts check. From v0.3.4 on, the release workflow
-signs that file, the container images and the Android APK with keyless [Cosign](https://docs.sigstore.dev/): the
-signature says which workflow of this repository made them, and there is no key to steal. `cadenza upgrade` and the
+publish `checksums.txt`, which `cadenza upgrade` and the install scripts check. The release workflow signs the
+container images from v0.3.4 on, and that file and the Android APK from v0.4.0 on, with keyless
+[Cosign](https://docs.sigstore.dev/): the signature says which workflow of this repository made them, and there is no
+key to steal. `cadenza upgrade` and the
 install scripts don't check signatures yet (issue #43), so check them yourself with
 [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/). If a check fails, don't use the file or image.
 
@@ -166,7 +167,7 @@ Download the archive, `checksums.txt` and `checksums.txt.sigstore.json` from the
 covers `checksums.txt`, and that names every archive of the release:
 
 ```sh
-tag=v0.3.4
+tag=v0.4.0
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
