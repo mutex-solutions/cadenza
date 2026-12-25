@@ -7,12 +7,25 @@ import { changesText, postParts } from "./spots.ts";
 /**
  * The words of one answer or comment. Only the fields someone filled in; sending is set while they are on their way,
  * why is the reason for a change to a proposal,
- * failed when a send went wrong, queued when they wait for Send all. list, body, send_id and post hold comments and a send whose outcome isn't known.
+ * failed when a send went wrong, to the session picked when the agent that asked can't get it, queued when they wait for Send all. list, body, send_id and post hold comments and a send whose outcome isn't known.
  */
 export type Words = Readonly<
   Partial<
     Record<
-      "choice" | "note" | "why" | "text" | "part" | "sending" | "failed" | "decision" | "queued" | "list" | "body" | "send_id" | "post",
+      | "choice"
+      | "note"
+      | "why"
+      | "text"
+      | "part"
+      | "sending"
+      | "failed"
+      | "decision"
+      | "queued"
+      | "list"
+      | "body"
+      | "send_id"
+      | "post"
+      | "to",
       string | null
     >
   >
@@ -27,13 +40,20 @@ export const wordsKey = {
   comment: (postId: string) => `${postId}.comment`,
   /** The comments collected on a version. */
   comments: (postId: string) => `${postId}.comments`,
+  /** The comments begun on parts of a version, neither sent nor collected. */
+  spots: (postId: string) => `${postId}.spots`,
   /** A send of an artifact's queue until its outcome is known. */
   send: (artifactId: string) => `${artifactId}.send`,
 };
 
 /** Whether there is anything to lose. */
-export function written(w: Words): boolean {
+function written(w: Words): boolean {
   return !!(w.choice || w.decision || w.note?.trim() || w.why?.trim() || w.text?.trim());
+}
+
+/** The same, also for a list of comments. */
+export function holdsWords(w: Words): boolean {
+  return written(w) || !!w.list;
 }
 
 /** Sends words. They stay kept until the server has them, and when it refuses. */
@@ -66,9 +86,14 @@ export function keepWhileSending(read: () => Words, keep: (words: Words) => void
   };
 }
 
+/** Whether comments on this version wait here: collected, or begun and not sent. */
+export function commentsWait(postId: string, read: (key: string) => Words): boolean {
+  return [wordsKey.comment(postId), wordsKey.comments(postId), wordsKey.spots(postId)].some((key) => holdsWords(read(key)));
+}
+
 /** Whether something is written on this version: a version that arrives now must not take its place on screen. */
 export function writingOn(view: ThreadView, postId: string, read: (key: string) => Words): boolean {
-  if (written(read(wordsKey.comment(postId))) || read(wordsKey.comments(postId)).list) return true;
+  if (commentsWait(postId, read)) return true;
   // Words left at a question you skipped wait for Answer after all; they hold nothing.
   const skipped = new Set(view.replies.filter((r) => r.skipped).map((r) => r.question));
   return view.questions.some(

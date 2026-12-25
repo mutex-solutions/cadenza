@@ -85,7 +85,7 @@ export function useRecipient(rule: (access: ArtifactAccess | undefined) => Recip
   };
 }
 
-export function RecipientLine(props: { who: Recipient | undefined; sessionId: string | undefined; pick: (id: string) => void }) {
+export function RecipientLine(props: { who: Recipient | undefined; sessionId?: string; pick: (id: string) => void }) {
   const { colors } = useTheme();
   if (!props.who) return null;
   return (

@@ -7,6 +7,7 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
 
 /** The app's colours the page draws with, so it matches the screen around it. */
 interface HostColors {
@@ -205,6 +206,7 @@ const BRIDGE = `
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
+${QUESTIONS_SCRIPT}
   window.__cz = {
     // at: the place each paged post opens on, by its id.
     render: function (posts, at) {
@@ -246,6 +248,7 @@ const BRIDGE = `
         o.pages = pagesOf(post.id, (at || {})[post.id]);
         try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
+        placeQuestions(post.id);
       });
     },
     part: function (name, text) {
@@ -286,6 +289,8 @@ const BRIDGE = `
       var v = viewers[postId];
       if (v && v.pageBack) v.pageBack();
     },
+    questions: questions,
+    where: whereQuestion,
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
     leaveFullScreen: function () {
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
@@ -400,6 +405,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     "#posts .cz-fold{font:inherit;color:inherit}",
     `.cz-md{font-size:${px(17, t.scale)};line-height:${px(27, t.scale)}}`,
     ...SIZES,
+    ...QUESTIONS_CSS,
   ].join("\n");
 }
 

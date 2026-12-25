@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Pressable } from "react-native";
 import { Text } from "../../../ui/Text";
@@ -8,11 +8,19 @@ import { uploadFiles } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { pickPhotos } from "../../../native/photos";
 import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../../../test/artifact";
-import { EditorsContext } from "../Recipient";
-import { ReplyPanel } from "./ReplyPanel";
+import { useQuestions } from "../questions/useQuestions";
+import { EditorsContext, useEditors } from "../Recipient";
+import { ReplyPanel as Panel } from "./ReplyPanel";
 
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../../native/photos", () => ({ pickPhotos: jest.fn() }));
+
+/** The panel with the questions of the version, as the artifact screen gives them. */
+function ReplyPanel(props: Omit<ComponentProps<typeof Panel>, "questions">) {
+  const editors = useEditors(props.view);
+  const questions = useQuestions({ ...props, agent: "Claude Code", editors, place: {}, setSheet: () => undefined, toTop: () => undefined });
+  return <Panel {...props} questions={questions} />;
+}
 
 const upload = jest.mocked(uploadFiles);
 const pick = jest.mocked(pickPhotos);
@@ -199,6 +207,17 @@ describe("ReplyPanel", () => {
     expect(s.client.call).toHaveBeenCalledWith("dismiss", { params: { id: "q1" } });
     expect(s.props.onSent).toHaveBeenCalledTimes(2);
   });
+  it("asks only the question you are at when there are many, and leaves a proposal to its card", async () => {
+    const proposal = aQuestion({ id: "q3", choices: undefined, proposal_html: "<p>Do it</p>", text_html: "<p>OK?</p>" });
+    const s = setup(aView({ questions: [aQuestion(), aQuestion({ id: "q2", text_html: "<p>Which size?</p>", created_at: 9e12 })] }));
+    const out = await renderInApp(s.ui, s);
+    expect(screen.getByText("Which colour?")).toBeTruthy();
+    expect(screen.queryByText("Which size?")).toBeNull();
+    await out.unmount();
+    const t = setup(aView({ questions: [proposal] }));
+    await renderInApp(t.ui, t);
+    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
+  });
   it("sends an answer with a photo to the agent you picked when the asker is gone", async () => {
     const codex = { session_id: "s_c0de11", agent: "codex", machine: "vm-03", by: "grant" };
     const access = { artifact_id: "t1", rule: "follow", hidden: false, readers: 1, grants: [], editors: [codex] };
@@ -240,7 +259,7 @@ describe("ReplyPanel", () => {
     const s = setup(view);
     await renderInApp(s.ui, s);
     expect(screen.getByText("Your replies")).toBeTruthy();
-    expect(screen.getByText("Answer: Red")).toBeTruthy();
+    expect(screen.getByText(/^You answered Red/)).toBeTruthy();
     expect(screen.getByText("Agent: On it")).toBeTruthy();
     expect(screen.getByText("Delivered to the agent")).toBeTruthy();
     expect(screen.getByText("Approved")).toBeTruthy();

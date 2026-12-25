@@ -11,6 +11,8 @@ export interface WordsStore {
   read(key: string): Words;
   /** Words without anything in them go. */
   keep(key: string, words: Words): void;
+  /** Resolves once what was kept is on the device, and fails when it isn't. For a store that writes behind. */
+  saved?(): Promise<void>;
 }
 
 /** What you say to a proposal. "change" needs the new wording. */
@@ -57,7 +59,14 @@ export function canSend(q: QuestionView, words: Words): boolean {
 
 /** Puts an answer in the queue. */
 export function queueAnswer(store: WordsStore, q: QuestionView, words: Words): void {
-  store.keep(wordsKey.answer(q.id), { choice: words.choice, note: words.note, why: words.why, decision: words.decision, queued: "1" });
+  store.keep(wordsKey.answer(q.id), {
+    choice: words.choice,
+    note: words.note,
+    why: words.why,
+    decision: words.decision,
+    to: words.to,
+    queued: "1",
+  });
 }
 
 /** Takes an answer out of the queue to change it: its words are in the form again. */
@@ -101,6 +110,8 @@ export interface QueuedComment {
   part?: string;
   /** The exact spot, e.g. a line or a point on a picture. It says more than part. */
   spot?: Spot;
+  /** The session picked for it, when the agent that made the version can't get it. */
+  to?: string;
 }
 
 function isComment(v: unknown): v is QueuedComment {
@@ -109,6 +120,7 @@ function isComment(v: unknown): v is QueuedComment {
     typeof c?.id === "string" &&
     typeof c.text === "string" &&
     (c.part === undefined || typeof c.part === "string") &&
+    (c.to === undefined || typeof c.to === "string") &&
     (c.spot === undefined || typeof c.spot?.attachment === "number")
   );
 }
@@ -140,6 +152,7 @@ export function keepComment(store: WordsStore, postId: string, comment: Omit<Que
     text: comment.text.trim(),
     ...(comment.part ? { part: comment.part } : {}),
     ...(comment.spot ? { spot: comment.spot } : {}),
+    ...(comment.to ? { to: comment.to } : {}),
   };
   const known = list.some((c) => c.id === id);
   keepComments(store, postId, known ? list.map((c) => (c.id === id ? next : c)) : [...list, next]);
@@ -151,6 +164,21 @@ export function dropComment(store: WordsStore, postId: string, id: string): void
     postId,
     commentsOf((key) => store.read(key), postId).filter((c) => c.id !== id),
   );
+}
+
+const partOf = (spot: Spot) => `${spot.attachment}:${spot.block ?? ""}`;
+
+/** The words begun for a comment on this part of a version. */
+export function spotDraft(read: (key: string) => Words, postId: string, spot: Spot): string {
+  return parseComments(read(wordsKey.spots(postId)).list).find((c) => c.id === partOf(spot))?.text ?? "";
+}
+
+/** Keeps the words begun for a comment on a part, until it is sent or collected. Without words it goes. */
+export function keepSpotDraft(store: WordsStore, postId: string, spot: Spot, text: string): void {
+  const key = wordsKey.spots(postId);
+  const others = parseComments(store.read(key).list).filter((c) => c.id !== partOf(spot));
+  const list = text.trim() ? [...others, { id: partOf(spot), text }] : others;
+  store.keep(key, { list: list.length ? JSON.stringify(list) : undefined });
 }
 
 /** Where a comment points, in the words the version uses for it. */

@@ -20,6 +20,7 @@ describe("CommentSheet", () => {
       body: { post_id: "p1", kind: "comment", text: "Use the new copy", spot: target.spot },
     });
     expect(shell.toast).toHaveBeenCalledWith("Comment sent to Claude Code");
+    expect(screen.queryByTestId("comment-queue")).toBeNull();
   });
 
   it("names the part and its page as readers see them", async () => {

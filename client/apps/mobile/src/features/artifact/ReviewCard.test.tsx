@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { aQuestion, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
-import { AskCard } from "./AskCard";
+import { ReviewCard } from "./ReviewCard";
 
 function setup(q: QuestionView, fail = false, latestPostId?: string) {
   const client = fakeClient({
@@ -16,49 +16,16 @@ function setup(q: QuestionView, fail = false, latestPostId?: string) {
   });
   const shell = fakeShell();
   const onDone = jest.fn();
-  return { client, shell, onDone, ui: <AskCard q={q} agent="codex" onDone={onDone} latestPostId={latestPostId} /> };
+  return { client, shell, onDone, ui: <ReviewCard q={q} agent="codex" onDone={onDone} latestPostId={latestPostId} /> };
 }
 
-describe("AskCard", () => {
-  it("shows who asks, the question as text and the choices as radios", async () => {
-    const s = setup(aQuestion());
-    await renderInApp(s.ui, s);
-    expect(screen.getByText(/Codex asks/)).toBeTruthy();
-    expect(screen.getByText("Which colour?")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "1. Red" }).props.accessibilityState).toEqual({ checked: false });
-    expect(screen.getByRole("radio", { name: "2. Blue" })).toBeTruthy();
-    expect(screen.queryByLabelText("Note, optional")).toBeNull();
-    expect(screen.getByText("Optional")).toBeTruthy();
-  });
-  it("Send is off until a choice or a note, and a second tap on a choice clears it", async () => {
-    const s = setup(aQuestion());
-    await renderInApp(s.ui, s);
-    const send = () => screen.getByTestId("send-answer");
-    expect(send().props.accessibilityState.disabled).toBe(true);
-    await fireEvent.press(screen.getByRole("radio", { name: "2. Blue" }));
-    expect(screen.getByRole("radio", { name: "2. Blue" }).props.accessibilityState).toEqual({ checked: true });
-    expect(send().props.accessibilityState.disabled).toBe(false);
-    await fireEvent.press(screen.getByRole("radio", { name: "2. Blue" }));
-    expect(send().props.accessibilityState.disabled).toBe(true);
-    await fireEvent.changeText(screen.getByLabelText("Note, optional"), "   ");
-    expect(send().props.accessibilityState.disabled).toBe(true);
-  });
-  it("asks for an answer, not an optional note, when there are no choices", async () => {
-    const s = setup(aQuestion({ choices: undefined }));
-    await renderInApp(s.ui, s);
-    expect(screen.getByPlaceholderText("Your answer")).toBeTruthy();
-    expect(screen.queryByText("Optional")).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText("Your answer"), "Teal");
-    await fireEvent.press(screen.getByTestId("send-answer"));
-    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: undefined, text: "Teal" } });
-  });
-
+describe("ReviewCard", () => {
   it("points a request for changes at a part of the version", async () => {
     const q = aQuestion({ review: true, choices: undefined, post_id: "p1" });
     const s = setup(q);
     const data = { slots: [{ name: "sum", label: "Summary" }] };
     const posts = [{ id: "p1", seq: 1, title: "x", created_at: 0, attachments: [{ index: 0, template: "x", data }] }];
-    await renderInApp(<AskCard q={q} agent="codex" onDone={s.onDone} posts={posts} />, s);
+    await renderInApp(<ReviewCard q={q} agent="codex" onDone={s.onDone} posts={posts} />, s);
     expect(screen.queryByRole("button", { name: "Summary" })).toBeNull();
     await fireEvent.press(screen.getByTestId("ask-changes"));
     await fireEvent.press(screen.getByRole("button", { name: "Summary" }));
@@ -69,25 +36,10 @@ describe("AskCard", () => {
       body: { verdict: "request_changes", text: "Shorter", post_id: "p1", spot: { attachment: 0, block: "sum" } },
     });
   });
-  it("answers with the choice and trimmed note, then offers to take it back", async () => {
-    const s = setup(aQuestion());
-    await renderInApp(s.ui, s);
-    await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
-    await fireEvent.changeText(screen.getByLabelText("Note, optional"), "  darker please ");
-    await fireEvent.press(screen.getByTestId("send-answer"));
-    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", text: "darker please" } });
-    expect(s.onDone).toHaveBeenCalledTimes(1);
-    const [msg, undo] = s.shell.toast.mock.calls[0]!;
-    expect(msg).toBe("Answer sent");
-    undo?.();
-    await Promise.resolve();
-    expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r9" } });
-  });
   it("shows the error when the answer fails", async () => {
-    const s = setup(aQuestion(), true);
+    const s = setup(aQuestion({ review: true, choices: undefined }), true);
     await renderInApp(s.ui, s);
-    await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
-    await fireEvent.press(screen.getByTestId("send-answer"));
+    await fireEvent.press(screen.getByTestId("approve"));
     expect(await screen.findByText("Already answered.")).toBeTruthy();
     expect(s.onDone).not.toHaveBeenCalled();
   });
@@ -103,7 +55,11 @@ describe("AskCard", () => {
     expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { verdict: "approve" } });
-    expect(s.shell.toast.mock.calls[0]![0]).toBe("Approved. Sent to Codex");
+    const [said, undo] = s.shell.toast.mock.calls[0]!;
+    expect(said).toBe("Approved. Sent to Codex");
+    undo?.();
+    await Promise.resolve();
+    expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r9" } });
   });
   it("a review's Ask for changes needs a note before Send", async () => {
     const s = setup(aQuestion({ review: true }));

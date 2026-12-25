@@ -16,14 +16,18 @@ appId: solutions.mutex.cadenza
     timeout: 30000
 - assertVisible: ${QUESTION}
 - tapOn: ".*${CHOICE}"
-# A note with the keyboard still up: one tap on Send must send (not only
-# close the keyboard).
+# Your own words open a sheet. With the keyboard still up, one tap on Send must
+# send (not only close the keyboard).
 - tapOn:
     id: "ask-note"
+- tapOn:
+    id: "answer-text"
 - inputText: "From the phone"
 - tapOn:
-    id: "send-answer"
+    id: "answer-send"
 - extendedWaitUntil:
-    notVisible:
-      id: "ask-card"
+    visible:
+      id: "answered-card"
     timeout: 20000
+- assertNotVisible:
+    id: "ask-card"

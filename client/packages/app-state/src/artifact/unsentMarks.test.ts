@@ -41,6 +41,14 @@ describe("UnsentMarks", () => {
     expect(told()).toEqual([true, false]);
   });
 
+  it.each([wordsKey.comments("p1"), wordsKey.spots("p1")])("counts the comments kept under %s", async (key) => {
+    const { marks, write, told } = setup();
+    marks.shown(view, true);
+    await write(key, { list: "[{}]" });
+    await write(key, {});
+    expect(told()).toEqual([true, false]);
+  });
+
   it.each([wordsKey.comment("p1"), wordsKey.changes("q1"), wordsKey.again("q1")])("counts words under %s", async (key) => {
     const { marks, write, told } = setup();
     marks.shown(view, true);

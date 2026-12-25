@@ -27,6 +27,7 @@ import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
 import { findNotificationSource, navReducer } from "./src/lib/nav";
+import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
@@ -268,7 +269,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     case "artifact":
       return (
         <AboveKeyboard>
-          <Home open={{ source: top.source, id: top.id, at: top.at }} upload={upload} setUpload={setUpload} />
+          <Home open={{ source: top.source, id: top.id, at: top.at, place: placeOn(top) }} upload={upload} setUpload={setUpload} />
         </AboveKeyboard>
       );
     case "library":

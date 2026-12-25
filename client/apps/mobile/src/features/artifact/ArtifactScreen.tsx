@@ -1,8 +1,7 @@
-import { artifactCards, followSessions, postPages, type AddressPlace } from "@cadenza/app-state";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, shortAgo, type RowItem } from "@cadenza/app-state";
+import { agentLabel, artifactCards, followSessions, keepComment, postPages, type AddressPlace, type RowItem } from "@cadenza/app-state";
 import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
@@ -10,35 +9,37 @@ import { ReplyPanel } from "./reply/ReplyPanel";
 import { ApiError } from "@cadenza/app-transport";
 import { errorText, useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
+import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
 import { MONO, useTheme } from "../../theme";
-import { AccessCard } from "./AccessCard";
-import { PublishCards } from "./PublishCards";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
-import { AnsweredCard } from "./AnsweredCard";
-import { AskCard } from "./AskCard";
-import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
-import { useArchive } from "./useArchive";
+import { ArtifactHead } from "./ArtifactHead";
+import { markersOf, roundTabs } from "./artifactView";
 import { PagesBar } from "./PagesBar";
-import { EditorsContext, useEditors } from "./Recipient";
-import { MadeBy } from "./MadeBy";
-import { OriginLine } from "./OriginLine";
 import { PickingBar } from "./PickingBar";
-import { PutBack } from "./PutBack";
-import { RoundTabs } from "./RoundTabs";
-import { StateLines } from "./StateLines";
+import { AnswerSheet } from "./questions/AnswerSheet";
+import { QuestionBar } from "./questions/QuestionBar";
+import { QuestionList } from "./questions/QuestionList";
+import { ALL, type QuestionSheet } from "./questions/useAnswering";
+import { useQuestions } from "./questions/useQuestions";
+import { EditorsContext, useEditors } from "./Recipient";
+import { RequestCards } from "./RequestCards";
 import { UnreachedHead } from "./UnreachedHead";
+import { useArchive } from "./useArchive";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
 import { useOpenAt } from "./useOpenAt";
 import { usePostPages } from "./usePostPages";
+import { useReadingPlace } from "./useReadingPlace";
+import { useScrollBack } from "./useScrollBack";
 import { useRememberOpened } from "./useRememberOpened";
-import { UnsentCard } from "./UnsentCard";
-import { useShownPost, useUnsent, useUnsentMark } from "./useWords";
-import { WaitsElsewhere } from "./WaitsElsewhere";
+import { useShownPost, useUnsentMark } from "./useWords";
+
+/** How much shows above a question you go to. */
+const ABOVE = 12;
 
 // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
 // was gone and is back has none either.
@@ -48,14 +49,16 @@ function shownError(failure: unknown, has: boolean): string {
 }
 
 /**
- * One artifact: its header, round tabs, the agent's request cards, then the chosen round in the locked-down viewer.
- * One scroll view holds all of it, so nothing is pinned over the body. A web page in full screen hides the rest.
+ * One artifact: its header, round tabs, what the agent asks, then the chosen round in the locked-down viewer.
+ * One scroll view holds all of it, so only the question bar stays in sight. A web page in full screen hides the rest.
  */
 export function ArtifactScreen(props: {
   id: string;
   sourceName?: string;
   /** The version and page a link names; another link is another object. */
   at?: AddressPlace;
+  /** Where you were on this screen, written to while it shows. */
+  place?: ReadingPlace;
   /** A web page fills the screen, or no longer does. It must keep its identity. */
   onFullScreen?: (on: boolean) => void;
   bar: { onBack: () => void; sidebar?: { shown: boolean; toggle: () => void; needsYou: number } };
@@ -69,8 +72,11 @@ export function ArtifactScreen(props: {
   const [panel, setPanel] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<QuestionSheet | null>(null);
   const [comment, setComment] = useState<CommentTarget | null>(null);
   const full = useFullScreen(props.onFullScreen);
+  const { place, linked } = useReadingPlace(props.place, props.at);
+  const back = useScrollBack(place, (y) => full.scroll.current?.scrollTo({ y, animated: false }));
   // Hidden, not removed: a half-written answer stays, and the WebView does not reload.
   const around = full.on && styles.hidden;
   const req = useArtifactRequests(props.id, view);
@@ -106,8 +112,13 @@ export function ArtifactScreen(props: {
   const all = useMemo(() => view?.posts ?? [], [view?.posts]);
   const latest = all[all.length - 1];
   // A new round arriving moves the tabs to it unless another round was picked, or something is being written here.
-  const { shown, pick: setRound } = useShownPost(view, panel || !!picking || !!comment);
-  const unsent = useUnsent(view, shown?.id);
+  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, panel || !!picking || !!comment || !!sheet, place);
+  // Where the questions at the top and the page start, to scroll to a question.
+  const topAt = useRef(0);
+  const pageAt = useRef(0);
+  const agent = view ? agentLabel(view.thread.agent) : "the agent";
+  const qs = useQuestions({ view, postId: shown?.id, agent, editors, place, setSheet, toTop: () => full.scrollTo(topAt.current - ABOVE) });
+  const pickPart = shown ? () => setPicking(shown.id) : undefined;
   const posts: HostPost[] = useMemo(
     () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
     [shown],
@@ -116,14 +127,15 @@ export function ArtifactScreen(props: {
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const archive = useArchive(props.id, () => void refresh());
   const kept = useKeptFiles(shown?.attachments);
-  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest });
-  useOpenAt(props.at, all, setRound, pages.goTo);
+  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
+  useOpenAt(props.at === linked ? undefined : props.at, all, setRound, pages.goTo);
   const missing = notSaved(kept.notKept);
 
   const t = view?.thread;
-  // Cards belong to the version shown; others get a one-line pointer.
-  const cards = view ? artifactCards(view, shown?.id) : null;
-  const open = cards ? [...cards.reviews, ...cards.questions] : [];
+  // A comment can wait where something is sent later: your decision, or answers.
+  const canCollect =
+    qs.canQueue &&
+    (!!(view && artifactCards(view, shown?.id).reviews.length) || qs.asked.some((a) => a.state === "open" || a.state === "waiting"));
   const tabs = roundTabs(all, view?.questions, t?.title);
   const screen = (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
@@ -134,11 +146,26 @@ export function ArtifactScreen(props: {
           view={view}
           version={shown?.seq}
           onReply={() => setPanel(true)}
-          onComment={shown ? () => setPicking(shown.id) : undefined}
+          onComment={pickPart}
           onChanged={() => void refresh()}
         />
         <PagesBar nav={pages.nav} />
       </View>
+      {qs.bar.show ? (
+        <View style={around}>
+          <QuestionBar
+            text={qs.bar.text}
+            onPrevious={qs.previous}
+            onNext={qs.next}
+            onList={() => setSheet({ name: "list" })}
+            waiting={qs.waiting}
+            sending={qs.busy === ALL}
+            held={!!qs.held}
+            error={qs.waiting ? qs.errors[ALL] || qs.held : ""}
+            onSendAll={() => void qs.sendAll()}
+          />
+        </View>
+      ) : null}
       {picking ? <PickingBar onCancel={() => setPicking(null)} /> : null}
       {!t && unreached ? (
         <UnreachedHead title={row?.title} sourceName={props.sourceName} />
@@ -155,9 +182,17 @@ export function ArtifactScreen(props: {
             style={styles.fill}
             contentContainerStyle={full.on ? styles.whole : styles.content}
             scrollEnabled={!full.on}
-            onScroll={(e) => pages.onScroll(e.nativeEvent.contentOffset.y)}
+            onLayout={(e) => back.onLayout(e.nativeEvent.layout.height)}
+            onScrollBeginDrag={back.onDrag}
+            onScroll={(e) => {
+              pages.onScroll(e.nativeEvent.contentOffset.y);
+              if (!full.on) back.onScroll(e.nativeEvent.contentOffset.y);
+            }}
             scrollEventThrottle={64}
-            onContentSizeChange={pages.onContentSizeChange}
+            onContentSizeChange={(_, h) => {
+              pages.onContentSizeChange();
+              back.onSize(h);
+            }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             refreshControl={
@@ -172,40 +207,19 @@ export function ArtifactScreen(props: {
               />
             }
           >
-            <View testID="artifact-around" style={around}>
-              <View style={styles.head}>
-                <Text
-                  style={[styles.crumb, { color: colors.muted }]}
-                  accessibilityLabel={`Where this is: ${crumbs(t, props.sourceName, row).join(", ")}`}
-                >
-                  {crumbs(t, props.sourceName, row).join(" · ")}
-                </Text>
-                <Text
-                  testID="artifact-title"
-                  accessibilityRole="header"
-                  accessibilityLabel={t.title || "Untitled"}
-                  textBreakStrategy="balanced"
-                  style={[styles.title, { color: colors.text }]}
-                >
-                  {t.title?.replace(/([-_])(?=\S)/g, "$1\u200b") || "Untitled"}
-                </Text>
-                <Text testID="artifact-meta" style={[styles.meta, { color: colors.muted }]}>
-                  {metaLine(t, all, shown?.id, shortAgo(t.updated_at), row)}
-                </Text>
-                <MadeBy posts={all} id={shown?.id} thread={t} style={[styles.meta, { color: colors.muted }]} />
-                {view.origin ? <OriginLine origin={view.origin} /> : null}
-                <StateLines view={view} onRestore={() => archive(false)} />
-                {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shown?.id ?? ""} onChange={setRound} /> : null}
-                <PutBack
-                  view={view}
-                  postId={shown?.id}
-                  onDone={(postId) => {
-                    setRound(postId);
-                    void refresh();
-                  }}
-                  onRefused={() => void refresh()}
-                />
-              </View>
+            <View testID="artifact-around" style={around} onLayout={(e) => (pageAt.current = e.nativeEvent.layout.height)}>
+              <ArtifactHead
+                view={view}
+                sourceName={props.sourceName}
+                row={row}
+                tabs={tabs}
+                shownId={shown?.id}
+                onVersion={setRound}
+                newer={newer}
+                onNewer={showNewer}
+                onRestore={() => archive(false)}
+                onChanged={() => void refresh()}
+              />
               {offline ? (
                 <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>
                   Can&apos;t reach {props.sourceName ?? "the source"}. Showing what was saved.
@@ -218,27 +232,17 @@ export function ArtifactScreen(props: {
                   {missing}
                 </Text>
               ) : null}
-              {open.map((q) => (
-                <AskCard
-                  key={q.id}
-                  q={q}
-                  agent={q.asked_by?.agent ?? t.agent}
-                  latestPostId={latest?.id}
-                  posts={all}
-                  onDone={() => void refresh()}
-                />
-              ))}
-              {unsent.map((u) => (
-                <UnsentCard key={u.key} unsent={u} />
-              ))}
-              {cards?.answered.map((c) => (
-                <AnsweredCard key={c.reply.id} card={c} agent={c.reply.to?.agent ?? t.agent} posts={all} onDone={() => void refresh()} />
-              ))}
-              <WaitsElsewhere questions={cards?.elsewhere ?? []} posts={all} tabs={tabs} onShow={setRound} />
-              {req.requests.map((r) => (
-                <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
-              ))}
-              <PublishCards req={req} above={open.length + (cards?.answered.length ?? 0) + req.requests.length} />
+              <RequestCards
+                view={view}
+                postId={shown?.id}
+                questions={qs}
+                requests={req}
+                onChanged={() => void refresh()}
+                onVersion={setRound}
+                onComment={pickPart}
+                onList={() => setSheet({ name: "list" })}
+                onTop={(y) => (topAt.current = y)}
+              />
             </View>
             <PostWebView
               serverUrl={serverUrl}
@@ -249,6 +253,11 @@ export function ArtifactScreen(props: {
               part={kept.part}
               openKept={(sha256) => void kept.openKept(sha256)}
               readKept={kept.readKept}
+              questions={qs.placed}
+              onQuestion={qs.act}
+              onUnplaced={qs.unplaced}
+              find={qs.find}
+              onWhere={(_, px) => full.scrollTo(pageAt.current + px - ABOVE)}
               pickFor={picking}
               {...pages.viewer}
               full={full.on}
@@ -263,6 +272,7 @@ export function ArtifactScreen(props: {
             <ReplyPanel
               view={view}
               postId={shown?.id}
+              questions={qs}
               visible={panel}
               onClose={() => setPanel(false)}
               onSent={() => void refresh()}
@@ -276,10 +286,13 @@ export function ArtifactScreen(props: {
           <CommentSheet
             target={comment}
             post={all.find((p) => p.id === comment?.postId)}
-            agent={t ? agentLabel(t.agent) : "the agent"}
+            agent={agent}
             onClose={() => setComment(null)}
             onSent={() => void refresh()}
+            onQueue={canCollect ? (at, text, to) => keepComment(qs.store, at.postId, { text, spot: at.spot, to }) : undefined}
           />
+          <QuestionList questions={qs} post={shown} visible={sheet?.name === "list"} onClose={() => setSheet(null)} />
+          <AnswerSheet questions={qs} sheet={sheet} onClose={() => setSheet(null)} />
         </>
       )}
     </View>
@@ -293,9 +306,5 @@ const styles = StyleSheet.create({
   hidden: { display: "none" },
   whole: { flexGrow: 1 },
   content: { paddingBottom: 40 },
-  head: { paddingHorizontal: 16, paddingTop: 6 },
   note: { fontFamily: MONO, fontSize: 14, padding: 16 },
-  crumb: { fontFamily: MONO, fontSize: 13, lineHeight: 24 },
-  title: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 8 },
-  meta: { fontFamily: MONO, fontSize: 13, lineHeight: 23, marginTop: 4 },
 });

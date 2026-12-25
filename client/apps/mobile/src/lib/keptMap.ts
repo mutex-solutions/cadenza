@@ -9,6 +9,8 @@ export class KeptMap<T> {
   /** The last write of each source, so they land in order; and the sources that changed since it started. */
   private readonly writing = new Map<string, Promise<void>>();
   private readonly waiting = new Set<string>();
+  /** The sources whose last write failed. */
+  private readonly failed = new Set<string>();
   /** Goes up when a source is forgotten: what was under way for it then brings nothing back. */
   private readonly forgotten = new Map<string, number>();
 
@@ -48,6 +50,12 @@ export class KeptMap<T> {
     this.save(source);
     if (had) this.changed();
     await this.writing.get(source);
+  }
+
+  /** Resolves once what the source holds now is in store; fails when the phone couldn't write it. */
+  async saved(source: string): Promise<void> {
+    await this.writing.get(source);
+    if (this.failed.has(source)) throw new Error("The phone couldn't write");
   }
 
   /** Brings back what was kept for a source before the app closed, and keeps it in store from now on. */
@@ -102,7 +110,12 @@ export class KeptMap<T> {
     // A phone that can't write keeps the values while the app runs.
     this.writing.set(
       source,
-      before.then(() => this.write(source)).catch(() => undefined),
+      before
+        .then(() => this.write(source))
+        .then(
+          () => void this.failed.delete(source),
+          () => void this.failed.add(source),
+        ),
     );
   }
 }

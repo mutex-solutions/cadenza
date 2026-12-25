@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { Dimensions, Linking } from "react-native";
 import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
+import type { HostQuestion } from "../../lib/hostQuestions";
 import { PostWebView } from "./PostWebView";
 import { AppearanceContext } from "../../theme";
 import { screenReaderProblems } from "../../test/a11y";
@@ -346,5 +347,50 @@ describe("PostWebView", () => {
       await send({ type: "ready" });
       expect(drawnWith()).toEqual([jsCall("render", PAGED, { p1: go.place })]);
     });
+  });
+
+  const question: HostQuestion = {
+    id: "q1",
+    at: { attachment: 0, block: "goal" },
+    head: "Claude Code asks",
+    html: "<p>Which?</p>",
+    open: true,
+    choices: [],
+    buttons: [],
+  };
+  it("gives the page the questions after the post they belong to, and again only when they change", async () => {
+    const props = { ...setup(), questions: [question], onUnplaced: jest.fn(), onQuestion: jest.fn() };
+    const { rerender } = await render(<PostWebView {...props} />);
+    await frames();
+    await send({ type: "ready" });
+    const calls = () => mockInject.mock.calls.map((c) => c[0]);
+    const drawn = calls().indexOf(jsCall("render", POSTS));
+    expect(drawn).toBeGreaterThanOrEqual(0);
+    expect(calls().indexOf(jsCall("questions", "p1", [question]))).toBeGreaterThan(drawn);
+    await rerender(<PostWebView {...props} />);
+    expect(calls().filter((c) => String(c).includes(".questions("))).toHaveLength(1);
+    await rerender(<PostWebView {...props} questions={[]} />);
+    expect(mockInject).toHaveBeenLastCalledWith(jsCall("questions", "p1", []));
+    await send({ type: "unplaced", postId: "p1", ids: ["q1"] });
+    await send({ type: "unplaced", postId: "p0", ids: [] });
+    expect(props.onUnplaced.mock.calls).toEqual([[["q1"]]]);
+    await send({ type: "question", id: "q1", act: "choose", choice: 1 });
+    expect(props.onQuestion).toHaveBeenCalledWith("q1", "choose", 1);
+  });
+  it("asks the page where a question is, each time it is looked for", async () => {
+    const props = { ...setup(), questions: [question], onWhere: jest.fn() };
+    const { rerender } = await render(<PostWebView {...props} find={{ id: "q1" }} />);
+    await frames();
+    await send({ type: "ready" });
+    await rerender(<PostWebView {...props} find={{ id: "q1" }} />);
+    expect(mockInject.mock.calls.filter((c) => c[0] === jsCall("where", "q1"))).toHaveLength(2);
+    await send({ type: "where", id: "q1", px: 420 });
+    expect(props.onWhere).toHaveBeenCalledWith("q1", 420);
+  });
+  it("sends no questions to a page that never had any", async () => {
+    await render(<PostWebView {...setup()} questions={[]} />);
+    await frames();
+    await send({ type: "ready" });
+    expect(mockInject.mock.calls.some((c) => String(c[0]).includes(".questions("))).toBe(false);
   });
 });

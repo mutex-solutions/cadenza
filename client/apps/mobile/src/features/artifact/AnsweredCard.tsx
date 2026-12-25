@@ -9,6 +9,8 @@ import {
   answerWords,
   correctionArrived,
   notPickedUp,
+  askedText,
+  questionWords,
   wordsKey,
 } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
@@ -19,7 +21,7 @@ import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Message } from "../../ui/Message";
-import { AskCard } from "./AskCard";
+import { ReviewCard } from "./ReviewCard";
 import { useWords } from "./useWords";
 
 /** How much of the question shows until Show all. */
@@ -27,10 +29,11 @@ const ASKED_LINES = 2;
 
 /**
  * An answer you sent, kept on the version it was given on: what was asked, what you said, when, and whether the agent
- * has it. Once it does, Answer again opens the question below and sends a correction; one half written is open again.
- * When that session has ended, it says so instead.
+ * has it. Once it does, Answer again sends a correction: of a question in a sheet (onAgain), of a review below the card,
+ * where one half written is open again. When the
+ * session that asked has ended, it says so instead.
  */
-export function AnsweredCard(props: { card: Answered; agent: string; posts: PostView[]; onDone: () => void }) {
+export function AnsweredCard(props: { card: Answered; agent: string; posts: PostView[]; onDone: () => void; onAgain?: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -53,11 +56,11 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
   const [whole, setWhole] = useState(false);
   const long = lines > ASKED_LINES;
   const clipped = long && !whole;
-  const again = opened && canAnswerAgain;
+  const again = opened && canAnswerAgain && !props.onAgain;
   const ended = !!reply.session_ended;
   const agent = agentLabel(props.agent);
   const picked = reply.delivered ? `${agent} has it` : notPickedUp(reply);
-  const asked = htmlToText(question.text_html) || reply.question_text || "";
+  const asked = htmlToText(askedText(question)) || reply.question_text || "";
 
   async function takeBack() {
     setBusy(true);
@@ -93,16 +96,30 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
         {long ? (
           <LinkButton testID="asked-all" label={whole ? answerWords.showLess : answerWords.showAll} onPress={() => setWhole(!whole)} />
         ) : null}
+        {question.proposal_html ? (
+          <Text testID="answered-proposal" style={[styles.asked, { color: colors.text2 }]}>
+            {htmlToText(question.proposal_html)}
+          </Text>
+        ) : null}
         <View style={styles.row}>
           <View style={[styles.ck, { backgroundColor: colors.good }]}>
             <Icon name="check" size={12} color={colors.bg} strokeWidth={2.8} />
           </View>
           <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply, props.posts)}</Text>
           {canTakeBack ? (
-            <LinkButton label="Take back" accessibilityLabel="Take back your answer" disabled={busy} onPress={() => void takeBack()} />
+            <LinkButton
+              label={reply.skipped ? questionWords.answerAfterAll : "Take back"}
+              accessibilityLabel={reply.skipped ? questionWords.answerAfterAll : "Take back your answer"}
+              disabled={busy}
+              onPress={() => void takeBack()}
+            />
           ) : null}
           {canAnswerAgain ? (
-            <LinkButton testID="answer-again" label={again ? "Cancel" : answerWords.again} onPress={() => setOpened(!again)} />
+            <LinkButton
+              testID="answer-again"
+              label={again ? "Cancel" : reply.skipped ? questionWords.answerAfterAll : answerWords.again}
+              onPress={props.onAgain ?? (() => setOpened(!again))}
+            />
           ) : null}
         </View>
         <Text style={[styles.small, { color: reply.delivered ? colors.good : colors.muted }]}>
@@ -112,7 +129,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
         {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
       </View>
       {again && !ended ? (
-        <AskCard
+        <ReviewCard
           q={question}
           agent={props.agent}
           has={reply.to}

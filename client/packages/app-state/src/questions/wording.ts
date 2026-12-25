@@ -1,6 +1,8 @@
 // What the apps say about questions that come together: the same on the web and the phone.
 import type { QuestionView } from "@cadenza/app-transport/api";
+import { agentOn, type AgentRef } from "../artifact/editing.ts";
 import { decisionNames } from "../artifact/wording.ts";
+import { agentLabel } from "../format.ts";
 import { askedText } from "./order.ts";
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -36,6 +38,8 @@ export const questionWords = {
   asking: "Checking with the server…",
   /** A server before 0.3.4, with something in the queue. */
   notTogether: "This server can't take several things at once. Send your answers one by one, and take out the comments.",
+  /** Something that waits is for an agent that can't get it. */
+  chooseWho: "Choose who gets what waits, or take it out. The agent it was for can't get it any more.",
   noRoom: "There is no room on this device to keep track of what is sent, so nothing was sent. Free some space and try again.",
 };
 
@@ -68,6 +72,13 @@ export function waitingLine(n: number): string {
 
 export function withdrawnLine(agent: string): string {
   return `${agent} took this question back`;
+}
+
+/** Who got what was sent together: "Claude Code", or "Claude Code on laptop and Codex on vm-03". */
+export function namesOf(to: readonly AgentRef[], agent: string): string {
+  if (to.length < 2) return to[0]?.agent ? agentLabel(to[0].agent) : agent;
+  const names = [...new Set(to.map((a) => (a.agent ? agentOn(a) : "another agent")))];
+  return names.length < 2 ? (names[0] ?? agent) : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** After sending: "Sent to Claude Code · 3 still open". */
@@ -103,6 +114,11 @@ export function elsewhereLine(
   const where = version ? `on version ${version}` : known ? "in its own tab" : "on another version";
   if (n === 1) return `${reviews ? "A review" : "A question"} waits ${where}`;
   return `${n} questions still wait ${where}`;
+}
+
+/** On a version, about another one: "Comments you didn't send still wait on version 2". */
+export function commentsElsewhereLine(version: number | undefined): string {
+  return `Comments you didn't send still wait ${version ? `on version ${version}` : "in another tab"}`;
 }
 
 /** Questions that are done and folded away: "12 answered · 4 withdrawn". */

@@ -27,6 +27,7 @@ export {
   makerRow,
   commentRecipient,
   correctionRecipient,
+  goesWith,
   recipient,
   settingEditors,
   stillEditsLine,
@@ -35,7 +36,7 @@ export {
   versionBy,
   wantsEdit,
 } from "./artifact/editing.ts";
-export type { AgentRef, Recipient } from "./artifact/editing.ts";
+export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
 export { loadFollowing } from "./sharing/following.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
@@ -72,9 +73,18 @@ export {
   queryWithPlace,
 } from "./artifact/pages.ts";
 export type { AddressPlace, PageEntry, PagePlace } from "./artifact/pages.ts";
-export { correctionArrived, keepWhileSending, sameWords, sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
+export {
+  commentsWait,
+  correctionArrived,
+  keepWhileSending,
+  sameWords,
+  sendWords,
+  unsentWords,
+  wordsKey,
+  writingOn,
+} from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
-export { askedOn, askedText, barOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
+export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
 export {
   answerBody,
@@ -84,19 +94,23 @@ export {
   commentsOf,
   dropComment,
   keepComment,
+  keepSpotDraft,
   queueAnswer,
   queueRecommended,
   recommendedRest,
+  spotDraft,
   takeOut,
   waitingAnswer,
 } from "./questions/queue.ts";
-export type { ProposalDecision, QueuedComment } from "./questions/queue.ts";
+export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
 export { sendQueue, settleSend } from "./questions/send.ts";
 export type { ReviewDecision } from "./questions/send.ts";
 export {
   askedLine,
+  commentsElsewhereLine,
   doneLine,
   elsewhereLine,
+  namesOf,
   questionWords,
   recommendedNote,
   sendsLine,

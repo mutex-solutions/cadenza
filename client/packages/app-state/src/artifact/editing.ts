@@ -162,6 +162,29 @@ export interface Recipient {
   choices: { session_id: string; label: string }[];
 }
 
+/** Who gets something, with the one picked instead when that agent can't. */
+export interface Goes {
+  who?: Recipient;
+  /** The session to name when it is sent. None on a server that doesn't name its agents. */
+  sessionId?: string;
+  /** The name of the one picked: "Codex on vm-03". */
+  other?: string;
+  /** Nothing is sent until one is picked. */
+  blocked: boolean;
+}
+
+/** Works out who gets something from a session picked before. A pick that can't get it any more doesn't count. */
+export function goesWith(who: Recipient | undefined, picked: string | null | undefined): Goes {
+  const other = who?.choices.find((c) => c.session_id === picked);
+  const sessionId = who?.blocked ? other?.session_id : who?.session_id;
+  return {
+    ...(who ? { who } : {}),
+    ...(sessionId ? { sessionId } : {}),
+    ...(other ? { other: other.label } : {}),
+    blocked: !!who?.blocked && !other,
+  };
+}
+
 function choicesOf(editors: readonly AgentRef[]): { session_id: string; label: string }[] {
   const found = editors.flatMap((e) => (e.session_id && !e.ended ? [{ session_id: e.session_id, label: agentOn(e) }] : []));
   // Two sessions of one agent on one computer: the short id tells them apart.

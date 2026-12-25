@@ -10,8 +10,11 @@ import { newBridgeKey } from "../../native/bridgeKey";
 import { fileOrigins, sawFileLink } from "../../lib/fileOrigins";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { fileHints } from "../../lib/kept/files";
+import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { TypeContext } from "../../ui/Text";
+import { usePageQuestions } from "./usePageQuestions";
+import { useViewerScript } from "./useViewerScript";
 
 // The package's class defaults its extra props to `undefined`, which makes
 // all props `never` under strict React 19 types; pin them to "none".
@@ -58,6 +61,14 @@ interface Props {
   onTop?: (y: number) => void;
   /** Receives the way to run script in the viewer, and null when the view is gone. */
   inject?: { current: ((js: string) => void) | null };
+  /** The questions the agent put at a part of the post shown, and what a tap on one asks for. */
+  questions?: HostQuestion[];
+  onQuestion?: (id: string, act: QuestionAct, choice?: number) => void;
+  /** Those whose part the page doesn't have: they are for the screen to show. */
+  onUnplaced?: (ids: string[]) => void;
+  /** A question to look for in the page; a new object asks again. onWhere hears how far down it is. */
+  find?: { id: string } | null;
+  onWhere?: (id: string, px: number) => void;
   /** A web page fills the screen. */
   full: boolean;
   onFull: (on: boolean) => void;
@@ -88,8 +99,7 @@ export function PostWebView(props: Props) {
   const { scale, sans, mono } = useContext(TypeContext);
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
-  // null while the phone is still reading its kept copy.
-  const [viewerJs, setViewerJs] = useState<string | null | undefined>(props.viewer ? null : undefined);
+  const viewerJs = useViewerScript(props.viewer);
   const [ready, setReady] = useState(false);
   // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
   const [loads, setLoads] = useState(0);
@@ -128,7 +138,7 @@ export function PostWebView(props: Props) {
     if (ready) web.current?.injectJavaScript(jsCall("screen", screen));
   }, [ready, loads, screen]);
 
-  const { viewer, full, inject } = props;
+  const { full, inject } = props;
   useEffect(() => {
     if (!inject) return;
     inject.current = (js) => web.current?.injectJavaScript(js);
@@ -136,17 +146,6 @@ export function PostWebView(props: Props) {
       inject.current = null;
     };
   }, [inject]);
-  useEffect(() => {
-    let live = true;
-    const show = (js?: string) => {
-      if (live) setViewerJs(js);
-    };
-    void viewer?.().then(show, () => show());
-    return () => {
-      live = false;
-    };
-  }, [viewer]);
-
   useEffect(() => {
     let inner = 0;
     const outer = requestAnimationFrame(() => {
@@ -217,6 +216,9 @@ export function PostWebView(props: Props) {
     setOrigins(now);
   }
 
+  const postId = props.posts[0]?.id;
+  usePageQuestions(web, { ready, loads, full, postId }, props.questions, props.find);
+
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
     if (!m) return;
@@ -272,6 +274,15 @@ export function PostWebView(props: Props) {
         break;
       case "scrollBy":
         props.onScrollBy?.(m.px);
+        break;
+      case "question":
+        props.onQuestion?.(m.id, m.act, m.choice);
+        break;
+      case "unplaced":
+        if (m.postId === postId) props.onUnplaced?.(m.ids);
+        break;
+      case "where":
+        props.onWhere?.(m.id, m.px);
         break;
       case "error":
         break;

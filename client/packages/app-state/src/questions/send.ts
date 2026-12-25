@@ -1,7 +1,7 @@
 // Sends the queue in one call, all of it or none. The connection can drop after the server stored it: the id of the
 // send is kept until its outcome is known, so pressing Send all again never sends anything twice.
 import type { Client } from "@cadenza/app-transport";
-import type { PostView, SendAnswersInput, SendAnswersOutput, ThreadView } from "@cadenza/app-transport/api";
+import type { AgentRef, PostView, QuestionView, SendAnswersInput, SendAnswersOutput, ThreadView } from "@cadenza/app-transport/api";
 import { postParts, type PostPart } from "../artifact/spots.ts";
 import { wordsKey, type Words } from "../artifact/unsent.ts";
 import { askedOn } from "./order.ts";
@@ -14,6 +14,8 @@ export interface ReviewDecision {
   verdict: "approve" | "request_changes";
   text?: string;
   part?: PostPart;
+  /** The session that gets it. */
+  session_id?: string;
 }
 
 export interface SendQueue {
@@ -23,6 +25,8 @@ export interface SendQueue {
   /** The version whose answers and comments go. */
   postId: string;
   review?: ReviewDecision;
+  /** The session each answer and comment goes to; without it the server gives them to the agent that asked or wrote. */
+  sessionFor?: { answer: (q: QuestionView) => string | undefined; comment: (c: QueuedComment) => string | undefined };
   /** Reads the artifact from the server again. */
   refresh: () => Promise<ThreadView>;
   /** Runs one at a time what has the same name, also in the other tabs of a browser. */
@@ -32,13 +36,17 @@ export interface SendQueue {
 interface Sent {
   sent: number;
   open: number;
+  /** Who got them, each once. Empty on a server that doesn't say. */
+  to: AgentRef[];
 }
 
 type Batch = Omit<SendAnswersInput, "send_id">;
 
-function commentBody(c: QueuedComment, post: PostView): NonNullable<Batch["comments"]>[number] {
+const goes = (session_id: string | undefined) => (session_id ? { session_id } : {});
+
+function commentBody(c: QueuedComment, post: PostView, session?: string): NonNullable<Batch["comments"]>[number] {
   const spot = c.spot ?? postParts(post).find((p) => p.key === c.part)?.spot;
-  return { post_id: post.id, kind: spot ? "comment" : "note", text: c.text, ...(spot ? { spot } : {}) };
+  return { post_id: post.id, kind: spot ? "comment" : "note", text: c.text, ...(spot ? { spot } : {}), ...goes(session) };
 }
 
 function collect(o: SendQueue, view: ThreadView): { batch: Batch; comments: QueuedComment[] } {
@@ -50,11 +58,15 @@ function collect(o: SendQueue, view: ThreadView): { batch: Batch; comments: Queu
   if (tooMuch) throw new Error(tooMuch);
   // Without a decision the first ones go, and the rest keeps waiting.
   const comments = written.slice(0, MAX_COMMENTS);
-  const answers = waiting.slice(0, MAX_ANSWERS).map(({ q }) => ({ question_id: q.id, ...answerBody(q, read(wordsKey.answer(q.id))) }));
+  const answers = waiting.slice(0, MAX_ANSWERS).map(({ q }) => ({
+    question_id: q.id,
+    ...answerBody(q, read(wordsKey.answer(q.id))),
+    ...goes(o.sessionFor?.answer(q)),
+  }));
   const r = o.review;
   const batch: Batch = {
     ...(answers.length ? { answers } : {}),
-    ...(post && comments.length ? { comments: comments.map((c) => commentBody(c, post)) } : {}),
+    ...(post && comments.length ? { comments: comments.map((c) => commentBody(c, post, o.sessionFor?.comment(c))) } : {}),
     ...(r
       ? {
           review: {
@@ -63,6 +75,7 @@ function collect(o: SendQueue, view: ThreadView): { batch: Batch; comments: Queu
             ...(r.text ? { text: r.text } : {}),
             ...(r.part ? { spot: r.part.spot } : {}),
             post_id: o.postId,
+            ...goes(r.session_id),
           },
         }
       : {}),
@@ -80,7 +93,7 @@ function changesWords(store: WordsStore, review: Batch["review"]): string | unde
 }
 
 /** Whether the words kept for an answer are still the ones in a send. */
-function saysTheSame(store: WordsStore, { question_id, ...body }: NonNullable<Batch["answers"]>[number]): boolean {
+function saysTheSame(store: WordsStore, { question_id, session_id: _, ...body }: NonNullable<Batch["answers"]>[number]): boolean {
   return JSON.stringify(bodyOf(store.read(wordsKey.answer(question_id)), !!body.decision)) === JSON.stringify(body);
 }
 
@@ -156,7 +169,14 @@ async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery)
   const key = wordsKey.send(thread);
   store.keep(key, { send_id, body: JSON.stringify(batch), list: JSON.stringify(comments), post: d.postId, text: d.changes });
   // Without its id on the device, a send whose answer gets lost could go twice.
-  if (store.read(key).send_id !== send_id) throw new Error(questionWords.noRoom);
+  const kept = async () => {
+    await store.saved?.();
+    return store.read(key).send_id === send_id;
+  };
+  if (!(await kept().catch(() => false))) {
+    forgetSend(store, key, send_id);
+    throw new Error(questionWords.noRoom);
+  }
   mark(store, batch, "1");
   try {
     const out = await client.call("send-answers", { params: { id: thread }, body: { send_id, ...batch } });
@@ -191,6 +211,10 @@ function unsettled(store: WordsStore, threadId: string): Delivery | undefined {
   return send_id && batch && post ? { send_id, batch, postId: post, comments: parseComments(list), changes: text } : undefined;
 }
 
+function whoGot(replies: SendAnswersOutput["replies"]): AgentRef[] {
+  return [...new Map(replies.flatMap((r) => (r.to ? [[r.to.session_id, r.to] as const] : []))).values()];
+}
+
 async function sendNow(o: SendQueue): Promise<Sent | undefined> {
   const { store } = o;
   const thread = o.view.thread.id;
@@ -210,10 +234,11 @@ async function sendNow(o: SendQueue): Promise<Sent | undefined> {
     if (earlier?.replies.some((r) => r.question_id === next.batch.review?.question_id)) delete next.batch.review;
   }
   const { batch, comments } = next;
-  if (isEmpty(batch)) return earlier && { sent: earlier.replies.length, open: earlier.open };
+  if (isEmpty(batch)) return earlier && { sent: earlier.replies.length, open: earlier.open, to: whoGot(earlier.replies) };
   const send_id = before?.send_id ?? `s_${newId()}`;
   const out = await deliver(o, { send_id, postId: o.postId, batch, comments, changes: changesWords(store, batch.review) });
-  return { sent: (earlier?.replies.length ?? 0) + out.replies.length, open: out.open };
+  const replies = [...(earlier?.replies ?? []), ...out.replies];
+  return { sent: replies.length, open: out.open, to: whoGot(replies) };
 }
 
 /** The last send of each artifact: the next one waits for it, or both would take the same comments along. */

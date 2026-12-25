@@ -98,6 +98,19 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: with several sources, the app asks where a new canvas, an upload or something shared into it goes. Tick **Don't
   ask again** to keep the choice, or change it in Settings → **New notes and uploads**. The canvas and the upload always
   show where they go, and you can change it there for that one. Before, a new canvas went to the first source.
+- Phone: an agent's questions show at the part of the post they are about, or one at a time at the top. A bar says where
+  you are and how many are left, with arrows to the previous and next one, and a list shows all of them.
+- Phone: **Add to queue** collects answers and comments, and **Send all** sends them together. **Use recommended for the
+  rest** fills in what the agent recommends; nothing is sent until you press Send all. **Skip** leaves a question out.
+- Phone: Approve and Ask for changes send the comments you collected with them, each on its exact spot.
+- Phone: approve, change or reject wording an agent proposes. A change can have a reason.
+- Phone: you type your own answer in a sheet whose buttons stay above the keyboard.
+- Phone: answers and comments you haven't sent are still there after the app closes.
+- Phone: a version with open questions or comments you haven't sent stays on screen when a newer one arrives, and a line
+  takes you to the new one. On another version, a line says where such comments still wait.
+- Phone: a comment you began on a part is still there when you close the sheet or the app before sending it.
+- Phone: answers can be collected without a connection. **Send all** waits until the server can be reached.
+- Phone: Back from another screen returns to the version, page and question you were at.
 
 ### Changed
 
@@ -208,6 +221,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Phone: an artifact on screen no longer turns empty when the phone changes between light and dark.
+- Phone: **Reply** lists what you answered with your decision and note, what you skipped and the item it was about.
 - Web and phone: what an agent posted in the first moments after you opened the app shows without a reload. The same
   goes for settings, share requests, signed-in devices and who can read an artifact, also when more is posted or one
   artifact can't be read in those moments.

@@ -3,7 +3,7 @@ import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app
 import { thread } from "@cadenza/app-transport/test/fakes";
 import { unsentWords, wordsKey, writingOn, type Words } from "../artifact/unsent.ts";
 import { answerSummary } from "../artifact/cards.ts";
-import { askedOn, barOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./order.ts";
+import { askedOn, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./order.ts";
 import {
   answerBody,
   canSend,
@@ -12,14 +12,16 @@ import {
   commentsOf,
   dropComment,
   keepComment,
+  keepSpotDraft,
   queueAnswer,
   queueRecommended,
+  spotDraft,
   takeOut,
   waitingAnswer,
   type WordsStore,
 } from "./queue.ts";
 import { sendQueue, settleSend, type SendQueue } from "./send.ts";
-import { doneLine, elsewhereLine, plainText, recommendedNote, sendsLine, sentLine, tooMuchLine } from "./wording.ts";
+import { doneLine, elsewhereLine, namesOf, plainText, recommendedNote, sendsLine, sentLine, tooMuchLine } from "./wording.ts";
 
 const slots = (...names: string[]) => ({ slots: names.map((name) => ({ name, label: name.toUpperCase() })) });
 const post = (id: string, seq: number) =>
@@ -252,6 +254,25 @@ describe("the queue", () => {
     expect(s.all.size).toBe(0);
   });
 
+  it("keeps the words begun on each part apart, holds the version for them, and points back to it", () => {
+    const s = store();
+    const read = (key: string) => s.read(key);
+    keepSpotDraft(s, "p1", { attachment: 0, block: "goal" }, "Shorter");
+    keepSpotDraft(s, "p1", { attachment: 0, block: "rules" }, "Which ones?");
+    keepSpotDraft(s, "p1", { attachment: 0, block: "goal" }, "Much shorter ");
+    expect(spotDraft(read, "p1", { attachment: 0, block: "goal", quote: "x" })).toBe("Much shorter ");
+    expect(spotDraft(read, "p1", { attachment: 0, block: "rules" })).toBe("Which ones?");
+    expect(spotDraft(read, "p1", { attachment: 1 })).toBe("");
+    const two = view([], [], [post("p1", 1), post("p2", 2)]);
+    expect(writingOn(two, "p1", read)).toBe(true);
+    expect(commentsElsewhere(two, "p2", read).map((p) => p.id)).toEqual(["p1"]);
+    expect(commentsElsewhere(two, "p1", read)).toEqual([]);
+    keepSpotDraft(s, "p1", { attachment: 0, block: "goal" }, " ");
+    keepSpotDraft(s, "p1", { attachment: 0, block: "rules" }, "");
+    expect(s.all.size).toBe(0);
+    expect(commentsElsewhere(two, "p2", read)).toEqual([]);
+  });
+
   it("survives a list it can't read", () => {
     expect(commentsOf(() => ({ list: "{" }), "p1")).toEqual([]);
     expect(commentsOf(() => ({ list: '[1,{"id":"a"},{"id":"b","text":"ok"}]' }), "p1")).toEqual([{ id: "b", text: "ok" }]);
@@ -294,7 +315,7 @@ describe("sending the queue", () => {
     s.keep(wordsKey.changes("r"), { text: "See comments" });
     const w = sender(s, () => ok(5, 1));
     const out = await w.send(open, { review: { questionId: "r", verdict: "request_changes", text: "See comments" } });
-    expect(out).toEqual({ sent: 5, open: 1 });
+    expect(out).toEqual({ sent: 5, open: 1, to: [] });
     expect(w.bodies[0]).toEqual({
       send_id: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/),
       answers: [
@@ -308,6 +329,29 @@ describe("sending the queue", () => {
       review: { question_id: "r", verdict: "request_changes", text: "See comments", post_id: "p1" },
     });
     expect([...s.all]).toEqual([["b", { note: "still writing" }]]);
+  });
+
+  it("names the session each goes to, and says who got them", async () => {
+    const s = filled();
+    keepComment(s, "p1", { text: "For Codex", to: "s_codex" });
+    const [claude, codex] = [
+      { session_id: "s_claude", agent: "claude-code" },
+      { session_id: "s_codex", agent: "codex" },
+    ];
+    const w = sender(s, () => ({ ...ok(0), replies: [claude, codex, claude].map((to) => ({ reply: "r", to })) }));
+    const out = await w.send(open, {
+      sessionFor: { answer: (x) => (x.id === "a" ? "s_claude" : undefined), comment: (c) => c.to },
+      review: { questionId: "r", verdict: "approve", session_id: "s_codex" },
+    });
+    expect(w.bodies[0]).toMatchObject({
+      answers: [{ question_id: "a", choice: "A", session_id: "s_claude" }, { question_id: "c" }],
+      comments: [{ text: "Too long" }, { text: "General" }, { text: "For Codex", session_id: "s_codex" }],
+      review: { question_id: "r", verdict: "approve", session_id: "s_codex" },
+    });
+    expect((w.bodies[0]?.answers as object[])[1]).not.toHaveProperty("session_id");
+    expect(out?.to).toEqual([claude, codex]);
+    // The session is no part of what you said: the queue is clear.
+    expect(s.all.size).toBe(0);
   });
 
   it("uses the same id again when the connection dropped, and a new one after the server refused", async () => {
@@ -440,6 +484,14 @@ describe("sending the queue", () => {
 });
 
 describe("the words", () => {
+  it("name everyone who got something, and only one agent by its short name", () => {
+    const at = (agent: string, machine: string) => ({ session_id: machine, agent, machine });
+    expect(namesOf([], "Claude Code")).toBe("Claude Code");
+    expect(namesOf([at("codex", "vm-03")], "Claude Code")).toBe("Codex");
+    expect(namesOf([at("codex", "vm-03"), at("claude-code", "laptop"), { session_id: "x" }], "Claude Code")).toBe(
+      "Codex on vm-03, Claude Code on laptop and another agent",
+    );
+  });
   it("count what is sent and what is left", () => {
     expect(sentLine("Codex", 3)).toBe("Sent to Codex · 3 still open");
     expect(sentLine("Codex", 0)).toBe("Sent to Codex");

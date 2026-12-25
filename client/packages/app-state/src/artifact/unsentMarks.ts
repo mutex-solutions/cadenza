@@ -2,7 +2,7 @@
 // meanwhile. An older server doesn't know the call, and nothing changes for the person.
 import type { Client } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { written, wordsKey, type Words } from "./unsent.ts";
+import { holdsWords, wordsKey, type Words } from "./unsent.ts";
 
 interface Mark {
   keys: string[];
@@ -39,7 +39,7 @@ export class UnsentMarks {
     const mark = this.marks.get(id) ?? { keys: [], told: false, busy: false };
     this.marks.set(id, mark);
     mark.keys = [
-      ...view.posts.map((p) => wordsKey.comment(p.id)),
+      ...view.posts.flatMap((p) => [wordsKey.comment(p.id), wordsKey.comments(p.id), wordsKey.spots(p.id)]),
       ...view.questions.flatMap((q) => [wordsKey.answer(q.id), wordsKey.changes(q.id), wordsKey.again(q.id)]),
     ];
     if (again && mark.told) mark.told = "?";
@@ -55,7 +55,7 @@ export class UnsentMarks {
   }
 
   private unsent(mark: Mark): boolean {
-    return mark.keys.some((key) => written(this.read(key)));
+    return mark.keys.some((key) => holdsWords(this.read(key)));
   }
 
   private async tell(id: string): Promise<void> {

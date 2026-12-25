@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler } from "react-native";
 import { placeSearch, type PageEntry, type PagePlace } from "@cadenza/app-state";
 import { jsCall, type BridgeMessage } from "../../lib/bridge";
+import type { ReadingPlace } from "../../lib/readingPlace";
 import type { GoTo } from "./PostWebView";
 import { usePagesScroll, type Under } from "./usePagesScroll";
 
@@ -29,15 +30,18 @@ type PageAt = Extract<BridgeMessage, { type: "page" }>;
  * the viewer where the screen's top is and scrolls when the viewer asks. Android's Back and the bar's arrow first undo
  * the steps through the pages, each to the place the reader left.
  */
-export function usePostPages(under: Under, { id: postId, pages, latest = true }: ShownPost) {
+export function usePostPages(under: Under, { id: postId, pages, latest = true }: ShownPost, reading: ReadingPlace = {}) {
   const paged = pages.length > 0;
   /** Runs script in the viewer; set by the view that holds it. */
   const inject = useRef<((js: string) => void) | null>(null);
   const [at, setAt] = useState<PageAt | null>(null);
-  const [go, setGo] = useState<GoTo | null>(null);
+  const [go, setGo] = useState<GoTo | null>(() => (postId && reading.page ? { postId, place: reading.page, how: "replace" } : null));
   const { restart, onTop, onScrollBy, onScroll, onContentSizeChange } = usePagesScroll(under, paged, inject);
   const here = at && at.postId === postId ? at : null;
   const depth = here?.depth ?? 0;
+  useEffect(() => {
+    if (at) reading.page = here ? { page: here.page, ...(here.part ? { part: here.part } : {}) } : undefined;
+  }, [reading, at, here]);
 
   const back = useCallback(() => {
     if (!postId || depth <= 0) return false;

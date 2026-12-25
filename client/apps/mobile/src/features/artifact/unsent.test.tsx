@@ -62,12 +62,12 @@ describe("a correction half written", () => {
   it("keeps an edited correction that now repeats the current answer", async () => {
     await open(corrected, undefined, () => Promise.reject(new Error("connection reset")));
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
-    await fireEvent.changeText(screen.getByTestId("ask-note"), "Tuesday");
-    await fireEvent.press(screen.getByTestId("send-answer"));
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "Tuesday");
+    await fireEvent.press(screen.getByTestId("answer-send"));
     expect(await screen.findByText("Connection reset.")).toBeTruthy();
     expect(unsent.read("src1", wordsKey.again("q1")).failed).toBe("1");
-    await fireEvent.changeText(screen.getByTestId("ask-note"), "Tue");
-    expect(screen.getByTestId("ask-note").props.value).toBe("Tue");
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "Tue");
+    expect(screen.getByTestId("answer-text").props.value).toBe("Tue");
     expect(unsent.read("src1", wordsKey.again("q1")).failed).toBeUndefined();
   });
   it("keeps a choice picked after a failed correction", async () => {
@@ -80,6 +80,7 @@ describe("a correction half written", () => {
         aReply({ id: "r2", kind: "answer", question: "q1", choice: "Blue", text: "", correction: true, delivered: true }),
       ],
     });
+    await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
     await fireEvent.press(screen.getByRole("radio", { name: "2. Blue" }));
     expect(unsent.read("src1", key)).toEqual({ choice: "Blue", failed: undefined });
   });
@@ -112,21 +113,22 @@ describe("a correction half written", () => {
     unsent.keep("src1", wordsKey.again("q1"), { note: "Tue", failed: "1" });
     await open(corrected);
     expect(screen.getByRole("button", { name: "Answer again" })).toBeTruthy();
-    expect(screen.queryByTestId("ask-card")).toBeNull();
+    expect(screen.queryByTestId("answer-sheet")).toBeNull();
     expect(unsent.read("src1", wordsKey.again("q1"))).toEqual({});
   });
-  it("holds its version on screen, and is open again when you come back to it", async () => {
+  it("holds its version on screen, and is there again when you come back to it", async () => {
     const s = await open(answered);
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
     await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
-    await fireEvent.changeText(screen.getByTestId("ask-note"), "Darker");
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "Darker");
+    await fireEvent.press(screen.getByTestId("sheet-close"));
     await s.arrives({ ...answered, posts: [p1, p2] });
     expect(selected(/Version 1/)).toBe(true);
     await fireEvent.press(tab(/Version 2/));
-    expect(screen.queryByTestId("ask-note")).toBeNull();
     await fireEvent.press(tab(/Version 1/));
-    expect(screen.getByTestId("ask-note").props.value).toBe("Darker");
-    await fireEvent.press(screen.getByTestId("send-answer"));
+    await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
+    expect(screen.getByTestId("answer-text").props.value).toBe("Darker");
+    await fireEvent.press(screen.getByTestId("answer-send"));
     expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", text: "Darker", again: true } });
   });
   it("of a review is kept to copy when a new version makes it too late", async () => {
@@ -211,8 +213,9 @@ it("a send that fails after the person signed out brings none of the words back"
     unsent.forget("src1");
     throw new Error("connection reset");
   });
-  await fireEvent.changeText(screen.getByTestId("ask-note"), "Ana's note");
-  await fireEvent.press(screen.getByTestId("send-answer"));
+  await fireEvent.press(screen.getByTestId("ask-note"));
+  await fireEvent.changeText(screen.getByTestId("answer-text"), "Ana's note");
+  await fireEvent.press(screen.getByTestId("answer-send"));
   expect(written).toEqual(["Ana's note"]);
   expect(unsent.read("src1", wordsKey.answer("q1"))).toEqual({});
 });
@@ -223,12 +226,13 @@ describe("words changed while they are being sent", () => {
     ["arrives", false],
   ])("stay when the send of the ones before %s", async (_name, fails) => {
     await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }), undefined, () => {
-      screen.getByTestId("ask-note").props.onChangeText("next");
+      screen.getByTestId("answer-text").props.onChangeText("next");
       if (fails) throw new Error("connection reset");
       return { reply: "r9" };
     });
-    await fireEvent.changeText(screen.getByTestId("ask-note"), "sent");
-    await fireEvent.press(screen.getByTestId("send-answer"));
+    await fireEvent.press(screen.getByTestId("ask-note"));
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "sent");
+    await fireEvent.press(screen.getByTestId("answer-send"));
     const left = unsent.read("src1", wordsKey.answer("q1"));
     expect(left.note).toBe("next");
     expect(left.sending).toBeUndefined();
@@ -240,7 +244,8 @@ it("an answer that was on its way when the app closed says that it was not sent,
   unsent.keep("src1", wordsKey.answer("q1"), { note: "Monday", failed: "1" });
   await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }));
   expect(screen.getByText("Not sent yet. Your words are still here to send.")).toBeTruthy();
-  await fireEvent.changeText(screen.getByTestId("ask-note"), "Tuesday");
+  await fireEvent.press(screen.getByTestId("ask-note"));
+  await fireEvent.changeText(screen.getByTestId("answer-text"), "Tuesday");
   expect(screen.queryByText(/^Not sent yet/)).toBeNull();
   void unsent.forget("src1");
 });

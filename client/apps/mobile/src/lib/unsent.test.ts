@@ -119,3 +119,36 @@ it("forgetting is done only once the phone has none of the words, also of a writ
   expect(gone).toHaveBeenCalled();
   expect(data.size).toBe(0);
 });
+
+describe("saved", () => {
+  it("waits for the write under way and the one after it", async () => {
+    const { data, store } = phone();
+    const unsent = await start(store, "home");
+    let release = () => {};
+    vi.mocked(store.setItemAsync).mockImplementationOnce(async (k, v) => {
+      await new Promise<void>((done) => (release = done));
+      data.set(k, v);
+    });
+    unsent.keep("home", "q1", { note: "first" });
+    await flush();
+    unsent.keep("home", "q2", { note: "second" });
+    const saved = vi.fn();
+    void unsent.saved("home").then(saved);
+    await flush();
+    expect(saved).not.toHaveBeenCalled();
+    release();
+    await flush();
+    expect(saved).toHaveBeenCalled();
+    expect(data.get(unsentKey("home"))).toContain("second");
+  });
+
+  it("fails when the phone couldn't write, until it can again", async () => {
+    const { store } = phone();
+    const unsent = await start(store, "home");
+    vi.mocked(store.setItemAsync).mockRejectedValueOnce(new Error("full"));
+    unsent.keep("home", "q1", { note: "Hm" });
+    await expect(unsent.saved("home")).rejects.toThrow();
+    unsent.keep("home", "q1", { note: "Hmm" });
+    await expect(unsent.saved("home")).resolves.toBeUndefined();
+  });
+});

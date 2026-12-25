@@ -21,6 +21,7 @@ import { UploadSheet, type PendingUpload } from "../features/upload/UploadSheet"
 import { sidebarFor } from "../lib/fold";
 import { errorText } from "../context";
 import { placesOf, startPlace } from "../lib/newPlace";
+import type { ReadingPlace } from "../lib/readingPlace";
 import { pickFiles } from "../native/files";
 import { savedPlace } from "../native/newPlace";
 import { pickMedia } from "../native/photos";
@@ -33,7 +34,7 @@ import { useLinkOpener } from "./useLinkOpener";
 
 /** The library or an artifact; on a Fold or tablet the library can also show as a sidebar beside the artifact. */
 export function Home(props: {
-  open: { source: string; id: string; at?: AddressPlace } | null;
+  open: { source: string; id: string; at?: AddressPlace; place?: ReadingPlace } | null;
   upload: PendingUpload | null;
   setUpload: (u: PendingUpload | null) => void;
 }) {
@@ -123,6 +124,7 @@ export function Home(props: {
           id={o.id}
           sourceName={name}
           at={o.at}
+          place={o.place}
           onFullScreen={setFull}
           bar={{ onBack: () => nav({ type: "pop" }), sidebar }}
         />

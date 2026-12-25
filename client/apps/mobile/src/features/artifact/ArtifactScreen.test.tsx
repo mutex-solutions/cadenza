@@ -156,10 +156,11 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
-    expect(screen.getByText("Claude Code already has your answer. A new one goes as a correction.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
-    await fireEvent.press(screen.getByTestId("send-answer"));
-    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", text: undefined, again: true } });
+    const sheet = within(screen.getByTestId("answer-sheet"));
+    expect(sheet.getByText("Claude Code already has your answer. A new one goes as a correction.")).toBeTruthy();
+    await fireEvent.press(sheet.getByRole("radio", { name: "1. Red" }));
+    await fireEvent.press(sheet.getByTestId("answer-send"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", again: true } });
     expect(s.shell.toast).toHaveBeenCalledWith("Correction sent to Claude Code", expect.any(Function));
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -181,8 +182,8 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
     expect(screen.getByText(/session has ended, so it can't get a new answer\. Add a comment instead\./)).toBeTruthy();
-    expect(screen.queryByTestId("send-answer")).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("answer-text")).toBeNull();
+    await fireEvent.press(screen.getByTestId("answer-done"));
     expect(screen.queryByText(/session has ended/)).toBeNull();
   });
   it("says when the session of a waiting correction has ended, and still takes it back", async () => {
@@ -284,22 +285,14 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
   });
-  it("shows a card for each open question only", async () => {
-    const s = setup(aView({ questions: [aQuestion(), aQuestion({ id: "q2", status: "answered", text_html: "Old?" })] }), []);
-    await show(<ArtifactScreen id="t1" bar={bar} />, s);
-    expect(screen.getAllByTestId("ask-card")).toHaveLength(1);
-    expect(screen.getByText("Which colour?")).toBeTruthy();
-  });
-  it("sends an answer on the first tap of Send while the note's keyboard is up", async () => {
+  it("sends an answer on the first tap of Send while a keyboard is up", async () => {
     const s = setup(aView({ questions: [aQuestion()] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByTestId("artifact-scroll").props.keyboardShouldPersistTaps).toBe("handled");
-    // The note opens after a choice.
-    await fireEvent.press(screen.getAllByRole("radio")[0]!);
-    const note = screen.getByLabelText("Note, optional");
-    await fireEvent(note, "focus");
-    await fireEvent.changeText(note, "Ship it");
-    await fireEvent.press(screen.getByTestId("send-answer"));
+    await fireEvent.press(screen.getByTestId("ask-note"));
+    expect(screen.getByTestId("answer-sheet-scroll").props.keyboardShouldPersistTaps).toBe("handled");
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "Ship it");
+    await fireEvent.press(screen.getByTestId("answer-send"));
     expect(s.client.call.mock.calls.filter(([name]) => name === "answer")).toHaveLength(1);
   });
   it("shows this artifact's open access requests with the asking session", async () => {

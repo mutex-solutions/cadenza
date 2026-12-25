@@ -3,6 +3,7 @@
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
 import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
 import { KEPT_SCHEME } from "./kept/scheme";
+import { QUESTION_ACTS, type QuestionAct } from "./hostQuestions";
 
 /** Messages from the WebView to the app. */
 export type BridgeMessage =
@@ -18,6 +19,12 @@ export type BridgeMessage =
   | { type: "spot"; postId: string; spot: Spot | null }
   | { type: "marker"; id: string }
   | { type: "height"; px: number }
+  /** A tap on a question drawn in the page. */
+  | { type: "question"; id: string; act: QuestionAct; choice?: number }
+  /** The questions whose part the page doesn't have: the app shows them itself. */
+  | { type: "unplaced"; postId: string; ids: string[] }
+  /** How far down the page a question is, asked for to scroll there. */
+  | { type: "where"; id: string; px: number }
   /** The reader opened a web page in full screen, or left it. */
   | { type: "fullscreen"; on: boolean }
   /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
@@ -139,6 +146,20 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       // The page's height, so the app can size the viewer inside its own scroll.
       if (!isInt(v.px) || v.px > 2_000_000) return null;
       return { type: "height", px: v.px };
+    case "question": {
+      const act = QUESTION_ACTS.find((a) => a === v.act);
+      if (typeof v.id !== "string" || !ID.test(v.id) || !act) return null;
+      if (act !== "choose" && act !== "to") return { type: "question", id: v.id, act };
+      return isInt(v.choice) && v.choice < 1000 ? { type: "question", id: v.id, act, choice: v.choice } : null;
+    }
+    case "unplaced": {
+      if (typeof v.postId !== "string" || !ID.test(v.postId) || !Array.isArray(v.ids) || v.ids.length > 1000) return null;
+      const ids = v.ids.filter((id): id is string => typeof id === "string" && ID.test(id));
+      return { type: "unplaced", postId: v.postId, ids };
+    }
+    case "where":
+      if (typeof v.id !== "string" || !ID.test(v.id) || !isInt(v.px) || v.px > 2_000_000) return null;
+      return { type: "where", id: v.id, px: v.px };
     case "fullscreen":
       if (typeof v.on !== "boolean") return null;
       return { type: "fullscreen", on: v.on };
@@ -187,7 +208,9 @@ export function jsCall(
     | "scrolled"
     | "openPage"
     | "pageBack"
-    | "pressPage",
+    | "pressPage"
+    | "questions"
+    | "where",
   ...args: unknown[]
 ): string {
   return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;

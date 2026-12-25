@@ -1,7 +1,7 @@
 // The questions of one version in the order you read them, which one a place shows, and what the bar on top says.
 import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import type { Words } from "../artifact/unsent.ts";
-import { wordsKey } from "../artifact/unsent.ts";
+import { commentsWait, wordsKey } from "../artifact/unsent.ts";
 
 /** The part of a version a question comes after: a block of an attachment, or the whole attachment. */
 export interface Place {
@@ -185,6 +185,13 @@ export function waitingElsewhere(view: ThreadView, postId: string | undefined): 
     by.set(id, entry);
   }
   return [...by.values()].sort((a, b) => (a.post?.seq ?? 0) - (b.post?.seq ?? 0));
+}
+
+/** The other versions that have comments you didn't send, oldest first. */
+export function commentsElsewhere(view: ThreadView, postId: string | undefined, read: (key: string) => Words): PostView[] {
+  const posts = [...view.posts].sort((a, b) => a.seq - b.seq);
+  const shown = postId ?? posts.at(-1)?.id;
+  return posts.filter((p) => p.id !== shown && commentsWait(p.id, read));
 }
 
 /** The question itself. text_html also holds the proposal and the advice, for apps that don't know those. */

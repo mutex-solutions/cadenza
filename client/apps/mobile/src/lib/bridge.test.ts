@@ -143,3 +143,21 @@ describe("safeJson and jsCall", () => {
     expect(calls).toEqual([[{ id: "p", title: "'); alert(1); ('" }]]);
   });
 });
+
+describe("questions in the page", () => {
+  const parse = (m: object) => parseBridgeMessage(JSON.stringify(m));
+  it("passes a tap, where a question is, and which have no part there", () => {
+    const choose = { type: "question", id: "q_1", act: "choose", choice: 2 };
+    expect(parse(choose)).toEqual(choose);
+    expect(parse({ type: "question", id: "q_1", act: "send", choice: 2 })).toEqual({ type: "question", id: "q_1", act: "send" });
+    expect(parse({ type: "where", id: "q_1", px: 40 })).toEqual({ type: "where", id: "q_1", px: 40 });
+    expect(parse({ type: "unplaced", postId: "p_1", ids: ["q_1", 4] })).toEqual({ type: "unplaced", postId: "p_1", ids: ["q_1"] });
+  });
+  it("refuses an act it doesn't know, a choice that isn't a number and a bad id", () => {
+    expect(parse({ type: "question", id: "q_1", act: "approve" })).toBeNull();
+    expect(parse({ type: "question", id: "q_1", act: "choose", choice: "2" })).toBeNull();
+    expect(parse({ type: "question", id: "q 1", act: "send" })).toBeNull();
+    expect(parse({ type: "where", id: "q_1", px: -1 })).toBeNull();
+    expect(parse({ type: "unplaced", postId: "p_1", ids: "q_1" })).toBeNull();
+  });
+});

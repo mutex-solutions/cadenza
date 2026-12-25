@@ -170,7 +170,7 @@ describe("several agents on one artifact", () => {
     await fireEvent.press(await screen.findByTestId("answer-again"));
     expect(await screen.findByText("Goes to Codex on vm-03")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: /Blue/ }));
-    await fireEvent.press(screen.getByTestId("send-answer"));
+    await fireEvent.press(screen.getByTestId("answer-send"));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("answer", {
         params: { id: "q1" },
@@ -184,7 +184,7 @@ describe("several agents on one artifact", () => {
     // Nobody else is offered: a correction makes sense only to the one that has the answer.
     expect(screen.queryByRole("button", { name: /^Send to/ })).toBeNull();
     await fireEvent.press(screen.getByRole("radio", { name: /Blue/ }));
-    expect(screen.getByTestId("send-answer")).toBeDisabled();
+    expect(screen.getByTestId("answer-send")).toBeDisabled();
   });
   it("sends nothing when no agent can take it", async () => {
     const gone = { ...CLAUDE, ended: true };

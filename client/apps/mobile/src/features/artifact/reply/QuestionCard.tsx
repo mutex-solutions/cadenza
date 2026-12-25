@@ -1,26 +1,18 @@
 /** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
 import { Pressable, View } from "react-native";
 import { Text, TextInput } from "../../../ui/Text";
-import { recipient, wordsKey } from "@cadenza/app-state";
-import type { PostView, QuestionView } from "@cadenza/app-transport/api";
+import { askedText, recipient, wordsKey } from "@cadenza/app-state";
+import type { QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Message } from "../../../ui/Message";
-import { AskCard } from "../AskCard";
 import { RecipientLine, useRecipient } from "../Recipient";
 import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
 import { usePhotoReply } from "./usePhotoReply";
 
-export function QuestionCard(props: {
-  q: QuestionView;
-  agent: string;
-  latestPostId?: string;
-  posts: PostView[];
-  colors: Colors;
-  onSent: () => void;
-}) {
+export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: () => void }) {
   const { q, colors } = props;
   const { words, keep, write, hint, text, setText, busy, error, ph, run, quietly } = usePhotoReply(
     props.onSent,
@@ -29,10 +21,6 @@ export function QuestionCard(props: {
   );
   const to = useRecipient((access) => recipient(q.asked_by, access));
   const choice = words.choice ?? undefined;
-
-  if (q.review) {
-    return <AskCard q={q} agent={props.agent} latestPostId={props.latestPostId} posts={props.posts} onDone={props.onSent} />;
-  }
 
   const send = () =>
     run(async (client, files, trimmed) => {
@@ -49,7 +37,7 @@ export function QuestionCard(props: {
   return (
     <View style={[styles.card, { borderColor: colors.accent }]}>
       <Text style={{ color: colors.muted, fontSize: 12 }}>{q.waiting ? "The agent is waiting for this" : "Question"}</Text>
-      <Text style={{ color: colors.text, fontSize: 16, marginVertical: 6 }}>{htmlToText(q.text_html)}</Text>
+      <Text style={{ color: colors.text, fontSize: 16, marginVertical: 6 }}>{htmlToText(askedText(q))}</Text>
       <View style={styles.wrap}>
         {(q.choices ?? []).map((c) => (
           <Pressable

@@ -123,7 +123,7 @@ it("sends again with its own id what may still be on its way, and only the rest 
   w.at.after = () => Promise.resolve();
   keepComment(w.store, "p_1", { text: "Second" });
   // The artifact read again doesn't show the first send yet.
-  expect(await send({ ...w.o, review })).toEqual({ sent: 3, open: 0 });
+  expect(await send({ ...w.o, review })).toEqual({ sent: 3, open: 0, to: [] });
   expect(w.comments()).toEqual(["First", "Second"]);
   expect(w.store.read(wordsKey.send("t_1"))).toEqual({});
 });
