@@ -21,6 +21,9 @@ func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (*acco
 	if err != nil {
 		return nil, err
 	}
+	if to.stopped {
+		n = 0 // it gets no invite, so none has to be left: a refusal would tell the two apart
+	}
 	if err := s.d.Invites.Check(email, n); err != nil {
 		return nil, err
 	}

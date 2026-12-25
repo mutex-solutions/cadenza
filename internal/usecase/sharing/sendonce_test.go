@@ -147,3 +147,26 @@ func TestWhatIsLeftDoesNotGiveAwayWhoStoppedInvites(t *testing.T) {
 		t.Fatalf("left %+v, before %+v", *after.Left, *before.Left)
 	}
 }
+
+// With no invites left, an address that stopped invites is still answered as one
+// that got its invite: a refusal there and none at an account would tell.
+func TestAStoppedAddressReadsTheSameWithNoInvitesLeft(t *testing.T) {
+	f := setup(t)
+	f.send(t, "stop@else.example")
+	_, token, ok := strings.Cut(f.Mail.Last().Text, "/invites/stop?token=")
+	if !ok {
+		t.Fatal("no stop link in the invite")
+	}
+	must(t, f.Sharing.StopInvites(ctx, strings.Fields(token)[0]))
+	for i := 1; i < sharingdomain.InvitesPerDay; i++ {
+		f.send(t, fmt.Sprintf("p%d@else.example", i))
+	}
+	other := f.publish(t, "")
+	if _, err := f.Sharing.Send(ctx, f.ana, other, sharing.SendInput{To: "new@else.example"}); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("an invite over the day's: %v", err)
+	}
+	f.sendOf(t, other, "@bao")
+	if s := f.sendOf(t, other, "stop@else.example"); s.State != sharingdomain.CopySent {
+		t.Errorf("reads %q, want what somebody who declined reads", s.State)
+	}
+}
