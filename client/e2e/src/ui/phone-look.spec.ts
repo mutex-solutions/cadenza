@@ -22,8 +22,8 @@ for (const [from, to] of [
       const m = fromHost(raw, "k");
       if (m?.type === "ready") readies++;
       if (m?.type === "height") {
-        height = m.px;
         await page.locator("#web").evaluate((el, px) => (el.style.height = `${px}px`), m.px);
+        height = m.px;
       }
     });
     await page.addInitScript(() =>
@@ -51,6 +51,7 @@ for (const [from, to] of [
     await call(jsCall("render", posts));
     await expect.poll(() => height).toBeGreaterThan(1500);
     await page.evaluate(() => window.scrollTo(0, 1200));
+    expect(await page.evaluate(() => window.scrollY), "the reader's place before the switch").toBe(1200);
     theme = to;
     await page
       .locator("#web")
