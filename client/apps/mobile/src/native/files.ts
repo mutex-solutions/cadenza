@@ -12,7 +12,7 @@ export async function pickFiles(): Promise<PendingFile[]> {
   return res.assets.map((a) => ({
     uri: a.uri,
     name: a.name,
-    type: storedType(a.mimeType),
+    type: storedType(a.mimeType, a.name),
     size: a.size,
     ...(isPhotoFile(a.mimeType, a.name) ? { photo: true } : {}),
   }));

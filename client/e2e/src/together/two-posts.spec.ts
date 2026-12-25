@@ -70,9 +70,8 @@ test("one post sent several times at the same moment makes one artifact", async 
   expect(threads.map((t) => t.posts)).toEqual(Array(rounds).fill(1));
 });
 
-// Fails now and then: each command without a key gets a new one, which ends the key another command just got, and a
-// refused command tries only once more. Sent again, it works.
-test.fixme("the first commands of a new session, started together, all work", async ({ claude }) => {
+// Each new session key ends the one before, so the commands have to share one.
+test("the first commands of a new session, started together, all work", async ({ claude }) => {
   const ends = await Promise.all(Array.from({ length: 12 }, () => claude.run("list")));
   expect(ends.filter((e) => e.code !== 0).map((e) => e.stderr)).toEqual([]);
 });

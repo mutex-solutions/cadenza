@@ -5,8 +5,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -85,7 +87,7 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 			WithFix("connect a Public server, such as Cadenza Hosted")
 	}
 	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 120 {
+	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return ConnectionRequestOutput{}, kernel.Invalid("the server's name must be 1-120 characters")
 	}
 	secret := kernel.NewSecret("")
@@ -177,7 +179,8 @@ func (s *Service) ApproveConnection(ctx context.Context, owner kernel.OwnerID, a
 	}
 	r.status = connApproving
 	c.mu.Unlock()
-	key, err := s.AddHostKey(ctx, owner, r.name)
+	// A server's name may be longer than a key's label, which can be renamed.
+	key, err := s.AddHostKey(ctx, owner, kernel.ClipChars(r.name, sharingdomain.MaxHostKeyLabel))
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err != nil {

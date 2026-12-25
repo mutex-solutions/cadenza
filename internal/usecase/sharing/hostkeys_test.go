@@ -95,3 +95,28 @@ func TestSuspensionStopsHostKeysAndPages(t *testing.T) {
 		t.Fatalf("the page comes back after the suspension is lifted: %v", err)
 	}
 }
+
+// Another server's name is counted in characters, as the refusal says, and a
+// name longer than a key's label still connects: only the label is cut.
+func TestAnotherServersNameIsCountedInCharacters(t *testing.T) {
+	f := setup(t)
+	for _, n := range []int{80, 81, 120} {
+		name := strings.Repeat("ế", n)
+		req, err := f.Sharing.RequestConnection(ctx, name, "192.0.2.1", false)
+		must(t, err)
+		waiting, err := f.Sharing.PendingConnectionByCode(ctx, req.Code)
+		must(t, err)
+		approved, err := f.Sharing.ApproveConnection(ctx, f.ana, "ana@acme.dev", req.Code)
+		if err != nil || waiting.Name != name || approved != name {
+			t.Fatalf("a name of %d characters: asked as %q, approved as %q: %v", n, waiting.Name, approved, err)
+		}
+		poll, err := f.Sharing.PollConnection(ctx, req.ID, req.Secret)
+		must(t, err)
+		k, err := f.Sharing.AuthenticateHostKey(ctx, poll.Token)
+		if err != nil || poll.Status != sharing.ConnConnected || k.Label != strings.Repeat("ế", 80) {
+			t.Fatalf("a name of %d characters: %s, key %+v: %v", n, poll.Status, k, err)
+		}
+	}
+	_, err := f.Sharing.RequestConnection(ctx, strings.Repeat("ế", 121), "192.0.2.1", false)
+	wantKind(t, err, kernel.KindInvalid, "a name of 121 characters")
+}

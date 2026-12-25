@@ -310,16 +310,5 @@ func firstLine(s string, limit int) string {
 			break
 		}
 	}
-	return clipRunes(s, limit)
-}
-
-func clipRunes(s string, limit int) string {
-	n := 0
-	for i := range s {
-		if n == limit {
-			return s[:i]
-		}
-		n++
-	}
-	return s
+	return kernel.ClipChars(s, limit)
 }

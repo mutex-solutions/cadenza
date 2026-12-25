@@ -190,6 +190,9 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return kernel.Invalid("reading the template: %v", err)
 	}
+	if b, err = utf8JSON("the template", b); err != nil {
+		return err
+	}
 	if !json.Valid(b) {
 		return kernel.Invalid("the template is not valid JSON")
 	}

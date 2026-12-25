@@ -4,12 +4,15 @@ import { fileLine, publishUpload, storedType, uploadAudienceApplied, uploadRetry
 
 describe("storedType", () => {
   it.each([
-    ["image/png", "image/png"],
-    ["application/pdf; charset=binary", "application/pdf"],
-    ["IMAGE/JPEG", "image/jpeg"],
-    ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"],
-    [null, "application/octet-stream"],
-  ])("%s → %s", (mime, want) => expect(storedType(mime)).toBe(want));
+    ["image/png", "a.png", "image/png"],
+    ["application/pdf; charset=binary", "a.pdf", "application/pdf"],
+    ["IMAGE/JPEG", "a.jpg", "image/jpeg"],
+    ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "a.docx", "application/octet-stream"],
+    [null, "a", "application/octet-stream"],
+    [null, "page.html", "text/html"],
+    ["application/octet-stream", "Page.HTM", "text/html"],
+    ["text/plain", "page.html.txt", "application/octet-stream"],
+  ])("%s, %s → %s", (mime, name, want) => expect(storedType(mime, name)).toBe(want));
 });
 
 describe("upload sheet lines", () => {

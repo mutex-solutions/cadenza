@@ -150,7 +150,7 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 		return nil, err
 	}
 	// The provider verified the address, so it identifies the new account at once.
-	acct := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: clip(c.Name, 128), Role: AccountMember, CreatedAt: now}
+	acct := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: kernel.ClipChars(c.Name, 128), Role: AccountMember, CreatedAt: now}
 	if err := r.CreateSigninAccount(ctx, acct); err != nil {
 		return nil, err
 	}

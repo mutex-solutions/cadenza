@@ -175,4 +175,52 @@ describe("uploadFiles", () => {
       uploadFiles(createClient({ fetch: api.fetch }), [{ data: new Blob(["a"]), name: "a", type: "application/pdf" }]),
     ).rejects.toThrow(/was not sent/);
   });
+
+  /** text as a UTF-16 file with its byte order mark. */
+  const utf16 = (text: string, littleEndian: boolean): Blob => {
+    const view = new DataView(new ArrayBuffer(2 * text.length + 2));
+    `\ufeff${text}`.split("").forEach((c, i) => view.setUint16(2 * i, c.charCodeAt(0), littleEndian));
+    return new Blob([view]);
+  };
+  /** What uploadFiles stores for one file. */
+  async function stored(data: Blob, name: string, type: string): Promise<Blob> {
+    let sent: Blob | undefined;
+    const api = fakeFetch({
+      "POST /api/v1/uploads": (call) => {
+        const [f] = (call.body as { files: { sha256: string }[] }).files;
+        return { body: { uploads: [{ sha256: f!.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] } };
+      },
+    });
+    const store = (async (_url: string, init: RequestInit) => {
+      sent = init.body as Blob;
+      return new Response("", { status: 200 });
+    }) as unknown as typeof fetch;
+    const [ref] = await uploadFiles(createClient({ fetch: api.fetch }), [{ data, name, type }], { fetch: store });
+    expect(ref).toEqual(await fileRef(sent!, name, type));
+    return sent!;
+  }
+
+  it.each([
+    ["page.html", "text/html"],
+    ["notes.txt", "application/octet-stream"],
+    ["Notes.MD", "application/octet-stream"],
+  ])("sends %s saved as UTF-16 as UTF-8, which is how it is shown", async (name, type) => {
+    const text = "<p>Kế hoạch 🎹</p>";
+    for (const littleEndian of [true, false]) expect(await (await stored(utf16(text, littleEndian), name, type)).text()).toBe(text);
+  });
+
+  it("keeps every character of a long UTF-16 page", async () => {
+    const text = "ế".repeat(100_000);
+    expect(await (await stored(utf16(text, true), "page.html", "text/html")).text()).toBe(text);
+  });
+
+  it("leaves other files, and pages in UTF-8, as they are", async () => {
+    for (const [data, name, type] of [
+      [utf16("a,b", true), "data.csv", "application/octet-stream"],
+      [utf16("log", true), "run.log", "application/octet-stream"],
+      [new Blob(["<p>Kế hoạch</p>"]), "page.html", "text/html"],
+      [new Blob([]), "empty.txt", "application/octet-stream"],
+    ] as const)
+      expect(await stored(data, name, type)).toBe(data);
+  });
 });

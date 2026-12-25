@@ -273,7 +273,7 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 // sign-in it came from, if any.
 func (s *Signin) mintApp(ctx context.Context, r Repo, b *eventlog.Batch, c Client, account kernel.OwnerID, ac appCode) (AppTokenOutput, error) {
 	now := s.d.Clock.Now()
-	name := clip(strings.TrimSpace(c.DeviceName), 64)
+	name := clipName(c.DeviceName)
 	if name == "" {
 		name = "Cadenza app"
 	}

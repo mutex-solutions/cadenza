@@ -85,7 +85,7 @@ func (h *Host) rename(name string) error {
 	if name == "" {
 		name = defaultHostName(h.URL)
 	}
-	if err := kernel.CheckText("host name", name, 40); err != nil {
+	if err := kernel.CheckChars("host name", name, 40); err != nil {
 		return err
 	}
 	h.Name = name

@@ -121,6 +121,7 @@
 }
 .connect-page {
   max-width: 560px;
+  overflow-wrap: anywhere;
   margin: 0 auto;
   padding: 48px 20px;
   display: flex;

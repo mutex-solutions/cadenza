@@ -273,6 +273,9 @@ func (a *App) readData(v string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, kernel.Invalid("reading --data: %v", err)
 	}
+	if b, err = utf8JSON("--data", b); err != nil {
+		return nil, err
+	}
 	if !json.Valid(b) {
 		return nil, kernel.Invalid("--data is not valid JSON").WithFix("check quotes and commas; pass a file with --data @file.json")
 	}

@@ -182,9 +182,6 @@ func TestTextHelpers(t *testing.T) {
 	if firstLine("Keep promo?\nmore detail", 100) != "Keep promo?" {
 		t.Fatal("firstLine")
 	}
-	if clipRunes("héllo", 2) != "hé" || clipRunes("ab", 5) != "ab" {
-		t.Fatal("clipRunes")
-	}
 	if err := checkText("title", " ", true, 10); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("blank required text accepted")
 	}

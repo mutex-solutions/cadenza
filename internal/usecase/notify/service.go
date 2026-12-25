@@ -103,10 +103,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 			return DeviceOutput{}, err
 		}
 	}
-	name := strings.TrimSpace(in.Name)
-	if len(name) > 64 {
-		name = name[:64]
-	}
+	name := kernel.ClipChars(strings.TrimSpace(in.Name), 64)
 	now := s.clock.Now()
 	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {

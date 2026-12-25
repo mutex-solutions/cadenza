@@ -339,6 +339,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   Undo has focus. A search no longer reads out a count before its answer is in, or when it failed.
 - Web: key hints in menus, search and the command bar are easier to read.
 - Phone: Discard on a canvas draft works right away when the first save got no answer and the canvas was renamed elsewhere.
+- Names are counted in characters too: long Vietnamese names of people, servers, machines and devices are no longer
+  refused or cut short. A server with a name over 80 characters can also be connected by code.
+- Web: a long server name without spaces no longer widens the page that confirms a connection on a phone.
+- Phone: a web page you upload or share opens as a page also when the phone gives no type for it.
+- Web and phone: a web page or note you upload that was saved as UTF-16, as some Windows tools do, is sent as UTF-8, so
+  its words are readable.
+- CLI: JSON for `--data` or `add-template` saved as UTF-16 is refused with the cause, and JSON in UTF-8 with a byte order
+  mark is read.
 - Web: text keeps its place while the fonts load, also in Vietnamese; now and then a line still breaks differently. The
   main font starts loading with the page.
 - `cadenza open` and the text inside a `.cadenza` file show a report's figures: tables, key numbers, checklists and chart data

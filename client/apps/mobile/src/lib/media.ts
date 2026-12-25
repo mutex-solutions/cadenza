@@ -46,7 +46,7 @@ export async function splitMedia(assets: PickedMedia[], deps: PhotoDeps, now: nu
     if (isVideo(m)) {
       const name = videoName(m, i, now);
       const mime = m.mimeType ?? (name.endsWith(".mp4") ? "video/mp4" : "video/quicktime");
-      files.push({ uri: m.uri, name, type: storedType(mime), size: m.fileSize ?? undefined });
+      files.push({ uri: m.uri, name, type: storedType(mime, name), size: m.fileSize ?? undefined });
     } else if (isPng({ mimeType: m.mimeType, name: m.fileName?.trim() || m.uri })) {
       const name = m.fileName?.trim().replace(/[\\/:*?"<>|]/g, "_") || `photo-${now}-${i + 1}.png`;
       files.push({ uri: m.uri, name, type: "image/png", size: m.fileSize ?? undefined, photo: true });

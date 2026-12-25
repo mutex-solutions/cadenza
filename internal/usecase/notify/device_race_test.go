@@ -3,6 +3,7 @@ package notify_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -99,5 +100,22 @@ func TestAnEndedSignInLeavesADeviceItNoLongerHas(t *testing.T) {
 	}
 	if n, err := svc.Test(ctx, owner); n != 1 || err != nil {
 		t.Fatalf("the device signed in again got %d pushes, %v", n, err)
+	}
+}
+
+// A device's name is cut after 64 characters, never inside one: PostgreSQL
+// refuses half a character.
+func TestADevicesNameIsCutByCharacters(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	svc := quietService(e.Store.Notify(), &duringSend{}, e.Clock)
+	name := strings.Repeat("ế", 64)
+	if _, err := svc.Register(ctx, owner, "", notify.DeviceInput{Provider: notify.ProviderWebPush,
+		Token: json.RawMessage(`{"endpoint":"https://push.test/1"}`), Name: name + "ế"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.Devices(ctx, owner)
+	if err != nil || len(list.Devices) != 1 || list.Devices[0].Name != name {
+		t.Fatalf("devices %+v: %v", list.Devices, err)
 	}
 }

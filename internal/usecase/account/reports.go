@@ -37,7 +37,7 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
 	}
-	reporter := clip(in.Reporter, maxName)
+	reporter := kernel.ClipChars(strings.TrimSpace(in.Reporter), maxName)
 	if reporter == "" {
 		reporter = "a visitor"
 	}

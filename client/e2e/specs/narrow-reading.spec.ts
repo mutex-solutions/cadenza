@@ -31,6 +31,14 @@ test("a long title fits and ordinary words stay whole", async ({ app, cadenza, p
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
+test("the Connect page fits a server's long name", async ({ page }) => {
+  const name = "ế".repeat(120);
+  await page.route("**/api/v1/connections/pending/*", (r) => r.fulfill({ json: { name, from: "192.0.2.1", created: 1, expires: 2 } }));
+  await page.goto("/connect?code=ABCD-2345");
+  await expect(page.getByText(name)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 const lines = "Some text to read.\n\n".repeat(50);
 const longBody = `${lines}[Middle](https://example.org/)\n\n${lines}`;
 

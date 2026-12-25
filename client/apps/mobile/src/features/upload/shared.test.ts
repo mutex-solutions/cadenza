@@ -65,6 +65,12 @@ describe("sharedAction", () => {
     expect(sharedAction({ files: [{ fileName: "lost.txt", path: null }] })).toEqual({ kind: "none" });
   });
 
+  it("knows a shared web page by its name when Android gives no type", () => {
+    const page = (fileName: string, mimeType: string | null) => ({ fileName, mimeType, path: "/cache/0", size: 9 });
+    const out = sharedAction({ files: [page("page.html", null), page("Page.HTM", "application/octet-stream"), page("page", "text/html")] });
+    expect(out.kind === "files" && out.files.map((f) => f.type)).toEqual(["text/html", "text/html", "text/html"]);
+  });
+
   it("opens a shared link (Share → Cadenza on a link)", () => {
     expect(sharedAction({ webUrl: "https://cadenza.mutex.solutions/a/abcd1234" })).toEqual({
       kind: "link",

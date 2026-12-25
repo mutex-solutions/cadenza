@@ -5,8 +5,12 @@ import type { FileRef } from "@cadenza/app-transport/api";
 /** Content types the server stores as they are; anything else is kept as plain bytes. */
 const STORED = new Set(["image/webp", "image/jpeg", "image/png", "video/mp4", "text/html", "application/pdf"]);
 
-/** storedType is the type a picked or shared file is uploaded as. */
-export function storedType(mime: string | null | undefined): string {
+/**
+ * storedType is the type a picked or shared file is uploaded as. Android often knows no type for a web page, so its
+ * name counts too, as on the web: it is then shown as a page and not as a file to download.
+ */
+export function storedType(mime: string | null | undefined, name: string): string {
+  if (/\.html?$/i.test(name)) return "text/html";
   const m = (mime ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
   return STORED.has(m) ? m : "application/octet-stream";
 }

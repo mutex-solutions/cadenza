@@ -2,6 +2,7 @@ import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
 import { withTimeLimit } from "./timeLimit.ts";
+import { asUtf8 } from "./utf16.ts";
 
 /** How long one file may take to upload: a minute, and longer for its size on a very slow connection. */
 const UPLOAD_BASE_MS = 60_000;
@@ -91,7 +92,8 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
   const refs: FileRef[] = [];
   const all: { ref: FileRef; data: Blob }[] = [];
   for (const it of items) {
-    const ref = await fileRef(it.data, it.name, it.type);
+    const data = await asUtf8(it.data, it.name, it.type, blobBytes);
+    const ref = await fileRef(data, it.name, it.type);
     if (it.preview) {
       const base = it.name.replace(/\.[^.]+$/, "");
       // A PNG kept sharp can have a JPEG preview, from a browser that can't make WebP.
@@ -101,7 +103,7 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
       all.push({ ref: pref, data: it.preview });
     }
     refs.push(ref);
-    all.push({ ref, data: it.data });
+    all.push({ ref, data });
   }
   const res = await client.call("upload", { body: { files: all.map((a) => a.ref) } });
   const bySha = new Map(all.map((a) => [a.ref.sha256, a.data]));

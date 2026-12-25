@@ -41,7 +41,7 @@ func (p *Profile) Apply(c ProfileChange) error {
 	}
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
-		if err := kernel.CheckText("name", name, 80); err != nil {
+		if err := kernel.CheckChars("name", name, 80); err != nil {
 			return err
 		}
 		if err := kernel.CheckName("name", name); err != nil {
