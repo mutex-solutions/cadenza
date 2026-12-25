@@ -41,7 +41,9 @@ function world() {
     at,
     comments: () => {
       const all = sent().flatMap((b) => b.comments ?? []);
-      return all.filter((c, i) => !c.send_id || all.findIndex((x) => x.send_id === c.send_id && x.text === c.text) === i).map((c) => c.text);
+      return all
+        .filter((c, i) => !c.send_id || all.findIndex((x) => x.send_id === c.send_id && x.text === c.text) === i)
+        .map((c) => c.text);
     },
     sends: () => stored.size,
     verdicts: () => sent().filter((b) => b.review).length,
@@ -124,10 +126,14 @@ it("sends a comment under one id from two tabs when the second hasn't heard yet 
   // A browser passes storage on to its other tabs a moment later, and may give them the lock before that.
   const queue = w.store.read(wordsKey.comments("p_1"));
   const alone = lock();
-  await (await tab())({ ...w.o, alone });
+  await (
+    await tab()
+  )({ ...w.o, alone });
   const behind = new Map<string, Words>([[wordsKey.comments("p_1"), queue]]);
   const store: WordsStore = { read: (key) => behind.get(key) ?? {}, keep: (key, words) => void behind.set(key, words) };
-  await (await tab())({ ...w.o, alone, store });
+  await (
+    await tab()
+  )({ ...w.o, alone, store });
   expect(w.sends()).toBe(2);
   expect(w.comments()).toEqual(["Only once"]);
 });
