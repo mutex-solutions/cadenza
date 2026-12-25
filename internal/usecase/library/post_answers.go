@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -18,10 +19,14 @@ func (s *Service) PostAnswers(ctx context.Context, a Actor, postID string) (Post
 	}
 	out := PostAnswers{PostID: postID, Status: AnswersClosed, Items: []PostAnswer{}}
 	var waiting *Question
+	still := newReader(s.store, a)
 	for i := range qs {
 		q := &qs[i]
 		if q.SessionID != a.SessionID {
 			continue
+		}
+		if ok, err := still.gets(ctx, q.ThreadID); err != nil || !ok {
+			return PostAnswers{}, cmp.Or(err, lostEditing(q.ThreadID))
 		}
 		item := PostAnswer{QuestionID: q.ID, Key: q.Detail.Key, N: q.Ordinal, Status: q.Status}
 		if item.Answer, item.History, err = s.answerFor(ctx, a, q); err != nil {

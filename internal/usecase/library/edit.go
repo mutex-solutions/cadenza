@@ -34,7 +34,8 @@ func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, 
 	if to.created {
 		return nil
 	}
-	if t.OwnerMade() && pl.onlyAsks() {
+	if t.OwnerMade() && (pl.onlyAsks() || len(pl.in.Questions) > 0) {
+		// Asking with the post is asking: a canvas takes only versions.
 		return onlyVersions(to.hand, t, "a question")
 	}
 	if !pl.onlyAsks() {

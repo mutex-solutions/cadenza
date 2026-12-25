@@ -375,6 +375,14 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	}
 	// An answer for this session is its own to read, as in its inbox.
 	mine := rep != nil && rep.SessionID == a.SessionID
+	if mine {
+		if mine, err = newReader(s.store, a).gets(ctx, rep.ThreadID); err != nil {
+			return WaitOutput{}, nil, err
+		}
+		if !mine {
+			return WaitOutput{}, nil, lostEditing(rep.ThreadID)
+		}
+	}
 	if !mine {
 		n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true,
 			asker: q != nil && q.SessionID == a.SessionID}

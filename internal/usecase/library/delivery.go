@@ -33,6 +33,10 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 		return ResponsesOutput{}, err
 	}
 	reps, ids := releasedReplies(reps, upTo)
+	// A session that can't edit an artifact any more gets nothing from it.
+	if reps, _, err = newReader(s.store, a).kept(ctx, reps); err != nil {
+		return ResponsesOutput{}, err
+	}
 	out := ResponsesOutput{Items: make([]Response, 0, len(reps)), Cursor: cursor}
 	questions, err := s.store.InboxQuestions(ctx, a.Owner, ids)
 	if err != nil {
@@ -131,7 +135,7 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		if err != nil {
 			return err
 		}
-		n, err := r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
+		n, err := deliverUpTo(ctx, r, a, unread, cursor, now)
 		if err != nil {
 			return err
 		}
@@ -148,6 +152,33 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		}
 		return nil
 	})
+}
+
+// deliverUpTo marks the session's replies up to cursor delivered and returns
+// how many. Those of an artifact it can't edit any more stay undelivered: it
+// never read them.
+func deliverUpTo(ctx context.Context, r Repo, a Actor, unread []Reply, cursor int64, now time.Time) (int, error) {
+	kept, hidden, err := newReader(r, a).kept(ctx, unread)
+	if err != nil {
+		return 0, err
+	}
+	if !hidden {
+		return r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
+	}
+	var n int
+	for i := range kept {
+		if kept[i].Seq > cursor {
+			continue
+		}
+		ok, err := r.MarkReplyDelivered(ctx, a.Owner, kept[i].ID, now)
+		if err != nil {
+			return n, err
+		}
+		if ok {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // threadsUpTo returns the threads of the replies numbered up to cursor, each

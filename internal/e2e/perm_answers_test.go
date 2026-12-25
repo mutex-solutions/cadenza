@@ -105,8 +105,9 @@ func TestARemovedAgentReadsNoPendingAnswer(t *testing.T) {
 	})
 }
 
-// An agent whose session ended gets nothing: the answer goes to the agent
-// that holds the artifact, and the ended one can't be chosen.
+// An agent whose session ended gets nothing, and nobody is chosen for you:
+// the answer is refused until you name an agent that can edit, and the ended
+// one can't be named.
 func TestAnEndedAgentGetsNothing(t *testing.T) {
 	onEachDB(t, []string{fEditing}, func(t *testing.T, s *system) {
 		tm := s.team()
@@ -117,6 +118,11 @@ func TestAnEndedAgentGetsNothing(t *testing.T) {
 		code, out := s.answer(q, "use blue", obj{"session_id": tm.outsider.id})
 		s.refused("choosing an ended agent", code, out, http.StatusBadRequest)
 		code, out = s.answer(q, "use blue", nil)
+		s.refused("an answer for an ended agent, with nobody chosen", code, out, http.StatusConflict)
+		if holds(s.inbox(tm.maker), "use blue") {
+			t.Fatal("the answer went to another agent by itself")
+		}
+		code, out = s.answer(q, "use blue", obj{"session_id": tm.maker.id})
 		if code >= 300 {
 			t.Fatalf("answer: %d %v", code, out)
 		}
@@ -124,7 +130,7 @@ func TestAnEndedAgentGetsNothing(t *testing.T) {
 			t.Fatalf("the answer went to %v, want the maker %s", out["to"], tm.maker.id)
 		}
 		if !holds(s.inbox(tm.maker), "use blue") {
-			t.Fatal("the agent that holds the artifact did not get the answer")
+			t.Fatal("the agent you chose did not get the answer")
 		}
 	})
 }
