@@ -20,7 +20,7 @@ export function PublishRequestCards({ artifactId, notify, above }: { artifactId:
           <section key={r.id} className="cz-ask" aria-label={send ? `${who} wants to send it` : `${who} wants to publish`}>
             <div className="cz-ask-who">
               <Icon name={send ? "people" : "globe"} size={14} />
-              {send ? `${who} wants to send it` : `${who} wants to publish`}
+              <span>{send ? `${who} wants to send it` : `${who} wants to publish`}</span>
             </div>
             <p className="cz-ask-q">
               {send ? (
@@ -33,10 +33,8 @@ export function PublishRequestCards({ artifactId, notify, above }: { artifactId:
                 </>
               )}
             </p>
-            <p className="cz-ask-q">
-              <b>{publishScope(r)}</b>
-            </p>
-            {publishPages(r) && <p className="cz-ask-q">{publishPages(r)}</p>}
+            <p className="cz-hint">{publishScope(r)}</p>
+            {publishPages(r) && <p className="cz-hint">{publishPages(r)}</p>}
             {r.reason && (
               <blockquote className="cz-why">
                 “{r.reason}”<small>{agentReasonNote}</small>

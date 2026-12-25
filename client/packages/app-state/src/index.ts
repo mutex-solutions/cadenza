@@ -345,6 +345,7 @@ export {
   publishRequestLine,
   removeCopyAsk,
   removeHostAsk,
+  receivedLine,
   sharedLine,
   undoneLateLine,
 } from "./sharing/wording.ts";

@@ -52,7 +52,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`form{display:grid;gap:.625rem;max-width:23.75rem;margin-top:1.25rem}` +
 	`form>div{width:100%}button{min-height:2.875rem;border:0;border-radius:.625rem;padding:0 1.125rem;` +
 	`font:600 .9375rem system-ui,sans-serif;background:var(--ink);color:var(--bg);cursor:pointer}` +
-	`footer{margin-top:3rem;font-size:.875rem}footer a{color:var(--muted)}` +
+	`footer{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-top:3rem;font-size:.875rem}footer a{color:var(--muted);padding:.75rem 0}` +
 	`.app{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .875rem;margin:0 0 1.5rem;padding:.625rem .875rem;` +
 	`border:1px solid var(--line);border-radius:.6rem;background:var(--sheet);font-size:.9375rem}` +
 	`.app .open{font-weight:600}.app .get{color:var(--muted);font-size:.875rem}`

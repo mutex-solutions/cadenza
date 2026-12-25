@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shareEvent, versionIn, type CopyToReport } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, useSearch } from "../../app/router.tsx";
 import { useRowKeys } from "../../app/rowKeys.ts";
@@ -123,15 +124,15 @@ export default function SharedPage() {
             <h2 id="sh-requests" className="set-lbl">
               Share requests
             </h2>
-            <p className="set-hint">Share requests from people you haven't accepted never notify.</p>
-            <ul className="set-cells">
+            <p className="set-hint">{S.sharing.requestsHint}</p>
+            <ul className="share-list">
               {requests.map((i) => (
                 <RequestRow key={i.id} item={i} onAnswered={answered} />
               ))}
             </ul>
           </section>
         )}
-        <ul ref={list} className="set-cells" aria-label="Shared with you" data-keylist>
+        <ul ref={list} className="set-cells share-copies" aria-label="Shared with you" data-keylist>
           {accepted.map((i) => (
             <SharedRow key={i.id} item={i} onFilter={setFrom} onReport={setReporting} onRemove={remove && ((it) => void remove(it))} />
           ))}

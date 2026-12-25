@@ -21,7 +21,7 @@ guideCase(
     await app.moreMenu("Shared with you");
     await expect(page.getByRole("heading", { level: 1, name: "Shared with you" })).toBeVisible();
     const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
-    await expect(row).toContainText("from Mai Tran");
+    await expect(row).toContainText("From Mai Tran");
     await row.getByRole("link").click();
     await expect(page.locator("header").getByRole("heading", { name: "Onboarding flow v2" })).toBeVisible();
     await expect(page.getByText(/Shared with you · read-only/).first()).toBeVisible();
@@ -29,22 +29,25 @@ guideCase(
   peopleTest,
 );
 
-// The browser's width decides where the buttons go; "Report" must not squeeze the title.
-peopleTest("the buttons of a shared copy sit below its title on a narrow screen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+// The list's box cuts what sticks out of it, and only a browser shows whether it cuts a row's menu.
+peopleTest("the last shared copy's menu opens whole on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/shared");
-  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
-  const title = await row.getByRole("link").boundingBox();
-  for (const button of [row.getByRole("button", { name: "Report Onboarding flow v2" }), row.getByRole("button", { name: "Only from" })]) {
-    expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
-  }
+  await page
+    .getByRole("list", { name: "Shared with you" })
+    .getByRole("listitem")
+    .last()
+    .getByRole("button", { name: /^More for/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Report" }).click({ timeout: 5000 });
+  await expect(page.getByRole("dialog", { name: /^Report/ })).toBeVisible();
 });
 
 // The copy's own page is drawn by the server and the question by the web app: only a browser sees both.
 peopleTest("a copy someone sent you can be reported from its page after you accepted it", async ({ page, cadenza }) => {
   await page.goto("/shared");
   const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
-  await expect(row.getByRole("button", { name: "Report Onboarding flow v2" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "More for Onboarding flow v2" })).toBeVisible();
   await row.getByRole("link").click();
   await page.getByRole("link", { name: "Report this page" }).click();
   const dialog = page.getByRole("dialog", { name: "Report “Onboarding flow v2”?" });
@@ -74,10 +77,6 @@ peopleTest("a copy someone sent you can be removed from your library, with Undo"
   // From the copy's own page, which the server draws: the web app asks first.
   await page.goto("/shared");
   const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Trip notes" });
-  // Its buttons stand under the title, also on a wide screen: beside it they would squeeze a long one.
-  const title = await row.getByRole("link").boundingBox();
-  const button = await row.getByRole("button").first().boundingBox();
-  expect(button!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
   await row.getByRole("link").click();
   await page.getByRole("link", { name: "Remove from my library" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove “Trip notes” from your library?" });
@@ -176,7 +175,8 @@ guideCase(
     await app.moreMenu("Shared with you");
     const shared = page.getByRole("list", { name: "Shared with you" });
     await expect(shared).toContainText("Data model notes");
-    await shared.getByRole("button", { name: "Only from Mai Tran" }).first().click();
+    await shared.getByRole("button", { name: "More for Onboarding flow v2" }).click();
+    await page.getByRole("menuitem", { name: "Only from Mai Tran" }).click();
     await expect(shared).not.toContainText("Data model notes");
     await expect(shared).toContainText("Onboarding flow v2");
     await page.getByRole("button", { name: "Everyone" }).click();

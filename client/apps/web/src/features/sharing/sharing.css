@@ -29,6 +29,7 @@
   gap: 0.5rem;
 }
 .share-req {
+  container-type: inline-size;
   display: grid;
   gap: 0.375rem;
   padding: 0.75rem 0.875rem 0.625rem;
@@ -86,20 +87,49 @@
   margin-left: auto;
   font-size: 0.8125rem;
 }
-@media (max-width: 40rem) {
-  .share-acts > .btn {
+.share-req .share-acts {
+  gap: 0.5rem;
+}
+/* Where all four don't fit in a row: Decline and Accept this time side by side, Always accept as wide as both, Block and report below. */
+@container (max-width: 36rem) {
+  .share-req .share-acts > .btn {
     flex: 1 1 auto;
+  }
+  .share-req .share-acts > .btn:nth-child(3) {
+    flex-basis: 100%;
   }
   .share-block {
     margin-left: 0;
   }
 }
-/* An accepted copy: its three buttons go under the text, which they would squeeze beside it. */
-.share-copy {
-  flex-wrap: wrap;
+/* An accepted copy reads like a library row. Its menu drops out of the list's box, so the box doesn't cut. */
+.share-copies {
+  overflow: visible;
 }
-.share-copy .set-tx {
-  flex-basis: 100%;
+/* Nothing in it yet: its outline would show as a line. */
+.share-copies:empty {
+  display: none;
+}
+/* The menu stands at the title's first line, its dots at the cell's edge. */
+.share-copy {
+  align-items: flex-start;
+}
+.share-copy > .menu-wrap {
+  margin-right: -0.625rem;
+}
+.share-copy a {
+  color: inherit;
+  text-decoration: none;
+}
+.share-copy :is(a, b) {
+  font-weight: 600;
+}
+.share-copy a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.set-hint + .share-list {
+  margin-top: 0.5rem;
 }
 .share-reason {
   display: grid;
@@ -116,12 +146,6 @@
   border-radius: 0.5rem;
   padding: 0.5rem 0.625rem;
   resize: vertical;
-}
-/* A person's long name breaks inside the button instead of running off the screen. */
-.share-copy .btn {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* Connecting a source by code, and the page that confirms it. */
@@ -165,6 +189,14 @@
 }
 .connect-facts b {
   font-weight: inherit;
+}
+
+/* A long title takes two lines at most, as on the phone: the places to share to are what the sheet is for. */
+.share-dlg > .dlg-h h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* Share: where the copy lives, said plainly. */

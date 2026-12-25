@@ -128,7 +128,7 @@ describe("SharedCopyScreen", () => {
     await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
     expect(await screen.findByRole("header", { name: "Đà Nẵng team trip" })).toBeTruthy();
     expect(client.call).toHaveBeenCalledWith("shared-copy", { params: { id: "c1" } });
-    expect(screen.getByText("From Mai · Read-only · v2")).toBeTruthy();
+    expect(screen.getByText("From Mai · version 2 · read-only")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     await says({ type: "ready" });

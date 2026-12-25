@@ -149,9 +149,9 @@ describe("shareRows", () => {
       removeAsk: "Remove the copy from Cadenza Hosted? The link stops working. People who already opened it may have kept what they saw.",
     });
   });
-  it("says a link is up to date, kept up to date and who sent it", () => {
+  it("says a link is up to date and who sent it, and leaves whether it is kept so to the switch", () => {
     const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", sent_by: "Claude Code" })]);
-    expect(link).toMatchObject({ status: "version 3 · up to date · kept up to date · sent by Claude Code" });
+    expect(link).toMatchObject({ status: "version 3 · up to date · sent by Claude Code" });
   });
   it("says a link an admin took down is taken down, not up to date", () => {
     const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", state: "taken_down" })]);

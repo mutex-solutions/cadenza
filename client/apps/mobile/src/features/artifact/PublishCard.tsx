@@ -87,7 +87,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
   return (
     <View testID="publish-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <View style={styles.whoRow}>
-        <Icon name="globe" size={15} color={colors.accentInk} />
+        <Icon name={person ? "users" : "globe"} size={15} color={colors.accentInk} />
         <Text style={[styles.head, { color: colors.accentInk }]}>{person ? "Send request" : "Publish request"}</Text>
         <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{agoText(req.created_at)}</Text>
       </View>
@@ -105,8 +105,8 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
           <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{agentReasonNote}</Text>
         </View>
       ) : null}
-      <Text style={[reqStyle.body, { color: colors.text, fontWeight: "700" }]}>{publishScope(req)}</Text>
-      {publishPages(req) ? <Text style={[reqStyle.body, { color: colors.text }]}>{publishPages(req)}</Text> : null}
+      <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{publishScope(req)}</Text>
+      {publishPages(req) ? <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{publishPages(req)}</Text> : null}
       <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
         {person
           ? "They get a read-only copy."

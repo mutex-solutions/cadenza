@@ -93,7 +93,7 @@ export function ShareDialog({
     }
   };
   return (
-    <Dialog title={`Share “${title}”`} onClose={onClose}>
+    <Dialog className="share-dlg" title={`Share “${title}”`} onClose={onClose}>
       {version !== undefined && latest !== undefined && latest > 1 ? (
         <p className="cz-hint">
           Sharing version {version} of {latest}

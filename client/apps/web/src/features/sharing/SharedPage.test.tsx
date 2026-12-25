@@ -13,13 +13,18 @@ const withPlan = (report: () => { status?: number; body: unknown }) =>
   });
 const REPORT = "/api/v1/shared/c2/report";
 
+async function rowMenu(title: string, item: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `More for ${title}` }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
 afterEach(() => history.replaceState(null, "", "/"));
 
 describe("reporting an accepted copy", () => {
   it("asks first, then sends the reason and the version shown; the copy stays", async () => {
     const { services, f } = withPlan(() => ({ body: {} }));
     renderWith(<SharedPage />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Report Plan" }));
+    await rowMenu("Plan", "Report");
     const dialog = screen.getByRole("dialog", { name: "Report “Plan”?" });
     expect(dialog.textContent).toContain("nobody is blocked");
     expect(f.of("POST", REPORT)).toHaveLength(0);
@@ -28,7 +33,7 @@ describe("reporting an accepted copy", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(f.of("POST", REPORT)[0]?.body).toEqual({ reason: "rude", version: 2 });
     expect(services.toaster.getState()?.text).toBe("Reported to the server's admins");
-    expect(screen.getByText(/Plan · from Mai/)).toBeTruthy();
+    expect(screen.getByText("Plan")).toBeTruthy();
   });
 
   it("opens from a copy's own page with the version that page showed, once", async () => {
@@ -55,7 +60,7 @@ describe("reporting an accepted copy", () => {
       body: { error: { kind: "not_found", message: "no such API call: POST " + REPORT } },
     }));
     renderWith(<SharedPage />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Report Plan" }));
+    await rowMenu("Plan", "Report");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Report" }));
     expect(await screen.findByText(/too old to take reports/)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
@@ -78,11 +83,11 @@ describe("removing an accepted copy", () => {
   it("goes at once from its row, and Undo brings it back", async () => {
     const { services } = removable();
     renderWith(<SharedPage />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove from my library: Plan" }));
+    await rowMenu("Plan", "Remove from my library");
     expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
     expect(services.toaster.getState()?.text).toBe("Removed “Plan” from your library");
     services.toaster.undo();
-    expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
+    expect(await screen.findByText("Plan")).toBeTruthy();
   });
 
   it("asks first when a copy's own page links here: an address alone removes nothing", async () => {
@@ -129,7 +134,7 @@ describe("removing an accepted copy", () => {
     renderWith(<SharedPage />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Accept this time" }));
     expect(await screen.findByText("Answered.")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Remove from my library: Plan" }));
+    await rowMenu("Plan", "Remove from my library");
     expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
     expect(screen.queryByText("Answered.")).toBeNull();
   });
@@ -139,9 +144,9 @@ describe("removing an accepted copy", () => {
     const { services, f } = removable({ "GET /api/v1/shared": () => ({ body: { items: [PLAN, budget] } }) });
     const lists = () => f.of("GET", "/api/v1/shared").map((c) => c.url.split("?")[1]);
     renderWith(<SharedPage />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove from my library: Plan" }));
+    await rowMenu("Plan", "Remove from my library");
     await waitFor(() => expect(services.toaster.getState()?.undo).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Only from Bao" }));
+    await rowMenu("Budget", "Only from Bao");
     await waitFor(() => expect(lists().at(-1)).toBe("from=o_bao"));
     const before = lists().length;
     services.toaster.undo();
@@ -163,9 +168,10 @@ describe("removing an accepted copy", () => {
   it("isn't offered by an older server", async () => {
     const { services, f } = removable({}, []);
     renderWith(<SharedPage />, services);
-    await screen.findByRole("button", { name: "Report Plan" });
+    fireEvent.click(await screen.findByRole("button", { name: "More for Plan" }));
     await waitFor(() => expect(f.of("GET", "/api/v1/version")).toHaveLength(1));
-    expect(screen.queryByRole("button", { name: /^Remove from my library/ })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Report" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Remove from my library" })).toBeNull();
   });
 });
 
@@ -178,11 +184,11 @@ describe("SharedPage", () => {
       "POST /api/v1/shared/c1/undo": () => ({ body: shared() }),
     });
     renderWith(<SharedPage />, services);
-    expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
+    expect(await screen.findByText("Plan")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/shared/c1/undo")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "Only from Mai" }));
+    await rowMenu("Plan", "Only from Mai");
     await waitFor(() => expect(f.calls.some((c) => c.url.includes("from=o_mai"))).toBe(true));
   });
 
@@ -200,7 +206,7 @@ describe("SharedPage", () => {
     expect(screen.queryByText("Nothing shared with you yet.")).toBeNull();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
+    expect(await screen.findByText("Plan")).toBeTruthy();
     expect(screen.queryByText("Shared down.")).toBeNull();
     expect(screen.queryByText("Nothing shared with you yet.")).toBeNull();
   });
@@ -214,12 +220,12 @@ describe("SharedPage", () => {
     let tell: (e?: { seq: number; kind: string; at: number }) => void = () => {};
     services.onChange = (f) => ((tell = f), () => undefined);
     renderWith(<SharedPage />, services);
-    expect(await screen.findByText(/Plan · from Mai/)).toBeTruthy();
+    expect(await screen.findByText("Plan")).toBeTruthy();
     items = [...items, shared({ id: "c2", state: "accepted", title: "Budget" })];
     tell({ seq: 1, kind: "copy.shared", at: 1 });
-    expect(await screen.findByText(/Budget · from Mai/)).toBeTruthy();
+    expect(await screen.findByText("Budget")).toBeTruthy();
     items = items.slice(1);
     tell({ seq: 2, kind: "copy.taken_back", at: 1 });
-    await waitFor(() => expect(screen.queryByText(/Plan · from Mai/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Plan")).toBeNull());
   });
 });

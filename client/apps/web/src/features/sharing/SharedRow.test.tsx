@@ -4,7 +4,7 @@ import { shared } from "./fixtures.ts";
 import { SharedRow } from "./SharedRow.tsx";
 
 describe("SharedRow", () => {
-  it("links the copy and filters by its sender", () => {
+  it("links the copy by its title alone and filters by its sender from its menu", () => {
     const filter = vi.fn();
     render(
       <SharedRow
@@ -13,8 +13,11 @@ describe("SharedRow", () => {
         onReport={vi.fn()}
       />,
     );
-    expect(screen.getByRole("link").getAttribute("href")).toBe("https://c.test/s/x");
-    fireEvent.click(screen.getByRole("button", { name: "Only from Mai" }));
+    expect(screen.getByRole("link", { name: "Plan" }).getAttribute("href")).toBe("https://c.test/s/x");
+    expect(screen.getByText("From Mai · version 2")).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "More for Plan" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Only from Mai" }));
     expect(filter).toHaveBeenCalledWith("o_mai");
   });
 });

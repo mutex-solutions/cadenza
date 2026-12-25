@@ -155,7 +155,7 @@ peopleTest("a sender's long name without spaces fits at 200 % text", async ({ pa
     await route.fulfill({ response, json });
   });
   await page.goto("/shared");
-  await expect(page.getByRole("button", { name: `Only from ${name}` }).first()).toBeVisible();
+  await expect(page.getByText(`From ${name}`).first()).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });
