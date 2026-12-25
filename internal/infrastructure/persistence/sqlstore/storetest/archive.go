@@ -43,6 +43,8 @@ func fillAccount(t *testing.T, s Store) string {
 	repID := kernel.NewID("r")
 	must(t, r.CreateReply(ctx, &library.Reply{ID: repID, Owner: owner, ThreadID: th.ID, SessionID: sID,
 		Kind: librarydomain.ReplyNote, Text: "nice", CreatedAt: t0}))
+	must(t, r.CreateAnswerReceipt(ctx, &library.AnswerReceipt{Owner: owner, SendID: "send-0001", ThreadID: th.ID, Fingerprint: "f",
+		Result: `[{"reply":"` + repID + `"}]`, CreatedAt: t0}))
 	replyGrant, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: th.ID,
 		Scope: permissiondomain.ScopeMachine, SubjectID: mID, Origin: permissiondomain.OriginReply, ReplyID: repID}, t0)
 	must(t, err)

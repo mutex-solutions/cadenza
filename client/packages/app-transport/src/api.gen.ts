@@ -124,6 +124,9 @@ export interface AnswerInput {
   files?: FileRef[];
   artifacts?: string[];
   again?: boolean;
+  decision?: string;
+  note?: string;
+  skip?: boolean;
 }
 
 export interface AppCodeInput {
@@ -224,12 +227,25 @@ export interface AskInput {
   if_yes?: string;
   /** what you do if your human asks for changes or says no */
   if_no?: string;
+  /** the part of the post the question comes after; needs post_id */
+  at?: string;
+  /** the choice you recommend; it is marked, never picked */
+  recommend?: string;
+  /** one sentence on why you recommend or propose it */
+  reason?: string;
+  /** what you propose, markdown; your human approves, changes or rejects it */
+  proposal?: string;
+  /** your own id for this item; it comes back with the answer */
+  key?: string;
+  /** a heading questions that belong together share */
+  group?: string;
 }
 
 export interface AskOutput {
   question: string;
   thread: string;
   url: string;
+  warnings?: string[];
 }
 
 export interface Attachment {
@@ -1054,6 +1070,40 @@ export interface PersonPage {
   blocked: boolean;
 }
 
+export interface Place {
+  attachment: number;
+  page?: string;
+  block?: string;
+}
+
+export interface PostAnswer {
+  question: string;
+  key?: string;
+  n?: number;
+  status: string;
+  answer?: Response;
+  history?: boolean;
+}
+
+export interface PostAnswers {
+  post: string;
+  thread: string;
+  status: string;
+  open: number;
+  items: PostAnswer[];
+}
+
+export interface PostQuestion {
+  key?: string;
+  group?: string;
+  text: string;
+  choices?: string[];
+  recommend?: string;
+  reason?: string;
+  proposal?: string;
+  at?: string;
+}
+
 export interface PostView {
   question_only?: boolean;
   id: string;
@@ -1135,6 +1185,39 @@ export interface QuestionView {
   replaced_by?: string;
   review?: boolean;
   created_at: number;
+  n?: number;
+  key?: string;
+  group?: string;
+  at?: Place;
+  recommend?: string;
+  reason?: string;
+  ask_html?: string;
+  proposal_html?: string;
+  closed_at?: number;
+}
+
+export interface QueuedAnswer {
+  question_id: string;
+  choice?: string;
+  text?: string;
+  decision?: string;
+  note?: string;
+  skip?: boolean;
+}
+
+export interface QueuedComment {
+  post_id: string;
+  kind: string;
+  text: string;
+  spot?: Spot;
+}
+
+export interface QueuedReview {
+  question_id: string;
+  verdict: string;
+  text?: string;
+  post_id?: string;
+  spot?: Spot;
 }
 
 export interface QuietHours {
@@ -1252,6 +1335,11 @@ export interface Response {
   choice?: string;
   text?: string;
   verdict?: string;
+  decision?: string;
+  note?: string;
+  skipped?: boolean;
+  key?: string;
+  send_id?: string;
   spot?: Spot;
   files?: ResponseFile[];
   extra?: unknown;
@@ -1318,6 +1406,20 @@ export interface SecurityLog {
   entries: SecurityEntry[];
 }
 
+export interface SendAnswersInput {
+  send_id: string;
+  answers?: QueuedAnswer[];
+  comments?: QueuedComment[];
+  review?: QueuedReview;
+}
+
+export interface SendAnswersOutput {
+  send_id: string;
+  replies: SentReply[];
+  open: number;
+  replayed?: boolean;
+}
+
 export interface SendInput {
   to: string;
   host_id?: string;
@@ -1345,6 +1447,11 @@ export interface SentCopy {
 
 export interface SentCopyList {
   copies: SentCopy[];
+}
+
+export interface SentReply {
+  reply: string;
+  question_id?: string;
 }
 
 export interface ServerAddress {
@@ -1502,6 +1609,8 @@ export interface ShowInput {
   attachments: Attachment[];
   /** ask your human to approve this post; wait on the returned question */
   review?: boolean;
+  /** questions asked with this post, each with choices, a recommendation or a proposal, and the part it comes after */
+  questions?: PostQuestion[];
 }
 
 export interface ShowOutput {
@@ -1510,6 +1619,8 @@ export interface ShowOutput {
   url: string;
   question?: string;
   question_status?: string;
+  questions?: string[];
+  warnings?: string[];
 }
 
 export interface SigninDevice {
@@ -1706,6 +1817,15 @@ export interface WaitOutput {
   replaced_by?: string;
 }
 
+export interface WithdrawInput {
+  ids: string[];
+}
+
+export interface WithdrawOutput {
+  withdrawn: string[];
+  already?: string[];
+}
+
 export type Auth = "none" | "machine" | "session" | "owner" | "any" | "host-key";
 
 export interface Endpoint {
@@ -1721,6 +1841,10 @@ export const endpoints = {
   "ask": { method: "POST", path: "/api/v1/questions", auth: "session" },
   /** Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. */
   "wait": { method: "GET", path: "/api/v1/questions/{id}/wait", auth: "session" },
+  /** The answers to the questions you sent with a post. The server holds the request up to 30 s while one is open; call again to keep waiting. */
+  "post-answers": { method: "GET", path: "/api/v1/posts/{id}/answers", auth: "session" },
+  /** Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand. */
+  "withdraw": { method: "POST", path: "/api/v1/questions/withdraw", auth: "session" },
   /** Everything the owner sent since the last acknowledged check: what to do next, then each reply. */
   "inbox": { method: "GET", path: "/api/v1/responses", auth: "session" },
   /** Acknowledge responses up to a cursor, or specific replies, after their files are saved. */
@@ -1811,6 +1935,8 @@ export const endpoints = {
   "thread-status": { method: "POST", path: "/api/v1/threads/{id}/status", auth: "owner" },
   /** Answer a question. */
   "answer": { method: "POST", path: "/api/v1/questions/{id}/answer", auth: "owner" },
+  /** Send collected answers, comments and a verdict together: stored whole or not at all. The same send_id again returns the first result. */
+  "send-answers": { method: "POST", path: "/api/v1/threads/{id}/answers", auth: "owner" },
   /** Dismiss a question without answering. */
   "dismiss": { method: "POST", path: "/api/v1/questions/{id}/dismiss", auth: "owner" },
   /** Send a note, verdict, pinned comment or sketch on a post. */
@@ -2112,6 +2238,8 @@ export interface EndpointTypes {
   "post": { input: ShowInput; output: ShowOutput };
   "ask": { input: AskInput; output: AskOutput };
   "wait": { input: void; output: WaitOutput };
+  "post-answers": { input: void; output: PostAnswers };
+  "withdraw": { input: WithdrawInput; output: WithdrawOutput };
   "inbox": { input: void; output: ResponsesOutput };
   "responses-ack": { input: AckInput; output: void };
   "reply": { input: AgentReplyInput; output: void };
@@ -2157,6 +2285,7 @@ export interface EndpointTypes {
   "thread-read": { input: void; output: void };
   "thread-status": { input: ThreadStatusInput; output: void };
   "answer": { input: AnswerInput; output: ReplyOutput };
+  "send-answers": { input: SendAnswersInput; output: SendAnswersOutput };
   "dismiss": { input: void; output: void };
   "add-reply": { input: ReplyInput; output: ReplyOutput };
   "reply-take-back": { input: void; output: void };

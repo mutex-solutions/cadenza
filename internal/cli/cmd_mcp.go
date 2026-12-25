@@ -76,21 +76,36 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	if d := in.DataJSON(); d != nil {
 		set("data", string(d))
 	}
+	if err := c.canAsk(ctx, in.Questions); err != nil {
+		return nil, err
+	}
 	show, warnings, cleanup, err := b.a.buildShow(ctx, c, f, in.FileRefs)
 	defer cleanup()
 	if err != nil {
 		return nil, err
 	}
+	c.withQuestions(&show, in.Questions, true)
 	var out spec.ShowOutput
 	if err := c.call(ctx, "post", nil, nil, show, &out); err != nil {
 		return nil, err
 	}
-	return withWarnings(out, warnings)
+	return withWarnings(out, append(warnings, out.Warnings...))
+}
+
+func (b *localBackend) Withdraw(ctx context.Context, ids []string) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.withdraw(ctx, ids)
 }
 
 func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	c, err := b.client(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.canAskThis(ctx, in); err != nil {
 		return nil, err
 	}
 	var out spec.AskOutput
@@ -104,6 +119,9 @@ func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (an
 	}
 	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
 		return c.waitShare(ctx, id, d, false)
+	}
+	if isPost(id) {
+		return c.waitAnswers(ctx, id, d, false)
 	}
 	return c.waitAnswer(ctx, id, d, false)
 }

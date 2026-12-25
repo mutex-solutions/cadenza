@@ -110,10 +110,11 @@ ORDER BY p.seq, a.idx;
 
 -- name: CreateQuestion :exec
 INSERT INTO questions (id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title,
-  status, replaced_by, retry_id, created_at, closed_at, review)
+  status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(session_id), sqlc.arg(text),
   sqlc.arg(text_html), sqlc.arg(choices), sqlc.arg(waiting), sqlc.arg(notify_title), sqlc.arg(status),
-  sqlc.arg(replaced_by), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.narg(closed_at), sqlc.arg(review));
+  sqlc.arg(replaced_by), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.narg(closed_at), sqlc.arg(review),
+  sqlc.arg(ordinal), sqlc.arg(details));
 
 -- name: GetQuestion :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -141,7 +142,10 @@ UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: ListQuestions :many
-SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY created_at, id;
+-- Version by version, each version's as ListPostQuestions orders them.
+SELECT q.* FROM questions q LEFT JOIN posts p ON p.id = q.post_id
+WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(thread_id)
+ORDER BY COALESCE(p.seq, 0), q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id;
 
 -- name: OpenReviewQuestions :many
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
@@ -149,11 +153,11 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc
 
 -- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
-  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts)
+  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(question_id), sqlc.arg(session_id),
   sqlc.arg(kind), sqlc.arg(choice), sqlc.arg(text), sqlc.arg(verdict), sqlc.arg(spot), sqlc.arg(files), sqlc.arg(extra),
   sqlc.arg(seq), sqlc.arg(created_at), sqlc.narg(delivered_at), sqlc.arg(agent_reply), sqlc.narg(agent_reply_at),
-  sqlc.arg(artifacts));
+  sqlc.arg(artifacts), sqlc.arg(decision), sqlc.arg(note), sqlc.arg(skipped), sqlc.arg(send_id));
 
 -- name: GetReply :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);

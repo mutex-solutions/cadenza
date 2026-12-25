@@ -11,7 +11,7 @@ import (
 )
 
 const answerBefore = `-- name: AnswerBefore :one
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
   AND seq < ?3
 ORDER BY seq DESC LIMIT 1
 `
@@ -45,12 +45,16 @@ func (q *Queries) AnswerBefore(ctx context.Context, arg AnswerBeforeParams) (Rep
 		&i.AgentReply,
 		&i.AgentReplyAt,
 		&i.Artifacts,
+		&i.Decision,
+		&i.Note,
+		&i.Skipped,
+		&i.SendID,
 	)
 	return i, err
 }
 
 const answerFor = `-- name: AnswerFor :one
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1
 `
 
@@ -82,6 +86,10 @@ func (q *Queries) AnswerFor(ctx context.Context, arg AnswerForParams) (Reply, er
 		&i.AgentReply,
 		&i.AgentReplyAt,
 		&i.Artifacts,
+		&i.Decision,
+		&i.Note,
+		&i.Skipped,
+		&i.SendID,
 	)
 	return i, err
 }
@@ -183,10 +191,11 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
 
 const createQuestion = `-- name: CreateQuestion :exec
 INSERT INTO questions (id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title,
-  status, replaced_by, retry_id, created_at, closed_at, review)
+  status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11,
-  ?12, ?13, ?14, ?15, ?16)
+  ?12, ?13, ?14, ?15, ?16,
+  ?17, ?18)
 `
 
 type CreateQuestionParams struct {
@@ -206,6 +215,8 @@ type CreateQuestionParams struct {
 	CreatedAt   int64
 	ClosedAt    sql.NullInt64
 	Review      bool
+	Ordinal     int64
+	Details     string
 }
 
 func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) error {
@@ -226,17 +237,19 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 		arg.CreatedAt,
 		arg.ClosedAt,
 		arg.Review,
+		arg.Ordinal,
+		arg.Details,
 	)
 	return err
 }
 
 const createReply = `-- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
-  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts)
+  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11, ?12, ?13,
   ?14, ?15, ?16, ?17, ?18,
-  ?19)
+  ?19, ?20, ?21, ?22, ?23)
 `
 
 type CreateReplyParams struct {
@@ -259,6 +272,10 @@ type CreateReplyParams struct {
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
 	Artifacts    string
+	Decision     string
+	Note         string
+	Skipped      bool
+	SendID       string
 }
 
 func (q *Queries) CreateReply(ctx context.Context, arg CreateReplyParams) error {
@@ -282,6 +299,10 @@ func (q *Queries) CreateReply(ctx context.Context, arg CreateReplyParams) error 
 		arg.AgentReply,
 		arg.AgentReplyAt,
 		arg.Artifacts,
+		arg.Decision,
+		arg.Note,
+		arg.Skipped,
+		arg.SendID,
 	)
 	return err
 }
@@ -406,7 +427,7 @@ func (q *Queries) GetPostByRetry(ctx context.Context, arg GetPostByRetryParams) 
 }
 
 const getQuestion = `-- name: GetQuestion :one
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details FROM questions WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetQuestionParams struct {
@@ -434,12 +455,14 @@ func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (Quest
 		&i.CreatedAt,
 		&i.ClosedAt,
 		&i.Review,
+		&i.Ordinal,
+		&i.Details,
 	)
 	return i, err
 }
 
 const getQuestionByRetry = `-- name: GetQuestionByRetry :one
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details FROM questions WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
 `
 
 type GetQuestionByRetryParams struct {
@@ -468,12 +491,14 @@ func (q *Queries) GetQuestionByRetry(ctx context.Context, arg GetQuestionByRetry
 		&i.CreatedAt,
 		&i.ClosedAt,
 		&i.Review,
+		&i.Ordinal,
+		&i.Details,
 	)
 	return i, err
 }
 
 const getReply = `-- name: GetReply :one
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id FROM replies WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetReplyParams struct {
@@ -504,6 +529,10 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 		&i.AgentReply,
 		&i.AgentReplyAt,
 		&i.Artifacts,
+		&i.Decision,
+		&i.Note,
+		&i.Skipped,
+		&i.SendID,
 	)
 	return i, err
 }
@@ -738,7 +767,9 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]Post, e
 }
 
 const listQuestions = `-- name: ListQuestions :many
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY created_at, id
+SELECT q.id, q.owner_id, q.thread_id, q.post_id, q.session_id, q.text, q.text_html, q.choices, q.waiting, q.notify_title, q.status, q.replaced_by, q.retry_id, q.created_at, q.closed_at, q.review, q.ordinal, q.details FROM questions q LEFT JOIN posts p ON p.id = q.post_id
+WHERE q.owner_id = ?1 AND q.thread_id = ?2
+ORDER BY COALESCE(p.seq, 0), q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id
 `
 
 type ListQuestionsParams struct {
@@ -746,6 +777,7 @@ type ListQuestionsParams struct {
 	ThreadID string
 }
 
+// Version by version, each version's as ListPostQuestions orders them.
 func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([]Question, error) {
 	rows, err := q.db.QueryContext(ctx, listQuestions, arg.OwnerID, arg.ThreadID)
 	if err != nil {
@@ -772,6 +804,8 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 			&i.CreatedAt,
 			&i.ClosedAt,
 			&i.Review,
+			&i.Ordinal,
+			&i.Details,
 		); err != nil {
 			return nil, err
 		}
@@ -787,7 +821,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 }
 
 const listReplies = `-- name: ListReplies :many
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq, created_at, id
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id FROM replies WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq, created_at, id
 `
 
 type ListRepliesParams struct {
@@ -824,6 +858,10 @@ func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]Rep
 			&i.AgentReply,
 			&i.AgentReplyAt,
 			&i.Artifacts,
+			&i.Decision,
+			&i.Note,
+			&i.Skipped,
+			&i.SendID,
 		); err != nil {
 			return nil, err
 		}
@@ -1309,7 +1347,7 @@ func (q *Queries) MoveUndelivered(ctx context.Context, arg MoveUndeliveredParams
 }
 
 const openReviewQuestions = `-- name: OpenReviewQuestions :many
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review FROM questions WHERE owner_id = ?1 AND thread_id = ?2
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details FROM questions WHERE owner_id = ?1 AND thread_id = ?2
   AND status = 'open' AND review ORDER BY created_at, id
 `
 
@@ -1344,6 +1382,8 @@ func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestio
 			&i.CreatedAt,
 			&i.ClosedAt,
 			&i.Review,
+			&i.Ordinal,
+			&i.Details,
 		); err != nil {
 			return nil, err
 		}
@@ -1399,7 +1439,7 @@ func (q *Queries) SetCursor(ctx context.Context, arg SetCursorParams) error {
 }
 
 const undelivered = `-- name: Undelivered :many
-SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id FROM replies
 WHERE owner_id = ?1 AND session_id = ?2 AND seq > ?3 AND delivered_at IS NULL
 ORDER BY seq, created_at, id
 LIMIT CAST(?4 AS BIGINT)
@@ -1446,6 +1486,10 @@ func (q *Queries) Undelivered(ctx context.Context, arg UndeliveredParams) ([]Rep
 			&i.AgentReply,
 			&i.AgentReplyAt,
 			&i.Artifacts,
+			&i.Decision,
+			&i.Note,
+			&i.Skipped,
+			&i.SendID,
 		); err != nil {
 			return nil, err
 		}

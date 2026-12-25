@@ -36,6 +36,10 @@
           "value": true
         },
         {
+          "name": "ask",
+          "value": true
+        },
+        {
           "name": "new",
           "value": false
         },
@@ -54,7 +58,7 @@
     {
       "name": "ask",
       "usage": "ask \"question\" (--about POST | --why W --if-yes Y --if-no N [--artifact ID]) [--choice A]… [--review]",
-      "summary": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
+      "summary": "Ask; wait for the returned id.",
       "agent": true,
       "flags": [
         {
@@ -98,6 +102,22 @@
           "value": true
         },
         {
+          "name": "at",
+          "value": true
+        },
+        {
+          "name": "recommend",
+          "value": true
+        },
+        {
+          "name": "reason",
+          "value": true
+        },
+        {
+          "name": "proposal",
+          "value": true
+        },
+        {
           "name": "waiting",
           "value": false
         },
@@ -128,9 +148,17 @@
       "exits": []
     },
     {
+      "name": "withdraw",
+      "usage": "withdraw \u003cquestion-id|post-id\u003e…",
+      "summary": "Take back your open questions (q_…, or all of post p_…).",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
       "name": "wait",
-      "usage": "wait \u003cquestion-id|request-id\u003e [--timeout 10m]",
-      "summary": "Wait for the answer to a question, or to a share request (pr_…).",
+      "usage": "wait \u003cquestion-id|post-id|request-id\u003e [--timeout 10m]",
+      "summary": "Wait for a question's answer, a post's answers (p_…) or a share request (pr_…).",
       "agent": true,
       "flags": [
         {
@@ -149,7 +177,7 @@
         },
         {
           "code": 3,
-          "meaning": "dismissed, denied or not found"
+          "meaning": "dismissed, withdrawn, denied or not found"
         },
         {
           "code": 4,
@@ -160,7 +188,7 @@
     {
       "name": "inbox",
       "usage": "inbox [--no-ack]",
-      "summary": "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
+      "summary": "New replies and updates.",
       "agent": true,
       "flags": [
         {
@@ -178,7 +206,7 @@
     {
       "name": "reply",
       "usage": "reply \u003creply-id\u003e \"text\"",
-      "summary": "Answer one of the owner's comments, e.g. \"fixed in round 2\".",
+      "summary": "Answer one of your human's comments.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -308,7 +336,7 @@
     {
       "name": "templates",
       "usage": "templates [name]",
-      "summary": "List templates. With a name: show one template, its slots, guide and example.",
+      "summary": "List templates or show one with its example.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -544,6 +572,12 @@
           "description": "short title for the notification"
         },
         {
+          "name": "questions",
+          "type": "array of object",
+          "required": false,
+          "description": "questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers"
+        },
+        {
           "name": "review",
           "type": "boolean",
           "required": false,
@@ -581,6 +615,12 @@
           "description": "the question, markdown"
         },
         {
+          "name": "at",
+          "type": "string",
+          "required": false,
+          "description": "the part of the post the question shows after; needs post_id"
+        },
+        {
           "name": "choices",
           "type": "array of string",
           "required": false,
@@ -599,6 +639,12 @@
           "description": "required for a yes/no or review question without post_id: what you do on yes"
         },
         {
+          "name": "key",
+          "type": "string",
+          "required": false,
+          "description": "your own id for this item; it comes back with the answer"
+        },
+        {
           "name": "new_thread",
           "type": "boolean",
           "required": false,
@@ -615,6 +661,24 @@
           "type": "string",
           "required": false,
           "description": "the post (version) the question is about"
+        },
+        {
+          "name": "proposal",
+          "type": "string",
+          "required": false,
+          "description": "what you propose, markdown; your human approves, changes or rejects it"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "one line on why you recommend it"
+        },
+        {
+          "name": "recommend",
+          "type": "string",
+          "required": false,
+          "description": "the choice you recommend; it is marked, never picked for your human"
         },
         {
           "name": "replaces",
@@ -655,6 +719,19 @@
       ]
     },
     {
+      "name": "withdraw",
+      "description": "Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "ids",
+          "type": "array of string",
+          "required": true,
+          "description": "your own open questions to take back: question ids, or a post id for every open question you asked on that post"
+        }
+      ]
+    },
+    {
       "name": "wait",
       "description": "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. Each call waits at most 45 s.",
       "remote_only": false,
@@ -663,7 +740,7 @@
           "name": "question_id",
           "type": "string",
           "required": true,
-          "description": "the id returned by ask, or the request id returned by share"
+          "description": "the question id returned by ask, the post id of a post sent with questions (all its answers), or the request id returned by share"
         },
         {
           "name": "seconds",
@@ -881,6 +958,27 @@
       "agent": true,
       "summary": "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting.",
       "output": "WaitOutput"
+    },
+    {
+      "name": "post-answers",
+      "method": "GET",
+      "path": "/api/v1/posts/{id}/answers",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "The answers to the questions you sent with a post. The server holds the request up to 30 s while one is open; call again to keep waiting.",
+      "output": "PostAnswers"
+    },
+    {
+      "name": "withdraw",
+      "method": "POST",
+      "path": "/api/v1/questions/withdraw",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand.",
+      "input": "WithdrawInput",
+      "output": "WithdrawOutput"
     },
     {
       "name": "inbox",
@@ -1345,6 +1443,17 @@
       "summary": "Answer a question.",
       "input": "AnswerInput",
       "output": "ReplyOutput"
+    },
+    {
+      "name": "send-answers",
+      "method": "POST",
+      "path": "/api/v1/threads/{id}/answers",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Send collected answers, comments and a verdict together: stored whole or not at all. The same send_id again returns the first result.",
+      "input": "SendAnswersInput",
+      "output": "SendAnswersOutput"
     },
     {
       "name": "dismiss",

@@ -46,13 +46,24 @@ func TestToolsAreGuarded(t *testing.T) {
 	}
 	ask, _ := e.Library.Ask(ctx, author, library.AskInput{Text: "Keep it?", RetryID: "q1"})
 	note, _ := e.Library.AddReply(ctx, owner, library.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
+	asking, err := e.Library.Show(ctx, author, library.ShowInput{Title: "Round 2", ThreadID: show.ThreadID, RetryID: "r2",
+		Attachments: []library.AttachmentInput{{File: &ref}}, Questions: []library.PostQuestion{{Text: "And this?"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cs := connect(t, srv.URL, intruderKey)
+	for _, args := range []map[string]any{{"question_id": asking.PostID, "seconds": 0}} {
+		if out, isErr := call(t, cs, "wait", args); !isErr {
+			t.Errorf("wait reached the answers of vm0's post: %s", out)
+		}
+	}
 	for name, args := range map[string]any{
-		"post":  map[string]any{"title": "x", "thread_id": show.ThreadID, "file_refs": []media.FileRef{ref}},
-		"ask":   map[string]any{"text": "x", "thread_id": show.ThreadID},
-		"wait":  map[string]any{"question_id": ask.QuestionID, "seconds": 0},
-		"reply": map[string]any{"reply_id": note.ReplyID, "text": "mine"},
-		"done":  map[string]any{"thread_id": show.ThreadID},
+		"withdraw": map[string]any{"ids": []string{ask.QuestionID, asking.PostID}},
+		"post":     map[string]any{"title": "x", "thread_id": show.ThreadID, "file_refs": []media.FileRef{ref}},
+		"ask":      map[string]any{"text": "x", "thread_id": show.ThreadID},
+		"wait":     map[string]any{"question_id": ask.QuestionID, "seconds": 0},
+		"reply":    map[string]any{"reply_id": note.ReplyID, "text": "mine"},
+		"done":     map[string]any{"thread_id": show.ThreadID},
 	} {
 		if out, isErr := call(t, cs, name, args); !isErr {
 			t.Errorf("%s reached vm0's thread: %s", name, out)

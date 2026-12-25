@@ -25,6 +25,9 @@ func AnswerInputFromSpec(v spec.AnswerInput) library.AnswerInput {
 		Files:     v.Files,
 		Artifacts: v.Artifacts,
 		Again:     v.Again,
+		Decision:  v.Decision,
+		Note:      v.Note,
+		Skip:      v.Skip,
 	}
 }
 
@@ -77,7 +80,8 @@ func ArtifactVersionToSpec(v library.ArtifactVersion) spec.ArtifactVersion {
 func AskInputFromSpec(v spec.AskInput) library.AskInput {
 	in := library.AskInput{ThreadID: v.ThreadID, PostID: v.PostID, Text: v.Text, Choices: v.Choices, Waiting: v.Waiting,
 		Replaces: v.Replaces, Notify: v.Notify, RetryID: v.RetryID, NewThread: v.NewThread, Title: v.Title, Review: v.Review,
-		Why: v.Why, IfYes: v.IfYes, IfNo: v.IfNo}
+		Why: v.Why, IfYes: v.IfYes, IfNo: v.IfNo,
+		At: v.At, Recommend: v.Recommend, Reason: v.Reason, Proposal: v.Proposal, Key: v.Key, Group: v.Group}
 	// Every agent asks through here (HTTP, MCP, CLI): a question on its own
 	// must say why and what happens on each answer.
 	in.RequireContext = true
@@ -233,7 +237,10 @@ func PublishOutputToSpec(v library.PublishOutput) spec.PublishOutput {
 
 // QuestionViewToSpec converts the use case's QuestionView to the contract's.
 func QuestionViewToSpec(v library.QuestionView) spec.QuestionView {
-	return spec.QuestionView(v)
+	return spec.QuestionView{ID: v.ID, PostID: v.PostID, TextHTML: v.TextHTML, Choices: v.Choices, Waiting: v.Waiting,
+		Status: v.Status, ReplacedBy: v.ReplacedBy, Review: v.Review, CreatedAt: v.CreatedAt, N: v.N, Key: v.Key, Group: v.Group,
+		At: mapPtr(v.At, placeToSpec), Recommend: v.Recommend, Reason: v.Reason, AskHTML: v.AskHTML,
+		ProposalHTML: v.ProposalHTML, ClosedAt: v.ClosedAt}
 }
 
 // ReplyInputFromSpec converts the contract's ReplyInput to the use case's.
@@ -279,6 +286,11 @@ func ResponseToSpec(v library.Response) spec.Response {
 		Choice:     v.Choice,
 		Text:       v.Text,
 		Verdict:    v.Verdict,
+		Decision:   v.Decision,
+		Note:       v.Note,
+		Skipped:    v.Skipped,
+		SendID:     v.SendID,
+		Key:        v.Key,
 		Spot:       mapPtr(v.Spot, SpotToSpec),
 		Files:      mapSlice(v.Files, ResponseFileToSpec),
 		Extra:      v.Extra,
@@ -318,6 +330,7 @@ func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
 		RetryID:     v.RetryID,
 		Attachments: mapSlice(v.Attachments, AttachmentFromSpec),
 		Review:      v.Review,
+		Questions:   mapSlice(v.Questions, postQuestionFromSpec),
 	}
 }
 

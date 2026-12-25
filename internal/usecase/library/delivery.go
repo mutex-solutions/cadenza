@@ -13,6 +13,7 @@ import (
 // InboxQuestion holds just what the inbox shows or needs to mark a correction.
 type InboxQuestion struct {
 	Text           string
+	Key            string
 	FirstAnswerSeq *int64
 }
 
@@ -27,7 +28,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	// reply above it may sit beside a lower one that has not committed yet,
 	// and acknowledging past that one would mark it delivered unseen.
 	upTo := s.pub.Released()
-	reps, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, 200)
+	reps, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, inboxPage+maxSend)
 	if err != nil {
 		return ResponsesOutput{}, err
 	}
@@ -45,7 +46,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 				return out, kernel.NotFound("question not found")
 			}
 			reps[i].inbox = &info
-			q = &Question{Text: info.Text}
+			q = &Question{Text: info.Text, Detail: QuestionDetail{Key: info.Key}}
 		}
 		resp, err := s.toResponse(ctx, a.Owner, &reps[i], q)
 		if err != nil {
@@ -71,13 +72,19 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	return out, nil
 }
 
+// releasedReplies is the part of reps one inbox read gives, and the questions
+// it answers: only replies the bus has released, and no send in part.
 func releasedReplies(reps []Reply, upTo int64) ([]Reply, []string) {
-	var ids []string
+	released := len(reps)
 	for i := range reps {
 		if reps[i].Seq > upTo {
-			reps = reps[:i]
+			released = i
 			break
 		}
+	}
+	reps = reps[:wholeSends(reps, released)]
+	var ids []string
+	for i := range reps {
 		if id := reps[i].QuestionID; id != "" {
 			ids = append(ids, id)
 		}

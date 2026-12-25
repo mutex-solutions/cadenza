@@ -72,6 +72,9 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 		{"posts", func() error { return r.q.PurgePosts(ctx, db.PurgePostsParams{OwnerID: o, ThreadID: id}) }},
 		{"questions", func() error { return r.q.PurgeQuestions(ctx, db.PurgeQuestionsParams{OwnerID: o, ThreadID: id}) }},
 		{"replies", func() error { return r.q.PurgeReplies(ctx, db.PurgeRepliesParams{OwnerID: o, ThreadID: id}) }},
+		{"receipts", func() error {
+			return r.q.PurgeAnswerReceipts(ctx, db.PurgeAnswerReceiptsParams{OwnerID: o, ThreadID: id})
+		}},
 		{"reads", func() error {
 			return r.q.PurgeArtifactReads(ctx, db.PurgeArtifactReadsParams{OwnerID: o, ArtifactID: id})
 		}},

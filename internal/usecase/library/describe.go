@@ -20,6 +20,7 @@ type EventInfo struct {
 	Review       bool   // a question that asks for the owner's OK
 	FirstPost    bool
 	Asks         bool // a post that asks a question, which notifies too
+	Questions    int  // how many questions were sent together with the post
 	OnlyAsks     bool // a post that is only its question
 }
 
@@ -44,6 +45,11 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 		info.Waiting, info.Review = q.Waiting, q.Review
 		if q.NotifyTitle != "" {
 			info.Title = q.NotifyTitle
+		}
+		if q.Ordinal > 0 {
+			if info.Questions, err = s.sentWith(ctx, q); err != nil {
+				return info, err
+			}
 		}
 	case eventlogdomain.EventPostAdded:
 		p, err := s.store.GetPost(ctx, e.Owner, e.RefID)
@@ -71,11 +77,31 @@ func (s *Service) describeAsk(ctx context.Context, owner kernel.OwnerID, p *Post
 		return err
 	}
 	for _, q := range qs {
-		if q.PostID == p.ID && q.RetryID == "post:"+p.RetryID && q.SessionID == p.SessionID {
+		if q.PostID != p.ID || q.SessionID != p.SessionID {
+			continue
+		}
+		if q.RetryID == "post:"+p.RetryID {
 			info.Asks, info.Waiting, info.Review = true, q.Waiting, q.Review
+		}
+		if q.Ordinal > 0 {
+			// Questions sent with the post: their one event notifies for it.
+			info.Asks = true
+			info.Questions++
 		}
 	}
 	return nil
+}
+
+// sentWith is how many questions were sent together with q.
+func (s *Service) sentWith(ctx context.Context, q *Question) (int, error) {
+	qs, err := s.store.ListPostQuestions(ctx, q.Owner, q.PostID)
+	n := 0
+	for i := range qs {
+		if qs[i].Ordinal > 0 && qs[i].SessionID == q.SessionID {
+			n++
+		}
+	}
+	return n, err
 }
 
 // describeRequester is who asked to read an artifact.

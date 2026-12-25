@@ -3,9 +3,10 @@ package library
 import (
 	"context"
 	"encoding/json"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"strings"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -29,7 +30,7 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		return AskOutput{}, err
 	}
 	if prev != nil {
-		return AskOutput{QuestionID: prev.ID, ThreadID: prev.ThreadID, URL: s.threadURL(prev.ThreadID)}, nil
+		return s.askedBefore(ctx, prev)
 	}
 	in.RetryID = retryID
 	out, err := s.askNew(ctx, a, in)
@@ -38,7 +39,7 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		// index or closed the question this one replaces. Return its question
 		// as a normal replay.
 		if existing, gerr := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
-			return AskOutput{QuestionID: existing.ID, ThreadID: existing.ThreadID, URL: s.threadURL(existing.ThreadID)}, nil
+			return s.askedBefore(ctx, existing)
 		}
 	}
 	return out, err
@@ -168,57 +169,79 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 			return AskOutput{}, err
 		}
 	}
+	if err := keyIsFree(ctx, r, a, in); err != nil {
+		return AskOutput{}, err
+	}
 	t.Touch(now)
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return AskOutput{}, err
 	}
-	q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
-		waiting: in.Waiting, review: in.Review, notify: in.Notify, retryID: in.RetryID, at: now})
+	spec := questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
+		waiting: in.Waiting, review: in.Review, notify: in.Notify, retryID: in.RetryID, at: now}
+	var warnings []string
+	if spec.detail, spec.textHTML, warnings, err = s.askDetail(ctx, r, a, in); err != nil {
+		return AskOutput{}, err
+	}
+	q, err := s.newQuestion(ctx, r, rec, a, t, spec)
 	if err != nil {
 		return AskOutput{}, err
 	}
-	if adopted {
-		if err := r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID); err != nil {
-			return AskOutput{}, err
-		}
-	}
-	if err := s.replace(ctx, r, rec, a, replaced, q); err != nil {
+	if err := s.afterAsk(ctx, r, rec, a, t, asked{q: q, replaced: replaced, adopted: adopted, now: now}); err != nil {
 		return AskOutput{}, err
 	}
-	if q.Review {
-		if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: q, now: now}); err != nil {
-			return AskOutput{}, err
+	return AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID), Warnings: warnings}, nil
+}
+
+// asked is a question just stored and what it changes around it.
+type asked struct {
+	q        *Question
+	replaced *Question
+	adopted  bool
+	now      time.Time
+}
+
+// afterAsk moves waiting answers to a session that took the artifact over,
+// and closes what the new question replaces.
+func (s *Service) afterAsk(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, k asked) error {
+	if k.adopted {
+		if err := r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID); err != nil {
+			return err
 		}
 	}
-	return AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID)}, nil
+	if err := s.replace(ctx, r, rec, a, k.replaced, k.q); err != nil {
+		return err
+	}
+	if k.q.Review {
+		return s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: k.q, now: k.now})
+	}
+	return nil
 }
 
 // checkAsk checks a question's fields before anything is looked up.
 func checkAsk(in AskInput) error {
-	if err := checkText("text", in.Text, true, MaxQuestion); err != nil {
+	if err := checkQuestionParts(in.parts()); err != nil {
 		return err
 	}
 	if err := checkText("retry_id", in.RetryID, true, MaxRetryID); err != nil {
 		return err
 	}
-	if len(in.Choices) > MaxChoices {
-		return kernel.Invalid("at most %d choices, got %d", MaxChoices, len(in.Choices))
-	}
-	if in.Review && len(in.Choices) > 0 {
+	extras := in.At != "" || in.Recommend != "" || in.Proposal != ""
+	switch {
+	case in.Review && len(in.Choices) > 0:
 		return kernel.Invalid("a review is answered with approve or request changes, not choices").
 			WithFix("leave out --choice, or leave out --review")
-	}
-	seen := map[string]bool{}
-	for _, c := range in.Choices {
-		if err := checkText("choice", c, true, MaxChoice); err != nil {
-			return err
-		}
-		if seen[c] {
-			return kernel.Invalid("choice %q is listed twice", c)
-		}
-		seen[c] = true
+	case in.Review && extras:
+		return kernel.Invalid("a review takes no place, recommendation or proposal").WithFix("leave them out, or leave out --review")
+	case in.At != "" && in.PostID == "":
+		return kernel.Invalid("a place needs the post the question is about").WithFix("add --about <post id>, or leave out --at")
 	}
 	return nil
+}
+
+// parts is what the question says, as for one sent with a post.
+func (in AskInput) parts() PostQuestion {
+	return PostQuestion{Key: in.Key, Group: in.Group, Text: in.Text, Choices: in.Choices, Recommend: in.Recommend,
+		Reason: in.Reason, Proposal: in.Proposal, At: in.At}
 }
 
 // askTarget is the thread a question goes to, from the question it replaces
@@ -319,28 +342,6 @@ func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, o
 	}
 	_, err = rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, q.ThreadID, old.ID, now))
 	return err
-}
-
-// questionSpec is what a new question says.
-type questionSpec struct {
-	postID, text    string
-	choices         []string
-	waiting, review bool
-	notify, retryID string
-	at              time.Time
-}
-
-func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, in questionSpec) (*Question, error) {
-	q := &Question{ID: kernel.NewID("q"), Owner: a.Owner, ThreadID: t.ID, PostID: in.postID, SessionID: a.SessionID,
-		Text: in.text, TextHTML: s.render.Render(in.text), Choices: in.choices, Waiting: in.waiting, NotifyTitle: in.notify,
-		Status: librarydomain.QuestionOpen, RetryID: in.retryID, Review: in.review, CreatedAt: in.at}
-	if err := r.CreateQuestion(ctx, q); err != nil {
-		return nil, err
-	}
-	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionAsked, t.ID, q.ID, in.at)); err != nil {
-		return nil, err
-	}
-	return q, nil
 }
 
 // QuestionState is what `cadenza wait` reports. It does not block; the HTTP
@@ -472,19 +473,4 @@ func askThread(in AskInput, threadID string, g *gate) target {
 		title = firstLine(in.Text, MaxTitle)
 	}
 	return target{id: threadID, forceNew: in.NewThread, title: title, gate: g, anyLatest: !in.RequireContext && in.Why == ""}
-}
-
-// askedInDeleted is err, or for the session's own question in an artifact the
-// owner deleted what happened to it: "not found" alone reads as a wrong id.
-// It doesn't say to ask again: the same words would find the same question.
-func (s *Service) askedInDeleted(ctx context.Context, a Actor, q *Question, err error) error {
-	if q == nil || q.SessionID != a.SessionID || !kernel.Is(err, kernel.KindNotFound) {
-		return err
-	}
-	deleted, derr := s.store.WasDeleted(ctx, a.Owner, q.ThreadID)
-	if derr != nil || !deleted {
-		return err
-	}
-	return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
-		WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
 }

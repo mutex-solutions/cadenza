@@ -49,6 +49,20 @@ type QuestionView struct {
 	// Review: the agent asks for the owner's OK, answered with a verdict.
 	Review    bool  `json:"review,omitempty"`
 	CreatedAt int64 `json:"created_at"`
+	// N is the question's place, from 1, among those sent with its post.
+	N     int    `json:"n,omitempty"`
+	Key   string `json:"key,omitempty"`
+	Group string `json:"group,omitempty"`
+	// At is the part the question comes after; without it, it shows at the top.
+	At        *Place `json:"at,omitempty"`
+	Recommend string `json:"recommend,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	// AskHTML is the question alone, set when TextHTML also holds the
+	// proposal or the recommendation for apps that don't know them.
+	AskHTML string `json:"ask_html,omitempty"`
+	// ProposalHTML: answered with a decision (approve, change or reject).
+	ProposalHTML string `json:"proposal_html,omitempty"`
+	ClosedAt     int64  `json:"closed_at,omitempty"`
 }
 
 // ReplyView is one owner reply with the agent's answer and delivery state.
@@ -81,6 +95,12 @@ type AnswerInput struct {
 	// Again corrects an answer the agent already has: the question stays
 	// answered and the agent gets this one as a correction.
 	Again bool `json:"again,omitempty"`
+	// Decision answers a proposal: approve, change (Text is the new
+	// wording) or reject. Note is the remark that goes with it.
+	Decision string `json:"decision,omitempty"`
+	Note     string `json:"note,omitempty"`
+	// Skip leaves the question out: the agent is told not to wait for it.
+	Skip bool `json:"skip,omitempty"`
 }
 
 // ReplyInput is a note, verdict, pinned comment or sketch on a post.

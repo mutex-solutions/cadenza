@@ -25,6 +25,7 @@ type guarded struct {
 	question, note, file    string
 	intruderID, vm0         string
 	authorID                string
+	asked                   string // a post of the author with a question sent with it
 }
 
 func newGuarded(t *testing.T) *guarded {
@@ -54,8 +55,15 @@ func newGuarded(t *testing.T) *guarded {
 	if err := h.Permission.SetArtifactAccess(ctx, owner, secret.ThreadID, permission.ArtifactAccessInput{Hidden: true}); err != nil {
 		t.Fatal(err)
 	}
-	return &guarded{harness: h, owner: ownerToken, author: authorKey, intruder: intruderKey, thread: show.ThreadID,
+	asking, err := h.Library.Show(ctx, a, library.ShowInput{Title: "Round 2", ThreadID: show.ThreadID, RetryID: "r3",
+		Attachments: []library.AttachmentInput{{File: &ref}}, Questions: []library.PostQuestion{{Text: "And this?"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &guarded{harness: h, owner: ownerToken, author: authorKey, intruder: intruderKey, thread: show.ThreadID,
 		hidden: secret.ThreadID, question: ask.QuestionID, note: note.ReplyID, file: ref.SHA256, intruderID: intruder.SessionID, vm0: vm0, authorID: a.SessionID}
+	g.asked = asking.PostID
+	return g
 }
 
 // guardCase calls one endpoint as the intruder and checks it reached nothing.
@@ -81,9 +89,17 @@ func allowed(method, path string, body any) guardCase {
 
 // agentCases has a case for every endpoint an agent's key can call.
 var agentCases = map[string]guardCase{
-	"post":          denied("POST", func(g *guarded) string { return "/api/v1/posts" }, postBody, http.StatusForbidden),
-	"ask":           denied("POST", func(g *guarded) string { return "/api/v1/questions" }, askBody, http.StatusForbidden),
-	"wait":          denied("GET", func(g *guarded) string { return "/api/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusForbidden),
+	"post": denied("POST", func(g *guarded) string { return "/api/v1/posts" }, postBody, http.StatusForbidden),
+	"ask":  denied("POST", func(g *guarded) string { return "/api/v1/questions" }, askBody, http.StatusForbidden),
+	"wait": denied("GET", func(g *guarded) string { return "/api/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusForbidden),
+	// Another session's questions are not found, as missing ones are.
+	"withdraw": func(t *testing.T, g *guarded) {
+		for _, id := range []string{g.question, g.asked} {
+			denied("POST", func(*guarded) string { return "/api/v1/questions/withdraw" },
+				func(*guarded) any { return spec.WithdrawInput{IDs: []string{id}} }, http.StatusNotFound)(t, g)
+		}
+	},
+	"post-answers":  denied("GET", func(g *guarded) string { return "/api/v1/posts/" + g.asked + "/answers?timeout=0" }, noBody, http.StatusNotFound),
 	"responses-ack": denied("POST", func(g *guarded) string { return "/api/v1/responses/ack" }, ackBody, http.StatusNotFound),
 	"reply": denied("POST", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/agent-reply" },
 		func(*guarded) any { return spec.AgentReplyInput{Text: "mine now"} }, http.StatusForbidden),

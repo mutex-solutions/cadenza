@@ -66,9 +66,15 @@ func (a libraryStore) InboxQuestions(ctx context.Context, owner kernel.OwnerID, 
 	for rows.Next() {
 		var id string
 		var q library.InboxQuestion
-		if err := rows.Scan(&id, &q.Text, &q.FirstAnswerSeq); err != nil {
+		var details string
+		if err := rows.Scan(&id, &q.Text, &details, &q.FirstAnswerSeq); err != nil {
 			return nil, wrap(err, "scan inbox question")
 		}
+		detail, err := fromJSON[library.QuestionDetail](details)
+		if err != nil {
+			return nil, kernel.Internal(err, "decode question details")
+		}
+		q.Key = detail.Key
 		out[id] = q
 	}
 	return out, wrap(rows.Err(), "read inbox questions")

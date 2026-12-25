@@ -76,6 +76,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range archiveTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range sharingTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range clientTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -91,6 +94,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Questions":              testQuestions,
 		"Replies":                testReplies,
 		"Corrections":            testCorrections,
+		"QuestionSets":           testQuestionSets,
 		"Transactions":           testTransactions,
 		"Events":                 testEvents,
 		"MaxSeq":                 testMaxSeq,
@@ -154,12 +158,17 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ReportList":             testReportList,
 		"Terms":                  testTerms,
 		"Retention":              testRetention,
-		"ShareHosts":             testShareHosts,
-		"Copies":                 testCopies,
-		"People":                 testPeople,
-		"ShareInvites":           testShareInvites,
-		"ShareInviteClaimRace":   testShareInviteClaimRace,
-		"PublishRequests":        testPublishRequests,
+	}
+}
+
+func sharingTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"ShareHosts":           testShareHosts,
+		"Copies":               testCopies,
+		"People":               testPeople,
+		"ShareInvites":         testShareInvites,
+		"ShareInviteClaimRace": testShareInviteClaimRace,
+		"PublishRequests":      testPublishRequests,
 	}
 }
 

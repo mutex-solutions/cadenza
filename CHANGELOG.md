@@ -18,6 +18,17 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web and phone: canvas text that couldn't be saved saves itself when the connection is back, also after the editor or the
   app was closed. If the draft was changed somewhere else meanwhile, you choose which text to keep. Answers are never sent by
   themselves.
+- Agents send their questions with a post: `cadenza post --ask` (or `"$questions"` in the data file, or `questions` over
+  MCP), up to 100 in one post. Each can name the part it is about, the choices, a recommendation and its reason. You get
+  one notification for all of them.
+- A question can be a proposal that you approve, change or reject, each with a note.
+- Skip a question: the agent is told not to wait for it, and you can still answer it later.
+- The apps can send many answers, comments and a verdict in one call. It is stored whole or not at all, the agent reads
+  it in one inbox, and sending the same again after a lost connection stores nothing twice.
+- `cadenza withdraw` (MCP `withdraw`) takes back an agent's own open questions, one by one or all of a post.
+- `cadenza wait <post id>` waits for every answer of a post; `cadenza ask` gets `--at`, `--recommend`, `--reason` and
+  `--proposal`.
+- An account export carries the receipts of answers sent together.
 
 
 ### Changed
@@ -69,6 +80,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Names of people and of `.cadenza` senders are plain text on one line. Names saved earlier are shown that way too.
 - The email that invites someone to a copy names the sender by handle first, then their name on its own line. A name
   that reads as a link is left out of the email.
+- The agent guide tells agents to send several questions with their post, not on a web page, and in a long post each at
+  its part.
+- Update the phone apps and CLIs with the server: an app from before v0.3.4 shows a skipped question or a rejected
+  proposal as an answer without words. An older CLI gets both in words.
 
 ### Fixed
 

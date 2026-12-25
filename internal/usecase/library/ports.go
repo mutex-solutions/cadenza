@@ -58,6 +58,12 @@ type Repo interface {
 	// it first.
 	CloseQuestion(ctx context.Context, q *Question) error
 	ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
+	// ListPostQuestions lists the questions about one version: those sent
+	// with it first, in the agent's order, then the ones asked later.
+	ListPostQuestions(ctx context.Context, owner kernel.OwnerID, postID string) ([]Question, error)
+	// CreateAnswerReceipt records a send; a conflict when its id was used.
+	CreateAnswerReceipt(ctx context.Context, x *AnswerReceipt) error
+	GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*AnswerReceipt, error)
 	// ListOpenReviews lists the open review questions of one thread.
 	ListOpenReviews(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
 

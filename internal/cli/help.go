@@ -129,6 +129,11 @@ var flagHelp = map[string]string{
 	"if-no":      "what happens if your human says no",
 	"about":      "the id of the post the question is about (p_…, from post), instead of --why, --if-yes and --if-no",
 	"choice":     "one answer your human can pick; repeat for each",
+	"ask":        `questions sent with the post, as JSON or @file: [{"text", "choices", "recommend", "reason", "proposal", "at", "key", "group"}]; or put them in --data under "$questions". In a long post give each its place with "at", the part it shows after: "part", "2:part" (part of the second file or template) or "file:2" (after all of it); without it the question shows at the top`,
+	"at":         "the part of the post the question shows after: part, 2:part or file:2 (needs --about)",
+	"recommend":  "the choice you recommend; it is marked, never picked for your human",
+	"reason":     "one line on why you recommend it",
+	"proposal":   "what you propose, in Markdown; your human approves, changes or rejects it",
 }
 
 func (a *App) printFlag(command string, f spec.Flag) {

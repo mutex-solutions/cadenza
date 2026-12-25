@@ -58,9 +58,10 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		pv.QuestionOnly = questions[p.ID]
 		v.Posts = append(v.Posts, pv)
 	}
-	for _, q := range qs {
-		v.Questions = append(v.Questions, QuestionView{ID: q.ID, PostID: q.PostID, TextHTML: q.TextHTML, Choices: q.Choices,
-			Waiting: q.Waiting, Status: q.Status, ReplacedBy: q.ReplacedBy, Review: q.Review, CreatedAt: kernel.Millis(q.CreatedAt)})
+	keys := map[string]string{}
+	for i := range qs {
+		v.Questions = append(v.Questions, questionView(&qs[i]))
+		keys[qs[i].ID] = qs[i].Detail.Key
 	}
 	answered := map[string]bool{} // replies come oldest first
 	for i := range reps {
@@ -71,6 +72,7 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		}
 		rv := ReplyView{Response: Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID,
 			QuestionID: r.QuestionID, Correction: again, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
+			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, Key: keys[r.QuestionID], SendID: r.SendID,
 			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil,
 			SessionEnded: r.Kind == librarydomain.ReplyAnswer && ended[r.SessionID]}
 		for _, f := range r.Files {
@@ -105,41 +107,8 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err != nil {
 			return err
 		}
-		t := w.t
-		prev, err := correctable(ctx, r, t, q, in, now)
+		rep, err := s.answerIn(ctx, r, rec, w.t, q, answering{in: in, attached: attached, now: now})
 		if err != nil {
-			return err
-		}
-		postID := q.PostID
-		if q.Review {
-			selected, err := s.checkReviewRound(ctx, r, t, q, prev, in)
-			if err != nil {
-				return err
-			}
-			postID = selected
-		}
-		if err := checkAnswerSpot(ctx, r, owner, postID, in); err != nil {
-			return err
-		}
-		if prev != nil {
-			err = q.Correct(in, now)
-		} else if err = answerQuestion(q, in, now); err == nil {
-			err = r.CloseQuestion(ctx, q)
-		}
-		if err != nil {
-			return err
-		}
-		if err := s.applyReview(ctx, r, rec, t, reviewed{q, postID, in.Verdict}, now); err != nil {
-			return err
-		}
-		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: postID, QuestionID: q.ID,
-			SessionID: t.SessionID, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files,
-			Artifacts: attached,
-			CreatedAt: now}
-		if err := s.saveReply(ctx, r, rec, t, rep, now); err != nil {
-			return err
-		}
-		if _, err := rec.add(ctx, ownerEvent(owner, eventlogdomain.EventQuestionChanged, t, q.ID, now)); err != nil {
 			return err
 		}
 		out.ReplyID = rep.ID

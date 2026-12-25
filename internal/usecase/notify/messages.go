@@ -1,6 +1,8 @@
 package notify
 
 import (
+	"strconv"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -48,6 +50,11 @@ func questionNote(info library.EventInfo) note {
 		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReview, body: bodyReview}
 	case info.Waiting:
 		return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseWaiting, body: bodyWaiting}
+	}
+	if info.Questions > 1 {
+		// Questions sent together notify once, and say how many they are.
+		n := strconv.Itoa(info.Questions)
+		return note{kind: notifydomain.KindQuestion, info: info, phrase: "asks " + n + " questions", body: "Has " + n + " questions for you."}
 	}
 	return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseQuestion, body: bodyQuestion}
 }

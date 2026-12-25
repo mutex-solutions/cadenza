@@ -39,7 +39,7 @@ func (a *API) agentRoutes() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, specmap.ResponsesOutputToSpec(out))
+			return ok(w, inboxFor(r, specmap.ResponsesOutputToSpec(out)))
 		},
 		"responses-ack": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AckInput

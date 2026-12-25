@@ -195,7 +195,7 @@ const (
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
-	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion}
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions}
 }
 
 // Discovery is whether the server announces itself on the local network.

@@ -36,6 +36,7 @@ var ArchiveTables = []ArchiveTable{
 	{Name: "attachments", ViaPosts: true},
 	{Name: "questions"},
 	{Name: "replies"},
+	{Name: "answer_receipts"},
 	{Name: "files"},
 	{Name: "artifact_files"},
 	{Name: "templates"},

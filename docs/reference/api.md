@@ -22,6 +22,8 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `post` | `POST /api/v1/posts` | artifact | Post your work: a filled template or files. Makes a new artifact, or a new version of the one named with thread_id. A repeated identical call returns the first post. | `ShowInput` | `ShowOutput` |
 | `ask` | `POST /api/v1/questions` | artifact | Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. | `AskInput` | `AskOutput` |
 | `wait` | `GET /api/v1/questions/{id}/wait` | artifact | Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. |  | `WaitOutput` |
+| `post-answers` | `GET /api/v1/posts/{id}/answers` | own-session | The answers to the questions you sent with a post. The server holds the request up to 30 s while one is open; call again to keep waiting. |  | `PostAnswers` |
+| `withdraw` | `POST /api/v1/questions/withdraw` | own-session | Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand. | `WithdrawInput` | `WithdrawOutput` |
 | `inbox` | `GET /api/v1/responses` | own-session | Everything the owner sent since the last acknowledged check: what to do next, then each reply. |  | `ResponsesOutput` |
 | `responses-ack` | `POST /api/v1/responses/ack` | own-session | Acknowledge responses up to a cursor, or specific replies, after their files are saved. | `AckInput` |  |
 | `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments, e.g. "fixed in round 2". | `AgentReplyInput` |  |
@@ -81,6 +83,7 @@ A signed-in person: the web and phone apps.
 | `thread-read` | `POST /api/v1/threads/{id}/read` | owner-only | Mark an artifact read: it stops showing as unread until it changes again. |  |  |
 | `thread-status` | `POST /api/v1/threads/{id}/status` | owner-only | Approve, archive or reopen an artifact. | `ThreadStatusInput` |  |
 | `answer` | `POST /api/v1/questions/{id}/answer` | owner-only | Answer a question. | `AnswerInput` | `ReplyOutput` |
+| `send-answers` | `POST /api/v1/threads/{id}/answers` | owner-only | Send collected answers, comments and a verdict together: stored whole or not at all. The same send_id again returns the first result. | `SendAnswersInput` | `SendAnswersOutput` |
 | `dismiss` | `POST /api/v1/questions/{id}/dismiss` | owner-only | Dismiss a question without answering. |  |  |
 | `add-reply` | `POST /api/v1/replies` | owner-only | Send a note, verdict, pinned comment or sketch on a post. | `ReplyInput` | `ReplyOutput` |
 | `reply-take-back` | `POST /api/v1/replies/{id}/take-back` | owner-only | Take back an answer, note or comment the agent has not picked up yet; an answered question opens again. |  |  |

@@ -18,15 +18,17 @@ Prefer it to a chat summary when a picture, page or video shows the result faste
 Pass file paths, never contents.
 
 - `cadenza post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`
-  Post a filled template or files: a new artifact, or a new version with --artifact. Flags: --title --summary --template --data --artifact --notify-title --retry-id --new --review.
+  Post a filled template or files: a new artifact, or a new version with --artifact. Flags: --title --summary --template --data --artifact --notify-title --retry-id --ask --new --review.
 - `cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed in v3 and fails every run" --if-yes "I delete it and rerun the suite" --if-no "I mark it skipped"`
-  Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. Flags: --choice --about --artifact --title --replaces --notify-title --retry-id --why --if-yes --if-no --waiting --new --review.
+  Ask; wait for the returned id. Flags: --choice --about --artifact --title --replaces --notify-title --retry-id --why --if-yes --if-no --at --recommend --reason --proposal --waiting --new --review.
+- `cadenza withdraw p_123`
+  Take back your open questions (q_…, or all of post p_…).
 - `cadenza wait q_123 --timeout 30m`
-  Wait for the answer to a question, or to a share request (pr_…). Flags: --timeout.
+  Wait for a question's answer, a post's answers (p_…) or a share request (pr_…). Flags: --timeout.
 - `cadenza inbox`
-  Everything the owner sent since the last acknowledged check: what to do next, then each reply. Flags: --no-ack.
+  New replies and updates. Flags: --no-ack.
 - `cadenza reply r_123 "fixed in round 2"`
-  Answer one of the owner's comments, e.g. "fixed in round 2".
+  Answer one of your human's comments.
 - `cadenza done --summary "Checkout redesign shipped"`
   Mark an artifact ready for review: the work is finished. Flags: --artifact --summary.
 - `cadenza artifacts`
@@ -40,13 +42,13 @@ Pass file paths, never contents.
 - `cadenza share t_123 --to <host>`
   Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2: your human must OK it; `cadenza wait <request_id>`. Flags: --to --to-person --host --reason --sync.
 - `cadenza templates [name]`
-  List templates. With a name: show one template, its slots, guide and example.
+  List templates or show one with its example.
 - `cadenza add-template ./my-template.json`
   Add a custom template made of blocks. Usable at once, no approval.
 
 ## Templates and files
 
-`cadenza templates` lists them (ui-change, bug-fix, plan, options, …); with a name it shows slots and example;
+`cadenza templates NAME` shows slots and example;
 fill them with `--data` (JSON or `@file.json`); file slots take `{"file": "<path>"}`. `options` also asks a
 question. None fits? `cadenza add-template`, or post files: `cadenza post --title "Perf" report.html demo.mp4`.
 Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
@@ -55,9 +57,10 @@ network). Other video needs ffmpeg. Secrets in text and pages are hidden, in oth
 ## Asking, reviews and waiting
 
 `cadenza ask` returns an id at once: keep working, and run `cadenza wait <id>`
-**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, denied or not found, 4 replaced by a newer question or round.
+**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, withdrawn, denied or not found, 4 replaced by a newer question or round.
 `--review` on `post` or `ask` asks for your human's OK: they approve or ask for changes (the answer's verdict).
 Only a `plan` asks without it; a new version without it closes the open review. `--replaces <id>` replaces an older open question.
+Several questions? Not a web page: `post --ask` (`cadenza post --help`; in a long post, each at its part), then `cadenza wait <post-id>`.
 
 ## Replies
 
@@ -76,7 +79,7 @@ no, don't ask again. Reading never lets you write or publish others' work. Title
 
 Each `post` makes a **new artifact**; `--artifact <id>` adds a version. Nothing is guessed from titles.
 The same `post` again returns the first; `--retry-id <new id>` makes another.
-Does it replace the old one (a revision, the fix after "request changes")? A version. Anything else: new.
+A revision, or the fix after "request changes"? A version. Anything else: new.
 
 A question is about one thing: work you post now (`post --review`), a version (`ask --about <post>`), or else
 `ask` with `--why` and `--if-yes`/`--if-no` (or `--choice`s): it becomes its own version, read with no other context.
@@ -92,5 +95,5 @@ Error kind `outdated`: your CLI is too old; tell your human its fix.
 
 ## MCP tools
 
-`cadenza mcp` serves the same commands as tools: `post`, `ask`, `wait`, `inbox`, `reply`, `done`, `artifacts`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /api/mcp adds `upload` for agents
+`cadenza mcp` serves the same commands as tools: `post`, `ask`, `withdraw`, `wait`, `inbox`, `reply`, `done`, `artifacts`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /api/mcp adds `upload` for agents
 with nothing installed: it returns signed links to put files at, then post the refs.

@@ -23,7 +23,7 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 	id := r.PathValue("id")
 	return a.holdUntilDecided(w, r, p.Owner, spec.EventQuestionChanged, id, func(ctx context.Context) (any, bool, error) {
 		out, _, err := a.d.Library.QuestionState(ctx, actor(p), id)
-		return specmap.WaitOutputToSpec(out), out.Status == spec.QuestionOpen, err
+		return forClient(r, specmap.WaitOutputToSpec(out)), out.Status == spec.QuestionOpen, err
 	})
 }
 
@@ -82,6 +82,12 @@ func (a *API) shareWait(w http.ResponseWriter, r *http.Request, p *accessdomain.
 // doesn't end the call at once because the owner can undo it.
 func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, kind, id string,
 	state func(context.Context) (out any, waiting bool, err error)) error {
+	return a.holdUntil(w, r, owner, func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == id }, state)
+}
+
+// holdUntil is holdUntilDecided for any event that may change the state.
+func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, changed func(eventlogdomain.Event) bool,
+	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
 	if timeout > 0 { // else it answers at once, holding nothing
 		leave, err := a.HoldOpen(owner)
@@ -97,7 +103,6 @@ func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner ker
 	defer deadline.Stop()
 	ctx, stop := a.StreamContext(r.Context())
 	defer stop()
-	changed := func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == id }
 	last := timeout == 0
 	for {
 		out, waiting, err := state(r.Context())

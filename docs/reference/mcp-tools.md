@@ -25,6 +25,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | `files` | array of string | no | local file paths to show as attachments (local server only) |
 | `new_thread` | boolean | no | start a new artifact |
 | `notify_title` | string | no | short title for the notification |
+| `questions` | array of object | no | questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers |
 | `review` | boolean | no | ask your human to approve this post; wait on the returned question |
 | `summary` | string | no | one or two sentences, markdown |
 | `template` | string | no | built-in or custom template name, e.g. ui-change; see the templates tool |
@@ -39,18 +40,33 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `text` | string | yes | the question, markdown |
+| `at` | string | no | the part of the post the question shows after; needs post_id |
 | `choices` | array of string | no | optional answers to pick from |
 | `if_no` | string | no | required for a yes/no or review question without post_id: what you do on no |
 | `if_yes` | string | no | required for a yes/no or review question without post_id: what you do on yes |
+| `key` | string | no | your own id for this item; it comes back with the answer |
 | `new_thread` | boolean | no |  |
 | `notify_title` | string | no |  |
 | `post_id` | string | no | the post (version) the question is about |
+| `proposal` | string | no | what you propose, markdown; your human approves, changes or rejects it |
+| `reason` | string | no | one line on why you recommend it |
+| `recommend` | string | no | the choice you recommend; it is marked, never picked for your human |
 | `replaces` | string | no | id of an older open question this one replaces |
 | `review` | boolean | no | ask your human to approve; they answer approve or request changes |
 | `thread_id` | string | no | the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact |
 | `title` | string | no | the artifact's title if a new one is started |
 | `waiting` | boolean | no | you are blocked on this answer |
 | `why` | string | no | required without post_id: why you ask, the reason and the facts that matter |
+
+## withdraw
+
+Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `ids` | array of string | yes | your own open questions to take back: question ids, or a post id for every open question you asked on that post |
 
 ## wait
 
@@ -60,7 +76,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `question_id` | string | yes | the id returned by ask, or the request id returned by share |
+| `question_id` | string | yes | the question id returned by ask, the post id of a post sent with questions (all its answers), or the request id returned by share |
 | `seconds` | integer | no | how long to wait in this call, at most 45; call again to keep waiting |
 
 ## inbox

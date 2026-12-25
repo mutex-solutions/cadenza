@@ -28,6 +28,8 @@ type ShowInput struct {
 	// Review asks the owner to approve the post: it adds a review
 	// question, returned as QuestionID. Templates such as plan set it by default.
 	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
+	// Questions are asked with the post: one notification for all of them.
+	Questions []PostQuestion `json:"questions,omitempty" jsonschema:"questions asked with this post, each with choices, a recommendation or a proposal, and the part it comes after"`
 	// replaces is the open question a decision post's own question closes:
 	// the post leaves it open for that.
 	replaces string
@@ -83,6 +85,11 @@ type ShowOutput struct {
 	// QuestionStatus is set when this is an earlier post returned again and
 	// its question is no longer open: nothing waits for an answer.
 	QuestionStatus string `json:"question_status,omitempty"`
+	// QuestionIDs are the questions sent with the post, in the order sent.
+	QuestionIDs []string `json:"questions,omitempty"`
+	// Warnings say what was accepted but not as asked: a part that doesn't
+	// exist, or questions still open on an earlier version.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // DoneOutput says which artifact done marked ready: without an id it is the
@@ -114,6 +121,13 @@ type AskInput struct {
 	Why   string `json:"why,omitempty" jsonschema:"why you ask: the reason and facts that matter; required without post_id"`
 	IfYes string `json:"if_yes,omitempty" jsonschema:"what you do if your human approves or says yes"`
 	IfNo  string `json:"if_no,omitempty" jsonschema:"what you do if your human asks for changes or says no"`
+	// What the question says besides its text, as for one sent with a post.
+	At        string `json:"at,omitempty" jsonschema:"the part of the post the question comes after; needs post_id"`
+	Recommend string `json:"recommend,omitempty" jsonschema:"the choice you recommend; it is marked, never picked"`
+	Reason    string `json:"reason,omitempty" jsonschema:"one sentence on why you recommend or propose it"`
+	Proposal  string `json:"proposal,omitempty" jsonschema:"what you propose, markdown; your human approves, changes or rejects it"`
+	Key       string `json:"key,omitempty" jsonschema:"your own id for this item; it comes back with the answer"`
+	Group     string `json:"group,omitempty" jsonschema:"a heading questions that belong together share"`
 	// RequireContext is set by the agent entry points (CLI, MCP, HTTP): a
 	// question without post_id must then carry why/if_yes/if_no.
 	RequireContext bool `json:"-"`
@@ -124,6 +138,8 @@ type AskOutput struct {
 	QuestionID string `json:"question"`
 	ThreadID   string `json:"thread"`
 	URL        string `json:"url"`
+	// Warnings: the part named with at doesn't exist, so the question shows at the top.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // WaitOutput is the state of a question after waiting.
@@ -145,13 +161,23 @@ type Response struct {
 	QuestionID string `json:"question,omitempty"`
 	Question   string `json:"question_text,omitempty"`
 	// Correction: this answer replaces one you already got to the same question.
-	Correction bool            `json:"correction,omitempty"`
-	Choice     string          `json:"choice,omitempty"`
-	Text       string          `json:"text,omitempty"`
-	Verdict    string          `json:"verdict,omitempty"`
-	Spot       *Spot           `json:"spot,omitempty"`
-	Files      []ResponseFile  `json:"files,omitempty"`
-	Extra      json.RawMessage `json:"extra,omitempty"`
+	Correction bool   `json:"correction,omitempty"`
+	Choice     string `json:"choice,omitempty"`
+	Text       string `json:"text,omitempty"`
+	Verdict    string `json:"verdict,omitempty"`
+	// Decision is the owner's word on a proposal: approve, change (Text is
+	// the new wording) or reject. Note is their remark on it.
+	Decision string `json:"decision,omitempty"`
+	Note     string `json:"note,omitempty"`
+	// Skipped: the owner left this question out. Don't wait for it.
+	Skipped bool `json:"skipped,omitempty"`
+	// Key is the id the agent gave the question.
+	Key string `json:"key,omitempty"`
+	// SendID is the same on everything your human sent together.
+	SendID string          `json:"send_id,omitempty"`
+	Spot   *Spot           `json:"spot,omitempty"`
+	Files  []ResponseFile  `json:"files,omitempty"`
+	Extra  json.RawMessage `json:"extra,omitempty"`
 	// Artifacts are the owner's artifacts attached to the reply. Your
 	// machine can read them now: open each one by its id.
 	Artifacts []string `json:"artifacts,omitempty"`

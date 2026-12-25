@@ -96,7 +96,7 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 			WithFix("upload them with the upload tool and pass file_refs, or run `cadenza mcp` locally")
 	}
 	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
-		Review: in.Review}
+		Review: in.Review, Questions: in.Questions}
 	if in.Template != "" {
 		show.Attachments = append(show.Attachments, spec.Attachment{Template: in.Template, Data: media.RedactJSON(in.DataJSON())})
 	}
@@ -131,6 +131,13 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()
 	defer sub.close()
+	if strings.HasPrefix(id, postPrefix) {
+		return b.waitPost(ctx, id, deadline, func(thread string) bool {
+			return sub.napFor(ctx, deadline, func(e eventlogdomain.Event) bool {
+				return e.Kind == spec.EventQuestionChanged && e.ThreadID == thread
+			})
+		})
+	}
 	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
 		for {
 			out, err := b.d.Sharing.PublishRequestState(ctx, b.actor(), id)
@@ -192,6 +199,11 @@ func (w *waker) close() {
 // nap waits up to a second (or until deadline) for an event of kind about
 // ref; false when ctx ended.
 func (w *waker) nap(ctx context.Context, deadline time.Time, kind, ref string) bool {
+	return w.napFor(ctx, deadline, func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == ref })
+}
+
+// napFor is nap for the events about says it waits on.
+func (w *waker) napFor(ctx context.Context, deadline time.Time, about func(eventlogdomain.Event) bool) bool {
 	t := time.NewTimer(min(time.Second, time.Until(deadline)))
 	defer t.Stop()
 	var events <-chan eventlogdomain.Event
@@ -210,7 +222,7 @@ func (w *waker) nap(ctx context.Context, deadline time.Time, kind, ref string) b
 			w.sub = w.bus.Subscribe(64)
 			return true
 		case e := <-events:
-			if e.Kind == kind && e.RefID == ref {
+			if about(e) {
 				return true
 			}
 		}

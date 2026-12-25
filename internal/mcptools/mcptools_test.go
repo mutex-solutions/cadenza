@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,13 @@ type fakeBackend struct {
 	share       ShareArgs
 	replyText   string
 	doneSummary string
+	withdrawn   []string
+}
+
+func (f *fakeBackend) Withdraw(_ context.Context, ids []string) (any, error) {
+	f.rec("withdraw")
+	f.withdrawn = ids
+	return spec.WithdrawOutput{Withdrawn: ids}, nil
 }
 
 func (f *fakeBackend) rec(name string) { f.calls = append(f.calls, name) }
@@ -333,5 +341,75 @@ func TestReadableArgumentErrors(t *testing.T) {
 		if !r.IsError || !strings.Contains(text(r), c.want) || strings.Contains(text(r), "--") || strings.Contains(text(r), "validating") {
 			t.Errorf("%s %v: %s", c.tool, c.args, text(r))
 		}
+	}
+}
+
+// Questions go with the post through the tool, with secrets hidden like the
+// CLI hides them; ask carries the place, the recommendation and the proposal.
+func TestPostAndAskCarryQuestions(t *testing.T) {
+	cs, b := connect(t, false)
+	res := call(t, cs, "post", map[string]any{"title": "Plan", "template": "note", "data": map[string]any{"body": "x"},
+		"questions": []map[string]any{{"key": "d1", "text": "Keep the key sk-ant-REDACTME000000000000000000000000?", "choices": []string{"Yes", "No"},
+			"recommend": "Yes", "reason": "It is in use", "at": "body"}}})
+	if res.IsError {
+		t.Fatal(text(res))
+	}
+	if len(b.show.Questions) != 1 {
+		t.Fatalf("questions = %+v", b.show.Questions)
+	}
+	q := b.show.Questions[0]
+	if q.Key != "d1" || q.Recommend != "Yes" || q.Reason != "It is in use" || q.At != "body" || len(q.Choices) != 2 {
+		t.Errorf("question = %+v", q)
+	}
+	if strings.Contains(q.Text, "REDACTME") {
+		t.Errorf("secret left in the question: %q", q.Text)
+	}
+	res = call(t, cs, "ask", map[string]any{"text": "Rename it?", "post_id": "p_1", "at": "body", "recommend": "A", "reason": "shorter",
+		"proposal": "Call it **A**", "key": "k"})
+	if res.IsError {
+		t.Fatal(text(res))
+	}
+	if a := b.ask; a.At != "body" || a.Recommend != "A" || a.Reason != "shorter" || a.Proposal != "Call it **A**" || a.Key != "k" {
+		t.Errorf("ask = %+v", a)
+	}
+}
+
+// Two asks that differ only in the proposal are two questions.
+func TestAskRetryIDCoversTheNewFields(t *testing.T) {
+	a := AskArgs{Text: "OK?", PostID: "p_1", Proposal: "one"}
+	b := a
+	b.Proposal = "two"
+	if a.Input().RetryID == b.Input().RetryID {
+		t.Error("the retry id ignores the proposal")
+	}
+}
+
+func TestWithdrawTool(t *testing.T) {
+	cs, b := connect(t, false)
+	res := call(t, cs, "withdraw", map[string]any{"ids": []string{"q_1", "p_2"}})
+	if res.IsError {
+		t.Fatal(text(res))
+	}
+	if !reflect.DeepEqual(b.withdrawn, []string{"q_1", "p_2"}) || !strings.Contains(text(res), `"withdrawn":["q_1","p_2"]`) {
+		t.Errorf("withdrawn = %v, result %s", b.withdrawn, text(res))
+	}
+}
+
+// Questions written into the data, as a data file has them, are sent as
+// questions and leave the content.
+func TestPostTakesQuestionsOutOfTheData(t *testing.T) {
+	cs, b := connect(t, false)
+	res := call(t, cs, "post", map[string]any{"title": "Plan", "template": "note",
+		"data": map[string]any{"body": "x", "$questions": []map[string]any{{"text": "Ship it?", "at": "body"}}}})
+	if res.IsError {
+		t.Fatal(text(res))
+	}
+	if len(b.show.Questions) != 1 || b.show.Questions[0].At != "body" || b.show.Data["$questions"] != nil {
+		t.Fatalf("questions %+v, data %v", b.show.Questions, b.show.Data)
+	}
+	res = call(t, cs, "post", map[string]any{"title": "Plan", "template": "note", "questions": []map[string]any{{"text": "One?"}},
+		"data": map[string]any{"body": "x", "$questions": []map[string]any{{"text": "Two?"}}}})
+	if !res.IsError || !strings.Contains(text(res), "not both") {
+		t.Fatalf("questions given twice: %s", text(res))
 	}
 }

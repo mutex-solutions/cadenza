@@ -71,9 +71,17 @@ type Reply struct {
 	Choice     string
 	Text       string
 	Verdict    string
-	Spot       *Spot
-	Files      []media.FileRef
-	Extra      json.RawMessage
+	// Decision is the owner's word on a proposal: approve, change or reject.
+	Decision string
+	// Note is the owner's remark on that decision.
+	Note string
+	// Skipped: the owner left the question out; the agent stops waiting.
+	Skipped bool
+	// SendID names the send this reply was part of, when sent with others.
+	SendID string
+	Spot   *Spot
+	Files  []media.FileRef
+	Extra  json.RawMessage
 	// Artifacts are the owner's artifacts attached to the reply; the
 	// agents on the thread's machine were given access to each.
 	Artifacts []string

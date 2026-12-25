@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ import (
 
 func TestWithWarnings(t *testing.T) {
 	out := spec.ShowOutput{URL: "https://x/t/1"}
-	if v, err := withWarnings(out, nil); err != nil || v != any(out) {
+	if v, err := withWarnings(out, nil); err != nil || !reflect.DeepEqual(v, any(out)) {
 		t.Fatalf("no warnings: want the value unchanged, got %v, %v", v, err)
 	}
 	v, err := withWarnings(out, []string{"a.png: resized"})

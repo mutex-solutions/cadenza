@@ -44,7 +44,11 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	}
 	in := spec.AskInput{ThreadID: artifact, PostID: about, Why: media.Redact(f.str("why")), IfYes: media.Redact(f.str("if-yes")), IfNo: media.Redact(f.str("if-no")), Text: media.Redact(text), Choices: media.RedactAll(f.all("choice")),
 		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: media.Redact(f.str("notify-title")), NewThread: f.bool("new"),
-		Title: media.Redact(f.str("title")), Review: f.bool("review"), RetryID: f.str("retry-id")}
+		Title: media.Redact(f.str("title")), Review: f.bool("review"), RetryID: f.str("retry-id"),
+		At: f.str("at"), Recommend: media.Redact(f.str("recommend")), Reason: media.Redact(f.str("reason")), Proposal: media.Redact(f.str("proposal"))}
+	if err := c.canAskThis(ctx, in); err != nil {
+		return err
+	}
 	if in.RetryID == "" {
 		in.RetryID = retryID(c.sess.ID, "ask", in)
 	}
@@ -52,7 +56,16 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	if err := c.call(ctx, "ask", nil, nil, in, &out); err != nil {
 		return err
 	}
-	return a.print(map[string]string{"question": out.QuestionID, "thread": out.ThreadID, "url": out.URL, "next": waitNext(out.QuestionID)})
+	return a.print(asked{Question: out.QuestionID, Thread: out.ThreadID, URL: out.URL, Warnings: out.Warnings, Next: waitNext(out.QuestionID)})
+}
+
+// asked is what `cadenza ask` prints.
+type asked struct {
+	Question string   `json:"question"`
+	Thread   string   `json:"thread"`
+	URL      string   `json:"url"`
+	Warnings []string `json:"warnings,omitempty"`
+	Next     string   `json:"next"`
 }
 
 // checkRetryID refuses an ask's own --retry-id that looks like one made
@@ -161,6 +174,9 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	if strings.HasPrefix(f.pos[0], spec.PublishRequestPrefix) {
 		return a.waitShared(ctx, c, f.pos[0], limit, forever)
 	}
+	if isPost(f.pos[0]) {
+		return a.waitPost(ctx, c, f.pos[0], limit, forever)
+	}
 	out, err := c.waitAnswer(ctx, f.pos[0], limit, forever)
 	if err != nil {
 		return a.openFailed(err)
@@ -168,7 +184,7 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	switch out.Status {
 	case spec.QuestionAnswered:
 		return a.exit(out, spec.ExitAnswered)
-	case spec.QuestionDismissed:
+	case spec.QuestionDismissed, spec.QuestionWithdrawn:
 		return a.exit(out, spec.ExitDismissed)
 	case spec.QuestionReplaced:
 		return a.exit(replaced{WaitOutput: out, Next: replacedNext(out.ReplacedBy)}, spec.ExitReplaced)

@@ -3,6 +3,7 @@ package library_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 		t.Fatalf("events %v", kinds)
 	}
 	again, err := f.Library.Show(ctx, f.a, in)
-	if err != nil || again != out {
+	if err != nil || !reflect.DeepEqual(again, out) {
 		t.Fatalf("retry must return the same result: %+v %v", again, err)
 	}
 	v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)

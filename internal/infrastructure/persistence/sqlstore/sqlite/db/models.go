@@ -77,6 +77,15 @@ type AgentSession struct {
 	RevokedAt  sql.NullInt64
 }
 
+type AnswerReceipt struct {
+	OwnerID     string
+	SendID      string
+	ThreadID    string
+	Fingerprint string
+	Result      string
+	CreatedAt   int64
+}
+
 type ArtifactAccess struct {
 	OwnerID    string
 	ArtifactID string
@@ -410,6 +419,8 @@ type Question struct {
 	CreatedAt   int64
 	ClosedAt    sql.NullInt64
 	Review      bool
+	Ordinal     int64
+	Details     string
 }
 
 type Quota struct {
@@ -455,6 +466,10 @@ type Reply struct {
 	AgentReply   string
 	AgentReplyAt sql.NullInt64
 	Artifacts    string
+	Decision     string
+	Note         string
+	Skipped      bool
+	SendID       string
 }
 
 type ReplyGrant struct {

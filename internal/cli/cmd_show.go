@@ -27,22 +27,31 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	qs, err := a.takeQuestions(f)
+	if err != nil {
+		return err
+	}
+	if err := c.canAsk(ctx, qs); err != nil {
+		return err
+	}
 	in, warnings, cleanup, err := a.buildShow(ctx, c, f, nil)
 	defer cleanup()
 	if err != nil {
 		return err
 	}
+	c.withQuestions(&in, qs, f.str("retry-id") == "")
 	var out spec.ShowOutput
 	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
 		return err
 	}
+	warnings = append(warnings, out.Warnings...)
 	if !a.JSON {
 		for _, w := range warnings {
 			fmt.Fprintf(a.errText(), "cadenza: warning: %s\n", w)
 		}
-		warnings = nil
+		warnings, out.Warnings = nil, nil
 	}
-	res, err := withWarnings(posted{ShowOutput: out, Next: postNext(out)}, warnings)
+	res, err := withWarnings(posted{ShowOutput: out, Next: questionsNext(out)}, warnings)
 	if err != nil {
 		return err
 	}

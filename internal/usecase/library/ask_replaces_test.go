@@ -3,6 +3,7 @@ package library_test
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -51,7 +52,7 @@ func TestReplacingAskShowsItsNewReasons(t *testing.T) {
 			t.Errorf("review %t: old question %+v", review, old)
 		}
 		again, err := f.Library.Ask(ctx, f.a, in)
-		if err != nil || again != second || len(f.thread(t, first.ThreadID).Posts) != 2 {
+		if err != nil || !reflect.DeepEqual(again, second) || len(f.thread(t, first.ThreadID).Posts) != 2 {
 			t.Errorf("review %t: a retry gave %+v %v", review, again, err)
 		}
 	}
@@ -203,7 +204,7 @@ func TestConcurrentRetriesOfAnAskAreOneQuestion(t *testing.T) {
 					store.afterPost = winner
 				}
 				lost, err := serviceWithStore(f, store).Ask(ctx, f.a, in)
-				if err != nil || lost != won || won.QuestionID == "" {
+				if err != nil || !reflect.DeepEqual(lost, won) || won.QuestionID == "" {
 					t.Fatalf("the second got %+v %v, want %+v", lost, err, won)
 				}
 				if v := f.thread(t, won.ThreadID); replaces && (len(v.Posts) != 2 || len(v.Questions) != 2) {

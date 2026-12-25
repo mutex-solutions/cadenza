@@ -101,7 +101,7 @@ Pass file paths, never contents.
 const guideTemplatesAndFiles = `
 ## Templates and files
 
-` + "`cadenza templates`" + ` lists them (ui-change, bug-fix, plan, options, …); with a name it shows slots and example;
+` + "`cadenza templates NAME`" + ` shows slots and example;
 fill them with ` + "`--data`" + ` (JSON or ` + "`@file.json`" + `); file slots take ` + "`{\"file\": \"<path>\"}`" + `. ` + "`options`" + ` also asks a
 question. None fits? ` + "`cadenza add-template`" + `, or post files: ` + "`cadenza post --title \"Perf\" report.html demo.mp4`" + `.
 Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
@@ -115,6 +115,7 @@ const guideAsking = `
 **in the background** (your own ` + "`--timeout`" + `, or none). Exit codes: %s.
 ` + "`--review`" + ` on ` + "`post`" + ` or ` + "`ask`" + ` asks for your human's OK: they approve or ask for changes (the answer's verdict).
 Only a ` + "`plan`" + ` asks without it; a new version without it closes the open review. ` + "`--replaces <id>`" + ` replaces an older open question.
+Several questions? Not a web page: ` + "`post --ask`" + ` (` + "`cadenza post --help`" + `; in a long post, each at its part), then ` + "`cadenza wait <post-id>`" + `.
 `
 
 const guideReplies = `
@@ -139,7 +140,7 @@ const guideThreads = `
 
 Each ` + "`post`" + ` makes a **new artifact**; ` + "`--artifact <id>`" + ` adds a version. Nothing is guessed from titles.
 The same ` + "`post`" + ` again returns the first; ` + "`--retry-id <new id>`" + ` makes another.
-Does it replace the old one (a revision, the fix after "request changes")? A version. Anything else: new.
+A revision, or the fix after "request changes"? A version. Anything else: new.
 
 A question is about one thing: work you post now (` + "`post --review`" + `), a version (` + "`ask --about <post>`" + `), or else
 ` + "`ask`" + ` with ` + "`--why`" + ` and ` + "`--if-yes`" + `/` + "`--if-no`" + ` (or ` + "`--choice`" + `s): it becomes its own version, read with no other context.

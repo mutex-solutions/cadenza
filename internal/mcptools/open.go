@@ -125,6 +125,21 @@ func Acknowledgement(out spec.ResponsesOutput) spec.AckInput {
 	return in
 }
 
+// MaxAckReplies is how many replies one acknowledgement names.
+const MaxAckReplies = 200
+
+// PickedUp are the replies a wait on a post hands over: its answers, except
+// those another session has.
+func PickedUp(out spec.PostAnswers) []string {
+	var ids []string
+	for _, it := range out.Items {
+		if it.Answer != nil && !it.History {
+			ids = append(ids, it.Answer.ID)
+		}
+	}
+	return ids
+}
+
 // OmitHTML removes rendered copies only where the post also has Markdown.
 func OmitHTML(posts []spec.PostView) error {
 	for i := range posts {

@@ -253,7 +253,7 @@ func toReply(x db.Reply) (*library.Reply, error) {
 	return &library.Reply{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ThreadID: x.ThreadID, PostID: x.PostID, QuestionID: x.QuestionID,
 		SessionID: x.SessionID, Kind: x.Kind, Choice: x.Choice, Text: x.Text, Verdict: x.Verdict, Spot: spot, Files: fs,
 		Extra: raw(x.Extra), Artifacts: arts, Seq: x.Seq, CreatedAt: tm(x.CreatedAt), DeliveredAt: nullTime(x.DeliveredAt),
-		AgentReply: x.AgentReply, AgentReplyAt: nullTime(x.AgentReplyAt)}, nil
+		AgentReply: x.AgentReply, AgentReplyAt: nullTime(x.AgentReplyAt), Decision: x.Decision, Note: x.Note, Skipped: x.Skipped, SendID: x.SendID}, nil
 }
 
 func toReplies(xs []db.Reply) ([]library.Reply, error) {
@@ -273,7 +273,7 @@ func (r *repo) CreateReply(ctx context.Context, x *library.Reply) error {
 		QuestionID: x.QuestionID, SessionID: x.SessionID, Kind: x.Kind, Choice: x.Choice, Text: x.Text, Verdict: x.Verdict,
 		Spot: toJSON(x.Spot), Files: toJSON(x.Files), Extra: string(x.Extra), Seq: x.Seq, CreatedAt: ms(x.CreatedAt),
 		DeliveredAt: nullMS(x.DeliveredAt), AgentReply: x.AgentReply, AgentReplyAt: nullMS(x.AgentReplyAt),
-		Artifacts: toJSON(x.Artifacts)}); err != nil {
+		Artifacts: toJSON(x.Artifacts), Decision: x.Decision, Note: x.Note, Skipped: x.Skipped, SendID: x.SendID}); err != nil {
 		return wrap(err, "create reply")
 	}
 	var hashes []string

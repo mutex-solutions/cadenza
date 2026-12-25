@@ -1,6 +1,7 @@
 package mcptools
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -32,6 +33,8 @@ type ShowArgs struct {
 	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new artifact"`
 	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`
 	Review      bool            `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
+	// Questions go with the post: one notification, answered together.
+	Questions []spec.PostQuestion `json:"questions,omitempty" jsonschema:"questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers"`
 }
 
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
@@ -50,6 +53,11 @@ type AskArgs struct {
 	Why         string   `json:"why,omitempty" jsonschema:"required without post_id: why you ask, the reason and the facts that matter"`
 	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on yes"`
 	IfNo        string   `json:"if_no,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on no"`
+	At          string   `json:"at,omitempty" jsonschema:"the part of the post the question shows after; needs post_id"`
+	Recommend   string   `json:"recommend,omitempty" jsonschema:"the choice you recommend; it is marked, never picked for your human"`
+	Reason      string   `json:"reason,omitempty" jsonschema:"one line on why you recommend it"`
+	Proposal    string   `json:"proposal,omitempty" jsonschema:"what you propose, markdown; your human approves, changes or rejects it"`
+	Key         string   `json:"key,omitempty" jsonschema:"your own id for this item; it comes back with the answer"`
 }
 
 // Input converts the arguments to the API input with a derived retry id and
@@ -58,7 +66,47 @@ func (a AskArgs) Input() spec.AskInput {
 	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: media.Redact(a.Text), Choices: media.RedactAll(a.Choices),
 		Waiting: a.Waiting, Replaces: a.Replaces, Notify: media.Redact(a.NotifyTitle), NewThread: a.NewThread,
 		Title: media.Redact(a.Title), Review: a.Review, RetryID: RetryID(a),
-		Why: media.Redact(a.Why), IfYes: media.Redact(a.IfYes), IfNo: media.Redact(a.IfNo)}
+		Why: media.Redact(a.Why), IfYes: media.Redact(a.IfYes), IfNo: media.Redact(a.IfNo),
+		At: a.At, Recommend: media.Redact(a.Recommend), Reason: media.Redact(a.Reason), Proposal: media.Redact(a.Proposal), Key: a.Key}
+}
+
+// WithdrawArgs is the withdraw tool's input.
+type WithdrawArgs struct {
+	IDs []string `json:"ids" jsonschema:"your own open questions to take back: question ids, or a post id for every open question you asked on that post"`
+}
+
+// takeQuestions moves questions written into the data, under "$questions" as
+// a data file has them, to Questions, so the rest is the post's content.
+func (a *ShowArgs) takeQuestions() error {
+	raw, ok := a.Data["$questions"]
+	if !ok {
+		return nil
+	}
+	if len(a.Questions) > 0 {
+		return kernel.Invalid(`questions come from "questions" or from "$questions" in data, not both`).WithFix("keep one of the two")
+	}
+	b, err := json.Marshal(raw)
+	if err == nil {
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		err = dec.Decode(&a.Questions)
+	}
+	if err != nil {
+		return kernel.Invalid(`"$questions" is not a list of questions: %v`, err).WithFix(`pass "questions": [{"text": "…"}]`)
+	}
+	delete(a.Data, "$questions")
+	return nil
+}
+
+// RedactQuestions hides secret-looking text in questions sent with a post.
+func RedactQuestions(qs []spec.PostQuestion) []spec.PostQuestion {
+	out := make([]spec.PostQuestion, len(qs))
+	for i, q := range qs {
+		q.Text, q.Reason, q.Proposal, q.Group = media.Redact(q.Text), media.Redact(q.Reason), media.Redact(q.Proposal), media.Redact(q.Group)
+		q.Choices, q.Recommend = media.RedactAll(q.Choices), media.Redact(q.Recommend)
+		out[i] = q
+	}
+	return out
 }
 
 // MakeTemplateArgs is the make-template tool's input.
@@ -68,7 +116,7 @@ type MakeTemplateArgs struct {
 
 // WaitArgs is the wait tool's input.
 type WaitArgs struct {
-	QuestionID string `json:"question_id" jsonschema:"the id returned by ask, or the request id returned by share"`
+	QuestionID string `json:"question_id" jsonschema:"the question id returned by ask, the post id of a post sent with questions (all its answers), or the request id returned by share"`
 	Seconds    int    `json:"seconds,omitempty" jsonschema:"how long to wait in this call, at most 45; call again to keep waiting"`
 }
 
@@ -126,6 +174,8 @@ type Backend interface {
 	Show(ctx context.Context, in ShowArgs) (any, error)
 	Ask(ctx context.Context, in spec.AskInput) (any, error)
 	Wait(ctx context.Context, questionID string, d time.Duration) (any, error)
+	// Withdraw takes back the session's own open questions.
+	Withdraw(ctx context.Context, ids []string) (any, error)
 	// Responses returns new replies and acknowledges them once they are
 	// safely delivered (files saved, for the local server).
 	Responses(ctx context.Context) (any, error)
@@ -150,11 +200,12 @@ type Backend interface {
 // Instructions is sent to MCP clients on connect.
 const Instructions = "Cadenza lets you post your work to your human and ask them questions; they answer from their phone. " +
 	"Prefer templates (see the templates tool). ask returns at once: keep working, then call wait or inbox later. " +
+	"Several questions about one piece of work go with its post (questions), not on a web page. " +
 	"list shows what you may read or ask for; open reads it, or asks your human."
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "done", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -165,7 +216,7 @@ var Calls = map[string][]string{
 	"list":      {"artifacts"},
 	"artifacts": {"threads"},
 	"open":      {"artifacts", "artifact", "artifact-request", "access-request-wait"},
-	"wait":      {"wait", "share-wait"},
+	"wait":      {"wait", "share-wait", "post-answers"},
 }
 
 // ToolNames are the tools Register adds, so the agent guide can cover them.
@@ -193,10 +244,17 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 			return nil, err
 		}
 		in.Title, in.Summary, in.NotifyTitle = media.Redact(in.Title), media.Redact(in.Summary), media.Redact(in.NotifyTitle)
+		if err := in.takeQuestions(); err != nil {
+			return nil, err
+		}
+		in.Questions = RedactQuestions(in.Questions)
 		return b.Show(ctx, in)
 	})
 	add(s, "ask", desc("ask", ""), func(ctx context.Context, in AskArgs) (any, error) {
 		return b.Ask(ctx, in.Input())
+	})
+	add(s, "withdraw", desc("withdraw", ""), func(ctx context.Context, in WithdrawArgs) (any, error) {
+		return b.Withdraw(ctx, in.IDs)
 	})
 	add(s, "wait", desc("wait", " Each call waits at most 45 s."), func(ctx context.Context, in WaitArgs) (any, error) {
 		d := time.Duration(in.Seconds) * time.Second

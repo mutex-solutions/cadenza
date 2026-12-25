@@ -52,6 +52,9 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if err != nil {
 		return nil, err
 	}
+	if err := checkPostQuestions(in.Questions, c.question != nil); err != nil {
+		return nil, err
+	}
 	if err := c.withReview(in.Review); err != nil {
 		return nil, err
 	}
@@ -95,7 +98,7 @@ func (pl postPlan) savePost(ctx context.Context, r Repo) error {
 // postThread is the thread the post goes to, whether it is new, and whether
 // this session took it over from another.
 func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) (t *Thread, created, adopted bool, err error) {
-	if pl.question != nil {
+	if pl.question != nil || len(pl.in.Questions) > 0 {
 		if err := holdAsker(ctx, r, a, pl.target.id == ""); err != nil {
 			return nil, false, false, err
 		}
@@ -135,19 +138,12 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		}
 	}
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
-	var asked *Question
-	if pl.question != nil {
-		text := pl.question.Text
-		if pl.question.NameVersion {
-			text = ReviewQuestionFor(pl.in.Title, post.Seq)
-		}
-		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: text, choices: pl.question.Choices,
-			waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
-		if err != nil {
-			return ShowOutput{}, err
-		}
-		asked = q
-		out.QuestionID = q.ID
+	asked, _, err := s.postQuestions(ctx, r, rec, a, t, pl)
+	if err != nil {
+		return ShowOutput{}, err
+	}
+	if asked != nil {
+		out.QuestionID = asked.ID
 	}
 	var replacement *Question
 	if asked != nil && asked.Review {
@@ -157,7 +153,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		keep: pl.in.replaces, now: now}); err != nil {
 		return ShowOutput{}, err
 	}
-	return out, nil
+	return out, s.asked(ctx, r, a, post, &out)
 }
 
 type earlierReviews struct {
@@ -319,7 +315,7 @@ func (s *Service) showOutput(ctx context.Context, a Actor, p *Post) (ShowOutput,
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return out, err
 	}
-	return out, nil
+	return out, s.asked(ctx, s.store, a, p, &out)
 }
 
 // previewRef is the stored preview of an image. Its size is not in the post,
@@ -457,9 +453,9 @@ func toList(rows []ThreadRow) ThreadList {
 func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply, q *Question) (Response, error) {
 	out := Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, QuestionID: r.QuestionID,
 		Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, Artifacts: r.Artifacts,
-		CreatedAt: kernel.Millis(r.CreatedAt)}
+		Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, SendID: r.SendID, CreatedAt: kernel.Millis(r.CreatedAt)}
 	if q != nil {
-		out.Question = q.Text
+		out.Question, out.Key = q.Text, q.Detail.Key
 	}
 	prev, err := earlierAnswer(ctx, s.store, r)
 	if err != nil {

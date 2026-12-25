@@ -20,6 +20,18 @@ import (
 // answerQuestion closes q with the owner's answer: a verdict for a review, a
 // choice or text otherwise.
 func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
+	if in.Skip {
+		return q.Skip(in, now)
+	}
+	if in.Decision != "" && !q.Review && in.Verdict == "" {
+		return q.Resolve(in, now)
+	}
+	if in.Decision != "" {
+		return kernel.Invalid("a review takes a verdict, not a decision on a proposal")
+	}
+	if in.Note != "" {
+		return kernel.Invalid("a note goes with a decision on a proposal").WithFix("send the words as the text")
+	}
 	if q.Review && in.Choice != "" {
 		return kernel.Invalid("question %s asks for your OK, not a choice", q.ID).
 			WithFix("answer it with verdict %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -12,6 +13,7 @@ import (
 //	open ──(owner answers)──► answered
 //	open ──(agent asks a newer one or posts a new round)──► replaced
 //	open ──(owner dismisses)──► dismissed
+//	open ──(the agent that asked takes it back)──► withdrawn
 //	answered ──(owner corrects the answer)──► answered
 type Question struct {
 	ID          string
@@ -29,7 +31,11 @@ type Question struct {
 	RetryID     string
 	// Review asks for the owner's OK: it is answered with a verdict,
 	// never a choice.
-	Review    bool
+	Review bool
+	// Ordinal is the question's place, from 1, among those sent with its
+	// post; 0 for a question asked on its own.
+	Ordinal   int
+	Detail    QuestionDetail
 	CreatedAt time.Time
 	ClosedAt  *time.Time
 }
@@ -126,4 +132,47 @@ func (q *Question) ReplaceWith(newID string, now time.Time) error {
 	}
 	q.ReplacedBy = newID
 	return nil
+}
+
+// Withdraw closes the question because the agent that asked took it back.
+func (q *Question) Withdraw(now time.Time) error {
+	return q.close(librarydomain.QuestionWithdrawn, now)
+}
+
+// Skip closes the question as left out by the owner: answered, with nothing
+// said. A review is never skipped: it is approved, sent back or left open.
+func (q *Question) Skip(in AnswerInput, now time.Time) error {
+	if q.Review {
+		return kernel.Invalid("question %s asks for your OK, so it can't be skipped", q.ID).
+			WithFix("approve, ask for changes, or leave it open")
+	}
+	if in.Choice != "" || in.Text != "" || in.Verdict != "" || in.Decision != "" || in.Note != "" || in.Spot != nil || len(in.Files) > 0 || len(in.Artifacts) > 0 {
+		return kernel.Invalid("a skipped question carries no answer").WithFix("send the answer, or skip without one")
+	}
+	return q.close(librarydomain.QuestionAnswered, now)
+}
+
+// Resolve closes a proposal with the owner's decision: approve, change with
+// the new wording, or reject. The text of an approval or rejection is a note.
+func (q *Question) Resolve(in AnswerInput, now time.Time) error {
+	if q.Detail.Proposal == "" {
+		return kernel.Invalid("question %s is not a proposal", q.ID).WithFix("answer it with a choice or text")
+	}
+	switch in.Decision {
+	case librarydomain.DecisionApprove, librarydomain.DecisionReject:
+	case librarydomain.DecisionChange:
+		if strings.TrimSpace(in.Text) == "" {
+			return kernel.Invalid("a change needs the new wording").WithFix("send the changed text, or approve or reject")
+		}
+	default:
+		return kernel.Invalid("unknown decision %q", in.Decision).WithFix("use %q, %q or %q",
+			librarydomain.DecisionApprove, librarydomain.DecisionChange, librarydomain.DecisionReject)
+	}
+	if in.Choice != "" {
+		return kernel.Invalid("a decision on a proposal takes no choice")
+	}
+	if in.Decision != librarydomain.DecisionChange && in.Text != "" {
+		return kernel.Invalid("only a change carries a new wording").WithFix("send the remark as the note")
+	}
+	return q.close(librarydomain.QuestionAnswered, now)
 }

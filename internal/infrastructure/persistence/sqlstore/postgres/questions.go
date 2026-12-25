@@ -16,7 +16,11 @@ func toQuestion(q db.Question) (*library.Question, error) {
 	if err != nil {
 		return nil, kernel.Internal(err, "decode choices")
 	}
-	return &library.Question{ID: q.ID, Owner: kernel.OwnerID(q.OwnerID), ThreadID: q.ThreadID, PostID: q.PostID, SessionID: q.SessionID,
+	detail, err := fromJSON[library.QuestionDetail](q.Details)
+	if err != nil {
+		return nil, kernel.Internal(err, "decode question details")
+	}
+	return &library.Question{Ordinal: int(q.Ordinal), Detail: detail, ID: q.ID, Owner: kernel.OwnerID(q.OwnerID), ThreadID: q.ThreadID, PostID: q.PostID, SessionID: q.SessionID,
 		Text: q.Text, TextHTML: q.TextHtml, Choices: choices, Waiting: q.Waiting, NotifyTitle: q.NotifyTitle, Status: q.Status,
 		ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, Review: q.Review, CreatedAt: tm(q.CreatedAt), ClosedAt: nullTime(q.ClosedAt)}, nil
 }
@@ -25,7 +29,7 @@ func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
 	err := r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
 		SessionID: q.SessionID, Text: q.Text, TextHtml: q.TextHTML, Choices: toJSON(q.Choices), Waiting: q.Waiting,
 		NotifyTitle: q.NotifyTitle, Status: q.Status, ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: ms(q.CreatedAt),
-		ClosedAt: nullMS(q.ClosedAt), Review: q.Review})
+		ClosedAt: nullMS(q.ClosedAt), Review: q.Review, Ordinal: int64(q.Ordinal), Details: detailJSON(q.Detail)})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("a question with retry id %s exists", q.RetryID).WithFix("retry: the existing question is returned")
 	}
@@ -102,4 +106,40 @@ func questionsOf(qs []db.Question) ([]library.Question, error) {
 		out = append(out, *qq)
 	}
 	return out, nil
+}
+
+// detailJSON stores what a question says besides its text; a plain question
+// stores nothing.
+func detailJSON(d library.QuestionDetail) string {
+	if d == (library.QuestionDetail{}) {
+		return ""
+	}
+	return toJSON(d)
+}
+
+func (r *repo) ListPostQuestions(ctx context.Context, owner kernel.OwnerID, postID string) ([]library.Question, error) {
+	qs, err := r.q.ListPostQuestions(ctx, db.ListPostQuestionsParams{OwnerID: string(owner), PostID: postID})
+	if err != nil {
+		return nil, wrap(err, "list post questions")
+	}
+	return questionsOf(qs)
+}
+
+func (r *repo) CreateAnswerReceipt(ctx context.Context, x *library.AnswerReceipt) error {
+	err := r.q.CreateAnswerReceipt(ctx, db.CreateAnswerReceiptParams{OwnerID: string(x.Owner), SendID: x.SendID, ThreadID: x.ThreadID,
+		Fingerprint: x.Fingerprint, Result: x.Result, CreatedAt: ms(x.CreatedAt)})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("send id %s was already used", x.SendID)
+	}
+	return wrap(err, "create answer receipt")
+}
+
+func (r *repo) GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*library.AnswerReceipt, error) {
+	x, err := r.q.GetAnswerReceipt(ctx, db.GetAnswerReceiptParams{OwnerID: string(owner), SendID: sendID})
+	if err != nil {
+		return nil, notFound(err, "receipt")
+	}
+	out := library.AnswerReceipt{Owner: owner, SendID: sendID, ThreadID: x.ThreadID,
+		Fingerprint: x.Fingerprint, Result: x.Result, CreatedAt: tm(x.CreatedAt)}
+	return &out, nil
 }

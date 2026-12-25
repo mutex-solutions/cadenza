@@ -120,6 +120,7 @@ func New(d Deps) *API {
 		streamBase: streamBase, stopStream: stopStream}
 	hs := a.accessHandlers()
 	maps.Copy(hs, a.agentRoutes())
+	maps.Copy(hs, a.questionRoutes())
 	maps.Copy(hs, a.catalogRoutes())
 	maps.Copy(hs, a.pairingRoutes())
 	maps.Copy(hs, a.ownerRoutes())
