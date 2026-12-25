@@ -2,15 +2,10 @@ package sqlite
 
 import (
 	"context"
-	"database/sql/driver"
-	"strings"
 	"testing"
-	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
-	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 // The index of search inside the content loses what is deleted and equals
@@ -56,23 +51,31 @@ func TestSearchFill(t *testing.T) {
 // Answers stored together write their artifact's row of the word index once,
 // and all of them are found.
 func TestABatchIndexesItsArtifactOnce(t *testing.T) {
-	count := sqlcount.New(time.Hour)
-	s, err := OpenWrapped(t.Context(), ":memory:", func(d driver.Driver) driver.Driver { return count.Wrap(migrated.Driver(d)) }, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	storetest.AnswersTogether(t, s, func(store func()) {
-		count.StartTrace()
-		store()
-		wrote := 0
-		for _, q := range count.EndTrace() {
-			if strings.HasPrefix(q.SQL, "INSERT INTO threads_search") {
-				wrote += q.Count
-			}
+	s := openMemory(t)
+	// Each row the word index gets has one in its table of sizes.
+	for _, q := range []string{
+		`CREATE TABLE row_written (id INTEGER)`,
+		`CREATE TRIGGER row_written AFTER INSERT ON threads_search_docsize BEGIN INSERT INTO row_written VALUES (NEW.id); END`,
+	} {
+		if _, err := s.p.Write.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
 		}
-		if wrote != 2 {
-			t.Errorf("the rows of two artifacts were written %d times", wrote)
+	}
+	written := func() (n int) {
+		t.Helper()
+		if err := s.p.Write.QueryRowContext(t.Context(), `SELECT count(*) FROM row_written`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	storetest.AnswersTogether(t, s, func(store func()) {
+		before := written()
+		if before == 0 {
+			t.Fatal("the rows written before the answers were not counted")
+		}
+		store()
+		if n := written() - before; n != 2 {
+			t.Errorf("the rows of two artifacts were written %d times", n)
 		}
 	})
 	if err := checkSearchIndex(t.Context(), s.p.Write); err != nil {

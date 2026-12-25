@@ -29,7 +29,9 @@ func TestFillMakesWordsBeforeItsTransaction(t *testing.T) {
 	inside, before, within := false, 0, 0
 	f := NewSearchFill(SQLite, 0, d, func(ctx context.Context, fn func(*sql.Tx) error) error {
 		if before == 2 { // the second one is changed between its reading and its turn
-			exec(t, d, "sqlite", `UPDATE posts SET summary = 'dredger'`)
+			if _, err := d.ExecContext(ctx, `UPDATE posts SET summary = 'dredger'`); err != nil {
+				return err
+			}
 		}
 		tx, err := d.BeginTx(ctx, nil)
 		if err != nil {
