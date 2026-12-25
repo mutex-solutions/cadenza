@@ -47,6 +47,31 @@ describe("something shared with you", () => {
   });
 });
 
+describe("a note written in this browser", () => {
+  it("is in the list when the server keeps it by itself, and one written elsewhere waits", async () => {
+    const stream = new Stream();
+    let items = [libItem("t1")];
+    const { services } = makeServices(
+      {
+        "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+        "GET /api/v1/library": () => libPage(items),
+        "POST /api/v1/drafts": () => ({ body: { id: "d1", revision: 1 } }),
+      },
+      { eventSource: () => stream as unknown as EventSource, pollMs: 1000 },
+    );
+    const { library } = services;
+    await services.sync.start();
+    await library.reload();
+    await services.client.call("draft-save", { body: { title: "Note", body: "", files: [], revision: 0 } });
+    items = [libItem("theirs", { updated_at: Date.now() }), libItem("note", { updated_at: Date.now() }), ...items];
+    stream.emit("change", { seq: 2, kind: "draft.changed", ref: "d1", thread: "note", at: Date.now() });
+    await vi.waitFor(() => expect(library.getState().items.map((i) => i.id)).toContain("note"));
+    expect(library.getState().view.waiting.map((i) => i.id)).toEqual(["theirs"]);
+    services.sync.stop();
+    library.stop();
+  });
+});
+
 describe("the library after the server restarts", () => {
   it("lists what was made while the server was away, without a reload", async () => {
     let down = false;

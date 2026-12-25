@@ -307,11 +307,11 @@ describe("one page", () => {
     expect(wrap.classList.contains("cz-measuring")).toBe(false);
   });
 
-  it("gives the frame the reader's light or dark, and white behind a page that names no colors", () => {
+  it("gives the frame the reader's light or dark, and no background of ours", () => {
     const light = page();
     expect(light.frame.style.colorScheme).toBe("light");
-    expect(light.frame.style.background).toMatch(/#fff|rgb\(255, 255, 255\)/);
-    // On a dark screen the browser paints white behind a page that is not made for dark; one that is gets none.
+    // A page that names no background shows the artifact's on a light screen; on a dark one the browser paints white.
+    expect(light.frame.style.background).toBe("");
     const dark = page(undefined, true);
     expect(dark.frame.style.colorScheme).toBe("dark");
     expect(dark.frame.style.background).toBe("");

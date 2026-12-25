@@ -151,6 +151,18 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   );
 }
 
+/** Lets a web page fill the screen or puts it back. Its place in the post is held meanwhile, so leaving returns to where the reader was. */
+function fillScreen(box: HTMLElement, on: boolean) {
+  const hold = box.previousElementSibling;
+  if (on) {
+    const held = h(box.ownerDocument, "div", { class: "cz-page-hold" });
+    held.style.height = `${box.getBoundingClientRect().height}px`;
+    box.before(held);
+  }
+  box.classList.toggle("cz-fullscreen", on);
+  if (!on && hold?.classList.contains("cz-page-hold")) hold.remove();
+}
+
 /**
  * An agent's webpage, drawn in the page as its author made it and as tall as what it shows (lazy/inpage.ts).
  * It stays locked in: sandbox="allow-scripts" without allow-same-origin (no access to the app or its login), a CSP
@@ -169,7 +181,7 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   });
   let page: InPage | undefined;
   const setFull = (on: boolean) => {
-    box.classList.toggle("cz-fullscreen", on);
+    fillScreen(box, on);
     full.textContent = on ? "Exit full screen" : "Full screen";
     full.setAttribute("aria-pressed", String(on));
     page?.full(on);

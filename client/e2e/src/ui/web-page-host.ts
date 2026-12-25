@@ -69,7 +69,7 @@ export class Host {
     readonly kind: Kind,
   ) {}
 
-  async open(names: string[], theme: Theme, width = 1440) {
+  async open(names: string[], theme: Theme, width = 1440, wait = true) {
     const { page, kind } = this;
     this.theme = theme;
     this.names = names;
@@ -101,7 +101,8 @@ export class Host {
       });
     });
     await page.goto(`${ORIGIN}/`);
-    await this.shown();
+    // Side by side, a later page is drawn only when the reader gets to it.
+    if (wait) await this.shown();
   }
 
   /** Every page is drawn and its height is quiet. */
