@@ -20,6 +20,7 @@ func (s *Store) ListStored(ctx context.Context, fn func(files.StoredObject) erro
 	filePrefix, stagedPrefix := media.ObjectKey(""), stagedKey("")
 	for _, prefix := range []string{filePrefix, stagedPrefix} {
 		pages := s3.NewListObjectsV2Paginator(s.api, &s3.ListObjectsV2Input{Bucket: aws.String(s.bucket), Prefix: aws.String(prefix)})
+		next := ""
 		for pages.HasMorePages() {
 			page, err := pages.NextPage(ctx)
 			if err != nil {
@@ -27,7 +28,8 @@ func (s *Store) ListStored(ctx context.Context, fn func(files.StoredObject) erro
 				e.Err = err
 				return e
 			}
-			if aws.ToBool(page.IsTruncated) && aws.ToString(page.NextContinuationToken) == "" {
+			before := next
+			if next = aws.ToString(page.NextContinuationToken); aws.ToBool(page.IsTruncated) && (next == "" || next == before) {
 				return kernel.Unavailable("s3: the bucket's list stops halfway: there are more objects, but not how to get them")
 			}
 			for _, o := range page.Contents {

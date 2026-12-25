@@ -87,6 +87,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web: a report keeps the longest canvas whole. The admin's list shows the beginning and **Show all of it**, and says since when with day and time.
 - Server: pressing **Update** on a copy with nothing new no longer makes its page look new, or changed, to the admin who reads a report about it.
 - Hosted: an alert when an account holds as many live pages and waiting agents open as it may.
+- Server: before a stored file is deleted for good, the server looks for it in everything every account has stored, not only in who has it on record. A file that is still named anywhere stays, and nothing is deleted when the server can't read all of it.
 
 ### Agents and the CLI
 

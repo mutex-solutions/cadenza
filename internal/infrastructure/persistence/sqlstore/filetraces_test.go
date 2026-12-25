@@ -1,6 +1,7 @@
 package sqlstore
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -63,14 +64,11 @@ func TestEachSpelledHash(t *testing.T) {
 	}
 }
 
-// Only the file bookkeeping is left unread, so a new table is read by itself.
+// Only the file bookkeeping and reports are left unread, so a new table is read by itself.
 func TestFileBookkeepingTables(t *testing.T) {
-	want := []string{"file_uploads", "files", "pending_file_deletions", "schema_migrations", "upload_grants"}
-	var got []string
-	for name := range fileBookkeeping {
-		got = append(got, name)
-	}
-	slices.Sort(got)
+	want := []string{"account_reports", "file_uploads", "files", "pending_file_deletions", "reports", "schema_migrations", "upload_grants"}
+	got := slices.Sorted(maps.Keys(fileBookkeeping))
+	got = slices.Sorted(slices.Values(slices.AppendSeq(got, maps.Keys(reportTables))))
 	if !slices.Equal(got, want) {
 		t.Fatalf("tables left unread: %v, want %v; a table left out can hide a use", got, want)
 	}

@@ -196,9 +196,10 @@ func testCopyPurgeLiveCopy(t *testing.T, s Store) {
 // with the same file, until it is settled; then the next sweep empties it.
 func testCopyPurgeReported(t *testing.T, s Store) {
 	w := newFileWorld(s)
-	reported := func(path func(c *sharing.Copy) string, status, settled string) func(c *sharing.Copy) func() {
+	fileReport := func(fill func(r *legal.Report, c *sharing.Copy), status, settled string) func(c *sharing.Copy) func() {
 		return func(c *sharing.Copy) func() {
-			r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: path(c), Status: status, CreatedAt: t0}
+			r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/p/" + c.Slug, Status: status, CreatedAt: t0}
+			fill(r, c)
 			must(t, s.Legal().CreateReport(ctx, r))
 			return func() {
 				r.Status = settled
@@ -206,15 +207,25 @@ func testCopyPurgeReported(t *testing.T, s Store) {
 			}
 		}
 	}
+	reported := func(path func(c *sharing.Copy) string, status, settled string) func(c *sharing.Copy) func() {
+		return fileReport(func(r *legal.Report, c *sharing.Copy) { r.Path = path(c) }, status, settled)
+	}
 	page := func(c *sharing.Copy) string { return "/p/" + c.Slug }
 	person := func(c *sharing.Copy) string { return "/s/" + c.Slug }
 	file := func(c *sharing.Copy) string {
 		return "/p/" + c.Slug + "/files/" + c.Content.Post.Attachments[0].File.SHA256
 	}
+	// People paste the address of a picture into what they write.
+	inDetails := func(r *legal.Report, c *sharing.Copy) { r.Details = "This picture: https://cadenza.example" + file(c) }
+	inCounter := func(r *legal.Report, c *sharing.Copy) {
+		r.Counter = &legal.Counter{Name: "Ana", Details: "I took it myself: " + file(c), At: t0, RestoreAfter: t0}
+	}
 	for name, report := range map[string]func(c *sharing.Copy) func(){
 		"waiting":           reported(page, legal.ReportReceived, legal.ReportRejected),
 		"sent to a person":  reported(person, legal.ReportDisabled, legal.ReportRestored),
 		"about a file":      reported(file, legal.ReportReceived, legal.ReportRejected),
+		"in its words":      fileReport(inDetails, legal.ReportReceived, legal.ReportRejected),
+		"in the answer":     fileReport(inCounter, legal.ReportCountered, legal.ReportUpheld),
 		"taken down":        reported(page, legal.ReportDisabled, legal.ReportRestored),
 		"counter-notice":    reported(page, legal.ReportCountered, legal.ReportUpheld),
 		"from a person":     w.personReport(t, account.ReportDismissed),
@@ -245,8 +256,13 @@ func testCopyPurgeReported(t *testing.T, s Store) {
 // personReport files a report from someone signed in and returns how it closes.
 func (w *fileWorld) personReport(t *testing.T, action string) func(c *sharing.Copy) func() {
 	return func(c *sharing.Copy) func() {
+		var snapshot string
+		if f := c.Content.Post.Attachments[0].File; f != nil {
+			snapshot = "![](file:" + f.SHA256 + ")" // a picture in the text the report keeps
+		}
 		r := &account.Report{ID: kernel.NewID("rp"), Kind: account.ReportCopy, AccountID: owner, TargetRef: c.ID,
-			Status: account.ReportOpen, CreatedAt: t0}
+			Snapshot: "zebra\nVersion 1\n\n" + snapshot,
+			Status:   account.ReportOpen, CreatedAt: t0}
 		must(t, w.s.Account().CreateAccountReport(ctx, r))
 		return func() {
 			_, err := w.s.Account().CloseAccountReport(ctx, r.ID, action, "", t0)

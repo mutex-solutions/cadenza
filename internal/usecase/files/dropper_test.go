@@ -31,6 +31,67 @@ func TestDropUnusedRechecksHoldersAndContinuesPastRefusedDelete(t *testing.T) {
 	}
 }
 
+func droppable(shas ...string) (*memRepo, *fakeBlobs) {
+	b := &fakeBlobs{objects: map[string]int64{}}
+	for _, sha := range shas {
+		b.objects[sha] = 1
+	}
+	return &memRepo{}, b
+}
+
+// A file without a record that something stored names keeps its bytes; one
+// search serves all files of a call.
+func TestDropUnusedKeepsWhatIsStillNamed(t *testing.T) {
+	repo, blobs := droppable("named", "a", "b")
+	searches := 0
+	repo.named, repo.search = map[string]bool{"named": true}, func() error { searches++; return nil }
+	if err := NewDropper(repo, blobs).DropUnused(context.Background(), []string{"a", "named", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := blobs.objects["named"]; !ok || len(blobs.objects) != 1 {
+		t.Errorf("stored after the drop: %v, want only the named file", blobs.objects)
+	}
+	if searches != 1 {
+		t.Errorf("%d searches for three files, want one", searches)
+	}
+}
+
+// Without a complete search nothing is deleted, and the files stay marked for
+// the next sweep.
+func TestDropUnusedKeepsAllWhenTheSearchFails(t *testing.T) {
+	repo, blobs := droppable("a", "b")
+	broken := errors.New("database went away")
+	repo.search = func() error { return broken }
+	if err := NewDropper(repo, blobs).DropUnused(context.Background(), []string{"a", "b"}); !errors.Is(err, broken) {
+		t.Fatalf("DropUnused returned %v, want the search's error", err)
+	}
+	if len(blobs.objects) != 2 || !repo.pending["a"] || !repo.pending["b"] {
+		t.Errorf("stored %v, marked %v, want both files in both", blobs.objects, repo.pending)
+	}
+}
+
+// What an import stores while the search runs may not be in what it found: the
+// files wait for the next search.
+func TestDropUnusedWaitsWhenAnImportEndsMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	repo, blobs := droppable("a")
+	d := NewDropper(repo, blobs)
+	repo.search = func() error { d.LockFiles([]string{"a"})(); return nil }
+	if err := d.DropUnused(ctx, []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := blobs.objects["a"]; !ok || !repo.pending["a"] {
+		t.Fatal("the file was deleted by a search older than the import, or lost its mark")
+	}
+	repo.search = nil
+	if err := d.DropUnused(ctx, []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(blobs.objects) != 0 || repo.pending["a"] {
+		t.Error("the next drop left the unused file")
+	}
+}
+
 type deleteHookBlobs struct {
 	*fakeBlobs
 	onDelete func(context.Context, string) error

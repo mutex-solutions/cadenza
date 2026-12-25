@@ -26,6 +26,7 @@ type copySweep struct {
 	*Service
 	start  time.Time
 	purged int
+	unused []string // files the purged copies had, and their owner no longer has
 	errs   []error
 }
 
@@ -47,6 +48,11 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 			break
 		}
 		after = due[len(due)-1]
+	}
+	// Together, as one search for uses that are left serves all of them. What
+	// storage refuses stays marked, and the library's sweep tries it again.
+	if err := s.d.Files.DropUnused(ctx, w.unused); err != nil {
+		w.errs = append(w.errs, fmt.Errorf("delete the files of removed copies: %w", err))
 	}
 	return w.purged, errors.Join(w.errs...)
 }
@@ -105,12 +111,10 @@ func (w *copySweep) purge(ctx context.Context, c RemovedCopy, sha256s []string, 
 		w.log.Debug("purging a removed copy put off", "copy", c.ID, "error", err)
 		return
 	}
-	if err == nil {
-		w.purged++
-		// What storage refuses stays marked, and the library's sweep tries it again.
-		err = w.d.Files.DropUnused(ctx, unused)
-	}
 	if err != nil {
 		w.failed(c.ID, err)
+		return
 	}
+	w.purged++
+	w.unused = append(w.unused, unused...)
 }

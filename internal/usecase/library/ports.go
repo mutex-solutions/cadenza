@@ -245,9 +245,11 @@ type Files interface {
 	// ConfirmAgent is Confirm for an agent's post, recording the session as
 	// the uploader of files confirmed for the first time.
 	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error
-	// DropUnused deletes the bytes of files no owner keeps a record of any
-	// more (after a purge forgot them).
-	DropUnused(ctx context.Context, sha256s []string) error
+	// DropEach deletes the bytes of files nothing uses any more (after a purge
+	// forgot them), reports each file to tried and stops when it returns false.
+	// It searches everything stored once per call, so call it for many files. The
+	// error is that of the search: the files not reported then stay marked.
+	DropEach(ctx context.Context, sha256s []string, tried func(sha256 string, err error) (goOn bool)) error
 }
 
 // Permissions decides what agents may read: the permission context's

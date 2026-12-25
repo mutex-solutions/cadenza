@@ -22,6 +22,17 @@ type memRepo struct {
 	uploads map[string]bool // owner+sha+session
 	grants  []grant
 	pending map[string]bool // deletions storage has not confirmed
+	named   map[string]bool // files that stored content names
+	search  func() error    // runs in each search for named files
+}
+
+func (m *memRepo) FilesNamed(context.Context, []string) (map[string]bool, error) {
+	if m.search != nil {
+		if err := m.search(); err != nil {
+			return nil, err
+		}
+	}
+	return m.named, nil
 }
 
 func (m *memRepo) MarkDeletion(_ context.Context, sha string) error {

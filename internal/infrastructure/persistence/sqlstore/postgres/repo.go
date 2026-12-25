@@ -113,6 +113,15 @@ func (a libraryStore) InTx(ctx context.Context, fn func(library.Repo) error) err
 	return a.s.inTx(ctx, func(r *repo) error { return fn(r) })
 }
 
+type filesStore struct {
+	*repo
+	s *Store
+}
+
+func (a filesStore) FilesNamed(ctx context.Context, sha256s []string) (map[string]bool, error) {
+	return sqlstore.FilesNamed(ctx, a.s.p, dialect, sha256s)
+}
+
 // Access returns the store for package access.
 func (s *Store) Access() access.Store { return accessStore{s.base(), s} }
 
@@ -120,7 +129,7 @@ func (s *Store) Access() access.Store { return accessStore{s.base(), s} }
 func (s *Store) Library() library.Store { return libraryStore{s.base(), s} }
 
 // Files returns the repo for package files.
-func (s *Store) Files() files.Repo { return s.base() }
+func (s *Store) Files() files.Repo { return filesStore{s.base(), s} }
 
 // Catalog returns the repo for package catalog.
 func (s *Store) Catalog() catalogdomain.Repo { return s.base() }
@@ -137,7 +146,7 @@ func (s *Store) Settings() sqlstore.Settings { return s.base() }
 var (
 	_ access.Repo           = (*repo)(nil)
 	_ library.Repo          = (*repo)(nil)
-	_ files.Repo            = (*repo)(nil)
+	_ files.Repo            = filesStore{}
 	_ catalogdomain.Repo    = (*repo)(nil)
 	_ notifydomain.Repo     = (*repo)(nil)
 	_ eventlogdomain.Reader = (*repo)(nil)
