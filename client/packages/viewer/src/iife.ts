@@ -1,11 +1,11 @@
-// Entry for dist/viewer.js (global CadenzaViewer) in the Android WebView. Charts, diagrams and pages load from
-// viewer-chart.js, viewer-diagram.js and viewer-pages.js next to it, only when needed.
+// Entry for dist/viewer.js (global CadenzaViewer) in the Android WebView. Charts, diagrams, pages and web pages load
+// from viewer-chart.js, viewer-diagram.js, viewer-pages.js and viewer-inpage.js next to it, only when needed.
 import * as api from "./core.ts";
 import { fetchText } from "./read-text.ts";
 import { prepareMarkdownTables } from "./table-scroll.ts";
-import type { ChartModule, DiagramModule, PagesModule } from "./types.ts";
+import type { ChartModule, DiagramModule, InPageModule, PagesModule } from "./types.ts";
 
-type Lazy = { chart?: ChartModule; diagram?: DiagramModule; pages?: PagesModule };
+type Lazy = { chart?: ChartModule; diagram?: DiagramModule; pages?: PagesModule; inpage?: InPageModule };
 const w = window as unknown as { CadenzaViewer?: unknown; CadenzaViewerLazy?: Lazy };
 
 const script = document.currentScript as HTMLScriptElement | null;
@@ -32,7 +32,12 @@ function load<K extends keyof Lazy>(name: K): Promise<NonNullable<Lazy[K]>> {
   });
 }
 
-api.setLazyLoaders({ chart: () => load("chart"), diagram: () => load("diagram"), pages: () => load("pages") });
+api.setLazyLoaders({
+  chart: () => load("chart"),
+  diagram: () => load("diagram"),
+  pages: () => load("pages"),
+  inpage: () => load("inpage"),
+});
 
 w.CadenzaViewer = {
   renderPost: api.renderPost,

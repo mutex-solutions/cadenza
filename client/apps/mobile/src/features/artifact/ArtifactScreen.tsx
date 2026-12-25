@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "../../ui/Text";
 import { agentLabel, artifactCards, followSessions, keepComment, postPages, type AddressPlace, type RowItem } from "@cadenza/app-state";
 import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
@@ -12,6 +11,8 @@ import type { HostPost } from "../../lib/bridge";
 import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
 import { MONO, useTheme } from "../../theme";
+import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
+import { LiveText } from "../../ui/spoken";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { ArtifactHead } from "./ArtifactHead";
@@ -25,6 +26,8 @@ import { ALL, type QuestionSheet } from "./questions/useAnswering";
 import { useQuestions } from "./questions/useQuestions";
 import { EditorsContext, useEditors } from "./Recipient";
 import { RequestCards } from "./RequestCards";
+import { scrollHandlers } from "./scrollHandlers";
+import { StateNote } from "./StateNote";
 import { UnreachedHead } from "./UnreachedHead";
 import { useArchive } from "./useArchive";
 import { useArtifactRequests } from "./useArtifactRequests";
@@ -58,8 +61,8 @@ function shownError(failure: unknown, has: boolean): string {
 export function ArtifactScreen(props: {
   id: string;
   sourceName?: string;
-  /** The version and page a link names; another link is another object. */
-  at?: AddressPlace;
+  /** The version and page a link names; another link is another object. Or the number of the version to open with. */
+  at?: AddressPlace | number;
   /** Where you were on this screen, written to while it shows. */
   place?: ReadingPlace;
   /** A web page fills the screen, or no longer does. It must keep its identity. */
@@ -123,7 +126,17 @@ export function ArtifactScreen(props: {
   const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
   const toQuestion = useQuestionScroll({ scrollTo: full.scrollTo, topAt, pageAt, giveUp: [pages.giveUp, back.onDrag], jumps: !!pages.nav });
   const guarded = aroundQuestionScroll(toQuestion, { viewer: pages.viewer, onDrag: back.onDrag, onFull: full.set });
-  const qs = useQuestions({ view, postId: shown?.id, agent, editors, place, setSheet, toTop: toQuestion.toTop, seek: toQuestion.seek });
+  const qs = useQuestions({
+    view,
+    postId: shown?.id,
+    agent,
+    editors,
+    place,
+    setSheet,
+    toTop: toQuestion.toTop,
+    seek: toQuestion.seek,
+    screen: { topAt, pageAt, going: toQuestion.going },
+  });
   const pickPart = shown ? () => setPicking(shown.id) : undefined;
   const posts: HostPost[] = useMemo(
     () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
@@ -160,6 +173,7 @@ export function ArtifactScreen(props: {
         <View style={around}>
           <QuestionBar
             text={qs.bar.text}
+            quiet={qs.inView.quiet}
             onPrevious={qs.previous}
             onNext={qs.next}
             onList={() => setSheet({ name: "list" })}
@@ -176,9 +190,9 @@ export function ArtifactScreen(props: {
       {!t && unreached ? (
         <UnreachedHead title={row?.title} sourceName={props.sourceName} />
       ) : !t ? (
-        <Text style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
+        <LiveText quiet={!error && !unavailable} style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
           {error || (unavailable ? errorText(unavailable) : "Loading…")}
-        </Text>
+        </LiveText>
       ) : (
         <>
           {/* "handled": with the keyboard up, the first tap on Send sends instead of only closing the keyboard. */}
@@ -188,17 +202,8 @@ export function ArtifactScreen(props: {
             style={styles.fill}
             contentContainerStyle={full.on ? styles.whole : styles.content}
             scrollEnabled={!full.on}
-            onLayout={(e) => back.onLayout(e.nativeEvent.layout.height)}
-            {...guarded.list}
-            onScroll={(e) => {
-              pages.onScroll(e.nativeEvent.contentOffset.y);
-              if (!full.on) back.onScroll(e.nativeEvent.contentOffset.y);
-            }}
+            {...scrollHandlers({ full: full.on, back, pages, inView: qs.inView, toQuestion, list: guarded.list })}
             scrollEventThrottle={64}
-            onContentSizeChange={(_, h) => {
-              pages.onContentSizeChange();
-              if (full.on || !toQuestion.onSize()) back.onSize(h);
-            }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             refreshControl={
@@ -226,18 +231,7 @@ export function ArtifactScreen(props: {
                 onRestore={() => archive(false)}
                 onChanged={() => void refresh()}
               />
-              {offline ? (
-                <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>
-                  Can&apos;t reach {props.sourceName ?? "the source"}. Showing what was saved.
-                  {missing ? ` ${missing}` : ""}
-                </Text>
-              ) : error || req.error ? (
-                <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text>
-              ) : missing ? (
-                <Text testID="artifact-not-saved" style={[styles.note, { color: colors.muted }]}>
-                  {missing}
-                </Text>
-              ) : null}
+              <StateNote offline={offline} source={props.sourceName} error={error || req.error} missing={missing} />
               <RequestCards
                 view={view}
                 postId={shown?.id}
@@ -247,7 +241,10 @@ export function ArtifactScreen(props: {
                 onVersion={setRound}
                 onComment={pickPart}
                 onList={() => setSheet({ name: "list" })}
-                onTop={(y) => (topAt.current = y)}
+                onTop={(y, height) => {
+                  topAt.current = y;
+                  qs.inView.onTopHeight(height);
+                }}
               />
             </View>
             <PostWebView
@@ -262,11 +259,13 @@ export function ArtifactScreen(props: {
               questions={qs.placed}
               onQuestion={qs.act}
               onUnplaced={qs.unplaced}
+              onPlaces={qs.inView.onPlaces}
               find={qs.find}
               pickFor={picking}
               onMarker={(id) => setPanel({ at: id })}
               {...guarded.viewer}
               full={full.on}
+              edge={props.bar.sidebar?.shown === false ? EDGE_SWIPE_WIDE_WIDTH : 0}
               onSpot={(postId, spot) => {
                 setPicking(null);
                 if (spot) setComment({ postId, spot });

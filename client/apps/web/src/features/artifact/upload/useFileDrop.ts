@@ -23,12 +23,15 @@ export function useFileDrop(onFiles: (files: File[]) => void, on = true): boolea
     };
     const drop = (e: DragEvent) => {
       if (!hasFiles(e)) return;
-      e.preventDefault();
       setOver(false);
+      // The page took them, as a canvas does with a picture.
+      if (e.defaultPrevented) return;
+      e.preventDefault();
       const files = filesOf(e.dataTransfer?.files);
       if (files.length) onFiles(files);
     };
     const paste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
       const files = filesOf(e.clipboardData?.files);
       if (!files.length) return;
       e.preventDefault();

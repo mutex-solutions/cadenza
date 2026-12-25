@@ -4,6 +4,7 @@ import { pictureWords } from "@cadenza/app-state";
 export type SectionKey =
   | "appearance"
   | "keyboard"
+  | "notes"
   | "sync"
   | "web-sources"
   | "clients"
@@ -50,7 +51,8 @@ export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
   const pub = ctx.mode === "public";
   const browser: SettingsSection[] = [
     { key: "appearance", label: "Appearance", hint: "Style, text size, light or dark" },
-    { key: "keyboard", label: "Keyboard", hint: "Single-key shortcuts" },
+    { key: "keyboard", label: "Keyboard", hint: "Single-key shortcuts, Vim keys" },
+    { key: "notes", label: "Notes", hint: "How new canvases start" },
     { key: "sync", label: "Settings sync", hint: "Share these with your other devices" },
   ];
   if (ctx.sources) browser.push({ key: "web-sources", label: "Sources", hint: "The servers this browser shows" });

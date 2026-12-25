@@ -3,6 +3,7 @@ import { act, render } from "@testing-library/react-native";
 import { SYNC_OFF, type Source } from "@cadenza/app-state";
 import { useSettingsSync, type SettingsSync } from "./useSettingsSync";
 import type { Sources } from "./useSources";
+import { notePrefs } from "../native/notePrefs";
 import type { LookPrefs } from "../lib/palette";
 
 jest.mock("../native/secureStore", () => {
@@ -27,13 +28,14 @@ const PREFS = {
 };
 
 /** A sync source in memory: newest value per key wins, as on the server. */
-function fakeServer(held: Record<string, Doc> = {}) {
-  const docs: Record<string, Doc> = { appearance: {}, notifications: {}, sources: {}, ...held };
+function fakeServer(held: Record<string, Doc> = {}, features: string[] = []) {
+  const docs: Record<string, Doc> = { appearance: {}, notes: {}, notifications: {}, sources: {}, ...held };
   let prefs = { ...PREFS };
   const sent: Record<string, Doc[]> = {};
   const who = { account: "ana" };
   const call = jest.fn(async (name: string, opts?: { params?: { category: string }; body?: unknown }) => {
     const cat = opts?.params?.category ?? "";
+    if (name === "version") return { features };
     if (name === "me") return { owner_id: who.account };
     if (name === "synced-settings") return { settings: docs[cat] };
     if (name === "synced-settings-merge") {
@@ -60,12 +62,19 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
     list,
     conns: Object.fromEntries(list.map((s) => [s.id, { source: s, signedIn: s.id === home.id, client: { call: server.call } }])),
     addSignedOut: jest.fn(async () => undefined),
-    remove: jest.fn(async () => undefined),
+    removedElsewhere: jest.fn(async () => undefined),
     rename: jest.fn(async () => undefined),
   } as unknown as Sources;
   const setAppearance = jest.fn();
   function Probe(p: { list: Source[] }) {
-    ref.current = useSettingsSync({ appearance: "light", setAppearance, look, setLook: jest.fn(), sources: { ...sources, list: p.list } });
+    ref.current = useSettingsSync({
+      appearance: "light",
+      setAppearance,
+      look,
+      setLook: jest.fn(),
+      sources: { ...sources, list: p.list, listNow: () => p.list },
+      ready: true,
+    });
     return null;
   }
   return { ref, sources, setAppearance, Probe };
@@ -171,9 +180,41 @@ describe("useSettingsSync", () => {
 
     server.docs.sources!["home:7380"] = { v: { removed: true }, t: Date.now() + 1000, by: "laptop" };
     await act(() => ref.current!.syncNow());
-    expect(sources.remove).toHaveBeenCalledWith("home:7380");
+    expect(sources.removedElsewhere).toHaveBeenCalledWith(home);
     await view.unmount();
     clock.mockRestore();
+  });
+
+  it("sends a look chosen while a sync was on its way with the next one", async () => {
+    const server = fakeServer();
+    let appearance: "light" | "dark" = "light";
+    const { ref, sources } = setup(server, [home]);
+    function Probe() {
+      const on = { ...sources, list: [home], listNow: () => [home] };
+      ref.current = useSettingsSync({ appearance, setAppearance: jest.fn(), look, setLook: jest.fn(), sources: on, ready: true });
+      return null;
+    }
+    const view = await render(<Probe />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["appearance"])));
+    await act(() => ref.current!.join("mine"));
+    const answer = server.call.getMockImplementation()!;
+    let give = () => {};
+    server.call.mockImplementationOnce(answer).mockImplementationOnce(async (...args) => {
+      const out = await answer(...args);
+      await new Promise<void>((r) => (give = r));
+      return out;
+    });
+    let round = Promise.resolve();
+    await act(async () => void (round = ref.current!.syncNow()));
+    appearance = "dark";
+    await view.rerender(<Probe />);
+    await act(async () => {
+      give();
+      await round;
+    });
+    await act(() => ref.current!.syncNow());
+    expect(server.docs.appearance!.appearance?.v).toBe("dark");
+    await view.unmount();
   });
 
   it("applies a notification choice changed on another device to the source it syncs through", async () => {
@@ -186,5 +227,32 @@ describe("useSettingsSync", () => {
     await act(() => ref.current!.syncNow());
     expect(server.prefs().publish).toBe(false);
     await view.unmount();
+  });
+
+  it("takes how new notes start from another device, and gives a newer choice made here", async () => {
+    const server = fakeServer({ notes: { notes_start: { v: "owner", t: 5, by: "browser" } } }, ["notes"]);
+    const { ref, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      await ref.current!.turnOn(home.url, ["notes"]);
+      await ref.current!.join("theirs");
+    });
+    await act(async () => ref.current!.syncNow());
+    expect(await notePrefs.start()).toBe("owner");
+    await notePrefs.setStart("level");
+    await act(async () => ref.current!.syncNow());
+    expect(server.docs.notes!.notes_start).toMatchObject({ v: "level", by: "phone" });
+  });
+
+  it("sends nothing about notes to a source older than notes, which would refuse it", async () => {
+    const server = fakeServer();
+    const { ref, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      await ref.current!.turnOn(home.url, ["appearance", "notes"]);
+    });
+    await act(async () => ref.current!.syncNow());
+    expect(server.sent.appearance).toBeDefined();
+    expect(server.call.mock.calls.filter(([, o]) => o?.params?.category === "notes")).toEqual([]);
   });
 });

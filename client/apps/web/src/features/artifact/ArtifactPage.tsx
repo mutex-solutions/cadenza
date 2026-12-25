@@ -7,6 +7,7 @@ import {
   holdsOnlyQuestions,
   isOwnArtifact,
   madeByAgent,
+  noAnswerText,
   ruleLabel,
   versionBy,
   versionOnScreen,
@@ -197,7 +198,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       open: setDialog,
       toggleStar: () => {
         const on = !listed?.starred;
-        const run = (v: boolean) => library.setStar(id, v).catch(() => show("Couldn't change the star. Try again."));
+        const run = (v: boolean) => library.setStar(id, v).catch((e: unknown) => show(noAnswerText(e) ?? S.toast.starFailed));
         void run(on);
         show(on ? "Starred" : "Unstarred", () => run(!on));
       },

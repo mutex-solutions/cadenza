@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { isAdmin, NO_FILTERS } from "@cadenza/app-state";
+import { NO_FILTERS } from "@cadenza/app-state";
+import { isAdmin } from "@cadenza/app-state/web";
 import { APPEARANCES, FONT_PAIRS, SCHEMES, STYLES } from "@cadenza/tokens";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";

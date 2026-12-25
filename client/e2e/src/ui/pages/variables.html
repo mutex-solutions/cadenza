@@ -1,0 +1,13 @@
+<!doctype html><title>Plan</title>
+<style>
+.card{background:var(--cz-surface);border:1px solid var(--cz-line);border-radius:var(--cz-radius);padding:14px 16px;margin:0 0 12px}
+.card h3{margin:0 0 6px}.muted{color:var(--cz-muted)}.ok{color:var(--cz-good)}.bad{color:var(--cz-bad)}.warn{color:var(--cz-warn)}
+.pill{display:inline-block;border:1px solid var(--cz-accent);color:var(--cz-accent);border-radius:99px;padding:0 10px;font:12px var(--cz-mono)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+</style>
+<h1>Migration plan</h1><p class="muted">Three steps. Each card uses the reader's colors.</p>
+<div class="grid">
+<div class="card"><h3>1. Copy</h3><p>Copy the tables to the new cluster.</p><span class="pill">2 h</span> <b class="ok">safe</b></div>
+<div class="card"><h3>2. Switch</h3><p>Point the API at the new cluster.</p><span class="pill">10 min</span> <b class="warn">needs a window</b></div>
+<div class="card"><h3>3. Remove</h3><p>Drop the old tables after a week.</p><span class="pill">5 min</span> <b class="bad">can't be undone</b></div>
+</div>

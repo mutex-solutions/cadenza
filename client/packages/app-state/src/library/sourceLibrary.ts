@@ -12,7 +12,7 @@ const ONLINE_WITHIN_MS = 5 * 60_000;
 export interface SourceConnection {
   source: Source;
   client: Client | null;
-  /** How the band names the server's mode: "Local", "Public", "Hosted". */
+  /** How the band names the server's mode: "Local", "Public", "Hosted". Absent until the server has said it. */
   mode?: string;
 }
 
@@ -67,11 +67,11 @@ export function sourceLibrary(conn: SourceConnection, l: Loaded, now: number): S
     const online = l.reachable && m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
     return { id: m.id, name: m.name, online, ...(online || !m.last_seen_at ? {} : { seenAgo: timeAgo(m.last_seen_at, now) }) };
   });
-  const mode = conn.mode ?? (conn.source.id === sourceId(HOSTED_URL) ? "Hosted" : "Local");
+  const mode = conn.mode ?? (conn.source.id === sourceId(HOSTED_URL) ? "Hosted" : undefined);
   const view = l.reachable && !l.fromKept ? l.view : savedView(l.view);
   const staleFor = !l.reachable && l.lastOk ? timeAgo(l.lastOk, now) : undefined;
   return {
-    source: { id: conn.source.id, name: conn.source.name, host: hostOf(conn.source.url), mode },
+    source: { id: conn.source.id, name: conn.source.name, host: hostOf(conn.source.url), ...(mode && { mode }) },
     signedIn: l.signedIn,
     reachable: l.reachable,
     ...(staleFor ? { staleFor } : {}),

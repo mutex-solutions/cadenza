@@ -90,7 +90,7 @@ export function RecipientLine(props: { who: Recipient | undefined; sessionId?: s
   if (!props.who) return null;
   return (
     <View testID="recipient" style={styles.box}>
-      <Text style={[styles.line, { color: colors.muted }]}>{props.who.line}</Text>
+      <Text style={[styles.line, { color: colors.mutedOnFill }]}>{props.who.line}</Text>
       {props.who.choices.length ? (
         <View style={styles.choices}>
           {props.who.choices.map((c) => (

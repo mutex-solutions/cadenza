@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, renderHook } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
+import { useSheetOpen } from "../ui/sheetsOpen";
 import { TOAST_MS, useToast } from "./useToast";
 
 let reader: jest.SpiedFunction<typeof AccessibilityInfo.isScreenReaderEnabled>;
@@ -140,5 +141,28 @@ describe("useToast", () => {
     expect(result.current.toast?.text).toBe("Copied");
     await act(async () => jest.advanceTimersByTime(TOAST_MS));
     expect(result.current.toast?.text).toBe("Mai shared “Plan” with you");
+  });
+
+  it("shows one news after the other", async () => {
+    reader.mockResolvedValue(false);
+    const { result } = await renderHook(() => useToast());
+    await act(async () => ["Work stays", "Lab stays"].forEach((t) => result.current.news(t)));
+    expect(result.current.toast?.text).toBe("Work stays");
+    await pass(TOAST_MS);
+    expect(result.current.toast?.text).toBe("Lab stays");
+    await pass(TOAST_MS);
+    expect(result.current.toast).toBeNull();
+  });
+
+  it("holds news back while a sheet lies over it, and shows it once the last one closed", async () => {
+    reader.mockResolvedValue(false);
+    const { result } = await renderHook(() => useToast());
+    const sheet = await renderHook((p: { open: boolean }) => useSheetOpen(p.open), { initialProps: { open: true } });
+    await act(async () => result.current.show("Copied"));
+    await act(async () => result.current.news("Work stays"));
+    await pass(TOAST_MS * 3);
+    expect(result.current.toast).toBeNull();
+    await sheet.rerender({ open: false });
+    expect(result.current.toast?.text).toBe("Work stays");
   });
 });

@@ -307,9 +307,11 @@ func (s *Service) copySince(ctx context.Context, rep *Report) (state, now string
 // ResolveReport closes a report the admin handles: dismiss it, remove the
 // copy (through the share host's Remover) or suspend the account behind it.
 // Closing it and what that does are stored together, so of two answers at the
-// same moment only one does anything. The same answer again is no error.
+// same moment only one does anything. The same answer again is no error, and
+// ends the sign-ins of a suspended account if that failed before.
 func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id string, in ReportResolveInput) error {
-	var suspended kernel.OwnerID
+	var done *Report // the report, once it is closed with this answer
+	first := false   // whether this call closed it
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		rep, err := r.GetAccountReport(ctx, id)
 		if err != nil {
@@ -319,6 +321,7 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 			return err
 		}
 		if rep.Status != ReportOpen {
+			done = rep
 			return answered(rep, in.Action)
 		}
 		if rep.HandledBy != admin {
@@ -335,21 +338,44 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 			if rep, err = r.GetAccountReport(ctx, id); err != nil {
 				return err
 			}
+			done = rep
 			return answered(rep, in.Action)
 		}
 		if err := s.act(ctx, r, admin, rep, in.Action); err != nil {
 			return err
 		}
-		if in.Action == ReportSuspended {
-			suspended = rep.AccountID
-		}
+		done, first = rep, true
 		return s.log(ctx, r, admin, "report-"+in.Action, id, rep.Title)
 	})
-	if err != nil || suspended == "" {
+	if err != nil {
 		return err
 	}
-	return s.applySuspended(ctx, suspended, true)
+	return s.actStored(ctx, done, in.Action, first)
 }
+
+// actStored does the part of an answer that follows once it is stored. The
+// same answer again (not first) only finishes a suspension whose sign-ins
+// could not be ended.
+func (s *Service) actStored(ctx context.Context, rep *Report, action string, first bool) error {
+	switch {
+	case action == ReportSuspended && first:
+		return s.applySuspended(ctx, rep.AccountID, true)
+	case action == ReportSuspended:
+		return s.endLeftSignIns(ctx, rep.AccountID)
+	case !first:
+		return nil
+	case action == ReportRemoved && s.onRemoved != nil:
+		// The copy is gone whether or not its readers hear of it, so the answer stands.
+		if err := s.onRemoved(context.WithoutCancel(ctx), rep.TargetRef); err != nil {
+			s.d.Log.Error("the readers of a removed copy were not told", "copy", rep.TargetRef, "error", err)
+		}
+	}
+	return nil
+}
+
+// OnCopyRemoved sets what tells the people a copy was sent to that a report
+// removed it, so what they have open closes. Set it before the server serves.
+func (s *Service) OnCopyRemoved(f func(ctx context.Context, copyID string) error) { s.onRemoved = f }
 
 // answered is what an admin hears who answers a closed report: nothing when
 // it was closed with the same answer, else where it stands.

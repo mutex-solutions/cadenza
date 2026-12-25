@@ -13,9 +13,7 @@ export {
   withExtension,
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
-export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
-export { typedAddress } from "./links/typedAddress.ts";
-export { agentLabel, clock, dayText, fileSize, momentText, repoName, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
   decisionMessage,
@@ -51,13 +49,23 @@ export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
-export { saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
+export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
 export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
 export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftTexts.ts";
 export { openDraft } from "./artifact/openDraft.ts";
 export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
+export { isGone, sameText } from "./artifact/draftTexts.ts";
+export { mergeNote } from "./artifact/noteMerge.ts";
+export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
+export { NoteHold } from "./artifact/noteHold.ts";
+export { whileSignedIn } from "./artifact/whileSignedIn.ts";
+export { NoteWaits } from "./artifact/noteHoldState.ts";
+export type { NoteHoldState, NoteSaved, OldDraft } from "./artifact/noteHoldState.ts";
+export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
+export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
+export type { NoteStrip } from "./artifact/noteWords.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export { followSessions } from "./artifact/followSessions.ts";
@@ -101,6 +109,7 @@ export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
+export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
 export {
   answerBody,
   arrivedSpots,
@@ -234,8 +243,6 @@ export {
 } from "./library/wording.ts";
 export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
-export { LibraryStore } from "./library/store.ts";
-export type { LibraryState } from "./library/store.ts";
 export { endsRecent } from "./library/view.ts";
 export {
   EMPTY_FILTER,
@@ -252,6 +259,8 @@ export { libraryRows } from "./library/rows.ts";
 export type { LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
+export { noAnswerText } from "./library/starTaps.ts";
+export type { StarEnd } from "./library/starTaps.ts";
 export type { SourcesLibraryState } from "./library/sourcesStore.ts";
 export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
 export {
@@ -261,6 +270,7 @@ export {
   isHostedAddress,
   orderSources,
   parseSources,
+  markRemovedElsewhere,
   removeSource,
   renameSource,
   serializeSources,
@@ -270,8 +280,6 @@ export {
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
-export { SourceTokens } from "./sources/sourceTokens.ts";
-export type { TokenShelf } from "./sources/sourceTokens.ts";
 export { isLanHost } from "./sources/hosts.ts";
 export { looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
@@ -293,31 +301,6 @@ export {
   waitForApproval,
 } from "./devices/approval.ts";
 export type { DeviceSignIn } from "./devices/approval.ts";
-export {
-  accountActions,
-  accountName,
-  exportSummary,
-  firstName,
-  importExport,
-  importSummary,
-  isAdmin,
-  roleLabel,
-} from "./accounts/accounts.ts";
-export {
-  adminSection,
-  adminSections,
-  accountQuota,
-  dayLabel,
-  filterUsers,
-  isDisabled,
-  lastActiveLabel,
-  methodsLabel,
-  quotaLabel,
-  signupLabel,
-  usageLabel,
-} from "./accounts/admin.ts";
-export type { AdminSection, AdminUser } from "./accounts/admin.ts";
-export { appRequest } from "./signin/appRequest.ts";
 export {
   deviceSubtitle,
   issuerProblem,
@@ -369,10 +352,12 @@ export {
   isRemoved,
   joinStamps,
   knowSources,
+  newerStamps,
   notificationValues,
   parseSyncChoice,
   sourceEntries,
   stampChanges,
+  stampOwnChanges,
   syncCategory,
   syncNotifications,
 } from "./sync/settingsSync.ts";
@@ -381,7 +366,6 @@ export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
 export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
-export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { RecentStore } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export type { RecentState } from "./recent/store.ts";

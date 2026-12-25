@@ -1,4 +1,4 @@
-import { openInAppUrl } from "@cadenza/app-state";
+import { openInAppUrl } from "@cadenza/app-state/web";
 
 /**
  * Whether this is a phone's browser, where the Cadenza app may be installed.

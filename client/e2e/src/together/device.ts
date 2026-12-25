@@ -1,5 +1,6 @@
 import { devices, expect, type Browser, type BrowserContext, type Locator } from "@playwright/test";
 import { App } from "../app.ts";
+import { canvasText, expectSaved } from "../canvas.ts";
 import type { Cadenza } from "../fixtures.ts";
 import { sessionCookie, signInOwner, type Owner } from "../owner.ts";
 
@@ -33,28 +34,40 @@ export class Device extends App {
     await this.page.getByRole("heading", { level: 1 }).first().waitFor();
   }
 
-  /** Opens the editor of a canvas. */
+  /** Opens the page a canvas is written on. */
   async edit(id: string): Promise<void> {
     await this.read(id);
     await this.page.getByRole("button", { name: "Edit", exact: true }).click();
-    // The box shows before its text has come.
-    await expect(this.body).toBeEnabled();
+    await expect(this.text).toBeVisible();
   }
 
-  /** Presses Publish and waits for the page readers see: the editor's own box holds the same words before. */
-  async publish(text: string): Promise<void> {
-    await this.page.getByRole("button", { name: "Publish", exact: true }).click();
-    await expect(this.body).toHaveCount(0);
+  /** Adds a line at the end, or replaces the text under the title, and waits until the server has it. */
+  async write(line: string, how: "add" | "replace" = "add"): Promise<void> {
+    await this.type(line, how);
+    await expectSaved(this.page);
+  }
+
+  /** The same without waiting for the server. */
+  async type(line: string, how: "add" | "replace" = "add"): Promise<void> {
+    await this.text.click();
+    await this.page.keyboard.press("ControlOrMeta+End");
+    if (how === "replace") {
+      // Everything but the first line, which is the title.
+      await this.page.keyboard.press("ControlOrMeta+Shift+Home");
+      await this.page.keyboard.press("Shift+ArrowDown");
+      await this.page.keyboard.insertText(line);
+    } else await this.page.keyboard.insertText(`\n\n${line}`);
+  }
+
+  /** Goes back to the page readers see; the server keeps a version on the way. */
+  async leave(text: string): Promise<void> {
+    await this.page.getByRole("button", { name: /Back/ }).click();
+    await expect(this.text).toHaveCount(0);
     await expect(this.artifact.getByText(text)).toBeVisible();
   }
 
-  get body(): Locator {
-    return this.page.getByRole("textbox", { name: "Body" });
-  }
-
-  /** The three ways out when another device's text is there. */
-  get choices(): Locator {
-    return this.page.getByRole("group", { name: /also changed in another tab or on another device/ });
+  get text(): Locator {
+    return canvasText(this.page);
   }
 
   /** Counts page loads from now on: what shows without one came over the live connection. */

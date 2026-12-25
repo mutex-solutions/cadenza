@@ -19,6 +19,9 @@ cp "$root/scripts/modes/android.sh" "$root/scripts/modes/lib.sh" "$t/repo/script
 touch "$t/repo/client/apps/mobile/e2e/add-source.yaml" "$t/repo/client/apps/mobile/e2e/answer-question.yaml" \
   "$t/repo/client/apps/mobile/e2e/share-file.yaml"
 
+mkdir "$t/repo/client/apps/mobile/e2e/steps"
+cp "$root/client/apps/mobile/e2e/steps/pictures.py" "$t/repo/client/apps/mobile/e2e/steps/"
+
 # adb: $TEST_DIR/devices has a line "<serial> <avd>" for each device ("-" for a
 # real phone). What changes a device goes to $TEST_DIR/calls, with its serial.
 # $TEST_DIR/sdcard is the devices' storage.

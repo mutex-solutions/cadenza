@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { TextInput } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
+import { Field } from "../../ui/Field";
 import { Sheet } from "../../ui/Sheet";
 import { CardButton } from "../artifact/CardButton";
 import { LiveText } from "../../ui/spoken";
@@ -12,18 +12,16 @@ export function OpenLinkSheet(props: { visible: boolean; message: string; onOpen
   const [text, setText] = useState("");
   return (
     <Sheet visible={props.visible} title="Open a link" onClose={props.onClose}>
-      <TextInput
+      <Field
+        label="Link"
         testID="link-input"
         value={text}
         onChangeText={setText}
         placeholder="https://…"
-        placeholderTextColor={colors.muted}
-        accessibilityLabel="Link"
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
         onSubmitEditing={() => props.onOpen(text)}
-        style={[styles.input, { color: colors.text, borderColor: colors.line, backgroundColor: colors.bg }]}
       />
       {props.message ? <LiveText style={[styles.msg, { color: colors.text2 }]}>{props.message}</LiveText> : null}
       <View style={styles.actions}>
@@ -34,7 +32,6 @@ export function OpenLinkSheet(props: { visible: boolean; message: string; onOpen
 }
 
 const styles = StyleSheet.create({
-  input: { minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15, marginHorizontal: 8 },
   msg: { fontFamily: MONO, fontSize: 13, padding: 8 },
   actions: { flexDirection: "row", justifyContent: "flex-end", padding: 8 },
 });

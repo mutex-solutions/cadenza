@@ -105,3 +105,10 @@ export function postLabel(seq: number, title: string): string {
   if (/^(round|version)\b/i.test(t)) return t;
   return t ? `Version ${seq} · ${t}` : `Version ${seq}`;
 }
+
+/** A code as a screen reader should say it: character by character, with a pause between its groups. */
+export const spellCode = (code: string): string =>
+  code
+    .split(/[\s-]+/)
+    .map((group) => [...group].join(" "))
+    .join(", ");

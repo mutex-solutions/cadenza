@@ -306,15 +306,16 @@ func TestDraftCap(t *testing.T) {
 	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "One more"}); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a new draft past the cap: %v", err)
 	}
-	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: c.ArtifactID, Title: "Plan"}); !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("a canvas's new draft past the cap: %v", err)
-	}
 	ds, err := f.Library.Drafts(ctx, f.owner)
 	if err != nil || len(ds.Drafts) != library.MaxDrafts {
 		t.Fatalf("the list holds all %d drafts: %d %v", library.MaxDrafts, len(ds.Drafts), err)
 	}
 	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ID: ds.Drafts[0].ID, Title: "Still saves"}); err != nil {
 		t.Fatalf("saving into an existing draft: %v", err)
+	}
+	// The cap is on canvases never published, not on editing.
+	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: c.ArtifactID, Title: "Plan"}); err != nil {
+		t.Fatalf("a published canvas's draft past the cap: %v", err)
 	}
 	if err := f.Library.DiscardDraft(ctx, f.owner, ds.Drafts[1].ID, 0); err != nil {
 		t.Fatal(err)

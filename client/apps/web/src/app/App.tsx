@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
-import { appRequest } from "@cadenza/app-state";
+import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
@@ -158,14 +158,13 @@ function SignedIn() {
     return () => void kept.then((stop) => stop?.());
   }, [auth]);
 
-  // Settings sync (when this browser turned it on) runs while signed in; it
-  // loads after the library, outside the first bundle.
+  // Settings sync, and sending canvas text a closed tab left here, load after the library, outside the first bundle.
   useEffect(() => {
     if (auth !== "in") return;
     let stop: (() => void) | undefined;
     let live = true;
-    void untilLoaded(() => import("./settingsSync.ts")).then((m) => {
-      if (live) stop = m.startSettingsSync(client, services.sources);
+    void untilLoaded(() => import("./background.ts")).then((m) => {
+      if (live) stop = m.startBackground(client, services);
     });
     return () => {
       live = false;

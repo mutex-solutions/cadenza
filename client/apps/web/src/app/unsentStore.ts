@@ -3,7 +3,8 @@
 import { read, write } from "./kept.ts";
 import { forgetWords, kept, OLD_ANSWERS, placeOf, PREFIX } from "./unsentWords.ts";
 
-type Kind = "answer" | "draft";
+/** "note" is the text of a canvas that saves itself (keptNotes.ts). */
+type Kind = "answer" | "draft" | "note";
 
 const nameOf = (source: string, kind: Kind, key: string) => `${placeOf(source)}${kind}/${key}`;
 

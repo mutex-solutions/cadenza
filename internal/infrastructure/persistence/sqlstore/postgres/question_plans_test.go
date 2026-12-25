@@ -18,6 +18,16 @@ func TestOpenQuestionsOfASessionAreCountedFromTheirIndex(t *testing.T) {
 	}
 	reset(t, url)
 	openForTest(t, url)
+	got := planWithoutScans(t, url, storetest.NamedQuery(t, "library.sql", "CountOpenQuestionsOfSession", "'x'"))
+	if !strings.Contains(got, "questions_session") {
+		t.Fatalf("the count does not use questions_session:\n%s", got)
+	}
+}
+
+// planWithoutScans is how Postgres would run query when it may not read a
+// whole table.
+func planWithoutScans(t *testing.T, url, query string) string {
+	t.Helper()
 	db, err := openDB(url, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -29,11 +39,11 @@ func TestOpenQuestionsOfASessionAreCountedFromTheirIndex(t *testing.T) {
 	}
 	defer conn.Close()
 	// An empty table is cheapest to read whole; the question is which index
-	// serves the count once there are rows.
+	// serves the query once there are rows.
 	if _, err := conn.ExecContext(t.Context(), `SET enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := conn.QueryContext(t.Context(), "EXPLAIN "+storetest.NamedQuery(t, "library.sql", "CountOpenQuestionsOfSession", "'x'"))
+	rows, err := conn.QueryContext(t.Context(), "EXPLAIN "+query)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +59,5 @@ func TestOpenQuestionsOfASessionAreCountedFromTheirIndex(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(plan, "\n"); !strings.Contains(got, "questions_session") {
-		t.Fatalf("the count does not use questions_session:\n%s", got)
-	}
+	return strings.Join(plan, "\n")
 }

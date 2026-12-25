@@ -53,6 +53,9 @@
   letter-spacing: 0.08em;
   color: var(--ink);
 }
+.ob-code b {
+  font-weight: inherit;
+}
 
 /* The owner's way in under SSO only: room between its note and the first button. */
 .auth .owner-note + .btn {

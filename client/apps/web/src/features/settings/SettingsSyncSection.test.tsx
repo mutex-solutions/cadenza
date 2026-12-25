@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { applyTextSize, textSizePref } from "../../app/prefs.ts";
-import { setSyncChoice } from "../../app/settingsSync.ts";
+import { everythingSeenPref, notesStartPref } from "../../app/notePrefs.ts";
+import { setSyncChoice, startSettingsSync } from "../../app/settingsSync.ts";
 import { HOSTED_URL, SYNC_OFF, sourceId } from "@cadenza/app-state";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 
@@ -12,6 +13,8 @@ afterEach(() => {
   sessionStorage.clear();
   textSizePref.set("m");
   applyTextSize("m");
+  notesStartPref.set("level");
+  everythingSeenPref.set(false);
 });
 
 const DEFAULT_NOTIFICATION_SETTINGS = {
@@ -25,15 +28,19 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
 
 type Doc = Record<string, { v: unknown; t: number; by?: string }>;
 
+type Docs = { appearance?: Doc; notifications?: Doc; notes?: Doc };
+
 /** A server with nothing synced yet, unless held says otherwise; merges answer with merged. */
-function server(held: { appearance?: Doc; notifications?: Doc } = {}, merged: { appearance?: Doc; notifications?: Doc } = {}) {
+function server(held: Docs = {}, merged: Docs = {}, features: string[] = ["notes"]) {
   let prefs = { ...DEFAULT_NOTIFICATION_SETTINGS };
   return makeServices({
     "GET /api/v1/settings-sync/appearance": () => ({ body: { settings: held.appearance ?? {} } }),
     "GET /api/v1/settings-sync/notifications": () => ({ body: { settings: held.notifications ?? {} } }),
     "POST /api/v1/settings-sync/appearance": () => ({ body: { settings: merged.appearance ?? {} } }),
     "POST /api/v1/settings-sync/notifications": () => ({ body: { settings: merged.notifications ?? {} } }),
-    "GET /api/v1/version": () => ({ body: { server: "0.3.3" } }),
+    "GET /api/v1/version": () => ({ body: { server: "0.3.5", features } }),
+    "GET /api/v1/settings-sync/notes": () => ({ body: { settings: held.notes ?? {} } }),
+    "POST /api/v1/settings-sync/notes": () => ({ body: { settings: merged.notes ?? {} } }),
     "GET /api/v1/notifications/settings": () => ({ body: prefs }),
     "POST /api/v1/notifications/settings": (r) => {
       prefs = r.body as typeof prefs;
@@ -282,5 +289,75 @@ describe("SettingsSyncSection: the source to sync through", () => {
     expect(screen.getByLabelText("Sync through")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Hosted|cadenza\.mutex\.solutions/);
     made.services.sources.stop();
+  });
+});
+
+describe("SettingsSyncSection: how notes start", () => {
+  const NOTES = "/api/v1/settings-sync/notes";
+  type Sent = { settings: Record<string, { v: unknown; t: number }> };
+
+  it("sends both choices, and a second browser starts its notes the same and shows no notice again", async () => {
+    const first = server();
+    notesStartPref.set("owner");
+    everythingSeenPref.set(true);
+    const one = renderWith(<SettingsSyncSection say={() => {}} />, first.services);
+    turnOn();
+    await waitFor(() => expect(first.f.of("POST", NOTES)).toHaveLength(1));
+    const sent = (first.f.of("POST", NOTES)[0]?.body as Sent).settings;
+    expect(sent).toMatchObject({ notes_start: { v: "owner" }, everything_seen: { v: true } });
+    one.unmount();
+
+    // The second browser: nothing chosen yet.
+    setSyncChoice(SYNC_OFF);
+    localStorage.clear();
+    notesStartPref.set("level");
+    everythingSeenPref.set(false);
+    localStorage.clear();
+    const kept = Object.fromEntries(Object.entries(sent).map(([k, x]) => [k, { ...x, t: Date.now() }]));
+    const second = server({ notes: kept }, { notes: kept });
+    renderWith(<SettingsSyncSection say={() => {}} />, second.services);
+    turnOn();
+    fireEvent.click(await screen.findByRole("button", { name: "Use the settings from your other devices" }));
+    await waitFor(() => expect(notesStartPref.get()).toBe("owner"));
+    expect(everythingSeenPref.get()).toBe(true);
+  });
+
+  it("syncs a choice made on the note page, and not again when a synced one arrives", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setSyncChoice({ ...SYNC_OFF, on: true, joined: true });
+    const later = { v: true, t: Date.now() + 60_000 };
+    const { services, f } = server({}, { notes: { everything_seen: later } });
+    const stop = startSettingsSync(services.client, services.sources);
+    try {
+      await waitFor(() => expect(f.of("POST", NOTES)).toHaveLength(1));
+      await waitFor(() => expect(everythingSeenPref.get()).toBe(true));
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(f.of("POST", NOTES)).toHaveLength(1);
+      act(() => notesStartPref.set("owner"));
+      await vi.advanceTimersByTimeAsync(1_500);
+      await waitFor(() => expect(f.of("POST", NOTES)).toHaveLength(2));
+      const sent = (f.of("POST", NOTES)[1]?.body as Sent).settings.notes_start;
+      expect(sent?.v).toBe("owner");
+      expect(sent?.t).toBeGreaterThan(0);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks nothing about notes of a server from before them, and syncs the rest", async () => {
+    const { services, f } = server({}, {}, ["editing"]);
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    turnOn();
+    await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/notifications")).toHaveLength(1));
+    expect(await screen.findByText(/just now/)).toBeTruthy();
+    expect(f.calls.filter((c) => c.url.includes("settings-sync/notes"))).toEqual([]);
+  });
+
+  it("names the version whose servers hold the choice", async () => {
+    const { services } = server();
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    turnOn();
+    expect(await screen.findByText(/Syncs through servers from 0\.3\.7\./)).toBeTruthy();
   });
 });

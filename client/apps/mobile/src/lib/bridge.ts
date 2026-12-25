@@ -25,6 +25,8 @@ export type BridgeMessage =
   | { type: "unplaced"; postId: string; ids: string[] }
   /** How far down the page a question is, asked for to scroll there. */
   | { type: "where"; id: string; px: number }
+  /** Where the questions on the page shown are, from its top, again when that changes. */
+  | { type: "places"; list: { id: string; top: number; bottom: number }[] }
   /** The reader opened a web page in full screen, or left it. */
   | { type: "fullscreen"; on: boolean }
   /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
@@ -106,6 +108,26 @@ export function fromHost(raw: string, key: string): BridgeMessage | null {
   return parseBridgeMessage(raw);
 }
 
+/** Where the questions on the page shown are. */
+function parsePlaces(v: Record<string, unknown>): BridgeMessage | null {
+  if (!Array.isArray(v.list) || v.list.length > 1000) return null;
+  const list = v.list.flatMap((c: unknown) =>
+    isObj(c) && typeof c.id === "string" && ID.test(c.id) && isInt(c.top) && isInt(c.bottom)
+      ? [{ id: c.id, top: c.top, bottom: c.bottom }]
+      : [],
+  );
+  return { type: "places", list };
+}
+
+/** The page of a post the reader is on. */
+function parsePage(v: Record<string, unknown>): BridgeMessage | null {
+  if (typeof v.postId !== "string" || !ID.test(v.postId) || !isInt(v.depth) || v.depth > 10_000) return null;
+  if (typeof v.page !== "string" || !PAGE.test(v.page)) return null;
+  const part = v.part || undefined;
+  if (part !== undefined && (typeof part !== "string" || !PART.test(part))) return null;
+  return { type: "page", postId: v.postId, page: v.page, ...(part ? { part } : {}), depth: v.depth, contents: v.contents === true };
+}
+
 /**
  * Parses and validates one raw message; anything unexpected gives null.
  * @internal Exported for its tests.
@@ -160,16 +182,13 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "where":
       if (typeof v.id !== "string" || !ID.test(v.id) || !isInt(v.px) || v.px > 2_000_000) return null;
       return { type: "where", id: v.id, px: v.px };
+    case "places":
+      return parsePlaces(v);
     case "fullscreen":
       if (typeof v.on !== "boolean") return null;
       return { type: "fullscreen", on: v.on };
-    case "page": {
-      if (typeof v.postId !== "string" || !ID.test(v.postId) || !isInt(v.depth) || v.depth > 10_000) return null;
-      if (typeof v.page !== "string" || !PAGE.test(v.page)) return null;
-      const part = v.part || undefined;
-      if (part !== undefined && (typeof part !== "string" || !PART.test(part))) return null;
-      return { type: "page", postId: v.postId, page: v.page, ...(part ? { part } : {}), depth: v.depth, contents: v.contents === true };
-    }
+    case "page":
+      return parsePage(v);
     case "scrollBy":
       if (typeof v.px !== "number" || !Number.isFinite(v.px) || Math.abs(v.px) > 2_000_000) return null;
       return { type: "scrollBy", px: Math.round(v.px) };
@@ -210,7 +229,8 @@ export function jsCall(
     | "pageBack"
     | "pressPage"
     | "questions"
-    | "where",
+    | "where"
+    | "look",
   ...args: unknown[]
 ): string {
   return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;

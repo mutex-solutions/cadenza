@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text, TextInput } from "../../ui/Text";
+import { Text } from "../../ui/Text";
 import {
   agentLabel,
   agoText,
@@ -25,8 +25,11 @@ import { htmlToText } from "../../lib/text";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
+import { Field } from "../../ui/Field";
 import { FermataIcon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
+import { LiveText } from "../../ui/spoken";
+import { useFieldFocus } from "../../ui/useFieldFocus";
 import { useOpeningTap } from "../../ui/useOpeningTap";
 import { cardStyles } from "./cardStyles";
 import { CommentRows } from "./questions/CommentRows";
@@ -69,6 +72,8 @@ export function ReviewCard(props: {
   const write = (change: Words) => keep({ ...words, ...change, sending: undefined, failed: undefined });
   const [changes, setChanges] = useState(!!note);
   const opening = useOpeningTap(changes);
+  const [asked, setAsked] = useState(false);
+  const changesField = useFieldFocus(asked);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
@@ -135,7 +140,7 @@ export function ReviewCard(props: {
       <View style={cardStyles.head}>
         <FermataIcon size={15} color={colors.accentInk} />
         <Text style={[cardStyles.who, { color: colors.accentInk }]}>{agent} wants your OK</Text>
-        <Text style={[styles.when, { color: colors.muted }]}>{agoText(q.created_at)}</Text>
+        <Text style={[styles.when, { color: colors.mutedOnFill }]}>{agoText(q.created_at)}</Text>
       </View>
       <Text style={[cardStyles.question, { color: colors.text }]}>{htmlToText(q.text_html)}</Text>
       {stale ? <Text style={[cardStyles.small, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
@@ -161,23 +166,23 @@ export function ReviewCard(props: {
         </View>
       ) : null}
       {changes ? (
-        <TextInput
+        <Field
+          ref={changesField}
           testID="ask-note"
+          label="What should change?"
+          inCard
           value={note}
           onChangeText={(t) => write({ text: t })}
-          placeholder="What should change?"
-          placeholderTextColor={colors.muted}
-          accessibilityLabel="What should change"
           selectionColor={colors.accent}
           multiline
-          style={[styles.note, { color: colors.text, borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}
+          style={[styles.note, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}
         />
       ) : null}
       <RecipientLine {...to.line} />
       {error ? (
-        <Text accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
+        <LiveText accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
           {error}
-        </Text>
+        </LiveText>
       ) : null}
       {words.failed && !error && !busy ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.notSentYet}</Text> : null}
       {along ? (
@@ -214,7 +219,10 @@ export function ReviewCard(props: {
               size="small"
               grow
               disabled={stale || busy}
-              onPress={() => setChanges(true)}
+              onPress={() => {
+                setChanges(true);
+                setAsked(true);
+              }}
             />
             <Button
               testID="approve"
@@ -238,13 +246,11 @@ const styles = StyleSheet.create({
   parts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   partsLabel: { width: "100%" },
   note: {
-    borderWidth: 1,
     borderRadius: 12,
     minHeight: 48,
     paddingHorizontal: 14,
     paddingTop: 13,
     paddingBottom: 13,
-    fontFamily: MONO,
     fontSize: 16,
     lineHeight: 22,
   },

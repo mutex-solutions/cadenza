@@ -28,6 +28,34 @@ export function boxPart<T>(all: T[], opened = BOX_ROWS, total = all.length): Box
   return { shown, more: Math.min(BOX_ROWS, left), fewer: shown.length > BOX_ROWS };
 }
 
+/** The rows of one box: those shown and those behind the New button. */
+interface BoxRows {
+  items: LibraryItem[];
+  waiting: LibraryItem[];
+}
+
+const NO_ROWS: BoxRows = { items: [], waiting: [] };
+const found = new WeakMap<LibraryView, Partial<Record<GroupBy, Map<string, BoxRows>>>>();
+
+/** The rows of a box, starred ones too. A view never changes, so its rows are sorted into boxes once, not once per box. */
+export function rowsIn(v: LibraryView, key: string, by: GroupBy): BoxRows {
+  const had = found.get(v) ?? {};
+  let boxes = had[by];
+  if (!boxes) {
+    boxes = new Map();
+    for (const list of ["items", "waiting"] as const) {
+      for (const it of v[list]) {
+        const box = boxKey(it, by);
+        const rows = boxes.get(box) ?? { items: [], waiting: [] };
+        rows[list].push(it);
+        boxes.set(box, rows);
+      }
+    }
+    found.set(v, { ...had, [by]: boxes });
+  }
+  return boxes.get(key) ?? NO_ROWS;
+}
+
 /** Counts rows as a heading does. */
 export function countRows(rows: readonly LibraryItem[]): Waits {
   return {
@@ -57,8 +85,8 @@ function groupCount(counts: LibraryCounts | undefined, key: string, by: GroupBy)
  * New button count too; starred ones don't, they show under Starred.
  */
 export function boxWaits(v: LibraryView, key: string, by: GroupBy): Waits {
-  const rows = [...v.items, ...v.waiting].filter((i) => !i.starred && boxKey(i, by) === key);
-  const loaded = countRows(rows);
+  const { items, waiting } = rowsIn(v, key, by);
+  const loaded = countRows([...items, ...waiting].filter((i) => !i.starred));
   if (key.startsWith("s:")) {
     const c = v.sessions?.[key.slice(2)];
     return c ? { total: c.total, unread: c.unread, needsYou: c.needs_you } : loaded;
@@ -84,10 +112,11 @@ export function groupWaits(v: LibraryView, key: string, by: GroupBy): Waits {
 
 /** How many rows a box has in all, loaded or not (offline: only where a fetch failed, so it can be tried again); those behind the New button are not among them. */
 export function boxTotal(v: LibraryView, key: string, by: GroupBy): number {
-  const mine = (i: LibraryItem) => !i.starred && boxKey(i, by) === key;
-  const loaded = v.items.filter(mine).length;
+  const { items, waiting } = rowsIn(v, key, by);
+  const plain = (i: LibraryItem) => !i.starred;
+  const loaded = items.filter(plain).length;
   if (!v.next || v.whole.includes(key)) return Math.max(loaded, v.missed[key] ?? 0);
-  return Math.max(loaded, boxWaits(v, key, by).total - v.waiting.filter(mine).length);
+  return Math.max(loaded, boxWaits(v, key, by).total - waiting.filter(plain).length);
 }
 
 /** The words of a heading or a folded line: "12 artifacts · 3 unread" and, for the accent colour, "2 need you". */

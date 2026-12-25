@@ -76,15 +76,21 @@ func (r *run) sendCopies(ctx context.Context, from, to *person) {
 		if answer == "" {
 			continue
 		}
-		for _, it := range r.do(ctx, to.token, "GET", "/shared", nil).list("items") {
-			if it.str("state") == "request" && it.sub("from").str("handle") == from.handle {
-				r.do(ctx, to.token, "POST", "/shared/"+it.str("id")+"/decide", obj{"decision": answer})
-				if answer != "decline" {
-					r.do(ctx, to.token, "GET", "/shared/"+it.str("id"), nil)
-				}
-				break
-			}
+		r.decideCopy(ctx, from, to, answer)
+	}
+}
+
+// decideCopy answers the newest copy that waits, and reads it unless it was declined.
+func (r *run) decideCopy(ctx context.Context, from, to *person, answer string) {
+	for _, it := range r.do(ctx, to.token, "GET", "/shared", nil).list("items") {
+		if it.str("state") != "request" || it.sub("from").str("handle") != from.handle {
+			continue
 		}
+		r.do(ctx, to.token, "POST", "/shared/"+it.str("id")+"/decide", obj{"decision": answer})
+		if answer != "decline" {
+			r.do(ctx, to.token, "GET", "/shared/"+it.str("id"), nil)
+		}
+		return
 	}
 }
 

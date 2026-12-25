@@ -23,22 +23,39 @@ const received = "copy_recipients r JOIN copy_heads h ON h.copy_id = r.copy_id"
 // request keeps its id whatever is sent or updated after it. A copy whose
 // original isn't known stands for itself.
 func (b *sqlBuilder) shown(person, from string) string {
-	sql := "r.person_id = " + b.arg(person) + " AND " + seen("h", "r")
+	sql := "r.person_id = " + b.arg(person) + " AND " + seen("h", "r") + " AND " + senderActive("h")
 	if from != "" {
 		sql += " AND h.owner_id = " + b.arg(from)
 	}
+	// The other copies have the same sender, so whether that one is suspended
+	// is known already.
 	return sql + ` AND NOT EXISTS (
   SELECT 1 FROM copy_heads o JOIN copy_recipients q ON q.copy_id = o.copy_id AND q.person_id = r.person_id
-  WHERE h.artifact_id <> '' AND o.artifact_id = h.artifact_id AND o.copy_id <> h.copy_id AND o.owner_id = h.owner_id AND o.key_id = h.key_id AND o.source = h.source
+  WHERE h.artifact_id <> '' AND o.artifact_id = h.artifact_id AND ` + b.anotherHead("o", "h") + ` AND o.owner_id = h.owner_id AND o.key_id = h.key_id AND o.source = h.source
     AND ` + seen("o", "q") + ` AND ` + b.place("o", "q") + ` < ` + b.place("h", "r") + `)`
 }
 
-// seen is whether the person sees the copy at all. One an admin took down, or
-// whose sender is suspended, is not seen until that ends.
+// senderActive is whether the sender of a copy isn't suspended.
+func senderActive(head string) string {
+	return "NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = " + head + ".owner_id AND a.suspended_at IS NOT NULL)"
+}
+
+// anotherHead is whether two rows of copy_heads are not the same one. Most
+// copies are the only one of their original: SQLite sees that in the index,
+// which holds the rowid, without reading the row.
+func (b *sqlBuilder) anotherHead(one, other string) string {
+	if b.d == SQLite {
+		return one + ".rowid <> " + other + ".rowid"
+	}
+	return one + ".copy_id <> " + other + ".copy_id"
+}
+
+// seen is whether the person sees a copy whose sender isn't suspended. One an
+// admin took down is not seen until that ends. The reports are read once per
+// query, not once per copy: no index finds them by path.
 func seen(head, recipient string) string {
 	return head + ".removed_at IS NULL AND " + recipient + ".state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + `')
-    AND NOT EXISTS (SELECT 1 FROM reports d WHERE d.path = '/s/' || ` + head + `.slug AND d.status IN ('disabled', 'countered', 'upheld'))
-    AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = ` + head + `.owner_id AND a.suspended_at IS NOT NULL)`
+    AND ` + head + `.slug NOT IN (SELECT substr(d.path, 4) FROM reports d WHERE d.status IN ('disabled', 'countered', 'upheld') AND substr(d.path, 1, 3) = '/s/')`
 }
 
 // place orders the copies of one original, the one to show first.
@@ -75,22 +92,25 @@ func SharedCountSQL(d Dialect, person string) (string, []any) {
 }
 
 // SharedPageSQL reads the accepted copies person sees after the cursor as
-// library rows, newest first, each with how many there are in all. Limit 0
-// reads them all, for a search, which counts them itself: that number is 0.
+// library rows, newest first. Limit 0 reads them all, for a search, which
+// counts them itself. A first page has beside each row how many there are in
+// all, else 0; it counts before it reads the rows, so that it keeps only
+// their ids while it does.
 func SharedPageSQL(d Dialect, person string, after *library.Cursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	total := "0"
-	if limit > 0 {
-		total = "COUNT(*) OVER ()"
-	}
-	sql := "SELECT h.copy_id, h.slug, h.title, h.kind, h.posts, h.created_at, h.updated_at, " + total + `
-FROM ` + received + " WHERE " + b.shown(person, "") + " AND r.state = '" + sharingdomain.ShareAccepted + "'"
+	const cols = "SELECT h.copy_id, h.slug, h.title, h.kind, h.posts, h.created_at, h.updated_at, "
+	order := "\nORDER BY h.updated_at DESC, " + b.byteOrder("h.copy_id") + " DESC"
+	from := "\nFROM " + received + " WHERE " + b.shown(person, "") + " AND r.state = '" + sharingdomain.ShareAccepted + "'"
 	if after != nil {
-		sql += " AND (h.updated_at < " + b.arg(after.UpdatedAt) + " OR (h.updated_at = " + b.arg(after.UpdatedAt) +
+		from += " AND (h.updated_at < " + b.arg(after.UpdatedAt) + " OR (h.updated_at = " + b.arg(after.UpdatedAt) +
 			" AND " + b.byteOrder("h.copy_id") + " < " + b.byteOrderArg(after.ID) + "))"
 	}
-	sql += "\nORDER BY h.updated_at DESC, " + b.byteOrder("h.copy_id") + " DESC"
-	if limit > 0 {
+	sql := cols + "0" + from + order
+	switch {
+	case limit > 0 && after == nil:
+		sql = cols + "p.total FROM (SELECT h.copy_id AS id, COUNT(*) OVER () AS total" + from + order + " LIMIT " + b.arg(limit) +
+			") p JOIN copy_heads h ON h.copy_id = p.id" + order
+	case limit > 0:
 		sql += " LIMIT " + b.arg(limit)
 	}
 	return b.finish(sql), b.args

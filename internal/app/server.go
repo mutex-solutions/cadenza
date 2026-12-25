@@ -128,6 +128,7 @@ func assemble(p parts) *Server {
 	})
 	svc.Signin.OnAppSignupsAddressFull(func() { warnAppSignupsAddress(log) })
 	svc.Accounts.OnDisable(usecase.OnDisable(svc.Signin, svc.Access, svc.Sharing))
+	svc.Accounts.OnCopyRemoved(svc.Sharing.TellReadersOfCopy)
 	svc.Accounts.OnReport(svc.Legal.AccountReported)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", cfg.requestBase(api, local))
@@ -261,6 +262,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	start(s.sweep)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
+	start(s.keepCanvases)
 	if s.discovery != nil {
 		start(s.discovery.Run)
 	}
@@ -323,6 +325,11 @@ func (s *Server) pruneEvents(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// keepCanvases keeps what was written in canvases that rest as versions.
+func (s *Server) keepCanvases(ctx context.Context) {
+	s.library.RunKeep(ctx, func(err error) { s.log.Warn("keeping canvas versions failed", "error", err) })
 }
 
 // sweep deletes archived artifacts past retention and removes deleted

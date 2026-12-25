@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { filterTags, NO_FILTERS, removeTag, resultCount, type LibraryState } from "@cadenza/app-state";
+import { filterTags, NO_FILTERS, removeTag, resultCount } from "@cadenza/app-state";
+import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 import type { AllCounts } from "./allCounts.ts";

@@ -4,10 +4,9 @@ import { useOfflineRetry } from "./useOfflineRetry";
 import {
   addSource,
   EMPTY_FILTER,
-  HOSTED_URL,
+  markRemovedElsewhere,
   SourcesLibraryStore,
   orderSources,
-  removeSource,
   renameSource,
   sourceId,
   type LibraryFilter,
@@ -16,32 +15,33 @@ import {
 import { createClient } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
-import { oweSignOut, unreached } from "../lib/owedSignOuts";
+import { unreached } from "../lib/owedSignOuts";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
-import { versionOlder } from "../lib/versionOlder";
-import { runningVersion } from "../native/appVersion";
 import { connect, type SourceConn } from "./connections";
+import { endOnServer, removals, type SourceHooks } from "./leaveSource";
 import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
+import { useSourceModes, type SourceAbout } from "./useSourceModes";
 
 /** The sources, their connections and the merged library, and what changes them. */
-export interface Sources {
+export interface Sources extends SourceAbout {
   /** undefined while loading from secure storage. */
   list: Source[] | undefined;
+  /** The list as it is now, also before the next render. */
+  listNow(): Source[];
   conns: Record<string, SourceConn>;
-  /** Each source's mode as the band and Settings name it ("Local", "Public", "Hosted"), once known. */
-  modes: Record<string, string>;
-  /** The first source whose server has Cadenza Hosted turned off, so the app doesn't offer it; undefined when none does. */
-  hostedOffBy: Source | undefined;
-  /** The first source whose server needs a newer app than this one; undefined when none does. */
-  updateFor: Source | undefined;
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
-  /** Adds a source not signed in yet (one settings sync brought); it shows Sign in. */
+  /** Adds a source not signed in yet (one settings sync brought); it shows Sign in. One kept after a removal is ordinary again. */
   addSignedOut(url: string, name?: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
+  /**
+   * Another device removed it: it goes from here too, or stays, marked, while something written for it was not sent.
+   * `was` is the source as the sync read it: when the person changed it since, nothing happens.
+   */
+  removedElsewhere(was: Source): Promise<void>;
   /** comingBack: to sign in again at once, so unsent words stay for the same person. */
   signOut(id: string, comingBack?: boolean): Promise<void>;
   /** Calls f with each change on a source and the event and its kind, or neither when changes may have been missed; returns the unsubscribe. */
@@ -50,100 +50,98 @@ export interface Sources {
 
 /**
  * useSources keeps the sources in secure storage and one connection per source. diskOf gives each source's kept
- * files; it must be the same function on every render. onRemoved hears of each source removed from this phone.
+ * files; it must be the same function on every render.
  */
-export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onRemoved?: (id: string) => void): Sources {
+export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on: SourceHooks = {}): Sources {
   const savedSources = useSavedSources(store);
-  const { saved, setSaved, tokens, signedOut } = savedSources;
+  const { saved, listNow, tokens, signedOut, change } = savedSources;
+  /** The sources a sign-in is on its way to. */
+  const [arriving] = useState(() => new Set<string>());
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
   const changes = useChangeListeners();
   const conns = useConnections(store, savedSources, { libraryRef, changes, diskOf });
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
-  const about = useSourceModes(list, conns);
-  const library = useLibraryStore(list, conns, about.modes, { libraryRef, filterRef, diskOf });
+  const library = useLibraryStore(list, conns, { libraryRef, filterRef, diskOf });
+  const about = useSourceModes(list, conns, library);
 
   useFollowChanges(conns, library, filterRef.current);
   useOfflineRetry(library);
   useNotificationRenewal(conns, store);
   useBadgeShare(conns, library, store);
 
-  const persist = useCallback(
-    async (sources: Source[]) => {
-      await store.saveSources(sources);
-      setSaved({ sources, tokens: { ...tokens.current } });
-    },
-    [store, setSaved, tokens],
-  );
-
-  const endSignIn = (id: string) => endOnServer(store, conns[id], () => tokens.current[id]);
+  const find = (id: string) => listNow.current.find((s) => s.id === id);
+  const endSignIn = (id: string) => {
+    const was = find(id);
+    // A sign-in since then is not the one to end.
+    return endOnServer(store, conns[id], () => (arriving.has(id) || find(id) !== was ? undefined : tokens.current[id]));
+  };
+  const forgetKept = (id: string) => forget(conns[id], diskOf(id));
 
   return {
     list,
+    listNow: () => listNow.current,
     conns,
     ...about,
     library,
     async add(url, token) {
-      const current = saved?.sources ?? [];
       // By id: the hosted service is the same source on its web and API hosts.
-      const existing = current.find((s) => s.id === sourceId(url));
-      const added = existing ? { ok: true as const, list: current, source: existing } : addSource(current, url, Date.now());
+      const existing = find(sourceId(url));
+      const added = existing ? { ok: true as const, source: existing } : addSource(listNow.current, url, Date.now());
       if (!added.ok) throw new Error(added.error);
-      // Whoever signs in starts with nothing kept from a sign-in before.
-      await diskOf(added.source.id)
-        .clear()
-        .catch(() => undefined);
-      const someoneElse = await store.signedInAs(added.source.id, await accountOf(added.source.url, token), !!existing);
-      // What the last person searched for goes too.
-      if (someoneElse) void library.setFilter(EMPTY_FILTER);
-      tokens.current[added.source.id] = token;
-      await store.setToken(added.source.id, token);
-      await persist(added.list);
-      return added.source;
+      const { source } = added;
+      arriving.add(source.id);
+      try {
+        const account = await accountOf(source.url, token, !!existing);
+        // Whoever signs in starts with nothing kept from a sign-in before.
+        await diskOf(source.id)
+          .clear()
+          .catch(() => undefined);
+        // What the last person searched for goes too.
+        if (await store.signedInAs(source.id, account, !!existing)) void library.setFilter(EMPTY_FILTER);
+        tokens.current[source.id] = token;
+        await store.setToken(source.id, token);
+        // Signing in to one that another device removed takes it back.
+        await change((now) => markRemovedElsewhere(now.some((s) => s.id === source.id) ? now : [...now, source], source.id, false));
+      } finally {
+        arriving.delete(source.id);
+      }
+      return source;
     },
     async addSignedOut(url, name) {
-      const current = saved?.sources ?? [];
-      if (current.some((s) => s.id === sourceId(url))) return;
-      const added = addSource(current, url, Date.now());
-      if (!added.ok) return;
-      await persist(name ? renameSource(added.list, added.source.id, name) : added.list);
+      await change((now) => {
+        const here = now.find((s) => s.id === sourceId(url));
+        if (here) return here.removedElsewhere ? renameSource(markRemovedElsewhere(now, here.id, false), here.id, name ?? "") : now;
+        const added = addSource(now, url, Date.now());
+        if (!added.ok) return now;
+        return name ? renameSource(added.list, added.source.id, name) : added.list;
+      });
     },
-    rename: (id, name) => persist(renameSource(saved?.sources ?? [], id, name)),
-    async remove(id) {
-      await endSignIn(id);
-      await store.signOut(id);
-      delete tokens.current[id];
-      await forget(conns[id], diskOf(id));
-      await persist(removeSource(saved?.sources ?? [], id));
-      onRemoved?.(id);
-    },
+    rename: (id, name) => change((now) => renameSource(now, id, name)),
+    ...removals({ savedSources, on, endSignIn, forgetKept, arriving }),
     async signOut(id, comingBack = false) {
       await endSignIn(id);
       const gone = signedOut(id, comingBack);
-      await forget(conns[id], diskOf(id));
+      await forgetKept(id);
       await gone;
     },
     onChange: changes.onChange,
   };
 }
 
-/** Signs out on the server too, so the app's sign-in and its push stop there. Out of reach, the sign-out is owed. */
-async function endOnServer(store: SourceStore, conn: SourceConn | undefined, tokenNow: () => SourceToken | undefined): Promise<void> {
-  try {
-    await conn?.client.call("logout");
-  } catch (e) {
-    const token = tokenNow();
-    if (token && conn && unreached(e)) await oweSignOut(store, conn.source.url, token, Date.now()).catch(() => undefined);
-  }
-}
-
-/** The account a new sign-in is for, or "" when the server doesn't say. */
-async function accountOf(url: string, token: SourceToken): Promise<string> {
+/**
+ * The account a new sign-in is for, or "" when the server doesn't say. listed: the source was here before, so this may
+ * be the same person: a server that can't be reached then fails the sign-in, as what they wrote would go otherwise.
+ */
+async function accountOf(url: string, token: SourceToken, listed: boolean): Promise<string> {
   const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token) });
   return client.call("me").then(
     (me) => me.owner_id,
-    () => "",
+    (e: unknown) => {
+      if (listed && unreached(e)) throw e;
+      return "";
+    },
   );
 }
 
@@ -192,7 +190,6 @@ function useConnections(
 function useLibraryStore(
   list: Source[] | undefined,
   conns: Record<string, SourceConn>,
-  modes: Record<string, string>,
   o: { libraryRef: { current: SourcesLibraryStore | null }; filterRef: { current: LibraryFilter }; diskOf: (id: string) => Disk },
 ): SourcesLibraryStore {
   const { libraryRef, filterRef, diskOf } = o;
@@ -206,13 +203,12 @@ function useLibraryStore(
       connections: (list ?? []).map((s) => ({
         source: s,
         client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null,
-        ...(modes[s.id] ? { mode: modes[s.id] } : {}),
       })),
     });
     libraryRef.current = l;
     return l;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; rebuild only for new sources, connections or modes
-  }, [list, conns, modes, diskOf]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; rebuild only for new sources or connections
+  }, [list, conns, diskOf]);
 }
 
 function useChangeListeners() {
@@ -234,73 +230,53 @@ function useSavedSources(store: SourceStore) {
   // Tokens change on every refresh; keep them out of React state so a refresh
   // doesn't rebuild every connection.
   const tokens = useRef<Record<string, SourceToken>>({});
+  // The list as it is now: several changes in a row, as sync makes them, come before the next render.
+  const listNow = useRef<Source[]>([]);
 
   useEffect(() => {
     void store.load().then(
       (s) => {
         tokens.current = s.tokens;
+        listNow.current = s.sources;
         setSaved(s);
       },
       () => setSaved({ sources: [], tokens: {} }),
     );
   }, [store]);
 
-  const signedOut = useCallback(
+  const changes = useRef<Promise<void>>(Promise.resolve());
+  /** Changes the list as it is when its turn comes, one change after another, so none is lost to another. */
+  const change = useCallback(
+    (next: (now: Source[]) => Source[]): Promise<void> => {
+      const done = changes.current.then(async () => {
+        const sources = next(listNow.current);
+        if (sources === listNow.current) return;
+        await store.saveSources(sources);
+        listNow.current = sources;
+        setSaved({ sources, tokens: { ...tokens.current } });
+      });
+      changes.current = done.catch(() => undefined);
+      return done;
+    },
+    [store],
+  );
+
+  /** Signs out on this phone. Rejects when the phone could not delete what goes with it. */
+  const leave = useCallback(
     async (id: string, ended: boolean) => {
       // The person signing out counts, also when the server had ended the sign-in just before.
       if (ended && !tokens.current[id]) return;
       delete tokens.current[id];
       const gone = store.signOut(id, ended);
       setSaved((s) => s && { ...s, tokens: { ...tokens.current } });
-      // A phone that can't delete them now does so before someone else signs in here.
-      await gone.catch(() => undefined);
+      await gone;
     },
     [store],
   );
+  // A phone that can't delete the words now does so before someone else signs in here.
+  const signedOut = useCallback((id: string, ended: boolean) => leave(id, ended).catch(() => undefined), [leave]);
 
-  return { saved, setSaved, tokens, signedOut };
-}
-
-/**
- * Asks each source's server once what it is: its mode, so a Public server shows as "Public" rather than a guessed
- * "Local", whether it has Cadenza Hosted turned off, and the oldest app it serves.
- */
-function useSourceModes(
-  list: Source[] | undefined,
-  conns: Record<string, SourceConn>,
-): Pick<Sources, "modes" | "hostedOffBy" | "updateFor"> {
-  const [modes, setModes] = useState<Record<string, string>>({});
-  const [hostedOff, setHostedOff] = useState<Record<string, boolean>>({});
-  const [minApp, setMinApp] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let live = true;
-    for (const c of Object.values(conns)) {
-      const id = c.source.id;
-      void c.client.call("version").then(
-        (v) => {
-          if (!live) return;
-          setMinApp((m) => (m[id] === v.min_app_version ? m : { ...m, [id]: v.min_app_version }));
-          // The hosted service is known by name; it has no mode to show.
-          if (id === sourceId(HOSTED_URL)) return;
-          setModes((m) => (m[id] === modeLabel(v.mode) ? m : { ...m, [id]: modeLabel(v.mode) }));
-          setHostedOff((m) => (!!m[id] === (v.hosted_off === true) ? m : { ...m, [id]: v.hosted_off === true }));
-        },
-        () => undefined,
-      );
-    }
-    return () => {
-      live = false;
-    };
-  }, [conns]);
-  return {
-    modes,
-    hostedOffBy: list?.find((s) => hostedOff[s.id]),
-    updateFor: list?.find((s) => versionOlder(runningVersion(), minApp[s.id])),
-  };
-}
-
-function modeLabel(mode: string): string {
-  return mode ? mode.charAt(0).toUpperCase() + mode.slice(1) : "Local";
+  return { saved, listNow, tokens, change, leave, signedOut };
 }
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */

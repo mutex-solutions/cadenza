@@ -57,7 +57,7 @@ describe("SourcesLibraryStore", () => {
     expect(changes).toBeGreaterThan(1);
     expect(home.calls[0]).toEqual({ name: "library", opts: { query: { q: "x", need: true, limit: 2 } } });
     expect(st.libs.map((l) => [l.source.id, l.source.mode, l.signedIn])).toEqual([
-      ["home", "Local", true],
+      ["home", undefined, true],
       ["cadenza.mutex.solutions", "Hosted", false],
     ]);
     expect(st.libs[0]?.machines).toEqual([
@@ -251,11 +251,11 @@ describe("SourcesLibraryStore", () => {
     const a = fakeClient([page([libItem("a1")])]);
     const s = store([{ source: src("a"), client: a.client }]);
     await s.refresh();
-    await s.star("a", "a1", true);
+    expect(await s.star("a", "a1", true)).toBe("taken");
     expect(s.getState().libs[0]?.items[0]?.starred).toBe(true);
     expect(a.calls.at(-1)).toEqual({ name: "star", opts: { params: { id: "a1" } } });
     a.fail = new ApiError("http", "No", 500);
-    await s.star("a", "a1", false);
+    expect(await s.star("a", "a1", false)).toEqual({ failed: a.fail });
     expect(s.getState().libs[0]?.items[0]?.starred).toBe(true);
     expect(s.getState().error).toBe("No");
   });

@@ -36,8 +36,13 @@ type Artifacts interface {
 	// the permission check (hidden or missing is "not found", listed but
 	// unreadable is refused).
 	AgentSnapshot(ctx context.Context, a library.Actor, id string) (library.Snapshot, error)
+	// CheckRead is only that check. AgentSnapshot also keeps what the owner
+	// wrote in a canvas as a version.
+	CheckRead(ctx context.Context, a library.Actor, id string) error
 	// LatestVersion is the artifact's latest published version.
 	LatestVersion(ctx context.Context, owner kernel.OwnerID, id string) (int, error)
+	// NoteState is the latest version, and for a canvas when it last changed.
+	NoteState(ctx context.Context, owner kernel.OwnerID, id string) (library.NoteState, error)
 	// DeleteUncopied deletes the artifact unless a copy of it is still out
 	// there, and reports whether it did.
 	DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
@@ -107,10 +112,11 @@ type LinkState int
 
 // What a copy's link can answer.
 const (
-	LinkUnknown   LinkState = iota // the page is up, or a proxy answered for its source
+	LinkUnknown   LinkState = iota // it can't be told, for example when a proxy answered for the source
 	LinkGone                       // the source says nothing is there
 	LinkTakenDown                  // an admin took the page down after a report; it may be restored
 	LinkHidden                     // the page's account is suspended; it comes back when that ends
+	LinkUp                         // the source answered: no admin has the page down
 )
 
 // LinkChecker reads a copy's link the way anyone with it would. Only the

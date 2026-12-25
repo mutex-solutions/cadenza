@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -63,7 +64,8 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 	})
 }
 
-// A matching title follows the canvas. Read again under the draft lock:
+// A matching title follows the canvas, and so does a canvas that saves itself
+// and is named by its text: the next version would undo the name. Read again under the draft lock:
 // an editor may have saved or discarded it since we found its id.
 func renameDraft(ctx context.Context, r Repo, rec *recorder, t *Thread, oldTitle string, now time.Time) error {
 	d, err := r.ArtifactDraft(ctx, t.Owner, t.ID)
@@ -73,12 +75,22 @@ func renameDraft(ctx context.Context, r Repo, rec *recorder, t *Thread, oldTitle
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil
 	}
-	if err != nil || d.ArtifactID != t.ID || !librarydomain.DraftFollowsRename(d.Title, oldTitle) {
+	if err != nil || d.ArtifactID != t.ID {
 		return err
 	}
+	if named := strings.TrimSpace(d.Title) != ""; !librarydomain.DraftFollowsRename(d.Title, oldTitle) && (named || !d.Live) {
+		return nil
+	}
+	atRest := d.Live && !d.Dirty()
 	d.Title, d.UpdatedAt = t.Title, now
 	if err := r.UpdateDraft(ctx, d); err != nil {
 		return err
+	}
+	if atRest {
+		// The canvas has the name already: nothing waits to become a version.
+		if err := r.MarkDraftKept(ctx, d); err != nil {
+			return err
+		}
 	}
 	_, err = rec.add(ctx, draftEvent(d, t.ID, now))
 	return err

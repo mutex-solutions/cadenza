@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/selfupdate"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -88,6 +89,9 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 	out := map[string]any{"cadenza": a.Version, "latest": want, "update_available": available}
 	if f.bool("check") || !available {
 		out["upgraded"] = false
+		if !available {
+			a.whyNoUpgrade(out, exe, want, f.str("version") != "")
+		}
 		return a.print(out)
 	}
 	if err := selfupdate.CheckWritable(exe); err != nil {
@@ -102,6 +106,37 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 		return kernel.Internal(err, "install cadenza %s", want).WithFix("your cadenza was left as it was; reinstall: %s", spec.ReinstallHint)
 	}
 	return a.print(map[string]any{"cadenza": want, "upgraded": true, "from": a.Version, "path": exe})
+}
+
+// whyNoUpgrade adds to out why release want isn't installed over this one,
+// and for an older one that was named how to get it in place of the program exe.
+func (a *App) whyNoUpgrade(out map[string]any, exe, want string, named bool) {
+	have := strings.TrimPrefix(a.Version, "v")
+	switch {
+	case have == want:
+		out["reason"] = "this cadenza is already " + want
+	case !spec.ReleaseOlder(want, a.Version):
+		out["reason"] = "this cadenza (" + have + ") is not a release, so upgrade can't tell if " + want + " is newer"
+	default:
+		out["reason"] = want + " is older than this cadenza (" + have + "), and upgrade installs only newer ones"
+		if named {
+			install, name := installOlder(a.Self.GOOS, filepath.Dir(exe), want)
+			out["next"] = "run `" + install + "` to install " + want + " anyway, as " + filepath.Join(filepath.Dir(exe), name)
+		}
+	}
+}
+
+// installOlder is the command that installs release version into dir, and the
+// name its program gets there. Without dir the installer may choose another
+// cadenza; on Windows the settings last as long as the shell, so they are put back.
+func installOlder(goos, dir, version string) (command, program string) {
+	const repo = "https://raw.githubusercontent.com/mutex-solutions/cadenza/main/"
+	if goos != "windows" {
+		return "curl -fsSL " + repo + "install.sh | CADENZA_VERSION=v" + version + " CADENZA_INSTALL_DIR=" + prepare.ShellQuote(dir) + " sh", "cadenza"
+	}
+	return `& { $v, $d = $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR; try { $env:CADENZA_VERSION = 'v` + version +
+		`'; $env:CADENZA_INSTALL_DIR = '` + strings.ReplaceAll(dir, "'", "''") + `'; irm ` + repo +
+		`install.ps1 | iex } finally { $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR = $v, $d } }`, "cadenza.exe"
 }
 
 // fetchRelease fetches release want's archive for this machine and returns the

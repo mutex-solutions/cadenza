@@ -54,7 +54,9 @@ describe("Settings → New notes and uploads", () => {
 
   it("says that one source needs no question", async () => {
     await show("", [HOME.id]);
-    expect(screen.getByText("With only one source signed in, the phone doesn't ask.")).toBeTruthy();
+    expect(
+      screen.getByText("With only one source signed in, uploads go there. For a note the phone asks whether it stays on this phone only."),
+    ).toBeTruthy();
   });
 
   it("doesn't say one source needs no question while the phone is to ask again", async () => {

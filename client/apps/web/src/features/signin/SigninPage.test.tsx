@@ -151,14 +151,15 @@ describe("sign-in page", () => {
     const done = vi.fn();
     const { unmount } = renderWith(<SigninPage onDone={done} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Use a code from a signed-in device" }));
-    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    const code = await screen.findByText("K Q 7, 4 X M");
+    expect(code.closest("p")?.textContent).toBe("Code KQ7-4XMK Q 7, 4 X M");
     expect(screen.getByText(/signed in to your account/)).toBeTruthy();
     expect(screen.queryByText(/cadenza-server device approve/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/trusted-devices/requests/d1/cancel")[0]?.body).toEqual({ secret: "s" }));
     // Closing the page while it waits backs out the same way.
     fireEvent.click(await screen.findByRole("button", { name: "Use a code from a signed-in device" }));
-    await screen.findByLabelText("Code KQ7-4XM");
+    await screen.findByText("K Q 7, 4 X M");
     unmount();
     await waitFor(() => expect(f.of("POST", "/api/v1/trusted-devices/requests/d1/cancel")).toHaveLength(2));
     expect(done).not.toHaveBeenCalled();

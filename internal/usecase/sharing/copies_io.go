@@ -20,6 +20,9 @@ type SentCopy struct {
 	MachineID  string `json:"machine_id,omitempty"`
 	CreatedAt  int64  `json:"created_at"`
 	UpdatedAt  int64  `json:"updated_at"`
+	// WaitsUntil is when a copy of a canvas that keeps up to date takes the
+	// latest text, unless the canvas changes again before; 0 when it doesn't wait.
+	WaitsUntil int64 `json:"waits_until,omitempty"`
 }
 
 // SentCopyList is the copies of one artifact.

@@ -109,7 +109,7 @@ jobs:
       # when it rebinds), before the build that needs the same project.
       - name: Native unit tests
         working-directory: client/apps/mobile/android
-        run: ./gradlew :cadenza-discovery:testDebugUnitTest :cadenza-share:testDebugUnitTest --no-daemon --build-cache
+        run: ./gradlew :cadenza-discovery:testDebugUnitTest :cadenza-share:testDebugUnitTest :cadenza-sideways:testDebugUnitTest --no-daemon --build-cache
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: client/apps/mobile/android

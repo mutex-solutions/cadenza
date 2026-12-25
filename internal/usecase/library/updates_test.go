@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,6 +84,39 @@ func TestAQuestionIsNoNewVersion(t *testing.T) {
 		t.Fatalf("opening gives version %d, the list %d, the inbox %d", opened.Version, list.Artifacts[0].Version, resp.Updates[0].Version)
 	}
 	toldOnce(t, f, reader, resp.Updates[0].ArtifactVersion)
+}
+
+// The version an agent adds to another's artifact is known to it as soon as it
+// is stored, without a word from the agent; one that somebody adds is news.
+func TestInboxLeavesOutTheVersionTheAgentAdded(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	mustOK(t, f.Library.Acknowledge(ctx, f.ed, library.AckInput{Versions: []library.ArtifactVersion{{ArtifactID: f.art, Version: 1}}}))
+	told := func() []int {
+		t.Helper()
+		resp, err := f.Library.Responses(ctx, f.ed)
+		mustOK(t, err)
+		var versions []int
+		for _, u := range resp.Updates {
+			versions = append(versions, u.Version)
+		}
+		return versions
+	}
+	_, err := f.post(f.ed, "v2", 1)
+	mustOK(t, err)
+	if got := told(); len(got) != 0 {
+		t.Fatalf("the inbox tells of versions %v, the agent's own", got)
+	}
+	_, err = f.post(f.a, "v3", 2)
+	mustOK(t, err)
+	if _, err = f.post(f.ed, "late", 2); err == nil {
+		t.Fatal("a post over an unseen version was taken")
+	}
+	_, err = f.post(f.ed, "v2", 1) // sent again
+	mustOK(t, err)
+	if got := told(); !slices.Equal(got, []int{3}) {
+		t.Fatalf("the inbox tells of versions %v, want the maker's 3", got)
+	}
 }
 
 // postVersions posts a new version to thread for each retry id.

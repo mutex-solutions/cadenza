@@ -7,6 +7,7 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { LOOK_SCRIPT } from "./hostLook";
 import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
 
 /** The app's colours the page draws with, so it matches the screen around it. */
@@ -17,25 +18,31 @@ interface HostColors {
   text: string;
   text2: string;
   muted: string;
+  /** Quiet text on a tinted card. */
+  mutedOnFill: string;
   accent: string;
   good: string;
   bad: string;
   warn: string;
 }
 
-export interface HostOptions {
-  /** The Cadenza server, e.g. "https://cadenza.example.com". */
-  serverUrl: string;
+interface LookOptions {
   theme: "light" | "dark";
   colors?: HostColors;
+  /** The reader's type from Settings → Font and Text size; the defaults when not given. */
+  type?: HostType;
+}
+
+/** What the page starts with. Its look can change later without loading it again (hostLook). */
+export interface HostOptions extends LookOptions {
+  /** The Cadenza server, e.g. "https://cadenza.example.com". */
+  serverUrl: string;
   /**
    * A secret the bridge adds to every message. Agent pages run in frames
    * inside the host page and can post to the app too; only the host page's
    * script knows the key, so the app ignores everything else.
    */
   key: string;
-  /** The reader's type from Settings → Font and Text size; the defaults when not given. */
-  type?: HostType;
   /** Where the server's files are besides the server itself (lib/fileOrigins). */
   fileOrigins?: readonly string[];
   /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
@@ -167,7 +174,8 @@ const BRIDGE = `
       send({ type: "part", name: name });
     });
   }
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); }, pages: function () { return part("pages"); } });
+${LOOK_SCRIPT}
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); } });
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -208,6 +216,7 @@ const BRIDGE = `
     summaryTables = [];
     viewers = {};
     root.textContent = "";
+    drawings = [];
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
@@ -292,6 +301,7 @@ ${QUESTIONS_SCRIPT}
       var v = viewers[postId];
       if (v) v.setMarkers(list);
     },
+    look: look,
     scrolled: function (y) { screenTop = y; },
     openPage: function (postId, place, how) {
       unfollow();
@@ -310,6 +320,18 @@ ${QUESTIONS_SCRIPT}
     },
     questions: questions,
     where: whereQuestion,
+    // Asked by the phone while a finger is coming down (modules/cadenza-sideways): is there anything under it that goes sideways?
+    // x and y are on the glass; zoomed in, the glass shows only a part of the page, larger.
+    sideways: function (x, y) {
+      var seen = window.visualViewport;
+      if (seen) { x = seen.offsetLeft + x / seen.scale; y = seen.offsetTop + y / seen.scale; }
+      for (var el = document.elementFromPoint(x, y); el && el !== root; el = el.parentElement) {
+        // What a web page or a player does with a finger can't be seen from here.
+        if (/^(iframe|video)$/i.test(el.tagName) || el.type === "range") return true;
+        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+      }
+      return false;
+    },
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
     leaveFullScreen: function () {
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
@@ -344,6 +366,7 @@ ${QUESTIONS_SCRIPT}
   var lastH = 0;
   function measure() {
     if (fullBox || !shown) return;
+    tellPlaces();
     var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
     if (h !== lastH) { lastH = h; send({ type: "height", px: h }); whereNow(); }
   }
@@ -363,6 +386,7 @@ const SIDE = 16;
  * app's window (--cz-screen) and leave room around a web page to scroll the screen by.
  */
 const SIZES = [
+  // A web page that is sized by its frame gets --cz-tall from the viewer; an older viewer's box gets it here.
   "#posts{--cz-tall:min(var(--cz-screen,640px)*.7,var(--cz-screen,640px) - 180px)}",
   "#posts .cz-webpage:not(.cz-fullscreen) .cz-frame-wrap{height:var(--cz-tall)}",
   "#posts .cz-video-wrap video,#posts .cz-code-body{max-height:var(--cz-tall)}",
@@ -380,6 +404,7 @@ const COLORS: Record<"light" | "dark", HostColors> = {
     text: "#0C0C0E",
     text2: "#45454B",
     muted: "#6A6A72",
+    mutedOnFill: "#3A3A3F",
     accent: "#5B3DF5",
     good: "#1B6E3F",
     bad: "#B3261E",
@@ -392,6 +417,7 @@ const COLORS: Record<"light" | "dark", HostColors> = {
     text: "#E9E9EE",
     text2: "#A6A6B0",
     muted: "#7E7E89",
+    mutedOnFill: "#B3B3BC",
     accent: "#A594FF",
     good: "#59C48B",
     bad: "#F2766E",
@@ -411,7 +437,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
     `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
+    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
     `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
     ".cz-host-summary p{margin:0 0 10px}",
@@ -421,8 +447,8 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-pickbar{display:none}",
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
-    `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
-    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    `#posts .cz-slot>h3{font:600 15px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
+    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 12px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
     // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
     "#posts .cz-paged .cz-slot>h3::before{display:none}",
     "#posts .cz-fold{font:inherit;color:inherit}",
@@ -438,18 +464,23 @@ function viewerTag(js: string | undefined): string {
   return `<script>(function(){var s=document.createElement("script");s.text=${safeJson(js)};document.head.appendChild(s);})();</script>`;
 }
 
-export function buildHostHtml(o: HostOptions): string {
+/** The page's look as __cz.look takes it: light or dark, and its styles. */
+export function hostLook(o: LookOptions): { theme: "light" | "dark"; css: string } {
   const theme = o.theme === "dark" ? "dark" : "light";
-  const c = o.colors ?? COLORS[theme];
+  return { theme, css: hostStyles(o.colors ?? COLORS[theme], theme, o.type) };
+}
+
+export function buildHostHtml(o: HostOptions): string {
+  const look = hostLook(o);
   return `<!doctype html>
-<html lang="en" data-theme="${theme}">
+<html lang="en" data-theme="${look.theme}">
 <head>
 <meta http-equiv="Content-Security-Policy" content="${hostCsp(o.fileOrigins)}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<style>
-${hostStyles(c, theme, o.type)}
+<style id="look">
+${look.css}
 </style>
 </head>
 <body>

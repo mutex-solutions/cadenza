@@ -44,6 +44,8 @@ type askWorld struct {
 // snapshots lets every agent and the owner read every artifact.
 type snapshots struct{ sharing.Artifacts }
 
+func (snapshots) CheckRead(context.Context, library.Actor, string) error { return nil }
+
 func (snapshots) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
 	return library.Snapshot{Version: 1}, nil
 }

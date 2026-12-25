@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -21,14 +21,16 @@ import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
 import { useToast } from "./src/app/useToast";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
+import { useNoteOutbox } from "./src/features/note/useNoteOutbox";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
+import { somethingWaits } from "./src/features/sources/waitingHere";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { findNotificationSource, navReducer, type Screen } from "./src/lib/nav";
+import { findNotificationSource, isOf, navReducer, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
@@ -38,6 +40,7 @@ import { sourceDisk } from "./src/native/disk";
 import { forgetPlace } from "./src/native/newPlace";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
+import { S } from "@cadenza/strings";
 import { TEXT_SIZES } from "@cadenza/tokens";
 import { lookFamilies } from "./src/lib/monoFont";
 import { AppearanceContext, LookContext, useTheme } from "./src/theme";
@@ -79,18 +82,28 @@ function Checked() {
 
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
+  const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   // Made after the install check, which may wipe the store it reads.
   const [recent] = useState(() => phoneRecent(secureStore));
-  const sources = useSources(sourceStore, sourceDisk, (id) => {
-    forgetSource(recent, id);
-    void forgetPlace(id);
-  });
+  const { toast, show: showToast, news } = useToast();
+  const onScreen = useRef(stack);
+  onScreen.current = stack;
+  const [heard] = useState(() => ({
+    removed: (id: string, elsewhere?: string) => {
+      forgetSource(recent, id);
+      void forgetPlace(id);
+      // Its page closes under the person: say why.
+      if (elsewhere && onScreen.current.some((s) => isOf(s, id))) news(S.sources.goneHere(elsewhere));
+      nav({ type: "gone", source: id });
+    },
+    waits: somethingWaits,
+    kept: (name: string) => news(S.sources.keptHere(name), () => nav({ type: "push", screen: { name: "sources" } })),
+  }));
+  const sources = useSources(sourceStore, sourceDisk, heard);
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
-  const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
-  const { toast, show: showToast, news } = useToast();
   const [updateHidden, setUpdateHidden] = useState(false);
-  const settingsSync = useSettingsSync({ ...props, sources });
+  const settingsSync = useSettingsSync({ ...props, sources, ready: wordsBack });
   useForgetPeople(sourceStore, sources.conns, recent);
   useSaveUnsaved(wordsBack, sources.conns, showToast);
   useOwedSignOuts(
@@ -100,6 +113,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       .map((c) => c.source.id)
       .join(" "),
   );
+  useNoteOutbox(sources.conns);
   const shell = useMemo<Shell>(
     () => ({
       sources,
@@ -263,7 +277,7 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
         </SourceScope>,
       );
     case "canvas":
-      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} />;
+      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} noteKey={top.note} />;
     case "welcome":
       return (
         <SignInScreen
@@ -277,7 +291,11 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
     case "artifact":
       return (
         <AboveKeyboard>
-          <Home open={{ source: top.source, id: top.id, at: top.at, place: placeOn(top) }} upload={upload} setUpload={setUpload} />
+          <Home
+            open={{ source: top.source, id: top.id, at: top.at, version: top.version, place: placeOn(top) }}
+            upload={upload}
+            setUpload={setUpload}
+          />
         </AboveKeyboard>
       );
     case "library":

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { DeviceRefusedError, cancelApproval, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
+import { DeviceRefusedError, cancelApproval, requestApproval, spellCode, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
 import { installIdFor } from "../../native/installId";
-import { spellCode } from "../../lib/text";
 import { MONO, useTheme } from "../../theme";
 import { Message } from "../../ui/Message";
 import { LiveText } from "../../ui/spoken";

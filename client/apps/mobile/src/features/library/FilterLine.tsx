@@ -10,6 +10,7 @@ import {
   type LibraryFilter,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { SidewaysArea } from "../../../modules/cadenza-sideways";
 import { Chip } from "../../ui/Chip";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { useSpokenOnIOS } from "../../ui/spoken";
@@ -38,48 +39,50 @@ export function FilterLine(props: {
   useSpokenOnIOS(props.total === undefined ? null : line);
   return (
     <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {props.needsYou || f.need ? (
+      <SidewaysArea>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {props.needsYou || f.need ? (
+            <Chip
+              testID="chip-need"
+              icon={(c) => <FermataIcon size={15} color={c} />}
+              label={S.library.needsYou}
+              count={props.needsYou}
+              pressed={f.need}
+              accessibilityLabel={`Needs you, ${props.needsYou}`}
+              onPress={() => props.onChange({ ...f, need: !f.need })}
+            />
+          ) : null}
+          {props.starred || f.star ? (
+            <Chip
+              icon={(c) => <Icon name="star" size={16} color={c === colors.accent ? colors.text : c} />}
+              count={props.starred}
+              pressed={f.star}
+              accessibilityLabel={`Starred, ${props.starred}`}
+              onPress={() => props.onChange({ ...f, star: !f.star })}
+            />
+          ) : null}
+          {props.recent && (props.recent.count || props.recent.showing) ? (
+            <Chip
+              testID="chip-recent"
+              icon={(c) => <Icon name="clock" size={16} color={c} />}
+              label={S.library.recentChip}
+              count={props.recent.count}
+              pressed={props.recent.showing}
+              accessibilityLabel={`${S.library.recent}, ${props.recent.count}`}
+              onPress={props.recent.onToggle}
+            />
+          ) : null}
           <Chip
-            testID="chip-need"
-            icon={(c) => <FermataIcon size={15} color={c} />}
-            label={S.library.needsYou}
-            count={props.needsYou}
-            pressed={f.need}
-            accessibilityLabel={`Needs you, ${props.needsYou}`}
-            onPress={() => props.onChange({ ...f, need: !f.need })}
+            testID="chip-filter"
+            label={n ? `${S.library.filter} ${n}` : S.library.filter}
+            trailing={(c) => <Icon name="down" size={16} color={c} />}
+            pressed={n > 0}
+            menu
+            accessibilityLabel={n ? `${S.library.filter}, ${n} set` : S.library.filter}
+            onPress={props.onOpenFilter}
           />
-        ) : null}
-        {props.starred || f.star ? (
-          <Chip
-            icon={(c) => <Icon name="star" size={16} color={c === colors.accent ? colors.text : c} />}
-            count={props.starred}
-            pressed={f.star}
-            accessibilityLabel={`Starred, ${props.starred}`}
-            onPress={() => props.onChange({ ...f, star: !f.star })}
-          />
-        ) : null}
-        {props.recent && (props.recent.count || props.recent.showing) ? (
-          <Chip
-            testID="chip-recent"
-            icon={(c) => <Icon name="clock" size={16} color={c} />}
-            label={S.library.recentChip}
-            count={props.recent.count}
-            pressed={props.recent.showing}
-            accessibilityLabel={`${S.library.recent}, ${props.recent.count}`}
-            onPress={props.recent.onToggle}
-          />
-        ) : null}
-        <Chip
-          testID="chip-filter"
-          label={n ? `${S.library.filter} ${n}` : S.library.filter}
-          trailing={(c) => <Icon name="down" size={16} color={c} />}
-          pressed={n > 0}
-          menu
-          accessibilityLabel={n ? `${S.library.filter}, ${n} set` : S.library.filter}
-          onPress={props.onOpenFilter}
-        />
-      </ScrollView>
+        </ScrollView>
+      </SidewaysArea>
       {line ? (
         <View style={styles.result} accessibilityLiveRegion="polite">
           {props.total === undefined ? null : <Text style={[styles.count, { color: colors.text2 }]}>{line}</Text>}

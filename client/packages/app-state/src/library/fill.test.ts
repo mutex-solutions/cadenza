@@ -28,7 +28,11 @@ const apps = {
         boxes: hasBoxes(s.filters, s.groupBy),
       });
     };
+    let drawn = 0;
+    store.subscribe(() => drawn++);
     return {
+      drawn: () => drawn,
+      remove: (id: string) => store.removed(id),
       load: () => store.reload(),
       reload: () => store.reload(),
       more: () => store.loadMore(),
@@ -48,7 +52,11 @@ const apps = {
     const source = { id: "home", name: "home", url: "https://home", addedAt: 0 };
     const store = new SourcesLibraryStore({ connections: [{ source, client: server.client }], now: () => NOW, pageSize });
     const rows = () => libraryRows(store.getState().libs, "client", { now: NOW, limited: true });
+    let drawn = 0;
+    store.subscribe(() => drawn++);
     return {
+      drawn: () => drawn,
+      remove: (id: string) => store.removed("home", id),
       load: () => store.refresh(),
       reload: () => store.reload(),
       more: () => store.loadMore("home"),
@@ -68,6 +76,12 @@ const setup = (app: keyof typeof apps, rows: LibraryItem[], pageSize = 50, o: { 
   const server = fakeLibrary(rows, o);
   return { server, ...apps[app](server, pageSize) };
 };
+/** 25 sessions with one row each on the page and the rest below it. */
+const manySessions = () =>
+  Array.from({ length: 25 }, (_, n) => [
+    ...run(1, `m${n}`, NOW - n),
+    ...run(5, `old${n}`, NOW - DAY - 10 * n).map((r) => ({ ...r, session_id: `m${n}` })),
+  ]).flat();
 const settle = () => vi.runAllTimersAsync();
 const both = describe.each(["web", "phone"] as const);
 
@@ -200,4 +214,72 @@ it.each(["web", "phone"] as const)("says how many sessions a computer has only o
   expect(t.note()).toBe(app === "web" ? "" : "offline");
   await t.more();
   expect(t.note()).toBe(app === "web" ? "2 sessions" : "offline · 2 sessions");
+});
+
+both("many sessions that lack rows, on the %s", (app) => {
+  it("get them together: the list is drawn anew a few times, not once for each session", async () => {
+    const t = setup(app, manySessions(), 25);
+    await t.load();
+    const before = t.drawn();
+    await settle();
+    expect(t.shown().filter((r) => r === "+1")).toHaveLength(25);
+    expect(t.server.asked.filter((q) => q.session)).toHaveLength(25);
+    expect(t.drawn() - before).toBeLessThanOrEqual(5);
+  });
+
+  it("keep a row out that left while others were still on their way", async () => {
+    const t = setup(app, manySessions(), 25);
+    let left = false;
+    t.server.meanwhile = () => {
+      // The first session has answered with this row; the next answers are under way.
+      if (left || t.server.asked.filter((q) => q.session).length < 6) return;
+      left = true;
+      t.server.drop("old0-1");
+      t.remove("old0-1");
+    };
+    await t.load();
+    await settle();
+    expect(left).toBe(true);
+    expect(t.shown()).not.toContain("old0-1");
+    expect(t.shown().slice(0, 6)).toEqual(["> m0", "m0-1", "old0-2", "old0-3", "old0-4", "old0-5"]);
+  });
+
+  /** Holds back what the server says about one session. */
+  const slow = (t: ReturnType<typeof setup>, session: string, ms: number) => {
+    const { call } = t.server.client;
+    t.server.client.call = (async (name: string, o?: { query?: { session?: string } }) => {
+      const answer = await call(name as never, o as never);
+      if (o?.query?.session === session) await new Promise((go) => setTimeout(go, ms));
+      return answer;
+    }) as never;
+  };
+
+  it("show the rows of those that answered while one session is slow", async () => {
+    const t = setup(app, manySessions(), 25);
+    slow(t, "m0", 8000);
+    await t.load();
+    await vi.advanceTimersByTimeAsync(2000);
+    // Only the slow one still shows its one row.
+    expect(t.shown().filter((r) => r === "+1")).toHaveLength(24);
+    expect(t.shown().slice(0, 3)).toEqual(["> m0", "m0-1", "+5"]);
+    await settle();
+    expect(t.shown().filter((r) => r === "+1")).toHaveLength(25);
+  });
+
+  it("are asked again at once when a row left before their answers showed, also while one session is slow", async () => {
+    const t = setup(app, manySessions(), 25);
+    slow(t, "m0", 8000);
+    let left = false;
+    t.server.meanwhile = () => {
+      if (left || t.server.asked.filter((q) => q.session).length < 6) return;
+      left = true;
+      t.server.drop("old1-1");
+      t.remove("old1-1");
+    };
+    await t.load();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(left).toBe(true);
+    expect(t.shown()).not.toContain("old1-1");
+    expect(t.shown().filter((r) => /^old1-/.test(r))).toEqual(["old1-2", "old1-3", "old1-4", "old1-5"]);
+  });
 });

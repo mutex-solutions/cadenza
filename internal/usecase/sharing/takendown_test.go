@@ -244,9 +244,14 @@ func TestATakenDownCopyToAPersonShowsInTheSendersList(t *testing.T) {
 }
 
 // A copy sent to a person on another source: that source says it is down
-// when the sender updates it.
+// when the sender updates it. That it is up again its page says: v0.3.5
+// answers "sent" for a person's copy that is down.
 func TestUpdateLearnsThatAPersonsCopyWasTakenDown(t *testing.T) {
-	f, home, _, host := twoServers(t)
+	f, _, w, host := twoServers(t)
+	a := &away{fixture: f}
+	page := &links{state: sharing.LinkTakenDown}
+	a.through(w, page)
+	home := a.home
 	sent, err := home.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@chi", HostID: host.ID})
 	must(t, err)
 	down := true
@@ -258,7 +263,7 @@ func TestUpdateLearnsThatAPersonsCopyWasTakenDown(t *testing.T) {
 		if got := copiesOf(t, home, f)[0].State; got != want {
 			t.Fatalf("state = %q, want %q", got, want)
 		}
-		down = false
+		down, page.state = false, sharing.LinkUp
 	}
 }
 

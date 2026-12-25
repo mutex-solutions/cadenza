@@ -91,8 +91,13 @@ func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, bas
 	if seen.Others < newest {
 		at = fmt.Sprintf("is at version %d; version %d was added by %s", newest, seen.Others, who)
 	}
+	fix := "run `cadenza open %s` " + newerCLI + ", bring the changes of version %d into yours, then post again"
+	if t.OwnerMade() && stillWriting(ctx, r, t, s.clock.Now()) {
+		made += "; your human is writing in this canvas now"
+		fix = "try again in a minute: " + fix
+	}
 	return kernel.Conflict("artifact %s %s; %s", t.ID, at, made).
-		WithFix("run `cadenza open %s` "+newerCLI+", bring the changes of version %d into yours, then post again", t.ID, newest).
+		WithFix(fix, t.ID, newest).
 		WithArtifact(t.ID)
 }
 
@@ -135,13 +140,16 @@ func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 
 // canvasVersion makes pl the next version of the owner's canvas t: its
 // Markdown text, the pictures it posts and those the version before had. The
-// canvas keeps its name, which is the owner's to change. The
-// owner's draft is not read or touched; it meets the new version when the
-// owner publishes.
+// canvas keeps its name, which is the owner's to change. A private draft is
+// not read or touched; it meets the new version when the owner publishes. A
+// canvas that saves itself (note.go) must hold no text that is no version yet.
 func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *postPlan) error {
 	if pl.question != nil {
 		return kernel.Invalid("a version of your human's canvas can't ask for review").
 			WithFix("leave out --review; your human sees the new version")
+	}
+	if err := ownerIsWriting(ctx, r, t); err != nil {
+		return err
 	}
 	body, files, err := canvasContent(pl.post)
 	if err != nil {

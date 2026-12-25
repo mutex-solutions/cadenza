@@ -7,9 +7,10 @@ import { saveNotificationChanges } from "../notifications/preferences.ts";
  * Credentials never go in: callers pass only plain settings.
  */
 
-export type SyncCategory = "appearance" | "notifications" | "sources";
+/** "notes" only on a server with the feature "notes": an older one refuses it. */
+export type SyncCategory = "appearance" | "notifications" | "sources" | "notes";
 
-const CATEGORIES: SyncCategory[] = ["appearance", "notifications", "sources"];
+const CATEGORIES: SyncCategory[] = ["appearance", "notifications", "sources", "notes"];
 
 /** When each local setting last changed (ms), by key. */
 export type Stamps = Record<string, number>;
@@ -37,6 +38,30 @@ export function stampChanges(before: Values, after: Values, stamps: Stamps, now:
   const out = { ...stamps };
   for (const k of Object.keys(after)) {
     if (!same(before[k], after[k])) out[k] = Math.max(now, (stamps[k] ?? 0) + 1);
+  }
+  return out;
+}
+
+/**
+ * Records now for what the person changed, as stampChanges does. `bySync` names the values sync is setting: a change to
+ * just that value is sync's, and is told once; any other change of the key is the person's.
+ */
+export function stampOwnChanges(before: Values, after: Values, stamps: Stamps, bySync: Values, now: number): Stamps {
+  const mine = { ...after };
+  for (const k of Object.keys(after)) {
+    if (same(before[k], after[k])) continue;
+    if (k in bySync && same(bySync[k], after[k])) mine[k] = before[k];
+    delete bySync[k];
+  }
+  return stampChanges(before, mine, stamps, now);
+}
+
+/** The stamps after a round of sync that began with `start`: what was stamped here meanwhile (`now`) stays the newest. */
+export function newerStamps(start: Stamps, now: Stamps, synced: Stamps): Stamps {
+  const out = { ...synced };
+  for (const [k, t] of Object.entries(now)) {
+    if (t > (start[k] ?? 0)) out[k] = Math.max(t, (synced[k] ?? 0) + 1);
+    else out[k] ??= t;
   }
   return out;
 }
@@ -92,6 +117,8 @@ export function asksWhose(first: boolean, local: Values, remote: SyncedDoc): boo
 export function joinStamps(mode: JoinMode, local: Values, remote: SyncedDoc, stamps: Stamps, now: number): Stamps {
   const out = { ...stamps };
   for (const k of Object.keys(local)) {
+    // A removal is as old as it is: made new, it would win over a device that added the source again since.
+    if (isRemoved(local[k])) continue;
     if (mode === "mine") out[k] = Math.max(now, (stamps[k] ?? 0) + 1);
     else if (k in remote) out[k] = 0;
   }
@@ -106,12 +133,13 @@ export const isRemoved = (v: unknown): v is { removed: true } =>
 
 /**
  * The source list as synced values, one key per source id. A key this client has stamped but no longer lists is a
- * removal, so it reaches the other devices instead of coming back from them.
+ * removal, so it reaches the other devices instead of coming back from them. One kept here after another device
+ * removed it stays a removal, whatever changes about it here.
  */
-export function sourceEntries(list: { id: string; url: string; name: string }[], stamps: Stamps): Values {
+export function sourceEntries(list: { id: string; url: string; name: string; removedElsewhere?: true }[], stamps: Stamps): Values {
   const out: Values = {};
   for (const k of Object.keys(stamps)) out[k] = { removed: true } satisfies SyncedSource;
-  for (const s of list) out[s.id] = { url: s.url, name: s.name } satisfies SyncedSource;
+  for (const s of list) out[s.id] = (s.removedElsewhere ? { removed: true } : { url: s.url, name: s.name }) satisfies SyncedSource;
   return out;
 }
 

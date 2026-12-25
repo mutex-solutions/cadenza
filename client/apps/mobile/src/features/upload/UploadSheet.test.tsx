@@ -58,6 +58,28 @@ beforeEach(() => {
 
 describe("UploadSheet", () => {
   const ONE = [{ id: "a", name: "Home", signedIn: true }];
+
+  it("shows a long file name whole, beside a Remove button big enough to hit", async () => {
+    const name = "quarterly-report-for-the-whole-team-final-version-2.pdf";
+    const { shell } = shellWith(ONE);
+    await renderInApp(
+      <UploadSheet pending={{ files: [{ uri: "file:///a.pdf", name, type: "application/pdf", size: 1 }] }} {...props()} />,
+      {
+        shell,
+      },
+    );
+    expect(screen.getByText(name).props.numberOfLines).toBeUndefined();
+    expect(screen.getByRole("button", { name: `Remove ${name}` })).toHaveStyle({ width: 44, height: 44 });
+  });
+  it("the tile with a file's type grows with large text", async () => {
+    const { shell } = shellWith(ONE);
+    const file = { uri: "file:///a.pdf", name: "a.pdf", type: "application/pdf", size: 1 };
+    await renderInApp(<UploadSheet pending={{ files: [file] }} {...props()} />, { shell });
+    const tile = screen.getByText("PDF").parent;
+    expect(tile).toHaveStyle({ minWidth: 38, minHeight: 44 });
+    expect(tile).not.toHaveStyle({ width: 38 });
+    expect(tile).not.toHaveStyle({ height: 44 });
+  });
   const REFS = [{ sha256: "s", size: 1, type: "application/pdf", name: "spec.pdf" }];
 
   it("sends nothing while the sheet is open; Done uploads, with a progress bar on the file going up", async () => {

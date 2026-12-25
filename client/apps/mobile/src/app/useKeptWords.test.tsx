@@ -23,3 +23,21 @@ it("is ready once the words written before the app closed are back, and loads a 
   const keys = [HOME, WORK].flatMap((s) => [unsentKey(s.id), unsavedCanvasKey(s.id)]);
   expect(get.mock.calls.map(([k]) => k)).toEqual(keys);
 });
+
+it("waits for the words an earlier list began to load", async () => {
+  let give: (text: string) => void = () => undefined;
+  const held = new Promise<string>((r) => (give = r));
+  const store = {
+    getItemAsync: (k: string) => (k === unsentKey("work") ? held : Promise.resolve(null)),
+    setItemAsync: async () => undefined,
+    deleteItemAsync: async () => undefined,
+  } as SecureStoreLike;
+  const { result, rerender } = await renderHook((p: { list: (typeof HOME)[] }) => useKeptWords(store, p.list), {
+    initialProps: { list: [HOME, WORK] },
+  });
+  await rerender({ list: [HOME, WORK] });
+  expect(result.current).toBe(false);
+  give(JSON.stringify([["q1", { note: "Monday" }]]));
+  await waitFor(() => expect(result.current).toBe(true));
+  expect(unsent.read("work", "q1")).toEqual({ note: "Monday" });
+});

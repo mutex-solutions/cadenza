@@ -96,3 +96,17 @@ func TestSyncedNotificationsAndFutureStamps(t *testing.T) {
 		t.Fatalf("a later change lost to the clamped one: %+v", doc)
 	}
 }
+
+// How new notes start follows the person to their other devices.
+func TestSyncedNotesChoices(t *testing.T) {
+	e := testkit.New(t)
+	e.Public(t)
+	ana, _ := e.Person(t, "ana")
+	_, err := e.Accounts.MergeSynced(ctx, ana, "notes", account.SyncedDoc{"notes_start": val("owner", 10, "phone")})
+	must(t, err)
+	doc, err := e.Accounts.Synced(ctx, ana, "notes")
+	must(t, err)
+	if string(doc["notes_start"].V) != `"owner"` {
+		t.Fatalf("notes choices: %+v", doc)
+	}
+}

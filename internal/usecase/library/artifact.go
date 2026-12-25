@@ -60,6 +60,22 @@ func (t *Thread) PublishVersion(title string, now time.Time) (int, error) {
 	return seq, nil
 }
 
+// KeepVersion is PublishVersion for a version the server keeps by itself:
+// nobody asked for more than that, so an artifact taken back from agents
+// stays taken back, and an archived one archived.
+func (t *Thread) KeepVersion(title string, now time.Time) (int, error) {
+	takenBack, archived := t.Unpublished, t.Archived()
+	if archived {
+		t.Status = librarydomain.ThreadActive
+	}
+	seq, err := t.PublishVersion(title, now)
+	t.Unpublished = takenBack
+	if archived {
+		t.Status = librarydomain.ThreadArchived
+	}
+	return seq, err
+}
+
 // Rename gives the owner's artifact a new title. Agents see it the next
 // time they list or open it; search finds it by the new title only.
 func (t *Thread) Rename(title string, now time.Time) error {

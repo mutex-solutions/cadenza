@@ -87,7 +87,7 @@ describe("the library from the keyboard", () => {
 
   it("reaches a draft row with the same keys, though it is no artifact", async () => {
     await page({ "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d1", title: "Sketch", updated_at: Date.now() }] } }) });
-    const draft = await screen.findByRole("link", { name: "Sketch, Draft · not published" });
+    const draft = await screen.findByRole("link", { name: "Sketch, Only you" });
     press("j");
     expect(at()).toBe("t1");
     press("g");
@@ -127,6 +127,13 @@ describe("the library from the keyboard", () => {
     press("s");
     await act(async () => undefined);
     expect(f.calls.filter((c) => c.url.includes("/star"))).toHaveLength(1);
+  });
+
+  it("s says that the star may have gone through when no answer came, not to try again", async () => {
+    await page({ "POST /api/v1/artifacts/t1/star": () => ({ status: 502 }) });
+    press("j");
+    press("s");
+    await waitFor(() => expect(document.querySelector(".toast")?.textContent).toContain("may have gone through"));
   });
 
   it("S opens the artifact on Share; not for a question, never for what was shared with you", async () => {

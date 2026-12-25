@@ -2,7 +2,9 @@ package httpapi_test
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/adapters/publicpage"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -21,9 +24,15 @@ import (
 // answer is what a call says, status first.
 func (h *harness) answer(t *testing.T, method, path, token string) string {
 	t.Helper()
+	return h.answerTo(t, method, path, token, "{}")
+}
+
+// answerTo is answer for a call that sends in, unless it is a GET.
+func (h *harness) answerTo(t *testing.T, method, path, token, in string) string {
+	t.Helper()
 	var body io.Reader
 	if method != http.MethodGet {
-		body = strings.NewReader("{}")
+		body = strings.NewReader(in)
 	}
 	req, err := http.NewRequestWithContext(t.Context(), method, h.srv.URL+path, body)
 	if err != nil {
@@ -116,6 +125,71 @@ func TestAnotherAccountsIDsLookMadeUp(t *testing.T) {
 			if strings.ReplaceAll(theirs, id, "ID") != strings.ReplaceAll(none, madeUp, "ID") {
 				t.Errorf("%s with the %s of another account: %s\nwith a made-up one: %s", e.Name, kind, theirs, none)
 			}
+		}
+	}
+}
+
+// changing are the parts of a saved draft's answer that no two saves share.
+var changing = regexp.MustCompile(`"(revision|updated_at)":[1-9]\d*`)
+
+// An id that is taken answers like a free one where a caller may bring the
+// id: ending a signed-in device, saving a new draft, and the page of a copy
+// opened signed out.
+func TestTakenIDsAnswerLikeFreeOnes(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Public(t)
+	stranger, strangerToken := h.Person(t, "bao")
+	h.Handle(t, owner, "ana")
+	_, actor := h.Session(t, h.Machine(t, "vm-03"), "s-1")
+	file := h.UploadAs(t, actor, "a.png", media.TypePNG, []byte("pixels"))
+	shown, err := h.Library.Show(t.Context(), actor, library.ShowInput{Title: "Plan", Summary: "x", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{File: &file}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := h.Sharing.Send(t.Context(), owner, shown.ThreadID, sharing.SendInput{To: "@bao"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, slug, found := strings.Cut(sent.Link, "/s/")
+	if !found || slug == "" {
+		t.Fatalf("the copy's link %q has no slug", sent.Link)
+	}
+	var devices spec.SigninDeviceList
+	h.mustCall(t, "GET", "/api/v1/auth/devices", token, nil, &devices)
+	draft := kernel.NewID("d")
+	h.mustCall(t, "POST", "/api/v1/drafts", token, spec.DraftInput{NewID: draft, Title: "Mine", Body: "my text"}, nil)
+	pages := publicpage.New(publicpage.Deps{Sharing: h.Sharing, Access: h.Access, Log: slog.New(slog.DiscardHandler),
+		Cookie: httpapi.CookieName, AppURL: "https://app.cadenza.test/"})
+
+	for name, c := range map[string]struct {
+		taken, free string
+		call        func(id string) string
+	}{
+		"end a device": {devices.Devices[0].ID, kernel.NewID("d"), func(id string) string {
+			return h.answer(t, "DELETE", "/api/v1/auth/devices/"+id, strangerToken)
+		}},
+		"save a draft": {draft, kernel.NewID("d"), func(id string) string {
+			return changing.ReplaceAllString(h.answerTo(t, "POST", "/api/v1/drafts", strangerToken,
+				`{"new_id":"`+id+`","title":"Notes","body":"text","revision":0}`), "")
+		}},
+		"open a copy's page signed out": {slug, strings.TrimPrefix(kernel.NewID("x"), "x_"), func(id string) string {
+			w := httptest.NewRecorder()
+			pages.ServeHTTP(w, httptest.NewRequest("GET", "https://cadenza.test/s/"+id, nil))
+			return w.Result().Status + " " + w.Body.String()
+		}},
+	} {
+		if len(c.taken) != len(c.free) {
+			t.Fatalf("%s: the free id %q has another shape than %q", name, c.free, c.taken)
+		}
+		taken, free := c.call(c.taken), c.call(c.free)
+		if strings.ReplaceAll(taken, c.taken, "ID") != strings.ReplaceAll(free, c.free, "ID") {
+			t.Errorf("%s, an id that is taken: %s\na free one: %s", name, taken, free)
+		}
+	}
+	for who, want := range map[kernel.OwnerID]string{owner: "my text", stranger: "text"} {
+		if d, err := h.Library.Draft(t.Context(), who, draft); err != nil || d.Body != want {
+			t.Errorf("the draft of %s: %+v %v, want %q", who, d, err, want)
 		}
 	}
 }

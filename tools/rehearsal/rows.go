@@ -18,6 +18,7 @@ type row map[string]any
 
 // table is every row of one table, by its primary key.
 type table struct {
+	key     []string // the columns of the primary key
 	columns []string
 	rows    map[string]row
 }
@@ -88,6 +89,7 @@ func readTable(ctx context.Context, db *sql.DB, engine, name string) (table, err
 	if err != nil {
 		return t, err
 	}
+	t.key = key
 	rows, err := db.QueryContext(ctx, `SELECT * FROM "`+name+`"`) //nolint:gosec // the name comes from the database's own list
 	if err != nil {
 		return t, err
@@ -137,8 +139,18 @@ func (r row) key(columns []string) string {
 	return strings.Join(parts, "/")
 }
 
+// by is the table's rows named by other columns.
+func (t table) by(key []string) map[string]row {
+	out := make(map[string]row, len(t.rows))
+	for _, r := range t.rows {
+		out[r.key(key)] = r
+	}
+	return out
+}
+
 // compareRows finds every old row that is gone, every row that is new and
-// every old column with another value. New columns and tables are no difference.
+// every old column with another value. New columns and tables are no
+// difference, nor is another primary key: rows are found by their old one.
 func compareRows(before, after tables) differences {
 	var out differences
 	for name, old := range before {
@@ -149,6 +161,9 @@ func compareRows(before, after tables) differences {
 		if !ok {
 			out.add(difference{where: name, kind: lost, was: fmt.Sprintf("a table of %d rows", len(old.rows))})
 			continue
+		}
+		if len(old.key) > 0 && !slices.Equal(old.key, now.key) {
+			now.rows = now.by(old.key)
 		}
 		for key, was := range old.rows {
 			is, ok := now.rows[key]

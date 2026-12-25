@@ -1,5 +1,5 @@
 import type { Posted } from "./agent.ts";
-import { makeCanvas } from "../canvas.ts";
+import { canvasBody, expectSaved, makeCanvas, notSaved } from "../canvas.ts";
 import { expect, test } from "./fixtures.ts";
 
 for (const signal of ["SIGTERM", "SIGKILL"] as const) {
@@ -49,12 +49,13 @@ test("text typed while the server is away is saved once it is back", async ({ ca
   const id = await makeCanvas(client, "Copy rules", "Say Promo code.");
   await laptop.edit(id);
   await cadenza.server.outage(async () => {
-    await laptop.body.fill("Typed while the server was away.");
-    await expect(laptop.page.getByText(/^Not saved/)).toBeVisible();
+    await laptop.type("Typed while the server was away.");
+    await expect(notSaved(laptop.page)).toBeVisible();
   });
-  await laptop.page.getByRole("button", { name: "retry" }).click();
-  await expect(laptop.page.getByText(/^Draft saved/)).toBeVisible();
-  await laptop.publish("Typed while the server was away.");
+  // Nothing to press: it is sent again by itself.
+  await expectSaved(laptop.page);
+  expect(await canvasBody(client, id)).toContain("Typed while the server was away.");
+  await laptop.leave("Typed while the server was away.");
 });
 
 test("an agent told the server is away can carry on, and hears so in the exit code", async ({ cadenza, claude }) => {

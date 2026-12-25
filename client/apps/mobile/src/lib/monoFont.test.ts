@@ -50,3 +50,12 @@ describe("bundled fonts", () => {
     expect(paths[0]).toBe("./assets/fonts/GeistMono_400Regular.ttf");
   });
 });
+
+// The note editor's page is themed by the web's rules, which name variable fonts ("Geist Variable"); the phone hands
+// its files under the family and under "<family> Variable". So each pair's first names must be these families.
+it("names the families the web theme asks for first, for every font pair", () => {
+  const first = (stack: string) => (/^"([^"]+)"/.exec(stack)?.[1] ?? "").replace(/ Variable$/, "");
+  for (const pair of FONT_PAIRS) {
+    expect({ mono: first(pair.mono), sans: first(pair.prose) }).toEqual(FONT_FAMILIES[pair.id]);
+  }
+});

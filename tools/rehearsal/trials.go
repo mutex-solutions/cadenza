@@ -17,6 +17,7 @@ type before struct {
 	files map[string]string // file on disk → hash
 	dump  string            // pg_dump's file; empty on SQLite
 	seen  map[string][]byte // what everybody saw
+	notes []*note           // the canvases of notes.go as they were
 }
 
 // upgradeAlone upgrades a copy that nobody uses and compares every row and
@@ -41,7 +42,7 @@ func (r *run) upgradeAlone(ctx context.Context, b before) (tables, []int64, erro
 	}
 	ran := newVersions(b.rows, rows)
 	r.report.say("migrations that ran: %v; %d rows in %d tables before", ran, b.rows.count(), len(b.rows))
-	r.report.differences(compareRows(b.rows, rows), rowRules)
+	r.report.differences(compareRows(b.rows, rows), from(r.options.release, rowRules))
 	r.compareFiles(b, s)
 	return rows, ran, nil
 }

@@ -1,12 +1,13 @@
 /** The reply form on the selected post: a note, with photos. */
 import { useEffect } from "react";
 import { View } from "react-native";
-import { Text, TextInput } from "../../../ui/Text";
+import { Text } from "../../../ui/Text";
 import { answerWords, commentRecipient, stillThere, wordsKey } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView } from "@cadenza/app-transport/api";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
+import { Field } from "../../../ui/Field";
 import { Message } from "../../../ui/Message";
 import { RecipientLine, useRecipient } from "../Recipient";
 import { PhotoRow } from "./PhotoRow";
@@ -51,14 +52,15 @@ export function ReplyForm(props: ReplyFormProps) {
         {props.version ? `About version ${props.version}` : "About"}: {props.post.title || "Untitled"}
       </Text>
       {props.stale ? <Message kind="error">{answerWords.olderVersion(props.version)}</Message> : null}
-      <TextInput
-        accessibilityLabel="Your note"
+      <Field
+        testID="reply-note"
+        label="Your note"
+        inCard
         placeholder={S.artifact.writeNote}
-        placeholderTextColor={colors.muted}
         multiline
         value={text}
         onChangeText={setText}
-        style={[styles.input, { color: colors.text, borderColor: colors.line }]}
+        style={styles.input}
       />
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
       <RecipientLine {...to.line} />

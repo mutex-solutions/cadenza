@@ -27,6 +27,10 @@ describe("buildHostHtml", () => {
     expect(page).toContain("media-src 'self' data: blob: https://files.example;");
   });
 
+  it("loads the part that draws a page in the post", () => {
+    expect(html).toContain('inpage: function () { return part("inpage"); }');
+  });
+
   it("loads the viewer from the server and defines the bridge", () => {
     expect(html).toContain('<script src="/viewer/viewer.js"></script>');
     expect(html.indexOf("/viewer/viewer.js")).toBeLessThan(html.indexOf("window.__cz ="));
@@ -75,6 +79,7 @@ describe("hostStyles", () => {
     text: "#E9E9EE",
     text2: "#A6A6B0",
     muted: "#7E7E89",
+    mutedOnFill: "#B3B3BC",
     accent: "#A594FF",
     good: "#59C48B",
     bad: "#F2766E",
@@ -87,12 +92,19 @@ describe("hostStyles", () => {
     expect(css).toContain("--cz-surface:#1E1E21");
     expect(css).not.toMatch(/0b0f14|0f141b/i);
   });
+  it("draws the quiet text of a question on its tinted card in the stronger colour", () => {
+    const css = hostStyles(c, "dark");
+    expect(css).toContain("--cz-muted-on-fill:#B3B3BC");
+    expect(css).toContain("#posts .cz-q{--cz-muted:var(--cz-muted-on-fill);");
+  });
   it("leaves picking instructions and Cancel to the native reader", () => {
     expect(hostStyles(c, "dark")).toContain("#posts .cz-pickbar{display:none}");
   });
   it("letters each block ([A] Summary) and reads at 17/27", () => {
     const css = hostStyles(c, "dark");
     expect(css).toContain("counter(blk,upper-alpha)");
+    // The letter is for the eye: a screen reader would say "[]" before each heading.
+    expect(css).toContain('"]" / ""');
     expect(css).toContain("17px/27px");
   });
   it("is used by the page, and the page no longer repeats each post's title", () => {
@@ -106,6 +118,8 @@ describe("hostStyles", () => {
     expect(css).toContain('font:19.1px/30.4px "IBM Plex Sans",system-ui');
     expect(css).toContain('--cz-mono:"IBM Plex Mono",ui-monospace');
     expect(css).toContain(".cz-md{font-size:19.1px;line-height:30.4px}");
+    // The headings of a template's parts too, like the screen around them.
+    expect(css).toContain('h3{font:600 15px/24px "IBM Plex Mono",ui-monospace');
     expect(hostStyles(c, "dark", { scale: 0.875, sans: 'x";}body{', mono: "" })).toContain('font:14.9px/23.6px "xbody",system-ui');
   });
 });

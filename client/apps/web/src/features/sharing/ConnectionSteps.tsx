@@ -1,3 +1,4 @@
+import { SpokenCode } from "../../app/SpokenCode.tsx";
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import type { ConnectionStart } from "@cadenza/app-transport/api";
 import { connectionLine } from "@cadenza/app-state";
@@ -33,8 +34,8 @@ export function ConnectionSteps({
       {conn.status === "pending" && !ended && (
         <div className="set-connect-body">
           <p>
-            Confirm code <b className="mono">{conn.code}</b> on {there}, signed in to the account you want to use. Once connected,{" "}
-            {connectionLine(here)}
+            Confirm code <SpokenCode className="mono" code={conn.code} /> on {there}, signed in to the account you want to use. Once
+            connected, {connectionLine(here)}
           </p>
           <div className="btn-row">
             <a className="btn pri" href={conn.confirm_url} target="_blank" rel="noopener noreferrer">

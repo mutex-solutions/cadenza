@@ -55,3 +55,48 @@ describe("an answer from before what you did", () => {
     expect(row("a2")?.starred).toBe(true);
   });
 });
+
+describe("the end of the list, reached twice before its next page is here", () => {
+  const rows = Array.from({ length: 8 }, (_, n) => libItem(`a${n}`, { updated_at: NOW - n }));
+
+  it("asks for the page once, so a late second answer can't set the list back to an earlier page", async () => {
+    const { client } = fakeLibrary(rows);
+    const call = client.call.bind(client) as (n: string, o?: { query?: { cursor?: string } }) => Promise<unknown>;
+    const late: (() => void)[] = [];
+    let asked = 0;
+    (client as { call: unknown }).call = async (n: string, o?: { query?: { cursor?: string } }) => {
+      const answer = await call(n, o);
+      if (o?.query?.cursor === "after:a1" && ++asked === 2) await new Promise<void>((go) => late.push(go));
+      return answer;
+    };
+    const store = new SourcesLibraryStore({ connections: [{ source: HOME, client }], now: () => NOW, pageSize: 2 });
+    store.setGroupBy("none");
+    await store.refresh();
+    const shown = () => store.getState().libs[0]?.items.length;
+    const first = store.loadMore("home");
+    const second = store.loadMore("home");
+    await first;
+    await store.loadMore("home");
+    late.forEach((go) => go());
+    await second;
+    expect(shown()).toBe(6);
+    // The phone's list asks again only after it grew: a page that adds nothing would end it here.
+    await store.loadMore("home");
+    expect(shown()).toBe(8);
+    expect(asked).toBe(1);
+  });
+
+  it("asks again when the page could not be fetched", async () => {
+    const server = fakeLibrary(rows);
+    const store = new SourcesLibraryStore({ connections: [{ source: HOME, client: server.client }], now: () => NOW, pageSize: 2 });
+    // One flat list: no session asks for rows of its own, so only the page counts.
+    store.setGroupBy("none");
+    await store.refresh();
+    server.fail = new ApiError("internal", "Broken", 500);
+    await store.loadMore("home");
+    server.fail = undefined;
+    await store.loadMore("home");
+    expect(store.getState().libs[0]?.items).toHaveLength(4);
+    expect(server.asked.filter((q) => q.cursor === "after:a1")).toHaveLength(2);
+  });
+});

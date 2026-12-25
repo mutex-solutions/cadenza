@@ -54,6 +54,7 @@ func (r *run) fill(ctx context.Context) {
 		r.artifact(ctx, who, i)
 	})
 	r.shareAll(ctx)
+	r.fillNotes(ctx)
 	r.fillByCLI(ctx)
 	// Last: from here on the owner's password alone does not sign in.
 	r.addPasskey(ctx, owner)
@@ -242,11 +243,15 @@ func (r *run) state(ctx context.Context, who *person, id string, i int) {
 	}
 }
 
-// backdate makes half of the removed copies old: the API can't remove a copy
-// last week. The server is stopped.
+// draftsRested is how old the drafts are: nobody upgrades the minute after everybody wrote.
+const draftsRested = 48 * time.Hour
+
+// backdate makes the drafts and half of the removed copies old, which the API
+// can't. The server is stopped.
 func (r *run) backdate(ctx context.Context) error {
 	at := time.Now().Add(-removedLongAgo).UnixMilli()
-	return r.site.exec(ctx, fmt.Sprintf(`UPDATE copies SET removed_at = %d WHERE removed_at IS NOT NULL AND content LIKE '%%%s%%'`, at, goneText))
+	return r.site.exec(ctx, fmt.Sprintf(`UPDATE drafts SET updated_at = updated_at - %d`, draftsRested.Milliseconds()),
+		fmt.Sprintf(`UPDATE copies SET removed_at = %d WHERE removed_at IS NOT NULL AND content LIKE '%%%s%%'`, at, goneText))
 }
 
 func joined(parts ...string) string { return strings.Join(parts, "\n\n") }

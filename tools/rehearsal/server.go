@@ -17,6 +17,7 @@ import (
 const (
 	startLimit = 5 * time.Minute
 	stopLimit  = time.Minute
+	dumpLimit  = 10 * time.Second
 	poll       = 10 * time.Millisecond
 )
 
@@ -29,6 +30,7 @@ type host struct {
 	port  int
 	smtp  string // host:port of the mail sink
 	relay string // the push relay stand-in's address
+	dumps string // the folder for what a server that did not stop was doing
 	// locked is CADENZA_MODE=public, as on Hosted; the seeder needs the mode open.
 	locked bool
 }
@@ -39,6 +41,7 @@ func (h host) url() string { return fmt.Sprintf("http://localhost:%d", h.port) }
 type server struct {
 	cmd     *exec.Cmd
 	log     string
+	dumps   string
 	started time.Time
 	done    chan struct{}
 	err     error
@@ -62,7 +65,7 @@ func (h host) env(s site) []string {
 
 // spawn starts a server program and does not wait for it.
 func (h host) spawn(bin string, s site) (*server, error) {
-	srv := &server{log: filepath.Join(s.dir, "server.log"), done: make(chan struct{})}
+	srv := &server{log: filepath.Join(s.dir, "server.log"), dumps: h.dumps, done: make(chan struct{})}
 	f, err := os.OpenFile(srv.log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, err
@@ -134,7 +137,9 @@ func (s *server) running() bool {
 }
 
 // stop ends the server as an update does.
-func (s *server) stop() error {
+func (s *server) stop() error { return s.stopWithin(stopLimit) }
+
+func (s *server) stopWithin(limit time.Duration) error {
 	if !s.running() {
 		return fmt.Errorf("the server had ended by itself (%w): %s", s.err, s.tail())
 	}
@@ -143,14 +148,39 @@ func (s *server) stop() error {
 	}
 	select {
 	case <-s.done:
-	case <-time.After(stopLimit):
-		s.kill()
-		return errors.New("the server did not stop when told to")
+	case <-time.After(limit):
+		return s.stuck(limit)
 	}
 	if !errors.Is(s.err, errEnded) {
 		return fmt.Errorf("the server stopped with an error (%w): %s", s.err, s.tail())
 	}
 	return nil
+}
+
+// stuck ends a server that did not stop and keeps what each of its goroutines
+// was doing, which a Go program writes to its log on SIGQUIT: one that waits
+// in an fsync has a slow disk, any other hangs.
+func (s *server) stuck(limit time.Duration) error {
+	said := s.tail()
+	before, _ := os.ReadFile(s.log)
+	_ = s.cmd.Process.Signal(syscall.SIGQUIT)
+	select {
+	case <-s.done:
+	case <-time.After(dumpLimit):
+		s.kill()
+	}
+	after, _ := os.ReadFile(s.log)
+	doing := "what it was doing is in "
+	f, err := os.CreateTemp(s.dumps, "did-not-stop-*.log")
+	if err == nil {
+		_, err = f.Write(after[min(len(before), len(after)):])
+		err = errors.Join(err, f.Close())
+		doing += f.Name()
+	}
+	if err != nil {
+		doing = "what it was doing could not be kept: " + err.Error()
+	}
+	return fmt.Errorf("%s did not stop within %s of being told to; %s; its log ended with: %s", s.cmd.Path, limit, doing, said)
 }
 
 // kill ends the server as a crash or a power cut does.

@@ -31,12 +31,12 @@ const CSS = `
 .cz-contents-part span{display:block;color:var(--_muted)}
 .cz-page-note{color:var(--_muted);font-size:14px;margin:0 0 12px}
 .cz-fold{font:inherit;color:inherit;background:none;border:0;padding:6px 0;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-align:left}
-.cz-fold::before{content:"▸";color:var(--_muted)}
-.cz-fold[aria-expanded=true]::before{content:"▾"}
+.cz-fold::before{content:"▸";content:"▸" / "";color:var(--_muted)}
+.cz-fold[aria-expanded=true]::before{content:"▾";content:"▾" / ""}
 .cz-folded>:not(h3){display:none}
 .cz-folded{margin-bottom:8px}
 a.cz-inner{color:var(--_accent);text-decoration:none;border-bottom:1px dotted currentColor;cursor:pointer}
-a.cz-inner::after{content:" ›"}
+a.cz-inner::after{content:" ›";content:" ›" / ""}
 .cz-paged .cz-slot>h3::before{display:none}
 .cz-paged [hidden]{display:none}
 `;

@@ -48,6 +48,19 @@ const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://cadenza.work.example", "Work");
 
 describe("SettingsScreen", () => {
+  it("wraps Show the welcome again under Sources instead of running off the edge with large text", async () => {
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    expect(screen.getByTestId("show-welcome").parent).toHaveStyle({ flexDirection: "row", flexWrap: "wrap" });
+  });
+  it("says Style, Colours and Font once: the heading, not the choices under it as well", async () => {
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    for (const name of ["Style", "Colours", "Font"]) {
+      expect(screen.getByRole("header", { name })).toBeTruthy();
+      expect(screen.queryAllByLabelText(name)).toEqual([]);
+    }
+  });
   it("moves a screen reader to its title when it opens, and to a source's name on its page", async () => {
     const reader = screenReaderOn();
     const { Wrapper } = shellOf([HOME, WORK], { signedIn: [WORK.id] });

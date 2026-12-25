@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { accountName, accountQuota, type AdminUser } from "@cadenza/app-state";
+import { accountName, accountQuota, type AdminUser } from "@cadenza/app-state/web";
 import { Confirm, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
