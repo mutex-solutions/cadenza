@@ -44,8 +44,8 @@ pnpm format <files>   # Prettier --write
 ## Conventions
 
 - One component per file, test next to it (`Thing.tsx`, `Thing.test.tsx`).
-- Barrels only at a package's `src/index.ts`, with named re-exports, never
-  `export *`. Inside a package or feature, import the file directly.
+- Barrels only at a package's `src/index.ts` (and `app-state`'s `src/web.ts`, for what the phone must not carry),
+  with named re-exports, never `export *`. Inside a package or feature, import the file directly.
 - A short leading comment says what a module is for; inline comments only for
   a non-obvious why. No `utils`/`helpers`/`common` files.
 

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { type AdminUser, accountName, dayLabel, filterUsers, isDisabled, lastActiveLabel, roleLabel, usageLabel } from "@cadenza/app-state";
+import {
+  type AdminUser,
+  accountName,
+  dayLabel,
+  filterUsers,
+  isDisabled,
+  lastActiveLabel,
+  roleLabel,
+  usageLabel,
+} from "@cadenza/app-state/web";
 import type { Invite, InviteOutput, Me } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, Icon, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";

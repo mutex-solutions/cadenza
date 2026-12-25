@@ -9,6 +9,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./web": "./src/web.ts",
     "./test/library": "./src/test/library.ts",
     "./test/png": "./src/test/png.ts",
     "./test/notes": "./src/test/noteServer.ts"

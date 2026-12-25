@@ -20,6 +20,8 @@ no DOM, no React; imports only `@cadenza/app-transport`.
   phone's PKCE sign-in and token refresh).
 - `src/devices/`, `src/accounts/`: device approval, account admin wording.
 - `src/format.ts`, `src/image.ts`: times and sizes; photo to WebP.
+- `src/web.ts`: what only the web app uses, as `@cadenza/app-state/web`. The phone's bundler takes in every file
+  `index.ts` names, used or not, and the phone's code has a size budget: a rule only the web needs goes here.
 - `src/test/library.ts`: library fixtures, `@cadenza/app-state/test/library`.
 - `src/test/noteServer.ts`: a server that keeps notes, in memory, `@cadenza/app-state/test/notes`.
 

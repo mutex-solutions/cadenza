@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
-import { appRequest } from "@cadenza/app-state";
+import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";

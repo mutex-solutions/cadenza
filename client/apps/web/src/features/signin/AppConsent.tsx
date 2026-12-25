@@ -3,7 +3,7 @@
  * any page can link here with an app's challenge, so the person confirms
  * that they started signing in from the Cadenza app on this device.
  */
-import { appRequest } from "@cadenza/app-state";
+import { appRequest } from "@cadenza/app-state/web";
 import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { handOffToApp } from "./webauthn.ts";

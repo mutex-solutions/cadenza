@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PLACE_EVENT } from "@cadenza/app-state";
+import { PLACE_EVENT } from "@cadenza/app-state/web";
 import { renderPost } from "./core.ts";
 import { ref } from "./test/fixtures.ts";
 import { options } from "./test/setup.ts";

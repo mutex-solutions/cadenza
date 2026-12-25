@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { isAdmin, type SettingsStore } from "@cadenza/app-state";
+import { type SettingsStore } from "@cadenza/app-state";
+import { isAdmin } from "@cadenza/app-state/web";
 import { ApiError } from "@cadenza/app-transport";
 import type { PendingPairing } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";

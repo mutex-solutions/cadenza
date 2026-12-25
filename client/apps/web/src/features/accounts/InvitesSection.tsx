@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { dayLabel } from "@cadenza/app-state";
+import { dayLabel } from "@cadenza/app-state/web";
 import type { Invite, InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";

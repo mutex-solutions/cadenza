@@ -4,7 +4,6 @@
 import {
   isRefused,
   mergeNote,
-  NoteFiles,
   NoteHold,
   NoteWaits,
   sameText,
@@ -13,6 +12,7 @@ import {
   type NoteStrip,
   type OldDraft,
 } from "@cadenza/app-state";
+import { NoteFiles } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNotes } from "../../../app/keptNotes.ts";

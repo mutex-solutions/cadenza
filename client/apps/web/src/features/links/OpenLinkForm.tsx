@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { linkOpened, typedAddress } from "@cadenza/app-state";
+import { linkOpened } from "@cadenza/app-state";
+import { typedAddress } from "@cadenza/app-state/web";
 import { Button, ErrorText, TextField } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";

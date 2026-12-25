@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isAdmin } from "@cadenza/app-state";
+import { isAdmin } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
