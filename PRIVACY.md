@@ -4,11 +4,11 @@ Last updated: 2026-12-25
 
 Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
 only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
-[cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions operates that server for you using the
-same open-source code. The Cadenza project itself collects no work, names, addresses or accounts from self-hosted
-servers. From v0.3.7 a server asks the project once a day for the newest version, and the project counts servers by that
-request; the person who runs the server can turn it off, also before the first start
-([The daily update check of a server](#the-daily-update-check-of-a-server)).
+[cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions operates that server for you using the same
+open-source code. The Cadenza project itself collects no work, names or accounts from self-hosted servers and stores no
+addresses of them. From v0.3.7 a server asks the project once a day for the newest version, and the project counts
+servers by that request. The first one leaves a day after the server first starts, so the person who runs it can turn it
+off before anything is sent ([The daily update check of a server](#the-daily-update-check-of-a-server)).
 
 Mutex Solutions runs these network services, described below: Cadenza Hosted, the default push relay for configured
 official phone app builds, the update service for the official phone apps, and the update check of servers. All but the
@@ -83,19 +83,24 @@ update check off. The official phone apps check the update service each time the
 
 ## The daily update check of a server
 
-Releases of the server from v0.3.7 on ask `updates.mutex.solutions` for the newest version when the server first starts
-and then once a day. The request carries a random id that was made for this and is kept in the server's database, the
-server's version, how it was installed (Docker Compose, Homebrew, the plain program or unknown) and its mode (local or
-public). It carries no address or domain of the server, no name, no email address, no content and no numbers about them.
+Releases of the server from v0.3.7 on ask `updates.mutex.solutions` for the newest version once a day, the first time a
+day after the server first starts with such a release. Until then **Admin → Server → Updates** says when it begins. The
+request carries a random id that was made for this and is kept in the server's database, the server's version, how it
+was installed (Docker Compose, Homebrew, the plain program or unknown) and its mode (local or public). It holds no
+address or domain of the server, no name, no email address, no content and no numbers about them.
 
-Mutex Solutions counts servers by it. It keeps a hash of the id with the times and versions for 90 days after the last
-request. A copy under that hash goes to PostHog, an analytics service, in the US, which keeps it as long as our plan there
-does (one year on the free plan). Like any web request it comes from the server's IP address, and it passes through
-Cloudflare; our service does not read, store or log the address.
+Mutex Solutions counts servers by it. For 90 days it keeps a hash of the id with the times, the versions, the install
+method and the mode; the first and last time and version stay until 90 days after the last request. Totals without any
+id are kept for good: how many servers were active and how many were new on each day, and the days and versions with a
+sudden jump of new ones. A copy of each day's request under that hash goes to PostHog, an analytics service, in the US,
+which keeps it as long as our plan there does (one year on the free plan). Like any web request it comes from the
+server's IP address. Cloudflare, which carries our traffic, sees that address; our service does not read, store or log
+it.
 
 Whoever runs the server turns it off under **Admin → Server → Updates**, with `CADENZA_UPDATE_CHECK=off` or with
-`DO_NOT_TRACK=1`, also before the first start. Every field, what is kept and how to see the request yourself:
-[The update check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md).
+`DO_NOT_TRACK=1`. Done within the first day, or before the first start, nothing is ever sent. Every field, what is kept
+and how to see the request yourself: [The update
+check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md).
 
 ## What the apps do not do
 

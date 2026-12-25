@@ -6,8 +6,10 @@ Once a day a Cadenza server asks the project for the newest version. Two things 
 - the project learns how many servers run and how that number grows. Counting is all it is for. The project keeps the
   requests under a hash of a random id, and [a copy goes to PostHog](#what-the-receiver-keeps), an analytics service, in the US.
 
-It is **on by default** from v0.3.7, and the first request leaves when the server first starts. It is easy to
-[turn off](#turn-it-off), also [before the first start](#before-the-first-start): then there is no request at all.
+It is **on by default** from v0.3.7, and the first request leaves **a day after the server first starts** with that
+version or a later one. Until then **Admin → Server → Updates** says when it begins. It is easy to [turn
+off](#turn-it-off): do it within that day, or [before the first start](#before-the-first-start), and there is no request
+at all.
 
 ## What is sent
 
@@ -28,24 +30,29 @@ HTTP itself adds `Host` (the receiver's name) and, on HTTP/1.1, `Connection: clo
 redirect is not followed. A test compares the whole request with this list
 (`internal/infrastructure/updatecheck/client_test.go`).
 
-**Never sent:** the server's address or domain; names; e-mail addresses; titles or content; how many of anything you
-have; what anybody does on the server.
+**Never in the request:** the server's address or domain; names; e-mail addresses; titles or content; how many of
+anything you have; what anybody does on the server. Like every request on the internet it **comes from** the address of
+your server or network. Cloudflare, which carries it, sees that address; the project [does not store
+it](#what-the-receiver-keeps).
 
 **Admin → Server → Updates** shows the request of your server, id included.
 
 ## When
 
-- **At the first start**, so before anybody has signed in. A server that updates from a version before v0.3.7 asks at the
-  first start of the new version. The install scripts say so before they start a new server, and the server's log says so
-  with the first request.
+- **The first time a day after the first start** of v0.3.7 or later, by the server's clock. That holds for a new server and
+  for an update, however it was installed, so whoever runs it can turn the check off before anything is sent. The server
+  makes its id at that start and writes the time of the first request to its log. **Admin → Server → Updates** shows the
+  time with the switch, and the **Admin** item of the library's menu names the check once in each admin's browser. The
+  install scripts say it too, before they start a server that had no update check yet.
 - Then **once every 24 hours**, plus up to 30 minutes at random and up to 10 minutes until the server looks. It is one
   request per database: of several servers on one Postgres database only one runs at a time, and the others wait.
 - A request ends after 10 seconds at the latest. When it fails there is no retry before the next day.
 - It never delays the start of the server or a request of a person. Only the switch in the web app waits for it.
 
-The id is in the database and nowhere else. A restart, an update and a new container keep it, and so does turning the check
-off and on again, because a new id would count your server twice. A restored backup has the id of the original, and
-the two count as one. A server that is off from its first start has no id.
+The server keeps the id in its database only. It shows it to its admins in **Admin → Server**, and in [`log`
+mode](#look-at-the-request-yourself) it writes it to its log. A restart, an update and a new container keep it, and so
+does turning the check off and on again, because a new id would count your server twice. A restored backup has the id of
+the original, and the two count as one. A server that is off from its first start has no id.
 
 ## Turn it off
 
@@ -67,7 +74,7 @@ waits for its end, and once it shows off no request leaves any more.
 
 ### Before the first start
 
-The web app is there only after the first start, and the first request leaves with that start. To send none, for a new
+The switch in the web app is enough: nothing leaves in the first day. To have the check off from the start, for a new
 server and for one that updates from a version before v0.3.7, give the install script the setting, which it saves:
 
 ```sh
@@ -81,11 +88,12 @@ With Homebrew, `docker run -e CADENZA_UPDATE_CHECK=off …` or a server of your 
 ### A Compose folder from before v0.3.7
 
 **`./up.sh update` in such a folder starts v0.3.7 with the check on, whatever `.env` or the shell says.** So does a new
-`CADENZA_VERSION` in `.env` with `docker compose up -d`. Both keep the old stack file, which does not pass the setting to
-the server, and the old `up.sh` does not know about it. To update with the check off, use `install-docker.sh` as above
-instead: it brings the new stack files and keeps your data and settings. For a folder other than `~/cadenza`, add
-`CADENZA_COMPOSE_DIR=<folder>` in front of `sh`. If you edited the stack file it stays in use, and the new `up.sh` stops
-before it starts the new version and says what to add.
+`CADENZA_VERSION` in `.env` with `docker compose up -d`. Both keep the old stack file, which does not pass the setting
+to the server, and the old `up.sh` does not know about it. Nothing is sent for a day, so the switch in **Admin →
+Server** is in time. To turn it off by the setting, update with `install-docker.sh` as above instead: it brings the new
+stack files and keeps your data and settings. For a folder other than `~/cadenza`, add `CADENZA_COMPOSE_DIR=<folder>` in
+front of `sh`. If you edited the stack file it stays in use, and the new `up.sh` stops before it starts the new version
+and says what to add.
 
 To keep the old files, first put the setting in `compose.override.yml`, then update:
 
@@ -157,9 +165,9 @@ rows below, and answers with the newest version. This is all it keeps about inst
 - **The copy at PostHog is kept as long as the project's plan there keeps events** (one year on the free plan), not for
   the 90 days above.
 - **Shared.** The service also serves other apps of the project. Each app has its own key, and its rows are kept apart.
-- **No address.** The receiver's code does not read, store or log the address a request comes from, or a location, and it
-  writes no log line per request. Cloudflare, which carries the traffic, sees the connecting address, as it does for every
-  site it serves.
+- **No address is stored.** Cloudflare, which carries the traffic for the project, sees the address each request comes
+  from, as it does for every site it serves. The receiver's code does not read, store or log that address or a location, and
+  it writes no log line per request.
 - **Backup.** The database is copied to private storage of the project at Cloudflare (R2). A deleted row can be in that
   copy for about 8 days more.
 - Only the project can read the numbers. The receiver has no public page with them.
@@ -173,7 +181,7 @@ version number only, and shows it to its owner and admins while it is newer than
 
 ## When it does not get through
 
-**Admin → Server → Updates** shows the last request and its result.
+**Admin → Server → Updates** shows the last request and its result, and before the first one when it leaves.
 
 - `unreachable`: the server has no way to the internet. That is fine; nothing depends on the check. A server behind a proxy
   uses `HTTPS_PROXY` and `NO_PROXY` of its environment. Other calls of the server may read the same two variables, so list
