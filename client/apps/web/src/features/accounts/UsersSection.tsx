@@ -129,7 +129,7 @@ export function UsersSection({ me }: { me: Me }) {
           )}
         </ul>
       )}
-      <p className="set-note">Admins never see anyone&apos;s content, only what&apos;s attached to a report.</p>
+      <p className="set-note">Admins never see anyone&apos;s content, only what is reported to them.</p>
       {openUser && <UserSheet me={me} user={openUser} onClose={() => setOpen(null)} onChanged={changed} />}
       {inviting && (
         <Dialog

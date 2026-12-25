@@ -59,13 +59,8 @@ func (s *Service) fileReport(ctx context.Context, row *Shared, kind, reason, why
 // which version was reported (its sender may update it since) and its text,
 // and what else it holds by name, since its files stay closed to them.
 func snapshotOf(c CopyContent) string {
-	return fmt.Sprintf("%s\nVersion %d\n\n%s", c.Title, c.Version, textOf(c))
-}
-
-// textOf is a snapshot's part below its heading.
-func textOf(c CopyContent) string {
 	var b strings.Builder
-	b.WriteString(c.Summary)
+	fmt.Fprintf(&b, "%s\nVersion %d\n\n%s", c.Title, c.Version, c.Summary)
 	for _, a := range c.Post.Attachments {
 		switch {
 		case a.File != nil:

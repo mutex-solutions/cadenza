@@ -220,8 +220,8 @@ func TestReportShared(t *testing.T) {
 	}
 	open, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)
-	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.Since != "" {
-		t.Fatalf("snapshot %q, since %q", open.Snapshot, open.Since)
+	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopySame {
+		t.Fatalf("snapshot %q, copy %q", open.Snapshot, open.CopyState)
 	}
 
 	// A copy that holds something else by now is news to the admins.
@@ -238,13 +238,13 @@ func TestReportShared(t *testing.T) {
 	// was reported any more, and later that it is gone.
 	open, err = f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)
-	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.Since != account.ReportedChanged {
-		t.Fatalf("after the sender changed the copy: snapshot %q, since %q", open.Snapshot, open.Since)
+	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopyChanged {
+		t.Fatalf("after the sender changed the copy: snapshot %q, copy %q", open.Snapshot, open.CopyState)
 	}
 	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
 	open, err = f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)
-	if open.Since != account.ReportedGone {
-		t.Fatalf("after the sender took the copy back: since %q", open.Since)
+	if open.CopyState != account.CopyGone {
+		t.Fatalf("after the sender took the copy back: copy %q", open.CopyState)
 	}
 }

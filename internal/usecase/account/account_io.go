@@ -126,6 +126,13 @@ const (
 	ReportSuspended = "suspended" // the account behind it was suspended
 )
 
+// What became of a reported copy since its report.
+const (
+	CopySame    = "same"
+	CopyChanged = "changed" // its sender updated it
+	CopyGone    = "gone"    // taken back or removed
+)
+
 // ReportSummary is a report in the admins' list: never the snapshot.
 type ReportSummary struct {
 	ID          string `json:"id"`
@@ -150,16 +157,12 @@ type ReportList struct {
 type ReportView struct {
 	ReportSummary
 	Snapshot string `json:"snapshot"` // text of the reported copy as it was
-	// Since is what happened to the copy after the report: ReportedChanged,
-	// ReportedGone, or "" when it is as it was reported.
-	Since string `json:"since,omitempty"`
+	// CopyState is what became of the copy since (CopySame, CopyChanged or
+	// CopyGone), while the report is open.
+	CopyState string `json:"copy_state,omitempty"`
+	// CopyNow is the text of a changed copy as it is now, made as Snapshot was.
+	CopyNow string `json:"copy_now,omitempty"`
 }
-
-// What a reported copy is by now (ReportView.Since).
-const (
-	ReportedChanged = "changed" // its sender put something else in it
-	ReportedGone    = "gone"    // it is no longer shared
-)
 
 // ReportResolveInput closes a report: dismiss, remove or suspend.
 type ReportResolveInput struct {

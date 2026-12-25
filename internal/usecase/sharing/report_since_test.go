@@ -46,40 +46,22 @@ func TestAnUntouchedCopyIsNotCalledChanged(t *testing.T) {
 			f := setup(t)
 			id, _ := f.textOnly(t, body)
 			must(t, f.Sharing.ReportShared(ctx, f.chi, id, "rude"))
-			if open := f.onlyReport(t); open.Since != "" {
-				t.Fatalf("since %q for a copy nobody changed", open.Since)
+			if open := f.onlyReport(t); open.CopyState != account.CopySame {
+				t.Fatalf("a copy nobody changed is %q", open.CopyState)
 			}
 		})
 	}
 }
 
-// A report from v0.3.3 has a snapshot without the version line. After the
-// upgrade its copy is called changed only when its text is another one.
-func TestAReportFromBeforeTheUpgradeIsComparedByItsText(t *testing.T) {
-	for snapshot, want := range map[string]string{"Notes\n\ntext": "", "Notes\n\nanother text": account.ReportedChanged} {
-		t.Run("since "+want, func(t *testing.T) {
-			f := setup(t)
-			id, sent := f.textOnly(t, "text")
-			must(t, f.Sharing.ReportShared(ctx, f.chi, id, "rude"))
-			now, err := f.Store.Account().GetAccountReport(ctx, f.onlyReport(t).ID)
-			must(t, err)
-			old, err := f.Accounts.FileReport(ctx, account.NewReport{Kind: now.Kind, AccountID: now.AccountID, TargetRef: now.TargetRef,
-				Reason: "rude", Snapshot: snapshot})
-			must(t, err)
-			since := func() string {
-				t.Helper()
-				open, err := f.Accounts.OpenReport(ctx, f.ana, old)
-				must(t, err)
-				return open.Since
-			}
-			if got := since(); got != want {
-				t.Fatalf("snapshot %q: since %q, want %q", snapshot, got, want)
-			}
-			must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent))
-			if got := since(); got != account.ReportedGone {
-				t.Fatalf("snapshot %q: since %q after the copy was removed", snapshot, got)
-			}
-		})
+// A report that names no copy says nothing about one.
+func TestAReportWithoutACopySaysNothingAboutOne(t *testing.T) {
+	f := setup(t)
+	id, err := f.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportAccount, AccountID: f.chi, Reason: "spam"})
+	must(t, err)
+	open, err := f.Accounts.OpenReport(ctx, f.ana, id)
+	must(t, err)
+	if open.CopyState != "" {
+		t.Fatalf("the copy of a report without one is %q", open.CopyState)
 	}
 }
 

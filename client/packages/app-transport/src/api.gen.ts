@@ -1438,7 +1438,8 @@ export interface ReportSummary {
 
 export interface ReportView extends ReportSummary {
   snapshot: string;
-  since?: string;
+  copy_state?: string;
+  copy_now?: string;
 }
 
 export interface Response {
@@ -2270,7 +2271,7 @@ export const endpoints = {
   "invite-stop": { method: "POST", path: "/api/v1/invites/stop", auth: "none" },
   /** Reports of copies and people, open first; never the snapshot. */
   "account-reports": { method: "GET", path: "/api/v1/admin/reports", auth: "owner" },
-  /** Handle one report: its snapshot, seen only by the admin handling it. */
+  /** Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. */
   "account-report": { method: "GET", path: "/api/v1/admin/reports/{id}", auth: "owner" },
   /** Close a report: dismiss it, remove the copy or suspend the account. */
   "account-report-resolve": { method: "POST", path: "/api/v1/admin/reports/{id}/resolve", auth: "owner" },

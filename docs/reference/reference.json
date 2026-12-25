@@ -2534,7 +2534,7 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Handle one report: its snapshot, seen only by the admin handling it.",
+      "summary": "Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it.",
       "output": "ReportView"
     },
     {
