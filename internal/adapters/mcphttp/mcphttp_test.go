@@ -145,6 +145,10 @@ func TestCloudAgentFlow(t *testing.T) {
 	if out, isErr = call(t, cs, "templates", map[string]any{"name": "ui-change"}); isErr || strings.Count(out, `"guide":`) != 1 || strings.Count(out, `"example":`) != 1 {
 		t.Fatalf("templates: %s", out)
 	}
+	// The start page for web pages comes over MCP too.
+	if out, isErr = call(t, cs, "templates", map[string]any{"name": "web-page"}); isErr || !strings.Contains(out, "var(--cz-bg,") {
+		t.Fatalf("templates web-page: %s", out)
+	}
 	if out, isErr = call(t, cs, "artifacts", map[string]any{}); isErr || !strings.Contains(out, "Report") {
 		t.Fatalf("threads: %s", out)
 	}

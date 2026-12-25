@@ -33,6 +33,7 @@ Fill a template with `cadenza post --title <title> --template <name> --data <jso
 | [`code`](#code) | Showing source files or snippets inline, as code blocks. |
 | [`decision`](#decision) | A question on its own: what you want to do, why, and what happens on each answer. |
 | [`note`](#note) | Text on its own: a digest, notes, a write-up in Markdown. |
+| [`web-page`](#web-page) | One HTML page of your own: a report, a dashboard, a mock. Its guide has a start page that matches the reader's theme. |
 
 ### ui-change
 
@@ -846,6 +847,24 @@ Example `--data`:
 ```json
 {
   "body": "## Daily news · 2026-12-21\n\n- **Go 1.27 RC1** is out: range-over-func iterators in the standard library.\n- **Cloudflare** cut Workers cold starts in half.\n\nFull links below each item."
+}
+```
+
+### web-page
+
+One HTML page of your own: a report, a dashboard, a mock. Its guide has a start page that matches the reader's theme.
+
+| Slot | Block | Required | What goes in it |
+|---|---|---|---|
+| `page` | `webpage` | yes | One self-contained HTML file |
+
+Example `--data`:
+
+```json
+{
+  "page": {
+    "file": "./page.html"
+  }
 }
 ```
 

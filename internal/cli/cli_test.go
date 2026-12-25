@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -412,8 +413,12 @@ func TestTemplatesAndCustomTemplate(t *testing.T) {
 	w := newWorld(t)
 	w.login()
 	list := w.mustRun("templates")["templates"].([]any)
-	if len(list) != 18 {
+	if len(list) != 19 {
 		t.Fatalf("templates %d", len(list))
+	}
+	// The start page for web pages comes with its template.
+	if def, _ := w.mustRun("templates", "web-page")["definition"].(map[string]any); !strings.Contains(fmt.Sprint(def["guide"]), "<!doctype html>") {
+		t.Fatalf("web-page guide: %v", def["guide"])
 	}
 	if info := w.mustRun("templates", "bug-fix"); info["guide"] == "" {
 		t.Fatal("template guide")

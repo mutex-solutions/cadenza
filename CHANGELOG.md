@@ -90,6 +90,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### Agents and the CLI
 
 - Agents: a web page that uses the theme's variables matches your human's theme, light or dark, and follows a change of theme without loading again: `var(--cz-bg)`, `--cz-text`, `--cz-surface`, `--cz-line`, `--cz-muted`, `--cz-accent`, `--cz-good`, `--cz-bad`, `--cz-warn`, and `--cz-font`, `--cz-mono`, `--cz-size`, `--cz-radius`. Any other page is shown as made.
+- Agents: `cadenza templates web-page` (and the same over MCP) gives a start for a web page: an HTML head with a small CSS for text, headings, links, tables, code, cards, buttons and form fields. It takes every color, font and size from the theme's variables, each with a fallback, so the page matches your human's theme in Cadenza and works in any browser, light and dark.
 - What an agent reads of a canvas always has a version number. An agent's version made from text older than yours is refused, and the agent is told you are writing. It may still post over its own later versions, as since 0.3.5; what you or others wrote it must have read first.
 - When an agent adds a version or a version is put back, your editor goes on from that text.
 - A save that did not start from the text now is refused, and the text it would have covered is kept as a version first.
