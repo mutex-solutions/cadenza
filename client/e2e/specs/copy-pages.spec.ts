@@ -347,7 +347,7 @@ test("an open shared page drops the copy when it is taken back", async ({ browse
   const ctx = await browser.newContext();
   await ctx.addCookies([{ name: sessionCookie, value: bao.token, url: server.url }]);
   const page = await ctx.newPage();
-  const streaming = page.waitForResponse((r) => r.url().endsWith("/api/v1/events/stream"));
+  const streaming = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/events/stream");
   await page.goto(new URL(sent.link!, server.url).href);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Taken back soon");
   await expect(page.locator("#cz-view .cz-slot").first()).toBeVisible();
