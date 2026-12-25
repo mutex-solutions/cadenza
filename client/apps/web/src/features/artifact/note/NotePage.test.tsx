@@ -646,10 +646,13 @@ describe("pictures over time", () => {
         : Promise.reject(new Error("404"));
     const { editor } = await open({ id: "t_1" }, { resolveFile });
     await paste(editor, "teal.png");
-    await act(() => vi.advanceTimersByTimeAsync(10));
+    await waitFor(() => expect(editor.box.value).toContain("teal.png"));
     expect(editor.options.pictureUrl?.("teal.png")).toBeNull();
-    await pause();
-    await waitFor(() => expect(editor.options.pictureUrl?.("teal.png")).toBe("blob:sha1"));
+    // However long the upload and the save take on a busy machine: the picture is there once the save is.
+    await waitFor(async () => {
+      await pause();
+      expect(editor.options.pictureUrl?.("teal.png")).toBe("blob:sha1");
+    });
   });
 
   it("goes away with its place in the text, and is back when Undo brings the place back", async () => {
