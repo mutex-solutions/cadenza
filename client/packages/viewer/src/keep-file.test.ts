@@ -160,7 +160,7 @@ describe("a post with several files that gets another width", () => {
     const p = post();
     p.resize(900);
     const watching = resized.length;
-    expect(watching).toBe(2); // the file you are on, and whether the row scrolls
+    expect(watching).toBe(3); // the file you are on, whether the row scrolls, and how tall the strip is
     p.viewer.destroy();
     expect(stopped).toBe(watching);
     p.scrollPage(1100);

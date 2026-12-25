@@ -63,7 +63,9 @@ const DESIGNS: Record<string, [html: string, paper: string]> = {
 
 for (const kind of ["web", "public"] as const) {
   test.describe(kind, () => {
-    test("a plain report is as tall as what it shows, black on white as a browser shows it, with no bar", async ({ page }) => {
+    test("a plain report is as tall as what it shows, black on the artifact's background or on white in dark, with no bar", async ({
+      page,
+    }) => {
       const host = new Host(page, kind);
       for (const theme of [DARK, LIGHT]) {
         await page.unrouteAll();
@@ -71,9 +73,15 @@ for (const kind of ["web", "public"] as const) {
         const [inside, box] = [await host.inside(), await host.box()];
         expect(inside.fits).toBe(true);
         expect(Math.abs(box.height - inside.need)).toBeLessThanOrEqual(1);
-        // Nothing of ours colors the page: its text is the browser's black, on white, on a dark screen too.
+        // Nothing of ours colors the page: its text is the browser's black. On a light screen the artifact's
+        // background shows through; on a dark one the browser's white stands behind it.
         expect([inside.color, inside.bg, inside.bodyBg]).toEqual(["rgb(0, 0, 0)", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
-        expect(await host.painted(box.x + box.width - 3, box.y + 3)).toEqual([255, 255, 255]);
+        const [paper, around] = [
+          await host.painted(box.x + box.width - 3, box.y + 3),
+          await host.painted(box.x + box.width - 3, box.y - 3),
+        ];
+        if (theme === DARK) expect(paper).toEqual([255, 255, 255]);
+        else expect([paper, paper.join() === "255,255,255"]).toEqual([around, false]);
         // No box, no bar: the frame is as wide as the text around it and nothing is offered under it.
         const above = (await page.locator("#above").boundingBox())!;
         expect(box.x).toBeCloseTo(above.x, 0);
@@ -221,6 +229,45 @@ for (const kind of ["web", "public"] as const) {
       expect((await host.box()).height).toBeGreaterThan(800);
       await page.keyboard.press("Escape");
       await expect.poll(async () => Math.abs((await host.box()).height - box.height)).toBeLessThanOrEqual(1);
+    });
+
+    test("leaving full screen returns to the same place", async ({ page }) => {
+      const host = new Host(page, kind);
+      host.extra["big.html"] = '<!doctype html><div style="width:1200px;height:3000px">big</div>';
+      await host.open(["big"], LIGHT, 390);
+      const full = page.locator(".cz-fullscreen-btn");
+      await full.scrollIntoViewIfNeeded();
+      const at = await page.evaluate(() => window.scrollY);
+      expect(at).toBeGreaterThan(500);
+      await full.click();
+      await expect(full).toHaveText("Exit full screen");
+      await full.click();
+      await expect(full).toHaveText("Full screen");
+      expect(await page.evaluate(() => window.scrollY)).toBe(at);
+    });
+
+    test("side by side, the strip is as tall as the page on screen, and Next moves only sideways", async ({ page }) => {
+      const host = new Host(page, kind);
+      host.extra["long.html"] = '<!doctype html><div style="height:6000px">long</div>';
+      host.extra["short.html"] = '<!doctype html><div style="height:1500px">short</div>';
+      await host.open(["long", "short"], LIGHT, 390, false);
+      const tall = () => page.evaluate(() => Math.round(document.querySelector(".cz-track")!.getBoundingClientRect().height));
+      await expect.poll(tall).toBeGreaterThan(6000);
+      const next = page.getByRole("button", { name: "Next attachment" });
+      const back = page.getByRole("button", { name: "Previous attachment" });
+      await next.click();
+      await expect(page.locator(".cz-counter")).toHaveText("2 / 2");
+      await expect.poll(tall).toBeLessThan(1700);
+      await expect.poll(tall).toBeGreaterThan(1500);
+      await back.click();
+      await expect.poll(() => page.evaluate(() => document.querySelector(".cz-track")!.scrollLeft)).toBe(0);
+      await expect.poll(tall).toBeGreaterThan(6000);
+      // With both pages drawn: the page stays where it is, only the strip moves.
+      await page.evaluate(() => window.scrollTo(0, 60));
+      await next.click();
+      await expect.poll(tall).toBeLessThan(1700);
+      expect(await page.evaluate(() => window.scrollY)).toBe(60);
+      await expect(back).toBeInViewport();
     });
 
     test("a page taller than the limit stops there and scrolls inside for the rest", async ({ page }) => {
