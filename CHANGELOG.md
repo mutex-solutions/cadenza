@@ -3,6 +3,26 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.8 (unreleased)
+
+### What you notice
+
+- **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
+- Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
+- Web: reloading the library keeps your search. It is in the address now.
+- A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
+- Web, Phone: a very long text pasted into the search is cut to 256 letters. It gave an error before.
+- Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
+
+### Agents and the CLI
+
+- A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
+- API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
+
+### For admins and self-hosters
+
+- Server: two migrations (0065 and 0066) build the search index anew. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup.
+
 ## v0.3.7 (unreleased)
 
 ### What you notice
