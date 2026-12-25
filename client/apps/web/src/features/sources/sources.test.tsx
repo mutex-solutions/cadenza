@@ -5,15 +5,18 @@ import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecen
 import LibraryPage from "../library/LibraryPage.tsx";
 import { Sidebar } from "../library/Sidebar.tsx";
 import { libItem, libPage, makeServices, press, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
-import { useServices } from "../../app/services.tsx";
+import { ServicesProvider, useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
 import { App } from "../../app/App.tsx";
 import { requestUpload } from "../artifact/upload/uploadRequests.ts";
 import SourceArtifact from "./SourceArtifact.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
 import { AddSourceDialog } from "./AddSourceDialog.tsx";
-import { navigate } from "../../app/router.tsx";
+import { navigate, renameHere } from "../../app/router.tsx";
 import { foldedPref, welcomePref } from "../../app/prefs.ts";
+import { made } from "../artifact/note/test/fakeEditor.ts";
+
+vi.mock("../artifact/note/loadEditor.ts", () => ({ loadEditor: () => import("../artifact/note/test/fakeEditor.ts") }));
 
 const routes = {
   "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 })]),
@@ -292,11 +295,36 @@ describe("several sources in the library", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(location.pathname).toBe("/a/t_9"));
     act(() => navigate("/new"));
-    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Plan" } });
+    const before = made.length;
+    await waitFor(() => expect(made.length).toBe(before + 1));
+    act(() => made.at(-1)?.type("Plan"));
     await waitFor(() => expect(f.calls.some((c) => c.method === "POST" && c.url.endsWith("/api/v1/drafts"))).toBe(true), { timeout: 3000 });
     const sent = f.calls.filter((c) => c.method === "POST" && /\/(uploads|drafts)$/.test(c.url));
     expect(sent.length).toBeGreaterThanOrEqual(3);
     expect(sent.filter((c) => c.url.startsWith("https://work.example"))).toEqual([]);
+    services.sources.stop();
+  });
+
+  it("keeps the editor when its canvas gets another address: it was deleted there and goes on as a new one", async () => {
+    withWork();
+    history.replaceState(null, "", "/sources/work.example/a/t1/edit");
+    const { services } = makeServices({ ...routes, "GET /api/v1/version": () => ({ body: { server: "0.3.4", features: ["editing"] } }) });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    const view = renderWith(<SourceArtifact params={{ source: "work.example", id: "t1" }} />, services);
+    await waitFor(() => expect(document.querySelector(".cz-editor")).toBeTruthy());
+    const editor = document.querySelector<HTMLElement>(".cz-editor");
+    act(() => renameHere("/sources/work.example/new/d_1"));
+    view.rerender(
+      <ServicesProvider value={services}>
+        <SourceArtifact params={{ source: "work.example", id: "t1" }} />
+      </ServicesProvider>,
+    );
+    // Another screen that loads would hide it first.
+    expect(document.querySelector(".cz-editor")).toBe(editor);
+    expect(editor?.style.display).not.toBe("none");
     services.sources.stop();
   });
 

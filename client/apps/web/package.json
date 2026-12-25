@@ -15,6 +15,7 @@
     "@cadenza/app-state": "workspace:*",
     "@cadenza/app-transport": "workspace:*",
     "@cadenza/keys": "workspace:*",
+    "@cadenza/note-editor": "workspace:*",
     "@cadenza/strings": "workspace:*",
     "@cadenza/tokens": "workspace:*",
     "@cadenza/ui-web": "workspace:*",

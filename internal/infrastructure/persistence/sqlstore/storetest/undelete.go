@@ -386,13 +386,10 @@ func testUndeleteLimits(t *testing.T, s Store) {
 	for i := range library.MaxDrafts {
 		must(t, s.Library().CreateDraft(ctx, &library.Draft{ID: fmt.Sprintf("d_%d", i), Owner: owner, CreatedAt: t0, UpdatedAt: t0}))
 	}
-	if err := lib.Restore(ctx, owner, c.ID); !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("over the draft limit: %v", err)
-	}
-	_, err = s.Library().GetThread(ctx, owner, c.ID)
-	wantNotFound(t, err)
-	must(t, s.Library().DeleteDraft(ctx, owner, "d_0"))
+	// The canvas's draft doesn't count to the limit on drafts.
 	must(t, lib.Restore(ctx, owner, c.ID))
+	_, err = s.Library().ArtifactDraft(ctx, owner, c.ID)
+	must(t, err)
 }
 
 // grant lets a session or machine read the artifact, by the owner's hand.

@@ -1,5 +1,6 @@
 // Text at 200 % on a phone-size screen: nothing runs past the right edge and no word is cut.
 import type { Page } from "@playwright/test";
+import { canvasText, writeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
 
 const WIDTH = 390;
@@ -96,14 +97,12 @@ for (const section of ["users", "invites", "signin", "reports", "log", "server"]
     await fits(page);
   });
 
-test("the canvas editor fits at 200 % text", async ({ page }) => {
+test("the page a canvas is written on fits at 200 % text", async ({ page }) => {
   await page.goto("/new");
-  await expect(page.getByRole("textbox", { name: "Body" })).toBeEnabled();
+  await expect(canvasText(page)).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
-  await page.getByRole("textbox", { name: "Body" }).fill("Some words to look at");
-  await page.getByRole("tab", { name: "Preview" }).click();
-  await expect(page.getByRole("paragraph").filter({ hasText: "Some words" })).toBeVisible();
+  await writeCanvas(page, "A title\n\nSome words to look at\n\n- [ ] and a thing to do");
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });

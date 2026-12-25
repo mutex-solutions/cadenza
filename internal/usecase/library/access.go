@@ -328,6 +328,16 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) 
 	case permissiondomain.Ask:
 		return ArtifactContent{}, permission.NotReadable(id)
 	}
+	if t.OwnerMade() {
+		// What an agent reads of a canvas that saves itself is a version.
+		if err := s.KeepNote(ctx, a.Owner, id); err != nil {
+			return ArtifactContent{}, err
+		}
+		if row, err = s.store.GetThreadRow(ctx, a.Owner, id); err != nil {
+			return ArtifactContent{}, err
+		}
+		t = &row.Thread
+	}
 	posts, err := s.store.ListPosts(ctx, a.Owner, id)
 	if err != nil {
 		return ArtifactContent{}, err

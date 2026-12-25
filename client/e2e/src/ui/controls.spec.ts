@@ -1,5 +1,6 @@
 // Measure the seeded controls in a real browser after the fonts settle.
 import { expect } from "@playwright/test";
+import { canvasText } from "../canvas.ts";
 import { sessionCookie } from "../owner.ts";
 import { test } from "./world.ts";
 
@@ -61,15 +62,12 @@ test("canvas and draft load attachments without exposing internal URLs to the br
     if (msg.type() === "error") errors.push(msg.text());
   });
   await page.goto(`${url}/a/${ids.u1}`);
-  for (const area of [".cz-art", ".cz-md"]) {
-    if (area === ".cz-md") {
-      await page.getByRole("button", { name: "Edit", exact: true }).first().click();
-      await page.getByRole("tab", { name: "Preview" }).click();
-    }
-    await expect(page.locator(`${area} img.cz-inline-img`).first()).toHaveJSProperty("naturalWidth", 640);
-    await expect(page.locator(area).getByRole("link", { name: "copy-deck-3p.pdf" }).first()).toBeVisible();
-    expect.soft(errors.filter((e) => e.includes("cadenza-file:"))).toEqual([]);
-  }
+  await expect(page.locator(".cz-art img.cz-inline-img").first()).toHaveJSProperty("naturalWidth", 640);
+  await expect(page.locator(".cz-art").getByRole("link", { name: "copy-deck-3p.pdf" }).first()).toBeVisible();
+  // The page it is written on draws the picture too.
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await expect(canvasText(page).locator("img.md-picture").first()).toHaveJSProperty("naturalWidth", 640);
+  expect.soft(errors.filter((e) => e.includes("cadenza-file:"))).toEqual([]);
 });
 
 test("invalid form entries produce feedback without failed network requests", async ({ page, world }) => {

@@ -18,7 +18,7 @@ import (
 // still lists it.
 
 // SyncCategories are what may sync.
-var SyncCategories = map[string]bool{"appearance": true, "notifications": true, "sources": true}
+var SyncCategories = map[string]bool{"appearance": true, "notifications": true, "sources": true, "notes": true}
 
 // SyncedValue is one setting: its value, when it changed (ms) and by which
 // client.
@@ -45,7 +45,7 @@ func syncKey(owner kernel.OwnerID, category string) string {
 
 func checkCategory(category string) error {
 	if !SyncCategories[category] {
-		return kernel.Invalid("%q doesn't sync: use appearance, notifications or sources", category)
+		return kernel.Invalid("%q doesn't sync: use appearance, notifications, sources or notes", category)
 	}
 	return nil
 }

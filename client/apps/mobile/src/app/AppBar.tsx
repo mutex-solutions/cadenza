@@ -4,7 +4,8 @@ import { FermataIcon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { MONO, useTheme } from "../theme";
 
-export function AppBar(props: { onAdd: () => void; onMore: () => void }) {
+/** The library's bar. `onNote` is the one tap to a new note. */
+export function AppBar(props: { onAdd: () => void; onMore: () => void; onNote?: () => void }) {
   const { colors } = useTheme();
   return (
     <View testID="app-bar" style={styles.bar}>
@@ -13,6 +14,7 @@ export function AppBar(props: { onAdd: () => void; onMore: () => void }) {
         <Text style={[styles.name, { color: colors.text }]}>Cadenza</Text>
       </View>
       <View style={styles.fill} />
+      {props.onNote ? <IconButton icon="pen" label="New note" onPress={props.onNote} testID="new-note" /> : null}
       <IconButton icon="plus" label="Add" onPress={props.onAdd} testID="add" />
       <IconButton icon="dots" label="More" onPress={props.onMore} testID="library-more" />
     </View>

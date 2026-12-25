@@ -1,4 +1,5 @@
 import { visualizer } from "rollup-plugin-visualizer";
+import { editorChunkGroups } from "@cadenza/note-editor/chunks";
 import { defineConfig } from "vite";
 import { preloadFont } from "./scripts/preload-font.mjs";
 import { woff2Only } from "./scripts/woff2-only.mjs";
@@ -35,8 +36,11 @@ export default defineConfig({
     // chunks so each later chunk stays within its budget.
     rolldownOptions: {
       experimental: { chunkOptimization: { avoidRedundantChunkLoads: false } },
-      // All startup code in one file: it is always loaded together, and one file compresses better than twenty.
-      output: { codeSplitting: { groups: [{ name: "app", tags: ["$initial"] }] } },
+      // All startup code in one file: it is always loaded together, and one file compresses better than twenty. The
+      // note editor's packages are each cut small enough for a later chunk: a group takes its own packages only.
+      output: {
+        codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: "app", tags: ["$initial"] }, ...editorChunkGroups()] },
+      },
     },
   },
   test: {

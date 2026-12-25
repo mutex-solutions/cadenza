@@ -42,6 +42,10 @@ jest.mock("../features/settings/SourceSettingsScreen", () => ({ SourceSettingsSc
 jest.mock("../features/shared/SharedCopyScreen", () => ({ SharedCopyScreen: () => null }));
 jest.mock("../features/sources/SignInScreen", () => ({ SignInScreen: () => null }));
 jest.mock("../native/disk", () => ({ sourceDisk: () => undefined }));
+jest.mock("react-native-webview", () => ({ WebView: () => null }));
+jest.mock("../features/note/notes", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").notesModule);
+jest.mock("../native/editorPage", () => ({ editorPage: async () => "" }));
+jest.mock("../native/fontFiles", () => ({ fontFiles: async () => [] }));
 jest.mock("./useSources", () => ({ useSources: () => mockSources }));
 jest.mock("./useInstallCheck", () => ({ useInstallCheck: () => true }));
 jest.mock("./useIncoming", () => ({

@@ -19,6 +19,14 @@ module.exports = {
       to: { path: "^apps/", pathNot: "^apps/$1/" },
     },
     {
+      name: "phone-imports-web-entry",
+      comment:
+        "The phone's bundler takes in every file an entry names. @cadenza/app-state/web holds what only the web app uses: export from index.ts what the phone needs too.",
+      severity: "error",
+      from: { path: "^apps/mobile/" },
+      to: { path: "^packages/app-state/src/web\\.ts$" },
+    },
+    {
       name: "deep-import-into-package",
       comment:
         "Import a package by its name (@cadenza/app-state), never a file inside its src/. Export what you need from its index.ts, or add an entry to its exports map (a stylesheet, the generated API types, test fakes).",
@@ -33,8 +41,12 @@ module.exports = {
           "^packages/app-transport/src/api\\.gen\\.ts$",
           "^packages/app-transport/src/test/fakes\\.ts$",
           "^packages/tokens/src/look\\.ts$",
+          "^packages/app-state/src/web\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
+          "^packages/app-state/src/test/noteServer\\.ts$",
+          "^packages/note-editor/src/chunks\\.ts$",
+          "^packages/note-editor/src/phone/bridge\\.ts$",
         ],
       },
     },
@@ -80,6 +92,13 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/ui-web/" },
       to: { path: "^packages/", pathNot: "^packages/(ui-web|app-transport|app-state|tokens|keys|strings)/" },
+    },
+    {
+      name: "note-editor-imports-package",
+      comment: "@cadenza/note-editor builds on @cadenza/tokens and @cadenza/strings only.",
+      severity: "error",
+      from: { path: "^packages/note-editor/" },
+      to: { path: "^packages/", pathNot: "^packages/(note-editor|tokens|strings)/" },
     },
     {
       name: "service-imports-workspace",

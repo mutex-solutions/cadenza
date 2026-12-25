@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
+import { writeCanvas } from "../../src/canvas.ts";
 import { expect, test } from "../../src/fixtures.ts";
 import { cliBin, scratchDir, serverBin } from "../../src/paths.ts";
 
@@ -194,15 +195,12 @@ test("Who can read this", async ({ app, context }) => {
 test("the canvas editor", async ({ app, page, context }) => {
   await app.gotoLibrary();
   await app.add("New canvas");
-  await page.getByRole("textbox", { name: "Title" }).fill("Checkout notes");
-  await page
-    .getByRole("textbox", { name: "Body" })
-    .fill(
-      "# Checkout notes\n\nThe promo field stays **open** on desktop.\n\n- Say *Promo code*, never Coupon\n- Keep the total above the fold",
-    );
-  await expect(page.getByText("Draft saved")).toBeVisible();
+  await writeCanvas(
+    page,
+    "Checkout notes\nThe promo field stays **open** on desktop.\n\n- Say *Promo code*, never Coupon\n- Keep the total above the fold",
+  );
   await shot(context, app.artifact, "your-own-work-canvas");
-  await page.getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
 });
 
 test("Pair a CLI, with a computer waiting on the network", async ({ page, context, cadenza }) => {

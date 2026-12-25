@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { LibraryState } from "@cadenza/app-state";
+import type { LibraryState } from "@cadenza/app-state/web";
 import { useServices } from "../../app/services.tsx";
 import { LibraryList } from "../library/LibraryList.tsx";
 import { useLibrary } from "../library/useLibrary.ts";

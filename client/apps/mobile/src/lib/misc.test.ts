@@ -108,6 +108,9 @@ describe("navigation", () => {
       library,
       { name: "artifact", source: "home", id: "t_1", at },
     ]);
+    // An earlier version on screen is not what a link to the artifact means.
+    const earlier = navReducer([library], { type: "push", screen: { name: "artifact", source: "home", id: "t_1", version: 2 } });
+    expect(navReducer(earlier, { type: "open", source: "home", id: "t_1" })).toEqual(s);
   });
   it.each([
     [{ url: "/t/t_81" }, { id: "t_81" }],

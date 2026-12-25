@@ -1,6 +1,6 @@
 // A post with several files shows them one at a time when it is narrow and one under the other when it is wide.
 // Going from one to the other, in a window you resize or an artifact you widen, keeps the file you were reading.
-import { PLACE_EVENT, placeAt, placeMoved, readingLine, type ReadingPlace as Place } from "@cadenza/app-state";
+import { PLACE_EVENT, placeAt, placeMoved, readingLine, type ReadingPlace as Place } from "@cadenza/app-state/web";
 
 interface Current {
   get(): number;

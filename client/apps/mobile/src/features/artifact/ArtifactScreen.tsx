@@ -58,8 +58,8 @@ function shownError(failure: unknown, has: boolean): string {
 export function ArtifactScreen(props: {
   id: string;
   sourceName?: string;
-  /** The version and page a link names; another link is another object. */
-  at?: AddressPlace;
+  /** The version and page a link names; another link is another object. Or the number of the version to open with. */
+  at?: AddressPlace | number;
   /** Where you were on this screen, written to while it shows. */
   place?: ReadingPlace;
   /** A web page fills the screen, or no longer does. It must keep its identity. */

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { typedAddress } from "@cadenza/app-state";
+import { typedAddress } from "@cadenza/app-state/web";
 import { useServices } from "../../app/services.tsx";
 import { useSources } from "../sources/useSources.ts";
 import { OpenLinkDialog } from "./OpenLinkDialog.tsx";

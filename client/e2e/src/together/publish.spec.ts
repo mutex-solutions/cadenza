@@ -1,28 +1,20 @@
-import { makeCanvas } from "../canvas.ts";
+import { canvasBody, makeCanvas } from "../canvas.ts";
 import { startShareHost, type RunningServer } from "../server.ts";
 import { signInOwner } from "../owner.ts";
 import { expect, test } from "./fixtures.ts";
 
-test("two devices write the same canvas: the second is asked, and neither text is lost", async ({ cadenza, laptop, phone }) => {
+test("two devices write the same canvas at once: each gets the other's line, and neither is lost", async ({ cadenza, laptop, phone }) => {
   const { client } = cadenza.owner;
   const id = await makeCanvas(client, "Copy rules", "Say Promo code.");
   await laptop.edit(id);
   await phone.edit(id);
-  await laptop.body.fill("Written on the laptop.");
-  await expect(laptop.page.getByText(/^Draft saved/)).toBeVisible();
-  await phone.body.fill("Written on the phone.");
-  await expect(phone.choices).toBeVisible();
-  await expect(phone.page.getByRole("button", { name: "Publish" })).toBeDisabled();
-
-  await laptop.publish("Written on the laptop.");
-  await phone.choices.getByRole("button", { name: "Keep both" }).click();
-  await expect(phone.toast("Your text is a new draft. The other one is unchanged.")).toBeVisible();
-  await expect(phone.body).toHaveValue("Written on the phone.");
-  const view = await client.call("thread-view", { params: { id } });
-  expect(view.posts.map((p) => p.summary)).toEqual(["Say Promo code.", "Written on the laptop."]);
-  const { drafts } = await client.call("drafts");
-  const texts = await Promise.all(drafts.map(async (d) => (await client.call("draft", { params: { id: d.id } })).body));
-  expect(texts).toEqual(["Written on the phone."]);
+  await laptop.write("Written on the laptop.");
+  await phone.write("Written on the phone.");
+  await expect(laptop.text).toContainText("Written on the phone.");
+  await expect(phone.text).toContainText("Written on the laptop.");
+  await expect.poll(() => canvasBody(client, id)).toBe("Say Promo code.\n\nWritten on the laptop.\n\nWritten on the phone.");
+  await laptop.leave("Written on the phone.");
+  expect((await client.call("drafts")).drafts).toEqual([]);
 });
 
 test("both devices press Publish at the same moment: one version for each press that worked", async ({ cadenza }) => {

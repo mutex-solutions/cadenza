@@ -47,7 +47,7 @@ export function NewPlaceSection() {
         ))}
       </CellGroup>
       {open.length === 1 && now !== ASK_AGAIN && (!chosen || open.includes(chosen)) ? (
-        <Note>With only one source signed in, the phone doesn&apos;t ask.</Note>
+        <Note>With only one source signed in, uploads go there. For a note the phone asks whether it stays on this phone only.</Note>
       ) : null}
     </>
   );

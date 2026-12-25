@@ -1,4 +1,5 @@
 import { lazy } from "../../app/lazy.ts";
+import { useVisit } from "../../app/router.tsx";
 import type { FeatureRoutes, RouteProps } from "../../app/registry.ts";
 import { loadReadingFont } from "../../theme/readingFont.ts";
 
@@ -11,13 +12,15 @@ const ArtifactScreen = lazy(() => {
   }));
 });
 const EditScreen = lazy(() =>
-  import("./editor/CanvasEditor.tsx").then(({ default: Editor }) => ({
+  import("./note/EditScreen.tsx").then(({ default: Editor }) => ({
     default: ({ params }: RouteProps) => <Editor key={`edit-${params.id}`} id={params.id} />,
   })),
 );
 const NewCanvasScreen = lazy(() =>
-  import("./editor/CanvasEditor.tsx").then(({ default: Editor }) => ({
-    default: ({ params }: RouteProps) => <Editor key={`new-${params.draft ?? ""}`} draftId={params.draft} />,
+  import("./note/EditScreen.tsx").then(({ default: Editor }) => ({
+    default: function NewCanvas({ params }: RouteProps) {
+      return <Editor key={`new-${params.draft ?? ""}-${useVisit()}`} draftId={params.draft} />;
+    },
   })),
 );
 

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createClient } from "@cadenza/app-transport";
-import { makeCanvas } from "../src/canvas.ts";
+import { canvasText, expectSaved, makeCanvas } from "../src/canvas.ts";
 import { bareTest, expect, guideCase, peopleTest } from "../src/fixtures.ts";
 import { greyPng } from "../src/png.ts";
 import { sendCanvas } from "../src/seed-people.ts";
@@ -231,9 +231,11 @@ guideCase("set-pictures", "Keep PNG pictures sharp", ["settings", "canvas"], asy
     await app.gotoLibrary();
     await app.add("New canvas");
     const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/v1/uploads");
-    await page.getByLabel("Attach files").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer });
+    await expect(canvasText(page)).toBeVisible();
+    await page.getByLabel("Choose pictures").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer });
     const { files } = (await sent).postDataJSON() as { files: { name: string; type: string; sha256: string }[] };
-    await expect(page.getByRole("button", { name: "Remove" })).toBeVisible();
+    await expect(canvasText(page)).toContainText("shot.");
+    await expectSaved(page);
     return files.find((f) => !f.name.includes(".preview."))!;
   };
   const choose = async (name: string, said: string) => {

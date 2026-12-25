@@ -33,6 +33,11 @@ func (s *Service) PutBack(ctx context.Context, owner kernel.OwnerID, id string, 
 	if err := s.files.Confirm(ctx, owner, refs); err != nil {
 		return PublishOutput{}, err
 	}
+	// What the owner wrote since the latest version is kept first: it is
+	// then a newer version, and the person looks at it before putting back.
+	if err := s.KeepNote(ctx, owner, id); err != nil {
+		return PublishOutput{}, err
+	}
 	now := s.clock.Now()
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -42,6 +47,12 @@ func (s *Service) PutBack(ctx context.Context, owner kernel.OwnerID, id string, 
 		}
 		if err := t.mayPutBack(in); err != nil {
 			return err
+		}
+		if d, err := dirtyDraft(ctx, r, owner, id); d != nil || err != nil {
+			if err != nil {
+				return err
+			}
+			return kernel.Conflict("the canvas was written in since you looked").WithFix("try again").WithArtifact(t.ID)
 		}
 		seq, err := t.PutBack(old.Title, now)
 		if err != nil {
@@ -53,7 +64,10 @@ func (s *Service) PutBack(ctx context.Context, owner kernel.OwnerID, id string, 
 		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: old.Title, Summary: old.Summary, SummaryHTML: old.SummaryHTML,
 			CreatedAt: now, Attachments: old.Attachments, RestoredFrom: old.Seq}
 		out = PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}
-		return addOwnerPost(ctx, r, rec, t, post, refs)
+		if err := addOwnerPost(ctx, r, rec, t, post, refs); err != nil {
+			return err
+		}
+		return s.followVersion(ctx, r, rec, t, post, now)
 	})
 	return out, err
 }

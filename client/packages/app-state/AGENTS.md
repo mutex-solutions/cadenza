@@ -11,7 +11,8 @@ no DOM, no React; imports only `@cadenza/app-transport`.
 - `src/settings/`: access levels, machines and sessions, permissions,
   `SettingsStore`.
 - `src/artifact/`: artifact heading, cards, access wording, canvas drafts, attached files, markdown editing
-  and preview, upload checks.
+  and preview, upload checks. A canvas that saves itself: `noteMerge.ts` (two texts merged by line),
+  `noteHold.ts` (saving against the server, merging when it refuses), `noteWords.ts` (what the page says).
 - `src/sources/`: the phone's list of servers and URL checks.
 - `src/links/`: `pastedLink.ts` (web: a link pasted into the app),
   `appLink.ts` (phone: web and `cadenza://` links), `kinds.ts` (shared table).
@@ -19,7 +20,10 @@ no DOM, no React; imports only `@cadenza/app-transport`.
   phone's PKCE sign-in and token refresh).
 - `src/devices/`, `src/accounts/`: device approval, account admin wording.
 - `src/format.ts`, `src/image.ts`: times and sizes; photo to WebP.
+- `src/web.ts`: what only the web app uses, as `@cadenza/app-state/web`. The phone's bundler takes in every file
+  `index.ts` names, used or not, and the phone's code has a size budget: a rule only the web needs goes here.
 - `src/test/library.ts`: library fixtures, `@cadenza/app-state/test/library`.
+- `src/test/noteServer.ts`: a server that keeps notes, in memory, `@cadenza/app-state/test/notes`.
 
 ## Commands
 

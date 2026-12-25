@@ -49,7 +49,7 @@ describe("useAlso", () => {
     expect(t.homeCall).not.toHaveBeenCalled();
     expect(t.turnOn).not.toHaveBeenCalled();
     await view.rerender(t.tree(t.after));
-    await waitFor(() => expect(t.turnOn).toHaveBeenCalledWith(ACME.url, ["appearance", "notifications", "sources"]));
+    await waitFor(() => expect(t.turnOn).toHaveBeenCalledWith(ACME.url, ["appearance", "notifications", "sources", "notes"]));
     expect(t.homeCall).toHaveBeenCalledWith("connection-start", { body: { url: ACME.url } });
     expect(t.acmeCall).toHaveBeenCalledWith("connection-approve", { body: { code: "KQ7-4XM" } });
     expect(t.homeCall).toHaveBeenCalledWith("connection-status", { params: { id: "cs1" } });

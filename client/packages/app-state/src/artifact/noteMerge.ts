@@ -1,0 +1,240 @@
+// Merging a note by line, on the web and the phone: what I wrote, what the server has now, and the text both started
+// from. Lines only the other side changed come in; where both changed the same lines, mine stay. Theirs stay too,
+// under mine, when no version of the note holds them.
+import type { FileRef } from "@cadenza/app-transport/api";
+import type { DraftText } from "./draftTexts.ts";
+
+/** @internal Exported for its tests. */
+export interface LineMerge {
+  /** The text to go on with: mine, plus the lines only they changed. */
+  text: string;
+  /** Places where both changed the same lines differently. Mine stayed there. */
+  clashes: number;
+}
+
+export interface NoteMerge {
+  text: DraftText;
+  clashes: number;
+}
+
+/** Above this many pairs of lines to compare, the middle of two texts counts as one changed place. */
+const MAX_PAIRS = 4_000_000;
+
+/** Lines `from` to `to` of the base became `lines`. */
+interface Change {
+  from: number;
+  to: number;
+  lines: number[];
+}
+
+/** Gives each different line a number, kept in texts, and a text as the numbers of its lines. */
+function numbering(texts: string[]): (text: string) => number[] {
+  const words = new Map<string, number>();
+  return (text) =>
+    text.split("\n").map((line) => {
+      let n = words.get(line);
+      if (n === undefined) {
+        n = texts.length;
+        words.set(line, n);
+        texts.push(line);
+      }
+      return n;
+    });
+}
+
+/**
+ * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now. With keepTheirs,
+ * their lines of a clash that mine don't have follow mine. @internal Exported for its tests.
+ */
+export function mergeLines(base: string, mine: string, theirs: string, keepTheirs = false): LineMerge {
+  if (mine === theirs || theirs === base) return { text: mine, clashes: 0 };
+  if (mine === base) return { text: theirs, clashes: 0 };
+  const texts: string[] = [];
+  const numbered = numbering(texts);
+  const b = numbered(base);
+  const m = changes(b, numbered(mine));
+  const t = changes(b, numbered(theirs));
+  const out: number[] = [];
+  let clashes = 0;
+  let at = 0;
+  let i = 0;
+  let j = 0;
+  while (i < m.length || j < t.length) {
+    // The next change of either side, and every change of the other side that shares lines with it. Changes that only
+    // touch are separate: a line they added after the line I am writing comes in.
+    const first = Math.min(m[i]?.from ?? Infinity, t[j]?.from ?? Infinity);
+    const added = (c: Change | undefined) => !!c && c.from === first && c.to === first;
+    const mineHere: Change[] = [];
+    const theirsHere: Change[] = [];
+    let end = first;
+    if (added(m[i]) || added(t[j])) {
+      // Lines added at one place, by one side or by both.
+      const mc = m[i];
+      const tc = t[j];
+      if (mc && added(mc)) {
+        mineHere.push(mc);
+        i++;
+      }
+      if (tc && added(tc)) {
+        theirsHere.push(tc);
+        j++;
+      }
+    } else {
+      for (let grew = true; grew;) {
+        grew = false;
+        const mc = m[i];
+        if (mc && (mc.from < end || mc.from === first)) {
+          mineHere.push(mc);
+          end = Math.max(end, mc.to);
+          i++;
+          grew = true;
+        }
+        const tc = t[j];
+        if (tc && (tc.from < end || tc.from === first)) {
+          theirsHere.push(tc);
+          end = Math.max(end, tc.to);
+          j++;
+          grew = true;
+        }
+      }
+    }
+    add(out, b, at, first);
+    const mineLines = side(b, first, end, mineHere);
+    const theirLines = side(b, first, end, theirsHere);
+    if (!mineHere.length) add(out, theirLines);
+    else {
+      add(out, mineLines);
+      if (theirsHere.length && !sameLines(mineLines, theirLines)) {
+        // Both added lines here and no line of either was changed: both stay, mine first.
+        if (end === first) add(out, theirLines);
+        else {
+          clashes++;
+          if (keepTheirs)
+            add(
+              out,
+              theirLines.filter((n) => !mineLines.includes(n)),
+            );
+        }
+      }
+    }
+    at = end;
+  }
+  add(out, b, at);
+  return { text: out.map((n) => texts[n]).join("\n"), clashes };
+}
+
+/**
+ * The same for a whole note: the title as one value, the text by line, the files by name. keepTheirs is for a text
+ * of theirs that is in no version: nothing else would hold the lines mine replace, so they stay, a title as a line.
+ */
+export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs = false): NoteMerge {
+  const body = mergeLines(base.body, mine.body, theirs.body, keepTheirs);
+  const titleClash = mine.title !== base.title && theirs.title !== base.title && mine.title !== theirs.title;
+  const theirTitle = keepTheirs && titleClash && theirs.title ? `${theirs.title}\n` : "";
+  return {
+    text: {
+      title: mine.title !== base.title ? mine.title : theirs.title,
+      body: theirTitle + body.text,
+      files: mergeFiles(base.files, mine.files, theirs.files),
+    },
+    clashes: body.clashes + (titleClash ? 1 : 0),
+  };
+}
+
+function mergeFiles(base: FileRef[], mine: FileRef[], theirs: FileRef[]): FileRef[] {
+  const byName = (files: FileRef[]) => new Map(files.map((f) => [f.name, f]));
+  const was = byName(base);
+  const their = byName(theirs);
+  const my = byName(mine);
+  const out: FileRef[] = [];
+  for (const f of mine) {
+    const before = was.get(f.name);
+    const other = their.get(f.name);
+    const untouched = before?.sha256 === f.sha256;
+    // They removed a file I left alone: it goes. They changed one I left alone: theirs.
+    if (untouched && !other) continue;
+    out.push(untouched && other ? other : f);
+  }
+  for (const f of theirs) {
+    if (my.has(f.name)) continue;
+    // I removed it: it stays removed, unless they changed it since.
+    if (was.get(f.name)?.sha256 !== f.sha256) out.push(f);
+  }
+  return out;
+}
+
+const cell = (table: Uint16Array, at: number): number => table[at] ?? 0;
+
+/** Appends lines[from..to) one by one: a long text is more than a call can take as arguments. */
+function add(out: number[], lines: number[], from = 0, to = lines.length): void {
+  for (let k = from; k < to; k++) {
+    const line = lines[k];
+    if (line !== undefined) out.push(line);
+  }
+}
+
+function sameLines(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((n, k) => n === b[k]);
+}
+
+/** What one side made of the base's lines from..to, given its changes inside them. */
+function side(base: number[], from: number, to: number, changed: Change[]): number[] {
+  const out: number[] = [];
+  let at = from;
+  for (const c of changed) {
+    add(out, base, at, c.from);
+    add(out, c.lines);
+    at = c.to;
+  }
+  add(out, base, at, to);
+  return out;
+}
+
+/** The changes that turn a into b, in order, with an unchanged line between any two. */
+function changes(a: number[], b: number[]): Change[] {
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  const n = endA - start;
+  const m = endB - start;
+  if (!n && !m) return [];
+  if (!n || !m || n * m > MAX_PAIRS) return [{ from: start, to: endA, lines: b.slice(start, endB) }];
+  // The longest run of lines both have in the same order; n * m is small enough that neither side passes 65,535 lines
+  // in common.
+  const width = m + 1;
+  const table = new Uint16Array((n + 1) * width);
+  for (let x = n - 1; x >= 0; x--) {
+    for (let y = m - 1; y >= 0; y--) {
+      table[x * width + y] =
+        a[start + x] === b[start + y]
+          ? cell(table, (x + 1) * width + y + 1) + 1
+          : Math.max(cell(table, (x + 1) * width + y), cell(table, x * width + y + 1));
+    }
+  }
+  const out: Change[] = [];
+  let x = 0;
+  let y = 0;
+  let open: Change | undefined;
+  while (x < n || y < m) {
+    if (x < n && y < m && a[start + x] === b[start + y]) {
+      open = undefined;
+      x++;
+      y++;
+      continue;
+    }
+    if (!open) {
+      open = { from: start + x, to: start + x, lines: [] };
+      out.push(open);
+    }
+    if (y < m && (x === n || cell(table, x * width + y + 1) >= cell(table, (x + 1) * width + y))) {
+      add(open.lines, b, start + y, start + y + 1);
+      y++;
+    } else open.to = start + ++x;
+  }
+  return out;
+}

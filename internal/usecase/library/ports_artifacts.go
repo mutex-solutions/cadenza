@@ -20,7 +20,15 @@ type Drafts interface {
 	// ArtifactDraft is the draft of a published canvas.
 	ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifactID string) (*Draft, error)
 	UpdateDraft(ctx context.Context, d *Draft) error
+	// MarkDraftKept records that the draft's text is a version of its canvas
+	// (ArtifactID, BaseVersion) or holds nothing to keep; the revision stays.
+	MarkDraftKept(ctx context.Context, d *Draft) error
+	// ListDraftsToKeep lists live drafts of every account that hold text
+	// that is no version and had no save since idleSince, oldest first: at
+	// most limit of them after the draft after (its zero value: from the start).
+	ListDraftsToKeep(ctx context.Context, idleSince time.Time, after DraftRef, limit int) ([]DraftRef, error)
 	DeleteDraft(ctx context.Context, owner kernel.OwnerID, id string) error
+	// CountDrafts counts the drafts that have no canvas.
 	// ListDrafts lists all the owner's drafts, newest change first,
 	// without their body and files, each with its client's name.
 	ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]Draft, error)

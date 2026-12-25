@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { endsRecent, isFiltered, type GroupBy, type LibraryState } from "@cadenza/app-state";
+import { endsRecent, isFiltered, type GroupBy } from "@cadenza/app-state";
+import { type LibraryState } from "@cadenza/app-state/web";
 import type { DraftSummary, LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";

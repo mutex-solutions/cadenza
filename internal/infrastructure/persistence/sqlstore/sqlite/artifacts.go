@@ -23,13 +23,15 @@ func toDraft(x db.Draft) (*library.Draft, error) {
 	}
 	return &library.Draft{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ArtifactID: x.ArtifactID, Title: x.Title, Body: x.Body,
 		Files: files, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Revision: x.Revision, ClientID: x.ClientID,
-		ClientName: x.ClientName, BaseVersion: int(x.BaseVersion)}, nil
+		ClientName: x.ClientName, BaseVersion: int(x.BaseVersion), Live: x.Live, KeptRevision: x.KeptRevision,
+		OnlyOwner: x.OnlyOwner}, nil
 }
 
 func (r *repo) CreateDraft(ctx context.Context, d *library.Draft) error {
 	err := r.q.CreateDraft(ctx, db.CreateDraftParams{ID: d.ID, OwnerID: string(d.Owner), ArtifactID: d.ArtifactID, Title: d.Title,
 		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), ClientID: d.ClientID,
-		ClientName: d.ClientName, Revision: max(d.Revision, 1), BaseVersion: int64(d.BaseVersion)})
+		ClientName: d.ClientName, Revision: max(d.Revision, 1), BaseVersion: int64(d.BaseVersion), Live: d.Live,
+		KeptRevision: d.KeptRevision, OnlyOwner: d.OnlyOwner})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("%s already has a draft", d.ArtifactID).WithFix("save into that draft")
 	}
@@ -66,8 +68,27 @@ func (r *repo) ArtifactDraft(ctx context.Context, owner kernel.OwnerID, artifact
 
 func (r *repo) UpdateDraft(ctx context.Context, d *library.Draft) error {
 	n, err := r.q.UpdateDraft(ctx, db.UpdateDraftParams{OwnerID: string(d.Owner), ID: d.ID, Title: d.Title, Body: d.Body,
-		Files: toJSON(d.Files), UpdatedAt: ms(d.UpdatedAt), BaseVersion: int64(d.BaseVersion)})
+		Files: toJSON(d.Files), UpdatedAt: ms(d.UpdatedAt), BaseVersion: int64(d.BaseVersion), Live: d.Live, OnlyOwner: d.OnlyOwner})
 	return updated(n, err, "draft", d.ID)
+}
+
+func (r *repo) MarkDraftKept(ctx context.Context, d *library.Draft) error {
+	n, err := r.q.MarkDraftKept(ctx, db.MarkDraftKeptParams{OwnerID: string(d.Owner), ID: d.ID, ArtifactID: d.ArtifactID,
+		BaseVersion: int64(d.BaseVersion)})
+	return updated(n, err, "draft", d.ID)
+}
+
+func (r *repo) ListDraftsToKeep(ctx context.Context, idleSince time.Time, after library.DraftRef, limit int) ([]library.DraftRef, error) {
+	xs, err := r.q.ListDraftsToKeep(ctx, db.ListDraftsToKeepParams{IdleSince: ms(idleSince), AfterAt: ms(after.UpdatedAt), AfterID: after.ID,
+		RowLimit: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "list drafts to keep")
+	}
+	out := make([]library.DraftRef, len(xs))
+	for i, x := range xs {
+		out[i] = library.DraftRef{Owner: kernel.OwnerID(x.OwnerID), ID: x.ID, UpdatedAt: tm(x.UpdatedAt)}
+	}
+	return out, nil
 }
 
 func (r *repo) DeleteDraft(ctx context.Context, owner kernel.OwnerID, id string) error {
@@ -87,7 +108,8 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 	out := make([]library.Draft, 0, len(xs))
 	for _, x := range xs {
 		out = append(out, library.Draft{ID: x.ID, Owner: owner, ArtifactID: x.ArtifactID, Title: x.Title,
-			CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), ClientID: x.ClientID, ClientName: x.ClientName})
+			CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), ClientID: x.ClientID, ClientName: x.ClientName,
+			Revision: x.Revision, Live: x.Live, KeptRevision: x.KeptRevision})
 	}
 	return out, nil
 }

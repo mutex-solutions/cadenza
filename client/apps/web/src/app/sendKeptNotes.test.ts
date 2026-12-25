@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { keepUnsentNote, noteLeft, dropUnsentNote } from "./keptNotes.ts";
+import { sendKeptNotes } from "./sendKeptNotes.ts";
+import { forgetWords } from "./unsentWords.ts";
+
+function connection(start: "live" | "offline" = "live") {
+  let state = start;
+  const heard = new Set<() => void>();
+  return {
+    getState: () => ({ connection: state }),
+    subscribe: (f: () => void) => (heard.add(f), () => void heard.delete(f)),
+    set(next: "live" | "offline") {
+      state = next;
+      heard.forEach((f) => f());
+    },
+  };
+}
+
+const keep = () => keepUnsentNote("e1", { scope: "home", note: "d:n1", kept: { text: "typed" }, at: 1 });
+let stop = () => {};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  forgetWords();
+});
+afterEach(() => {
+  stop();
+  vi.useRealTimers();
+});
+
+it("sends nothing while nothing waits", async () => {
+  const sendAll = vi.fn(async () => undefined);
+  stop = sendKeptNotes(connection(), sendAll);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(sendAll).not.toHaveBeenCalled();
+});
+
+it("sends what a closed tab left when the app starts", async () => {
+  keep();
+  const sendAll = vi.fn(async () => dropUnsentNote("home", "e1"));
+  stop = sendKeptNotes(connection(), sendAll);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(sendAll).toHaveBeenCalledTimes(1);
+});
+
+it("sends what an editor left behind when it closed, while the app stays open", async () => {
+  const sendAll = vi.fn(async () => dropUnsentNote("home", "e1"));
+  stop = sendKeptNotes(connection(), sendAll);
+  keep();
+  noteLeft();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sendAll).toHaveBeenCalledTimes(1);
+});
+
+it("tries again after pauses that grow while the server is away, and at once when the connection is back", async () => {
+  keep();
+  const c = connection("offline");
+  let away = true;
+  const sendAll = vi.fn(async () => {
+    if (!away) dropUnsentNote("home", "e1");
+  });
+  stop = sendKeptNotes(c, sendAll);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sendAll).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(sendAll).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(sendAll).toHaveBeenCalledTimes(2);
+  away = false;
+  c.set("live");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sendAll).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(sendAll).toHaveBeenCalledTimes(3);
+});
+
+it("stops", async () => {
+  keep();
+  const sendAll = vi.fn(async () => undefined);
+  sendKeptNotes(connection(), sendAll)();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(sendAll).toHaveBeenCalledTimes(1);
+});

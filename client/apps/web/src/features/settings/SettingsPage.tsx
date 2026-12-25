@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isAdmin } from "@cadenza/app-state";
+import { isAdmin } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
@@ -18,6 +18,7 @@ import { AccessSection } from "./AccessSection.tsx";
 import { DataSection } from "./DataSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
 import { KeyboardSection } from "./KeyboardSection.tsx";
+import { NotesSection } from "./NotesSection.tsx";
 import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
 import { NotificationsSection } from "./NotificationsSection.tsx";
@@ -90,6 +91,8 @@ export default function SettingsPage({ params }: RouteProps) {
         );
       case "keyboard":
         return <KeyboardSection />;
+      case "notes":
+        return <NotesSection />;
       case "sync":
         return <SettingsSyncSection say={notice.say} />;
       case "web-sources":

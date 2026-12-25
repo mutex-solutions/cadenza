@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { firstName, momentText, timeAgo } from "@cadenza/app-state";
+import { momentText, timeAgo } from "@cadenza/app-state";
+import { firstName } from "@cadenza/app-state/web";
 import type { ReportView as Report } from "@cadenza/app-transport/api";
 import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
