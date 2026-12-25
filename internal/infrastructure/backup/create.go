@@ -30,8 +30,6 @@ type Target struct {
 	BlobDir string
 	// WorkDir holds temporary copies while a backup is written or read.
 	WorkDir string
-	// MaxBytes bounds what a restore unpacks; 0 is DefaultMaxBytes.
-	MaxBytes int64
 }
 
 func (t Target) engine() (string, string) {
@@ -42,15 +40,16 @@ func (t Target) engine() (string, string) {
 }
 
 // Create writes a backup of t to out, which must not exist yet. version is
-// the running cadenza-server's.
+// the running cadenza-server's. The archive is read back the way Restore
+// reads it before it gets its name, so a backup that succeeds can be restored.
 func Create(ctx context.Context, t Target, out, version string) (Manifest, error) {
-	return create(ctx, t, out, version, nil)
+	return create(ctx, t, out, version, defaultLimits, nil)
 }
 
 // create is Create with afterSnapshot run between the database snapshot and
 // copying the files; tests use it to delete a blob in that window. Production
 // passes nil.
-func create(ctx context.Context, t Target, out, version string, afterSnapshot func()) (Manifest, error) {
+func create(ctx context.Context, t Target, out, version string, lim limits, afterSnapshot func()) (Manifest, error) {
 	if _, err := os.Stat(out); err == nil {
 		return Manifest{}, fmt.Errorf("%s already exists; pick another name", out)
 	}
@@ -87,6 +86,9 @@ func create(ctx context.Context, t Target, out, version string, afterSnapshot fu
 	}
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return Manifest{}, errors.Join(err, os.Remove(partial))
+	}
+	if err := verify(partial, lim); err != nil {
+		return Manifest{}, errors.Join(fmt.Errorf("the backup was written but can't be read back, so it was not kept: %w", err), os.Remove(partial))
 	}
 	if _, err := os.Stat(out); err == nil {
 		return Manifest{}, errors.Join(fmt.Errorf("%s already exists; pick another name", out), os.Remove(partial))
