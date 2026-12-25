@@ -1,5 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { UpdateCheckSection } from "./UpdateCheckSection.tsx";
 
@@ -7,6 +7,8 @@ const PATH = "/api/v1/admin/update-check";
 const PAGE = "https://github.com/mutex-solutions/cadenza/releases/tag/v0.4.1";
 
 describe("UpdateCheckSection", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("names a newer version, shows the request, and turns the check off", async () => {
     const { services, f } = makeServices({
       [`GET ${PATH}`]: () => ({
@@ -23,25 +25,85 @@ describe("UpdateCheckSection", () => {
     });
     renderWith(<UpdateCheckSection />, services);
     expect((await screen.findByRole("link", { name: /Version 0\.4\.1 is out/ })).getAttribute("href")).toBe(PAGE);
-    expect(screen.getByText("Last request: now · answered")).toBeTruthy();
+    expect(screen.getByText("Last try: now · answered")).toBeTruthy();
+    expect(screen.getByText("Show an example with this server's id")).toBeTruthy();
     expect(screen.getByText(/X-Client-Version: 0\.4\.0/)).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "Ask for the newest version once a day" }));
-    expect(await screen.findByText("No request yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing has been sent.")).toBeTruthy();
     expect(f.of("POST", PATH)[0]?.body).toEqual({ on: false });
     expect(screen.queryByText(/is out/)).toBeNull();
     expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
   });
 
-  it("says when the first request leaves, with the switch, until it left", async () => {
-    let first = new Date(2099, 0, 5, 9, 5).getTime();
-    const { services } = makeServices({ [`GET ${PATH}`]: () => ({ body: { state: "on", first_at: first, request: ["GET x"] } }) });
-    const { unmount } = renderWith(<UpdateCheckSection />, services);
-    expect(await screen.findByText("Begins on 5 Jan 2099, 09:05. Nothing has been sent yet.")).toBeTruthy();
-    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
-    unmount();
-    first = Date.now() - 1000;
+  it("keeps up with the server while it stays open", async () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 5, 9, 5) });
+    let state: object = { state: "on", first_at: Date.now() + 3600_000 };
+    const { services, f } = makeServices({ [`GET ${PATH}`]: () => ({ body: state }) });
     renderWith(<UpdateCheckSection />, services);
-    expect(await screen.findByText("Begins within minutes. Nothing has been sent yet.")).toBeTruthy();
+    const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await later(0);
+    expect(screen.getByText(/^Begins on 5 Jan 2027, 10:05 at the earliest.* Nothing has been sent yet\.$/)).toBeTruthy();
+    state = { state: "on", last_at: Date.now() + 3600_000 };
+    await later(3600_000);
+    expect(screen.getByText("Last try: now · waiting for the answer")).toBeTruthy();
+    expect(screen.queryByText(/Nothing has been sent/)).toBeNull();
+    state = { ...state, last_result: "ok" };
+    await later(5000);
+    expect(screen.getByText("Last try: now · answered")).toBeTruthy();
+    const reads = f.of("GET", PATH).length;
+    await later(3600_000);
+    expect(f.of("GET", PATH)).toHaveLength(reads); // nothing to wait for
+    state = { ...state, new_version: "0.4.1", new_version_url: PAGE };
+    window.dispatchEvent(new Event("focus"));
+    await later(0);
+    expect(screen.getByRole("link", { name: /Version 0\.4\.1 is out/ })).toBeTruthy();
+    state = { state: "off" };
+    document.dispatchEvent(new Event("visibilitychange"));
+    await later(0);
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("shows what the server has after a switch that failed", async () => {
+    let state = "off";
+    const { services } = makeServices({
+      [`GET ${PATH}`]: () => (state === "gone" ? { status: 500, body: { error: { kind: "internal", message: "down" } } } : { body: { state } }),
+      [`POST ${PATH}`]: () => {
+        state = state === "off" ? "on" : "gone"; // stored, but the answer was lost
+        return { status: 500, body: { error: { kind: "internal", message: "no answer" } } };
+      },
+    });
+    renderWith(<UpdateCheckSection />, services);
+    const check = await screen.findByRole("switch");
+    expect(check.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(check);
+    await vi.waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByText("No answer.")).toBeTruthy();
+    // When the server doesn't say either, nothing is claimed.
+    fireEvent.click(screen.getByRole("switch"));
+    await vi.waitFor(() => expect(screen.queryByRole("switch")).toBeNull());
+  });
+
+  it("drops an older read that comes after a switch", async () => {
+    let release = () => undefined as void;
+    let reads = 0;
+    const { services } = makeServices({
+      [`GET ${PATH}`]: async () => {
+        if (reads++ > 0) await new Promise<void>((done) => (release = done));
+        return { body: { state: "on" } };
+      },
+      [`POST ${PATH}`]: () => ({ body: { state: "off" } }),
+    });
+    renderWith(<UpdateCheckSection />, services);
+    const check = await screen.findByRole("switch");
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(reads).toBe(2));
+    fireEvent.click(check);
+    await vi.waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"));
+    await act(async () => {
+      release();
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
   });
 
   it.each([

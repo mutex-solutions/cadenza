@@ -47,6 +47,17 @@ describe("LibraryMenu → Admin", () => {
     expect(await screen.findByText("Version 0.4.1 is out")).toBeTruthy();
   });
 
+  it("asks again each time it opens", async () => {
+    const check: Record<string, unknown> = { state: "on", last_at: 5 };
+    menu("owner", check);
+    await screen.findByRole("menuitem", { name: /Admin/ });
+    expect(screen.queryByText(/is out/)).toBeNull();
+    check.new_version = "0.4.1";
+    fireEvent.click(more());
+    fireEvent.click(more());
+    expect(await screen.findByText("Version 0.4.1 is out")).toBeTruthy();
+  });
+
   it("asks and tells members nothing", async () => {
     const f = menu("member");
     await screen.findByRole("menuitem", { name: /Archived/ });

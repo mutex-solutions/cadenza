@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { NO_FILTERS } from "@cadenza/app-state";
-import { isAdmin } from "@cadenza/app-state/web";
+import { isAdmin, updateCheckHint } from "@cadenza/app-state/web";
 import { APPEARANCES, FONT_PAIRS, SCHEMES, STYLES } from "@cadenza/tokens";
-import type { UpdateCheck } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { setKeysHelp } from "../../app/help.ts";
@@ -10,17 +9,10 @@ import { sidebarPref, updateCheckToldPref } from "../../app/prefs.ts";
 import { useLook } from "../../theme/look.ts";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { useUpdateCheck } from "../../app/useUpdateCheck.ts";
 import { SHARED_PATH } from "../sharing/path.ts";
 import { useSources } from "../sources/useSources.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
-
-/** What the Admin item says of the update check: a newer version, or once that the check is about to begin or needs an answer. */
-function updateHint(c: UpdateCheck | undefined, told: boolean): string | undefined {
-  if (c?.new_version) return `Version ${c.new_version} is out`;
-  if (told) return undefined;
-  if (c?.state === "ask") return "Update check: yes or no?";
-  return c?.state === "on" && c.first_at ? "Update check begins soon" : undefined;
-}
 
 /** The library ⋯ menu: Pair a CLI, Settings, Admin, the sidebar, Theme and Keys. */
 export function LibraryMenu() {
@@ -28,24 +20,23 @@ export function LibraryMenu() {
   const [theme, setTheme] = useState(false);
   const [admin, setAdmin] = useState(false);
   // Told to admins only, for the Admin item's hint.
-  const [check, setCheck] = useState<UpdateCheck>();
+  const { check, load: checkAgain } = useUpdateCheck(admin);
   const told = updateCheckToldPref.use();
-  const hint = updateHint(check, told);
+  const hint = updateCheckHint(check, told);
   useEffect(() => {
     client.call("me").then(
       (me) => setAdmin(isAdmin(me)),
       () => setAdmin(false),
     );
   }, [client]);
-  useEffect(() => {
-    if (!admin) return;
-    client.call("update-check").then(setCheck, () => undefined); // a server from before the check
-  }, [client, admin]);
   const sidebar = sidebarPref.use();
   const look = useLook();
   const webSources = useSources().enabled;
   const onOpenChange = (open: boolean) => {
-    if (open) return;
+    if (open) {
+      if (admin) checkAgain();
+      return;
+    }
     setTheme(false);
     if (hint && !check?.new_version) updateCheckToldPref.set(true);
   };

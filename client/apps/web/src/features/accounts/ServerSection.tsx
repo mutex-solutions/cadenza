@@ -90,7 +90,7 @@ export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
         }}
       />
       {version && atLeast(version.server, "0.2.7") && <Health reloadKey={version} />}
-      {version && atLeast(version.server, "0.3.7") && <UpdateCheckSection />}
+      {version && atLeast(version.server, "0.3.8") && <UpdateCheckSection />}
       <section className="set-section" aria-labelledby="about-server-title">
         <h2 id="about-server-title" className="set-lbl">
           This server
