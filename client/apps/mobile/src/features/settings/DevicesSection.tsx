@@ -5,6 +5,7 @@ import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, trustedLine }
 import { S } from "@cadenza/strings";
 import { goneIsDone } from "@cadenza/app-transport";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
+import { spellCode } from "../../lib/text";
 import { Button } from "../../ui/Button";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
@@ -13,6 +14,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 
@@ -108,6 +110,12 @@ export function DevicesSection() {
     );
   };
 
+  // Two of the same model wait under one name: their codes tell the buttons apart for someone who can't see the card.
+  const named = (p: PendingDevice) =>
+    pending.some((o) => o.id !== p.id && o.name === p.name) ? `${p.name}, code ${spellCode(p.code)}` : p.name;
+
+  // When one is answered, the next moves up under the finger.
+  const opening = useOpeningTap(pending.map((p) => p.id).join());
   if (!local) return null;
   const groups = byClientKind(devices);
   return (
@@ -119,13 +127,24 @@ export function DevicesSection() {
       <Note>Local mode has no accounts. Each new phone or browser is approved once from a client you already trust.</Note>
       {pending.length > 0 ? <Note tone="strong">{S.settings.approveWarning}</Note> : null}
       {pending.map((p) => (
-        <View key={p.id} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
-          <Text style={[styles.p, { color: colors.text }]}>{pendingLine(p)}</Text>
-          <Text style={[styles.sub, { color: colors.muted }]}>{pendingDetail(p)}</Text>
+        <View key={p.id} {...opening} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
+          <Text accessibilityLabel={pendingLine({ ...p, code: spellCode(p.code) })} style={[styles.p, { color: colors.text }]}>
+            {pendingLine(p)}
+          </Text>
+          <Text style={[styles.sub, { color: colors.mutedOnFill }]}>{pendingDetail(p)}</Text>
           <View style={styles.row}>
-            <Button title="Deny" size="small" grow disabled={busy} onPress={() => void deny(p)} testID={`device-deny-${p.id}`} />
+            <Button
+              title="Deny"
+              accessibilityLabel={`Deny ${named(p)}`}
+              size="small"
+              grow
+              disabled={busy}
+              onPress={() => void deny(p)}
+              testID={`device-deny-${p.id}`}
+            />
             <Button
               title="Approve"
+              accessibilityLabel={`Approve ${named(p)}`}
               kind="primary"
               size="small"
               grow
@@ -146,7 +165,7 @@ export function DevicesSection() {
           testID="device-approve-code"
         />
       </View>
-      {info ? <Note>{info}</Note> : null}
+      {info ? <Note tone="done">{info}</Note> : null}
       {error ? <Note tone="error">{error}</Note> : null}
       <ConfirmSheet
         visible={confirming !== null}

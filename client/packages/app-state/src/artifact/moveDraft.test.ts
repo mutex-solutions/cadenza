@@ -9,7 +9,7 @@ import { moveDraft } from "./moveDraft.ts";
 // The hashes of "the photo" and "the preview".
 const PHOTO = "9acb1e6b0d0e9fe873511014ee51e316849382afa977bfc88b5cde256d89a349";
 const PREVIEW = "17a8ee7cb6c65eca7afd5c418ab17419ed91f29bddb6bb2ea3b49621bd93d4a5";
-const photo: FileRef = { sha256: PHOTO, size: 9, type: "image/webp", name: "photo-2.webp", preview_sha256: PREVIEW };
+const photo: FileRef = { sha256: PHOTO, size: 9, type: "image/webp", name: "photo-2.webp", preview_sha256: PREVIEW, width: 40, height: 30 };
 const text: DraftText = { title: "Plan", body: "typed", files: [] };
 const error = (status: number, kind: string) => ({ status, body: { error: { kind, message: kind } } });
 

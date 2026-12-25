@@ -19,5 +19,5 @@ export function useAct(onDone: () => void) {
       setBusy(false);
     }
   }
-  return { busy, error, run };
+  return { busy, error, run, forget: () => setError("") };
 }

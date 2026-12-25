@@ -44,9 +44,10 @@ func (s *Service) closedPages(ctx context.Context, req *sharingdomain.PublishReq
 }
 
 // pageState is whether an agent may be told that c's page is there. Unknown
-// also stands for a source that can't be asked: the page is taken to be up.
+// also stands for a source that can't be asked: the page is taken to be up. A
+// copy without a source is held here, where knownState knows.
 func (s *Service) pageState(ctx context.Context, c *sharingdomain.Sent) LinkState {
-	if state := s.knownState(c); state != LinkUnknown {
+	if state := s.knownState(c); state != LinkUnknown || c.HostID == "" {
 		return state
 	}
 	ctx, cancel := context.WithTimeout(ctx, pageCheck)
@@ -57,7 +58,7 @@ func (s *Service) pageState(ctx context.Context, c *sharingdomain.Sent) LinkStat
 // knownState is what this server knows without asking: an admin here, or by
 // the source's last answer there, took the page down.
 func (s *Service) knownState(c *sharingdomain.Sent) LinkState {
-	if c.TakenDown || s.down != nil && c.Link != "" && s.down(c.Link) {
+	if c.TakenDown || s.linkDown(c.Link) {
 		return LinkTakenDown
 	}
 	return LinkUnknown

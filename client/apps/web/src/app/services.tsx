@@ -67,6 +67,13 @@ export function createServices(o: ServiceOptions = {}): Services {
   });
   const changeListeners = new Set<(e?: ChangeEvent) => void>();
   const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
+  const arrived = (from: Client, e: ChangeEvent, id?: string) => {
+    if (e.kind !== "copy.shared") return;
+    void import("../features/sharing/arrived.ts").then(
+      (m) => m.arrived(from, e, { toaster, recent, sources, id, go: (url) => location.assign(url) }),
+      () => undefined,
+    );
+  };
   const es =
     o.eventSource !== undefined
       ? o.eventSource
@@ -82,6 +89,7 @@ export function createServices(o: ServiceOptions = {}): Services {
       library.changed();
       const gone = goneLine(e.kind);
       if (gone) toaster.show(gone);
+      arrived(client, e);
       for (const f of changeListeners) f(e);
     },
     onResync: () => {
@@ -100,6 +108,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     assign: (url) => location.assign(url),
     origin: o.origin ?? location.origin,
     pollMs: o.pollMs,
+    onEvent: arrived,
     onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));

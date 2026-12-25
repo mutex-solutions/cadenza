@@ -1,8 +1,9 @@
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { artifactCards, commentsElsewhere, commentsElsewhereLine, elsewhereLine, waitingElsewhere, workVersion } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { AccessCard } from "./AccessCard";
 import { AnsweredCard } from "./AnsweredCard";
 import { PublishCards } from "./PublishCards";
@@ -32,6 +33,9 @@ export function RequestCards(props: {
   const { posts, thread } = view;
   const cards = artifactCards(view, postId);
   const unsent = useUnsent(view, postId);
+  // When a card goes, the next one's Allow moves up under the finger.
+  const above = cards.reviews.length + questions.top.cards.length + cards.answered.length + req.requests.length;
+  const opening = useOpeningTap(`${above} ${req.requests.map((r) => r.id).join()}`);
   return (
     <>
       {cards.reviews.map((q) => (
@@ -88,10 +92,12 @@ export function RequestCards(props: {
           {commentsElsewhereLine(workVersion(posts, p.id))} · Show
         </Text>
       ))}
-      {req.requests.map((r) => (
-        <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
-      ))}
-      <PublishCards req={req} above={cards.reviews.length + questions.top.cards.length + cards.answered.length + req.requests.length} />
+      <View {...opening}>
+        {req.requests.map((r) => (
+          <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
+        ))}
+      </View>
+      <PublishCards req={req} above={above} />
     </>
   );
 }

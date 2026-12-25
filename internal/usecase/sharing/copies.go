@@ -275,7 +275,7 @@ func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkS
 	}
 	state, err := s.d.LinkChecker.CheckLink(ctx, sent.Link, sent.RemoteID)
 	if err != nil {
-		s.log.Warn("removing a copy: its link could not be checked", "copy", sent.ID, "error", err)
+		s.log.Warn("a copy's link could not be checked", "copy", sent.ID, "error", err)
 		return LinkUnknown
 	}
 	return state

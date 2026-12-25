@@ -99,7 +99,7 @@ function livePublic(c: SentCopy): boolean {
   return c.audience === "public" && c.state !== "removed";
 }
 
-/** An admin took the link down after a report: nobody can open it until they restore it. */
+/** An admin took the copy down after a report: nobody can open it until they restore it. */
 function takenDown(c: SentCopy): boolean {
   return c.state === "taken_down";
 }
@@ -250,9 +250,10 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
   const h = hosts.find((x) => x.id === c.host_id);
   const via = h ? hostName(h, here) : c.host && c.host !== "This server" ? c.host : "";
   // The row is already titled with the person: a request needs no second "to …".
+  const state = takenDown(c) ? "Taken down by an admin after a report, so they can't open it" : copyStateLabel(c);
   const disconnected = !!c.host_id && (!h || !!h.disconnected);
   const waiting = disconnected ? UNCONFIRMED : UNCONFIRMED_ASK;
-  const parts = [c.state === "pending" ? "Sent as a request" : unconfirmed(c) ? waiting : copyStateLabel(c), `version ${c.version}`];
+  const parts = [c.state === "pending" ? "Sent as a request" : unconfirmed(c) ? waiting : state, `version ${c.version}`];
   if (disconnected) parts.push("source not connected any more");
   else if (c.behind > 0) parts.push(behindLabel(c));
   if (via) parts.push(`via ${via}`);

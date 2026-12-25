@@ -14,8 +14,26 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (notifydom
 	return set.Preferences, err
 }
 
-// SaveSettings checks and stores the owner's notification settings.
+// SaveSettings checks and stores all of the owner's notification settings.
 func (s *Service) SaveSettings(ctx context.Context, owner kernel.OwnerID, in notifydomain.Preferences) (notifydomain.Preferences, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	return s.saveSettings(ctx, owner, in)
+}
+
+// ChangeSettings changes only the settings c names, so two devices changing
+// different ones at the same moment both get their way.
+func (s *Service) ChangeSettings(ctx context.Context, owner kernel.OwnerID, c notifydomain.PreferencesChange) (notifydomain.Preferences, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	now, err := s.settings(ctx, owner)
+	if err != nil {
+		return notifydomain.Preferences{}, err
+	}
+	return s.saveSettings(ctx, owner, now.With(c))
+}
+
+func (s *Service) saveSettings(ctx context.Context, owner kernel.OwnerID, in notifydomain.Preferences) (notifydomain.Preferences, error) {
 	set, err := notifydomain.NewSettings(in)
 	if err != nil {
 		return notifydomain.Preferences{}, err

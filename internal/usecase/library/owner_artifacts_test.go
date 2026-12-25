@@ -55,7 +55,7 @@ func (f *fixture) setLevel(t *testing.T, level int) {
 // refusal is "ask" (403) or "not found" (404) as expected.
 func readable(t *testing.T, f *fixture, a library.Actor, id string, refused kernel.Kind) bool {
 	t.Helper()
-	_, err := f.Library.ReadArtifact(ctx, a, id)
+	_, err := f.Library.ReadArtifact(ctx, a, id, "")
 	if err == nil {
 		return true
 	}
@@ -95,7 +95,7 @@ func TestUploadIsOneArtifactAtVersionOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Thread.Kind != librarydomain.KindUpload || v.Thread.Title != "before.webp" || len(v.Posts) != 1 || len(v.Posts[0].Attachments) != 2 ||
+	if v.Thread.Kind != librarydomain.KindUpload || v.Thread.Title != "before" || len(v.Posts) != 1 || len(v.Posts[0].Attachments) != 2 ||
 		v.Thread.Unread {
 		t.Fatalf("one artifact named after its first file, both files in it: %+v", v)
 	}
@@ -205,7 +205,7 @@ func TestCanvasVersions(t *testing.T) {
 	f.setLevel(t, permissiondomain.LevelEverything)
 	v1 := f.canvas(t, "Copy rules", "Draft one")
 	draft := f.saveTwice(t, v1.ArtifactID)
-	got, err := f.Library.ReadArtifact(ctx, f.a, v1.ArtifactID)
+	got, err := f.Library.ReadArtifact(ctx, f.a, v1.ArtifactID, "")
 	if err != nil || len(got.Posts) != 1 || got.Posts[0].SummaryHTML != "<p>Draft one</p>" {
 		t.Fatalf("agents read version 1 while the draft waits: %+v %v", got, err)
 	}
@@ -213,7 +213,7 @@ func TestCanvasVersions(t *testing.T) {
 	if err != nil || v2.Version != 2 || v2.ArtifactID != v1.ArtifactID {
 		t.Fatalf("%+v %v", v2, err)
 	}
-	got, _ = f.Library.ReadArtifact(ctx, f.a, v1.ArtifactID)
+	got, _ = f.Library.ReadArtifact(ctx, f.a, v1.ArtifactID, "")
 	if len(got.Posts) != 1 || got.Posts[0].Seq != 2 || got.Artifact.Version != 2 || got.Artifact.Title != "Copy rules v2" ||
 		got.Artifact.Kind != librarydomain.KindCanvas {
 		t.Fatalf("agents read the latest version only: %+v", got)

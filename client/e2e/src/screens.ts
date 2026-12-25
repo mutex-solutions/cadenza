@@ -47,7 +47,6 @@ export function missing(needs: readonly Screen[]): Screen[] {
  * test guide: fixme with the reason, until the gap is fixed.
  */
 export const knownGaps: Record<string, string> = {
-  "pl-notify": "The web app shows no message when someone you always accept shares something with you",
   ...Object.fromEntries(
     ["ph-basics", "ph-fold"].map((id) => [id, "The web app at phone and Fold widths has no edge swipe or pull to check yet (#97)"]),
   ),

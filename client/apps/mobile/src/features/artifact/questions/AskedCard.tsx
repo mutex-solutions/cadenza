@@ -4,6 +4,7 @@ import { htmlToText } from "../../../lib/text";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { FermataIcon } from "../../../ui/Icon";
+import { LiveText } from "../../../ui/spoken";
 import { Text } from "../../../ui/Text";
 import { cardStyles } from "../cardStyles";
 import { RecipientLine } from "../Recipient";
@@ -60,11 +61,7 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
           {card.error}
         </Text>
       ) : null}
-      {card.state ? (
-        <Text accessibilityLiveRegion="polite" style={[cardStyles.small, { color: colors.muted }]}>
-          {card.state}
-        </Text>
-      ) : null}
+      {card.state ? <LiveText style={[cardStyles.small, { color: colors.muted }]}>{card.state}</LiveText> : null}
       <CardButtons card={card} onAct={onAct} />
     </View>
   );

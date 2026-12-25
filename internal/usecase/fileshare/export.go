@@ -10,13 +10,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/titleslug"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -44,7 +44,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
-	ref.Name = slug(ex.Title) + cadenzafile.Ext
+	ref.Name = titleslug.Of(ex.Title) + cadenzafile.Ext
 	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
 		return ExportFileOutput{}, err
 	}
@@ -120,7 +120,7 @@ func blockFiles(bs []library.ExportedBlock) (blocks, error) {
 		}
 		sum := sha256.Sum256(data)
 		ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeOctetStream,
-			Name: fmt.Sprintf("block-%d-%s.json", b.Index+1, slug(b.Template))}
+			Name: fmt.Sprintf("block-%d-%s.json", b.Index+1, titleslug.Of(b.Template))}
 		out.refs = append(out.refs, cadenzafile.Block{Index: b.Index, View: ref})
 		out.bytes[ref.SHA256] = data
 		for _, f := range b.Files {
@@ -144,17 +144,4 @@ func (b blocks) source(stored cadenzafile.Source) cadenzafile.Source {
 		}
 		return stored(ctx, sha)
 	}
-}
-
-var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
-
-func slug(title string) string {
-	s := strings.Trim(notSlug.ReplaceAllString(strings.ToLower(title), "-"), "-")
-	if len(s) > 40 {
-		s = strings.TrimRight(s[:40], "-")
-	}
-	if s == "" {
-		return "artifact"
-	}
-	return s
 }

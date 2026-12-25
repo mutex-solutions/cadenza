@@ -11,7 +11,7 @@ import (
 const (
 	InviteTTL            = 14 * 24 * time.Hour
 	DefaultInvitesPerDay = 20        // per inviter
-	MaxSnapshot          = 256 << 10 // bytes of a report's snapshot
+	MaxSnapshot          = 512 << 10 // bytes of a report's snapshot: the longest canvas whole
 	maxName              = 80
 	maxEmail             = 254
 	maxReason            = 1000
@@ -89,6 +89,11 @@ type Report struct {
 	Note      string
 	CreatedAt time.Time
 	ClosedAt  *time.Time
+	// ShownAt is since when the copy held what Snapshot shows; zero in lists
+	// and on reports from before this was kept.
+	ShownAt time.Time
+	// SeenVersion is the older version the reporter had open, or 0.
+	SeenVersion int
 }
 
 // Action is one entry of the admins' log.

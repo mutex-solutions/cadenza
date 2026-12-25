@@ -1,9 +1,12 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
-import type { PostView } from "@cadenza/app-transport/api";
+import { useState } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { aReply, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
+import type { PostView, ThreadView } from "@cadenza/app-transport/api";
 import { CommentSheet } from "./CommentSheet";
 import { EditorsContext } from "./Recipient";
+import { useUnsent } from "./useWords";
+import { unsent } from "../../lib/unsent";
 
 describe("CommentSheet", () => {
   it("pins a comment on the picked block and says it went to the agent", async () => {
@@ -17,10 +20,121 @@ describe("CommentSheet", () => {
     await fireEvent.press(screen.getByTestId("comment-send"));
     await waitFor(() => expect(onSent).toHaveBeenCalled());
     expect(client.call).toHaveBeenCalledWith("add-reply", {
-      body: { post_id: "p1", kind: "comment", text: "Use the new copy", spot: target.spot },
+      body: { post_id: "p1", kind: "comment", text: "Use the new copy", spot: target.spot, send_id: expect.any(String) },
     });
     expect(shell.toast).toHaveBeenCalledWith("Comment sent to Claude Code");
     expect(screen.queryByTestId("comment-queue")).toBeNull();
+  });
+
+  it("empties the box of a comment on a part that turns out to have arrived, so Add to queue can't send it twice", async () => {
+    const client = fakeClient({ "add-reply": () => Promise.reject(new Error("offline")) });
+    const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };
+    let arrive: (v: ThreadView) => void = () => undefined;
+    function Live() {
+      const [view, setView] = useState(aView());
+      arrive = setView;
+      useUnsent(view, "p1");
+      return <CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={jest.fn()} onQueue={jest.fn()} />;
+    }
+    await renderInApp(<Live />, { client });
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    expect(await screen.findByText("Offline.")).toBeTruthy();
+    const { send_id } = (client.call.mock.calls.at(-1)![1] as { body: { send_id: string } }).body;
+    await act(async () => arrive(aView({ replies: [aReply({ kind: "comment", text: "Shorter", spot: target.spot, send_id })] })));
+    expect(screen.getByTestId("comment-text").props.value).toBe("");
+    expect(screen.queryByText("Offline.")).toBeNull();
+  });
+
+  it("leaves only once its id is on the phone, and not at all when the phone can't write it", async () => {
+    let disk = "";
+    let write: () => Promise<void> = async () => undefined;
+    const setItemAsync = async (_: string, text: string) => {
+      await write();
+      disk = text;
+    };
+    await unsent.load({ getItemAsync: async () => null, deleteItemAsync: async () => undefined, setItemAsync }, "src1");
+    const atDispatch: string[] = [];
+    const client = fakeClient({
+      "add-reply": () => {
+        atDispatch.push(disk);
+        return { reply: "r1" };
+      },
+    });
+    const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };
+    await renderInApp(<CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={jest.fn()} />, { client });
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
+    await act(() => unsent.saved("src1"));
+    write = () => Promise.reject(new Error("full"));
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    expect(await screen.findByText(/no room on this device/)).toBeTruthy();
+    expect(client.call).not.toHaveBeenCalled();
+    expect(screen.getByTestId("comment-text").props.value).toBe("Shorter");
+    let release = () => undefined as void;
+    const held = new Promise<void>((done) => (release = done));
+    write = () => held;
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter!");
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    expect(client.call).not.toHaveBeenCalled();
+    release();
+    await waitFor(() => expect(atDispatch).toHaveLength(1));
+    expect(atDispatch[0]).toContain("send_id");
+    expect(atDispatch[0]).toContain("Shorter!");
+  });
+
+  it("keeps what you write while a comment is on its way", async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    const client = fakeClient({ "add-reply": () => new Promise((done) => (answer = done)) });
+    const onSent = jest.fn();
+    const target = { postId: "p1", spot: { attachment: 0 } };
+    await renderInApp(<CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={onSent} />, { client });
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "First");
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    await waitFor(() => expect(client.call).toHaveBeenCalled());
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Second");
+    await act(async () => answer({ reply: "r1" }));
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    expect(screen.getByTestId("comment-text").props.value).toBe("Second");
+  });
+
+  it("doesn't say a comment was sent that you took back meanwhile, and sends it as a new one", async () => {
+    let answers = 0;
+    const client = fakeClient({ "add-reply": () => (++answers === 1 ? { reply: "r1", taken_back: true } : { reply: "r2" }) });
+    const shell = fakeShell();
+    const target = { postId: "p1", spot: { attachment: 0 } };
+    await renderInApp(<CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={jest.fn()} />, { client, shell });
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    expect(await screen.findByText(/You took this comment back/)).toBeTruthy();
+    expect(shell.toast).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalled());
+    const ids = client.call.mock.calls.map(([, req]) => (req as { body: { send_id: string } }).body.send_id);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it("sends a comment again under the same id after its answer was lost, and the next one under its own", async () => {
+    let lost = true;
+    const client = fakeClient({ "add-reply": () => (lost ? Promise.reject(new Error("offline")) : { reply: "r1" }) });
+    const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };
+    await renderInApp(<CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={jest.fn()} />, { client });
+    const ids: string[] = [];
+    const press = async () => {
+      await fireEvent.press(screen.getByTestId("comment-send"));
+      ids.push((client.call.mock.calls.at(-1)![1] as { body: { send_id: string } }).body.send_id);
+    };
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
+    await press();
+    expect(await screen.findByText("Offline.")).toBeTruthy();
+    lost = false;
+    await press();
+    await waitFor(() => expect(screen.getByTestId("comment-text").props.value).toBe(""));
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
+    await press();
+    expect(ids[0]).toMatch(/^s_/);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it("names the part and its page as readers see them", async () => {
@@ -64,7 +178,19 @@ describe("CommentSheet", () => {
       await fireEvent.press(screen.getByTestId("comment-send"));
       await waitFor(() => expect(client.call).toHaveBeenCalled());
       expect(client.call.mock.calls).toEqual([
-        ["add-reply", { body: { post_id: "p1", kind: "comment", text: "Shorter", spot: target.spot, session_id: maker.session_id } }],
+        [
+          "add-reply",
+          {
+            body: {
+              post_id: "p1",
+              kind: "comment",
+              text: "Shorter",
+              spot: target.spot,
+              session_id: maker.session_id,
+              send_id: expect.any(String),
+            },
+          },
+        ],
       ]);
     };
     const first = await renderInApp(ui(maker), { client, shell });

@@ -198,3 +198,14 @@ func TestSnapshotKeepsTheKind(t *testing.T) {
 		t.Fatalf("canvas snapshot %+v %v", snap, err)
 	}
 }
+
+// An artifact that only holds a question has nothing to share; the hint says
+// when it will.
+func TestAQuestionAloneCannotBeShared(t *testing.T) {
+	f := setup(t)
+	out, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Ship?", Why: "ready", IfYes: "I ship", IfNo: "I wait", RetryID: "q"})
+	mustOK(t, err)
+	_, err = f.Library.AgentSnapshot(ctx, f.a, out.ThreadID)
+	wantKind(t, "sharing it", err, kernel.KindConflict, "only holds a question")
+	wantKind(t, "the hint", err, kernel.KindConflict, "share it once it has a version")
+}

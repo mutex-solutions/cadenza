@@ -66,4 +66,12 @@ describe("PeopleSection", () => {
     fireEvent.click(screen.getByRole("button", { name: /See what you sent/ }));
     await waitFor(() => expect(f.of("GET", "/api/v1/people/o_mai")).toHaveLength(1));
   });
+
+  it("shows people of a server that doesn't say who you sent to", async () => {
+    const people = { handle: "long", who_can_send: "approve", contacts: [mai], blocked: [] };
+    const { services } = makeServices({ "GET /api/v1/people": () => ({ body: people }) });
+    renderWith(<PeopleSection />, services);
+    expect(await screen.findByRole("heading", { name: "Always accept" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "You sent to" })).toBeNull();
+  });
 });

@@ -29,6 +29,8 @@ var (
 	// nextVersion is a post that has to name the version it builds on: the
 	// CLI remembers that, an agent over MCP says it.
 	nextVersion = regexp.MustCompile(`bring the changes of version (\d+) into yours, then post again`)
+	// postCommand is `cadenza post` for a new version of an artifact.
+	postCommand = regexp.MustCompile("`cadenza post --artifact ([^` ]+)`")
 	// toolCommand is a command that is a tool of the same name.
 	toolCommand = regexp.MustCompile("(run )?`cadenza (" + strings.Join(localTools, "|") + ")`")
 	flagName    = regexp.MustCompile(`--[a-z][a-z-]*`)
@@ -59,6 +61,7 @@ func toolFix(fix string) string {
 		return out
 	})
 	fix = nextVersion.ReplaceAllString(fix, `bring the changes of version $1 into yours, then call post again with "base_version": $1`)
+	fix = postCommand.ReplaceAllString(fix, `post and "thread_id": "$1"`)
 	fix = toolCommand.ReplaceAllStringFunc(fix, func(s string) string {
 		m := toolCommand.FindStringSubmatch(s)
 		if m[1] != "" {

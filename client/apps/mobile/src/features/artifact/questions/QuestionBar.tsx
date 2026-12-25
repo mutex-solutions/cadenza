@@ -3,6 +3,7 @@ import { questionWords, waitingLine } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../../theme";
 import { IconButton } from "../../../ui/IconButton";
 import { LinkButton } from "../../../ui/LinkButton";
+import { LiveText } from "../../../ui/spoken";
 import { Text } from "../../../ui/Text";
 
 /**
@@ -35,9 +36,9 @@ export function QuestionBar(props: {
           <IconButton testID="question-previous" icon="back" label={questionWords.previous} onPress={props.onPrevious} />
         ) : null}
         {props.text ? (
-          <Text testID="question-count" accessibilityLiveRegion="polite" style={[styles.text, { color: colors.text }]}>
+          <LiveText testID="question-count" style={[styles.text, { color: colors.text }]}>
             {props.text}
-          </Text>
+          </LiveText>
         ) : null}
         {props.onNext ? <IconButton testID="question-next" icon="chev" label={questionWords.next} onPress={props.onNext} /> : null}
       </View>
@@ -65,11 +66,7 @@ export function QuestionBar(props: {
           {props.error}
         </Text>
       ) : null}
-      {props.note ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.error, { color: colors.muted }]}>
-          {props.note}
-        </Text>
-      ) : null}
+      {props.note ? <LiveText style={[styles.error, { color: colors.muted }]}>{props.note}</LiveText> : null}
     </View>
   );
 }

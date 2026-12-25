@@ -5,6 +5,7 @@ import { ApiError, uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { screenReaderProblems } from "../../test/a11y";
+import { tap, withClock } from "../../test/tap";
 import { ShellContext } from "../../app/shell";
 import { UploadSheet, type PendingUpload } from "./UploadSheet";
 import { ASK_AGAIN, placeOfSource } from "../../lib/newPlace";
@@ -162,6 +163,29 @@ describe("UploadSheet", () => {
     expect(publish).toHaveBeenCalledWith(client("a"), REFS, "Lease, signed", expect.anything(), expect.any(String));
   });
 
+  it("titles a picture without its ending: a photo from Files is no JPG any more", async () => {
+    const { shell } = shellWith(ONE);
+    const pending: PendingUpload = {
+      files: [{ uri: "file:///i", name: "IMG_0005.JPG", type: "image/jpeg", size: 9, photo: true }],
+    };
+    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    expect(screen.getByLabelText("Name").props.value).toBe("IMG_0005");
+  });
+
+  it("marks a file with the word its line says", async () => {
+    const { shell } = shellWith(ONE);
+    const pending: PendingUpload = {
+      files: [
+        { uri: "file:///r", name: "report.2026", type: "application/octet-stream", size: 12 },
+        { uri: "file:///m", name: "notes.markdown", type: "text/plain", size: 12 },
+      ],
+    };
+    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    expect(screen.getByText("FILE")).toBeTruthy();
+    expect(screen.getByText("File · 12 B")).toBeTruthy();
+    expect(screen.getByText("MARK")).toBeTruthy();
+  });
+
   it("takes a file off the list; the name follows the files left, and the last one closes the sheet", async () => {
     const { shell } = shellWith(ONE);
     const p = props();
@@ -184,6 +208,19 @@ describe("UploadSheet", () => {
     expect(p.onClose).toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
   });
+
+  it("takes one file off the list on a double tap, not the one that moves up too", () =>
+    withClock(async (later) => {
+      const { shell } = shellWith(ONE);
+      const p = props();
+      await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+      later(1000);
+      await tap(screen.getByRole("button", { name: "Remove spec.pdf" }));
+      later(200);
+      await tap(screen.getByRole("button", { name: "Remove shot.png" }));
+      // Without a file left the sheet closes.
+      expect(p.onClose).not.toHaveBeenCalled();
+    }));
 
   it("marks a file the source refuses, never as uploaded, and still uploads the rest", async () => {
     const { shell, client } = shellWith(ONE);

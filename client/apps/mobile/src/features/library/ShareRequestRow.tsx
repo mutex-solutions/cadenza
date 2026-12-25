@@ -32,7 +32,7 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
           {line}
         </Text>
         <Text style={[styles.kind, { color: colors.muted }]}>{sender}</Text>
-        <View style={styles.meta}>
+        <View testID="share-row-meta" style={styles.meta}>
           <Icon name="users" size={15} color={colors.accentInk} />
           <Text style={[styles.flag, { color: colors.accentInk }]}>Wants to share with you</Text>
           <Text style={[styles.when, { color: colors.muted }]}>{shortAgo(item.created_at)}</Text>
@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   row: { padding: 14 },
   title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
   kind: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
-  meta: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 3 },
-  flag: { fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: "600" },
+  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, marginTop: 3 },
+  flag: { flexShrink: 1, fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: "600" },
   when: { fontFamily: MONO, fontSize: 12, marginLeft: 5 },
 });

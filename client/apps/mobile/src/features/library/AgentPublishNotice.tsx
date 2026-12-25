@@ -6,11 +6,10 @@ import type { Client } from "@cadenza/app-transport";
 import type { AgentPublishing } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { Button } from "../../ui/Button";
-import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
-import { Switch } from "../../ui/Switch";
+import { SwitchCell } from "../../ui/SwitchCell";
 import { useAct } from "../sharing/useAct";
 
 export function AgentPublishNotices() {
@@ -48,11 +47,7 @@ function SourceNotice({ client, name }: { client: Client; /** The source, when t
         {state.hosts.map((h) => {
           const label = agentSwitchLabel(h);
           return (
-            <Cell
-              key={h.id}
-              title={label}
-              right={<Switch value={h.agents_may_publish} disabled={act.busy} label={label} onChange={(on) => void flip(h.id, on)} />}
-            />
+            <SwitchCell key={h.id} title={label} value={h.agents_may_publish} disabled={act.busy} onChange={(on) => void flip(h.id, on)} />
           );
         })}
       </CellGroup>

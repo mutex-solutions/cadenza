@@ -1,5 +1,5 @@
 /** An agent asks to publish this artifact or send it to a person; Allow sends the version the card names, under your name. Only Don't allow has Undo: an allowed copy is out already. a allows, n doesn't. */
-import { NO_TOLD_AFTER_MS, agentLabel, agentReasonNote, publishAnswerLine, publishScope } from "@cadenza/app-state";
+import { NO_TOLD_AFTER_MS, agentLabel, agentReasonNote, publishAnswerLine, publishPages, publishScope } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { usePublishRequests } from "../../sharing/usePublishRequests.ts";
@@ -36,6 +36,7 @@ export function PublishRequestCards({ artifactId, notify, above }: { artifactId:
             <p className="cz-ask-q">
               <b>{publishScope(r)}</b>
             </p>
+            {publishPages(r) && <p className="cz-ask-q">{publishPages(r)}</p>}
             {r.reason && (
               <blockquote className="cz-why">
                 “{r.reason}”<small>{agentReasonNote}</small>

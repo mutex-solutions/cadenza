@@ -48,9 +48,12 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 -- name: ListThreadsPage :many
 -- The agents' list: unpublished artifacts are left out here, as no agent
 -- may see them, so a few of them at the top never cost a second page.
+-- latest_version is the last post that is not only a question, 0 without one.
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions
+  t.post_count, t.open_questions,
+  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -195,13 +198,20 @@ SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.a
 -- name: PickedUpReplies :many
 -- The latest replies of an artifact their agent picked up, the latest first,
 -- each with the question it answers and the agent and computer it was for.
-SELECT sqlc.embed(r), CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
+-- With a before_id only those before that reply, which the three before_
+-- values name.
+SELECT sqlc.embed(r), CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(q.details, '') AS TEXT) AS question_details,
+  CAST(q.id IS NOT NULL AS BOOLEAN) AS asked, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
   CAST(COALESCE(m.name, '') AS TEXT) AS for_machine
 FROM replies r
 LEFT JOIN questions q ON q.id = r.question_id AND q.owner_id = r.owner_id
 LEFT JOIN agent_sessions s ON s.id = r.session_id AND s.owner_id = r.owner_id
 LEFT JOIN machines m ON m.id = s.machine_id AND m.owner_id = s.owner_id
 WHERE r.owner_id = sqlc.arg(owner_id) AND r.thread_id = sqlc.arg(thread_id) AND r.delivered_at IS NOT NULL
+  AND (CAST(sqlc.arg(before_id) AS TEXT) = ''
+    OR r.seq < CAST(sqlc.arg(before_seq) AS BIGINT)
+    OR (r.seq = CAST(sqlc.arg(before_seq) AS BIGINT) AND r.created_at < CAST(sqlc.arg(before_at) AS BIGINT))
+    OR (r.seq = CAST(sqlc.arg(before_seq) AS BIGINT) AND r.created_at = CAST(sqlc.arg(before_at) AS BIGINT) AND r.id < CAST(sqlc.arg(before_id) AS TEXT)))
 ORDER BY r.seq DESC, r.created_at DESC, r.id DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
@@ -219,6 +229,18 @@ WHERE s.owner_id = sqlc.arg(owner_id) AND s.id IN (
 -- name: AnswerFor :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1;
+
+-- name: WaitedAnswer :one
+-- AnswerFor with what a wait asks about it, so a waiting agent's call reads
+-- once: which answer was the first, and whether the session it is for made the
+-- artifact and is live, as in SessionLiveSince.
+SELECT sqlc.embed(r),
+  CAST((SELECT MIN(f.seq) FROM replies f WHERE f.owner_id = r.owner_id AND f.question_id = r.question_id AND f.kind = 'answer') AS BIGINT) AS first_seq,
+  CAST((SELECT COUNT(*) FROM threads t WHERE t.id = r.thread_id AND t.owner_id = r.owner_id AND t.session_id = r.session_id AND t.author <> 'owner') AS BIGINT) AS made,
+  CAST((SELECT COUNT(*) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+    WHERE s.id = r.session_id AND s.owner_id = r.owner_id AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at > sqlc.arg(used_since)) AS BIGINT) AS live
+FROM replies r WHERE r.owner_id = sqlc.arg(owner_id) AND r.question_id = sqlc.arg(question_id) AND r.kind = 'answer'
+ORDER BY r.seq DESC LIMIT 1;
 
 -- name: AnswerBefore :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'

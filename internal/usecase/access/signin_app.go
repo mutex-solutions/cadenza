@@ -345,7 +345,7 @@ func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, err
 	if reused == nil {
 		return out, nil
 	}
-	if err := s.d.Store.InTx(ctx, func(r Repo) error { return s.reuse(ctx, r, reused) }); err != nil {
+	if err := s.inTx(ctx, func(r Repo, b *eventlog.Batch) error { return s.reuse(ctx, r, b, reused) }); err != nil {
 		return AppTokenOutput{}, err
 	}
 	return AppTokenOutput{}, kernel.Unauthorized("this sign-in was used twice, so the device was signed out").
@@ -402,7 +402,7 @@ func (s *Signin) renew(ctx context.Context, r Repo, rt *RefreshToken, accessHash
 }
 
 // reuse signs the device out and logs the reuse.
-func (s *Signin) reuse(ctx context.Context, r Repo, rt *RefreshToken) error {
+func (s *Signin) reuse(ctx context.Context, r Repo, b *eventlog.Batch, rt *RefreshToken) error {
 	d, err := r.GetSigninDevice(ctx, rt.DeviceID)
 	if err != nil {
 		return err
@@ -410,7 +410,10 @@ func (s *Signin) reuse(ctx context.Context, r Repo, rt *RefreshToken) error {
 	if _, err := r.EndSigninDevice(ctx, rt.Account, rt.DeviceID, s.d.Clock.Now()); err != nil {
 		return err
 	}
-	return s.log(ctx, r, rt.Account, LogTokenReuse, d, "the device was signed out")
+	if err := s.log(ctx, r, rt.Account, LogTokenReuse, d, "the device was signed out"); err != nil {
+		return err
+	}
+	return s.tellEnded(ctx, r, b, rt.Account, rt.DeviceID)
 }
 
 func orEnded(err error) error {

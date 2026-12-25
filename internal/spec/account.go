@@ -189,6 +189,9 @@ type ReportSummary struct {
 	Status      string `json:"status"`
 	HandledBy   string `json:"handled_by,omitempty"` // the admin handling it
 	CreatedAt   int64  `json:"created_at"`
+	// Own is a report about the admin who asks, for another admin to handle:
+	// who sent it and their words are left out.
+	Own bool `json:"own,omitempty"`
 }
 
 // AccountReportList is the reports, open first.
@@ -201,10 +204,16 @@ type AccountReportList struct {
 type ReportView struct {
 	ReportSummary
 	Snapshot string `json:"snapshot"` // text of the reported copy as it was
-	// Since is what happened to the copy after the report: "changed" when
-	// its sender put something else in it, "gone" when it is no longer
-	// shared, and absent when it is as it was reported.
-	Since string `json:"since,omitempty"`
+	// CopyState is what became of the copy since, while the report is open:
+	// same, changed (its sender updated it) or gone (taken back or removed).
+	CopyState string `json:"copy_state,omitempty"`
+	// CopyNow is the text of a changed copy as it is now, made as Snapshot was.
+	CopyNow string `json:"copy_now,omitempty"`
+	// ShownAt is since when the copy held that text (ms); absent on reports
+	// from before v0.3.6.
+	ShownAt int64 `json:"shown_at,omitempty"`
+	// SeenVersion is the older version the reporter had open.
+	SeenVersion int `json:"seen_version,omitempty"`
 }
 
 // ReportResolveInput closes a report: dismiss, remove or suspend.
@@ -255,8 +264,9 @@ type ExportQuery struct {
 
 // ExportStatus is how the account's last export went.
 type ExportStatus struct {
-	// State is unknown (not started, or forgotten), running, done (the server
-	// sent all of it) or failed (the download stopped halfway).
+	// State is unknown (not started, or forgotten), running, busy (refused,
+	// since another export of the account is running), done (the server sent
+	// all of it) or failed (the download stopped halfway).
 	State string `json:"state"`
 	// Files is how many files the server put in whole.
 	Files int `json:"files"`

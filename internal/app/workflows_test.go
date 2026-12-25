@@ -112,22 +112,18 @@ func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {
 	requireAll(t, "android.yml", readWorkflow(t, "android.yml"), "ref: ${{ inputs.sha || github.ref }}")
 }
 
-func TestSingleJobReleaseWorkflowsCheckTrustedTag(t *testing.T) {
-	afterRelease := "ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}"
-	refs := map[string]string{
-		"android-firebase.yml": afterRelease,
-		// Also builds a tag by hand, so it takes the commit the check returned.
-		"android-play.yml":   "ref: ${{ steps.tag.outputs.sha || github.ref }}",
-		"ios-testflight.yml": afterRelease,
-	}
+// The first job checks the tag from the default branch; the build takes the commit that check returned.
+func TestPhoneBuildsTakeTheCheckedCommit(t *testing.T) {
 	for _, name := range []string{"android-firebase.yml", "android-play.yml", "ios-testflight.yml"} {
-		text := readWorkflow(t, name)
-		def := strings.Index(text, "ref: ${{ github.event.repository.default_branch }}")
-		check := strings.Index(text, "scripts/check-release-tag.sh")
-		sha := strings.Index(text, refs[name])
-		if def < 0 || check < 0 || sha < 0 || def >= check || check >= sha {
-			t.Errorf("%s must run the tag check from the default branch before checking out the release", name)
+		jobs := workflowJobs(t, name)
+		def := strings.Index(jobs["prepare"], "ref: ${{ github.event.repository.default_branch }}")
+		check := strings.Index(jobs["prepare"], "scripts/check-release-tag.sh")
+		if def < 0 || check < def {
+			t.Errorf("%s must run the tag check from the default branch", name)
 		}
+		requireAll(t, name+" prepare", jobs["prepare"], "id: tag", "sha: ${{ steps.tag.outputs.sha || github.sha }}")
+		requireAll(t, name+" build", jobs["build"], "needs: prepare", "ref: ${{ needs.prepare.outputs.sha }}",
+			"needs.prepare.result == 'success' && needs.prepare.outputs.build == 'true'")
 	}
 }
 
@@ -245,7 +241,7 @@ func TestSecurityScan(t *testing.T) {
 		t.Fatal("client/package.json pins no pnpm")
 	}
 	fresh := time.Now().UTC().Format(time.RFC3339Nano)
-	const all = "client/apps/mobile/Gemfile.lock client/pnpm-lock.yaml go.mod"
+	const all = ".github/tools/firebase-tools/package-lock.json .github/tools/wrangler/package-lock.json client/apps/mobile/Gemfile.lock client/pnpm-lock.yaml go.mod"
 	for _, c := range []struct {
 		name, updated, read, pnpm, blocks string
 		ok                                bool

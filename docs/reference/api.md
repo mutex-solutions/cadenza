@@ -30,7 +30,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` | `DoneOutput` |
 | `archive` | `POST /api/v1/threads/{id}/archive` | artifact | Put away work you made. |  |  |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List what exists: every listed artifact, marked read or ask. Never content. |  | `ArtifactList` |
-| `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. |  | `ArtifactContent` |
+| `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. | `ArtifactQuery` (query) | `ArtifactContent` |
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
@@ -105,6 +105,7 @@ A signed-in person: the web and phone apps.
 | `notifications` | `GET /api/v1/notifications` | owner-only | The log of sent notifications. |  | `NotificationLog` |
 | `notification-settings` | `GET /api/v1/notifications/settings` | owner-only | Which kinds notify, private titles and quiet hours. |  | `NotificationSettings` |
 | `notification-settings-set` | `POST /api/v1/notifications/settings` | owner-only | Change which kinds notify, private titles and quiet hours. | `NotificationSettings` | `NotificationSettings` |
+| `notification-settings-change` | `POST /api/v1/notifications/settings/change` | owner-only | Change only the notification settings named; the others stay as they are. | `NotificationSettingsChange` | `NotificationSettings` |
 | `artifact-upload` | `POST /api/v1/artifacts/uploads` | owner-only | Add one or more uploaded files as one artifact, published as version 1, with who can read it. | `UploadArtifactInput` | `PublishOutput` |
 | `drafts` | `GET /api/v1/drafts` | owner-only | Your canvas drafts, newest change first. Only you ever see drafts. |  | `DraftList` |
 | `draft` | `GET /api/v1/drafts/{id}` | owner-only | One canvas draft. |  | `Draft` |
@@ -125,7 +126,8 @@ A signed-in person: the web and phone apps.
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept, and whether agents may archive other agents' work. |  | `Retention` |
 | `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not. | `RetentionInput` | `Retention` |
 | `pictures-set` | `POST /api/v1/pictures` | owner-only | Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. | `Pictures` | `Pictures` |
-| `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |
+| `reports` | `GET /api/v1/reports` | admin | Every report, newest first. Of a long page it has only the beginning. |  | `ReportList` |
+| `report-view` | `GET /api/v1/reports/{id}` | admin | One report, with all of the text the page showed. |  | `Report` |
 | `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore or uphold. | `DecideReportInput` | `Report` |
 | `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking, and what they may edit without asking. |  | `AccessSettings` |
 | `access-level` | `POST /api/v1/access/level` | owner-only | Set the access level. Explicit grants stay; the answer lists them. | `AccessLevelInput` | `AccessLevelOutput` |
@@ -156,7 +158,8 @@ A signed-in person: the web and phone apps.
 | `signin-devices-end-others` | `POST /api/v1/auth/devices/end-others` | owner-only | Sign out everywhere else; not from a device approved by code. |  |  |
 | `security-log` | `GET /api/v1/auth/log` | owner-only | Sign-ins, failures, setting changes and detected token reuse, newest first. |  | `SecurityLog` |
 | `signin-settings` | `GET /api/v1/auth/settings` | admin | This server's sign-in methods and company SSO. |  | `SigninSettings` |
-| `signin-settings-set` | `POST /api/v1/auth/settings` | admin | Change the sign-in methods and company SSO. | `SigninSettings` | `SigninSettings` |
+| `signin-settings-set` | `POST /api/v1/auth/settings` | admin | Change the sign-in methods and company SSO, all at once. | `SigninSettings` | `SigninSettings` |
+| `signin-settings-change` | `POST /api/v1/auth/settings/change` | admin | Change only the sign-in settings named; the others stay as they are. | `SigninSettingsChange` | `SigninSettings` |
 | `server-mode` | `GET /api/v1/server/mode` | owner-only | Local or Public, and whether CADENZA_MODE locks it. |  | `ServerMode` |
 | `server-mode-set` | `POST /api/v1/server/mode` | admin | Switch between Local and Public. Refused when CADENZA_MODE locks it. | `ServerModeInput` | `ServerMode` |
 | `usage` | `GET /api/v1/account/usage` | owner-only | What your account stores, against its limits. |  | `Usage` |
@@ -173,7 +176,7 @@ A signed-in person: the web and phone apps.
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |
 | `invite-revoke` | `DELETE /api/v1/invites/{id}` | admin | Cancel an invite; its link stops working. |  |  |
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
-| `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot, seen only by the admin handling it. |  | `ReportView` |
+| `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
 | `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, invites, quotas, reports and mode changes. |  | `AdminLog` |
 | `admin-status` | `GET /api/v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |
@@ -205,7 +208,8 @@ A signed-in person: the web and phone apps.
 | `shared-file` | `GET /api/v1/shared/{id}/files/{sha256}` | owner-only | A signed download link for a file of an accepted copy. |  | `FileURL` |
 | `shared-title` | `GET /api/v1/shared/{id}/title` | owner-only | Show a share request's title. |  | `ShareTitle` |
 | `shared-decide` | `POST /api/v1/shared/{id}/decide` | owner-only | Accept a share request this time or always, decline it, or block and report the sender. | `ShareDecisionInput` | `SharedItem` |
-| `shared-undo` | `POST /api/v1/shared/{id}/undo` | owner-only | Undo your answer to a share request. |  | `SharedItem` |
+| `shared-undo` | `POST /api/v1/shared/{id}/undo` | owner-only | Undo your answer to a share request, or bring back a copy you removed. |  | `SharedItem` |
+| `shared-remove` | `DELETE /api/v1/shared/{id}` | owner-only | Take an accepted copy out of your library. The sender isn't told. To send it again they first remove their copy. |  |  |
 | `shared-report` | `POST /api/v1/shared/{id}/report` | owner-only | Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. | `ShareReportInput` |  |
 | `people` | `GET /api/v1/people` | owner-only | Your handle, who can send to you, the always-accept list and the blocked list. |  | `PeopleSettings` |
 | `people-set` | `POST /api/v1/people` | owner-only | Change your handle, name, email or who can send to you. | `PeopleInput` | `PeopleSettings` |

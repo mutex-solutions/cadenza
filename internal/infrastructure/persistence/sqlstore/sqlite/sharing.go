@@ -336,11 +336,23 @@ func (r *repo) ListRecipients(ctx context.Context, copyID string) ([]sharingdoma
 	if err != nil {
 		return nil, wrap(err, "list recipients")
 	}
+	return fromRecipients(rows), nil
+}
+
+func (r *repo) ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Recipient, error) {
+	rows, err := r.q.ListReached(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list who an account's copies reached")
+	}
+	return fromRecipients(rows), nil
+}
+
+func fromRecipients(rows []db.CopyRecipient) []sharingdomain.Recipient {
 	out := make([]sharingdomain.Recipient, 0, len(rows))
 	for _, rc := range rows {
 		out = append(out, fromRecipient(rc))
 	}
-	return out, nil
+	return out
 }
 
 func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {

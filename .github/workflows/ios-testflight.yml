@@ -6,6 +6,8 @@ name: iOS to TestFlight
 # macOS pipeline. A rejected tag never distributes.
 # Needs the secrets listed in docs/maintainers/ios-testflight-setup.md; without them it
 # stops with a notice instead of failing.
+# Packages from npm and CocoaPods run only in the build job, which can read no
+# secret; the certificate and the upload each have a job of their own.
 on:
   workflow_run:
     workflows: ["Release"]
@@ -52,13 +54,14 @@ jobs:
           line=$(sh scripts/release-line.sh)
           echo "$line" | tee -a "$GITHUB_OUTPUT"
 
-  ipa:
-    name: Build, sign and upload to TestFlight
+  # Reads what is set and checks the tag. It runs nothing of the release.
+  prepare:
+    name: Check the tag and the secrets
     needs: line
     if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.line.outputs.newest == 'true') }}
     environment: distribution  # holds the signing secrets; jobs from main only
-    runs-on: xcode-27  # iOS 27 SDK: App Store Connect requires it from April 2027 (90725)
-    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       HAS_SIGNING: >-
         ${{ secrets.APPLE_TEAM_ID != '' && secrets.ASC_KEY_ID != '' &&
@@ -67,7 +70,9 @@ jobs:
         secrets.IOS_DIST_P12_PASSWORD != '' && secrets.IOS_PROFILE_BASE64 != '' &&
         secrets.IOS_PROFILE_NAME != '' && secrets.IOS_SHARE_PROFILE_BASE64 != '' &&
         secrets.IOS_SHARE_PROFILE_NAME != '' }}
-      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+    outputs:
+      build: ${{ env.HAS_SIGNING }}
+      sha: ${{ steps.tag.outputs.sha || github.sha }}
     steps:
       - name: Check the signing secrets are set
         if: env.HAS_SIGNING != 'true'
@@ -81,6 +86,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate the release tag
+        id: tag
         if: env.HAS_SIGNING == 'true' && github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,14 +94,21 @@ jobs:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: sh scripts/check-release-tag.sh
 
+  build:
+    name: Build the unsigned app
+    needs: prepare
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.build == 'true' }}
+    runs-on: xcode-27  # iOS 27 SDK: App Store Connect requires it from April 2027 (90725)
+    timeout-minutes: 90
+    env:
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: env.HAS_SIGNING == 'true'
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
 
       - name: Version for this build
-        if: env.HAS_SIGNING == 'true'
         run: |
           # CFBundleVersion must be unique and grow within a version train:
           # this workflow's run number, offset above any build uploaded by hand.
@@ -122,79 +135,135 @@ jobs:
           echo "Building $name ($code)"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        if: env.HAS_SIGNING == 'true'
         with:
           package_json_file: client/package.json
 
+      # No package cache: a poisoned one would end up in a signed build.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: env.HAS_SIGNING == 'true'
         with:
           node-version-file: client/.nvmrc
-          cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
-
-      - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
-        if: env.HAS_SIGNING == 'true'
-        with:
-          ruby-version: "3.3"
-          working-directory: client/apps/mobile
-          bundler-cache: false
 
       - name: Install JavaScript dependencies
-        if: env.HAS_SIGNING == 'true'
         working-directory: client
         run: pnpm install --frozen-lockfile
 
-      - name: Decode the signing material
-        if: env.HAS_SIGNING == 'true'
-        env:
-          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
-          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
-          IOS_SHARE_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROFILE_BASE64 }}
-        run: |
-          umask 077
-          printf '%s' "$IOS_DIST_P12_BASE64" | base64 -d > "$RUNNER_TEMP/dist.p12"
-          printf '%s' "$IOS_PROFILE_BASE64" | base64 -d > "$RUNNER_TEMP/profile.mobileprovision"
-          printf '%s' "$IOS_SHARE_PROFILE_BASE64" | base64 -d > "$RUNNER_TEMP/share-profile.mobileprovision"
-
       - name: Generate the native project and install pods
-        if: env.HAS_SIGNING == 'true'
         working-directory: client/apps/mobile
         env:
           CI: "1"
         run: npx expo prebuild --platform ios
 
-      - name: Build and upload to TestFlight
-        if: env.HAS_SIGNING == 'true'
-        working-directory: client/apps/mobile
+      # TestFlight and App Store builds need aps-environment=production; Expo's
+      # notifications plugin writes development into the generated entitlements.
+      # The share extension hands files to the app through their App Group's
+      # UserDefaults: reason 1C8F.1. expo-share-intent writes only CA92.1, in the
+      # manifest's one entry; app.json declares both for the app.
+      - name: Settings the store build needs
+        working-directory: client/apps/mobile/ios
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :aps-environment production" Cadenza/Cadenza.entitlements
+          /usr/libexec/PlistBuddy -c "Add :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons: string 1C8F.1" \
+            CadenzaShare/PrivacyInfo.xcprivacy
+
+      - name: Build the archive (unsigned)
+        working-directory: client/apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Cadenza.xcworkspace -scheme Cadenza -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Cadenza.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO archive | tail -n 200
+
+      # An ad-hoc signature needs no key. It carries the entitlements to the sign
+      # job, which would otherwise export the app without them. Inside out: codesign
+      # refuses an app whose parts have no signature.
+      - name: Write the entitlements into the archive
+        working-directory: client/apps/mobile/ios
+        run: |
+          app="$RUNNER_TEMP/Cadenza.xcarchive/Products/Applications/Cadenza.app"
+          for framework in "$app"/Frameworks/*; do codesign --force --sign - "$framework"; done
+          codesign --force --sign - --entitlements CadenzaShare/ShareExtension.entitlements "$app/PlugIns/CadenzaShare.appex"
+          codesign --force --sign - --entitlements Cadenza/Cadenza.entitlements "$app"
+
+      # As one file: an artifact keeps neither links nor permissions.
+      - name: Pack the archive
+        run: COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/Cadenza.xcarchive.tgz" -C "$RUNNER_TEMP" Cadenza.xcarchive
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-archive
+          path: ${{ runner.temp }}/Cadenza.xcarchive.tgz
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
+  # Holds the certificate. It runs only main's script and Apple's tools, nothing from a package.
+  sign:
+    name: Sign the app
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    environment: distribution
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned-archive
+          path: ${{ runner.temp }}/unsigned
+      - name: Unpack the archive
+        run: tar -xzf "$RUNNER_TEMP/unsigned/Cadenza.xcarchive.tgz" -C "$RUNNER_TEMP/unsigned"
+      - name: Sign and export the .ipa
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
+          IOS_SHARE_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROFILE_BASE64 }}
+          IOS_SHARE_PROFILE_NAME: ${{ secrets.IOS_SHARE_PROFILE_NAME }}
+        run: bash scripts/sign-ios.sh "$RUNNER_TEMP/unsigned/Cadenza.xcarchive" "$RUNNER_TEMP/signed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cadenza-ios-ipa
+          path: ${{ runner.temp }}/signed/Cadenza.ipa
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 14
+
+  # Holds App Store Connect's key and runs fastlane, exactly the gems of Gemfile.lock.
+  upload:
+    name: Upload to TestFlight
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.upload) }}
+    environment: distribution
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with:
+          ruby-version: "3.3"
+          working-directory: client/apps/mobile
+          bundler-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cadenza-ios-ipa
+          path: ${{ runner.temp }}/signed
+      - name: Install fastlane
+        working-directory: client/apps/mobile
+        env:
+          BUNDLE_FROZEN: "true"  # exactly Gemfile.lock
+        run: bundle install --jobs 4
+      - name: Upload to TestFlight
+        working-directory: client/apps/mobile
+        env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
           ASC_APP_APPLE_ID: ${{ secrets.ASC_APP_APPLE_ID }}
-          IOS_DIST_P12_PATH: ${{ runner.temp }}/dist.p12
-          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
-          IOS_PROFILE_PATH: ${{ runner.temp }}/profile.mobileprovision
-          IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
-          IOS_SHARE_PROFILE_PATH: ${{ runner.temp }}/share-profile.mobileprovision
-          IOS_SHARE_PROFILE_NAME: ${{ secrets.IOS_SHARE_PROFILE_NAME }}
-          BUNDLE_FROZEN: "true"  # exactly Gemfile.lock
-          APP_IDENTIFIER: solutions.mutex.cadenza
-          SHARE_APP_IDENTIFIER: solutions.mutex.cadenza.share-extension
-          CADENZA_SKIP_UPLOAD: ${{ (github.event_name == 'workflow_dispatch' && !inputs.upload) && '1' || '0' }}
-        run: |
-          bundle install --jobs 4
-          bundle exec fastlane ios testflight
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: env.HAS_SIGNING == 'true'
-        with:
-          name: cadenza-ios-ipa
-          path: client/apps/mobile/build/*.ipa
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Remove the signing material
-        if: always()
-        run: rm -f "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/share-profile.mobileprovision"
+          BUNDLE_FROZEN: "true"
+        run: bundle exec fastlane ios testflight ipa:"$RUNNER_TEMP/signed/Cadenza.ipa"

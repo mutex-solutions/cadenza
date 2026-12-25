@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_PICTURE_BYTES } from "./pictures.ts";
-import { sharpPng as sharp } from "./sharpPng.ts";
+import { pngSize, sharpPng as sharp } from "./sharpPng.ts";
 import { pngBytes, pngChunk as c } from "./test/png.ts";
 
 const bytes = async (b: Blob | null) => (b ? [...new Uint8Array(await b.arrayBuffer())] : null);
@@ -13,7 +13,7 @@ const sharpPng = async (file: Blob) => {
 describe("sharpPng", () => {
   it("keeps the picture's own bytes and drops what else the file says", async () => {
     const noted = pngBytes(
-      c("IHDR", "size"),
+      c("IHDR"),
       c("iCCP", "colours"),
       c("tEXt", "Author Secret"),
       c("eXIf", "GPS"),
@@ -24,7 +24,7 @@ describe("sharpPng", () => {
       c("IDAT", "cropped away"),
     );
     const out = await sharpPng(noted);
-    expect(await bytes(out)).toEqual(await bytes(pngBytes(c("IHDR", "size"), c("iCCP", "colours"), c("IDAT", "pixels"), c("IEND"))));
+    expect(await bytes(out)).toEqual(await bytes(pngBytes(c("IHDR"), c("iCCP", "colours"), c("IDAT", "pixels"), c("IEND"))));
   });
 
   it.each([
@@ -49,14 +49,30 @@ describe("sharpPng", () => {
     expect(await bytes(await sharpPng(moving))).toEqual(await bytes(moving));
   });
 
-  it("is nothing for another kind of file, one cut short or one too big to store", async () => {
+  it("is nothing for another kind of file, one cut short, one without its header or one too big to store", async () => {
     expect(await sharpPng(new Blob(["\xff\xd8 a photo"], { type: "image/png" }))).toBeNull();
     expect(await sharpPng(pngBytes(c("IHDR"), c("IDAT", "pixels")))).toBeNull();
     const cut = pngBytes(c("IHDR"), c("IDAT", "pixels"));
     expect(await sharpPng(cut.slice(0, cut.size - 3))).toBeNull();
+    expect(await sharpPng(pngBytes(c("IEND")))).toBeNull();
+    expect(await sharpPng(pngBytes(c("IHDR", "short"), c("IDAT", "pixels"), c("IEND")))).toBeNull();
+    expect(await sharpPng(pngBytes(c("IDAT", "pixels"), c("IHDR"), c("IEND")))).toBeNull();
     const huge = new Uint8Array(MAX_PICTURE_BYTES + 12);
     new DataView(huge.buffer).setUint32(0, MAX_PICTURE_BYTES);
     huge.set([73, 68, 65, 84], 4); // IDAT
     expect(await sharpPng(pngBytes(c("IHDR"), huge, c("IEND")))).toBeNull();
+  });
+});
+
+describe("pngSize", () => {
+  const head = c("IHDR", [0, 0, 1, 44, 0, 0, 0, 200, 8, 6, 0, 0, 0]);
+  const turn = (n: number) => c("eXIf", [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, n, 0, 0, 0, 0, 0, 0]);
+  const size = async (...more: ReturnType<typeof c>[]) =>
+    pngSize(new Uint8Array(await pngBytes(head, ...more, c("IDAT", "pixels"), c("IEND")).arrayBuffer()));
+
+  it("is how the picture is shown: turned when its file says so", async () => {
+    expect(await size()).toEqual({ width: 300, height: 200 });
+    expect(await size(turn(3))).toEqual({ width: 300, height: 200 });
+    expect(await size(turn(6))).toEqual({ width: 200, height: 300 });
   });
 });

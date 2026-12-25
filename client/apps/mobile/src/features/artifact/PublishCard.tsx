@@ -7,6 +7,7 @@ import {
   agentReasonNote,
   agoText,
   publishDecision,
+  publishPages,
   publishScope,
   repoName,
   serverHas,
@@ -21,6 +22,7 @@ import { Icon } from "../../ui/Icon";
 import { CardButton } from "./CardButton";
 import { req as reqStyle } from "./requestCard";
 import { useSettled } from "./useSettled";
+import { LiveText } from "../../ui/spoken";
 
 /**
  * Where an agent wants to publish or send this: a share host, or a person.
@@ -87,29 +89,30 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
       <View style={styles.whoRow}>
         <Icon name="globe" size={15} color={colors.accentInk} />
         <Text style={[styles.head, { color: colors.accentInk }]}>{person ? "Send request" : "Publish request"}</Text>
-        <Text style={[reqStyle.small, { color: colors.muted }]}>{agoText(req.created_at)}</Text>
+        <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{agoText(req.created_at)}</Text>
       </View>
       <Text style={[reqStyle.body, { color: colors.text }]}>
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to {publishWhere(req)}
       </Text>
       {session?.repo ? (
-        <Text style={[reqStyle.small, { color: colors.muted }]}>
+        <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
           session {session.id.replace(/^s_/, "").slice(0, 4)} · {repoName(session.repo)}
         </Text>
       ) : null}
       {req.reason ? (
         <View style={[styles.why, { borderLeftColor: colors.lineStrong }]}>
           <Text style={[reqStyle.body, { color: colors.text }]}>“{req.reason}”</Text>
-          <Text style={[reqStyle.small, { color: colors.muted }]}>{agentReasonNote}</Text>
+          <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{agentReasonNote}</Text>
         </View>
       ) : null}
       <Text style={[reqStyle.body, { color: colors.text, fontWeight: "700" }]}>{publishScope(req)}</Text>
-      <Text style={[reqStyle.small, { color: colors.muted }]}>
+      {publishPages(req) ? <Text style={[reqStyle.body, { color: colors.text }]}>{publishPages(req)}</Text> : null}
+      <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
         {person
           ? "They get a read-only copy."
           : "Anyone with the link could read it. A public copy can't be taken back from people who already saw it."}
       </Text>
-      {error ? <Text style={[reqStyle.small, { color: colors.danger }]}>{error}</Text> : null}
+      {error ? <LiveText style={[reqStyle.small, { color: colors.danger }]}>{error}</LiveText> : null}
       <View style={reqStyle.actions}>
         <CardButton testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />
         <View style={styles.fill}>

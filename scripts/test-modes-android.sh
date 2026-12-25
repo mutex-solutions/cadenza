@@ -16,10 +16,12 @@ script() { cat >"$1" && chmod +x "$1"; }
 # The runner in a repository of its own, so its bin/ holds the stand-ins.
 mkdir -p "$t/repo/scripts/modes" "$t/repo/bin" "$t/repo/client/apps/mobile/e2e" "$t/bin" "$t/sdk/platform-tools" "$t/sdk/emulator"
 cp "$root/scripts/modes/android.sh" "$root/scripts/modes/lib.sh" "$t/repo/scripts/modes/"
-touch "$t/repo/client/apps/mobile/e2e/add-source.yaml" "$t/repo/client/apps/mobile/e2e/answer-question.yaml"
+touch "$t/repo/client/apps/mobile/e2e/add-source.yaml" "$t/repo/client/apps/mobile/e2e/answer-question.yaml" \
+  "$t/repo/client/apps/mobile/e2e/share-file.yaml"
 
 # adb: $TEST_DIR/devices has a line "<serial> <avd>" for each device ("-" for a
 # real phone). What changes a device goes to $TEST_DIR/calls, with its serial.
+# $TEST_DIR/sdcard is the devices' storage.
 script "$t/sdk/platform-tools/adb" <<'EOF2'
 #!/bin/sh
 serial=${ANDROID_SERIAL:-}
@@ -42,7 +44,9 @@ get-serialno) echo "$serial" ;;
 wait-for-device) ;;
 'shell getprop sys.boot_completed') echo 1 ;;
 'shell getprop ro.boot.qemu.avd_name') echo "$avd" ;;
-*) echo "adb $serial $*" >>"$TEST_DIR/calls" ;;
+*)
+  echo "adb $serial $*" >>"$TEST_DIR/calls"
+  case "$*" in 'shell '*/sdcard/*) shift; sh -c "$(echo "$*" | sed "s#/sdcard/#$TEST_DIR/sdcard/#g")" ;; esac ;;
 esac
 EOF2
 script "$t/sdk/emulator/emulator" <<'EOF2'
@@ -75,6 +79,9 @@ script "$t/bin/maestro" <<'EOF2'
 #!/bin/sh
 echo "maestro $*" >>"$TEST_DIR/calls"
 case "$*" in
+*share-file.yaml*)
+  name=$(echo "$*" | sed -n 's/.*SHARED_FILE=\([^ ]*\).*/\1/p')
+  [ -s "$TEST_DIR/sdcard/Download/$name" ] || { echo "no file to share: $name"; exit 1; } ;;
 *add-source.yaml*) if ps -o comm= --ppid "$PPID" | grep -q '^bash'; then echo 'early wait' >>"$TEST_DIR/calls"; fi ;;
 *answer-question.yaml*) read -r _ <"$TEST_DIR/waiting"; echo yes >"$TEST_DIR/answer" ;;
 esac
@@ -96,27 +103,32 @@ mkfifo "$t/booted" "$t/waiting" "$t/answer" "$t/never"
 # Held open, so writing to one never waits for its reader.
 exec 5<>"$t/booted" 6<>"$t/waiting" 7<>"$t/answer" 8<>"$t/never"
 
-# run <case> <serial to ask for, or ""> <device line>...: both flows against
-# those devices; sets rc.
+# run <case> <serial to ask for, or ""> <device line>...: the flows in $flows
+# against those devices; sets rc.
+flows="add-source answer-question"
 run() {
   case=$1 want=$2
   shift 2
   : >"$t/devices"
   for d in "$@"; do echo "$d" >>"$t/devices"; done
   : >"$t/calls"
-  rm -rf "$t/modes"
+  rm -rf "$t/modes" "$t/sdcard"
+  mkdir -p "$t/sdcard/Download"
+  echo mine >"$t/sdcard/Download/phone-share-notes.txt"
   mkdir -p "$t/modes/local"
   echo '{}' >"$t/modes/local/stack.json"
   printf 'OWNER_PASSWORD=p\nOWNER_TOKEN=t\n' >"$t/modes/local/credentials.env"
   rc=0
+  # shellcheck disable=SC2086 # one word per flow
   env -u CADENZA_AVD ANDROID_SERIAL="$want" PATH="$t/bin:$PATH" ANDROID_HOME="$t/sdk" CADENZA_MODES_DIR="$t/modes" \
-    timeout 60 bash "$t/repo/scripts/modes/android.sh" app.apk add-source answer-question >"$t/out" 2>&1 || rc=$?
+    timeout 60 bash "$t/repo/scripts/modes/android.sh" app.apk $flows >"$t/out" 2>&1 || rc=$?
 }
 # only <serial>: the run passed, and touched that device alone.
 only() {
   [ "$rc" = 0 ] || { fail "exit $rc"; cat "$t/out" >&2; }
   grep -q "^adb $1 install" "$t/calls" || fail "the app was not installed on $1"
   [ "$(grep -c "^maestro --device $1 test " "$t/calls")" = 2 ] || fail "Maestro was not told to use $1"
+  [ "$(ls "$t/sdcard/Download")" = phone-share-notes.txt ] || fail "the phone's Downloads hold: $(ls "$t/sdcard/Download")"
   if grep '^adb ' "$t/calls" | grep -v "^adb $1 "; then fail "another device was changed"; fi
 }
 # refused <words>: the run stopped with those words before it changed anything.
@@ -149,6 +161,15 @@ refused "R5CT10 is not a running emulator"
 
 run "the named emulator is not there" emulator-5570 "emulator-5554 pixel6a"
 refused "emulator-5570 is not a running emulator"
+
+# Only the flow that shares a file puts one on the phone, and takes it away again.
+flows="add-source answer-question"
+run "no flow shares a file" "" "emulator-5554 pixel6a"
+only emulator-5554
+if grep -q /sdcard/ "$t/calls"; then fail "it touched the phone's files"; fi
+flows="add-source share-file"
+run "a flow shares a file" "" "emulator-5554 pixel6a"
+only emulator-5554
 
 [ "$fails" = 0 ] || exit 1
 echo 'scripts/modes/android.sh: ok'

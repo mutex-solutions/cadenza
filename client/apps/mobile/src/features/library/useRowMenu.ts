@@ -1,5 +1,6 @@
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
+import { useRemoveReceived } from "../shared/useRemoveReceived";
 import type { Managed } from "./ManageSheets";
 import type { RowMenuActions } from "./RowMenuSheet";
 
@@ -10,9 +11,10 @@ export interface RowMenuLinks {
   share?: (source: string, id: string, title: string) => void;
 }
 
-/** What the menu of a row of this source does. */
-export function useRowMenu(src: string, links: RowMenuLinks, manage: (m: Managed) => void): RowMenuActions {
+/** What the menu of a row of this source does; `received` is a copy someone sent you. */
+export function useRowMenu(src: string, links: RowMenuLinks, manage: (m: Managed) => void, received = false): RowMenuActions {
   const { sources, toast } = useShell();
+  const removeReceived = useRemoveReceived(received ? sources.conns[src]?.client : undefined, src);
   const setPublished = (source: string, id: string, on: boolean) => {
     const client = sources.conns[source]?.client;
     if (!client) return;
@@ -31,6 +33,7 @@ export function useRowMenu(src: string, links: RowMenuLinks, manage: (m: Managed
     rename: (it) => manage({ source: src, item: it, action: "rename" }),
     remove: (it) => manage({ source: src, item: it, action: "delete" }),
     report: (it) => manage({ source: src, item: it, action: "report" }),
+    removeReceived: removeReceived && ((it) => void removeReceived(it.id, it.title)),
     publish: (it, on) => setPublished(src, it.id, on),
     star: (it, on) => {
       if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);

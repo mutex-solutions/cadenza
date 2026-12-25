@@ -47,7 +47,7 @@ apps) Google keeps the real app signing key, and a lost upload key can be reset 
 Google Play only accepts API uploads after the app has one bundle uploaded in Play Console.
 
 Run the workflow **Android to Google Play** by hand from `main` with the release tag. While `PLAY_SERVICE_ACCOUNT_JSON`
-is not set it uploads nothing and keeps the signed bundle as the artifact `cadenza-android-aab`.
+is not set it uploads nothing; the signed bundle is the artifact `cadenza-android-aab`.
 
 Then Play Console → **Testing → Internal testing → Create new release**, accept **Play App Signing**, upload that
 `app-release.aab` and roll it out.
@@ -108,10 +108,11 @@ A build of your own for another domain sets `CADENZA_LINK_HOST` when building (`
   Run workflow**, choosing the track; a rejected tag never distributes):
   1. versionName from the tag (`v0.1.5` → `0.1.5`), versionCode = 1000000 + the workflow's run number, so it
      always grows;
-  2. builds the AAB for arm64, armv7 and x86_64, signed with your upload key (the build fails if it would be
-     signed with the debug key);
-  3. uploads it with fastlane to the chosen track (`internal` by default) as a completed release.
-- The keystore is written to the runner's temp folder only for the build and deleted afterwards. Secrets never
+  2. builds the AAB for arm64, armv7 and x86_64 in a job that can read no secret;
+  3. signs it with your upload key in a second job (`scripts/sign-android.sh`, which fails unless that is the only
+     signature) and keeps it as the artifact `cadenza-android-aab` for 14 days;
+  4. uploads it with fastlane to the chosen track (`internal` by default) as a completed release.
+- The keystore is written to the runner's temp folder only while signing and deleted afterwards. Secrets never
   appear in logs.
 - If the app's first release is still in review, run the workflow by hand with **release status: draft**.
 
@@ -120,7 +121,8 @@ A build of your own for another domain sets `CADENZA_LINK_HOST` when building (`
 | File | Role |
 |---|---|
 | `.github/workflows/android-play.yml` | the workflow |
-| `client/apps/mobile/plugins/release-signing.js` | signs release builds with the upload key from environment variables |
+| `scripts/sign-android.sh` | puts the upload key's signature on a finished build |
+| `client/apps/mobile/plugins/release-signing.js` | signs a build of your own with an upload key from environment variables |
 | `client/apps/mobile/app.config.js` | sets versionName/versionCode from `CADENZA_VERSION_NAME` / `CADENZA_VERSION_CODE` |
 | `client/apps/mobile/fastlane/` and `Gemfile` | the upload (`fastlane android upload aab:…`), fastlane pinned to 2.241.2 |
 

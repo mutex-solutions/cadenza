@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ import (
 type memRecords struct {
 	recs    map[string]files.Record
 	uploads map[string]bool
-	grants  map[string]files.Grant
+	grants  map[string][]files.Grant
 }
 
 func ownerKey(owner kernel.OwnerID, sha string) string { return string(owner) + sha }
@@ -31,8 +32,11 @@ func (m *memRecords) GetFile(_ context.Context, owner kernel.OwnerID, sha string
 	return &r, nil
 }
 
-func (m *memRecords) FileHolders(context.Context, string) (int, error)      { return 0, nil }
-func (m *memRecords) MarkDeletion(context.Context, string) error            { return nil }
+func (m *memRecords) FileHolders(context.Context, string) (int, error) { return 0, nil }
+func (m *memRecords) MarkDeletion(context.Context, string) error       { return nil }
+func (m *memRecords) FilesNamed(context.Context, []string) (map[string]bool, error) {
+	return nil, nil
+}
 func (m *memRecords) ClearDeletion(context.Context, string) error           { return nil }
 func (m *memRecords) DeletionPending(context.Context, string) (bool, error) { return false, nil }
 
@@ -61,24 +65,19 @@ func (m *memRecords) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, 
 
 func (m *memRecords) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g files.Grant, _, _ time.Time) error {
 	if m.grants == nil {
-		m.grants = map[string]files.Grant{}
+		m.grants = map[string][]files.Grant{}
 	}
-	m.grants[ownerKey(owner, sha)] = g
+	m.grants[ownerKey(owner, sha)] = append(m.grants[ownerKey(owner, sha)], g)
 	return nil
 }
 
-func (m *memRecords) UploadGrant(_ context.Context, owner kernel.OwnerID, sha string, _ time.Time) (files.Grant, error) {
-	g, ok := m.grants[ownerKey(owner, sha)]
-	if !ok {
-		return files.Grant{}, kernel.NotFound("no upload grant")
-	}
-	return g, nil
+func (m *memRecords) UploadGrants(_ context.Context, owner kernel.OwnerID, sha string, _ time.Time) ([]files.Grant, error) {
+	return m.grants[ownerKey(owner, sha)], nil
 }
 
 func (m *memRecords) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
-	if g, ok := m.grants[ownerKey(owner, sha)]; ok && g.UploadID == uploadID {
-		delete(m.grants, ownerKey(owner, sha))
-	}
+	key := ownerKey(owner, sha)
+	m.grants[key] = slices.DeleteFunc(m.grants[key], func(g files.Grant) bool { return g.UploadID == uploadID })
 	return nil
 }
 
@@ -116,7 +115,7 @@ func TestChecksumNoneNeverOverwritesAStoredFile(t *testing.T) {
 	cfg := testConfig(srv.URL)
 	cfg.ChecksumMode = ChecksumNone
 	store := newStore(t, cfg)
-	svc := files.NewService(&memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}, grants: map[string]files.Grant{}}, store, kernel.NewFakeClock(time.Now()))
+	svc := files.NewService(&memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}, grants: map[string][]files.Grant{}}, store, kernel.NewFakeClock(time.Now()))
 	ctx := context.Background()
 
 	data := []byte("the owner's report")

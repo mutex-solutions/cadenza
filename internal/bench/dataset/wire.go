@@ -7,14 +7,17 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/markdown"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Store is what both database engines provide that the generator needs.
@@ -24,6 +27,9 @@ type Store interface {
 	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalogdomain.Repo
+	Account() account.Store
+	Sharing() sharing.Store
+	Settings() sqlstore.Settings
 }
 
 // start is the generated library's first moment; the clock moves forward a
@@ -38,6 +44,8 @@ type services struct {
 	catalog *catalog.Service
 	blobs   *knownBlobs
 	files   files.Repo
+	account *account.Service
+	sharing *sharing.Service
 }
 
 func wire(st Store) *services {
@@ -48,6 +56,11 @@ func wire(st Store) *services {
 	fileSvc := files.NewService(st.Files(), blobs, clock)
 	catSvc := catalog.NewService(st.Catalog(), md, clock)
 	accessSvc := access.NewService(st.Access(), clock, bus)
+	// People can only send to each other on a Public server. The benchmark
+	// serves the library in Local mode: the mode isn't stored, and the
+	// library reads what was received the same way in both.
+	accounts := account.NewService(account.Deps{Store: st.Account(), Settings: st.Settings(), Clock: clock,
+		Config: account.Config{DefaultMode: account.ModePublic}})
 	return &services{
 		clock:   clock,
 		access:  accessSvc,
@@ -57,8 +70,11 @@ func wire(st Store) *services {
 			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid", Sessions: accessSvc,
 			Permissions: permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 				Sessions: accessSvc, Clock: clock, Publisher: bus})}),
-		blobs: blobs,
-		files: st.Files(),
+		blobs:   blobs,
+		files:   st.Files(),
+		account: accounts,
+		sharing: sharing.NewService(sharing.Deps{Store: st.Sharing(), Files: fileSvc, Renderer: md, Accounts: accounts, Clock: clock,
+			Publisher: bus, BaseURL: "http://bench.invalid"}),
 	}
 }
 

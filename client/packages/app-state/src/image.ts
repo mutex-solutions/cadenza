@@ -31,6 +31,16 @@ export function fitWithin(width: number, height: number, max: number): { width: 
   return { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) };
 }
 
+/** The width and height an <img> gets so that its place is kept before it loads; none when nobody said. */
+export function pictureSpace(f: { width?: number; height?: number }): { width?: string; height?: string } {
+  return f.width && f.height ? { width: String(f.width), height: String(f.height) } : {};
+}
+
+/** Once the picture is there its own size counts, not the one its entry says. */
+export function dropPictureSpace(img: { removeAttribute(name: string): void }): void {
+  for (const side of ["width", "height"]) img.removeAttribute(side);
+}
+
 /** Swaps a file name's extension, e.g. "IMG_1.HEIC" -> "IMG_1.webp". */
 export function withExtension(name: string, ext: string): string {
   const base = name.replace(/\.[^./]+$/, "") || "photo";

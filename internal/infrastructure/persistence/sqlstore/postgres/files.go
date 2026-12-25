@@ -34,15 +34,19 @@ func (r *repo) GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 str
 		return wrap(err, "drop old upload grants")
 	}
 	return wrap(r.q.GrantUpload(ctx, db.GrantUploadParams{OwnerID: string(owner), Sha256: sha256, Size: g.Size,
-		UploadID: g.UploadID, CreatedAt: ms(at)}), "grant an upload")
+		UploadID: g.UploadID, SessionID: g.SessionID, CreatedAt: ms(at)}), "grant an upload")
 }
 
-func (r *repo) UploadGrant(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) (files.Grant, error) {
-	g, err := r.q.GetUploadGrant(ctx, db.GetUploadGrantParams{OwnerID: string(owner), Sha256: sha256, Since: ms(since)})
-	if err := notFound(err, "upload grant"); err != nil {
-		return files.Grant{}, err
+func (r *repo) UploadGrants(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) ([]files.Grant, error) {
+	rows, err := r.q.ListUploadGrants(ctx, db.ListUploadGrantsParams{OwnerID: string(owner), Sha256: sha256, Since: ms(since)})
+	if err != nil {
+		return nil, wrap(err, "list upload grants")
 	}
-	return files.Grant{Size: g.Size, UploadID: g.UploadID}, nil
+	out := make([]files.Grant, len(rows))
+	for i, g := range rows {
+		out[i] = files.Grant{Size: g.Size, UploadID: g.UploadID, SessionID: g.SessionID}
+	}
+	return out, nil
 }
 
 func (r *repo) ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { focusables, trapTab } from "@cadenza/ui-web";
+import { focusables, trapTab, useOpeningClick } from "@cadenza/ui-web";
 import "./ui.css";
 
 /** A centred dialog that scrolls inside itself; Tab stays inside, and focus goes back to where it was on close. */
@@ -7,6 +7,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   const titleId = useId();
+  useOpeningClick();
 
   useEffect(() => {
     close.current = onClose;

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { parseAppLink, personLabel, postPages, type PagePlace } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { newestOnly, parseAppLink, personLabel, postPages, type PagePlace } from "@cadenza/app-state";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
@@ -11,11 +11,14 @@ import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
 import { PagesBar } from "../artifact/PagesBar";
+import { useTitleFocus } from "../../ui/useTitleFocus";
 import { PostWebView } from "../artifact/PostWebView";
 import { useFullScreen } from "../artifact/useFullScreen";
 import { usePostPages } from "../artifact/usePostPages";
 import { ScreenBar } from "../settings/ScreenBar";
 import { ReportSheet } from "./ReportSheet";
+import { LiveText } from "../../ui/spoken";
+import { useRemoveReceived } from "./useRemoveReceived";
 
 const NOT_YOURS = "Nothing at this link is shared with you here. If it waits as a share request, accept it in your library first.";
 const NO_MARKERS = {};
@@ -32,24 +35,66 @@ async function readCopy(client: Client, slug: string): Promise<SharedCopy> {
 }
 
 /**
+ * The copy the link names, or why there is none. It leaves the screen as soon as its sender takes it back or an admin
+ * hides it, and comes back when the admin does.
+ */
+function useCopy(slug: string) {
+  const { client, sync } = useApp();
+  const [copy, setCopy] = useState<SharedCopy>();
+  const [failure, setFailure] = useState<unknown>();
+  const ask = useRef(newestOnly()).current;
+  // Empty until the first answer for this link: until then any hidden or taken back copy may be this one.
+  const id = useRef("");
+  const load = useCallback(() => {
+    const newest = ask();
+    setFailure(undefined);
+    readCopy(client, slug).then(
+      (c) => {
+        if (!newest()) return;
+        id.current = c.item.id;
+        // An equal one is not drawn again: the reader keeps their place.
+        setCopy((old) => (JSON.stringify(old) === JSON.stringify(c) ? old : c));
+      },
+      (e: unknown) => {
+        if (!newest()) return;
+        if (!(e instanceof ApiError && e.offline)) setCopy(undefined);
+        setFailure(e);
+      },
+    );
+  }, [client, slug, ask]);
+  useEffect(() => {
+    id.current = "";
+    load();
+  }, [load]);
+  useEffect(
+    () =>
+      sync.onChange((e) => {
+        if (!e) return load();
+        if (e.kind !== "copy.taken_back" && e.kind !== "shared.changed") return;
+        if (id.current && e.ref !== id.current) return;
+        setCopy(undefined);
+        load();
+      }),
+    [sync, load],
+  );
+  return { copy, failure, load };
+}
+
+/**
  * A copy someone sent you, read-only, with this phone's sign-in: its web page needs a sign-in in the browser, which the
  * app can't give it.
  */
 export function SharedCopyScreen(props: { slug: string; /** The page its link names. */ place?: PagePlace; onBack: () => void }) {
   const { colors } = useTheme();
-  const { client, serverUrl, viewer } = useApp();
-  const [copy, setCopy] = useState<SharedCopy>();
-  const [failure, setFailure] = useState<unknown>();
+  const { client, serverUrl, viewer, sourceId } = useApp();
+  const remove = useRemoveReceived(client, sourceId);
+  const { copy, failure, load } = useCopy(props.slug);
   const [reporting, setReporting] = useState(false);
   const full = useFullScreen();
   const around = full.on && styles.hidden;
-  const load = useCallback(() => {
-    setFailure(undefined);
-    readCopy(client, props.slug).then(setCopy, setFailure);
-  }, [client, props.slug]);
-  useEffect(load, [load]);
 
   const id = copy?.item.id;
+  const heading = useTitleFocus(id ?? "");
   const posts = useMemo<HostPost[]>(() => {
     const p = copy?.content.post;
     return p ? [{ id: p.id, title: p.title, summary_html: p.summary_html, attachments: p.attachments }] : [];
@@ -71,7 +116,9 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
       </View>
       {!copy ? (
         <View style={styles.note}>
-          <Text style={[styles.text, { color: failure ? colors.danger : colors.muted }]}>{failure ? errorText(failure) : "Loading…"}</Text>
+          <LiveText style={[styles.text, { color: failure ? colors.danger : colors.muted }]}>
+            {failure ? errorText(failure) : "Loading…"}
+          </LiveText>
           {failure ? <Button title="Try again" onPress={load} /> : null}
         </View>
       ) : (
@@ -86,13 +133,20 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
           onContentSizeChange={pages.onContentSizeChange}
         >
           <View style={[styles.head, around]}>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
               {copy.content.title || "Untitled"}
             </Text>
             <Text style={[styles.text, { color: colors.muted }]}>
               From {personLabel(copy.item.from)} · Read-only · v{copy.content.version}
             </Text>
             <LinkButton label={S.sharing.report} danger onPress={() => setReporting(true)} />
+            {remove ? (
+              <LinkButton
+                label={S.sharing.remove}
+                danger
+                onPress={() => void remove(copy.item.id, copy.content.title).then((gone) => gone && props.onBack())}
+              />
+            ) : null}
           </View>
           <PostWebView
             serverUrl={serverUrl}
@@ -109,7 +163,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
       )}
       <ReportSheet
         client={client}
-        copy={reporting && copy ? { id: copy.item.id, title: copy.content.title } : null}
+        copy={reporting && copy ? { id: copy.item.id, title: copy.content.title, version: copy.content.version } : null}
         onClose={() => setReporting(false)}
       />
     </View>

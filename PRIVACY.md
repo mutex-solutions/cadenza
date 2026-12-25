@@ -40,9 +40,11 @@ update service each time they start.
   a cookie that your browser sends to the server the web app comes from. That server uses them only to tell the
   browser where the page may load pictures and video from. The cookie holds no names, sign-ins or keys, and it goes
   when you remove the servers or that server turns this feature off.
-- **Reports.** A report about content keeps your name or handle, your reason and a snapshot of the title and text for
-  the server's admins. The public report form also asks for an email address. A counter-notice goes to the person
-  who reported the content.
+- **Reports.** A report about content keeps your name or handle, your reason, and the title, text and version of what
+  was reported for the server's admins. They stay with the report when the page is gone. While a report about a copy
+  sent to you is open, the admin handling it also sees the copy's title and text as they are now. The public report form
+  also asks for an email address; about a copy sent to one person it keeps the version, not the title or text. A
+  counter-notice goes to the person who reported the content.
 - **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for
   configured official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel
   depends on the route your server offers:

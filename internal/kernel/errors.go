@@ -30,6 +30,10 @@ var Kinds = []Kind{KindInvalid, KindNotFound, KindConflict, KindUnauthorized, Ki
 // to: the same send can't work later either.
 const ReasonNobody = "nobody"
 
+// ReasonNotUploaded is an invalid because a file's bytes aren't there, or no
+// longer show who uploaded them: uploading it again and retrying helps.
+const ReasonNotUploaded = "not_uploaded"
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {

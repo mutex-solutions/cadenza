@@ -84,7 +84,7 @@ func (c *client) sendPost(ctx context.Context, in spec.ShowInput, base int) (spe
 		in.BaseVersion = c.knownVersion(in.ThreadID)
 	}
 	var out spec.ShowOutput
-	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
+	if err := c.postFiles(ctx, in, &out); err != nil {
 		return spec.ShowOutput{}, err
 	}
 	c.rememberVersion(out.ThreadID, out.Version)

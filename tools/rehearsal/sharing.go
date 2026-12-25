@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 )
 
 const (
@@ -87,13 +88,15 @@ func (r *run) sendCopies(ctx context.Context, from, to *person) {
 	}
 }
 
-// takeDown reports two public pages and takes one of them down.
+// takeDown reports a page of the admin and one of somebody else, and takes that one down: nobody decides about their own.
 func (r *run) takeDown(ctx context.Context) {
-	for i := range 2 {
+	admin := r.people[0]
+	theirs := slices.IndexFunc(r.links, func(l publicLink) bool { return l.live && l.owner != admin })
+	for _, i := range []int{0, theirs} {
 		l := &r.links[i]
 		out := r.do(ctx, "", "POST", "/reports", obj{"url": l.url, "reason": "other", "name": "Ann", "email": "ann@rehearsal.test", "details": "Đây là thư rác"})
-		if i == 0 {
-			r.do(ctx, r.people[0].token, "POST", "/reports/"+out.str("id")+"/decide", obj{"action": "disable", "note": "rác"})
+		if i == theirs {
+			r.do(ctx, admin.token, "POST", "/reports/"+out.str("id")+"/decide", obj{"action": "disable", "note": "rác"})
 			l.live = false
 		}
 	}

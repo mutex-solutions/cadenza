@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -155,7 +156,7 @@ func sentEarlier(ctx context.Context, r Repo, owner kernel.OwnerID, threadID, se
 		return sent, false, err
 	}
 	if rc.ThreadID != threadID || rc.Fingerprint != mark {
-		return sent, false, kernel.Conflict("this send id was already used for other answers").WithFix("reload and send again")
+		return sent, false, kernel.Conflict("this send id was already used for something else").WithFix("reload and send again")
 	}
 	if err := json.Unmarshal([]byte(rc.Result), &sent); err != nil {
 		return sent, false, kernel.Internal(err, "decode receipt")
@@ -376,6 +377,32 @@ func checkSendComment(c QueuedComment) error {
 
 func badSendID() error {
 	return kernel.Invalid("send_id must be 8 to 64 letters, digits, dashes or underscores")
+}
+
+// replyMark is the fingerprint of a reply sent with an id, "" for one without:
+// an app older than the id sends none.
+func replyMark(in ReplyInput) (string, error) {
+	if in.SendID == "" {
+		return "", nil
+	}
+	if !sendIDForm.MatchString(in.SendID) {
+		return "", badSendID()
+	}
+	if len(in.Extra) > 0 {
+		// Raw JSON keeps the order it came in; a map is written sorted.
+		d := json.NewDecoder(bytes.NewReader(in.Extra))
+		d.UseNumber()
+		var extra any
+		if err := d.Decode(&extra); err != nil {
+			return "", kernel.Invalid("extra is not JSON: %v", err)
+		}
+		sorted, err := json.Marshal(extra)
+		if err != nil {
+			return "", err
+		}
+		in.Extra = sorted
+	}
+	return fingerprint(in)
 }
 
 // fingerprint is the same for the same send, whatever the order of its JSON

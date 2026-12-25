@@ -51,17 +51,16 @@ SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
 FROM files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256);
 
 -- name: GrantUpload :exec
-INSERT INTO upload_grants (owner_id, sha256, size, upload_id, created_at)
-VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(size), sqlc.arg(upload_id), sqlc.arg(created_at))
-ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, upload_id = excluded.upload_id,
-  created_at = excluded.created_at;
+INSERT INTO upload_grants (owner_id, sha256, upload_id, session_id, size, created_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(upload_id), sqlc.arg(session_id), sqlc.arg(size), sqlc.arg(created_at));
 
 -- name: DeleteUploadGrantsBefore :exec
 DELETE FROM upload_grants WHERE owner_id = sqlc.arg(owner_id) AND created_at < sqlc.arg(before);
 
--- name: GetUploadGrant :one
-SELECT size, upload_id FROM upload_grants
-WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND created_at >= sqlc.arg(since);
+-- name: ListUploadGrants :many
+SELECT size, upload_id, session_id FROM upload_grants
+WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND created_at >= sqlc.arg(since)
+ORDER BY created_at DESC, upload_id;
 
 -- name: ConsumeUploadGrant :exec
 DELETE FROM upload_grants

@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // securityLogLength is how many entries the security log shows.
@@ -44,9 +46,9 @@ func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (Signin
 
 // EndDevice signs one of the account's devices out.
 func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id string) error {
-	return s.d.Store.InTx(ctx, func(r Repo) error {
+	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		d, err := r.GetSigninDevice(ctx, id)
-		if err == nil && d.Account != p.Owner {
+		if kernel.Is(err, kernel.KindNotFound) || err == nil && d.Account != p.Owner {
 			err = kernel.NotFound("no signed-in device %s", id)
 		}
 		if err != nil {
@@ -60,7 +62,10 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 		if id == p.DeviceID {
 			kind = LogSignout
 		}
-		return s.log(ctx, r, p.Owner, kind, d, "")
+		if err := s.log(ctx, r, p.Owner, kind, d, ""); err != nil {
+			return err
+		}
+		return s.tellEnded(ctx, r, b, p.Owner, id)
 	})
 }
 
@@ -79,7 +84,7 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 		return kernel.Forbidden("a device approved by code can't sign out your other devices").
 			WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
 	}
-	return s.d.Store.InTx(ctx, func(r Repo) error {
+	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		if p.DeviceID != "" {
 			if err := r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID); err != nil {
 				return err
@@ -89,8 +94,18 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 		if err != nil || n == 0 {
 			return err
 		}
-		return s.log(ctx, r, p.Owner, LogDeviceEnded, nil, "everywhere else")
+		if err := s.log(ctx, r, p.Owner, LogDeviceEnded, nil, "everywhere else"); err != nil {
+			return err
+		}
+		return s.tellEnded(ctx, r, b, p.Owner, "")
 	})
+}
+
+// tellEnded tells the account's other apps that a device was signed out, so
+// an open list of devices drops it. id is empty for several at once.
+func (s *Signin) tellEnded(ctx context.Context, r Repo, b *eventlog.Batch, account kernel.OwnerID, id string) error {
+	_, err := b.Append(ctx, r, eventlogdomain.Event{Owner: account, Kind: eventlogdomain.EventDeviceChanged, RefID: id, At: s.d.Clock.Now()})
+	return err
 }
 
 // Signout ends the device a token belongs to; an unknown token is no error.
@@ -139,19 +154,31 @@ func (s *Signin) view(ctx context.Context, st Settings) (SigninSettings, error) 
 	return v, err
 }
 
-// SetSettings changes the sign-in settings and logs who did it. They are the
+// SetSettings replaces the sign-in settings and logs who did it. They are the
 // whole server's, so only the owner or an admin changes them.
 func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in SigninSettings) (SigninSettings, error) {
+	return s.saveSettings(ctx, p, func(Settings) SigninSettings { return in })
+}
+
+// ChangeSettings changes only the settings c names, so an admin's old page
+// never undoes what another admin changed since.
+func (s *Signin) ChangeSettings(ctx context.Context, p *accessdomain.Principal, c SigninSettingsChange) (SigninSettings, error) {
+	return s.saveSettings(ctx, p, func(now Settings) SigninSettings { return now.with(c) })
+}
+
+func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, change func(now Settings) SigninSettings) (SigninSettings, error) {
 	if !p.Admin() {
 		return SigninSettings{}, kernel.Forbidden("only admins change how people sign in").WithFix("ask the server's owner or an admin")
 	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	var next Settings
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		cur, err := s.settings(ctx, r)
 		if err != nil {
 			return err
 		}
-		if next, err = cur.Apply(in, s.d.AllowHTTPIssuer); err != nil {
+		if next, err = cur.Apply(change(cur), s.d.AllowHTTPIssuer); err != nil {
 			return err
 		}
 		raw, err := jsonBytes(next)

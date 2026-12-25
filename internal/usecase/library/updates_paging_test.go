@@ -27,7 +27,7 @@ func TestInboxUpdatesPagePastFilteredRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := lib.ReadArtifact(ctx, reader, shared.ThreadID)
+	c, err := lib.ReadArtifact(ctx, reader, shared.ThreadID, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -171,6 +171,14 @@ type SigninSettings struct {
 	OwnerPasswordOnly bool `json:"owner_password_only,omitempty"`
 }
 
+// SigninSettingsChange changes only the sign-in choices it names.
+type SigninSettingsChange struct {
+	Passkey   *bool
+	EmailLink *bool
+	Password  *bool
+	SSO       *SSOSettingsView
+}
+
 // SSOSettingsView configures company SSO. ClientSecret is write-only: it is never
 // returned; an empty one on save keeps the stored secret.
 type SSOSettingsView struct {

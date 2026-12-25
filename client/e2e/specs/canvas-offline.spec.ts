@@ -59,7 +59,7 @@ test("one draft opened offline in two tabs opens in both, and a clash still asks
   await context.setOffline(true);
   for (const p of [page, two]) {
     await row(p).click();
-    await expect(failed(p).or(p.getByText("What you opened shows up by itself")).first()).toBeVisible();
+    await expect(failed(p).or(p.getByText("Cadenza keeps trying")).first()).toBeVisible();
   }
   await context.setOffline(false);
   for (const p of [page, two]) await expect(body(p)).toHaveValue("one", { timeout: 40_000 });

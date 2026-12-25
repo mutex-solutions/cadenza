@@ -101,8 +101,8 @@ export interface PagesHost {
 export interface ViewerOptions {
   /** Returns a signed URL for a stored file. */
   resolveFile: (sha256: string, name?: string) => Promise<string>;
-  /** Downloads text (webpages). Default: fetch(url).then(r => r.text()). */
-  fetchText?: (url: string) => Promise<string>;
+  /** Downloads text (webpages, previews); signal stops it when it takes too long. Default: fetch, UTF-8 or UTF-16. */
+  fetchText?: (url: string, signal?: AbortSignal) => Promise<string>;
   /**
    * URL of the host's empty page that webpages are written into, served with the webpage policy. Needed where the
    * host's own policy blocks inline scripts; default: a srcdoc frame, which inherits the host's policy.

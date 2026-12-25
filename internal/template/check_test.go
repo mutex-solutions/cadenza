@@ -143,6 +143,8 @@ func TestFileBlocksRemote(t *testing.T) {
 		{"webpage ok", BlockWebpage, Remote, `{"file": ` + html + `}`, nil},
 		{"webpage wrong", BlockWebpage, Remote, `{"file": ` + pdf + `}`, []string{"needs a webpage (text/html)", "self-contained HTML"}},
 		{"file any", BlockFile, Remote, `{"file": ` + pdf + `}`, nil},
+		{"file with the type an agent read", BlockFile, Remote, `{"file": {"sha256": "` + sha + `", "size": 1, "type": "text/markdown", "name": "a.md"}}`, nil},
+		{"file with another type", BlockFile, Remote, `{"file": {"sha256": "` + sha + `", "size": 1, "type": "text/markdown", "name": "a.zip"}}`, []string{"which is not stored"}},
 		{"file shape any type", BlockFile, Remote, `"x"`, []string{`"type": "<type>"`}},
 	})
 }

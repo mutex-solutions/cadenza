@@ -64,21 +64,28 @@ func (q *Queries) CountReports(ctx context.Context, now sql.NullInt64) (CountRep
 }
 
 const createReport = `-- name: CreateReport :exec
-INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at)
+INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
+  shown_title, shown_summary, shown_version, shown_at, seen_version)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9)
+  $7, $8, $9,
+  $10, $11, $12, $13, $14)
 `
 
 type CreateReportParams struct {
-	ID        string
-	Reason    string
-	Path      string
-	Name      string
-	Email     string
-	Details   string
-	Signature string
-	Status    string
-	CreatedAt int64
+	ID           string
+	Reason       string
+	Path         string
+	Name         string
+	Email        string
+	Details      string
+	Signature    string
+	Status       string
+	CreatedAt    int64
+	ShownTitle   string
+	ShownSummary string
+	ShownVersion int64
+	ShownAt      int64
+	SeenVersion  int64
 }
 
 func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) error {
@@ -92,6 +99,11 @@ func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) erro
 		arg.Signature,
 		arg.Status,
 		arg.CreatedAt,
+		arg.ShownTitle,
+		arg.ShownSummary,
+		arg.ShownVersion,
+		arg.ShownAt,
+		arg.SeenVersion,
 	)
 	return err
 }
@@ -130,7 +142,7 @@ func (q *Queries) DisablingReports(ctx context.Context) ([]DisablingReportsRow, 
 }
 
 const getReport = `-- name: GetReport :one
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after FROM reports WHERE id = $1
+SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version FROM reports WHERE id = $1
 `
 
 func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
@@ -155,23 +167,57 @@ func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
 		&i.CounterSignature,
 		&i.CounterAt,
 		&i.RestoreAfter,
+		&i.ShownTitle,
+		&i.ShownSummary,
+		&i.ShownVersion,
+		&i.ShownAt,
+		&i.SeenVersion,
 	)
 	return i, err
 }
 
 const listReports = `-- name: ListReports :many
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST($1 AS BIGINT)
+SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
+  counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,
+  shown_title, CAST(substr(shown_summary, 1, 5001) AS TEXT) AS shown_summary, shown_version, shown_at, seen_version
+FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST($1 AS BIGINT)
 `
 
-func (q *Queries) ListReports(ctx context.Context, rowLimit int64) ([]Report, error) {
+type ListReportsRow struct {
+	ID               string
+	Reason           string
+	Path             string
+	Name             string
+	Email            string
+	Details          string
+	Signature        string
+	Status           string
+	Note             string
+	CreatedAt        int64
+	DecidedAt        sql.NullInt64
+	CounterName      string
+	CounterEmail     string
+	CounterAddress   string
+	CounterDetails   string
+	CounterSignature string
+	CounterAt        sql.NullInt64
+	RestoreAfter     sql.NullInt64
+	ShownTitle       string
+	ShownSummary     string
+	ShownVersion     int64
+	ShownAt          int64
+	SeenVersion      int64
+}
+
+func (q *Queries) ListReports(ctx context.Context, rowLimit int64) ([]ListReportsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listReports, rowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Report{}
+	items := []ListReportsRow{}
 	for rows.Next() {
-		var i Report
+		var i ListReportsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Reason,
@@ -191,6 +237,11 @@ func (q *Queries) ListReports(ctx context.Context, rowLimit int64) ([]Report, er
 			&i.CounterSignature,
 			&i.CounterAt,
 			&i.RestoreAfter,
+			&i.ShownTitle,
+			&i.ShownSummary,
+			&i.ShownVersion,
+			&i.ShownAt,
+			&i.SeenVersion,
 		); err != nil {
 			return nil, err
 		}

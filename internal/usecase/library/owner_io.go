@@ -152,6 +152,9 @@ type ReplyInput struct {
 	// SessionID sends it to this agent session instead of the one that made
 	// the version: one that can edit the artifact.
 	SessionID string `json:"session_id,omitempty"`
+	// SendID names this send: the same reply again with it stores nothing
+	// and returns the first one.
+	SendID string `json:"send_id,omitempty"`
 }
 
 // ReplyOutput is the reply the owner just added.
@@ -159,7 +162,10 @@ type ReplyOutput struct {
 	ReplyID string `json:"reply"`
 	// To is the agent session that gets it; absent when nobody does.
 	To *AgentRef `json:"to,omitempty"`
-	to string
+	// TakenBack: the same send stored this reply earlier and the owner took
+	// it back since, so nothing is there.
+	TakenBack bool `json:"taken_back,omitempty"`
+	to        string
 }
 
 // ThreadStatusInput sets a thread's status.

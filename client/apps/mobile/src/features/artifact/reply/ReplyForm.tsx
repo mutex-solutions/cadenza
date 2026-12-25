@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { View } from "react-native";
 import { Text, TextInput } from "../../../ui/Text";
-import { answerWords, commentRecipient, wordsKey } from "@cadenza/app-state";
+import { answerWords, commentRecipient, stillThere, wordsKey } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView } from "@cadenza/app-transport/api";
 import type { Colors } from "../../../theme";
@@ -32,7 +32,7 @@ export function ReplyForm(props: ReplyFormProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   useEffect(() => to.check(), []);
   const send = () =>
-    run(async (client, files, trimmed) => {
+    run(async (client, files, trimmed, once) => {
       const body = {
         post_id: props.post.id,
         kind: "note",
@@ -40,7 +40,8 @@ export function ReplyForm(props: ReplyFormProps) {
         files: files.length ? files : undefined,
         session_id: to.sessionId,
       };
-      await to.sent(client.call("add-reply", { body }));
+      const sent = await once(body);
+      stillThere(await to.sent(client.call("add-reply", { body: sent })));
     });
 
   const hasBody = !!text.trim() || ph.photos.length > 0;

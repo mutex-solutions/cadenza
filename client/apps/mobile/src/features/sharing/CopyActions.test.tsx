@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { fakeClient, renderInApp } from "../../test/artifact";
+import { tap, withClock } from "../../test/tap";
 import { CopyActions } from "./CopyActions";
 
 const WORDS = { status: "", where: "on Cadenza Hosted", removeAsk: "Remove the copy from Cadenza Hosted? The link stops working." };
@@ -38,11 +39,28 @@ function setup(c: SentCopy, fail = false, words: CopyWords = WORDS) {
 }
 
 describe("CopyActions", () => {
+  it("asks once more after a double tap on Remove link: only a later tap answers", async () => {
+    const s = setup(copy());
+    await withClock(async (later) => {
+      await renderInApp(s.ui, s);
+      later(5000);
+      await tap(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+      later(300);
+      await tap(screen.getByTestId("copy-remove-yes"));
+      expect(s.client.call).not.toHaveBeenCalled();
+      later(200);
+      await tap(screen.getByTestId("copy-remove-yes"));
+      expect(s.client.call).toHaveBeenCalledWith("copy-remove", { params: { id: "c1" } });
+    });
+  });
+
   it("turns Keep up to date on and off with one switch, and has no Update for a current copy", async () => {
     const s = setup(copy({ sync: "auto" }));
     await renderInApp(s.ui, s);
     expect(screen.queryByText(/^Update to version/)).toBeNull();
-    await fireEvent.press(screen.getByRole("switch", { name: "Keep the copy on Cadenza Hosted up to date" }));
+    await fireEvent.press(
+      screen.getByRole("switch", { name: "Keep the copy on Cadenza Hosted up to date, New versions go to the copy on their own." }),
+    );
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-sync", { params: { id: "c1" }, body: { sync: false } }));
     await waitFor(() => expect(s.onChanged).toHaveBeenCalledTimes(1));
   });
@@ -52,7 +70,7 @@ describe("CopyActions", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByText("Update to version 3"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-update", { params: { id: "c1" } }));
-    await fireEvent.press(screen.getByRole("switch"));
+    await fireEvent.press(screen.getByText("New versions go to the copy on their own."));
     expect(screen.getByText("Keep up to date will update this copy to version 3.")).toBeTruthy();
     expect(s.client.call).not.toHaveBeenCalledWith("copy-sync", expect.anything());
     await fireEvent.press(screen.getByText("Turn on"));

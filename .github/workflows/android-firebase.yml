@@ -8,6 +8,8 @@ name: Android to Firebase App Distribution
 # stops with a notice instead of failing. Google Cloud access uses Workload
 # Identity Federation from this GitHub Actions job: no service account key
 # secret is stored.
+# Packages from npm and Gradle run only in the build job, which can read no
+# secret; the upload key and Google's access are each in a job of their own.
 on:
   workflow_run:
     workflows: ["Release"]
@@ -24,9 +26,6 @@ permissions:
 concurrency:
   group: android-firebase-${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: false
-
-env:
-  FIREBASE_TOOLS_VERSION: "15.34.2"
 
 jobs:
   # A patch for an older line (v0.3.6 once v0.4.0 is out) goes to phones over the air; as a build it would
@@ -56,20 +55,26 @@ jobs:
           line=$(sh scripts/release-line.sh)
           echo "$line" | tee -a "$GITHUB_OUTPUT"
 
-  apk:
-    name: Build, sign and distribute the APK
-    permissions:
-      contents: read
-      id-token: write
+  # Reads what is set and checks the tag. It runs nothing of the release.
+  prepare:
+    name: Check the tag and the secrets
     needs: line
     if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.line.outputs.newest == 'true') }}
     environment: distribution  # holds the upload key and Firebase's; jobs from main only
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
     env:
       HAS_KEY: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
       HAS_FIREBASE: ${{ secrets.FIREBASE_APP_ID != '' && secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' }}
+      HAS_GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON != '' }}
       RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+    outputs:
+      build: ${{ env.HAS_KEY }}
+      firebase: ${{ env.HAS_FIREBASE }}
+      push: ${{ env.HAS_GOOGLE_SERVICES }}
+      sha: ${{ steps.tag.outputs.sha || github.sha }}
+      code: ${{ steps.version.outputs.code }}
+      name: ${{ steps.version.outputs.name }}
     steps:
       - name: Check the secrets are set
         run: |
@@ -87,6 +92,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate the release tag
+        id: tag
         if: env.HAS_KEY == 'true' && github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,19 +100,14 @@ jobs:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: sh scripts/check-release-tag.sh
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: env.HAS_KEY == 'true'
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
-          persist-credentials: false
-
       - name: Version for this build
+        id: version
         if: env.HAS_KEY == 'true'
         run: |
-          # Same scheme as the other Android workflows: versionCode always grows.
+          # versionCode must grow with every upload: this workflow's run number, offset
+          # so it stays above any code uploaded by hand (keep the offset as it is).
           code=$((1000000 + GITHUB_RUN_NUMBER))
-          tag=""
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then tag="${RELEASE_TAG}"; fi
+          tag="${RELEASE_TAG}"
           if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
           if [ -n "$tag" ]; then
             name="${tag#v}"
@@ -116,91 +117,160 @@ jobs:
               | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
             name="${last:-0.0.0}-dev.${GITHUB_RUN_NUMBER}"
           fi
-          echo "CADENZA_VERSION_CODE=$code" >> "$GITHUB_ENV"
-          echo "CADENZA_VERSION_NAME=$name" >> "$GITHUB_ENV"
+          { echo "code=$code"; echo "name=$name"; } >> "$GITHUB_OUTPUT"
           echo "Building $name ($code)"
 
+      # The Firebase client file lets the app get an FCM token, so it can receive
+      # notifications through the push relay. It isn't in the repo; without the
+      # secret the build works but gets no notifications. Every published APK
+      # carries its values, so handing it over as an artifact shows nothing new.
+      - name: Write the Firebase client file
+        if: env.HAS_KEY == 'true' && env.HAS_GOOGLE_SERVICES == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > "$RUNNER_TEMP/google-services.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: env.HAS_KEY == 'true' && env.HAS_GOOGLE_SERVICES == 'true'
+        with:
+          name: google-services
+          path: ${{ runner.temp }}/google-services.json
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
+  build:
+    name: Build the APK
+    needs: prepare
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.build == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CADENZA_VERSION_CODE: ${{ needs.prepare.outputs.code }}
+      CADENZA_VERSION_NAME: ${{ needs.prepare.outputs.name }}
+      CADENZA_ALLOW_DEBUG_SIGNING: "1"  # the sign job puts the upload key's signature in its place
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        if: env.HAS_KEY == 'true'
         with:
           distribution: temurin
           java-version: "21"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        if: env.HAS_KEY == 'true'
         with:
           package_json_file: client/package.json
 
+      # No package cache: a poisoned one would end up in a signed build.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: env.HAS_KEY == 'true'
         with:
           node-version-file: client/.nvmrc
-          cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
 
-      # The Firebase client file lets the app get an FCM token, so it can
-      # receive notifications through the push relay. It isn't in the repo;
-      # without the secret the build works but gets no notifications.
-      - name: Write the Firebase client file
-        if: env.HAS_KEY == 'true'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.prepare.outputs.push == 'true'
+        with:
+          name: google-services
+          path: ${{ runner.temp }}
+      - name: Notifications in this build
         env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+          PUSH: ${{ needs.prepare.outputs.push }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            umask 077
-            printf '%s' "$GOOGLE_SERVICES_JSON" > "$RUNNER_TEMP/google-services.json"
+          if [ "$PUSH" = true ]; then
             echo "CADENZA_GOOGLE_SERVICES_FILE=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
           else
             echo "::notice::ANDROID_GOOGLE_SERVICES_JSON is not set: this build can't receive notifications."
           fi
 
-      - name: Decode the upload key
-        if: env.HAS_KEY == 'true'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          echo "CADENZA_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-
-      - name: Build the signed APK (arm64)
-        if: env.HAS_KEY == 'true'
-        env:
-          CADENZA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-          CADENZA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
-          CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+      - name: Build (arm64)
         run: |
           cd client && pnpm install --frozen-lockfile
           cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
           cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
-          apk=app/build/outputs/apk/release/app-release.apk
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          signer=$("$apksigner" verify --print-certs "$apk" | grep "certificate DN" | head -1)
-          echo "$signer"
-          case "$signer" in
-            *"CN=Android Debug"*) echo "::error::The APK is signed with the debug key; check the ANDROID_UPLOAD_* secrets."; exit 1 ;;
-          esac
-          cp "$apk" "$GITHUB_WORKSPACE/cadenza-android-arm64.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-apk
+          path: client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
+  # Holds the upload key. It runs only main's script and Android's tools, nothing from a package.
+  sign:
+    name: Sign the APK
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    environment: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned-apk
+          path: ${{ runner.temp }}/unsigned
+      - name: Sign it with the upload key
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: sh scripts/sign-android.sh "$RUNNER_TEMP/unsigned/app-release.apk" "$RUNNER_TEMP/signed/cadenza-android-arm64.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cadenza-android-arm64
+          path: ${{ runner.temp }}/signed/cadenza-android-arm64.apk
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
+  # Holds the access to Google Cloud and runs firebase-tools, exactly the packages of its lock file.
+  distribute:
+    name: Distribute to testers
+    needs: [prepare, sign]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && needs.prepare.outputs.firebase == 'true' }}
+    environment: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+      - name: Install firebase-tools
+        working-directory: .github/tools/firebase-tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cadenza-android-arm64
+          path: ${{ runner.temp }}/signed
 
       - name: Authenticate to Google Cloud
         id: google-auth
-        if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
       - name: Distribute to testers
-        if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true'
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.google-auth.outputs.credentials_file_path }}
-          GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}
+          TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}
           NOTES_INPUT: ${{ inputs.release_notes }}
+          VERSION: ${{ needs.prepare.outputs.name }} (${{ needs.prepare.outputs.code }})
+          SHA: ${{ needs.prepare.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          notes="${NOTES_INPUT:-Cadenza $CADENZA_VERSION_NAME ($CADENZA_VERSION_CODE): $(git log -1 --format=%s)}"
-          npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute cadenza-android-arm64.apk \
-            --app "$FIREBASE_APP_ID" --groups "$GROUPS" --release-notes "$notes"
-
-      - name: Remove the upload key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks"
+          subject=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq '.commit.message | split("\n")[0]')
+          .github/tools/firebase-tools/node_modules/.bin/firebase appdistribution:distribute "$RUNNER_TEMP/signed/cadenza-android-arm64.apk" \
+            --app "$FIREBASE_APP_ID" --groups "$TESTER_GROUPS" --release-notes "${NOTES_INPUT:-Cadenza $VERSION: $subject}"

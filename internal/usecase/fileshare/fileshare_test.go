@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -259,5 +261,36 @@ func (s *side) checkOpened(t *testing.T, out fileshare.OpenFileOutput) {
 	}
 	if o, err := s.share.Origin(ctx, s.owner, "t_other"); o != nil || err != nil {
 		t.Fatalf("no origin: %+v %v", o, err)
+	}
+}
+
+// An export is named after its title in any language: letters keep their
+// accents, whatever form they were typed in, and a cut never splits one.
+func TestExportIsNamedInEveryLanguage(t *testing.T) {
+	alex := newSide(t, 1)
+	page := alex.Upload("plan.html", media.TypeHTML, []byte("<p>launch</p>"))
+	for title, want := range map[string]string{
+		"Launch plan, Q1!":                  "launch-plan-q1",
+		"Kế hoạch thanh toán":               "kế-hoạch-thanh-toán",
+		norm.NFD.String("Kế hoạch / Đợt 2"): "kế-hoạch-đợt-2",
+		"แผนการชำระเงิน":                    "แผนการชำระเงิน",
+		"支付计划：第2版":                          "支付计划-第2版",
+		"План ΟΔΟΣ İzmir":                   "план-οδοσ-izmir",
+		strings.Repeat("支", 60):             strings.Repeat("支", 40),
+		strings.Repeat("a", 39) + "ที่ x":   strings.Repeat("a", 39),
+		strings.Repeat("a", 39) + " plan":   strings.Repeat("a", 39),
+		"../../ 🎼 !":                        "artifact",
+	} {
+		up, err := alex.Library.Upload(ctx, alex.owner, library.UploadArtifactInput{Title: title, Files: []media.FileRef{page}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := alex.share.Export(ctx, alex.owner, up.ArtifactID, fileshare.ExportFileInput{SenderName: "Alex Le"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.File.Name != want+".cadenza" || media.ValidName(out.File.Name) != nil {
+			t.Errorf("%q is saved as %q, want %q", title, out.File.Name, want+".cadenza")
+		}
 	}
 }

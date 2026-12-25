@@ -228,3 +228,31 @@ func BenchmarkEncode2560(b *testing.B) {
 		})
 	}
 }
+
+// The size said is the one the stored picture is shown in, also when it was
+// made smaller or its file says to turn it.
+func TestPictureSaysHowBigItIs(t *testing.T) {
+	exif := turnedExif(binary.BigEndian)
+	plain := encodePNG(t, testImage(400, 100))
+	turned := append(append(append([]byte{}, plain[:33]...), pngChunk("eXIf", exif)...), plain[33:]...)
+	for name, c := range map[string]struct {
+		file string
+		raw  []byte
+		keep bool
+		w, h int
+	}{
+		"made smaller":       {"a.png", plain, false, 200, 50},
+		"kept sharp":         {"a.png", plain, true, 400, 100},
+		"turned":             {"a.png", turned, false, 50, 200},
+		"turned, kept sharp": {"a.png", turned, true, 100, 400},
+		"kept as it is":      {"a.webp", encodeTestWebP(t, testImage(60, 30)), false, 60, 30},
+	} {
+		p, err := File(context.Background(), writeFile(t, c.file, c.raw), sharpOpts(c.keep, new(int)))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if p.File.Width != c.w || p.File.Height != c.h {
+			t.Errorf("%s: %dx%d, want %dx%d", name, p.File.Width, p.File.Height, c.w, c.h)
+		}
+	}
+}

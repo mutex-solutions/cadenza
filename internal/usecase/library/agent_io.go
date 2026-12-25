@@ -137,8 +137,8 @@ type AskInput struct {
 	Group     string `json:"group,omitempty" jsonschema:"a heading questions that belong together share"`
 	// RequireContext is set by the agent entry points (CLI, MCP, HTTP): a
 	// question without post_id must then carry why/if_yes/if_no.
-	RequireContext bool     `json:"-"`
-	pieces         []string // Text with its reasons, each rendered on its own (withReasons)
+	RequireContext bool   `json:"-"`
+	reasonsAt      [3]int // where withReasons put each reason in Text
 }
 
 // AskOutput is the question an agent just asked.

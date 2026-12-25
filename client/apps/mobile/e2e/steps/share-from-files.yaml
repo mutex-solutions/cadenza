@@ -1,0 +1,33 @@
+# Sub-flow: shares one file from the phone's Downloads into Cadenza through
+# the Files app and Android's own share sheet, and waits for the upload sheet
+# that names it. Inputs: FILES_APP, SHARED_FILE.
+appId: solutions.mutex.cadenza
+---
+- launchApp:
+    appId: ${FILES_APP}
+- tapOn: "Show roots"
+# The menu's own Downloads: the app opens where it was last, so the folder
+# behind the menu can have that name too, at the top.
+- tapOn:
+    text: "Downloads"
+    below: "Audio"
+- extendedWaitUntil:
+    visible: ${SHARED_FILE}
+    timeout: 15000
+- longPressOn: ${SHARED_FILE}
+- tapOn: "Share"
+- extendedWaitUntil:
+    visible: "Sharing 1 file"
+    timeout: 15000
+# The sheet shows a few apps at first; pulled up, it shows all. The pull starts
+# on the sheet: one that starts above it closes it.
+- swipe:
+    start: "50%, 80%"
+    end: "50%, 30%"
+- tapOn: "Cadenza"
+- extendedWaitUntil:
+    visible:
+      id: "upload-sheet"
+    timeout: 60000
+- assertVisible: ${SHARED_FILE}
+- assertVisible: "Upload 1 file"

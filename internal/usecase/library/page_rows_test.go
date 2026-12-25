@@ -82,6 +82,23 @@ func TestLibraryRowsOfFilePostsAndReviews(t *testing.T) {
 	}
 }
 
+// A row calls a file what its card does: an ending counts when it has a letter.
+func TestLibraryRowNamesAFileByItsEnding(t *testing.T) {
+	f := newRowsFixture(t)
+	for _, c := range []struct{ name, typ, ext string }{
+		{"notes.MD", media.TypeOctetStream, "md"},
+		{"song.mp3", media.TypeOctetStream, "mp3"},
+		{"report.2026", media.TypeOctetStream, "file"},
+		{"Kế hoạch v1.5", media.TypeOctetStream, "file"},
+		{"notes.md (old)", media.TypeOctetStream, "file"},
+		{"scan", media.TypePDF, "pdf"},
+		{"scan 1.2", media.TypePDF, "pdf"},
+	} {
+		up := uploadWith(t, f.fixture, f.Upload(c.name, c.typ, []byte(c.name)), library.UploadArtifactInput{Title: c.name, Rule: permissiondomain.RuleFollow})
+		eq(t, c.name, f.items(t)[up.ArtifactID].Files.Ext, c.ext)
+	}
+}
+
 // A row shows an image's small preview, not the image itself, when it has one.
 func TestLibraryRowThumbIsThePreview(t *testing.T) {
 	f := newRowsFixture(t)

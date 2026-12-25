@@ -99,6 +99,7 @@ describe("machines and sessions", () => {
 
   it("describes a machine", () => {
     expect(machineLine(machine("m1", "vm0"), 2, NOW)).toBe("2 sessions · offline, seen 5 min ago");
+    expect(machineLine(machine("m1", "vm0", { last_seen_at: NOW - 30 * 86_400_000 }), 2, NOW)).toMatch(/seen \d{4}-\d{2}-\d{2}$/);
     expect(machineLine(machine("m1", "vm0", { last_seen_at: NOW }), 1, NOW)).toBe("1 session · online");
     expect(machineOnline(machine("m1", "vm0", { last_seen_at: NOW - 60_000 }), NOW)).toBe(true);
     expect(machineOnline(machine("m1", "vm0", { last_seen_at: 0 }), NOW)).toBe(false);

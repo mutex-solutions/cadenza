@@ -24,7 +24,7 @@
 </header>
 {{- if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
 {{- if or .Post .Live}}
-<div id="cz-view" data-base="{{.Base}}"{{if .Live}} data-copy="{{.Live}}"{{end}} hidden></div>
+<div id="cz-view" data-base="{{.Base}}"{{if .Live}} data-copy="{{.Live}}"{{if .After}} data-after="{{.After}}"{{end}}{{end}} hidden></div>
 <script type="application/json" id="cz-post">{{.Post}}</script>
 {{- end}}
 <script src="/viewer/viewer-page.js" defer></script>
@@ -56,9 +56,10 @@
 </form>
 {{- end}}
 {{- end}}
-{{- if or .Report .Remove}}
+{{- if or .Report .Leave .Remove}}
 <footer>
 {{- if .Report}}<a href="{{.Report}}" rel="nofollow">Report this page</a>{{end}}
+{{- if .Leave}} <a href="{{.Leave}}" rel="nofollow">Remove from my library</a>{{end}}
 {{- if .Remove}} <a href="{{.Remove}}" rel="nofollow">Remove this page</a>{{end}}
 </footer>
 {{- end}}

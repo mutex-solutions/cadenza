@@ -37,7 +37,7 @@ func tailRegressions(history []result.Run, tonight result.Run) (failures, watch 
 			if a.Skipped != "" || a.Latency.N == 0 {
 				continue
 			}
-			p99s := scaledP99s(all, speed, e.Name, a.Name)
+			p99s := scaledP99s(all, speed, e, a)
 			if len(p99s) < 2 {
 				continue
 			}
@@ -75,11 +75,14 @@ func standsOut(p99 float64, before []float64) (highest, median float64, up bool)
 }
 
 // scaledP99s are an action's p99 in each run that has it, divided by that
-// run's speed, oldest first.
-func scaledP99s(runs []result.Run, speed []float64, engine, action string) []float64 {
+// run's speed, oldest first. Runs on another library are left out (alike).
+func scaledP99s(runs []result.Run, speed []float64, e result.Engine, a result.Action) []float64 {
 	var out []float64
 	for i, r := range runs {
-		v := values([]result.Run{r}, engine, action, func(s stats.Summary) float64 { return s.P99 })
+		if !alike(r, e, a) {
+			continue
+		}
+		v := values([]result.Run{r}, e.Name, a.Name, func(s stats.Summary) float64 { return s.P99 })
 		if len(v) == 0 {
 			continue
 		}

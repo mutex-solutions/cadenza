@@ -141,11 +141,12 @@ type ArchiveArgs struct {
 
 // OpenArgs is the open tool's input.
 type OpenArgs struct {
-	HTML     bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
-	Artifact string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
-	Reason   string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
-	Edit     bool   `json:"edit,omitempty" jsonschema:"ask your human to let you add versions to it, not only read it"`
-	Seconds  int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
+	HTML            bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
+	Artifact        string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
+	Reason          string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
+	Edit            bool   `json:"edit,omitempty" jsonschema:"ask your human to let you add versions to it, not only read it"`
+	DecisionsBefore string `json:"decisions_before,omitempty" jsonschema:"the decisions_before of an earlier answer: gives the decisions before those"`
+	Seconds         int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
 }
 
 // Ask is what the tool's input asks Open for.
@@ -172,6 +173,28 @@ type ShareArgs struct {
 // reason redacted.
 func (a ShareArgs) Input() spec.AgentShareInput {
 	return spec.AgentShareInput{To: a.To, ToPerson: a.ToPerson, Host: a.Host, Sync: a.Sync, Reason: media.Redact(a.Reason)}
+}
+
+// ShownTemplate is a template as an agent reads it. The definition holds the
+// guide and the example: once is enough.
+type ShownTemplate struct {
+	Name       string          `json:"name"`
+	Version    int             `json:"version"`
+	Source     string          `json:"source"`
+	Definition json.RawMessage `json:"definition"`
+}
+
+// ShownTemplateOf is t without what its definition holds too.
+func ShownTemplateOf(t spec.TemplateInfo) ShownTemplate {
+	return ShownTemplate{Name: t.Name, Version: t.Version, Source: t.Source, Definition: t.Definition}
+}
+
+// shownOnce is a template as an agent reads it; a list of them stays as it is.
+func shownOnce(out any, err error) (any, error) {
+	if t, ok := out.(spec.TemplateInfo); ok {
+		out = ShownTemplateOf(t)
+	}
+	return out, err
 }
 
 // TemplatesArgs is the templates tool's input.
@@ -314,7 +337,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.Share(ctx, in)
 	})
 	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, in TemplatesArgs) (any, error) {
-		return b.Templates(ctx, in.Name)
+		return shownOnce(b.Templates(ctx, in.Name))
 	})
 	add(s, "add-template", desc("add-template", ""), func(ctx context.Context, in MakeTemplateArgs) (any, error) {
 		def, err := json.Marshal(in.Definition)

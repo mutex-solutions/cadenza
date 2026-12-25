@@ -97,6 +97,72 @@ has "$t/out" "no free port found"
 lacks "$t/full/.env" "CADENZA_PORT="
 [ ! -s "$t/docker.log" ] || fail "a run with no free port started the stack"
 
+# v0.3.2 could write a .env with empty ports. Compose then uses its own, 24680
+# and 24681, so a later run or an update writes those and completes the
+# addresses; the server does not move.
+broken() {
+  rm -rf "$t/empty"
+  mkdir "$t/empty"
+  cp "$root"/deploy/compose/* "$t/empty/"
+  printf '%s\n' COMPOSE_PROJECT_NAME=cadenza-sqlite-rustfs-abc123 COMPOSE_FILE=sqlite-rustfs.yml:compose.override.yml \
+    CADENZA_VERSION=v0.3.0 CADENZA_PORT= CADENZA_PUBLIC_URL=http://192.168.1.5: CADENZA_S3_PORT= \
+    CADENZA_S3_PUBLIC_ENDPOINT=http://192.168.1.5: S3_ACCESS_KEY=a S3_SECRET_KEY=b "$@" >"$t/empty/.env"
+}
+for arg in "" update; do
+  broken
+  PATH="$t/bin:$PATH" sh "$t/empty/up.sh" $arg >"$t/out" 2>&1 || fail "a run with empty ports failed: $(cat "$t/out")"
+  for line in CADENZA_PORT=24680 CADENZA_PUBLIC_URL=http://192.168.1.5:24680 CADENZA_S3_PORT=24681 \
+    CADENZA_S3_PUBLIC_ENDPOINT=http://192.168.1.5:24681 S3_SECRET_KEY=b; do
+    grep -qx "$line" "$t/empty/.env" || fail "empty ports, up.sh $arg: .env lacks $line"
+  done
+  [ "$(stat -c %a "$t/empty/.env")" = 600 ] || fail "empty ports, up.sh $arg: .env is not mode 600"
+done
+# An address of your own stays, and so does a port that is set.
+broken CADENZA_PUBLIC_URL=https://cadenza.example.com CADENZA_S3_PORT=20009
+PATH="$t/bin:$PATH" sh "$t/empty/up.sh" >"$t/out" 2>&1 || fail "a run with an address of your own failed: $(cat "$t/out")"
+has "$t/out" "Cadenza is running: https://cadenza.example.com"
+grep -qx CADENZA_S3_PORT=20009 "$t/empty/.env" || fail "a port that was set is gone"
+lacks "$t/empty/.env" "24681"
+
+# .env holds the passwords: a change of it that breaks off leaves the old one
+# whole and no copy others may read. cat and mv stand in for a full disk; the
+# mode of the copy is noted before they fail.
+mkdir "$t/breaks"
+for tool in cat mv; do
+  cat >"$t/breaks/$tool" <<EOF
+#!/bin/sh
+case "\$*" in *.env.new*) stat -c %a .env.new >>"$t/modes"; exit 1 ;; esac
+exec /usr/bin/$tool "\$@"
+EOF
+  chmod +x "$t/breaks/$tool"
+done
+breaks_off() { # <what> [argument]
+  cp "$t/empty/.env" "$t/env-before"
+  : >"$t/docker.log"
+  rm -f "$t/modes"
+  if (umask 022; PATH="$t/breaks:$t/bin:$PATH" sh "$t/empty/up.sh" ${2:+"$2"}) >"$t/out" 2>&1; then fail "$1: a change of .env that broke off went on"; fi
+  cmp -s "$t/empty/.env" "$t/env-before" || fail "$1: the settings are damaged: $(wc -c <"$t/empty/.env") bytes left"
+  [ ! -e "$t/empty/.env.new" ] || fail "$1: a copy of the settings stays"
+  [ "$(cat "$t/modes" 2>/dev/null)" = 600 ] || fail "$1: the copy had the mode $(cat "$t/modes" 2>/dev/null)"
+  [ ! -s "$t/docker.log" ] || fail "$1: the stack was started"
+}
+broken
+breaks_off "filling in a port"
+broken CADENZA_PORT=20001 CADENZA_S3_PORT=20002 COMPOSE_FILE=sqlite-rustfs.yml COMPOSE_PATH_SEPARATOR=:
+breaks_off "adding compose.override.yml"
+broken CADENZA_PORT=20001 CADENZA_S3_PORT=20002
+echo v0.3.1 >"$t/latest"
+breaks_off "an update" update
+echo v0.3.0 >"$t/latest"
+
+# A .env that is a link to a file elsewhere stays one.
+broken
+mv "$t/empty/.env" "$t/shared.env"
+ln -s ../shared.env "$t/empty/.env"
+PATH="$t/bin:$PATH" sh "$t/empty/up.sh" >"$t/out" 2>&1 || fail "a run with a linked .env failed: $(cat "$t/out")"
+[ -L "$t/empty/.env" ] || fail "the link .env was replaced"
+grep -qx CADENZA_PORT=24680 "$t/shared.env" || fail "the linked .env was not filled in"
+
 # A later run keeps the project name, and the pin even when a newer release is out.
 echo v0.3.1 >"$t/latest"
 : >"$t/docker.log"

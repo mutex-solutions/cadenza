@@ -1,5 +1,5 @@
 /** The reply sheet over an artifact: the open question you are at, reviews and a note form on one fixed version. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
@@ -10,6 +10,7 @@ import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import type { Questions } from "../questions/useQuestions";
+import { hasReader } from "../artifactView";
 import { ReviewCard } from "../ReviewCard";
 import { UnsentCard } from "../UnsentCard";
 import { useUnsent } from "../useWords";
@@ -17,12 +18,17 @@ import { QuestionCard } from "./QuestionCard";
 import { ReplyForm } from "./ReplyForm";
 import { SentReply } from "./SentReply";
 
+/** How much shows above the reply it opens at. */
+const ABOVE = 14;
+
 interface Props {
   view: ThreadView;
   /** The version on screen: a note is about it. The latest without one. */
   postId?: string;
   questions: Questions;
   visible: boolean;
+  /** The reply it opens at: a tapped pin's. */
+  at?: string;
   onClose: () => void;
   onSent: () => void;
   /** Shows the page and part a reply is pinned to. */
@@ -55,6 +61,15 @@ export function ReplyPanel(props: Props) {
   const stale = !!target && !!lastPost && target.id !== lastPost.id;
   const corrected = correctedReplies(view.replies);
   const unsent = useUnsent(view);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // What is above may still grow, so it is kept in place until the person touches the sheet.
+  const touched = useRef(false);
+  useEffect(() => {
+    touched.current = false;
+  }, [props.visible, props.at]);
+  const goTo = (y: number) => {
+    if (!touched.current) scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false });
+  };
   return (
     <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} supportedOrientations={["portrait", "landscape"]}>
       <View
@@ -83,7 +98,13 @@ export function ReplyPanel(props: Props) {
             </Text>
             <Button title="Close" onPress={props.onClose} />
           </View>
-          <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={scroll}
+            testID="reply-scroll"
+            onTouchStart={() => (touched.current = true)}
+            contentContainerStyle={{ padding: 14, paddingBottom: 48 }}
+            keyboardShouldPersistTaps="handled"
+          >
             {reviews.map((q) => (
               <ReviewCard
                 key={q.id}
@@ -99,19 +120,22 @@ export function ReplyPanel(props: Props) {
             {unsent.map((u) => (
               <UnsentCard key={u.key} unsent={u} />
             ))}
-            {target ? (
+            {/* A pin opens the sheet on any version; a new note is offered only where the menu offers Reply. */}
+            {target && hasReader(view.thread, target) ? (
               <ReplyForm post={target} version={workVersion(view.posts, target.id)} stale={stale} onSent={props.onSent} colors={colors} />
             ) : null}
             {view.replies.length ? <Text style={[styles.section, { color: colors.muted }]}>Your replies</Text> : null}
             {view.replies.map((r) => (
-              <SentReply
-                key={r.id}
-                reply={r}
-                post={view.posts.find((p) => p.id === r.post)}
-                corrected={corrected.has(r.id)}
-                onShow={props.onShow && r.post ? (place) => props.onShow?.(r.post ?? "", place) : undefined}
-                colors={colors}
-              />
+              <View key={r.id} testID={`reply-${r.id}`} onLayout={r.id === props.at ? (e) => goTo(e.nativeEvent.layout.y) : undefined}>
+                <SentReply
+                  reply={r}
+                  post={view.posts.find((p) => p.id === r.post)}
+                  corrected={corrected.has(r.id)}
+                  opened={r.id === props.at}
+                  onShow={props.onShow && r.post ? (place) => props.onShow?.(r.post ?? "", place) : undefined}
+                  colors={colors}
+                />
+              </View>
             ))}
           </ScrollView>
         </View>

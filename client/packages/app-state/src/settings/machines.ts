@@ -45,7 +45,7 @@ export function machineLine(m: Machine, sessions: number, now: number = Date.now
   const count = `${sessions} ${sessions === 1 ? "session" : "sessions"}`;
   if (!m.last_seen_at) return `${count} · never seen`;
   if (machineOnline(m, now)) return `${count} · online`;
-  return `${count} · offline, seen ${timeAgo(m.last_seen_at, now)} ago`;
+  return `${count} · offline, seen ${agoText(m.last_seen_at, now)}`;
 }
 
 /** A session's second line: "active 5 min ago". */

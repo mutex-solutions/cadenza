@@ -111,8 +111,12 @@ export function placeOfSpot(spot: Spot, post?: Pick<PostView, "attachments">): P
   return page && { page: page.id, part: spot.block };
 }
 
-/** What sharing says about a paged version: a link to one page still shares them all. */
-export function sharedPagesLine(post?: Pick<PostView, "attachments">): string {
-  const n = postPages(post).length;
+/** What sharing says about a version with n pages: a link to one page still shares them all. */
+export function pagesLine(n: number): string {
   return n > 1 ? `All ${n} pages are shared, also folded parts.` : "";
+}
+
+/** The same line for a version the app has read. */
+export function sharedPagesLine(post?: Pick<PostView, "attachments">): string {
+  return pagesLine(postPages(post).length);
 }

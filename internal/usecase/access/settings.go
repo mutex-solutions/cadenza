@@ -109,6 +109,18 @@ func (s Settings) Apply(in SigninSettings, allowHTTP bool) (Settings, error) {
 	return next, nil
 }
 
+// with is s with c's changes, for Apply to check.
+func (s Settings) with(c SigninSettingsChange) SigninSettings {
+	keep := func(change *bool, now bool) bool {
+		if change != nil {
+			return *change
+		}
+		return now
+	}
+	return SigninSettings{Passkey: keep(c.Passkey, s.Passkey), EmailLink: keep(c.EmailLink, s.EmailLink),
+		Password: keep(c.Password, s.Password), SSO: c.SSO}
+}
+
 func (s SSOSettings) apply(in SSOSettingsView, allowHTTP bool) (SSOSettings, error) {
 	next := SSOSettings{On: in.On, Name: strings.TrimSpace(in.Name), Issuer: strings.TrimRight(strings.TrimSpace(in.Issuer), "/"),
 		ClientID: strings.TrimSpace(in.ClientID), Secret: s.Secret, Group: strings.TrimSpace(in.Group),

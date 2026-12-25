@@ -27,6 +27,7 @@ import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { FermataIcon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { cardStyles } from "./cardStyles";
 import { CommentRows } from "./questions/CommentRows";
 import { ALL } from "./questions/useAnswering";
@@ -67,6 +68,7 @@ export function ReviewCard(props: {
   /** Changed words are new ones: the send on its way, or that failed, was of others. */
   const write = (change: Words) => keep({ ...words, ...change, sending: undefined, failed: undefined });
   const [changes, setChanges] = useState(!!note);
+  const opening = useOpeningTap(changes);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
@@ -129,7 +131,7 @@ export function ReviewCard(props: {
   const parts = changes ? postParts(post) : [];
   const part = parts.find((p) => p.key === words.part);
   return (
-    <View testID="ask-card" style={[cardStyles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
+    <View {...opening} testID="ask-card" style={[cardStyles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <View style={cardStyles.head}>
         <FermataIcon size={15} color={colors.accentInk} />
         <Text style={[cardStyles.who, { color: colors.accentInk }]}>{agent} wants your OK</Text>

@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Icon } from "@cadenza/ui-web";
+import { Icon, useOpeningClick } from "@cadenza/ui-web";
 
 /** A native <dialog> drawn like the shared Dialog; closing tells the parent, which stops rendering it, and focus goes back. */
 export function Dialog({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  useOpeningClick();
   // Read before the content mounts: a field in it with autofocus has the focus by the time effects run.
   const [from] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {

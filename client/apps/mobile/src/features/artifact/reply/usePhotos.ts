@@ -5,13 +5,15 @@ import type { Client, UploadItem } from "@cadenza/app-transport";
 import { errorText } from "../../../context";
 import { pickPhotos } from "../../../native/photos";
 
-export function usePhotos(client: Client) {
+/** onAdded runs when photos were added. */
+export function usePhotos(client: Client, onAdded: () => void) {
   const [photos, setPhotos] = useState<UploadItem[]>([]);
   const [error, setError] = useState("");
   async function add(source: "library" | "camera") {
     try {
       const more = await pickPhotos(source, sharpChoice(client));
       setPhotos((p) => [...p, ...more].slice(0, 10));
+      if (more.length) onAdded();
       setError("");
     } catch (err) {
       setError(errorText(err));

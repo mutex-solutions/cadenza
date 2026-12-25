@@ -2,16 +2,17 @@ package sharing
 
 import (
 	"context"
-	"regexp"
+	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// Takedowns removes the copy a report was about when an admin closes it
-// with "removed": the account context's Remover. It needs only
-// the store, so the account context can have it before the sharing
-// service exists.
+// Takedowns shows the admin handling a report the copy it was about, and
+// removes that copy when they close the report with "removed": the account
+// context's Remover. It needs only the store, so the account context can have
+// it before the sharing service exists.
 type Takedowns struct {
 	store Store
 	clock kernel.Clock
@@ -22,35 +23,26 @@ func NewTakedowns(store Store, clock kernel.Clock) *Takedowns {
 	return &Takedowns{store: store, clock: clock}
 }
 
-// RemoveReported removes the reported copy; its link stops working. One
-// already gone counts as removed.
-func (t *Takedowns) RemoveReported(ctx context.Context, r account.Report) error {
-	c, err := t.store.GetCopy(ctx, r.TargetRef)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return t.store.RemoveCopy(ctx, c.ID, t.clock.Now())
+// RemoveReported removes the reported copy, in the transaction that closes
+// the report; its link stops working. One already gone counts as removed.
+func (t *Takedowns) RemoveReported(ctx context.Context, repo account.Repo, r account.Report) error {
+	return repo.RemoveCopy(ctx, r.TargetRef, t.clock.Now())
 }
 
-// versioned matches a snapshot that names its version. Reports from v0.3.3 and
-// before don't, and are compared without it.
-var versioned = regexp.MustCompile(`(?s)^.*?\nVersion [0-9]+\n\n`)
-
-// ReportedNow is what a report about the same copy would show now: the
-// admin handling an older report learns from it that the copy has changed.
-func (t *Takedowns) ReportedNow(ctx context.Context, r account.Report) (string, error) {
+// ReportedNow is the reported copy's text as it is now, made as its snapshot
+// was, and when its sender last updated it.
+func (t *Takedowns) ReportedNow(ctx context.Context, r account.Report) (string, time.Time, error) {
 	c, err := t.store.GetCopy(ctx, r.TargetRef)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
-	if c.RemovedAt != nil {
-		return "", kernel.NotFound("copy %s is no longer shared", c.ID)
+	if c.Removed() {
+		return "", time.Time{}, kernel.NotFound("copy %s was removed", c.ID)
 	}
-	if !versioned.MatchString(r.Snapshot) {
-		return c.Content.Title + "\n\n" + textOf(c.Content), nil
+	// Up to v0.3.3 a snapshot had no line with the version, and before that no
+	// files either: with one of those only the time tells.
+	if strings.HasPrefix(r.Snapshot, c.Content.Title+"\n\n") && !c.UpdatedAt.After(r.CreatedAt) {
+		return r.Snapshot, c.UpdatedAt, nil
 	}
-	return snapshotOf(c.Content), nil
+	return snapshotOf(c.Content), c.UpdatedAt, nil
 }

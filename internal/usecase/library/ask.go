@@ -108,15 +108,38 @@ func (in AskInput) withReasons() AskInput {
 	if in.PostID == "" || strings.TrimSpace(in.Text) == "" {
 		return in
 	}
-	in.pieces = []string{in.Text}
-	for _, r := range []struct{ label, text string }{{"Why", in.Why}, {"If yes", in.IfYes}, {"If no", in.IfNo}} {
-		if text := strings.TrimSpace(r.text); text != "" {
-			part := "**" + r.label + ":** " + text
-			in.Text += "\n\n" + part
-			in.pieces = append(in.pieces, part)
+	for i, text := range []string{in.Why, in.IfYes, in.IfNo} {
+		if text := strings.TrimSpace(text); text != "" {
+			in.Text += "\n\n"
+			in.reasonsAt[i] = len(in.Text)
+			in.Text += reasonLabel(i) + text
 		}
 	}
 	return in
+}
+
+// reasonLabels name the reasons under a question, in their order.
+var reasonLabels = [...]string{"Why", "If yes", "If no"}
+
+func reasonLabel(i int) string { return "**" + reasonLabels[i] + ":** " }
+
+// splitReasons takes a question's text apart as withReasons put it together:
+// the question, then each reason. Starts that don't fit the text, as an export
+// may hold, leave it whole.
+func splitReasons(text string, reasonsAt [3]int) []string {
+	var pieces []string
+	start := 0
+	for i, at := range reasonsAt {
+		if at == 0 {
+			continue
+		}
+		if at < start+3 || at > len(text) || text[at-2:at] != "\n\n" || !strings.HasPrefix(text[at:], reasonLabel(i)) {
+			return []string{text}
+		}
+		pieces = append(pieces, text[start:at-2])
+		start = at
+	}
+	return append(pieces, text[start:])
 }
 
 func isAutoAskRetryID(id string) bool {

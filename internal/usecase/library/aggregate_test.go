@@ -163,8 +163,10 @@ func TestNextStep(t *testing.T) {
 	}{
 		{nil, "Nothing new"},
 		{[]Response{{Kind: librarydomain.ReplyAnswer}}, "Use the answers below and carry on. The owner sent 1 answer."},
-		{[]Response{{Kind: librarydomain.ReplyComment}, {Kind: librarydomain.ReplyComment}, {Kind: librarydomain.ReplyVerdict, Verdict: librarydomain.VerdictRequestChanges}},
-			"Changes requested: address every comment and note below, then post a new version with `cadenza post`. The owner sent 2 comments."},
+		{[]Response{{Kind: librarydomain.ReplyComment}, {Kind: librarydomain.ReplyComment}, {Kind: librarydomain.ReplyVerdict, ThreadID: "t_1", Verdict: librarydomain.VerdictRequestChanges}},
+			"Changes requested: address every comment and note below, then post a new version with `cadenza post --artifact t_1`. The owner sent 2 comments."},
+		{[]Response{{ThreadID: "t_1", Verdict: librarydomain.VerdictRequestChanges}, {ThreadID: "t_2", Verdict: librarydomain.VerdictRequestChanges}, {ThreadID: "t_3", Verdict: librarydomain.VerdictApprove}},
+			"Changes requested: address every comment and note below, then post a new version of each with `cadenza post --artifact <id>`: t_1 and t_2."},
 		{[]Response{{Kind: librarydomain.ReplyVerdict, Verdict: librarydomain.VerdictApprove}}, "Approved: carry on with the next step."},
 		{[]Response{{Kind: librarydomain.ReplyNote}, {Kind: librarydomain.ReplySketch}, {Kind: librarydomain.ReplySketch}, {Kind: librarydomain.ReplyAnswer}},
 			"Read each item below and act on it; reply to comments with `cadenza reply <id> <text>` when done. The owner sent 1 answer, 1 note and 2 sketches."},

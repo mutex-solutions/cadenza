@@ -1,3 +1,4 @@
+import { dropPictureSpace, pictureSpace } from "@cadenza/app-state";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 
 type FileRef = NonNullable<AttachmentView["file"]>;
@@ -26,15 +27,26 @@ export async function placeInlineFiles(
   resolve: (sha256: string, name: string) => Promise<string>,
 ): Promise<void> {
   const byName = new Map(files.flatMap((f) => [[f.name, f] as const, [FILE_SCHEME + f.sha256, f] as const]));
-  for (const img of [...root.querySelectorAll<HTMLImageElement>("img[data-file], img[src]")]) {
+  const images = [...root.querySelectorAll<HTMLImageElement>("img[data-file], img[src]")].flatMap((img) => {
     const src = img.dataset.file ?? img.getAttribute("src") ?? "";
     const f = byName.get(src.startsWith(FILE_SCHEME) ? src : decodeURIComponent(src));
-    if (!f) continue;
+    return f ? [{ img, f }] : [];
+  });
+  // Every picture's place is kept before the first link is asked for.
+  for (const { img, f } of images) {
+    if (!f.type.startsWith("image/")) continue;
+    img.classList.add("cz-inline-img");
+    for (const [side, px] of Object.entries(pictureSpace(f))) img.setAttribute(side, px);
+  }
+  for (const { img, f } of images) {
     const url = await resolve(f.sha256, f.name).catch(() => "");
-    if (!url) continue;
+    if (!url) {
+      dropPictureSpace(img);
+      continue;
+    }
     if (f.type.startsWith("image/")) {
+      img.addEventListener("load", () => dropPictureSpace(img), { once: true });
       img.src = url;
-      img.classList.add("cz-inline-img");
     } else {
       const a = root.ownerDocument.createElement("a");
       a.href = url;

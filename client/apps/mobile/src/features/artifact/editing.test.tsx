@@ -148,7 +148,14 @@ describe("several agents on one artifact", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Send note" }));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("add-reply", {
-        body: { post_id: "p2", kind: "note", text: "Shorter", files: undefined, session_id: CLAUDE.session_id },
+        body: {
+          post_id: "p2",
+          kind: "note",
+          text: "Shorter",
+          files: undefined,
+          session_id: CLAUDE.session_id,
+          send_id: expect.any(String),
+        },
       }),
     );
     await screen.unmount();
@@ -226,7 +233,7 @@ describe("several agents on one artifact", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Send note" }));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("add-reply", {
-        body: { post_id: "p1", kind: "note", text: "Shorter", files: undefined, session_id: CODEX.session_id },
+        body: { post_id: "p1", kind: "note", text: "Shorter", files: undefined, session_id: CODEX.session_id, send_id: expect.any(String) },
       }),
     );
   });

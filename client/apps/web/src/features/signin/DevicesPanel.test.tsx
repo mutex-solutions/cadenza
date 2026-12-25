@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { makeServices, press, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
 
 const say = vi.fn();
@@ -61,6 +61,21 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(screen.queryByText("No phone yet")).toBeNull();
   });
 
+  it("drops a device that was signed out in another tab", async () => {
+    let devices: object[] = [device(0, true), { ...device(1), name: "Pixel 9", kind: "app" }];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    let changed = (_: { kind: string }) => {};
+    const onChange: typeof services.onChange = (f) => {
+      changed = f as typeof changed;
+      return () => {};
+    };
+    renderWith(<DevicesPanel say={say} />, { ...services, onChange });
+    expect(await screen.findByText("Pixel 9")).toBeTruthy();
+    devices = [device(0, true)];
+    act(() => changed({ kind: "device.changed" }));
+    expect(await screen.findByText("No phone yet")).toBeTruthy();
+  });
+
   it("says when no phone is signed in", async () => {
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true)] } }) });
     renderWith(<DevicesPanel say={say} />, services);
@@ -119,8 +134,12 @@ describe("Settings → Clients on a source people sign in to", () => {
     const approve = () => screen.queryByRole("button", { name: "Approve" });
     expect(approve()).toBeNull();
     fireEvent.change(screen.getByLabelText("Code on the new device"), { target: { value: " kq7-4xm " } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    press(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Approve this device?" })).toBeTruthy();
+    // The second click of a double click on Continue, which stood here.
+    press(approve()!, 2);
+    expect(approve()!.getAttribute("aria-busy")).not.toBe("true");
+    expect(f.of("POST", "/api/v1/trusted-devices/approve")).toHaveLength(0);
     expect(f.of("POST", "/api/v1/trusted-devices/lookup")[0]!.body).toEqual({ code: "kq7-4xm" });
     expect(screen.getByText(/It calls itself “Fold”/)).toBeTruthy();
     expect(screen.getByText("KQ7-4XM")).toBeTruthy();

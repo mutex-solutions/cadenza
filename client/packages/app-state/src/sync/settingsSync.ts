@@ -1,5 +1,6 @@
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
+import { saveNotificationChanges } from "../notifications/preferences.ts";
 
 /**
  * Settings sync through one chosen source: the newest value of each key wins.
@@ -171,10 +172,10 @@ export async function syncNotifications(
   const values = notificationValues(current);
   const own = state.seen ? stampChanges(state.seen, values, state.stamps, now) : state.stamps;
   const out = await syncCategory(through, "notifications", values, own, by);
-  const saved = Object.keys(out.apply).length
-    ? await client.call("notification-settings-set", { body: withNotifications(current, out.apply) })
-    : current;
-  return { stamps: out.stamps, seen: notificationValues(saved) };
+  const synced = withNotifications(current, out.apply);
+  if (Object.keys(out.apply).length) await saveNotificationChanges(client, current, synced);
+  // Not what the save answered: a change made meanwhile isn't on the source yet, so the next sync must find it new.
+  return { stamps: out.stamps, seen: notificationValues(synced) };
 }
 
 /** The choices a client keeps about sync itself; they never sync. */

@@ -175,6 +175,22 @@ describe("PublishRequests", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow", version: 4 }));
   });
 
+  it("says how many pages go out, and nothing about pages without them", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/publish-requests": () => ({
+        body: {
+          requests: [
+            { ...asked, version: 2, pages: 5 },
+            { ...asked, id: "r2", title: "Budget", version: 1 },
+          ],
+        },
+      }),
+    });
+    renderWith(<PublishRequests />, services);
+    expect((await screen.findByText("All 5 pages are shared, also folded parts.")).closest("li")?.textContent).toContain("Plan");
+    expect(screen.getAllByText(/pages are shared/)).toHaveLength(1);
+  });
+
   it("says a refusal in the request it is about", async () => {
     const two = [asked, { ...asked, id: "r2", title: "Budget" }];
     const { services } = makeServices({

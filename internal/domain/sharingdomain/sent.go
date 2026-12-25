@@ -32,7 +32,7 @@ type Sent struct {
 	// MachineID. Only the owner ever sees either.
 	SentBy    string
 	MachineID string
-	// TakenDown is what the source last said of a public copy it holds: an
+	// TakenDown is what the source last said of a copy it holds: an
 	// admin there took it down after a report.
 	TakenDown bool
 	CreatedAt time.Time
@@ -129,7 +129,7 @@ func (s *Sent) State(seen Seen) string {
 		return CopyRemoved
 	case s.Unfinished():
 		return CopyUnconfirmed
-	case s.Audience == AudiencePublic && s.TakenDown:
+	case s.TakenDown:
 		return CopyTakenDown
 	case s.Audience == AudiencePublic:
 		return CopyPublic

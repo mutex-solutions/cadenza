@@ -171,7 +171,33 @@ describe("a version with pages", () => {
         kind: "comment",
         text: "Tests first",
         spot: { attachment: 0, block: "steps" },
+        send_id: expect.any(String),
       }),
     );
+  });
+
+  it("sends a comment again on its part, also from another page", async () => {
+    history.replaceState(null, "", "/a/t1");
+    const { f } = openArtifact(pagedView(), { "POST /api/v1/replies": () => Promise.reject(new Error("lost")) as never });
+    await waitFor(() => expect(shown()).toEqual(["start"]));
+    key("N");
+    key("c");
+    const dialog = screen.getByRole("dialog", { name: "Comment" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Build order, page Plan" }));
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Tests first" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
+    const bodies = () => f.of("POST", "/api/v1/replies").map((r) => r.body);
+    await within(dialog).findByRole("alert");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    key("N");
+    await waitFor(() => expect(shown()).toEqual(["sharing"]));
+    key("c");
+    const again = within(screen.getByRole("dialog", { name: "Comment" }));
+    expect(again.getByRole("button", { name: "Build order, page Plan" }).getAttribute("aria-pressed")).toBe("true");
+    expect(again.getByRole("button", { name: "Link rules, page Sharing" })).toBeTruthy();
+    fireEvent.click(again.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(bodies()).toHaveLength(2));
+    expect(bodies()[1]).toEqual(bodies()[0]);
   });
 });

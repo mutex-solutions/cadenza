@@ -19,3 +19,14 @@ type Snapshot struct {
 	// it. Always false for the owner's reads.
 	Own bool
 }
+
+// PageCount is how many pages the version has, 0 without pages. A post takes
+// one set of them.
+func (s Snapshot) PageCount() int {
+	for _, a := range s.Post.Attachments {
+		if n := len(layoutOf(Attachment{Template: a.Template, View: a.Data}).Pages); n > 0 {
+			return n
+		}
+	}
+	return 0
+}

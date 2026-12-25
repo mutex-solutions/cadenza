@@ -1,4 +1,4 @@
-# Tests of the abuse rules in alerts.yml, scraped every 30 seconds as on Hosted. In this folder:
+# Tests of the abuse and open-call rules in alerts.yml, scraped every 30 seconds as on Hosted. In this folder:
 #   promtool test rules alerts_test.yml
 rule_files: [alerts.yml]
 evaluation_interval: 30s
@@ -83,3 +83,12 @@ tests:
     promql_expr_test:
       - {expr: 'count(ALERTS)', eval_time: 80m, exp_samples: []}
       - {expr: 'count by (alertname) (ALERTS{alertstate="firing"})', eval_time: 86m, exp_samples: [{labels: '{alertname="EmailsFailing"}', value: 1}]}
+
+  - name: one refused stream or wait warns for an hour, none is quiet
+    interval: 30s
+    input_series:
+      - {series: cadenza_open_calls_refused_total, values: '0x200 1x200'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS)', eval_time: 99m, exp_samples: []}
+      - {expr: 'count by (alertname) (ALERTS{alertstate="firing"})', eval_time: 101m, exp_samples: [{labels: '{alertname="OpenCallsRefused"}', value: 1}]}
+      - {expr: 'count(ALERTS)', eval_time: 162m, exp_samples: []}

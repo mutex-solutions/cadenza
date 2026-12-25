@@ -37,7 +37,7 @@ const noGuideRefreshEnv = "CADENZA_NO_GUIDE_REFRESH"
 
 func defaultSelf() Self {
 	return Self{
-		Releases: selfupdate.Source{HTTP: &http.Client{Timeout: 5 * time.Minute}, BaseURL: selfupdate.DefaultReleases},
+		Releases: selfupdate.Source{HTTP: &http.Client{Timeout: 5 * time.Minute}, BaseURL: selfupdate.DefaultReleases, Signer: selfupdate.ReleaseSigner()},
 		Executable: func() (string, error) {
 			p, err := os.Executable()
 			if err != nil {
@@ -105,15 +105,13 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 }
 
 // fetchRelease fetches release want's archive for this machine and returns the
-// program inside it, once the archive matches the release's checksums.
+// program inside it, once the release's signature and the archive's checksum
+// are right.
 func (a *App) fetchRelease(ctx context.Context, want string) ([]byte, error) {
 	name := selfupdate.AssetName("cadenza", a.Self.GOOS, a.Self.GOARCH)
-	sums, err := a.Self.Releases.Download(ctx, want, "checksums.txt")
-	if errors.Is(err, selfupdate.ErrNotFound) {
-		return nil, kernel.NotFound("there is no release %s", want).WithFix("pick a version from %s", a.Self.Releases.BaseURL)
-	}
+	sums, err := a.Self.Releases.SignedChecksums(ctx, want)
 	if err != nil {
-		return nil, releasesUnreachable(err)
+		return nil, a.checksumsError(want, err)
 	}
 	archive, err := a.Self.Releases.Download(ctx, want, name)
 	if errors.Is(err, selfupdate.ErrNotFound) {
@@ -122,7 +120,7 @@ func (a *App) fetchRelease(ctx context.Context, want string) ([]byte, error) {
 	if err != nil {
 		return nil, releasesUnreachable(err)
 	}
-	if err := selfupdate.Verify(archive, name, selfupdate.Checksums(sums)); err != nil {
+	if err := selfupdate.Verify(archive, name, sums); err != nil {
 		return nil, kernel.Conflict("the download does not match the release's checksums.txt (%v); nothing was changed", err).
 			WithFix("try again later; if it keeps failing, report it at https://github.com/mutex-solutions/cadenza/issues")
 	}
@@ -131,6 +129,23 @@ func (a *App) fetchRelease(ctx context.Context, want string) ([]byte, error) {
 		return nil, kernel.Internal(err, "unpack cadenza %s", want)
 	}
 	return binary, nil
+}
+
+// checksumsError says why release want's checksums could not be trusted.
+func (a *App) checksumsError(want string, err error) error {
+	const report = "do not install it another way; report it at https://github.com/mutex-solutions/cadenza/issues"
+	switch {
+	case errors.Is(err, selfupdate.ErrNotFound):
+		return kernel.NotFound("there is no release %s", want).WithFix("pick a version from %s", a.Self.Releases.BaseURL)
+	case errors.Is(err, selfupdate.ErrUnsigned):
+		return kernel.Conflict("release %s has no signature (%s); nothing was changed", want, selfupdate.SignatureName).WithFix(report)
+	case errors.Is(err, selfupdate.ErrUnknownSigner):
+		return kernel.Conflict("this cadenza is too old to check the signature of release %s; nothing was changed", want).
+			WithFix("reinstall: %s", spec.ReinstallHint)
+	case errors.Is(err, selfupdate.ErrBadSignature):
+		return kernel.Conflict("the signature of release %s is wrong (%v); nothing was changed", want, err).WithFix(report)
+	}
+	return releasesUnreachable(err)
 }
 
 func releasesUnreachable(err error) error {

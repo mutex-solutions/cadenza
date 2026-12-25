@@ -42,6 +42,7 @@ function fakeServer(held: Record<string, Doc> = {}) {
       for (const [k, v] of Object.entries(inDoc)) if (!docs[cat]![k] || v.t > docs[cat]![k]!.t) docs[cat]![k] = v;
       return { settings: docs[cat] };
     }
+    if (name === "version") return { server: "0.3.3" };
     if (name === "notification-settings") return prefs;
     if (name === "notification-settings-set") return (prefs = opts?.body as typeof prefs);
     return undefined;

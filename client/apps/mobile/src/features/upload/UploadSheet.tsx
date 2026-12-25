@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { retryDelay, sharpChoice, uploadProblem } from "@cadenza/app-state";
+import { fileKind, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -20,15 +20,7 @@ import { placesOf, startPlace } from "../../lib/newPlace";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { PlaceChoice } from "../place/PlaceChoice";
 import { AlsoLinks } from "../sharing/AlsoLinks";
-import {
-  fileLine,
-  publishUpload,
-  uploadAudienceApplied,
-  uploadRetryId,
-  uploadTitle,
-  type PendingFile,
-  type UploadAudience,
-} from "./uploads";
+import { fileLine, publishUpload, uploadAudienceApplied, uploadRetryId, type PendingFile, type UploadAudience } from "./uploads";
 
 /** Files to upload: picked, shared into Cadenza, or photos already converted. */
 export interface PendingUpload {
@@ -74,8 +66,8 @@ function addedText(added: number, refused: string[]): string {
   return refused.length ? `${base}. Not uploaded: ${refused.join(", ")}` : base;
 }
 
-/** The mark in a file's tile, e.g. PDF. */
-const extOf = (name: string) => (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? "FILE").toUpperCase().slice(0, 4);
+/** The mark in a file's tile, e.g. PDF: the word its line says, cut to fit. */
+const markOf = (file: PendingFile) => fileKind(file).toUpperCase().slice(0, 4);
 
 /** Who reads the upload: only you, all your agents, or the agents on one CLI (its id). */
 type Choice = "owner" | "agents" | { machine: string };
@@ -112,7 +104,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   const client = conn?.client;
 
   const ok = useMemo(() => rows.filter((r) => !r.problem), [rows]);
-  const nameOf = (list: Row[]) => props.pending?.title ?? uploadTitle(list.map((r) => r.file));
+  const nameOf = (list: Row[]) => props.pending?.title ?? uploadTitle(list.map((r) => r.file.name));
   const title = typed ?? nameOf(ok);
   useEffect(() => {
     setRows(rowsOf(props.pending));
@@ -238,6 +230,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       visible={props.pending !== null}
       title={`${busy ? "Uploading" : "Upload"} ${n} ${n === 1 ? "file" : "files"}`}
       onClose={props.onClose}
+      step={rows.map((r) => r.key).join()}
       testID="upload-sheet"
     >
       <View style={styles.list}>
@@ -251,7 +244,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
                   : { backgroundColor: colors.sheet, borderColor: colors.lineStrong },
               ]}
             >
-              <Text style={[styles.xtText, { color: r.problem ? colors.danger : colors.text2 }]}>{extOf(r.file.name)}</Text>
+              <Text style={[styles.xtText, { color: r.problem ? colors.danger : colors.text2 }]}>{markOf(r.file)}</Text>
             </View>
             <View style={styles.tx}>
               <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>

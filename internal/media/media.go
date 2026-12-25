@@ -48,6 +48,9 @@ const (
 	MaxPageBytes   = 10 * MB
 	MaxPDFBytes    = 25 * MB
 	MaxOtherBytes  = 25 * MB
+
+	// maxSide is more pixels than a side of any picture has.
+	maxSide = 1_000_000
 )
 
 // KindOf maps a stored content type to its kind.
@@ -91,6 +94,10 @@ type FileRef struct {
 	Name   string `json:"name"`
 	// PreviewSHA256 is set for images: a PreviewSide-pixel WebP.
 	PreviewSHA256 string `json:"preview_sha256,omitempty"`
+	// Width and Height are a picture's size in pixels as it is shown, so its
+	// place is kept before it loads. Both are 0 when nobody said.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
 }
 
 // Validate checks a reference coming from an untrusted caller.
@@ -100,6 +107,9 @@ func (f FileRef) Validate() error {
 	}
 	if f.PreviewSHA256 != "" && !ValidSHA256(f.PreviewSHA256) {
 		return kernel.Invalid("file %q has a bad preview sha256", f.Name)
+	}
+	if f.Width < 0 || f.Height < 0 || f.Width > maxSide || f.Height > maxSide {
+		return kernel.Invalid("file %q can't be %dx%d pixels", f.Name, f.Width, f.Height).WithFix("leave out width and height")
 	}
 	if f.Size <= 0 {
 		return kernel.Invalid("file %q is empty", f.Name)
@@ -135,11 +145,18 @@ func ValidSHA256(s string) bool {
 	return err == nil
 }
 
+// maxNameBytes is the longest name most file systems take, so a downloaded
+// file can keep it.
+const maxNameBytes = 255
+
 // ValidName checks a display file name: a base name, no path parts.
 func ValidName(name string) error {
-	if name == "" || len(name) > 255 || name != filepath.Base(name) || name == "." || name == ".." ||
-		strings.ContainsAny(name, "/\\\x00") {
+	if name == "" || name != filepath.Base(name) || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
 		return kernel.Invalid("file name %q is not allowed", name).WithFix("use a plain file name without folders")
+	}
+	if len(name) > maxNameBytes {
+		return kernel.Invalid("file name %q is too long", name).
+			WithFix("shorten it to %d bytes; a letter with an accent takes two or three", maxNameBytes)
 	}
 	return nil
 }

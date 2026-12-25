@@ -45,6 +45,7 @@ func TestQuestionReadsUseTheirNarrowIndex(t *testing.T) {
 	}
 	facts = append(facts, time.Now().UnixMilli())
 	made, madeArgs := sqlstore.MadeBySQL(dialect, "o", "s", 5, ids)
+	waited := planOf(t, s, strings.Replace(storetest.NamedQuery(t, "library.sql", "WaitedAnswer", "'x'"), "sqlc.embed(r)", "r.*", 1))
 	for _, c := range []struct {
 		name, plan, want string
 	}{
@@ -53,6 +54,11 @@ func TestQuestionReadsUseTheirNarrowIndex(t *testing.T) {
 		{"the questions an inbox page answers", planOf(t, s, inbox, inboxArgs...), "SEARCH q USING INDEX sqlite_autoindex_questions_1 (id=?)"},
 		{"the open questions of a library page's rows", planOf(t, s, rowFactsSQL(len(ids)), facts...), "SEARCH q USING INDEX questions_thread (thread_id=?)"},
 		{"the artifacts of an inbox page", planOf(t, s, made, madeArgs...), "SEARCH t USING INDEX sqlite_autoindex_threads_1 (id=?)"},
+		{"the answer a wait gives", waited, "SEARCH r USING INDEX replies_question (question_id=?)"},
+		{"the first answer to a waited question", waited, "SEARCH f USING INDEX replies_question (question_id=?)"},
+		{"the artifact of a waited question", waited, "SEARCH t USING INDEX sqlite_autoindex_threads_1 (id=?)"},
+		{"the session a waited answer is for", waited, "SEARCH s USING INDEX sqlite_autoindex_agent_sessions_1 (id=?)"},
+		{"the computer of that session", waited, "SEARCH m USING INDEX sqlite_autoindex_machines_1 (id=?)"},
 		{"the questions of a post", planOf(t, s, storetest.NamedQuery(t, "questions.sql", "ListPostQuestions", "'x'")), "questions_post (post_id=?)"},
 	} {
 		if !strings.Contains(c.plan, c.want) {

@@ -165,7 +165,17 @@ func (a *API) signinAccountHandlers() map[string]handler {
 			}
 			return respond(w)(specmap.Result(specmap.SigninSettingsToSpec)(sg().SetSettings(r.Context(), p, specmap.SigninSettingsFromSpec(in))))
 		},
+		"signin-settings-change": a.changeSigninSettings,
 	}
+}
+
+// changeSigninSettings changes only the sign-in settings the admin named.
+func (a *API) changeSigninSettings(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	var in spec.SigninSettingsChange
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	return respond(w)(specmap.Result(specmap.SigninSettingsToSpec)(a.d.Signin.ChangeSettings(r.Context(), p, specmap.SigninSettingsChangeFromSpec(in))))
 }
 
 // signedIn finishes a sign-in: the browser gets its session cookie, and

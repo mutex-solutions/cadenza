@@ -1,6 +1,6 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readPictures, savePictures, sharpChoice } from "./pictures.ts";
+import { forgetPictures, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 
 type Asker = Pick<Client, "call">;
 const server = (answer: () => Promise<unknown>) => ({ call: vi.fn(answer) }) as unknown as Asker;
@@ -35,6 +35,19 @@ describe("sharpChoice", () => {
     const s = server(() => answers.shift()!());
     await sharpChoice(s)();
     expect(await sharpChoice(s)()).toBe(false);
+  });
+
+  it("doesn't take the last account's choice for the next one's, not even one still on its way", async () => {
+    const offline = () => Promise.reject(new ApiError("offline", "Can't reach the server", 0));
+    let answer = (_: { keep_sharp: boolean }) => {};
+    const answers = [async () => ({ keep_sharp: false }), () => new Promise((ok) => (answer = ok)), offline];
+    const s = server(() => answers.shift()!());
+    await readPictures(s);
+    const late = readPictures(s);
+    forgetPictures(s);
+    answer({ keep_sharp: false });
+    await late;
+    expect(await sharpChoice(s)()).toBe(true);
   });
 
   it("doesn't wait for a server that never answers", async () => {

@@ -156,12 +156,14 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 	}
 	content, errs := s.filesInContent(ctx, due)
 	purged := 0
+	var unused []string
 	for _, d := range due {
 		found, ok := content[d.Owner]
 		if !ok {
 			continue
 		}
-		done, err := s.purge(ctx, d, before, found)
+		done, files, err := s.purge(ctx, d, before, found)
+		unused = append(unused, files...)
 		if done {
 			purged++
 		}
@@ -173,13 +175,16 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 			errs = append(errs, fmt.Errorf("purge %s: %w", d.ArtifactID, err))
 		}
 	}
+	// Together, as one search for uses that are left serves all of them.
+	if _, err := s.dropPending(ctx, unused); err != nil {
+		errs = append(errs, err)
+	}
 	return purged, errors.Join(errs...)
 }
 
 // purge purges one artifact, unless its owner brought it back or one of its
-// files is being used again, and deletes the bytes of the files that go.
-func (s *Service) purge(ctx context.Context, d DeletedRef, before time.Time, content ContentFiles) (done bool, err error) {
-	var unused []string
+// files is being used again, and returns the files whose bytes can go.
+func (s *Service) purge(ctx context.Context, d DeletedRef, before time.Time, content ContentFiles) (done bool, unused []string, err error) {
 	err = s.store.InTx(ctx, func(r Repo) error {
 		var err error
 		// The owner may have brought it back since the list was read.
@@ -191,13 +196,12 @@ func (s *Service) purge(ctx context.Context, d DeletedRef, before time.Time, con
 	})
 	if kernel.Is(err, kernel.KindConflict) {
 		s.log.Debug("purge put off", "artifact", d.ArtifactID, "error", err)
-		return false, nil
+		return false, nil, nil
 	}
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-	_, err = s.dropPending(ctx, unused)
-	return done, err
+	return done, unused, nil
 }
 
 // filesInContent is Retention.FilesInContent for each owner with something
@@ -250,14 +254,14 @@ func (s *Service) retryPending(ctx context.Context) error {
 
 // dropPending continues after one timeout so a single bad file cannot block
 // the batch. A second timeout stops it; unconfirmed marks stay pending. last
-// is the last file it tried.
+// is the last file it tried, or of all when the search for their uses failed.
 func (s *Service) dropPending(ctx context.Context, shas []string) (last string, err error) {
 	const timeoutLimit = 2
-	timeouts := 0
+	timeouts, tried := 0, 0
 	var errs []error
-	for _, sha := range shas {
+	searchErr := s.files.DropEach(ctx, shas, func(sha string, err error) bool {
 		last = sha
-		err := s.files.DropUnused(ctx, []string{sha})
+		tried++
 		if err != nil {
 			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
 			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
@@ -265,9 +269,12 @@ func (s *Service) dropPending(ctx context.Context, shas []string) (last string, 
 		if errors.Is(err, context.DeadlineExceeded) {
 			timeouts++
 		}
-		if ctx.Err() != nil || timeouts == timeoutLimit {
-			break
-		}
+		return timeouts < timeoutLimit
+	})
+	if searchErr != nil {
+		last = shas[len(shas)-1]
+		s.log.Warn("the search before deleting files failed, so they wait", "files", len(shas)-tried, "error", searchErr)
+		errs = append(errs, fmt.Errorf("look for uses of %d files: %w", len(shas)-tried, searchErr))
 	}
 	return last, errors.Join(errs...)
 }

@@ -60,11 +60,10 @@ func (s *Service) PostAnswers(ctx context.Context, a Actor, postID string) (Post
 // answerFor is q's answer as session a may read it: its own, or as history
 // one another session picked up.
 func (s *Service) answerFor(ctx context.Context, a Actor, q *Question) (resp *Response, history bool, err error) {
-	rep, err := s.currentAnswer(ctx, q)
+	rep, mine, _, err := s.currentAnswer(ctx, a, q)
 	if err != nil {
 		return nil, false, err
 	}
-	mine := rep != nil && rep.SessionID == a.SessionID
 	if !mine {
 		if rep, err = s.answerAsHistory(ctx, rep); err != nil {
 			return nil, false, err

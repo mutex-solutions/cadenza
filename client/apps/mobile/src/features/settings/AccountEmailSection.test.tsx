@@ -35,7 +35,7 @@ describe("AccountEmailSection", () => {
     expect(await screen.findByText("Waiting for you to verify new@acme.dev")).toBeTruthy();
     expect(screen.getByText("Check your inbox for the link. Until then, use old@acme.dev.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Resend verification email" }));
-    expect(await screen.findByText("Verification email sent to new@acme.dev")).toBeTruthy();
+    expect((await screen.findByText("Verification email sent to new@acme.dev")).props.accessibilityLiveRegion).toBe("polite");
     expect(f.call).toHaveBeenCalledWith("email-verify-resend");
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -73,7 +73,7 @@ describe("AccountEmailSection", () => {
     expect(await screen.findByText("Changing your email needs a sign-in from the last 10 minutes.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
     await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));
-    expect(sources.signOut).toHaveBeenCalledWith("home");
+    expect(sources.signOut).toHaveBeenCalledWith("home", true);
   });
 
   it("drops the waiting address once the app is back from opening its link", async () => {

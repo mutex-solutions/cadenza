@@ -72,7 +72,10 @@ function clean(el: Element): void {
       child.removeAttribute("src");
       child.setAttribute("data-file", src);
     }
-    if (tag === "input" && child.getAttribute("type") !== "checkbox") child.remove();
+    if (tag === "input") {
+      if (child.getAttribute("type") !== "checkbox") child.remove();
+      else child.setAttribute("aria-label", child.hasAttribute("checked") ? "Done" : "To do");
+    }
     if (tag === "a") {
       child.setAttribute("target", "_blank");
       child.setAttribute("rel", "noopener noreferrer");

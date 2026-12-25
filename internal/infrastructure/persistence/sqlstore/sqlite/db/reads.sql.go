@@ -13,12 +13,15 @@ import (
 const artifactUpdates = `-- name: ArtifactUpdates :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions, r.version AS known_version
+  t.post_count, t.open_questions, r.version AS known_version,
+  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
 FROM artifact_reads r
 JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE r.owner_id = ?1 AND r.session_id = ?2 AND t.next_seq - 1 > r.version
+WHERE r.owner_id = ?1 AND r.session_id = ?2 AND CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+  ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version
 ORDER BY t.updated_at DESC, t.id DESC
 LIMIT CAST(?4 AS BIGINT) OFFSET CAST(?3 AS BIGINT)
 `
@@ -50,9 +53,11 @@ type ArtifactUpdatesRow struct {
 	PostCount     int64
 	OpenQuestions int64
 	KnownVersion  int64
+	LatestVersion int64
 }
 
-// Artifacts the session read that have a newer version since, newest change first.
+// Artifacts the session read that have a newer version since, newest change
+// first. A post that is only a question is no version (see ListThreadsPage).
 func (q *Queries) ArtifactUpdates(ctx context.Context, arg ArtifactUpdatesParams) ([]ArtifactUpdatesRow, error) {
 	rows, err := q.db.QueryContext(ctx, artifactUpdates,
 		arg.OwnerID,
@@ -87,6 +92,7 @@ func (q *Queries) ArtifactUpdates(ctx context.Context, arg ArtifactUpdatesParams
 			&i.PostCount,
 			&i.OpenQuestions,
 			&i.KnownVersion,
+			&i.LatestVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -126,7 +132,8 @@ func (q *Queries) DeleteUndeliveredReply(ctx context.Context, arg DeleteUndelive
 const inboxState = `-- name: InboxState :one
 SELECT CAST(COALESCE((SELECT c.acked_seq FROM session_cursors c WHERE c.session_id = ?1), 0) AS BIGINT) AS acked_seq,
   CAST(CASE WHEN EXISTS (SELECT 1 FROM artifact_reads r JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
-    WHERE r.owner_id = ?2 AND r.session_id = ?1 AND t.next_seq - 1 > r.version)
+    WHERE r.owner_id = ?2 AND r.session_id = ?1 AND CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+      ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version)
     THEN 1 ELSE 0 END AS BIGINT) AS updates
 `
 

@@ -13,8 +13,8 @@ import (
 // could take the server over (pointing SSO at their own issuer) or see other
 // people's data (reports, pending devices).
 var serverWide = []string{
-	"signin-settings", "signin-settings-set", // the server's sign-in methods and company SSO
-	"reports", "report-decide", // legal reports against anyone's shared copies
+	"signin-settings", "signin-settings-set", "signin-settings-change", // the server's sign-in methods and company SSO
+	"reports", "report-view", "report-decide", // legal reports against anyone's shared copies
 	"trusted-device-requests", // the server's device queue, with codes
 	"discover-pending",        // the server's pairing queue, with codes
 	"server-mode-set", "accounts", "account-role", "account-suspend", "account-remove", "account-quota",

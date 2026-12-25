@@ -53,7 +53,8 @@ var Endpoints = append([]Endpoint{
 	{Name: "artifacts", Method: "GET", Path: "/api/v1/artifacts", Auth: AuthSession, Guard: GuardListed, Agent: true,
 		Summary: "List what exists: every listed artifact, marked read or ask. Never content.", Output: ArtifactList{}},
 	{Name: "artifact", Method: "GET", Path: "/api/v1/artifacts/{id}", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
-		Summary: "Read an artifact's published content, if the access level or a grant allows it.", Output: ArtifactContent{}},
+		Summary: "Read an artifact's published content, if the access level or a grant allows it.",
+		Query:   ArtifactQuery{}, Output: ArtifactContent{}},
 	{Name: "artifact-request", Method: "POST", Path: "/api/v1/artifacts/{id}/request", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one.",
 		Input:   OpenRequestInput{}, Output: OpenRequestOutput{}},
@@ -180,6 +181,8 @@ var Endpoints = append([]Endpoint{
 		Summary: "Which kinds notify, private titles and quiet hours.", Output: NotificationSettings{}},
 	{Name: "notification-settings-set", Method: "POST", Path: "/api/v1/notifications/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Change which kinds notify, private titles and quiet hours.", Input: NotificationSettings{}, Output: NotificationSettings{}},
+	{Name: "notification-settings-change", Method: "POST", Path: "/api/v1/notifications/settings/change", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Change only the notification settings named; the others stay as they are.", Input: NotificationSettingsChange{}, Output: NotificationSettings{}},
 
 	// The owner's uploads and canvases.
 	{Name: "artifact-upload", Method: "POST", Path: "/api/v1/artifacts/uploads", Auth: AuthOwner, Guard: GuardOwnerOnly,
@@ -243,7 +246,9 @@ var Endpoints = append([]Endpoint{
 		Summary: "Send a counter-notice against content taken down by a report.",
 		Input:   CounterInput{}, Output: CounterOutput{}},
 	{Name: "reports", Method: "GET", Path: "/api/v1/reports", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "Every report, newest first.", Output: ReportList{}},
+		Summary: "Every report, newest first. Of a long page it has only the beginning.", Output: ReportList{}},
+	{Name: "report-view", Method: "GET", Path: "/api/v1/reports/{id}", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "One report, with all of the text the page showed.", Output: Report{}},
 	{Name: "report-decide", Method: "POST", Path: "/api/v1/reports/{id}/decide", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Decide a report: disable, reject, restore or uphold.", Input: DecideReportInput{}, Output: Report{}},
 
@@ -330,7 +335,7 @@ var accountEndpoints = []Endpoint{
 	{Name: "account-reports", Method: "GET", Path: "/api/v1/admin/reports", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Reports of copies and people, open first; never the snapshot.", Output: AccountReportList{}},
 	{Name: "account-report", Method: "GET", Path: "/api/v1/admin/reports/{id}", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "Handle one report: its snapshot, seen only by the admin handling it.", Output: ReportView{}},
+		Summary: "Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it.", Output: ReportView{}},
 	{Name: "account-report-resolve", Method: "POST", Path: "/api/v1/admin/reports/{id}/resolve", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Close a report: dismiss it, remove the copy or suspend the account.", Input: ReportResolveInput{}},
 	{Name: "admin-log", Method: "GET", Path: "/api/v1/admin/log", Auth: AuthOwner, Guard: GuardAdmin,

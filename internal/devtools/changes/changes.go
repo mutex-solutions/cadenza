@@ -44,8 +44,8 @@ type rule struct {
 var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
 	`\.claude-plugin/.*|` +
-	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|` +
-	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-dev|ios-testflight|macos|ota|e2e-together)\.yml` +
+	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|\.github/tools/firebase-tools/.*|scripts/sign-(?:android|ios)\.sh|` +
+	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-dev|ios-testflight|macos|ota|e2e-together|windows-installer)\.yml` +
 	`)$`)
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
@@ -66,6 +66,8 @@ var rules = []rule{
 	// The CI workflow itself and its helpers: everything, so a change to
 	// how CI selects jobs is proven on every job.
 	{regexp.MustCompile(`^\.github/workflows/ci\.yml$|^\.github/actions/|^cmd/cadenza-check/|^internal/devtools/`), Areas},
+	// The Pages check serves the web app with this wrangler.
+	{regexp.MustCompile(`^\.github/tools/wrangler/`), []Area{Web}},
 	{regexp.MustCompile(`^(cmd|internal)/|\.go$|^go\.(mod|sum)$|^\.golangci\.yml$|^\.goreleaser\.yml$`), []Area{Go}},
 	// Inputs of Go checks that live outside the Go folders.
 	{generated, []Area{Go}},

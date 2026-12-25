@@ -30,6 +30,38 @@ type QuietHours struct {
 	TimeZone string `json:"tz"`    // IANA name, e.g. "Europe/Berlin"
 }
 
+// PreferencesChange changes only the preferences it names.
+type PreferencesChange struct {
+	Question, Review, Request, Publish, PrivateTitles *bool
+	Quiet                                             QuietHoursChange
+}
+
+// QuietHoursChange changes only the parts of the quiet hours it names.
+type QuietHoursChange struct {
+	On                   *bool
+	Start, End, TimeZone *string
+}
+
+// With is p with c's changes.
+func (p Preferences) With(c PreferencesChange) Preferences {
+	set(&p.Question, c.Question)
+	set(&p.Review, c.Review)
+	set(&p.Request, c.Request)
+	set(&p.Publish, c.Publish)
+	set(&p.PrivateTitles, c.PrivateTitles)
+	set(&p.Quiet.On, c.Quiet.On)
+	set(&p.Quiet.Start, c.Quiet.Start)
+	set(&p.Quiet.End, c.Quiet.End)
+	set(&p.Quiet.TimeZone, c.Quiet.TimeZone)
+	return p
+}
+
+func set[T any](to, from *T) {
+	if from != nil {
+		*to = *from
+	}
+}
+
 // DefaultPreferences notify every kind, with private titles on and quiet
 // hours off (22:00 to 07:00 once turned on).
 func DefaultPreferences() Preferences {

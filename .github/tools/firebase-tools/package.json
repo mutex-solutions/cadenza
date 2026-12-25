@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "description": "The Firebase command line, which sends the Android APK to testers (android-firebase.yml).",
+  "dependencies": {
+    "firebase-tools": "15.34.2"
+  },
+  "overrides": {
+    "tar": "8.1.7"
+  }
+}

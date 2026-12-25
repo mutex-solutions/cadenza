@@ -124,20 +124,20 @@ everybody sees, on SQLite and on Postgres. It also kills the server inside each 
 ## The phone
 
 `scripts/modes/android.sh [app.apk] [flow ...]` runs the Maestro flows in `client/apps/mobile/e2e` against the Local
-stack, one per phone case of the test guide: sign-in (password, Local mode device approval, the browser's "Sign in
-the app?" consent before a `cadenza://` hand-off), the library (filters, search, star, pull to check), an artifact
-(read, approve and undo, ask for changes, access requests, answer a question), long-press, swipe back, Settings
-(clients, notifications, text size, theme), a second source, sign out and remove, and the Fold's two panes. It boots the `pixel6a` AVD
-headless through `sg kvm`, installs the APK, has `vm0` and `macbook` post, ask and ask to read through the real CLI,
-starts a second empty Local server for "add a source" (port + 1, `CADENZA_MODES_SECOND_PORT`), runs each flow and
-prints `PASS` or `FAIL` per flow, with its log and screenshots under `<modes dir>/android/<flow>/`. Name flows to run
-only those (`scripts/modes/android.sh app.apk swipe-back fold-two-pane`); flows tagged `known-issue` (an app gap
-with an open issue) run only when named. `fold-*` flows run with the screen at 1768x2208, 320 dpi (884 dp, the
-Fold's inner screen) and reset it afterwards. `answer-question` also checks the agent's `cadenza wait` gets the
-answer. Without an APK it builds a release one for x86_64 the way CI does (a debug APK loads its JavaScript from
-Metro, so it does not run on its own). Maestro 2.12.0, CI's version, is downloaded into the cache folder if it is
-not on `PATH`. `CADENZA_AVD` picks another AVD; `ANDROID_HOME` the SDK. The flows clear the
-app's and Chrome's data, so the script touches only the emulator that runs that AVD, or the emulator
+stack, one per phone case of the test guide: sign-in (password, Local mode device approval, the browser's "Sign in the
+app?" consent before a `cadenza://` hand-off), the library (filters, search, star, pull to check), an artifact (read,
+approve and undo, ask for changes, access requests, answer a question), a file shared into the app from Android's Files
+app, long-press, swipe back, Settings (clients, notifications, text size, theme), a second source, sign out and remove,
+and the Fold's two panes. It boots the `pixel6a` AVD headless through `sg kvm`, installs the APK, has `vm0` and
+`macbook` post, ask and ask to read through the real CLI, starts a second empty Local server for "add a source" (port +
+1, `CADENZA_MODES_SECOND_PORT`), runs each flow and prints `PASS` or `FAIL` per flow, with its log and screenshots
+under `<modes dir>/android/<flow>/`. Name flows to run only those (`scripts/modes/android.sh app.apk swipe-back
+fold-two-pane`); flows tagged `known-issue` (an app gap with an open issue) run only when named. `fold-*` flows run
+with the screen at 1768x2208, 320 dpi (884 dp, the Fold's inner screen) and reset it afterwards. `answer-question` also
+checks the agent's `cadenza wait` gets the answer. Without an APK it builds a release one for x86_64 the way CI does (a
+debug APK loads its JavaScript from Metro, so it does not run on its own). Maestro 2.12.0, CI's version, is downloaded
+into the cache folder if it is not on `PATH`. `CADENZA_AVD` picks another AVD; `ANDROID_HOME` the SDK. The flows clear
+the app's and Chrome's data, so the script touches only the emulator that runs that AVD, or the emulator
 `ANDROID_SERIAL` names, whatever else is connected.
 
 ## Ports

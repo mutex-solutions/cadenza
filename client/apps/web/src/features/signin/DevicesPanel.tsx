@@ -36,7 +36,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
     load();
     // An approved device is listed only once it collects its sign-in, a moment after Approve.
     return onChange((e) => {
-      if (!e || e.kind === "device.signed_in") load();
+      if (!e || e.kind === "device.signed_in" || e.kind === "device.changed") load();
     });
   }, [load, onChange]);
   const end = async (d: SigninDevice) => {
@@ -79,7 +79,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
     <div className="set-section">
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && list === null && <p className="set-hint">Loading…</p>}
-      <h3 className="set-lbl">Phones</h3>
+      <h2 className="set-lbl">Phones</h2>
       <ul className="set-cells" aria-label="Phones">
         {groups.phone.map(row)}
         {list !== null && groups.phone.length === 0 && (
@@ -90,7 +90,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
           </li>
         )}
       </ul>
-      <h3 className="set-lbl">Browsers</h3>
+      <h2 className="set-lbl">Browsers</h2>
       <ul className="set-cells" aria-label="Browsers">
         {browsers.map(row)}
         {folded > 0 && (

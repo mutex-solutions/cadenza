@@ -63,6 +63,7 @@ export function markdown(ctx: Ctx, v: unknown, cls = "cz-md"): HTMLElement {
   const el = h(ctx.doc, "div", { class: cls });
   if (isMarkdown(v)) {
     el.innerHTML = v.html;
+    for (const box of Array.from(el.querySelectorAll("input"))) box.setAttribute("aria-label", box.checked ? "Done" : "To do");
     for (const a of Array.from(el.querySelectorAll("a"))) {
       const href: string | null = a.getAttribute("href");
       if (!isWebUrl(href)) {

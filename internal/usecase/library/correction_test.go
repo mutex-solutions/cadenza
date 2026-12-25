@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -149,6 +150,52 @@ var ends = map[string]func(t *testing.T, f *fixture){
 		mustOK(t, f.Access.RemoveMachine(ctx, f.owner, f.a.MachineID))
 	},
 	"seven days without use": func(_ *testing.T, f *fixture) { f.Clock.Advance(accessdomain.SessionKeyIdleTTL) },
+}
+
+// A session that ended after its key was checked gets no waiting answer: the
+// read of the answer itself finds out.
+func TestAnEndedMakerGetsNoWaitingAnswer(t *testing.T) {
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			ask, _ := askAnswered(t, f, false)
+			end(t, f)
+			if st, _, err := f.Library.QuestionState(ctx, f.a, ask.QuestionID); !kernel.Is(err, kernel.KindUnauthorized) || st.Answer != nil {
+				t.Fatalf("the ended session got %+v, %v; want a refusal that says it ended", st.Answer, err)
+			}
+		})
+	}
+}
+
+// endsBeforeAnswer ends the session once a post's wait has found that it may
+// read the answers, before it reads them.
+type endsBeforeAnswer struct {
+	library.Store
+	end func()
+}
+
+func (s endsBeforeAnswer) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
+	made, live, err := s.Store.MadeBy(ctx, owner, sessionID, ids, used)
+	s.end()
+	return made, live, err
+}
+
+func TestAMakerThatEndsDuringItsPostsWaitGetsNoAnswer(t *testing.T) {
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", RetryID: "r1",
+				Attachments: []library.AttachmentInput{f.progress(t)}, Questions: []library.PostQuestion{{Text: "Ship?"}}})
+			mustOK(t, err)
+			_, err = f.Library.Answer(ctx, f.owner, out.QuestionIDs[0], library.AnswerInput{Text: "ship it"})
+			mustOK(t, err)
+			s := library.NewService(library.Deps{Store: endsBeforeAnswer{f.Store.Library(), func() { end(t, f) }}, Publisher: f.Bus,
+				Clock: f.Clock, Files: f.Files, Sessions: f.Access, Permissions: f.Permission})
+			if got, err := s.PostAnswers(ctx, f.a, out.PostID); !kernel.Is(err, kernel.KindUnauthorized) || len(got.Items) != 0 {
+				t.Fatalf("the ended session got %+v, %v; want a refusal that says it ended", got.Items, err)
+			}
+		})
+	}
 }
 
 // answersEnded gives, for each answer in the thread, whether the app is told

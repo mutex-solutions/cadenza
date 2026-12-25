@@ -43,6 +43,9 @@ type ArtifactContent struct {
 	// once the agent it was for picked it up: history for a session that can
 	// edit, not a task, and without the files.
 	Decisions []Decision `json:"decisions,omitempty"`
+	// DecisionsBefore is set when there are earlier ones: open the artifact
+	// again with it to read them.
+	DecisionsBefore string `json:"decisions_before,omitempty"`
 }
 
 // Decision is one answer or comment of the owner, as agents that can edit
@@ -51,9 +54,13 @@ type Decision struct {
 	ID       string `json:"id"`
 	Kind     string `json:"kind"`
 	Question string `json:"question,omitempty"`
-	Choice   string `json:"choice,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Verdict  string `json:"verdict,omitempty"`
+	// QuestionID and Key tell questions with the same words apart; Key is the
+	// agent's own name for it.
+	QuestionID string `json:"question_id,omitempty"`
+	Key        string `json:"key,omitempty"`
+	Choice     string `json:"choice,omitempty"`
+	Text       string `json:"text,omitempty"`
+	Verdict    string `json:"verdict,omitempty"`
 	// Decision is the owner's word on a proposal: approve, change (Text is
 	// the new wording) or reject. Note is their remark on it.
 	Decision string `json:"decision,omitempty"`

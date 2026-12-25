@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import { PRIVACY_URL } from "../../lib/privacy";
 import { aSource, shellOf } from "../../test/shellSources";
+import { screenReaderOn } from "../../test/reader";
 import { SettingsScreen } from "./SettingsScreen";
 import { SourceSettingsScreen } from "./SourceSettingsScreen";
 import { screenReaderProblems } from "../../test/a11y";
@@ -47,6 +48,17 @@ const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://cadenza.work.example", "Work");
 
 describe("SettingsScreen", () => {
+  it("moves a screen reader to its title when it opens, and to a source's name on its page", async () => {
+    const reader = screenReaderOn();
+    const { Wrapper } = shellOf([HOME, WORK], { signedIn: [WORK.id] });
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    expect(await reader.focused()).toEqual(["Settings"]);
+    await screen.unmount();
+    await render(<SourceSettingsScreen sourceId={WORK.id} />, { wrapper: Wrapper });
+    expect(await reader.focused()).toEqual(["Settings", "Work"]);
+    reader.off();
+  });
+
   it("opens the privacy policy from About", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const { Wrapper } = shellOf([HOME]);

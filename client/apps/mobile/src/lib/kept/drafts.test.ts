@@ -32,6 +32,50 @@ describe("the drafts kept on the phone", () => {
     expect(await new KeptDrafts({ client: lists(), disk }).kept()).toEqual([]);
   });
 
+  it("do not bring back a draft deleted elsewhere when an older list arrives last", async () => {
+    const disk = fakeDisk();
+    let answer = () => {};
+    const pending = new Promise((resolve) => (answer = () => resolve({ drafts: [PLAN] })));
+    let first = true;
+    const client = clientOf(async () => {
+      if (!first) return { drafts: [] };
+      first = false;
+      return pending;
+    });
+    const kept = new KeptDrafts({ client, disk });
+    const opening = kept.load();
+    await kept.load(); // draft.changed after deletion on the web
+    answer();
+    expect(await opening).toEqual([]);
+    expect(await new KeptDrafts({ client, disk }).kept()).toEqual([]);
+  });
+
+  it("are the newest list also when writing an older one takes longer", async () => {
+    const disk = fakeDisk();
+    const write = disk.write.bind(disk);
+    let written = () => {};
+    const slow = new Promise<void>((resolve) => (written = resolve));
+    let reached = () => {};
+    const writing = new Promise<void>((resolve) => (reached = resolve));
+    disk.write = async (name, text) => {
+      if (text !== "[]") {
+        reached();
+        await slow;
+      }
+      await write(name, text);
+    };
+    const drafts = [PLAN];
+    const kept = new KeptDrafts({ client: clientOf(async () => ({ drafts: drafts.splice(0) })), disk });
+    const older = kept.load();
+    await writing;
+    const newer = kept.load();
+    // The second answer is here before the first list is written.
+    await new Promise<void>((resolve) => setImmediate(() => resolve()));
+    written();
+    await Promise.all([older, newer]);
+    expect(await new KeptDrafts({ client: lists(), disk }).kept()).toEqual([]);
+  });
+
   it("show also on a phone that can't write", async () => {
     const disk = { ...fakeDisk(), write: () => Promise.reject(new Error("full")) };
     expect(await new KeptDrafts({ client: lists(PLAN), disk }).load()).toEqual([PLAN]);

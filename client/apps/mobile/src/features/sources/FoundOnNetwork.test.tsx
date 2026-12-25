@@ -64,6 +64,7 @@ describe("FoundOnNetwork", () => {
   it("lists servers with a mode badge, url and accessible button, and reports a tap", async () => {
     const onChoose = jest.fn();
     await render(<FoundOnNetwork servers={[HOME, WORK]} scanning onChoose={onChoose} />);
+    expect(screen.getByRole("header", { name: "Found on this network" }).props.accessibilityLiveRegion).toBe("polite");
 
     expect(screen.getByRole("header", { name: "Found on this network" })).toBeTruthy();
     expect(screen.queryByText("Looking for servers on your network…")).toBeNull();

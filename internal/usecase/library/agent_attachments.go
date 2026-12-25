@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // checkAttachments checks every attachment and collects its files, before
@@ -22,10 +23,10 @@ func (s *Service) checkAttachments(ctx context.Context, a Actor, in []Attachment
 				return c, err
 			}
 		case at.File != nil:
-			if err := at.File.Validate(); err != nil {
+			f := at.File.Stored()
+			if err := f.Validate(); err != nil {
 				return c, err
 			}
-			f := *at.File
 			c.atts[i] = Attachment{Index: i, File: &f}
 			c.addFile(f)
 		default:
@@ -46,7 +47,11 @@ func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at Attachme
 		return kernel.Invalid("a post takes one set of pages").WithFix("put all pages into one $pages list, or post a second artifact")
 	}
 	c.pages = c.pages || tc.Pages
-	c.atts[i] = Attachment{Index: i, Template: at.Template, Version: tc.Version, Data: at.Data, View: tc.View}
+	data, err := template.StoredData(tc.View, at.Data)
+	if err != nil {
+		return err
+	}
+	c.atts[i] = Attachment{Index: i, Template: at.Template, Version: tc.Version, Data: data, View: tc.View}
 	for _, f := range tc.Files {
 		c.addFile(f)
 	}

@@ -1,0 +1,189 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+// restarted restarts the service on goos after an update from old to 0.3.0,
+// on a clock of its own, with a server that answers as answering says.
+func restarted(t *testing.T, goos, old string, answering func(ctx context.Context) (string, error)) (string, error) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", "")
+	conf := t.TempDir()
+	t.Setenv("CADENZA_CONFIG_DIR", conf)
+	if err := os.WriteFile(filepath.Join(conf, "env"), []byte("CADENZA_DATA_DIR='/srv/cadenza'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	exe := filepath.Join(home, "cadenza-server")
+	file := serviceFile(goos, home)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(exe), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	var err error
+	synctest.Test(t, func(t *testing.T) {
+		u := upgrader{exe: exe, goos: goos, home: home, out: &out, answering: answering,
+			run: func(context.Context, string, ...string) error { return nil }}
+		err = u.restart(t.Context(), old, "0.3.0")
+	})
+	return out.String(), err
+}
+
+func TestServerUpgradeWaitsForTheNewVersionToAnswer(t *testing.T) {
+	looks := 0
+	out, err := restarted(t, "linux", "0.2.11", func(context.Context) (string, error) {
+		looks++
+		switch {
+		case looks < 3:
+			return "0.2.11", nil // the old server is still there
+		case looks < 40:
+			return "", errors.New("connection refused")
+		}
+		return "0.3.0", nil
+	})
+	if err != nil || looks != 40 || !strings.Contains(out, "v0.3.0 is running") {
+		t.Fatalf("after %d looks: %v %q", looks, err, out)
+	}
+}
+
+func TestServerUpgradeSaysWhenTheNewVersionDoesNotRun(t *testing.T) {
+	refused := func(context.Context) (string, error) { return "", errors.New("connection refused") }
+	for name, c := range map[string]struct {
+		goos, old  string
+		answering  func(context.Context) (string, error)
+		want, lack []string
+	}{
+		"systemd": {"linux", "0.2.11", refused, []string{"connection refused", "journalctl --user -u cadenza-server",
+			"cadenza-server upgrade --version 0.2.11", "systemctl --user stop cadenza-server",
+			" restore ", " --force", "systemctl --user start cadenza-server"}, nil},
+		"launchd": {"darwin", "0.2.11", refused, []string{"Library/Logs/cadenza-server.log", "cadenza-server upgrade --version 0.2.11",
+			"launchctl bootout gui/", "launchctl bootstrap gui/"}, []string{"systemctl", "journalctl"}},
+		"the old version still answers": {"linux", "0.2.11", func(context.Context) (string, error) { return "0.2.11", nil },
+			[]string{"0.2.11 answers instead"}, nil},
+		"a newer version before needs no backup": {"linux", "0.4.0", refused, []string{"cadenza-server upgrade --version 0.4.0"}, []string{"restore"}},
+		"a build that is no release":             {"linux", "dev", refused, []string{"journalctl"}, []string{"go back"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := restarted(t, c.goos, c.old, c.answering)
+			if err == nil || strings.Contains(out, "is running") {
+				t.Fatalf("it says that it runs: %v %q", err, out)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("the error lacks %q:\n%v", w, err)
+				}
+			}
+			for _, w := range c.lack {
+				if strings.Contains(err.Error(), w) {
+					t.Errorf("the error has %q:\n%v", w, err)
+				}
+			}
+		})
+	}
+}
+
+// The way back restores the backup into the service's own data, whatever this
+// shell or folder has for another server. The command it names runs here with
+// a stand-in for the server that only says what it was given.
+func TestTheWayBackRestoresIntoTheInstalledServer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the service is for Linux and macOS")
+	}
+	conf, other := filepath.Join(t.TempDir(), "it's the settings"), t.TempDir()
+	write := func(path, text string, mode os.FileMode) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(conf, "env"), "CADENZA_DATA_DIR='/srv/the service'\n", 0o600)
+	write(filepath.Join(other, "data", "cadenza.db"), "", 0o600)
+	t.Setenv("CADENZA_CONFIG_DIR", conf)
+	t.Setenv("CADENZA_DATA_DIR", other)
+	t.Setenv("CADENZA_DATABASE", "postgres://other")
+	t.Setenv("CADENZA_S3_BUCKET", "other")
+	t.Chdir(other)
+
+	u := upgrader{exe: filepath.Join(t.TempDir(), "my bin", "cadenza-server"), goos: "linux", home: t.TempDir()}
+	write(u.exe, "#!/bin/sh\necho \"$1|$3|$CADENZA_DATA_DIR|$CADENZA_DATABASE|$CADENZA_S3_BUCKET\"; [ -e data/cadenza.db ] && echo here\nexit 0\n", 0o700)
+	command := ""
+	for line := range strings.Lines(u.notRunning("0.2.11", "0.3.0", errors.New("refused")).Error()) {
+		if strings.Contains(line, "--force") {
+			command = strings.TrimSpace(line)
+		}
+	}
+	out, err := exec.CommandContext(t.Context(), "sh", "-c", command).CombinedOutput()
+	if err != nil || string(out) != "restore|--force|/srv/the service||\n" {
+		t.Fatalf("%s\ngives %v %q", command, err, out)
+	}
+
+	// Without the settings there is no command that surely means this server.
+	if err := os.Remove(filepath.Join(conf, "env")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if msg := u.notRunning("0.2.11", "0.3.0", errors.New("refused")).Error(); strings.Contains(msg, "--force") || !strings.Contains(msg, backupsDoc) {
+		t.Fatal(msg)
+	}
+}
+
+// The server asked is the one the installer's settings name, at the port it
+// saved, whatever this shell or folder has for another server.
+func TestServiceVersionAsksTheInstalledServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/version" {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, `{"server":"0.3.0"}`)
+	}))
+	defer srv.Close()
+	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf, data := t.TempDir(), t.TempDir()
+	t.Setenv("CADENZA_CONFIG_DIR", conf)
+	t.Setenv("CADENZA_DATA_DIR", t.TempDir())
+	t.Setenv("CADENZA_ADDR", ":1")
+	write := func(path, text string) {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(conf, "env"), "CADENZA_DATA_DIR='"+data+"'\n")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if _, err := serviceVersion(ctx); err == nil || !strings.Contains(err.Error(), "no port yet") {
+		t.Fatalf("before the first start: %v", err)
+	}
+	write(filepath.Join(data, "server.json"), `{"port": `+port+`}`)
+	if v, err := serviceVersion(ctx); err != nil || v != "0.3.0" {
+		t.Fatalf("%q %v", v, err)
+	}
+	srv.Close()
+	if _, err := serviceVersion(ctx); err == nil {
+		t.Fatal("a server that is gone still has a version")
+	}
+}

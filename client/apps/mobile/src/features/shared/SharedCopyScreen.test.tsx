@@ -1,8 +1,9 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, type SyncEngine } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
-import { fakeClient, renderInApp } from "../../test/artifact";
+import { fakeClient, fakeSync, inApp, renderInApp } from "../../test/artifact";
+import { screenReaderOn } from "../../test/reader";
 import { SharedCopyScreen } from "./SharedCopyScreen";
 
 const mockInject = jest.fn();
@@ -42,6 +43,14 @@ const says = (m: object) =>
   fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ ...m, k: "test-key" }) } });
 
 describe("SharedCopyScreen", () => {
+  it("moves a screen reader to the copy's title once it is there", async () => {
+    const reader = screenReaderOn();
+    const client = fakeClient({ shared: () => ({ items: [item] }), "shared-copy": () => copy });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await screen.findByRole("header", { name: item.title });
+    expect(await reader.focused()).toEqual([item.title]);
+    reader.off();
+  });
   it("reports the copy with a reason, and says when the server is too old to take one", async () => {
     let old = true;
     const client = fakeClient({
@@ -60,7 +69,54 @@ describe("SharedCopyScreen", () => {
     old = false;
     await fireEvent.press(screen.getByTestId("report-send"));
     await waitFor(() => expect(screen.queryByTestId("report-why")).toBeNull());
-    expect(client.call).toHaveBeenLastCalledWith("shared-report", { params: { id: "c1" }, body: { reason: "rude" } });
+    expect(client.call).toHaveBeenLastCalledWith("shared-report", { params: { id: "c1" }, body: { reason: "rude", version: 2 } });
+  });
+
+  it("takes a reason of 1,000 characters of any kind, and with one more says so and sends nothing", async () => {
+    const client = fakeClient({ shared: () => ({ items: [item] }), "shared-copy": () => copy, "shared-report": () => undefined });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await fireEvent.press(await screen.findByRole("button", { name: "Report" }));
+    expect(screen.getByTestId("report-why").props.maxLength).toBeUndefined(); // it would cut, and count some characters twice
+    await fireEvent.changeText(screen.getByTestId("report-why"), "𠀀".repeat(1001));
+    expect(screen.getByText(/At most 1,000 characters fit here, and this is 1,001\./)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-send"));
+    expect(client.call).not.toHaveBeenCalledWith("shared-report", expect.anything());
+    await fireEvent.changeText(screen.getByTestId("report-why"), "𠀀".repeat(1000));
+    await fireEvent.press(screen.getByTestId("report-send"));
+    await waitFor(() => expect(screen.queryByTestId("report-why")).toBeNull());
+    expect(client.call).toHaveBeenLastCalledWith("shared-report", {
+      params: { id: "c1" },
+      body: { reason: "𠀀".repeat(1000), version: 2 },
+    });
+  });
+
+  it("takes the copy out of the library and goes back, on a source that can", async () => {
+    let fail = true;
+    const client = fakeClient({
+      version: () => ({ features: ["remove-received"] }),
+      shared: () => ({ items: [item] }),
+      "shared-copy": () => copy,
+      "shared-remove": () => {
+        if (fail) throw new ApiError("internal", "try later", 500);
+        return undefined;
+      },
+    });
+    const onBack = jest.fn();
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={onBack} />, { client });
+    await fireEvent.press(await screen.findByRole("button", { name: "Remove from my library" }));
+    await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("shared-remove", { params: { id: "c1" } }));
+    expect(onBack).not.toHaveBeenCalled();
+    fail = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Remove from my library" }));
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers no Remove on a source that can't", async () => {
+    const client = fakeClient({ version: () => ({ features: [] }), shared: () => ({ items: [item] }), "shared-copy": () => copy });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await screen.findByRole("button", { name: "Report" });
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("version"));
+    expect(screen.queryByRole("button", { name: "Remove from my library" })).toBeNull();
   });
 
   it("shows the copy its link names, and gets its files, with the phone's own sign-in", async () => {
@@ -88,6 +144,88 @@ describe("SharedCopyScreen", () => {
     expect(await screen.findByText(/accept it in your library first/)).toBeTruthy();
   });
 
+  it("drops the copy as soon as it is taken back or hidden, and shows it again when it is back", async () => {
+    let there = true;
+    let tell: Parameters<SyncEngine["onChange"]>[0] = () => undefined;
+    const sync = fakeSync();
+    sync.onChange.mockImplementation((f) => {
+      tell = f;
+      return () => undefined;
+    });
+    const client = fakeClient({ shared: () => ({ items: there ? [item] : [] }), "shared-copy": () => copy });
+    const event = (kind: string, ref: string) => act(async () => tell({ seq: 1, kind, ref, at: 1 }));
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client, sync });
+    const title = { name: "Đà Nẵng team trip" };
+    await screen.findByRole("header", title);
+
+    there = false;
+    await event("shared.changed", "c_other");
+    expect(screen.getByRole("header", title)).toBeTruthy();
+    for (const kind of ["shared.changed", "copy.taken_back"]) {
+      there = false;
+      await event(kind, "c1");
+      expect(await screen.findByText(/Nothing at this link/)).toBeTruthy();
+      expect(screen.queryByRole("header", title)).toBeNull();
+      there = true;
+      await event("shared.changed", "c1");
+      expect(await screen.findByRole("header", title)).toBeTruthy();
+    }
+    there = false; // while the phone was away
+    await act(async () => tell());
+    await waitFor(() => expect(screen.queryByRole("header", title)).toBeNull());
+  });
+
+  it.each(["shared.changed", "copy.taken_back"])(
+    "never shows an answer from before %s, also before it knows the copy's id",
+    async (kind) => {
+      let there = true;
+      let tell: Parameters<SyncEngine["onChange"]>[0] = () => undefined;
+      const sync = fakeSync();
+      sync.onChange.mockImplementation((f) => {
+        tell = f;
+        return () => undefined;
+      });
+      let answer: (c: typeof copy) => void = () => undefined;
+      const slow = new Promise<typeof copy>((done) => (answer = done));
+      const client = fakeClient({ shared: () => ({ items: there ? [item] : [] }), "shared-copy": () => slow });
+      await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client, sync });
+      await waitFor(() => expect(client.call).toHaveBeenCalledWith("shared-copy", { params: { id: "c1" } }));
+
+      there = false;
+      await act(async () => tell({ seq: 1, kind, ref: "c1", at: 1 }));
+      await act(async () => answer(copy));
+      expect(await screen.findByText(/Nothing at this link/)).toBeTruthy();
+      expect(screen.queryByRole("header", { name: "Đà Nẵng team trip" })).toBeNull();
+    },
+  );
+
+  it("follows the copy of another link opened on the same screen", async () => {
+    const other = { ...item, id: "c2", title: "Huế", link: "https://cadenza.test/s/other123" };
+    let there = true;
+    let tell: Parameters<SyncEngine["onChange"]>[0] = () => undefined;
+    const sync = fakeSync();
+    sync.onChange.mockImplementation((f) => {
+      tell = f;
+      return () => undefined;
+    });
+    let answer: (c: typeof copy) => void = () => undefined;
+    const slow = new Promise<typeof copy>((done) => (answer = done));
+    const client = fakeClient({
+      shared: () => ({ items: there ? [item, other] : [item] }),
+      "shared-copy": (o) => ((o as { params: { id: string } }).params.id === "c1" ? copy : slow),
+    });
+    const view = await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client, sync });
+    await screen.findByRole("header", { name: "Đà Nẵng team trip" });
+    await view.rerender(inApp(<SharedCopyScreen slug="other123" onBack={jest.fn()} />, { client, sync }));
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("shared-copy", { params: { id: "c2" } }));
+
+    there = false;
+    await act(async () => tell({ seq: 1, kind: "shared.changed", ref: "c2", at: 1 }));
+    await act(async () => answer({ item: other, content: { ...copy.content, title: "Huế" } }));
+    expect(await screen.findByText(/Nothing at this link/)).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Huế" })).toBeNull();
+  });
+
   it("offers to try again when the source can't be reached, and Back leaves", async () => {
     let up = false;
     const client = fakeClient({
@@ -99,7 +237,7 @@ describe("SharedCopyScreen", () => {
     });
     const onBack = jest.fn();
     await renderInApp(<SharedCopyScreen slug="trip1234" onBack={onBack} />, { client });
-    expect(await screen.findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    expect((await screen.findByText(/Can't reach the Cadenza server/)).props.accessibilityLiveRegion).toBe("polite");
     up = true;
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("header", { name: "Đà Nẵng team trip" })).toBeTruthy();

@@ -3,6 +3,7 @@ package template
 import (
 	"encoding/json"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
@@ -15,7 +16,7 @@ func ViewFiles(view json.RawMessage) []media.FileRef {
 	}
 	var fs foundFiles
 	for _, s := range v.Slots {
-		fs.block(s.Block, s.Value)
+		fileVisitor(fs.add).block(s.Block, s.Value)
 	}
 	return fs.refs
 }
@@ -24,27 +25,38 @@ func ViewFiles(view json.RawMessage) []media.FileRef {
 // each. The View names each slot's block; the data alone does not, unless
 // it is a layout, whose blocks name themselves.
 func DataFiles(view, data json.RawMessage) []media.FileRef {
-	var v View
 	var slots map[string]any
 	if json.Unmarshal(data, &slots) != nil {
 		return nil
 	}
-	if _, ok := slots[PagesKey]; ok {
-		var fs foundFiles
-		eachLayoutBlock(any(slots), func(b Block, m map[string]any) { fs.block(b, m["value"]) })
-		return fs.refs
-	}
-	// A View that can't be read names no blocks, so every slot is searched.
-	_ = json.Unmarshal(view, &v)
-	blocks := map[string]Block{}
-	for _, s := range v.Slots {
-		blocks[s.Name] = s.Block
-	}
 	var fs foundFiles
-	for _, name := range sortedKeys(slots) {
-		fs.block(blocks[name], slots[name])
-	}
+	fileVisitor(fs.add).data(view, slots)
 	return fs.refs
+}
+
+// StoredData is data with each file's stored type, as the View made from it
+// has: an agent may send the type it read (media.FileRef.Shown). Data that
+// needs no change stays as it was sent.
+func StoredData(view, data json.RawMessage) (json.RawMessage, error) {
+	v, err := decodeJSON(data)
+	if err != nil {
+		return nil, kernel.Internal(err, "template: decoding checked data")
+	}
+	slots, _ := v.(map[string]any)
+	changed := false
+	fileVisitor(func(value map[string]any, ref media.FileRef) {
+		if stored := ref.Stored(); stored != ref {
+			value["file"], changed = stored, true
+		}
+	}).data(view, slots)
+	if !changed {
+		return data, nil
+	}
+	out, err := encode(v)
+	if err != nil {
+		return nil, kernel.Internal(err, "template: encoding data")
+	}
+	return out, nil
 }
 
 type foundFiles struct {
@@ -52,22 +64,55 @@ type foundFiles struct {
 	seen map[string]bool
 }
 
-func (fs *foundFiles) block(b Block, v any) {
+func (fs *foundFiles) add(_ map[string]any, ref media.FileRef) {
+	if fs.seen[ref.SHA256] {
+		return
+	}
+	if fs.seen == nil {
+		fs.seen = map[string]bool{}
+	}
+	fs.seen[ref.SHA256] = true
+	fs.refs = append(fs.refs, ref)
+}
+
+// fileVisitor is called with every file value it finds, {"file": {...}}, and
+// the reference in it.
+type fileVisitor func(value map[string]any, ref media.FileRef)
+
+// data visits the files in the data a View was made from (DataFiles).
+func (visit fileVisitor) data(view json.RawMessage, slots map[string]any) {
+	if _, ok := slots[PagesKey]; ok {
+		eachLayoutBlock(any(slots), func(b Block, m map[string]any) { visit.block(b, m["value"]) })
+		return
+	}
+	// A View that can't be read names no blocks, so every slot is searched.
+	var v View
+	_ = json.Unmarshal(view, &v)
+	blocks := map[string]Block{}
+	for _, s := range v.Slots {
+		blocks[s.Name] = s.Block
+	}
+	for _, name := range sortedKeys(slots) {
+		visit.block(blocks[name], slots[name])
+	}
+}
+
+func (visit fileVisitor) block(b Block, v any) {
 	switch b {
 	case BlockImage, BlockVideo, BlockFile, BlockWebpage:
-		fs.file(v)
+		visit.file(v)
 	case BlockGallery:
 		items, _ := v.([]any)
 		for _, it := range items {
-			fs.file(it)
+			visit.file(it)
 		}
 	case BlockCompare:
 		m, _ := v.(map[string]any)
-		fs.file(m["before"])
-		fs.file(m["after"])
+		visit.file(m["before"])
+		visit.file(m["after"])
 	default:
 		if b.mayShowFiles() {
-			fs.anywhere(v)
+			visit.anywhere(v)
 		}
 	}
 }
@@ -82,33 +127,28 @@ func (b Block) mayShowFiles() bool {
 	return !b.Valid()
 }
 
-func (fs *foundFiles) file(v any) {
+func (visit fileVisitor) file(v any) {
 	m, _ := v.(map[string]any)
 	f, ok := m["file"].(map[string]any)
 	if !ok {
 		return
 	}
 	var ref media.FileRef
-	if b, err := json.Marshal(f); err != nil || json.Unmarshal(b, &ref) != nil || ref.SHA256 == "" || fs.seen[ref.SHA256] {
-		return
+	if b, err := json.Marshal(f); err == nil && json.Unmarshal(b, &ref) == nil && ref.SHA256 != "" {
+		visit(m, ref)
 	}
-	if fs.seen == nil {
-		fs.seen = map[string]bool{}
-	}
-	fs.seen[ref.SHA256] = true
-	fs.refs = append(fs.refs, ref)
 }
 
-func (fs *foundFiles) anywhere(v any) {
+func (visit fileVisitor) anywhere(v any) {
 	switch x := v.(type) {
 	case map[string]any:
-		fs.file(x)
+		visit.file(x)
 		for _, k := range sortedKeys(x) {
-			fs.anywhere(x[k])
+			visit.anywhere(x[k])
 		}
 	case []any:
 		for _, e := range x {
-			fs.anywhere(e)
+			visit.anywhere(e)
 		}
 	}
 }
