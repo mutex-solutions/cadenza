@@ -63,6 +63,16 @@ describe("useIncoming", () => {
     expect(onLink).toHaveBeenCalledTimes(2);
   });
 
+  it("reads a link to the development app like the official one", async () => {
+    mockLinking.url = "cadenza-dev://open?url=https%3A%2F%2Fh.io%2Fa%2Ft_1";
+    const onLink = jest.fn();
+    await render(<Probe ready onLink={onLink} />);
+    expect(onLink).toHaveBeenLastCalledWith("cadenza://open?url=https%3A%2F%2Fh.io%2Fa%2Ft_1");
+    await act(async () => mockLinking.listener?.({ url: mockLinking.url ?? "" }));
+    expect(onLink).toHaveBeenCalledTimes(2);
+    expect(onLink).toHaveBeenLastCalledWith("cadenza://open?url=https%3A%2F%2Fh.io%2Fa%2Ft_1");
+  });
+
   it("makes Expo forget a link once it opened, and not before", async () => {
     mockLinking.url = "cadenza://a/t_1";
     const onLink = jest.fn();

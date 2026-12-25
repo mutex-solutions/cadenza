@@ -11,6 +11,7 @@ declare const appConfig: ((arg: { config: Config }) => Config) & {
   withLinks: (config: Config, env: Env) => Config;
   withGoogleServices: (config: Config, env: Env, exists?: (path: string) => boolean) => Config;
   withUpdates: (config: Config, env: Env) => Config;
+  withVariant: (config: Config, env: Env) => Config;
   LINK_PATHS: string[];
 };
 export = appConfig;

@@ -109,6 +109,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: a comment you began on a part is still there when you close the sheet or the app before sending it.
 - Phone: answers can be collected without a connection. **Send all** waits until the server can be reached.
 - Phone: Back from another screen returns to the version, page and question you were at.
+- Phone: a development build, Cadenza Dev, installs beside the official app (`CADENZA_APP_VARIANT=dev`). The server accepts
+  its sign-in link, `cadenza-dev://signin`.
 
 ### Changed
 

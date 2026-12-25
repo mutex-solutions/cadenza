@@ -29,6 +29,9 @@ export interface IncomingReady {
 const SHARE_UNREADABLE = "Couldn't read what was shared. Try sharing it again, or add it with + → Upload files.";
 const SHARE_UNUSABLE = "Cadenza takes files and links. Nothing here to add.";
 
+/** A link to the development app (cadenza-dev://) reads like the same cadenza:// link. */
+const plainLink = (url: string) => url.replace(/^cadenza-dev:/i, "cadenza:");
+
 /** useIncoming routes links, Share → Cadenza and notification taps, each once the app is ready for it. */
 export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
   const handlers = useRef(h);
@@ -45,7 +48,7 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
     lastUrl.current = url;
     // Expo keeps the link that opened the app while the app runs, and would give it again to the next screen that asks.
     Linking.clearInitialURL();
-    handlers.current.onLink(url);
+    handlers.current.onLink(plainLink(url));
   }, [links, url]);
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
     // the native event still does, so deliver repeats too.
     const sub = Linking.addEventListener("url", (event) => {
       if (!readyRef.current || event.url !== lastUrl.current) return;
-      handlers.current.onLink(event.url);
+      handlers.current.onLink(plainLink(event.url));
     });
     return () => sub.remove();
   }, []);

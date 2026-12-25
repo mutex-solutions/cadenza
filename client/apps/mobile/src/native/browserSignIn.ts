@@ -1,8 +1,16 @@
+import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { APP_REDIRECT, createPkce, exchangeCode, readSignInReturn, signInUrl } from "@cadenza/app-state";
 import type { SourceToken } from "../lib/sourceStore";
 import { deviceName } from "./deviceName";
+import { DEV_APP } from "./devApp";
+
+/**
+ * Where the browser comes back to. On Android the address picks the app, so the development app has its own, which
+ * servers before v0.4.0 refuse. iOS gives the return to the app that asked, so there the usual one works everywhere.
+ */
+const redirect = () => (DEV_APP && Platform.OS === "android" ? "cadenza-dev://signin" : APP_REDIRECT);
 
 const crypto = {
   random: (n: number) => Crypto.getRandomBytes(n),
@@ -18,10 +26,11 @@ const crypto = {
  */
 export async function signInInBrowser(origin: string): Promise<SourceToken | null> {
   const pkce = await createPkce(crypto);
-  const result = await WebBrowser.openAuthSessionAsync(signInUrl(origin, pkce), APP_REDIRECT, { preferEphemeralSession: false });
+  const back = redirect();
+  const result = await WebBrowser.openAuthSessionAsync(signInUrl(origin, pkce, back), back, { preferEphemeralSession: false });
   if (result.type !== "success") return null;
-  const back = readSignInReturn(result.url, pkce.state);
-  if (!back.ok) throw new Error(back.error);
-  const tokens = await exchangeCode((input, init) => globalThis.fetch(input, init), origin, back.code, pkce.verifier, deviceName());
+  const answer = readSignInReturn(result.url, pkce.state);
+  if (!answer.ok) throw new Error(answer.error);
+  const tokens = await exchangeCode((input, init) => globalThis.fetch(input, init), origin, answer.code, pkce.verifier, deviceName());
   return { kind: "app", ...tokens };
 }

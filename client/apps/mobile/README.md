@@ -148,6 +148,22 @@ signed release IPA and uploads it to TestFlight after a `v*` Release tag (or by 
 `docs/maintainers/ios-testflight-setup.md`. The server for the link domain sets `CADENZA_APPLE_APP_ID` so Universal Links
 verify (see https://mutex.solutions/docs/cadenza/self-host/push-notifications/).
 
+## The development app
+
+`CADENZA_APP_VARIANT=dev` turns a build into **Cadenza Dev**, which installs beside the official app and shares nothing
+with it: app id `solutions.mutex.cadenza.dev`, an amber icon and `cadenza-dev://` links. It opens no web links, takes no
+over-the-air updates and gets no push notifications. Set the variable for `expo prebuild` and for the build after it:
+
+```sh
+export CADENZA_APP_VARIANT=dev CADENZA_ALLOW_DEBUG_SIGNING=1
+npx expo prebuild --platform android --clean
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+For an iPhone, run `.github/workflows/ios-dev.yml` by hand (**Actions → iOS development app**). It keeps an unsigned
+`.ipa`, which you sign with your own development certificate and profiles. On Android, signing in with the browser needs
+a server of v0.4.0 or later; the other ways to sign in work with every server.
+
 ## Links
 
 Links on the link domain (`CADENZA_LINK_HOST` when building, default `cadenza.mutex.solutions`) open the app:
