@@ -36,6 +36,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - For contributors: the Android and iPhone apps are built, signed and uploaded in separate jobs, `firebase-tools` and Wrangler come from lock files, and the push relay is tested apart from its deployment.
 - Server: `cadenza-server owner remove-passkeys` lets the owner back in after losing every passkey. It says how the owner signs in now, and it never leaves them without a way in.
 - Web: Admin → Sign-in saves only the switch you change, so a page opened long ago no longer turns a sign-in method back on that another admin turned off.
+- Server: `cadenza-server unused-files` lists the stored files nothing uses, and why: pictures of discarded drafts,
+  uploads that were never used, bytes no account has on record. It only reads, also while the server runs, and deletes
+  nothing. A file is left out when its hash stands anywhere in the database, or when it is younger than 7 days.
 
 ### Agents and the CLI
 

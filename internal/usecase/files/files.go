@@ -228,7 +228,7 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 // grantUpload signs an upload of ref and notes it for owner, so confirming
 // the file later records it as the owner's.
 func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (Upload, error) {
-	uploadID := kernel.NewID("u")
+	uploadID := kernel.NewID(UploadIDPrefix)
 	up, err := s.presignPut(ctx, uploadID, ref)
 	if err != nil {
 		return Upload{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
