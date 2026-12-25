@@ -202,7 +202,8 @@ func TestPresignGetDisposition(t *testing.T) {
 	sha := shaHex([]byte("d"))
 	cases := []struct{ ct, name, typ, disp string }{
 		{media.TypeWebP, "shot.webp", media.TypeWebP, `inline; filename=shot.webp`},
-		{media.TypeMP4, "", media.TypeMP4, `inline`},
+		// A video plays in the apps all the same; its link opened directly saves it.
+		{media.TypeMP4, "demo.mp4", media.TypeMP4, `attachment; filename=demo.mp4`},
 		{media.TypePDF, "report.pdf", media.TypePDF, `inline; filename=report.pdf`},
 		// A page never answers as HTML from the storage origin.
 		{media.TypeHTML, "page.html", media.TypeOctetStream, `attachment; filename=page.html`},

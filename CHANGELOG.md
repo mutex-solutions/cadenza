@@ -7,6 +7,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Added
 
+- A video in an artifact has a **Download** button, also on the phone and on shared pages, and plays inside a canvas's
+  text ([#469](https://github.com/mutex-solutions/cadenza/issues/469)).
 - Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
   can dismiss it until the app starts again, and nothing is blocked.
 - The container images are signed. [How to check a signature](SECURITY.md#verify-a-container-image) before you run an

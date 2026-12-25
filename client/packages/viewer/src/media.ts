@@ -78,11 +78,15 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   return area;
 }
 
+/** A video's player, with a button under it that saves the file. */
 export function video(ctx: Ctx, f: FileRef): HTMLElement {
   const wrap = h(ctx.doc, "div", { class: "cz-video-wrap" });
   const v = h(ctx.doc, "video", { attrs: { controls: "", playsinline: "", preload: "metadata" } });
   v.setAttribute("aria-label", f.name);
-  wrap.appendChild(v);
+  const { btn, status } = fileButton(ctx, f, "Download");
+  btn.setAttribute("aria-label", `Download ${f.name}`);
+  const size = h(ctx.doc, "span", { class: "cz-file-meta", text: fileSize(f.size) });
+  wrap.append(v, h(ctx.doc, "div", { class: "cz-video-bar" }, status, size, btn));
   resolveWhenVisible(ctx, wrap, f, "Video", (u) => {
     v.src = u;
   });
@@ -96,12 +100,9 @@ export function downloadFile(doc: Document, url: string, name: string): void {
   link.click();
 }
 
-/** A card with the file's name and size and a button to open or download it. */
-export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
-  const isPdf = f.type === "application/pdf";
-  // Where the app opens files itself (the phone) a PDF opens; in a browser every file downloads, and the button says so.
-  const opens = isPdf && !!ctx.opts.openLink;
-  const btn = h(ctx.doc, "button", { class: "cz-button", text: opens ? "Open PDF" : "Download", attrs: { type: "button" } });
+/** A button that opens or downloads the file, and the place where it says that it couldn't. */
+function fileButton(ctx: Ctx, f: FileRef, text: string): { btn: HTMLButtonElement; status: HTMLElement } {
+  const btn = h(ctx.doc, "button", { class: "cz-button", text, attrs: { type: "button" } });
   const status = h(ctx.doc, "span", { class: "cz-file-status", attrs: { role: "status" } });
   btn.addEventListener("click", () => {
     status.textContent = "";
@@ -112,6 +113,15 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
       },
     );
   });
+  return { btn, status };
+}
+
+/** A card with the file's name and size and a button to open or download it. */
+export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
+  const isPdf = f.type === "application/pdf";
+  // Where the app opens files itself (the phone) a PDF opens; in a browser every file downloads, and the button says so.
+  const opens = isPdf && !!ctx.opts.openLink;
+  const { btn, status } = fileButton(ctx, f, opens ? "Open PDF" : "Download");
   return h(
     ctx.doc,
     "div",
