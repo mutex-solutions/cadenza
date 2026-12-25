@@ -476,7 +476,8 @@ func readOnlyOne(t *testing.T, db *sql.DB, d sqlstore.Dialect) {
 	stmts := []string{`DELETE FROM search_parts`, `DELETE FROM search_read`,
 		`UPDATE threads SET updated_at = updated_at + 1000 WHERE title = 'Brand first'`}
 	if d == sqlstore.SQLite {
-		stmts = append(stmts, `INSERT INTO search_parts_fts (search_parts_fts) VALUES ('delete-all')`)
+		stmts = append(stmts, `INSERT INTO threads_search (threads_search) VALUES ('delete-all')`,
+			`INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs`)
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {

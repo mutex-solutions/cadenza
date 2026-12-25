@@ -47,20 +47,18 @@ func AddSearchParts(ctx context.Context, x Execer, d Dialect, owner kernel.Owner
 	return refreshDoc(ctx, x, d, owner, threadID)
 }
 
-// refreshDoc writes the artifact's row of the SQLite word index again from
-// its places. PostgreSQL indexes the places themselves.
+// refreshDoc writes the artifact's row of the SQLite word index again, with
+// its title and its places. PostgreSQL indexes the places themselves.
 func refreshDoc(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) error {
 	if d != SQLite {
 		return nil
 	}
-	if _, err := x.ExecContext(ctx, `DELETE FROM search_parts_fts WHERE rowid = (SELECT search_key FROM threads WHERE owner_id = ? AND id = ?)`,
+	if _, err := x.ExecContext(ctx, `DELETE FROM threads_search WHERE rowid = (SELECT search_key FROM threads WHERE owner_id = ? AND id = ?)`,
 		string(owner), threadID); err != nil {
 		return err
 	}
-	_, err := x.ExecContext(ctx, `INSERT INTO search_parts_fts (rowid, words)
-SELECT t.search_key, group_concat(p.words, ' ') FROM threads t
-JOIN search_parts p ON p.owner_id = t.owner_id AND p.thread_id = t.id
-WHERE t.owner_id = ? AND t.id = ? AND t.search_key <> 0 GROUP BY t.search_key`, string(owner), threadID)
+	_, err := x.ExecContext(ctx, `INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs
+WHERE thread_id = (SELECT id FROM threads WHERE owner_id = ? AND id = ?)`, string(owner), threadID)
 	return err
 }
 
@@ -279,23 +277,6 @@ func closeRows(rows *sql.Rows) error {
 		err = cerr
 	}
 	return err
-}
-
-// contentMatch is the artifact having a place with, for each piece, a word
-// that starts with it (see textMatch).
-func (b *sqlBuilder) contentMatch(owner string, pieces []string) string {
-	if b.d == Postgres {
-		return "t.id IN (SELECT p.thread_id FROM search_parts p WHERE p.owner_id = " + b.same(owner) + " AND " + b.partMatch(pieces) + ")"
-	}
-	// One index row per artifact, numbered like the title index.
-	if len(pieces) == 1 {
-		return "t.search_key IN (SELECT rowid FROM search_parts_fts WHERE search_parts_fts MATCH " + b.arg(allStart(b.d, pieces)) + ")"
-	}
-	// That row doesn't say whether the pieces are in one place: the words of
-	// the artifacts it gives are read, about 40 µs for a long text.
-	return "t.id IN (SELECT p.thread_id FROM search_parts_fts CROSS JOIN search_keys k ON k.key = search_parts_fts.rowid" +
-		" CROSS JOIN search_parts p ON p.owner_id = " + b.same(owner) + " AND p.thread_id = k.thread_id" +
-		" WHERE search_parts_fts MATCH " + b.arg(allStart(b.d, pieces)) + " AND " + b.partMatch(pieces) + ")"
 }
 
 // partMatch is the index row p having, for each piece, a word that starts

@@ -23,7 +23,7 @@ func TestSearchLettersMigration(t *testing.T) {
 			`INSERT INTO search_parts (owner_id, thread_id, kind, ref, page_id, page_title, pos, words) VALUES ('o', 't_2', 'text', 'p', '', '', 0, 'stale')`,
 			`INSERT INTO search_read (thread_id) VALUES ('t_2')`)
 		if engine != "postgres" {
-			exec(t, d, engine, `INSERT INTO search_parts_fts (rowid, words) SELECT search_key, 'stale' FROM threads WHERE id = 't_2'`)
+			exec(t, d, engine, `DELETE FROM threads_search`, `INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs`)
 		}
 		find := func(q string) []string {
 			query, args := LibraryPageSQL(dialectOf(engine), "o", library.PageQuery{Filter: library.Filter{Words: library.SearchWords(q)}, Limit: 10})

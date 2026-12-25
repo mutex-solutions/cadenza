@@ -193,48 +193,61 @@ func (b *sqlBuilder) list(values []string) string {
 	return strings.Join(marks, ", ")
 }
 
-// textMatch is, for each of words, the title with the block names, or the
-// content, having it (searchtext.Has), through each engine's full-text indexes:
-// one word may be in the title and the next in the content. The service only
-// passes words SearchWords made, but the store does not rely on it: Pieces
-// holds no ASCII but letters and digits, and none for a word without any, which
-// matches nothing. So no quote, operator or column name in a word ever reaches
-// the engine's search syntax.
+// textMatch is, for each of words, the title, the block names or one place of
+// the content having it (searchtext.Has), through each engine's full-text
+// indexes: one word may be in the title and the next in the content. The
+// service only passes words SearchWords made, but the store does not rely on
+// it: Pieces holds no ASCII but letters and digits, and none for a word without
+// any, which matches nothing. So no quote, operator or column name in a word
+// ever reaches the engine's search syntax.
 func (b *sqlBuilder) textMatch(owner string, words ...string) string {
-	conds := make([]string, len(words))
-	for i, w := range words {
+	var conds, whole []string
+	for _, w := range words {
 		pieces := searchtext.Pieces(w)
-		if len(pieces) == 0 {
+		switch {
+		case len(pieces) == 0:
 			return "1 = 0"
+		case b.d == Postgres:
+			conds = append(conds, b.eitherIndex(owner, pieces))
+		case len(pieces) == 1:
+			whole = append(whole, pieces[0])
+		default:
+			conds = append(conds, b.docWithAll(owner, pieces))
 		}
-		conds[i] = "(" + b.indexMatch(owner, pieces) + " OR " + b.contentMatch(owner, pieces) + ")"
+	}
+	if len(whole) > 0 {
+		// SQLite's index has one row per artifact, numbered with
+		// threads.search_key: one lookup answers all these words.
+		conds = append(conds, "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH "+b.arg(allStart(b.d, whole))+")")
 	}
 	return "(" + strings.Join(conds, " AND ") + ")"
 }
 
-// indexMatch is the title, or the block names, having for each piece a word
-// that starts with it. The index holds the two together: with several pieces
-// their words tell whether one of them has all.
-func (b *sqlBuilder) indexMatch(owner string, pieces []string) string {
-	if b.d == Postgres {
-		return "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.same(owner) + " AND " + SearchVector +
-			" @@ CAST(" + b.arg(allStart(b.d, pieces)) + " AS tsquery)" + b.inOneName(pieces) + ")"
-	}
-	// SQLite numbers each thread's index row with threads.search_key.
-	if len(pieces) == 1 {
-		return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(allStart(b.d, pieces)) + ")"
-	}
+// docWithAll is, on SQLite, the artifact having all pieces of one word in one
+// place. The index only says that the artifact has them: the words of those it
+// gives are read, about 40 µs for a long text.
+func (b *sqlBuilder) docWithAll(owner string, pieces []string) string {
 	return "t.id IN (SELECT x.id FROM threads_search CROSS JOIN search_keys k ON k.key = threads_search.rowid CROSS JOIN threads x ON x.id = k.thread_id" +
-		" WHERE threads_search MATCH " + b.arg(allStart(b.d, pieces)) + " AND x.owner_id = " + b.same(owner) + b.inOneName(pieces) + ")"
+		" WHERE threads_search MATCH " + b.arg(allStart(b.d, pieces)) + " AND x.owner_id = " + b.same(owner) + " AND (" + b.inOneName(pieces) +
+		" OR EXISTS (SELECT 1 FROM search_parts p WHERE p.owner_id = x.owner_id AND p.thread_id = x.id AND " + b.partMatch(pieces) + ")))"
 }
 
-// inOneName is " AND …" for the title or the block names of x having all
-// pieces; "" for one piece, which the index answers.
-func (b *sqlBuilder) inOneName(pieces []string) string {
-	if len(pieces) == 1 {
-		return ""
+// eitherIndex is, on PostgreSQL, the title or a place of the content having
+// for each piece a word that starts with it. The index of titles holds them
+// together with the block names: with several pieces their words tell whether
+// one of the two has all. The index of the content has a row per place.
+func (b *sqlBuilder) eitherIndex(owner string, pieces []string) string {
+	title := "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.same(owner) + " AND " + SearchVector +
+		" @@ CAST(" + b.arg(allStart(b.d, pieces)) + " AS tsquery)"
+	if len(pieces) > 1 {
+		title += " AND (" + b.inOneName(pieces) + ")"
 	}
-	return " AND (" + b.startIn("x.title_words", pieces) + " OR " + b.startIn("x.block_words", pieces) + ")"
+	return "(" + title + ") OR t.id IN (SELECT p.thread_id FROM search_parts p WHERE p.owner_id = " + b.same(owner) + " AND " + b.partMatch(pieces) + "))"
+}
+
+// inOneName is the title or the block names of x having all pieces.
+func (b *sqlBuilder) inOneName(pieces []string) string {
+	return b.startIn("x.title_words", pieces) + " OR " + b.startIn("x.block_words", pieces)
 }
 
 // allStart asks, in the engine's search syntax, for a word starting with each

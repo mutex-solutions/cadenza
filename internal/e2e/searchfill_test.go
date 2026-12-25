@@ -82,7 +82,8 @@ func forgetSearch(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(`DELETE FROM search_read; DELETE FROM search_parts; INSERT INTO search_parts_fts (search_parts_fts) VALUES ('delete-all')`); err != nil {
+	if _, err := db.Exec(`DELETE FROM search_read; DELETE FROM search_parts; INSERT INTO threads_search (threads_search) VALUES ('delete-all');
+INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs`); err != nil {
 		t.Fatal(err)
 	}
 }

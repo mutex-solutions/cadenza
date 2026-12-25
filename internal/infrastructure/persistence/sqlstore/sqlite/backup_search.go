@@ -7,102 +7,80 @@ import (
 	"fmt"
 )
 
-// checkSearchIndex reports whether the copy's search indexes hold exactly
-// the words of the rows they were built from: threads_search of its threads,
-// and search_parts_fts of its search_parts. PRAGMA integrity_check only
+// checkSearchIndex reports whether the copy's search index holds exactly
+// the words of the rows it was built from. PRAGMA integrity_check only
 // proves an index is whole in itself: a contentless index cannot compare
-// itself with its rows. So this rebuilds each index in a temporary table
+// itself with its rows. So this rebuilds the index in a temporary table
 // (the copy stays read-only) and compares the two, word by row. A copy from
-// before an index existed has nothing to check for it.
+// before there was an index has nothing to check.
 func checkSearchIndex(ctx context.Context, db *sql.DB) error {
-	has := func(query string) (bool, error) {
-		var n int
-		err := db.QueryRowContext(ctx, query).Scan(&n)
-		return n > 0, err
+	index, err := searchIndexOf(ctx, db)
+	if err != nil {
+		return fmt.Errorf("check the search index: %w", err)
 	}
-	var indexes []searchIndex
-	for _, c := range []struct {
-		index searchIndex
-		when  string
-		// older is the index to check instead when the copy is from before this one.
-		older *searchIndex
-		since string
-	}{
-		{index: wordsIndex, when: `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'threads_search'`, older: &titleIndex,
-			since: `SELECT count(*) FROM pragma_table_info('threads') WHERE name = 'title_words'`},
-		{index: partsIndex, when: `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'search_parts_fts'`},
-	} {
-		ok, err := has(c.when)
-		if err != nil {
-			return fmt.Errorf("check the search index: %w", err)
-		}
-		if !ok {
-			continue
-		}
-		index := c.index
-		if c.older != nil {
-			if ok, err = has(c.since); err != nil {
-				return fmt.Errorf("check the search index: %w", err)
-			} else if !ok {
-				index = *c.older
-			}
-		}
-		indexes = append(indexes, index)
+	if index == nil {
+		return nil
 	}
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("check the search index: %w", err)
 	}
 	defer conn.Close()
-	for _, index := range indexes {
-		diff, err := searchIndexDiff(ctx, conn, index)
-		if err != nil {
-			return fmt.Errorf("check the search index: %w", err)
-		}
-		if diff > 0 {
-			return fmt.Errorf("the database copy is damaged: its search index disagrees with its %s in %d words", index.rows, diff)
-		}
+	diff, err := searchIndexDiff(ctx, conn, *index)
+	if err != nil {
+		return fmt.Errorf("check the search index: %w", err)
+	}
+	if diff > 0 {
+		return fmt.Errorf("the database copy is damaged: its search index disagrees with its artifacts in %d words", diff)
 	}
 	return nil
 }
 
-// searchIndex is how a schema version made a search index: its name, the
-// table and row number it is built from, over which columns, split by which
-// tokenizer.
-type searchIndex struct {
-	name, rows, key, columns, tokenizer string
-	// from, when set, is the query giving each index row's number and
-	// columns, for an index that is not one row per row of the table.
-	from string
+// searchIndex is how a schema version made the index threads_search: from
+// which rows, numbered by key, over which columns, split by which tokenizer.
+type searchIndex struct{ rows, key, columns, tokenizer string }
+
+// searchIndexes are the versions, the newest first, each with a query that
+// counts what only it and later ones have.
+var searchIndexes = []struct {
+	has   string
+	index searchIndex
+}{
+	// Since migration 65 the title and the content together.
+	{`SELECT count(*) FROM sqlite_schema WHERE type = 'view' AND name = 'search_docs'`, searchIndex{"search_docs", "doc", "words", "ascii"}},
+	{`SELECT count(*) FROM pragma_table_info('threads') WHERE name = 'title_words'`, searchIndex{"threads", "search_key", "title_words, block_words", "ascii"}},
+	// Before migration 33.
+	{`SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'threads_search'`,
+		searchIndex{"threads", "search_key", "title, block_names", "unicode61 remove_diacritics 0"}},
 }
 
-var (
-	wordsIndex = searchIndex{"threads_search", "threads", "search_key", "title_words, block_words", "ascii", ""}
-	// titleIndex is before migration 33.
-	titleIndex = searchIndex{"threads_search", "threads", "search_key", "title, block_names", "unicode61 remove_diacritics 0", ""}
-	// partsIndex is search inside the content: one row per artifact, with
-	// the words of all its places.
-	partsIndex = searchIndex{"search_parts_fts", "search_parts", "", "words", "ascii", `SELECT t.search_key, group_concat(p.words, ' ') FROM main.threads t
-		   JOIN main.search_parts p ON p.owner_id = t.owner_id AND p.thread_id = t.id
-		   WHERE t.search_key <> 0 GROUP BY t.search_key`}
-)
+// searchIndexOf is how the copy's index was made; nil when it has none.
+func searchIndexOf(ctx context.Context, db *sql.DB) (*searchIndex, error) {
+	for _, v := range searchIndexes {
+		var n int
+		if err := db.QueryRowContext(ctx, v.has).Scan(&n); err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			return &v.index, nil
+		}
+	}
+	return nil, nil
+}
 
 // searchIndexDiff rebuilds the index into temp tables on conn and counts
 // the (word, row) pairs found in only one of the two. The temp tables go
 // with the connection.
 func searchIndexDiff(ctx context.Context, conn *sql.Conn, index searchIndex) (int, error) {
-	from := index.from
-	if from == "" {
-		from = `SELECT ` + index.key + `, ` + index.columns + ` FROM main.` + index.rows + ` WHERE ` + index.key + ` <> 0`
-	}
 	for _, stmt := range []string{
 		// Same columns and tokenizer as the migration; prefix indexes are
 		// left out, as fts5vocab lists whole words only.
 		`CREATE VIRTUAL TABLE temp.search_expected USING fts5(
 		   ` + index.columns + `, content = '', columnsize = 0, detail = 'none',
 		   tokenize = '` + index.tokenizer + `')`,
-		`INSERT INTO temp.search_expected (rowid, ` + index.columns + `) ` + from,
-		`CREATE VIRTUAL TABLE temp.search_have_words USING fts5vocab(main, ` + index.name + `, instance)`,
+		`INSERT INTO temp.search_expected (rowid, ` + index.columns + `)
+		 SELECT ` + index.key + `, ` + index.columns + ` FROM main.` + index.rows + ` WHERE ` + index.key + ` <> 0`,
+		`CREATE VIRTUAL TABLE temp.search_have_words USING fts5vocab(main, threads_search, instance)`,
 		`CREATE VIRTUAL TABLE temp.search_want_words USING fts5vocab(temp, search_expected, instance)`,
 	} {
 		if _, err := conn.ExecContext(ctx, stmt); err != nil {

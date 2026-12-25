@@ -41,7 +41,7 @@ func TestRestoreChecksTheSearchIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`INSERT INTO threads_search (threads_search, rowid, title_words, block_words) VALUES ('delete', 1, 'fix checkout', '')`)
+	_, err = db.Exec(`DELETE FROM threads_search WHERE rowid = 1`)
 	if cerr := db.Close(); err != nil || cerr != nil {
 		t.Fatal(err, cerr)
 	}
@@ -51,8 +51,8 @@ func TestRestoreChecksTheSearchIndex(t *testing.T) {
 	}
 }
 
-// The same for the index of search inside the content: a copy whose word
-// index lost a row's words is refused.
+// The same for the words of the content: a copy whose index has only an
+// artifact's title is refused.
 func TestRestoreChecksTheContentIndex(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
@@ -83,12 +83,13 @@ func TestRestoreChecksTheContentIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`DELETE FROM search_parts_fts WHERE rowid = (SELECT min(rowid) FROM search_parts_fts)`)
+	_, err = db.Exec(`DELETE FROM threads_search;
+INSERT INTO threads_search (rowid, words) SELECT search_key, title_words FROM threads`)
 	if cerr := db.Close(); err != nil || cerr != nil {
 		t.Fatal(err, cerr)
 	}
 	err = Restore(ctx, cp, filepath.Join(t.TempDir(), "x.db"), v, false)
-	if err == nil || !strings.Contains(err.Error(), "search index disagrees with its search_parts") {
+	if err == nil || !strings.Contains(err.Error(), "search index disagrees with its artifacts") {
 		t.Fatalf("a copy with a broken content index must fail: %v", err)
 	}
 }

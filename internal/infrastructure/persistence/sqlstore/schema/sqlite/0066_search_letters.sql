@@ -15,4 +15,5 @@ DROP TABLE IF EXISTS made_words;
 -- The server reads the content again while it runs (sqlstore/searchfill.go).
 DELETE FROM search_read;
 DELETE FROM search_parts;
-INSERT INTO search_parts_fts (search_parts_fts) VALUES ('delete-all');
+INSERT INTO threads_search (threads_search) VALUES ('delete-all');
+INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs;

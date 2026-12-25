@@ -53,7 +53,7 @@ func TestSearchAfterImport(t *testing.T) {
 func TestArchiveCoversEveryTable(t *testing.T) {
 	s := openMemory(t)
 	rows, err := s.p.QueryContext(context.Background(), `SELECT name FROM sqlite_master WHERE type = 'table'
-AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'threads_search%' AND name NOT LIKE 'search_parts_fts%'`)
+AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'threads_search%'`)
 	if err != nil {
 		t.Fatal(err)
 	}

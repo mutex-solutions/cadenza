@@ -64,7 +64,8 @@ func (w *fillWorld) forget() {
 	w.exec(`DELETE FROM search_parts`)
 	w.exec(`DELETE FROM search_read`)
 	if w.d == sqlstore.SQLite {
-		w.exec(`INSERT INTO search_parts_fts (search_parts_fts) VALUES ('delete-all')`)
+		w.exec(`INSERT INTO threads_search (threads_search) VALUES ('delete-all')`)
+		w.exec(`INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs`)
 	}
 }
 

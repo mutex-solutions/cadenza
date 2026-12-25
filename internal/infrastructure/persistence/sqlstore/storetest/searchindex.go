@@ -165,7 +165,7 @@ func ftsWords(t *testing.T, x sqlstore.Execer, d sqlstore.Dialect) int {
 	if d != sqlstore.SQLite {
 		return 0
 	}
-	rows, err := x.QueryContext(ctx, `SELECT count(*) FROM search_parts_fts WHERE search_parts_fts MATCH '"a"* OR "h"* OR "l"* OR "p"* OR "q"* OR "t"* OR "n"* OR "w"*'`)
+	rows, err := x.QueryContext(ctx, `SELECT count(*) FROM threads_search WHERE threads_search MATCH '"a"* OR "h"* OR "l"* OR "p"* OR "q"* OR "t"* OR "n"* OR "w"*'`)
 	must(t, err)
 	defer rows.Close()
 	var n int

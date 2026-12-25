@@ -577,6 +577,12 @@ type RetentionSetting struct {
 	AgentsArchiveOthers bool
 }
 
+type SearchDoc struct {
+	Doc      int64
+	ThreadID string
+	Words    interface{}
+}
+
 type SearchKey struct {
 	Key      int64
 	ThreadID string
@@ -592,10 +598,6 @@ type SearchPart struct {
 	PageTitle string
 	Pos       int64
 	Words     string
-}
-
-type SearchPartsFt struct {
-	Words string
 }
 
 type SearchRead struct {
@@ -778,8 +780,7 @@ type Thread struct {
 }
 
 type ThreadsSearch struct {
-	TitleWords string
-	BlockWords string
+	Words string
 }
 
 type TrustedDevice struct {
