@@ -81,6 +81,7 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
       visible={props.visible}
       title={questionWords.questions}
       onClose={onClose}
+      step={[...waiting.map((a) => a.q.id), ...qs.comments.map((c) => c.id)].join()}
       testID="question-sheet"
       footer={recommended || approvals.open || qs.waiting ? footer : undefined}
     >

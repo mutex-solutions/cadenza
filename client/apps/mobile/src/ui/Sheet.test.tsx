@@ -1,10 +1,11 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { Text } from "./Text";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Keyboard, StyleSheet, type KeyboardEvent } from "react-native";
+import { Keyboard, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
 import { SafeArea } from "../test/safeArea";
 import { Sheet } from "./Sheet";
 import { screenReaderProblems } from "../test/a11y";
+import { tap, withClock } from "../test/tap";
 
 describe("Sheet", () => {
   it("shows its title as a header and its children when visible", async () => {
@@ -54,31 +55,32 @@ describe("Sheet", () => {
   });
 
   it("takes the second tap of a double tap for nothing: it neither closes the sheet nor presses a button in it", async () => {
-    let now = 1_000_000;
-    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    const onClose = jest.fn();
+    const onSend = jest.fn();
     const sheet = (visible: boolean) => (
-      <Sheet visible={visible} title="Filter" onClose={() => undefined} testID="sheet">
+      <Sheet visible={visible} title="Filter" onClose={onClose} footer={<Pressable testID="send" onPress={onSend} />}>
         <Text>Body</Text>
       </Sheet>
     );
-    // What the sheet keeps from everything in it, scrim and buttons alike.
-    const kept = () => (screen.getByTestId("sheet-root").props.onStartShouldSetResponderCapture as () => boolean)();
-    try {
+    const tapBoth = async () => {
+      await tap(screen.getByTestId("sheet-scrim", { includeHiddenElements: true }));
+      await tap(screen.getByTestId("send"));
+    };
+    await withClock(async (later) => {
       await render(sheet(false), { wrapper: SafeArea });
-      now += 60_000;
-      await screen.rerender(sheet(true));
-      now += 300;
-      expect(kept()).toBe(true);
-      now += 200;
-      expect(kept()).toBe(false);
       // Opened once more, it starts again.
-      await screen.rerender(sheet(false));
-      now += 60_000;
-      await screen.rerender(sheet(true));
-      expect(kept()).toBe(true);
-    } finally {
-      clock.mockRestore();
-    }
+      for (const time of [1, 2]) {
+        later(60_000);
+        await screen.rerender(sheet(true));
+        later(300);
+        await tapBoth();
+        expect([onClose, onSend].map((f) => f.mock.calls.length)).toEqual([time - 1, time - 1]);
+        later(200);
+        await tapBoth();
+        expect([onClose, onSend].map((f) => f.mock.calls.length)).toEqual([time, time]);
+        await screen.rerender(sheet(false));
+      }
+    });
   });
 
   it("rides above the keyboard while it's up, so fields and buttons stay in sight (QA F4)", async () => {

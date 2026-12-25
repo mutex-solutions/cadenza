@@ -6,6 +6,7 @@ import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { CardButton } from "./CardButton";
 import { FollowingLines, useFollowing } from "./FollowingLines";
@@ -26,6 +27,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
   const [busy, setBusy] = useState(false);
   const [mute, setMute] = useState(false);
   const [error, setError] = useState("");
+  const opening = useOpeningTap(mute);
   const { req, session } = props;
   const names = { machines: [], sessions: session ? [session] : [] };
   const agent = sessionName(names, req.session_id);
@@ -70,7 +72,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
     </Pressable>
   );
   return (
-    <View testID="access-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
+    <View {...opening} testID="access-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[styles.head, { color: colors.accentInk }]}>
         {edit ? "Edit request" : "Access request"} <Text style={{ color: colors.muted }}>· {agoText(req.created_at)}</Text>
       </Text>

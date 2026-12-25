@@ -2,6 +2,7 @@ import { describe, expect, it } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
+import { tap, withClock } from "../../test/tap";
 import { SignedInDevices } from "./SignedInDevices";
 
 const NOW = Date.now();
@@ -60,6 +61,24 @@ describe("SignedInDevices", () => {
     await fireEvent.press(screen.getByTestId("approve-device-ok"));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Fold is signed in to your account"));
     expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "KQ7-4XM" } });
+  });
+
+  it("a double tap on Continue doesn't approve what it finds", async () => {
+    const asked = { id: "r1", name: "Fold", code: "KQ7-4XM", kind: "phone", created_at: NOW, expires: NOW + 600_000 };
+    await withClock(async (later) => {
+      const { call } = await show({ "trusted-device-lookup": asked, "trusted-device-approve": { id: "d3", name: "Fold" } });
+      await fireEvent.press(await screen.findByTestId("approve-device"));
+      await fireEvent.changeText(screen.getByTestId("approve-device-code"), "kq7-4xm");
+      later(5000);
+      await tap(screen.getByTestId("approve-device-look"));
+      const approve = await screen.findByTestId("approve-device-ok");
+      later(300);
+      await tap(approve);
+      expect(call).not.toHaveBeenCalledWith("trusted-device-approve", expect.anything());
+      later(200);
+      await tap(approve);
+      expect(call).toHaveBeenCalledWith("trusted-device-approve", expect.anything());
+    });
   });
 
   it("says a phone was approved by code, and doesn't offer it to sign the others out", async () => {

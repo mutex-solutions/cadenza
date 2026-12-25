@@ -71,7 +71,7 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void; on
 
   const have = preview?.have;
   return (
-    <Sheet visible={props.visible} title="Open a .cadenza file" onClose={props.onClose} testID="open-file-sheet">
+    <Sheet visible={props.visible} title="Open a .cadenza file" onClose={props.onClose} step={preview?.status} testID="open-file-sheet">
       {have && file ? (
         <>
           <LiveText style={[styles.hint, { color: colors.text }]}>{haveLine(have, preview.version)}</LiveText>

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { fakeClient, renderInApp } from "../../test/artifact";
+import { tap, withClock } from "../../test/tap";
 import { CopyActions } from "./CopyActions";
 
 const WORDS = { status: "", where: "on Cadenza Hosted", removeAsk: "Remove the copy from Cadenza Hosted? The link stops working." };
@@ -38,6 +39,21 @@ function setup(c: SentCopy, fail = false, words: CopyWords = WORDS) {
 }
 
 describe("CopyActions", () => {
+  it("asks once more after a double tap on Remove link: only a later tap answers", async () => {
+    const s = setup(copy());
+    await withClock(async (later) => {
+      await renderInApp(s.ui, s);
+      later(5000);
+      await tap(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+      later(300);
+      await tap(screen.getByTestId("copy-remove-yes"));
+      expect(s.client.call).not.toHaveBeenCalled();
+      later(200);
+      await tap(screen.getByTestId("copy-remove-yes"));
+      expect(s.client.call).toHaveBeenCalledWith("copy-remove", { params: { id: "c1" } });
+    });
+  });
+
   it("turns Keep up to date on and off with one switch, and has no Update for a current copy", async () => {
     const s = setup(copy({ sync: "auto" }));
     await renderInApp(s.ui, s);

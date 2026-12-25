@@ -5,6 +5,7 @@ import { ApiError, uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { screenReaderProblems } from "../../test/a11y";
+import { tap, withClock } from "../../test/tap";
 import { ShellContext } from "../../app/shell";
 import { UploadSheet, type PendingUpload } from "./UploadSheet";
 import { ASK_AGAIN, placeOfSource } from "../../lib/newPlace";
@@ -207,6 +208,19 @@ describe("UploadSheet", () => {
     expect(p.onClose).toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
   });
+
+  it("takes one file off the list on a double tap, not the one that moves up too", () =>
+    withClock(async (later) => {
+      const { shell } = shellWith(ONE);
+      const p = props();
+      await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+      later(1000);
+      await tap(screen.getByRole("button", { name: "Remove spec.pdf" }));
+      later(200);
+      await tap(screen.getByRole("button", { name: "Remove shot.png" }));
+      // Without a file left the sheet closes.
+      expect(p.onClose).not.toHaveBeenCalled();
+    }));
 
   it("marks a file the source refuses, never as uploaded, and still uploads the rest", async () => {
     const { shell, client } = shellWith(ONE);
