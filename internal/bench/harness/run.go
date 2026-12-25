@@ -83,6 +83,9 @@ func runEngine(ctx context.Context, o Options, eng Engine) (result.Engine, error
 	e := result.Engine{Name: eng.Name, Dataset: datasetOf(s.env)}
 	e.Actions, e.Stalls = measure(ctx, s.w, actions, costs, o)
 	if o.Tier == TierFull {
+		if err := s.w.giveEveryAgentThreads(ctx, loadThreads); err != nil {
+			return result.Engine{}, fmt.Errorf("threads for the load test: %w", err)
+		}
 		all := Actions()
 		e.Load = loadTest(ctx, s.w, eng.Name, all, o)
 		if e.Load.MaxSustainedRPS > 0 && o.SoakDuration > 0 {

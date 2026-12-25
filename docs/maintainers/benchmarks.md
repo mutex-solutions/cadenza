@@ -25,7 +25,9 @@ lives in `internal/bench` and runs through `cmd/cadenza-bench`.
   push to a pull request labelled `bench-full`; SQLite and Postgres): the highest
   request rate the server sustains with every action within its p99 budget,
   twice that rate (it must keep serving, only slower), recovery at half of it,
-  and a soak that fits heap size against requests to find leaks. Requests are
+  and a soak that fits heap size against requests to find leaks. Before that each
+  agent gets 40 open artifacts to post to: opening an artifact costs more with
+  every version, so on a few the soak would only measure their length. Requests are
   sent when they are due, whatever the earlier ones are doing, and each is
   timed from its due time, so a server that stops for a moment is charged
   for everything that queued. Each engine is judged on its own budgets. After
