@@ -1,7 +1,7 @@
 import { createClient } from "@cadenza/app-transport";
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keepUnsentNote, unsentNotes } from "../../../app/keptNotes.ts";
+import { keepUnsentNote, onNoteLeft, unsentNotes } from "../../../app/keptNotes.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
 import {
   NoteSession,
@@ -49,8 +49,10 @@ function paper(text = "") {
 
 let ids = 0;
 
-function world() {
-  const server = noteServer();
+/** refuses: whether the server says no to a text, as it does to a title that is too long. */
+function world(refuses: () => boolean = () => false) {
+  const no = { status: 400, body: { error: { kind: "invalid", message: "the title is longer than 200 characters" } } };
+  const server = noteServer((call) => (refuses() && call.method === "POST" && call.path === "/api/v1/drafts" ? no : undefined));
   const client = createClient({ fetch: server.fetch });
   /** Opens a page on a note, as a tab would. */
   const page = async (at: { artifactId?: string; draftId?: string; onlyYou?: boolean } = {}) => {
@@ -266,6 +268,61 @@ describe("leaving never loses text", () => {
     // Once only.
     await sendUnsentNotes(client, "home");
     expect(server.saves().length).toBe(1);
+  });
+
+  it("tells the app when it closes with text the server has not got, and says nothing when all is saved", async () => {
+    const { server, page } = world();
+    const left = vi.fn();
+    const off = onNoteLeft(left);
+    const saved = await page();
+    saved.type("Plan\nsaved words");
+    await settle();
+    saved.session.close();
+    await settle();
+    expect(left).not.toHaveBeenCalled();
+    const { session, type } = await page();
+    server.state.down = true;
+    type("Other\noffline words");
+    await settle();
+    session.close();
+    await settle();
+    expect(left).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it("names a new note the server refuses, once, and New canvas opens it again to be changed", async () => {
+    let refuses = true;
+    const { client, page } = world(() => refuses);
+    const first = await page();
+    first.type("A title that is too long\nshort text");
+    await settle();
+    expect(first.view().status).toBe("failed");
+    first.session.close();
+    // The browser is opened again: the text still waits, and the person hears of it.
+    const said: string[] = [];
+    expect(await sendUnsentNotes(client, "home", undefined, (m) => said.push(m))).toBe(1);
+    await sendUnsentNotes(client, "home", undefined, (m) => said.push(m));
+    expect(said).toEqual(["“A title that is too long” is not saved: the server refused it. Open New canvas to change it."]);
+    const again = await page();
+    expect(again.paper.value).toBe("A title that is too long\nshort text");
+    refuses = false;
+    again.type("A title\nshort text");
+    await settle();
+    expect(again.view().status).toBe("saved");
+    expect(hasUnsentNotes()).toBe(false);
+  });
+
+  it("opens an empty new note while an earlier one only waits for the server", async () => {
+    const { server, client, page } = world();
+    const first = await page();
+    server.state.down = true;
+    first.type("Idea\nwritten offline");
+    first.session.close();
+    const said: string[] = [];
+    await sendUnsentNotes(client, "home", undefined, (m) => said.push(m));
+    expect(said).toEqual([]);
+    expect((await page()).paper.value).toBe("\n");
+    expect(hasUnsentNotes()).toBe(true);
   });
 
   it("keeps the text of another source apart", async () => {

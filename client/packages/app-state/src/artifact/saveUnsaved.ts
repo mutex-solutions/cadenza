@@ -15,7 +15,7 @@ function named(title: string): string {
 }
 
 /** The server said no to the text itself, and will again. Signed out is not that. */
-function isRefused(e: unknown): boolean {
+export function isRefused(e: unknown): boolean {
   const { status = 0 } = e as { status?: number };
   return status >= 400 && status < 500 && status !== 401 && !canSaveLater(e);
 }

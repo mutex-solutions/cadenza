@@ -20,6 +20,16 @@ export interface UnsentNote<T = unknown> {
 /** What an editor remembers when it opens, to know later that the text of its source was forgotten since. */
 export const forgottenMark = markOf;
 
+const left = new Set<() => void>();
+
+/** Calls f when an editor closed with text the server has not got. Returns the unsubscribe. */
+export function onNoteLeft(f: () => void): () => void {
+  left.add(f);
+  return () => void left.delete(f);
+}
+
+export const noteLeft = () => left.forEach((f) => f());
+
 /** False when the browser refused: storage blocked or full. */
 export function keepUnsentNote(editor: string, entry: UnsentNote): boolean {
   return words.keep(entry.scope, "note", editor, JSON.stringify(entry));

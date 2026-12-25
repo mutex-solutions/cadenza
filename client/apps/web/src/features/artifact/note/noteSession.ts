@@ -2,12 +2,14 @@
 // pause, the server's other text comes into the editor around the caret, and leaving asks the server to keep a version.
 // No React and no editor code in here: the page hands in how to read and change the editor.
 import {
+  isRefused,
   mergeNote,
   NoteFiles,
   NoteHold,
   NoteWaits,
   sameText,
   serverHas,
+  unsavedWords,
   type DraftText,
   type NoteHoldState,
   type NoteStrip,
@@ -15,7 +17,7 @@ import {
 } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { dropUnsentNote, forgottenMark, keepUnsentNote, unsentNotes } from "../../../app/keptNotes.ts";
+import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNotes } from "../../../app/keptNotes.ts";
 
 /** @internal Exported for its tests. */
 export const SAVE_AFTER_MS = 800;
@@ -79,27 +81,38 @@ function editorId(): string {
 
 /**
  * Sends the text that closed tabs left in this browser, each as its own editor would have. What a living tab holds
- * is left to it. Returns how many are still waiting. @internal Exported for its tests.
+ * is left to it. Returns how many are still waiting; `say` hears once of each the server refuses, for that one waits
+ * for the person. @internal Exported for its tests.
  */
-export async function sendUnsentNotes(client: Client, scope: string, note?: string): Promise<number> {
+export async function sendUnsentNotes(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
   let left = 0;
   const mark = forgottenMark(scope);
   for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
     // Signed out meanwhile: this text is not for whoever is signed in now.
     if (forgottenMark(scope) !== mark) return 0;
-    if (note && entry.note !== note) continue;
+    if ((note && entry.note !== note) || named.has(editor)) continue;
     const release = await claim(editor);
     if (!release) continue;
     try {
       await send(client, scope, editor, entry.kept);
     } catch (e) {
       if (!(e instanceof NoteWaits)) left++;
+      if (say && isRefused(e) && !named.has(editor)) {
+        named.add(editor);
+        say(unsavedWords.refused(entry.kept.text.title, isNew(entry.kept)));
+      }
     } finally {
       release();
     }
   }
   return left;
 }
+
+/** The kept texts this page told the person about. */
+const named = new Set<string>();
+
+/** A note the server never took: it has neither a canvas nor a draft there. */
+const isNew = (kept: KeptNote) => !kept.state.artifactId && !kept.state.draftId;
 
 /** Other sources, as sending needs them. */
 interface Sources {
@@ -108,11 +121,12 @@ interface Sources {
 }
 
 /** The same for this server and every other source that is signed in and has notes: an older one would publish. */
-export async function sendAllUnsentNotes(client: Client, sources: Sources): Promise<void> {
-  await sendUnsentNotes(client, "home");
+export async function sendAllUnsentNotes(client: Client, sources: Sources, say?: (message: string) => void): Promise<void> {
+  await sendUnsentNotes(client, "home", undefined, say);
   for (const { source } of sources.getState().sources) {
     const scope = sources.scope(source.id);
-    if (scope && unsentNotes(source.id).length && (await serverHas(scope.client, "notes"))) await sendUnsentNotes(scope.client, source.id);
+    if (scope && unsentNotes(source.id).length && (await serverHas(scope.client, "notes")))
+      await sendUnsentNotes(scope.client, source.id, undefined, say);
   }
 }
 
@@ -157,6 +171,10 @@ export async function startNote(
       return { hold, text: newest.kept.text, unsent: true, editor: newest.editor, release: newest.release, mark, owner: newest.owner };
     }
   }
+  if (!key) {
+    const again = await refusedNewNote(client, scope);
+    if (again) return { ...again, mark };
+  }
   const hold = new NoteHold(client, at);
   // Whose text it will be, on another source. Not knowing it doesn't keep the page from opening.
   const who =
@@ -170,6 +188,28 @@ export async function startNote(
   const owner = await who;
   const editor = makeId();
   return { hold, text, unsent: false, editor, release: (await claim(editor)) ?? (() => undefined), mark, owner };
+}
+
+/**
+ * A new note opens. New notes that closed tabs left here are sent first. One the server refuses, say for a title
+ * that is too long, is the note that opens: the person changes it, or it would wait here unseen.
+ */
+async function refusedNewNote(client: Client, scope: string): Promise<Omit<NoteStart, "mark"> | undefined> {
+  for (const { editor, entry } of unsentNotes<KeptNote>(scope).reverse()) {
+    if (!isNew(entry.kept)) continue;
+    const release = await claim(editor);
+    if (!release) continue;
+    try {
+      await send(client, scope, editor, entry.kept);
+    } catch (e) {
+      if (isRefused(e)) {
+        const hold = NoteHold.from(client, entry.kept.state);
+        return { hold, text: entry.kept.text, unsent: true, editor, release, owner: entry.owner };
+      }
+    }
+    release();
+  }
+  return undefined;
 }
 
 export class NoteSession {
@@ -340,7 +380,11 @@ export class NoteSession {
     this.store();
     this.closed = true;
     for (const t of [this.saveTimer, this.storeTimer, this.retryTimer]) clearTimeout(t);
-    void this.chain.finally(() => this.start.release());
+    void this.chain.finally(() => {
+      this.start.release();
+      // Nobody is left to try again here: the app does, while it is open.
+      if (this.dirty) noteLeft();
+    });
   }
 
   private current(): DraftText {
