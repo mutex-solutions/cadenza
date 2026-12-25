@@ -1,35 +1,20 @@
 // Looks that broke only in one place: the canvas editor opened by its address (nothing else has loaded a stylesheet for
 // it first), a Settings dialog on a scrolled small screen, and a table in a question.
 import type { Locator } from "@playwright/test";
-import { makeCanvas } from "../src/canvas.ts";
+import { canvasText, writeCanvas } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 const sidePadding = (card: Locator) =>
   card.getByRole("cell", { name: "Payments team" }).evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
 
-test("Preview shows a table, a quote and code as the published canvas does", async ({ page }) => {
+test("a canvas opened by its address shows a quote, code and a heading as such while you write", async ({ page }) => {
   await page.goto("/new");
-  await page.getByRole("textbox", { name: "Body" }).fill("| A | B |\n|---|---|\n| one | two |\n\n> Said before\n\n```\nlet a = 1\n```");
-  await page.getByRole("tab", { name: "Preview" }).click();
-  await expect(page.getByRole("cell", { name: "one" })).toHaveCSS("border-top-width", "1px");
-  await expect(page.getByRole("columnheader", { name: "A" })).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(page.getByRole("blockquote")).toHaveCSS("border-left-width", "3px");
-});
-
-test("Preview shows code in a monospace font, also in a style whose own font is not", async ({ cadenza, page }) => {
-  // Reading a canvas first loads the viewer's styles, which name a font that Preview has to give.
-  await page.goto(`/a/${await makeCanvas(cadenza.owner.client, "Code font", "```\nlet a = 1\n```\n\n| A |\n|---|\n| one |")}`);
-  const studio = () => page.evaluate(() => (document.documentElement.dataset.style = "studio"));
-  const code = (where: string) => page.locator(`${where} pre`);
-  await expect(code(".post-summary")).toBeVisible();
-  await studio();
-  await expect(code(".post-summary")).toHaveCSS("font-family", /mono/i);
-  await page.keyboard.press("e");
-  await expect(page.getByRole("textbox", { name: "Body" })).toBeEnabled();
-  await page.getByRole("tab", { name: "Preview" }).click();
-  await studio();
-  await expect(page.locator("body")).not.toHaveCSS("font-family", /mono/i);
-  await expect(code(".cz-md")).toHaveCSS("font-family", /mono/i);
+  await writeCanvas(page, "Looks\n\n## A heading\n\n> Said before\n\n`let a = 1`\n\nPlain words.");
+  const text = canvasText(page);
+  await expect(text.locator(".md-quote")).toHaveCSS("border-left-width", "3px");
+  await expect(text.locator(".md-inline-code")).toHaveCSS("font-family", /mono/i);
+  await expect(text.locator(".md-h2")).toHaveCSS("font-weight", "700");
+  await expect(text.locator(".cm-line", { hasText: "Plain words." })).not.toHaveCSS("font-family", /mono/i);
 });
 
 test("key hints have 4.5:1 contrast, on the picked line and the others", async ({ app, page }) => {
@@ -57,14 +42,6 @@ test("key hints have 4.5:1 contrast, on the picked line and the others", async (
     expect(ratios.length).toBeGreaterThan(1);
     expect(Math.min(...ratios), mode).toBeGreaterThanOrEqual(4.5);
   }
-});
-
-test("Publish looks like a button", async ({ page }) => {
-  await page.goto("/new");
-  await page.getByRole("textbox", { name: "Body" }).fill("Text");
-  const publish = page.getByRole("button", { name: "Publish" });
-  await expect(publish).toBeEnabled();
-  await expect(publish).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
 
 test("a Settings dialog opened from the end of a scrolled page is in view", async ({ page }) => {

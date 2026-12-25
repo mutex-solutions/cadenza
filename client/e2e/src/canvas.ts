@@ -39,3 +39,28 @@ export async function canvasBody(client: Client, id: string): Promise<string> {
   const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
   return latest?.summary ?? "";
 }
+
+/** Every canvas text the server has for this account: what is being written, and the latest version of each canvas. */
+export async function canvasTexts(client: Client): Promise<string[]> {
+  const drafts = (await client.call("drafts", {})).drafts;
+  const written = await Promise.all(drafts.map(async (d) => (await client.call("draft", { params: { id: d.id } })).body));
+  const canvases = (await client.call("library", {})).items.filter((i) => i.canvas_version);
+  return [...written, ...(await Promise.all(canvases.map((c) => canvasBody(client, c.id))))];
+}
+
+/** Every version of every canvas of this account, as text. */
+export async function canvasVersions(client: Client): Promise<string[]> {
+  const canvases = (await client.call("library", {})).items.filter((i) => i.canvas_version);
+  const views = await Promise.all(canvases.map((c) => client.call("thread-view", { params: { id: c.id } })));
+  return views.flatMap((v) => v.posts.map((p) => p.summary ?? ""));
+}
+
+/** The page says the server does not have what was typed. */
+export const notSaved = (page: Page): Locator => page.getByRole("button", { name: "Not saved — retry" });
+
+/** Replaces the whole text, as a paste over everything does. The first line is the title. */
+export async function replaceCanvas(page: Page, text: string): Promise<void> {
+  await canvasText(page).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(text);
+}

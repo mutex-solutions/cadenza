@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { canvasText, canvasTexts, canvasVersions, expectSaved, notSaved, replaceCanvas } from "../src/canvas.ts";
 import { alone, Profile, type Alone } from "../src/profile.ts";
 import { signInOwner } from "../src/owner.ts";
 import { startPeopleServer } from "../src/seed-people.ts";
@@ -33,9 +34,7 @@ async function browser(look = DESKTOP, token = a.owner.token, url = a.server.url
 }
 const card = (page: Page) => page.getByRole("region", { name: /asks$/ });
 const answerBox = (page: Page) => card(page).getByRole("textbox");
-const body = (page: Page) => page.getByRole("textbox", { name: "Body" });
-const title = (page: Page) => page.getByRole("textbox", { name: "Title" });
-const drafts = async () => (await a.owner.client.call("drafts", {})).drafts;
+const texts = () => canvasTexts(a.owner.client);
 const stored = (page: Page) =>
   page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith("cadenza.unsent/"))));
 const signOut = async (page: Page) => {
@@ -171,68 +170,61 @@ test("words in one tab stay to copy when another tab answers the same question",
   await expect(one.getByRole("region", { name: /^Not sent/ }).getByRole("textbox")).toHaveValue(VN.trim());
 });
 
-test("a very long title the server refuses is not lost", async () => {
+test("a very long title the server refuses is not lost: New canvas opens it again", async () => {
   const b = await browser(PHONE);
   let page = await b.tab("/new");
-  await title(page).fill(VN.repeat(3));
-  await body(page).fill("short text");
-  await expect(page.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(body(page)).toBeHidden();
+  await replaceCanvas(page, `${VN.repeat(3)}\nshort text`);
+  await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: /Library/ }).click();
+  await expect(canvasText(page)).toBeHidden();
   await b.close();
   page = await b.tab("/new");
-  await expect(body(page)).toHaveValue("short text");
+  await expect(canvasText(page)).toContainText("short text");
+  expect(await texts()).toEqual([]);
 });
 
 for (const look of LOOKS)
   test(`canvas text typed while the server was away saves itself once the browser is open again: ${nameOf(look)}`, async () => {
     const b = await browser(look);
     let page = await b.tab("/new");
-    await title(page).fill("Ghi chú họp đầu tuần");
-    await body(page).fill("Bản đầu");
-    await expect(page.getByText(/Draft saved/)).toBeVisible();
+    await replaceCanvas(page, "Ghi chú họp đầu tuần\nBản đầu");
+    await expectSaved(page);
     await a.server.outage(async () => {
-      await body(page).fill(VN.repeat(40));
-      await expect(page.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
-      await page.getByText(/Not saved/).scrollIntoViewIfNeeded();
+      await replaceCanvas(page, `Ghi chú họp đầu tuần\n${VN.repeat(40)}`);
+      await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
       await b.close();
     });
-    expect((await drafts()).length).toBe(1);
+    expect(await texts()).toEqual(["Bản đầu"]);
     page = await b.tab("/");
-    await expect(page.getByText(/is saved now/)).toBeVisible({ timeout: 15_000 });
-    const [d] = await drafts();
-    expect((await a.owner.client.call("draft", { params: { id: d!.id } })).body).toBe(VN.repeat(40));
-    expect(await stored(page)).toEqual({});
-    await expect(page.getByRole("link", { name: /Ghi chú họp đầu tuần, Draft/ })).toBeVisible();
+    await expect.poll(texts, { timeout: 15_000 }).toEqual([VN.repeat(40)]);
+    await expect.poll(() => stored(page)).toEqual({});
+    await expect(page.getByRole("link", { name: /Ghi chú họp đầu tuần/ }).first()).toBeVisible();
   });
 
-/** Types into a saved draft while the server is away; the editor stays open. Returns the draft's text on the server. */
-async function typedAway(page: Page, during: () => Promise<void> = async () => undefined): Promise<() => Promise<string>> {
-  await title(page).fill("Away");
-  await body(page).fill("first");
-  await expect(page.getByText(/Draft saved/)).toBeVisible();
+/** Types into a saved canvas while the server is away; the page stays open. */
+async function typedAway(page: Page, during: () => Promise<void> = async () => undefined): Promise<void> {
+  await replaceCanvas(page, "Away\nfirst");
+  await expectSaved(page);
   await a.server.outage(async () => {
-    await body(page).fill("typed while away");
-    await expect(page.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
+    await replaceCanvas(page, "Away\ntyped while away");
+    await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
     await during();
   });
-  const [d] = await drafts();
-  return async () => (await a.owner.client.call("draft", { params: { id: d!.id } })).body;
 }
 
 test("canvas text saves itself when the server is back while the editor is open", async () => {
-  const text = await typedAway(await (await browser()).tab("/new"));
-  await expect.poll(text, { timeout: 40_000 }).toBe("typed while away");
-  expect(await drafts()).toHaveLength(1);
+  await typedAway(await (await browser()).tab("/new"));
+  await expect.poll(texts, { timeout: 40_000 }).toEqual(["typed while away"]);
 });
 
 test("canvas text saves itself when the server is back after the editor was closed", async () => {
   const page = await (await browser()).tab("/new");
-  const text = await typedAway(page, async () => {
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByText(/kept here and saves itself/)).toBeVisible();
+  await typedAway(page, async () => {
+    await page.getByRole("button", { name: /Library/ }).click();
+    await expect(canvasText(page)).toBeHidden();
   });
-  await expect.poll(text, { timeout: 60_000 }).toBe("typed while away");
+  await expect.poll(texts, { timeout: 60_000 }).toEqual(["typed while away"]);
+  await expect.poll(() => stored(page)).toEqual({});
 });
 
 test("an answer that was on its way when the browser closed says that it was not sent", async () => {
@@ -255,14 +247,15 @@ test("someone else signing in finds nothing, nor does the first person afterward
     const [ana, ben] = [await people.join("ana", "Ana"), await people.join("ben", "Ben")];
     const b = await browser(DESKTOP, ana.token, people.server.url);
     let page = await b.tab("/new");
-    await title(page).fill("Ana's plan");
+    await expect(canvasText(page)).toBeVisible();
     await page.route("**/api/v1/drafts*", (r) => r.abort());
-    await body(page).fill("Ana's words");
-    await expect(page.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
+    await replaceCanvas(page, "Ana's plan\nAna's words");
+    await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
     expect(JSON.stringify(await stored(page))).toContain("Ana's words");
     await b.signIn(ben.token);
     page = await b.tab("/new");
-    await expect(body(page)).toHaveValue("");
+    await expect(canvasText(page)).toBeVisible();
+    await expect(canvasText(page)).not.toContainText("Ana's");
     await expect.poll(async () => JSON.stringify(await stored(page))).not.toContain("Ana's words");
     expect((await ben.client.call("drafts", {})).drafts).toEqual([]);
     await b.close();
@@ -274,39 +267,34 @@ test("someone else signing in finds nothing, nor does the first person afterward
   }
 });
 
-test("a draft changed elsewhere meanwhile is not replaced: the person chooses", async () => {
+/** A new canvas is typed into without a connection and the browser closed; meanwhile `live` or an older app saves into it. */
+async function changedElsewhere(live: boolean): Promise<Page> {
   const b = await browser(PHONE);
-  let page = await b.tab("/new");
-  await title(page).fill("Plan");
-  await body(page).fill("first");
-  await expect(page.getByText(/Draft saved/)).toBeVisible();
-  const [d] = await drafts();
+  const page = await b.tab("/new");
+  await replaceCanvas(page, "Plan\nfirst");
+  await expectSaved(page);
+  const [d] = (await a.owner.client.call("drafts", {})).drafts;
   await b.context.setOffline(true);
-  await body(page).fill("from this browser");
-  await expect(page.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
+  await replaceCanvas(page, "Plan\nfrom this browser");
+  await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
   await b.close();
+  const { revision } = await a.owner.client.call("draft", { params: { id: d!.id } });
   await a.owner.client.call("draft-save", {
-    body: {
-      id: d!.id,
-      title: "Plan",
-      body: "from the phone",
-      files: [],
-      revision: (await a.owner.client.call("draft", { params: { id: d!.id } })).revision,
-    },
+    body: { id: d!.id, title: "Plan", body: "from the phone", files: [], revision, ...(live && { live }) },
   });
-  page = await b.tab("/");
-  await expect(page.getByText(/also changed somewhere else/)).toBeVisible({ timeout: 15_000 });
-  const text = async () => (await a.owner.client.call("draft", { params: { id: d!.id } })).body;
-  expect(await text()).toBe("from the phone");
-  await page.goto(`${a.server.url}/new/${d!.id}`);
-  await expect(page.getByRole("button", { name: "Keep both" })).toBeVisible();
-  await expect(body(page)).toHaveValue("from this browser");
-  // Closing without choosing loses nothing.
-  await b.close();
-  page = await b.tab(`/new/${d!.id}`);
-  await page.getByRole("button", { name: "Keep both" }).click();
-  await expect.poll(async () => (await drafts()).length).toBe(2);
-  expect(await text()).toBe("from the phone");
+  return b.tab("/");
+}
+
+test("a canvas changed elsewhere meanwhile loses neither text: this browser's is the text, the other's a version", async () => {
+  const page = await changedElsewhere(true);
+  await expect.poll(texts, { timeout: 15_000 }).toEqual(["from this browser"]);
+  expect(await canvasVersions(a.owner.client)).toContain("from the phone");
+  await expect.poll(() => stored(page)).toEqual({});
+});
+
+test("a new canvas an older app changed meanwhile keeps both lines, for no version holds the other's", async () => {
+  const page = await changedElsewhere(false);
+  await expect.poll(texts, { timeout: 15_000 }).toEqual(["from this browser\nfrom the phone"]);
   await expect.poll(() => stored(page)).toEqual({});
 });
 
@@ -316,11 +304,10 @@ test("signing out deletes the words, also those another tab still shows", async 
   const one = await b.tab(`/a/${q.thread}`);
   await answerBox(one).fill("secret words");
   const editor = await b.tab("/new");
-  await title(editor).fill("secret title");
-  await body(editor).fill("secret canvas");
+  await replaceCanvas(editor, "secret title\nsecret canvas");
   await b.context.setOffline(true);
-  await body(editor).fill("secret canvas, not saved");
-  await expect(editor.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
+  await replaceCanvas(editor, "secret title\nsecret canvas, not saved");
+  await expect(notSaved(editor)).toBeVisible({ timeout: 15_000 });
   await b.context.setOffline(false);
   await editor.route("**/api/v1/drafts*", (r) => r.abort());
   const two = await b.tab("/");
@@ -333,7 +320,7 @@ test("signing out deletes the words, also those another tab still shows", async 
       .first(),
   ).toBeVisible(slow);
   await expect(card(one)).toBeHidden(slow);
-  await expect(body(editor)).toBeHidden(slow);
+  await expect(canvasText(editor)).toBeHidden(slow);
   await expect.poll(() => stored(two)).toEqual({});
   await b.close();
   await expect.poll(async () => JSON.stringify(await stored(await b.tab("/")))).toBe("{}");
@@ -359,9 +346,8 @@ test("a sign-in that ran out keeps the words for the same person", async () => {
 test("text the server refused is named when the browser is open again", async () => {
   const b = await browser();
   let page = await b.tab("/new");
-  await title(page).fill(VN.repeat(3));
-  await body(page).fill("short text");
-  await expect(page.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
+  await replaceCanvas(page, `${VN.repeat(3)}\nshort text`);
+  await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
   await b.close();
   page = await b.tab("/");
   await expect(page.getByText(/is not saved: the server refused it/)).toBeVisible(slow);
@@ -371,24 +357,22 @@ test("text the server refused is named when the browser is open again", async ()
 test("two tabs with one canvas: nothing typed is lost", async () => {
   const b = await browser();
   const one = await b.tab("/new");
-  await title(one).fill("Shared");
-  await body(one).fill("start");
-  await expect(one.getByText(/Draft saved/)).toBeVisible();
-  const [d] = await drafts();
+  await replaceCanvas(one, "Shared\nstart");
+  await expectSaved(one);
+  const [d] = (await a.owner.client.call("drafts", {})).drafts;
   const two = await b.tab(`/new/${d!.id}`);
-  await expect(body(two)).toHaveValue("start");
+  await expect(canvasText(two)).toContainText("start");
   await b.context.setOffline(true);
-  await body(one).fill("text of tab one");
-  await body(two).fill("text of tab two");
-  await expect(one.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
-  await expect(two.getByText(/Not saved/)).toBeVisible({ timeout: 15_000 });
+  await replaceCanvas(one, "Shared\ntext of tab one");
+  await replaceCanvas(two, "Shared\ntext of tab two");
+  await expect(notSaved(one)).toBeVisible({ timeout: 15_000 });
+  await expect(notSaved(two)).toBeVisible({ timeout: 15_000 });
   expect(Object.keys(await stored(one))).toHaveLength(2);
   await b.close();
   const page = await b.tab("/");
-  await expect(page.getByText(/also changed somewhere else/)).toBeVisible({ timeout: 15_000 });
-  await page.goto(`${a.server.url}/new/${d!.id}`);
-  await page.getByRole("button", { name: "Keep both" }).click();
-  await expect.poll(async () => (await drafts()).length).toBe(2);
-  const texts = await Promise.all((await drafts()).map(async (x) => (await a.owner.client.call("draft", { params: { id: x.id } })).body));
-  expect(texts.sort()).toEqual(["text of tab one", "text of tab two"]);
+  // One tab's line is the text now, the other's a version of the canvas.
+  const all = async () => [...(await texts()), ...(await canvasVersions(a.owner.client))].join("\n");
+  await expect.poll(all, { timeout: 15_000 }).toContain("text of tab one");
+  await expect.poll(all).toContain("text of tab two");
+  await expect.poll(() => stored(page)).toEqual({});
 });
