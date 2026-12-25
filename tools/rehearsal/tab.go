@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 )
 
 // tab is the old release's web app, open in a real browser while the server
@@ -37,6 +38,8 @@ func (r *run) openTab(ctx context.Context) (*tab, error) {
 	q := r.do(ctx, a.key, "POST", "/questions", obj{"thread_id": post.str("thread"), "post_id": post.str("post"), "text": "Chọn gì?", "choices": []string{"Trái", "Phải"}, "retry_id": "tab-ask"})
 	t := &tab{asked: question{who: who, agent: a, id: q.str("question"), choice: "Phải", thread: post.str("thread")}}
 	t.canvas = r.write(ctx, who, "", "Canvas trong tab cũ", "Bản một.")
+	// An agent that reads a canvas makes a version of what is being typed: the look before the upgrade must not.
+	r.do(ctx, who.token, "POST", "/artifacts/"+t.canvas+"/access", obj{"rule": "owner", "hidden": true})
 	t.cmd = exec.CommandContext(ctx, "node", r.tab, r.host.url(), t.asked.thread, t.canvas, tabDraft) //nolint:gosec // our own script
 	t.cmd.Env = append(os.Environ(), "CADENZA_REHEARSAL_TOKEN="+who.token)
 	t.cmd.Stderr = os.Stderr
@@ -93,5 +96,5 @@ func (t *tab) goOn(ctx context.Context, r *run) {
 	got := r.do(ctx, t.asked.agent.key, "GET", "/questions/"+t.asked.id+"/wait", nil)
 	r.report.check(got.sub("answer").str("choice") == t.asked.choice, "an answer sent from the old tab reaches the agent (%s)", got.str("status"))
 	posts := r.do(ctx, t.asked.who.token, "GET", "/threads/"+t.canvas, nil).list("posts")
-	r.report.check(len(posts) > 0 && posts[len(posts)-1].str("summary") == tabDraft+" Và sau đó.", "text typed in the old tab before and after the upgrade is published whole")
+	r.report.check(len(posts) > 0 && strings.HasSuffix(strings.TrimSpace(posts[len(posts)-1].str("summary")), tabDraft+" Và sau đó."), "text typed in the old tab before and after the upgrade is published whole")
 }

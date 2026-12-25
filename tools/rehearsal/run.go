@@ -48,12 +48,15 @@ type run struct {
 	deleted  []deleted
 	open     []question // asked before, answered after the upgrade
 	// waiting are replies the owner sent that no agent has picked up.
-	waiting map[string]*agent
-	cli     *computer
-	share   agentShare
-	closed  []publicLink  // removed or taken down after the upgrade
-	paired  byte          // computers so far
-	busy    time.Duration // how long SQLite is held inside a migration
+	waiting  map[string]*agent
+	cli      *computer
+	share    agentShare
+	marks    []mark // words that are only inside one artifact
+	blocking blocking
+	lost     []lostAnswer
+	closed   []publicLink  // removed or taken down after the upgrade
+	paired   byte          // computers so far
+	busy     time.Duration // how long SQLite is held inside a migration
 }
 
 // publicLink is a public page made before the upgrade.

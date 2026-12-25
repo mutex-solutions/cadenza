@@ -39,6 +39,8 @@ func (r *run) use(ctx context.Context) {
 	r.followLinks(ctx)
 	r.closeLinks(ctx)
 	r.decideShares(ctx)
+	r.staysBlocked(ctx)
+	r.finishSends(ctx)
 	r.pushes(ctx)
 	r.report.section("The CLI of the old release on the new server (%s)", r.site.engine())
 	r.useCLI(ctx, r.oldCLI, "old")

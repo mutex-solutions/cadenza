@@ -246,6 +246,8 @@ func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 		{difference{where: "mai /reports reports[] note", kind: lost, was: "spam"}, answerRules, ""},
 		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "1", is: "0"}, answerRules, "v0.3.6"},
 		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "2", is: "1"}, answerRules, ""},
+		{difference{where: "threads.title_words", kind: changed, was: "日本語", is: "日本 本語"}, rowRules, "v0.3.8"},
+		{difference{where: "threads.title_words", kind: changed, was: "kế hoạch", is: "kế"}, rowRules, ""},
 		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
 		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
 		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},

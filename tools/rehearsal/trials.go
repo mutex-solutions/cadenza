@@ -34,6 +34,10 @@ func (r *run) upgradeAlone(ctx context.Context, b before) (tables, []int64, erro
 		return nil, nil, err
 	}
 	r.settle(ctx, s)
+	if err := r.allRead(ctx, s, srv); err != nil {
+		srv.kill()
+		return nil, nil, err
+	}
 	if err := srv.stop(); err != nil {
 		return nil, nil, err
 	}
@@ -190,7 +194,7 @@ func (r *run) interruptAt(ctx context.Context, b before, whole tables, version, 
 	if !slices.Equal(rows.versions(), whole.versions()) {
 		return took, fmt.Errorf("it ended at %v, not at %v", rows.versions(), whole.versions())
 	}
-	if _, open := compareRows(whole, rows).sort(volatileRows); len(open) > 0 {
+	if _, open := compareRows(whole, rows).sort(interruptedRows); len(open) > 0 {
 		return took, fmt.Errorf("%d kinds of rows differ, first %s", len(open), open[0])
 	}
 	return took, nil

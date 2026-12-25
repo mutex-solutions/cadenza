@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -44,8 +45,24 @@ var rowRules = append([]rule{
 		why: "the text of copies removed more than 7 days ago is deleted for good (changelog)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copy_recipients\.opened_at$`), kind: changed, when: func(d difference) bool { return d.is == "0" },
 		why: "an opening counts only while the person always accepts from the sender, as the sender saw it (migration 38)"},
+	{by: "v0.3.8", where: regexp.MustCompile(`^threads\.(title|block)_words$`), kind: changed, when: func(d difference) bool { return spaceless.MatchString(d.was) },
+		why: "search finds Chinese, Japanese and Thai words anywhere in a title (migration 66)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 }, volatileRows...)
+
+// interruptedRows are for a migration that was killed: how far reading for
+// search is then differs, and searchtrials.go tries that.
+var interruptedRows = append([]rule{
+	{where: regexp.MustCompile(`^search_(read|parts)$`), kind: lost, why: "read while the server runs"},
+}, volatileRows...)
+
+// searchedRows are for a server the rehearsal has searched on: that is use.
+var searchedRows = append([]rule{
+	{where: regexp.MustCompile(`^signin_devices\.last_used_at$`), kind: changed, why: "a clock"},
+}, volatileRows...)
+
+// spaceless are letters of languages written without spaces between words.
+var spaceless = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]`)
 
 // noMaker explains the maker's name that is gone from received copies, and only from those.
 const noMaker = "a shared copy no longer says who or which agent made it (changelog)"
@@ -88,6 +105,39 @@ var answerRules = []rule{
 		when: func(d difference) bool { return d.was == "1" && d.is == "0" }, why: "a question alone is no version (changelog)"},
 	{by: "v0.3.7", where: agentThreads, kind: changed, when: func(d difference) bool { return d.was == oneOrder && d.is == newestFirst },
 		why: "what an agent may continue is listed newest first; before, what it was let edit came last, in any order"},
+	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page items\[\]$`), kind: gained, when: foundInside, why: looksInside},
+	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page counts (matching|(clients|authors)\[\] (matching|needs_you))$`), kind: changed,
+		when: func(d difference) bool { return number(d.is) > number(d.was) }, why: looksInside},
+}
+
+const looksInside = "search finds words inside artifacts, and Chinese, Japanese and Thai ones anywhere in a title (changelog)"
+
+func number(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+var searched = regexp.MustCompile(`/library\?q=(\S+) `)
+
+// foundInside says that a search has a new item for a reason: it names the
+// place inside where the words are, or its title has them in the middle.
+func foundInside(d difference) bool {
+	var item obj
+	if json.Unmarshal([]byte(d.is), &item) != nil {
+		return false
+	}
+	if item.sub("found").str("in") != "" {
+		return true
+	}
+	q := searched.FindStringSubmatch(d.where)
+	if q == nil {
+		return false
+	}
+	words, err := url.QueryUnescape(q[1])
+	return err == nil && strings.Contains(item.str("title"), words)
 }
 
 var agentThreads = regexp.MustCompile(`^an agent of \S+ \{id\} /threads threads$`)

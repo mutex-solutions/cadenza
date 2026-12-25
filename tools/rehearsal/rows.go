@@ -45,6 +45,9 @@ func (s site) read(ctx context.Context) (tables, error) {
 		if out[name], err = readTable(ctx, db, s.engine(), name); err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
+		if name == searchParts {
+			out[name] = out[name].without("key")
+		}
 	}
 	return out, nil
 }
@@ -113,6 +116,17 @@ func readTable(ctx context.Context, db *sql.DB, engine, name string) (table, err
 		t.rows[r.key(key)] = r
 	}
 	return t, rows.Err()
+}
+
+// without is the table without a column that only numbers its rows, in the
+// order they were written.
+func (t table) without(number string) table {
+	out := table{columns: slices.DeleteFunc(t.columns, func(c string) bool { return c == number }), rows: map[string]row{}}
+	for _, r := range t.rows {
+		delete(r, number)
+		out.rows[r.key(nil)] = r
+	}
+	return out
 }
 
 // plain makes values of both engines comparable: bytes that are no text show as hex.

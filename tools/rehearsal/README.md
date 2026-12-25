@@ -5,39 +5,47 @@ What happens to a used server when it is replaced by the code of a commit. No re
 ```sh
 scripts/upgrade-rehearsal.sh <commit>                          # everything, SQLite and Postgres at the same time
 REHEARSAL_ARTIFACTS=200 scripts/upgrade-rehearsal.sh <commit>  # a small one, for work on the rehearsal itself
+
+# From every release people may still run, and from one that is not out yet, built from its branch:
+REHEARSAL_FROM="v0.3.5 v0.3.6 v0.3.7=v037/part8" scripts/upgrade-rehearsal.sh <commit>
 ```
 
 It needs Docker, Go, pnpm and Node. It ends with an error when a report has a problem.
 
 | Variable | Default | |
 |---|---|---|
-| `REHEARSAL_FROM` | the last release | which release the upgrade starts from; the script needs its sums |
+| `REHEARSAL_FROM` | the last release | which releases the upgrade starts from, one after the other; the script needs their sums, or `<release>=<commit>` to build one |
 | `REHEARSAL_ENGINES` | `postgres sqlite` | which databases |
 | `REHEARSAL_ARTIFACTS` | `5000` | how many artifacts, on top of the mock world |
 | `REHEARSAL_BROWSER` | `on` | `off` leaves out the old web app in open tabs |
 | `REHEARSAL_DIR` | a folder under `~/.cache/cadenza-build/rehearsal` | where the two reports go |
-| `CADENZA_WORK` | `~/.cache/cadenza-build` | where the data is while it runs; `/dev/shm/…` keeps a busy disk out of it |
+| `CADENZA_WORK` | `~/.cache/cadenza-build` | where downloads, builds and reports are kept |
+| `TMPDIR` | `CADENZA_WORK` | where the data is while it runs; `/dev/shm/…` keeps a busy disk out of it |
 
 ## What it does
 
 1. Downloads the released server and CLI and checks their SHA-256 sums, which are in the script.
 2. Fills the released server through its API and CLI: the [mock world](../mockdata/README.md), then more people, computers,
-   agent sessions, artifacts, canvases, drafts, questions, answers, public links, copies, reports, passkeys and phones.
+   agent sessions, artifacts with files, pages and templates, canvases, drafts, questions, answers, public links, copies,
+   reports, passkeys and phones. Somebody blocked a person, and some links were killed before their answer came back.
    Each person also has a canvas in every state of `notes.go`: never published, with unsent changes, with two drafts, that
    an agent may edit, with a copy or link that does or doesn't keep up to date, archived, Only you.
 3. Writes down what every person, every agent and a stranger sees, also what they are refused.
-4. Replaces the server while three tabs of the old web app and an old `cadenza wait` stay open.
+4. Replaces the server while three tabs of the old web app and three old `cadenza wait` stay open.
 5. Looks again and compares. Then goes on with everything that was left half done, with the old CLI and the new one.
    In the canvases a third of the people write with an app of today, which saves by itself, a third with the old release's
    own editor code, and a third do nothing. At the end every text ever saved must be in a version or a draft, and unsent
    words must have been read by nobody else.
 6. Upgrades a second copy that nobody uses and compares every row and file.
-7. Measures the start, then kills the server inside each migration and starts it again.
-8. Goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
+7. Measures the start and the disk it needs. Kills the server five times while it reads the older artifacts for search and
+   compares the end with an undisturbed upgrade; then has people search, write and delete while it reads.
+8. Kills the server inside each migration and starts it again.
+9. Goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
    `close`. It says what is missing then, and checks that a link removed and a page taken down after the backup are closed
    again while the others open.
 
-Which migrations there are is read from the database, so a new one needs no change here.
+Which migrations there are is read from the database, so a new one needs no change here, and a change that only adds a
+migration, a table or a field runs with the same command.
 
 ## When it finds a difference
 
@@ -48,7 +56,7 @@ an earlier release. A field that old servers did not send is listed and is no pr
 ## When a server did not stop
 
 The report names the program and a file `did-not-stop-….log` beside it, with what each goroutine was doing. One that
-waits in an `fsync` while SQLite closes has a slow disk: run it again with `CADENZA_WORK=/dev/shm/…`. Anything else is a
+waits in an `fsync` while SQLite closes has a slow disk: run it again with `TMPDIR=/dev/shm/…`. Anything else is a
 server that hangs.
 
 ## For the next release

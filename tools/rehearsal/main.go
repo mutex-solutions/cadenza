@@ -92,6 +92,8 @@ func rehearsal(ctx context.Context, o options, rep *report) error {
 	if o.pg != nil {
 		r.timeMigrations(ctx, b)
 	}
+	rep.section("Search reads the older artifacts while the server runs (%s)", engine)
+	r.searchTrials(ctx, b, whole)
 	rep.section("Killed inside each migration and started again (%s)", engine)
 	r.waitForDisk(ctx, false)
 	r.interrupt(ctx, b, whole, ran)
@@ -154,10 +156,15 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	}
 	r.upgraded = time.Now()
 	r.settle(ctx, r.site)
+	if err := r.allRead(ctx, r.site, srv); err != nil {
+		return b, srv, err
+	}
 	r.report.differences(compareAnswers(b.seen, r.look(ctx)), from(r.options.release, answerRules))
 
 	r.report.section("Going on where the old server stopped (%s)", r.site.engine())
-	waiting.finish(ctx, r)
+	for _, w := range waiting {
+		w.finish(ctx, r)
+	}
 	t.goOn(ctx, r)
 	r.use(ctx)
 	return b, srv, r.readBefore(ctx, &b)
