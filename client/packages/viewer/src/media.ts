@@ -3,7 +3,8 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
 import { loadInPage } from "./lazy.ts";
-import { connectPage, sandboxSrcdoc, sendPage } from "./sandbox.ts";
+import { connectPage, sendPage } from "./page-port.ts";
+import { sandboxSrcdoc } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
 import type { Ctx, InPage } from "./types.ts";
@@ -192,8 +193,12 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
     const post = connectPage(ctx, frame, (data) => page?.say(data));
     // Without the part that follows the page it keeps a fixed height and the browser's plain look.
     const part = loadInPage().catch(() => undefined);
+    // A post closed while its page was on the way gets no page.
+    let closed = false;
+    ctx.cleanups.push(() => (closed = true));
     Promise.all([readText(ctx, f), part])
       .then(([html, mod]) => {
+        if (closed) return;
         page = mod?.inPage({
           doc: ctx.doc,
           wrap,
@@ -204,6 +209,7 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
           post,
           cleanups: ctx.cleanups,
           ...(ctx.opts.pageLook ? { store: ctx.opts.pageLook } : {}),
+          ...(ctx.opts.pages?.scroller ? { scroller: ctx.opts.pages.scroller } : {}),
         });
         const srcdoc = sandboxSrcdoc(html, page?.css());
         // Attributes are set before the frame is in the page or has content.

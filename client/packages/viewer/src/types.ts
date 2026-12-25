@@ -204,6 +204,8 @@ export interface InPageArgs {
   store?: PageLookStore;
   /** Sends to our script in the frame. */
   post(message: object): void;
+  /** Who scrolls the post where the page itself does not. */
+  scroller?: Scroller;
   cleanups: (() => void)[];
 }
 

@@ -1,6 +1,4 @@
 // Keep agent pages in an opaque frame. A srcdoc inherits the host CSP, so a host that pins its scripts gives the page its own frame document.
-import { isWebUrl, openLink } from "./dom.ts";
-import type { Ctx } from "./types.ts";
 
 export const WEBPAGE_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:";
@@ -24,8 +22,16 @@ const LINK_SCRIPT = `(() => {
     if (!link) return;
     event.preventDefault();
     const href = link.getAttribute("href").trim();
-    if (href.startsWith("#")) location.href = location.href.split("#")[0] + href;
-    else if (event.isTrusted) send(href);
+    if (href.startsWith("#")) {
+      location.href = location.href.split("#")[0] + href;
+      // The frame does not scroll: the app brings the place into view, told only how far down it is.
+      let to = null;
+      try {
+        const id = decodeURIComponent(href.slice(1));
+        to = document.getElementById(id) || document.getElementsByName(id)[0];
+      } catch (e) {}
+      if (event.isTrusted && (to || href === "#" || href.toLowerCase() === "#top")) send({to: to ? Math.round(to.getBoundingClientRect().top) : 0});
+    } else if (event.isTrusted) send(href);
   });
   if (!look || look.tagName !== "STYLE") return;
   // The reader's theme, laid over the page's own colors: grays become the theme's, in their order; colors that mean
@@ -89,6 +95,7 @@ const LINK_SCRIPT = `(() => {
   const mentions = text => text.split(mine).length;
   let T = null, lookText = null, gen = 0, page = -1, paper = null, dirty = true;
   let uses = false, dark = false, scheme = false, mock = false, moves = false, picture = false, colors = false;
+  let veil = false, tall0 = 0, took = 0;
   const fonts = new Set();
   const pictures = [];
   const memo = new Map();
@@ -149,15 +156,27 @@ const LINK_SCRIPT = `(() => {
     : name === "fill" || name === "stroke" || name === "stop-color" || name === "flood-color" ? "any"
     : name.slice(-5) !== "color" ? ""
     : ["border", "outline", "rule"].some(word => name.indexOf(word) >= 0) ? "line" : "ink";
-  const ATTRS = [["fill", "fill", "any"], ["stroke", "stroke", "any"], ["stop-color", "stop-color", "any"], ["bgcolor", "background-color", "back"], ["color", "color", "ink"]];
+  const ATTRS = [["fill", "any"], ["stroke", "any"], ["stop-color", "any"], ["flood-color", "any"], ["bgcolor", "back"], ["color", "ink"]];
   const kept = new WeakMap();
   const fixed = new Map();
   // One rule or one element's own style: what the page wrote, and what stands there for it now.
-  const decl = (style, on, el) => {
+  const LABEL = /(^|[ >+~,(])(text|tspan)([.:#[ ,>+~)]|$)/i;
+  const decl = (style, on, el, label) => {
+    // What fills the letters of a drawing is ink, whatever its lightness.
+    const inky = el ? el.tagName === "text" || el.tagName === "tspan" : !!label;
     let k = kept.get(style);
     const sign = () => style.cssText + (el ? ATTRS.map(a => el.getAttribute(a[0])).join("|") : "");
     if (k && k.gen === gen && k.sign === sign()) return;
-    if (!k) kept.set(style, (k = {props: new Map()}));
+    if (!k) kept.set(style, (k = {props: new Map(), attrs: new Map()}));
+    // A least height of one window is the height of the first frame, or the page would grow with its frame for ever.
+    if (["100vh", "100dvh", "100svh"].indexOf(style.getPropertyValue("min-height")) >= 0 && tall0)
+      style.setProperty("min-height", tall0 + "px", style.getPropertyPriority("min-height"));
+    // A layer over the whole window (a pop-up) needs a window: such a page scrolls inside its place.
+    if (style.getPropertyValue("position") === "fixed") {
+      const at = name => parseFloat(style.getPropertyValue(name)) === 0;
+      const whole = name => ["100%", "100vw", "100vh", "100dvh"].indexOf(style.getPropertyValue(name)) >= 0;
+      if (at("top") && at("left") && ((at("right") && at("bottom")) || (whole("width") && whole("height")))) veil = true;
+    }
     const tall = style.getPropertyValue("height");
     if (["100vh", "100dvh", "100svh"].some(word => tall.indexOf(word) >= 0)) mock = true;
     if (style.getPropertyValue("color-scheme")) scheme = true;
@@ -165,37 +184,41 @@ const LINK_SCRIPT = `(() => {
     const names = [...k.props.keys()];
     for (let at = 0; at < style.length; at++) if (names.indexOf(style[at]) < 0) names.push(style[at]);
     for (const name of names) {
-      const role = roleOf(name);
+      const role = name === "fill" && inky ? "ink" : roleOf(name);
       if (!role) continue;
       const cur = style.getPropertyValue(name);
       const e = k.props.get(name);
       const ours = e && cur === e[2];
-      if ((ours && e[3]) || (el && fixed.has(el) && fixed.get(el)[3] === name && fixed.get(el)[2] === cur)) continue;
+      if (el && fixed.has(el) && fixed.get(el)[3] === name && fixed.get(el)[2] === cur) continue;
       const orig = ours ? e[0] : cur;
       const prio = ours ? e[1] : style.getPropertyPriority(name);
       if (!orig || orig.length > 600 || (name === "background-image" && orig.indexOf("gradient") < 0)) {
         k.props.delete(name);
         continue;
       }
-      const next = role === "font" ? (on ? family(orig) : orig) : value(orig, role, on);
+      const face = role === "font" && family(orig);
+      if (face && face !== orig) colors = true;
+      const next = role === "font" ? (on ? face : orig) : value(orig, role, on);
       if (next !== cur) style.setProperty(name, next, prio);
       if (next !== orig) k.props.set(name, [orig, prio, style.getPropertyValue(name)]);
       else k.props.delete(name);
     }
+    // An attribute of a drawing or an old page weighs less than any rule of the page: it is translated where it stands.
     if (el)
-      for (const [attr, name, role] of ATTRS) {
+      for (const [attr, role] of ATTRS) {
         const raw = el.getAttribute(attr);
-        const e = k.props.get(name);
-        const cur = style.getPropertyValue(name);
-        if (raw === null || (cur && !(e && e[3] && cur === e[2]))) continue;
-        const next = value(raw, role, on);
-        if (next !== raw) {
-          style.setProperty(name, next);
-          k.props.set(name, ["", "", style.getPropertyValue(name), true]);
-        } else if (cur) {
-          style.removeProperty(name);
-          k.props.delete(name);
+        const e = k.attrs.get(attr);
+        if (raw === null) {
+          k.attrs.delete(attr);
+          continue;
         }
+        const orig = e && raw === e[1] ? e[0] : raw;
+        let next = orig.length > 600 ? orig : value(orig, attr === "fill" && inky ? "ink" : role, on);
+        // An old attribute (a font's color, a table's bgcolor) reads only the short way of writing a color.
+        if (next !== orig) next = next.replace(/rgb[(]([0-9]+), ([0-9]+), ([0-9]+)[)]/g, (all, r, g, b) => "#" + [r, g, b].map(v => (256 + +v).toString(16).slice(1)).join(""));
+        if (next !== raw) el.setAttribute(attr, next);
+        if (next !== orig) k.attrs.set(attr, [orig, next]);
+        else k.attrs.delete(attr);
       }
     k.gen = gen;
     k.sign = sign();
@@ -212,7 +235,7 @@ const LINK_SCRIPT = `(() => {
         }
         if (rule.selectorText && rule.style.getPropertyValue("background-image").indexOf("url(") >= 0 && pictures.indexOf(rule.selectorText) < 0)
           pictures.push(rule.selectorText);
-        decl(rule.style, on);
+        decl(rule.style, on, null, rule.selectorText && LABEL.test(rule.selectorText));
       }
       if (rule.cssRules) rulesOf(rule.cssRules, on);
     }
@@ -224,7 +247,7 @@ const LINK_SCRIPT = `(() => {
         rulesOf(sheet.cssRules, on);
       } catch (e) {}
     }
-    const marked = root.querySelectorAll("[style],[fill],[stroke],[stop-color],[bgcolor],[color]");
+    const marked = root.querySelectorAll("[style],[fill],[stroke],[stop-color],[flood-color],[bgcolor],[color]");
     for (let at = 0; at < marked.length && at < 20000; at++) if (marked[at].style) decl(marked[at].style, on, marked[at]);
     for (const selector of pictures.splice(0, 20)) {
       try {
@@ -291,15 +314,31 @@ const LINK_SCRIPT = `(() => {
         }
       todo.push([el, "rgb(" + best.join(", ") + ")", name]);
     };
+    // The body too: words may stand in it with nothing around them.
     const list = document.body.querySelectorAll("*");
-    for (let at = 0; at < list.length && at < 4000; at++) {
-      const el = list[at];
+    for (let at = -1; at < list.length && at < 4000; at++) {
+      const el = at < 0 ? document.body : list[at];
       if (el.ownerSVGElement !== undefined || !el.style) continue;
       let text = ["INPUT", "TEXTAREA", "SELECT"].indexOf(el.tagName) >= 0;
       for (let node = el.firstChild; node && !text; node = node.nextSibling) text = node.nodeType === 3 && !!node.data.trim();
       if (!text) continue;
       weigh(el, parse(getComputedStyle(el).color), backOf(el), "color");
     }
+    // What a shape is painted with: its own color, the first of a gradient, or what the shape it repeats has.
+    const paint = hit => {
+      let el = hit;
+      const ref = hit.tagName === "use" && document.getElementById((hit.getAttribute("href") || hit.getAttribute("xlink:href") || "").slice(1));
+      const shape = ref && (ref.matches("symbol,g,svg") ? ref.querySelector("rect,circle,ellipse,path,polygon") : ref);
+      if (shape && shape.parentNode.nodeType === 1 && getComputedStyle(shape).fill !== getComputedStyle(shape.parentNode).fill) el = shape;
+      const cs = getComputedStyle(el);
+      let fill = cs.fill;
+      if (fill.slice(0, 4) === "url(") {
+        const ramp = document.getElementById(fill.slice(4).split(")")[0].split('"').join("").slice(1));
+        const stop = ramp && ramp.querySelector("stop");
+        return stop ? parse(getComputedStyle(stop).stopColor) : null;
+      }
+      return parse(fill) || (fill.toLowerCase() === "currentcolor" ? parse(cs.color) : null);
+    };
     // A label in a drawing, on the shape under it.
     const labels = document.body.querySelectorAll("svg text");
     for (let at = 0; at < labels.length && at < 500; at++) {
@@ -307,12 +346,12 @@ const LINK_SCRIPT = `(() => {
       let back = null;
       for (const hit of box.width ? document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2) : []) {
         if (hit === el || hit.parentNode === el) continue;
-        const shape = hit.ownerSVGElement ? parse(getComputedStyle(hit).fill) : backOf(hit);
+        const shape = hit.ownerSVGElement ? paint(hit) : backOf(hit);
         if (hit.ownerSVGElement && !(shape && shape[3] >= 0.5)) continue;
         back = shape;
         break;
       }
-      weigh(el, parse(getComputedStyle(el).fill), back, "fill");
+      weigh(el, paint(el), back, "fill");
     }
     for (const [el, color, name] of todo) {
       const was = [el.style.getPropertyValue(name), el.style.getPropertyPriority(name)];
@@ -322,6 +361,7 @@ const LINK_SCRIPT = `(() => {
   };
   const translate = () => {
     const start = performance.now();
+    if (!tall0) tall0 = innerHeight;
     const change = dirty || look.textContent !== lookText;
     if (look.textContent !== lookText) {
       lookText = look.textContent;
@@ -353,15 +393,16 @@ const LINK_SCRIPT = `(() => {
       root.offsetHeight;
       look.sheet.deleteRule(0);
     }
+    took = performance.now() - start;
     if (change)
       try {
         performance.clearMeasures("cz-look");
         performance.measure("cz-look", {start, end: performance.now()});
       } catch (e) {}
   };
-  let timer = 0, ran = 0, told = "", must = false, pad = 0, shrunk = -1;
-  const watch = new MutationObserver(() => {
-    dirty = true;
+  let timer = 0, ran = 0, told = "", must = false, pad = 0, shrunk = -1, stood = null, before = null;
+  const watch = new MutationObserver(list => {
+    if (list.some(one => one.type !== "characterData")) dirty = true;
     ask();
   });
   const measure = () => {
@@ -373,7 +414,13 @@ const LINK_SCRIPT = `(() => {
     watch.takeRecords();
     const view = document.scrollingElement || root;
     const room = view.clientHeight;
-    let want = view.scrollHeight;
+    let want = view.scrollHeight, snug = false;
+    // A body that ends at the same place in a frame of another height has a height of its own, which counts.
+    const edge = body.getBoundingClientRect().bottom + view.scrollTop + (parseFloat(getComputedStyle(body).marginBottom) || 0);
+    if (!stood || stood[0] !== room) {
+      before = stood;
+      stood = [room, edge];
+    } else stood[1] = edge;
     if (want > room + 1) {
       if (room === shrunk) pad = Math.min(200, want - room);
       shrunk = -1;
@@ -388,10 +435,14 @@ const LINK_SCRIPT = `(() => {
         low = Math.max(low, (node.nodeType === 1 ? node : range).getBoundingClientRect().bottom);
       }
       want = Math.ceil(low + view.scrollTop + pad + ["marginBottom", "paddingBottom", "borderBottomWidth"].reduce((sum, name) => sum + (parseFloat(box[name]) || 0), 0));
-      if (room - want < 24) want = room;
-      else shrunk = want;
+      if (before && Math.abs(before[1] - edge) < 1) want = Math.max(want, Math.ceil(edge));
+      // A page a little shorter than its frame keeps it, and says so: it is no screen of its own.
+      if (room - want < 24) {
+        snug = room - want >= 2;
+        want = room;
+      } else shrunk = want;
     }
-    const say = {want: want + innerHeight - room, at: innerHeight, wide: view.scrollWidth > view.clientWidth + 1, own: design(), colors: colors || design(), scheme};
+    const say = {want: want + innerHeight - room, at: innerHeight, wide: view.scrollWidth > view.clientWidth + 1, own: design(), colors: colors || design() || !!document.querySelector("canvas"), scheme, snug, veil};
     const key = JSON.stringify(say);
     if (key === told && !must) return;
     told = key;
@@ -400,7 +451,11 @@ const LINK_SCRIPT = `(() => {
   };
   const ask = force => {
     must = must || force === true;
-    if (!timer) timer = later(measure, Math.max(0, 100 - (Date.now() - ran)));
+    if (timer && force !== true) return;
+    // A page that changes all the time is looked at less often the longer a look takes; the app's word is heard soon.
+    const gap = force === true ? 100 : Math.min(2000, Math.max(100, took * 10));
+    clearTimeout(timer);
+    timer = later(measure, Math.max(0, gap - (Date.now() - ran)));
   };
   port1.onmessage = ({data}) => {
     if (!data) return;
@@ -432,54 +487,4 @@ export function sandboxSrcdoc(html: string, look = ""): string {
   doc.head.prepend(meta, style, script);
   const doctype = doc.doctype ? "<!DOCTYPE html>" : "";
   return doctype + doc.documentElement.outerHTML;
-}
-
-/** Hand the page to the host's empty frame document, once, when that document says it is ready. */
-export function sendPage(ctx: Ctx, frame: HTMLIFrameElement, html: string): void {
-  const host = ctx.doc.defaultView;
-  if (!host) return;
-  const ready = (event: MessageEvent) => {
-    if (event.origin !== "null" || !event.source || event.source !== frame.contentWindow || event.data !== "cz-page-ready") return;
-    host.removeEventListener("message", ready);
-    // An opaque origin can only be addressed with "*"; the source check above names the frame.
-    frame.contentWindow.postMessage(html, "*");
-  };
-  host.addEventListener("message", ready);
-  ctx.cleanups.push(() => host.removeEventListener("message", ready));
-}
-
-/**
- * Accept one port from this frame, never an open request on the public message listener. A text on it is a link the
- * reader tapped; anything else is what our script reports of the page (`say`). Returns the way to send to that script;
- * what is sent before the port is there goes out when it comes.
- */
-export function connectPage(ctx: Ctx, frame: HTMLIFrameElement, say?: (data: unknown) => void): (message: object) => void {
-  const host = ctx.doc.defaultView;
-  if (!host) return () => undefined;
-  let port: MessagePort | undefined;
-  let waiting: object[] = [];
-  const connect = (event: MessageEvent) => {
-    if (event.origin !== "null" || !event.source || event.source !== frame.contentWindow || event.data !== "cz-page-links") return;
-    port = event.ports[0];
-    if (!port) return;
-    host.removeEventListener("message", connect);
-    port.onmessage = ({ data }: MessageEvent<unknown>) => {
-      if (typeof data !== "string") {
-        if (frame.isConnected) say?.(data);
-        return;
-      }
-      if (frame.isConnected && host.navigator.userActivation?.isActive && isWebUrl(data)) openLink(ctx, new URL(data).href);
-    };
-    for (const message of waiting) port.postMessage(message);
-    waiting = [];
-  };
-  host.addEventListener("message", connect);
-  ctx.cleanups.push(() => {
-    host.removeEventListener("message", connect);
-    port?.close();
-  });
-  return (message) => {
-    if (port) port.postMessage(message);
-    else waiting = [...waiting.slice(-8), message];
-  };
 }

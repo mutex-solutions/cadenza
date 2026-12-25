@@ -1,6 +1,7 @@
 // A web page drawn in the page: how its height is followed, and what goes into its frame.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PageHeight, fontCss, inPage, lookCss, readLook, safeColor, safeFont, type Look } from "./inpage.ts";
+import { fontCss, inPage, lookCss, readLook, safeColor, safeFont, type Look } from "./inpage.ts";
+import { PageHeight } from "./page-height.ts";
 import type { InPageArgs, PageLookName } from "../types.ts";
 
 const LOOK: Look = {
@@ -274,7 +275,7 @@ describe("the reader's fonts", () => {
 describe("one page", () => {
   afterEach(() => vi.useRealTimers());
 
-  function page(kept?: PageLookName) {
+  function page(kept?: PageLookName, scroller?: InPageArgs["scroller"]) {
     const wrap = document.createElement("div");
     wrap.className = "cz-page cz-measuring";
     wrap.innerHTML = '<p class="cz-loading">Loading page…</p>';
@@ -288,7 +289,18 @@ describe("one page", () => {
     document.body.append(box);
     const post = vi.fn<(m: object) => void>();
     const store = { get: vi.fn(() => kept), set: vi.fn() };
-    const args: InPageArgs = { doc: document, wrap, frame, line, full, sha: "abc", post, store, cleanups: [] };
+    const args: InPageArgs = {
+      doc: document,
+      wrap,
+      frame,
+      line,
+      full,
+      sha: "abc",
+      post,
+      store,
+      cleanups: [],
+      ...(scroller ? { scroller } : {}),
+    };
     const p = inPage(args);
     const first = p.css();
     wrap.append(frame);
@@ -397,6 +409,25 @@ describe("one page", () => {
     expect(post).toHaveBeenLastCalledWith({ fit: true });
   });
 
+  it("shows a design of its own with its first answer, also when that asks for another height", () => {
+    const { p, wrap } = page();
+    p.say({ want: 600, at: 600, own: true });
+    expect(wrap.classList.contains("cz-measuring")).toBe(true);
+    p.say({ want: 616, at: 600, own: true });
+    expect(wrap.classList.contains("cz-measuring")).toBe(false);
+  });
+
+  it("offers Full screen for a page as tall as its place, not for one that is only nearly so", () => {
+    const screen = page();
+    screen.p.say({ want: 600, at: 600 });
+    expect(screen.full.hidden).toBe(false);
+    const nearly = page();
+    nearly.p.say({ want: 600, at: 600, snug: true });
+    expect(nearly.full.hidden).toBe(true);
+    expect(nearly.line.hidden).toBe(true);
+    expect(nearly.wrap.classList.contains("cz-measuring")).toBe(false);
+  });
+
   it("shows a page that fills the screen at once, a design of its own when it answers in its look", () => {
     const plain = page();
     plain.p.say({ want: 900, at: 600 });
@@ -410,6 +441,37 @@ describe("one page", () => {
     expect(own.wrap.classList.contains("cz-measuring")).toBe(true);
     own.p.say({ want: 600, at: 600, own: true });
     expect(own.wrap.classList.contains("cz-measuring")).toBe(false);
+  });
+
+  it("gives a page with a layer over its whole window the height of the screen part, and Full screen", () => {
+    const { p, wrap, full, post } = page();
+    p.say({ want: 4000, at: 600, veil: true });
+    expect(wrap.style.getPropertyValue("--cz-page-h")).toBe("");
+    expect(post).toHaveBeenCalledWith({ fit: false });
+    expect(full.hidden).toBe(false);
+    expect(wrap.classList.contains("cz-measuring")).toBe(false);
+    p.say({ want: 4000, at: 600, veil: true });
+    expect(wrap.style.getPropertyValue("--cz-page-h")).toBe("");
+  });
+
+  it("scrolls to the place of a link the reader tapped in the page, by itself or through the host's scroller", () => {
+    const own = page();
+    own.args.frame.getBoundingClientRect = () => ({ height: 600, top: 120 }) as DOMRect;
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    own.p.say({ to: 2500 });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 2612, behavior: "instant" });
+    // No height comes of it, and nothing that is no number moves the post.
+    expect(own.wrap.style.getPropertyValue("--cz-page-h")).toBe("");
+    own.p.say({ to: "2500" });
+    own.p.say({ to: Infinity });
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    scrollBy.mockRestore();
+
+    const by = vi.fn();
+    const phone = page(undefined, { top: () => 300, by });
+    phone.args.frame.getBoundingClientRect = () => ({ height: 600, top: 1000 }) as DOMRect;
+    phone.p.say({ to: 9e9 });
+    expect(by).toHaveBeenCalledWith(1000 + 50_000 - 8 - 300);
   });
 
   it("sends the frame nothing but the style, whether it may scroll, and its height", () => {

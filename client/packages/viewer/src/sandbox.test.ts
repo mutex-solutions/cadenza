@@ -1,7 +1,7 @@
 // The sandbox policy and the only link path from a webpage to the host.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WEBPAGE_CSP, renderAttachment, sandboxSrcdoc, setLazyLoaders } from "./core.ts";
-import { connectPage, sendPage } from "./sandbox.ts";
+import { WEBPAGE_CSP, renderAttachment, renderPost, sandboxSrcdoc, setLazyLoaders } from "./core.ts";
+import { connectPage, sendPage } from "./page-port.ts";
 import { ref } from "./test/fixtures.ts";
 import { ctx, flush, installIO, options } from "./test/setup.ts";
 
@@ -129,6 +129,12 @@ describe("webpage links", () => {
     expect(send).not.toHaveBeenCalled();
     click(event);
     expect(send).toHaveBeenCalledExactlyOnceWith("https://example.org/");
+    // A link to the top of the page says only how far down that is; one made by the page's script says nothing.
+    doc.querySelector("a")!.setAttribute("href", "#top");
+    click({ ...event, isTrusted: false });
+    expect(send).toHaveBeenCalledTimes(1);
+    click(event);
+    expect(send).toHaveBeenLastCalledWith({ to: 0 });
   });
 
   it("accepts one port from the opaque frame and opens only web URLs with user activation", () => {
@@ -231,6 +237,30 @@ describe("webpage attachments", () => {
       expect(el.querySelector<HTMLElement>(".cz-page")!.style.getPropertyValue("--cz-page-h")).toBe("1200px");
       expect(port.postMessage).toHaveBeenLastCalledWith({ at: 1200 });
       el.remove();
+    } finally {
+      setLazyLoaders({ chart: never, diagram: never, inpage: never });
+    }
+  });
+
+  it("draw no page and listen to nothing when the post was closed while its file was on the way", async () => {
+    const never = () => Promise.reject(new Error("not here"));
+    setLazyLoaders({ chart: never, diagram: never, inpage: () => import("./lazy/inpage.ts") });
+    try {
+      const root = document.createElement("div");
+      document.body.append(root);
+      let arrive!: (text: string) => void;
+      const fetchText = vi.fn(() => new Promise<string>((done) => (arrive = done)));
+      const viewer = renderPost(root, [{ index: 0, file: ref("./report.html", "text/html") }], options({ fetchText }));
+      await flush();
+      expect(fetchText).toHaveBeenCalledOnce();
+      viewer.destroy();
+      const listens = vi.spyOn(window, "addEventListener");
+      arrive("<p>Report</p>");
+      await flush();
+      await flush();
+      expect(listens.mock.calls.map(([name]) => name)).not.toContain("cz-look");
+      expect(root.querySelector("iframe")).toBeNull();
+      listens.mockRestore();
     } finally {
       setLazyLoaders({ chart: never, diagram: never, inpage: never });
     }

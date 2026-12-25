@@ -4,102 +4,15 @@
 import { h } from "../dom.ts";
 import { keptPageLook } from "../page-look.ts";
 import type { InPage, InPageArgs, PageLookName } from "../types.ts";
+import { MAX_HEIGHT, PageHeight, type Step } from "./page-height.ts";
 
 /** Where the choice is kept when the host keeps none itself: this browser. */
 const inBrowser = keptPageLook(() => globalThis.localStorage);
 
-/** The lowest and the tallest a page is drawn; a taller one scrolls inside its frame. */
-const MIN_HEIGHT = 40;
-const MAX_HEIGHT = 50_000;
-/** How often in a row a page may answer a new height with yet another one before it counts as sized by its frame. */
-const CHASES = 3;
-/** At most this many changes of height in this many milliseconds; later ones wait. */
-const CHANGES = 20;
-const WINDOW_MS = 10_000;
 /** A frame that has not said its height by then is shown as it is. */
 const SHOW_AFTER_MS = 1500;
 /** The most font data handed to one page. */
 const FONT_BYTES = 400 * 1024;
-
-/** What following one report asks for. */
-export interface Step {
-  /** The new height of the frame; 0 is the height of the screen part, which the styles know. */
-  height?: number;
-  /** The height is quiet: the frame can be shown. */
-  settled?: boolean;
-  /** Too many changes: ask again (flush) in this many milliseconds. */
-  wait?: number;
-}
-
-/** Follows the heights a frame reports, within limits, and notices a page that only follows its frame. */
-export class PageHeight {
-  /** The height the frame has now; 0 until it is known. */
-  height: number;
-  /** The page is sized by its frame, so it keeps the height of the screen part and scrolls inside. */
-  fixed = false;
-  /** The page is taller than the limit and scrolls inside for the rest. */
-  capped = false;
-  /** The page is exactly as tall as the frame it was given: most likely a screen of its own, like a mock. */
-  filled = false;
-  private answered = false;
-  private ours = false;
-  private chase = 0;
-  private times: number[] = [];
-  private held: number | undefined;
-
-  constructor(screen: number) {
-    this.height = screen;
-  }
-
-  take(want: unknown, at: unknown, now: number): Step {
-    if (this.fixed || typeof want !== "number" || typeof at !== "number" || !Number.isFinite(want) || !Number.isFinite(at)) return {};
-    // Until we set a height the frame has the one of the screen part, which changes when the device is turned.
-    if (!this.ours) this.height = at;
-    // Measured before the frame had the height it has now.
-    if (Math.abs(at - this.height) > 1) return {};
-    const first = !this.answered;
-    this.answered = true;
-    this.capped = want > MAX_HEIGHT;
-    const next = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(want)));
-    if (Math.abs(next - this.height) <= 1) {
-      this.chase = 0;
-      this.held = undefined;
-      this.filled = !this.ours;
-      return { settled: true };
-    }
-    // The first measure at a height we set asks for another one: the page follows its frame.
-    this.chase = first && this.ours ? this.chase + 1 : 0;
-    // Also one that would shrink to nothing or grow past the limit in answer to us.
-    if (this.chase >= CHASES || (this.chase > 0 && Math.round(want) !== next)) {
-      this.fixed = true;
-      this.capped = false;
-      this.held = undefined;
-      return { height: 0, settled: true };
-    }
-    this.times = this.times.filter((t) => now - t < WINDOW_MS);
-    if (this.times.length >= CHANGES) {
-      this.held = next;
-      return { wait: (this.times[0] ?? now) + WINDOW_MS - now, settled: true };
-    }
-    return this.set(next, now);
-  }
-
-  /** Applies the height that had to wait. */
-  flush(now: number): Step {
-    if (this.fixed || this.held === undefined) return {};
-    return this.set(this.held, now);
-  }
-
-  private set(next: number, now: number): Step {
-    this.times.push(now);
-    this.height = next;
-    this.held = undefined;
-    this.answered = false;
-    this.filled = false;
-    this.ours = true;
-    return { height: next };
-  }
-}
 
 /** The look of the screen around a page, as the frame gets it. */
 export interface Look {
@@ -315,102 +228,18 @@ function appFonts(doc: Document, look: Look): Promise<string> {
   return fontCss(doc, look, loaded, load).catch(() => "");
 }
 
-/** Runs one web page in the page: see the top of this file. */
-export function inPage(a: InPageArgs): InPage {
-  const { doc, wrap, frame, full, line, post } = a;
+/** The look around a page and the reader's font files; says when either changed. */
+function watchLook(a: InPageArgs, changed: () => void): { look: () => Look; fonts: () => string } {
+  const { doc, wrap } = a;
   const view = doc.defaultView;
-  const now = () => Date.now();
-  let height: PageHeight | undefined;
   let look = readLook(wrap);
   let fonts = "";
-  let css = "";
-  const store = a.store ?? inBrowser;
-  let chosen = store.get(a.sha);
-  let mode: PageLookName = chosen ?? "theme";
-  let own = false;
-  let colors = false;
-  let scheme = false;
-  let waits = false;
-  let quiet = false;
-  let wide = false;
-  let isFull = false;
-  let fit = true;
-  let shown = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
-
-  const mine = h(doc, "button", { class: "cz-button", text: "My theme", attrs: { type: "button" } });
-  const original = h(doc, "button", { class: "cz-button", text: "Original", attrs: { type: "button" } });
-  const pick = h(
-    doc,
-    "div",
-    { class: "cz-page-look", attrs: { role: "group", "aria-label": "How this page looks", hidden: "" } },
-    mine,
-    original,
-  );
-  line.prepend(pick);
-
-  const build = () => lookCss(look, mode === "original", fonts, chosen === "theme");
-  const draw = () => {
-    mine.setAttribute("aria-pressed", String(mode === "theme"));
-    original.setAttribute("aria-pressed", String(mode === "original"));
-    pick.hidden = !(own || colors || chosen);
-    full.hidden = !(isFull || wide || height?.fixed || height?.capped || height?.filled);
-    line.hidden = pick.hidden && full.hidden;
-    // Where the browser passes it on, the page's own light and dark rules follow the reader's choice too.
-    // A page with light and dark rules of its own follows the reader's choice in Original too.
-    const dark = look.dark && (mode === "theme" || scheme);
-    frame.style.colorScheme = dark ? "dark" : "light";
-    frame.style.background = mode === "original" && !dark ? "#fff" : "";
-  };
-  const send = () => {
-    const next = build();
-    if (next !== css) post({ css: (css = next) });
-    draw();
-  };
-  const choose = (to: PageLookName) => {
-    if (mode === to && chosen === to) return;
-    mode = chosen = to;
-    store.set(a.sha, to);
-    send();
-  };
-  mine.addEventListener("click", () => choose("theme"));
-  original.addEventListener("click", () => choose("original"));
-
-  const show = () => {
-    if (shown) return;
-    shown = true;
-    wrap.classList.remove("cz-measuring");
-    wrap.querySelector(".cz-loading")?.remove();
-  };
-  const wantFit = () => {
-    const next = !(isFull || height?.fixed || height?.capped);
-    if (next !== fit) post({ fit: (fit = next) });
-  };
-  const apply = (step: Step) => {
-    if (step.height !== undefined) {
-      if (step.height) wrap.style.setProperty("--cz-page-h", `${step.height}px`);
-      else wrap.style.removeProperty("--cz-page-h");
-      // The frame measures again at its new height, also where the browser holds back its resize event.
-      post({ at: step.height });
-    }
-    if (step.wait !== undefined && !timer && view)
-      timer = view.setTimeout(() => {
-        timer = undefined;
-        if (!gone && height) apply(height.flush(now()));
-      }, step.wait);
-    wantFit();
-    // Once quiet it may be shown, also when it had to wait for its own look first.
-    quiet = quiet || !!step.settled || !!height?.capped;
-    if (quiet && !waits) show();
-    draw();
-  };
-
   const fontsFor = (l: Look) =>
     void appFonts(doc, l).then((text) => {
       if (gone || l !== look || text === fonts) return;
       fonts = text;
-      send();
+      changed();
     });
   fontsFor(look);
   // A font that arrives later is handed on then.
@@ -425,7 +254,7 @@ export function inPage(a: InPageArgs): InPage {
     if (next.font !== look.font || next.mono !== look.mono) fonts = "";
     look = next;
     fontsFor(look);
-    send();
+    changed();
   };
   const seen = view && typeof view.MutationObserver === "function" ? new view.MutationObserver(again) : undefined;
   seen?.observe(doc.documentElement, { attributes: true });
@@ -439,47 +268,196 @@ export function inPage(a: InPageArgs): InPage {
     dark?.removeEventListener?.("change", again);
     view?.removeEventListener("cz-look", again);
     doc.fonts?.removeEventListener?.("loadingdone", arrived);
+  });
+  return { look: () => look, fonts: () => fonts };
+}
+
+/** My theme and Original, at the start of the line under a page. */
+function lookSwitch(a: InPageArgs, choose: (to: PageLookName) => void) {
+  const mine = h(a.doc, "button", { class: "cz-button", text: "My theme", attrs: { type: "button" } });
+  const original = h(a.doc, "button", { class: "cz-button", text: "Original", attrs: { type: "button" } });
+  const pick = h(
+    a.doc,
+    "div",
+    { class: "cz-page-look", attrs: { role: "group", "aria-label": "How this page looks", hidden: "" } },
+    mine,
+    original,
+  );
+  a.line.prepend(pick);
+  mine.addEventListener("click", () => choose("theme"));
+  original.addEventListener("click", () => choose("original"));
+  return (mode: PageLookName, offered: boolean) => {
+    mine.setAttribute("aria-pressed", String(mode === "theme"));
+    original.setAttribute("aria-pressed", String(mode === "original"));
+    pick.hidden = !offered;
+  };
+}
+
+/** What the frame said of its page, read as yes or no. */
+function flags(data: object) {
+  const d = data as Record<string, unknown>;
+  const yes = (name: string) => d[name] === true;
+  const to = typeof d.to === "number" && Number.isFinite(d.to) ? Math.max(-MAX_HEIGHT, Math.min(MAX_HEIGHT, d.to)) : undefined;
+  const page = { want: d.want, at: d.at, to, wide: yes("wide"), own: yes("own"), colors: yes("colors"), scheme: yes("scheme") };
+  return { ...page, snug: yes("snug"), veil: yes("veil") };
+}
+
+/** What a page said of itself so far, and where showing it stands. */
+interface State {
+  own: boolean;
+  colors: boolean;
+  scheme: boolean;
+  wide: boolean;
+  waits: boolean;
+  quiet: boolean;
+  full: boolean;
+  gone: boolean;
+}
+
+/** Follows the height the frame reports: sets it, lets the page scroll inside where it must, and says when it is quiet. */
+function follow(a: InPageArgs, is: State, quiet: () => void) {
+  const view = a.doc.defaultView;
+  let height: PageHeight | undefined;
+  let fit = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wantFit = () => {
+    const next = !(is.full || height?.fixed || height?.capped);
+    if (next !== fit) a.post({ fit: (fit = next) });
+  };
+  const apply = (step: Step) => {
+    if (step.height !== undefined) {
+      if (step.height) a.wrap.style.setProperty("--cz-page-h", `${step.height}px`);
+      else a.wrap.style.removeProperty("--cz-page-h");
+      // The frame measures again at its new height, also where the browser holds back its resize event.
+      a.post({ at: step.height });
+    }
+    if (step.wait !== undefined && !timer && view)
+      timer = view.setTimeout(() => {
+        timer = undefined;
+        if (!is.gone && height) apply(height.flush(Date.now()));
+      }, step.wait);
+    wantFit();
+    // Once quiet it stays so for showing, also when it had to wait for its own look first.
+    is.quiet = is.quiet || !!step.settled || !!height?.capped;
+    quiet();
+  };
+  a.cleanups.push(() => {
     if (timer) view?.clearTimeout(timer);
   });
+  return {
+    start: (px: number) => void (height = new PageHeight(px)),
+    started: () => !!height,
+    /** The page scrolls inside its place, so Full screen has something to give. */
+    inside: () => !!(height?.fixed || height?.capped || height?.filled),
+    wantFit,
+    take(want: unknown, at: unknown, snug: boolean, veil: boolean) {
+      if (!height) return;
+      // A frame that fills the screen has no height to follow.
+      if (is.full) return quiet();
+      const step = veil ? height.fix() : height.take(want, at, Date.now());
+      // A page a little shorter than its place keeps it; it is no screen of its own.
+      if (snug) height.filled = false;
+      apply(step);
+    },
+  };
+}
 
+/** The frame's own light or dark (a page with rules for both follows it in Original too), and the white Original stands on. */
+function tint(frame: HTMLIFrameElement, dark: boolean, original: boolean) {
+  frame.style.colorScheme = dark ? "dark" : "light";
+  frame.style.background = original && !dark ? "#fff" : "";
+}
+
+/** The reader tapped a link to a place in the page: the post scrolls so that the place, this far down the frame, is at the top. */
+function jump(a: InPageArgs, to: number) {
+  const view = a.doc.defaultView;
+  const dy = a.frame.getBoundingClientRect().top + to - 8;
+  if (a.scroller) a.scroller.by(dy - a.scroller.top());
+  else view?.scrollBy?.({ top: dy, behavior: "instant" });
+}
+
+/** Runs `late` when the page had its time to say how tall it is. */
+function afterAMoment(a: InPageArgs, late: () => void) {
+  const view = a.doc.defaultView;
+  if (!view) return late();
+  const t = view.setTimeout(late, SHOW_AFTER_MS);
+  a.cleanups.push(() => view.clearTimeout(t));
+}
+
+/** Runs one web page in the page: see the top of this file. */
+export function inPage(a: InPageArgs): InPage {
+  const { wrap, frame, full, line, post } = a;
+  const store = a.store ?? inBrowser;
+  let css = "";
+  let chosen = store.get(a.sha);
+  let mode: PageLookName = chosen ?? "theme";
+  let shown = false;
+  const is: State = { own: false, colors: false, scheme: false, wide: false, waits: false, quiet: false, full: false, gone: false };
+
+  const build = () => lookCss(around.look(), mode === "original", around.fonts(), chosen === "theme");
+  const draw = () => {
+    const offered = is.own || is.colors || !!chosen;
+    mark(mode, offered);
+    full.hidden = !(is.full || is.wide || tall.inside());
+    line.hidden = !offered && full.hidden;
+    tint(frame, around.look().dark && (mode === "theme" || is.scheme), mode === "original");
+  };
+  const send = () => {
+    if (is.gone) return;
+    const next = build();
+    if (next !== css) post({ css: (css = next) });
+    draw();
+  };
+  const show = () => {
+    if (shown || is.waits) return;
+    shown = true;
+    wrap.classList.remove("cz-measuring");
+    wrap.querySelector(".cz-loading")?.remove();
+  };
+  const around = watchLook(a, send);
+  const mark = lookSwitch(a, (to) => {
+    if (mode === to && chosen === to) return;
+    mode = chosen = to;
+    store.set(a.sha, to);
+    send();
+  });
+  const tall = follow(a, is, () => {
+    if (is.quiet) show();
+    draw();
+  });
+  a.cleanups.push(() => (is.gone = true));
   draw();
   return {
     css: () => (css = build()),
     placed() {
-      height = new PageHeight(Math.round(frame.getBoundingClientRect().height));
-      if (view) {
-        const t = view.setTimeout(show, SHOW_AFTER_MS);
-        a.cleanups.push(() => view.clearTimeout(t));
-      } else show();
+      tall.start(Math.round(frame.getBoundingClientRect().height));
+      afterAMoment(a, () => {
+        is.waits = false;
+        show();
+      });
     },
     say(data) {
-      if (gone || !height || typeof data !== "object" || data === null) return;
-      const d = data as { want?: unknown; at?: unknown; wide?: unknown; own?: unknown; colors?: unknown; scheme?: unknown };
-      wide = d.wide === true;
-      colors = colors || d.colors === true;
-      scheme = scheme || d.scheme === true;
-      waits = false;
+      if (is.gone || !tall.started() || typeof data !== "object" || data === null) return;
+      const d = flags(data);
+      if (d.to !== undefined) return jump(a, d.to);
+      Object.assign(is, { wide: d.wide, colors: is.colors || d.colors, scheme: is.scheme || d.scheme, waits: false });
       // A page with a design meant as one is shown as its author made it, once, unless the reader chose.
-      if (d.own === true && !own) {
-        own = true;
+      if (d.own && !is.own) {
+        is.own = true;
         if (!chosen && mode === "theme") {
           mode = "original";
           // Shown with the answer to this, in its own look.
-          waits = !shown;
+          is.waits = !shown;
           send();
         }
       }
-      // A frame that fills the screen has no height to follow.
-      if (isFull) {
-        if (!waits) show();
-        return draw();
-      }
-      apply(height.take(d.want, d.at, now()));
+      if (is.full) show();
+      tall.take(d.want, d.at, d.snug, d.veil);
     },
     full(on) {
-      isFull = on;
-      if (on && !waits) show();
-      wantFit();
+      is.full = on;
+      if (on) show();
+      tall.wantFit();
       draw();
     },
   };

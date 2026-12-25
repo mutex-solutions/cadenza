@@ -10,9 +10,10 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
   template blocks (`renderBlock.ts` picks the block; one file per larger
   block), `src/media.ts` files, `src/diff.ts` diffs.
 - `src/sandbox.ts`: the sandboxed frame and CSP for agent webpages, and the
-  one script of ours that runs in it. `src/lazy/inpage.ts` (loaded with the
-  first webpage) follows the height that script reports and hands it the
-  reader's colors and fonts; `src/page-look.ts` keeps My theme or Original.
+  one script of ours that runs in it; `src/page-port.ts` is the closed port to
+  it. `src/lazy/inpage.ts` (loaded with the first webpage) follows the height
+  that script reports (`lazy/page-height.ts`) and hands it the reader's
+  colors and fonts; `src/page-look.ts` keeps My theme or Original.
   The script also turns the page's own grays and fonts into the theme's
   (My theme) and puts every value back for Original.
 - `src/spots.ts`: pinned-comment spots.
