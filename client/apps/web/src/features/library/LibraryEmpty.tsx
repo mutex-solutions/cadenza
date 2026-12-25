@@ -34,7 +34,7 @@ export function LibraryEmpty({ state, paired }: { state: LibraryState; paired: b
       </div>
     );
   const hint = f.q.trim()
-    ? S.library.searchLooksAt
+    ? S.library.searchTip
     : f.need
       ? "Questions, approvals and access requests show up here."
       : f.who === "yours"

@@ -41,6 +41,9 @@ type Store interface {
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
 	Sharing() sharing.Store
+	// SearchFill reads the artifacts search can't look inside yet, while the
+	// server runs.
+	SearchFill() *sqlstore.SearchFill
 	Ping(ctx context.Context) error
 	// PoolStats are the connection pools' counters, by pool name (metrics).
 	PoolStats() map[string]sql.DBStats

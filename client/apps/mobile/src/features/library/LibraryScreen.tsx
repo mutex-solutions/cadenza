@@ -28,6 +28,7 @@ import { ShareRequestCard } from "./ShareRequestCard";
 import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
 import { SignedOut } from "./SignedOut";
+import { StillReading } from "./StillReading";
 import { useAlwaysShown } from "./useAlwaysShown";
 import { useArchived } from "./useArchived";
 import { useFolded } from "./useFolded";
@@ -51,7 +52,8 @@ export interface LibraryScreenProps {
   sidebar?: boolean;
   /** Where the list was scrolled, kept while an artifact is open so Back returns there. */
   scroll?: ScrollKeep;
-  onOpen: (source: string, id: string) => void;
+  /** post: the version a search found its words in. */
+  onOpen: (source: string, id: string, post?: string) => void;
   onOpenLink: (text: string) => void;
   onSignIn: (sourceId: string) => void;
   /** Copy link and Who can read from a row's menu. */
@@ -215,6 +217,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
             {!view.query.trim() && shares.error && !offline ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
             ) : null}
+            {showingRecent ? null : <StillReading state={state} />}
             {rows.length && !showingRecent && nothingNeedsYou(state.libs, state.filter) ? (
               <LiveText testID="nothing-needs-you" style={[styles.note, { color: colors.text }]}>
                 {S.library.nothingNeedsYou}

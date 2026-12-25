@@ -192,7 +192,11 @@ func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []
 		tx.Rollback()
 		return err
 	}
-	return a.s.commit(ctx, tx, "commit import")
+	if err := a.s.commit(ctx, tx, "commit import"); err != nil {
+		return err
+	}
+	a.s.fill.Wake()
+	return nil
 }
 
 // deleteTries is how often an account deletion that the database ended for a

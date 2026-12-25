@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { FlatList } from "react-native";
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
+import { EMPTY_VIEW } from "@cadenza/app-state/test/library";
 import { ApiError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
@@ -96,7 +97,13 @@ describe("LibraryScreen", () => {
   it("opens a row in its source", async () => {
     const { props } = await setup();
     await fireEvent.press(screen.getByTestId("row-a1"));
-    expect(props.onOpen).toHaveBeenCalledWith("home", "a1");
+    expect(props.onOpen).toHaveBeenCalledWith("home", "a1", undefined);
+  });
+  it("opens the version a search found its words in", async () => {
+    const found = [libItem("a1", { title: "Checkout", found: { in: "text", post: "p_1" } })];
+    const { props } = await setup({ libs: [sourceLib("home", found, { counts })] });
+    await fireEvent.press(screen.getByTestId("row-a1"));
+    expect(props.onOpen).toHaveBeenCalledWith("home", "a1", "p_1");
   });
   it("highlights the open artifact", async () => {
     await setup(undefined, { selected: { source: "home", id: "y1" } });
@@ -467,9 +474,19 @@ describe("LibraryScreen scrolling", () => {
   it("says nothing matches a search, with what search looks at, and shows no empty source bands", async () => {
     await setup({ libs: [sourceLib("home", []), sourceLib("work", [])], filter: { ...EMPTY_FILTER, q: "zzzqq" } });
     expect(screen.getByText("Nothing matches “zzzqq”.")).toBeTruthy();
-    expect(screen.getByText("Search looks at titles, agents, computers and repos.")).toBeTruthy();
+    expect(screen.getByText("Every word has to match. Try fewer words, or only the start of one.")).toBeTruthy();
     expect(screen.queryByRole("header", { name: /^home, / })).toBeNull();
     expect(screen.queryByRole("header", { name: /^work, / })).toBeNull();
+  });
+  it("says in a search that a source still reads older artifacts, also when nothing matches", async () => {
+    const line = "Still reading older artifacts. Text in them is found soon.";
+    const reading = sourceLib("work", [], { view: { ...EMPTY_VIEW, stillReading: true } });
+    const filter = { ...EMPTY_FILTER, q: "zzzqq" };
+    const { library } = await setup({ libs: [sourceLib("home", []), reading], filter });
+    expect(screen.getByText(line)).toBeTruthy();
+    const libs = [sourceLib("home", []), sourceLib("work", [])];
+    await act(() => library.emit({ libs, allLibs: libs }));
+    expect(screen.queryByText(line)).toBeNull();
   });
   it("comes back where you left it: keeps the offset and scrolls there once the rows are laid out", async () => {
     const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);

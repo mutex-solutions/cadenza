@@ -1,7 +1,7 @@
 // What a library row says it needs, and how a screen reader reads the row.
 import type { AccessRequest, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, statusLabel, timeAgo } from "../format.ts";
-import { rowKind } from "./rowkind.ts";
+import { rowLine } from "./rowkind.ts";
 import { agentAtWork } from "./wording.ts";
 
 /** The status part of a row. */
@@ -48,5 +48,5 @@ export function rowAccessibleLabel(item: LibraryItem, status: RowStatus, now: nu
   const ago = timeAgo(item.updated_at, now);
   // "now" and dates (older than a week) read as they are.
   const when = ago === "now" || ago.includes("-") ? ago : `${ago} ago`;
-  return [item.title, rowKind(item), status.text, when].filter(Boolean).join(", ");
+  return [item.title, rowLine(item), status.text, when].filter(Boolean).join(", ");
 }

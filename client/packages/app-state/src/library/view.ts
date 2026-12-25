@@ -12,6 +12,8 @@ export interface Fresh {
   pages: LibraryItem[];
   next?: string;
   counts?: LibraryCounts;
+  /** The server still reads older artifacts: this search may miss text in them. */
+  stillReading?: boolean;
   /** By session id; undefined from a server that doesn't count sessions. */
   sessions?: Record<string, LibrarySessionCount>;
   /** Starred rows further down than the pages go. */
@@ -83,10 +85,32 @@ export function endsRecent(v: LibraryView, now: number): boolean {
   return !!end && now - end.updated_at < OLD_AFTER_MS;
 }
 
+function withoutFound(items: LibraryItem[]): LibraryItem[] {
+  return items.some((it) => it.found) ? items.map(({ found: _, ...it }) => it) : items;
+}
+
+/** The rows without where a search found its words: what they say until the answer to another search is here. */
+export function forgetFound(v: LibraryView): LibraryView {
+  return {
+    ...v,
+    pages: withoutFound(v.pages),
+    items: withoutFound(v.items),
+    waiting: withoutFound(v.waiting),
+    starred: withoutFound(v.starred),
+    needing: withoutFound(v.needing),
+    rest: Object.fromEntries(Object.entries(v.rest).map(([key, rows]) => [key, withoutFound(rows)])),
+  };
+}
+
 /** The order of Starred with stars it doesn't have yet at its end. */
 function withStars(v: LibraryView, starred = v.starred): readonly string[] {
   const more = starredRows(v.items, starred).filter((i) => !v.stars.includes(i.id));
   return more.length ? [...v.stars, ...more.map((i) => i.id)] : v.stars;
+}
+
+/** The search a view answers may miss text: a source shown says that it still reads older artifacts. */
+export function stillReading(q: string, views: readonly (LibraryView | undefined)[]): boolean {
+  return !!q.trim() && views.some((v) => v?.stillReading);
 }
 
 /** The view with the starred rows that lie further down than the pages. */

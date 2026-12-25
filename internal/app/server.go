@@ -195,6 +195,12 @@ func (s *Server) contentSecurityPolicy(public bool, added []string) string {
 	return webapp.ContentSecurityPolicy(files, reach, public && s.cfg.Accounts.TurnstileSiteKey != "")
 }
 
+// CatchUpSearch reads what search can't look inside yet, for a server that
+// is not started with Run (the benchmark).
+func (s *Server) CatchUpSearch(ctx context.Context) error {
+	return s.store.SearchFill().CatchUp(ctx, s.log)
+}
+
 // Handler is the server's HTTP handler (for tests).
 func (s *Server) Handler() http.Handler { return s.handler }
 
@@ -273,6 +279,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	go func() { errc <- serve(srv) }()
 	s.log.Info("cadenza server listening", s.listening()...)
+	start(func(ctx context.Context) { s.store.SearchFill().Run(ctx, s.log) })
 	s.saveSetupToken()
 	if s.banner != nil {
 		PrintAddresses(s.banner, s.cfg, s.setupToken, true)

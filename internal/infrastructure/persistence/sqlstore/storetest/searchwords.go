@@ -18,7 +18,7 @@ import (
 // searchTests are the search cases. They run on their own too (Search), on a
 // Postgres database whose locale knows no letter outside ASCII.
 func searchTests() map[string]func(*testing.T, Store) {
-	return map[string]func(*testing.T, Store){
+	tests := map[string]func(*testing.T, Store){
 		"LibrarySearch":        testLibrarySearch,
 		"LibraryHostile":       testLibraryHostile,
 		"LibraryHostileWords":  testLibraryHostileWords,
@@ -30,6 +30,10 @@ func searchTests() map[string]func(*testing.T, Store) {
 		"SearchAgentNames":     testSearchAgentNames,
 		"SearchPageTitles":     testSearchPageTitles,
 	}
+	for name, fn := range searchContentTests() {
+		tests[name] = fn
+	}
+	return tests
 }
 
 // Search runs only the search cases against stores made by open.

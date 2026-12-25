@@ -1,0 +1,338 @@
+// The index of search inside the content (search_parts): what writes it,
+// what builds an artifact's rows again, and the queries that read it. The
+// rows of deleted content are removed by triggers (schema 0063).
+
+package sqlstore
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// Execer runs statements: a transaction, or the pools.
+type Execer interface {
+	Querier
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// PartsVector is the Postgres search document of an index row. It must stay
+// exactly the expression of the search_parts_words index
+// (schema/postgres/0065_search_parts.sql).
+const PartsVector = `array_to_tsvector(string_to_array(p.words, ' '))`
+
+func bind(d Dialect, query string) string { return (&sqlBuilder{d: d}).finish(query) }
+
+// AddSearchParts stores a place's rows for an artifact. The place is stored
+// already: an artifact not read yet is read whole.
+func AddSearchParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string, parts []SearchPart) error {
+	if len(parts) == 0 {
+		return nil
+	}
+	if read, err := isIndexed(ctx, x, d, owner, threadID); err != nil {
+		return err
+	} else if !read {
+		return IndexThread(ctx, x, d, owner, threadID)
+	}
+	if err := addParts(ctx, x, d, owner, threadID, parts); err != nil {
+		return err
+	}
+	return refreshDoc(ctx, x, d, owner, threadID)
+}
+
+// refreshDoc writes the artifact's row of the SQLite word index again from
+// its places. PostgreSQL indexes the places themselves.
+func refreshDoc(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) error {
+	if d != SQLite {
+		return nil
+	}
+	if _, err := x.ExecContext(ctx, `DELETE FROM search_parts_fts WHERE rowid = (SELECT search_key FROM threads WHERE owner_id = ? AND id = ?)`,
+		string(owner), threadID); err != nil {
+		return err
+	}
+	_, err := x.ExecContext(ctx, `INSERT INTO search_parts_fts (rowid, words)
+SELECT t.search_key, group_concat(p.words, ' ') FROM threads t
+JOIN search_parts p ON p.owner_id = t.owner_id AND p.thread_id = t.id
+WHERE t.owner_id = ? AND t.id = ? AND t.search_key <> 0 GROUP BY t.search_key`, string(owner), threadID)
+	return err
+}
+
+func addParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string, parts []SearchPart) error {
+	q := bind(d, `INSERT INTO search_parts (owner_id, thread_id, kind, ref, page_id, page_title, pos, words) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+	for _, p := range parts {
+		if _, err := x.ExecContext(ctx, q, string(owner), threadID, p.Kind, p.Ref, p.PageID, p.PageTitle, p.Pos, p.Words); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// IndexPost stores a new version's places. A version that is not only a
+// question replaces the text of the one before it.
+func IndexPost(ctx context.Context, x Execer, d Dialect, p *library.Post) error {
+	if read, err := isIndexed(ctx, x, d, p.Owner, p.ThreadID); err != nil {
+		return err
+	} else if !read {
+		return IndexThread(ctx, x, d, p.Owner, p.ThreadID)
+	}
+	if !p.Question {
+		if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE owner_id = ? AND thread_id = ? AND kind = ?`),
+			string(p.Owner), p.ThreadID, librarydomain.FoundText); err != nil {
+			return err
+		}
+	}
+	if err := addParts(ctx, x, d, p.Owner, p.ThreadID, PostParts(p)); err != nil {
+		return err
+	}
+	return refreshDoc(ctx, x, d, p.Owner, p.ThreadID)
+}
+
+// IndexAgentReply stores the agent's reply to a reply, in place of an
+// earlier one. A reply that is gone gets nothing.
+func IndexAgentReply(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, replyID, text string) error {
+	rows, err := x.QueryContext(ctx, bind(d, `SELECT thread_id FROM replies WHERE owner_id = ? AND id = ?`), string(owner), replyID)
+	if err != nil {
+		return err
+	}
+	var threadID string
+	for rows.Next() {
+		if err := rows.Scan(&threadID); err != nil {
+			rows.Close()
+			return err
+		}
+	}
+	if err := closeRows(rows); err != nil || threadID == "" {
+		return err
+	}
+	if read, err := isIndexed(ctx, x, d, owner, threadID); err != nil {
+		return err
+	} else if !read {
+		return IndexThread(ctx, x, d, owner, threadID)
+	}
+	if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE ref = ? AND owner_id = ? AND kind = ?`),
+		replyID, string(owner), librarydomain.FoundReply); err != nil {
+		return err
+	}
+	if err := addParts(ctx, x, d, owner, threadID, AgentReplyParts(replyID, text)); err != nil {
+		return err
+	}
+	return refreshDoc(ctx, x, d, owner, threadID)
+}
+
+// isIndexed tells whether the artifact's words are in the index. It holds the
+// artifact's row until the transaction ends, so SearchFill can't read the
+// artifact between this answer and the caller's own change.
+func isIndexed(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) (bool, error) {
+	if _, err := lockThread(ctx, x, d, owner, threadID); err != nil {
+		return false, err
+	}
+	return marked(ctx, x, d, threadID)
+}
+
+func marked(ctx context.Context, x Execer, d Dialect, threadID string) (bool, error) {
+	return hasRow(ctx, x, bind(d, `SELECT 1 FROM search_read WHERE thread_id = ?`), threadID)
+}
+
+// lockThread locks the artifact's row; false when it is gone. SQLite has one
+// writer, so there it only looks.
+func lockThread(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) (bool, error) {
+	q := `SELECT 1 FROM threads WHERE owner_id = ? AND id = ?`
+	if d == Postgres {
+		q += ` FOR UPDATE`
+	}
+	return hasRow(ctx, x, bind(d, q), string(owner), threadID)
+}
+
+// hasRow tells whether the query has a row.
+func hasRow(ctx context.Context, x Querier, query string, args ...any) (bool, error) {
+	rows, err := x.QueryContext(ctx, query, args...)
+	if err != nil {
+		return false, err
+	}
+	some := rows.Next()
+	return some, closeRows(rows)
+}
+
+// IndexThread builds an artifact's rows again from what is stored, and marks
+// it as read: its newest version that is not only a question, its question
+// posts, its questions and its replies. It gives what the writes above gave
+// one by one.
+func IndexThread(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) error {
+	if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE owner_id = ? AND thread_id = ?`), string(owner), threadID); err != nil {
+		return err
+	}
+	posts, err := indexedPosts(ctx, x, d, owner, threadID)
+	if err != nil {
+		return err
+	}
+	var all []SearchPart
+	for i := range posts {
+		all = append(all, PostParts(&posts[i])...)
+	}
+	more, err := talkParts(ctx, x, d, owner, threadID)
+	if err != nil {
+		return err
+	}
+	if err := addParts(ctx, x, d, owner, threadID, append(all, more...)); err != nil {
+		return err
+	}
+	if _, err := x.ExecContext(ctx, bind(d, `INSERT INTO search_read (thread_id) VALUES (?) ON CONFLICT DO NOTHING`), threadID); err != nil {
+		return err
+	}
+	return refreshDoc(ctx, x, d, owner, threadID)
+}
+
+// indexedPosts are the posts whose text is indexed, with their attachments:
+// every question post, and the newest of the others.
+func indexedPosts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) ([]library.Post, error) {
+	rows, err := x.QueryContext(ctx, bind(d, `SELECT p.id, p.summary, p.question FROM posts p
+WHERE p.owner_id = ? AND p.thread_id = ?
+  AND (p.question OR p.seq = (SELECT MAX(n.seq) FROM posts n WHERE n.owner_id = p.owner_id AND n.thread_id = p.thread_id AND NOT n.question))
+ORDER BY p.seq`), string(owner), threadID)
+	if err != nil {
+		return nil, err
+	}
+	var posts []library.Post
+	for rows.Next() {
+		p := library.Post{Owner: owner, ThreadID: threadID}
+		if err := rows.Scan(&p.ID, &p.Summary, &p.Question); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		posts = append(posts, p)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for i := range posts {
+		rows, err := x.QueryContext(ctx, bind(d, `SELECT template, data, view FROM attachments WHERE post_id = ? ORDER BY idx`), posts[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var a library.Attachment
+			var data, view string
+			if err := rows.Scan(&a.Template, &data, &view); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			a.Data, a.View = json.RawMessage(data), json.RawMessage(view)
+			posts[i].Attachments = append(posts[i].Attachments, a)
+		}
+		if err := closeRows(rows); err != nil {
+			return nil, err
+		}
+	}
+	return posts, nil
+}
+
+// talkParts are the rows of an artifact's questions and replies.
+func talkParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) ([]SearchPart, error) {
+	var out []SearchPart
+	rows, err := x.QueryContext(ctx, bind(d, `SELECT id, text, choices, details FROM questions WHERE owner_id = ? AND thread_id = ? ORDER BY created_at, id`),
+		string(owner), threadID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var q library.Question
+		var choices, details string
+		if err := rows.Scan(&q.ID, &q.Text, &choices, &details); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		// What is empty or can't be read has no words.
+		_ = json.Unmarshal([]byte(choices), &q.Choices)
+		_ = json.Unmarshal([]byte(details), &q.Detail)
+		out = append(out, QuestionParts(&q)...)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	rows, err = x.QueryContext(ctx, bind(d, `SELECT id, choice, text, note, agent_reply FROM replies WHERE owner_id = ? AND thread_id = ? ORDER BY seq, id`),
+		string(owner), threadID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var r library.Reply
+		if err := rows.Scan(&r.ID, &r.Choice, &r.Text, &r.Note, &r.AgentReply); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, ReplyParts(&r)...)
+		out = append(out, AgentReplyParts(r.ID, r.AgentReply)...)
+	}
+	return out, closeRows(rows)
+}
+
+func closeRows(rows *sql.Rows) error {
+	err := rows.Err()
+	if cerr := rows.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// contentMatch is the artifact having a place with a word that starts with
+// part, which holds no ASCII but letters and digits (see indexMatch).
+func (b *sqlBuilder) contentMatch(owner, part string) string {
+	if b.d == SQLite {
+		// One index row per artifact, numbered like the title index.
+		return "t.search_key IN (SELECT rowid FROM search_parts_fts WHERE search_parts_fts MATCH " + b.arg(`"`+part+`"*`) + ")"
+	}
+	return "t.id IN (SELECT p.thread_id FROM search_parts p WHERE p.owner_id = " + b.same(owner) + " AND " + b.partMatch(part) + ")"
+}
+
+// partMatch is the index row p having a word that starts with part.
+func (b *sqlBuilder) partMatch(part string) string {
+	if b.d == Postgres {
+		return PartsVector + " @@ CAST(" + b.arg("'"+part+"':*") + " AS tsquery)"
+	}
+	// The SQLite index knows artifacts, not places: the words of the few
+	// places of a page are read. A part has no LIKE wildcard in it.
+	return "(' ' || p.words) LIKE " + b.arg("% "+part+"%")
+}
+
+// LibraryFoundSQL reads, for the given artifacts of the owner, every place
+// that matches at least one of the words, with a 0 or 1 per word after the
+// place's columns. A word is split as textMatch splits it, and every piece
+// must match the same place.
+func LibraryFoundSQL(d Dialect, owner string, ids, words []string) (string, []any) {
+	b := &sqlBuilder{d: d}
+	flags := make([]string, len(words))
+	names := make([]string, len(words))
+	for i, w := range words {
+		pieces := library.SearchWords(w)
+		conds := make([]string, len(pieces))
+		for j, p := range pieces {
+			conds[j] = b.partMatch(p)
+		}
+		cond := "1 = 0"
+		if len(conds) > 0 {
+			cond = strings.Join(conds, " AND ")
+		}
+		names[i] = "m" + strconv.Itoa(i)
+		flags[i] = boolean(cond) + " AS " + names[i]
+	}
+	query := `SELECT x.thread_id, x.kind, x.ref, x.page_id, x.page_title, x.pos, ` + strings.Join(prefixed("x.", names), ", ") + `
+FROM (SELECT p.thread_id, p.kind, p.ref, p.page_id, p.page_title, p.pos, p.key, ` + strings.Join(flags, ", ") + `
+  FROM search_parts p WHERE p.owner_id = ` + b.arg(owner) + ` AND p.thread_id IN (` + b.list(ids) + `)) x
+WHERE ` + strings.Join(prefixed("x.", names), " + ") + ` > 0
+ORDER BY x.thread_id, x.key`
+	return b.finish(query), b.args
+}
+
+func prefixed(prefix string, names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = prefix + n
+	}
+	return out
+}

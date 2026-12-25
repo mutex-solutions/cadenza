@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 )
@@ -27,13 +28,9 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 	if err != nil {
 		return Page{}, err
 	}
-	if len(f.Words) > 0 {
-		// One small read: names are matched in Go (see Places).
-		places, err := s.store.LibraryPlaces(ctx, owner)
-		if err != nil {
-			return Page{}, err
-		}
-		f.Places = places.Match(f.Words, searchtext.Name, accessdomain.AgentLabel)
+	reading, err := s.prepareSearch(ctx, owner, &f)
+	if err != nil {
+		return Page{}, err
 	}
 	// Taken before reading: whatever commits later is in the events after
 	// it, so a client following them misses nothing (it may see a change
@@ -51,6 +48,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		var stop func()
 		counts, stop = beside(ctx, func(ctx context.Context) ([]CountRow, error) { return s.store.LibraryCounts(ctx, owner, f) })
 		defer stop()
+		out.StillReading = reading
 	}
 	rows, err := s.store.LibraryPage(ctx, owner, PageQuery{Filter: f, After: after, Limit: limit + 1})
 	pageRead()
@@ -69,6 +67,9 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		if out.Sessions, err = s.store.LibrarySessionCounts(ctx, owner, ids, f); err != nil {
 			return Page{}, err
 		}
+	}
+	if err := s.setFound(ctx, owner, f.Words, out.Items); err != nil {
+		return Page{}, err
 	}
 	if counts != nil {
 		rows, err := counts()
@@ -103,6 +104,22 @@ func beside[T any](ctx context.Context, read func(context.Context) (T, error)) (
 		return out, err
 	}
 	return wait, func() { cancel(); <-done }
+}
+
+// prepareSearch gives the filter the machines, agents and repos each word
+// names (names are matched in Go, see Places), and tells whether the search may
+// miss text that is not read yet. It asks before the rows are read: a fill that
+// ends in between would otherwise hide that they miss some.
+func (s *Service) prepareSearch(ctx context.Context, owner kernel.OwnerID, f *Filter) (reading bool, err error) {
+	if len(f.Words) == 0 {
+		return false, nil
+	}
+	places, err := s.store.LibraryPlaces(ctx, owner)
+	if err != nil {
+		return false, err
+	}
+	f.Places = places.Match(f.Words, searchtext.Name, accessdomain.AgentLabel)
+	return s.store.SearchBehind(ctx, owner)
 }
 
 // sessionIDs are the agent sessions with a row on the page, each once.
@@ -141,6 +158,33 @@ func (s *Service) items(ctx context.Context, owner kernel.OwnerID, rows []PageRo
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+// setFound says on each row of a search where inside the artifact the words
+// are, in one read for the page. A copy shared with you is found by its title only.
+func (s *Service) setFound(ctx context.Context, owner kernel.OwnerID, words []string, items []Item) error {
+	if len(words) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.SharedURL == "" && it.Author != permissiondomain.AuthorShared {
+			ids = append(ids, it.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	found, err := s.store.LibraryFound(ctx, owner, ids, words)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		if parts := found[items[i].ID]; len(parts) > 0 {
+			items[i].Found = PickFound(items[i].Title, words, parts)
+		}
+	}
+	return nil
 }
 
 // rowFacts reads the page's row facts in one go; shared copies have none.

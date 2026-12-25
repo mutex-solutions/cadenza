@@ -16,6 +16,7 @@ import {
   addPage,
   dropRow,
   EMPTY_VIEW,
+  forgetFound,
   holdView,
   keepBrought,
   openBox,
@@ -108,6 +109,11 @@ export class SourcesLibraryStore {
 
   /** Applies a filter and reloads every source's first page, in a new order. */
   async setFilter(f: LibraryFilter): Promise<void> {
+    // The rows stay until the answers come, but where the last search found its words is not true of this one.
+    if (f.q !== this.state.filter.q) {
+      for (const [id, l] of this.loaded) this.loaded.set(id, { ...l, view: forgetFound(l.view) });
+      this.publish();
+    }
     this.set({ filter: f, loading: true, error: null });
     await this.reloadAll(true);
   }

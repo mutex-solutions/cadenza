@@ -839,6 +839,13 @@ export interface LibraryCounts {
   authors: LibraryGroupCount[];
 }
 
+export interface LibraryFound {
+  in: string;
+  post?: string;
+  page?: string;
+  page_title?: string;
+}
+
 export interface LibraryGroupCount {
   key: string;
   name?: string;
@@ -863,6 +870,7 @@ export interface LibraryItem extends ThreadSummary, LibraryRowExtras {
   needs_you?: boolean;
   shared_url?: string;
   groups: LibraryGroups;
+  found?: LibraryFound;
 }
 
 export interface LibraryPage {
@@ -870,6 +878,7 @@ export interface LibraryPage {
   next?: string;
   counts?: LibraryCounts;
   as_of: number;
+  still_reading?: boolean;
   sessions?: LibrarySessionCount[];
 }
 

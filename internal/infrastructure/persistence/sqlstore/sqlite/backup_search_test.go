@@ -50,3 +50,45 @@ func TestRestoreChecksTheSearchIndex(t *testing.T) {
 		t.Fatalf("a copy with a broken search index must fail: %v", err)
 	}
 }
+
+// The same for the index of search inside the content: a copy whose word
+// index lost a row's words is refused.
+func TestRestoreChecksTheContentIndex(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "cadenza.db")
+	st, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	th := library.NewThread(library.Actor{Owner: "o", SessionID: "s", MachineID: "m"}, "Fix checkout", time.Now())
+	if err := st.Library().CreateThread(ctx, th); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Library().CreatePost(ctx, &library.Post{ID: "p_1", Owner: "o", ThreadID: th.ID, Seq: 1, SessionID: "s", RetryID: "r",
+		Summary: "harbour lighthouse", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cp := filepath.Join(t.TempDir(), "copy.sqlite")
+	v, _, err := Snapshot(ctx, path, cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkCopy(ctx, cp); err != nil {
+		t.Fatalf("a whole copy must pass: %v", err)
+	}
+	db, err := sql.Open("sqlite", cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`DELETE FROM search_parts_fts WHERE rowid = (SELECT min(rowid) FROM search_parts_fts)`)
+	if cerr := db.Close(); err != nil || cerr != nil {
+		t.Fatal(err, cerr)
+	}
+	err = Restore(ctx, cp, filepath.Join(t.TempDir(), "x.db"), v, false)
+	if err == nil || !strings.Contains(err.Error(), "search index disagrees with its search_parts") {
+		t.Fatalf("a copy with a broken content index must fail: %v", err)
+	}
+}

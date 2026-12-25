@@ -332,6 +332,9 @@ type named struct {
 	// action is what the agent does with it, refused on the owner's canvas,
 	// which takes versions only; "" when that is checked elsewhere.
 	action string
+	// lock keeps the thread as it is read here until the transaction ends:
+	// for a change that would otherwise land in a thread just deleted.
+	lock bool
 }
 
 // inThread checks that what the agent named is in a thread it may continue.
@@ -341,8 +344,12 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 	}
 	var t *Thread
 	if n.loadErr == nil {
+		read := getThread
+		if n.lock {
+			read = getThreadForUpdate
+		}
 		var err error
-		if t, err = getThread(ctx, r, a, n.threadID); err != nil {
+		if t, err = read(ctx, r, a, n.threadID); err != nil {
 			return err
 		}
 	}

@@ -53,7 +53,7 @@ func TestSearchAfterImport(t *testing.T) {
 func TestArchiveCoversEveryTable(t *testing.T) {
 	s := openMemory(t)
 	rows, err := s.p.QueryContext(context.Background(), `SELECT name FROM sqlite_master WHERE type = 'table'
-AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'threads_search%'`)
+AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'threads_search%' AND name NOT LIKE 'search_parts_fts%'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,13 +100,20 @@ func upgrade(t *testing.T, check func(*testing.T, *sql.DB, string, func(*testing
 // Artifacts from before the search words are found after the upgrade, also
 // when a backup taken before it is restored.
 func TestUpgradeSearch(t *testing.T) {
+	upgraded(t, storetest.SeedOldSearch, func(t *testing.T, s *Store) { storetest.CheckOldSearch(t, s) })
+}
+
+// upgraded seeds a database at an older schema, then opens it, and a
+// restored backup of it, with this version and checks each.
+func upgraded(t *testing.T, seed func(*testing.T, *sql.DB, string), check func(*testing.T, *Store)) {
+	t.Helper()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
 	db, err := sqlstore.OpenDB("sqlite", dsnFor(path, roleWriter), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	storetest.SeedOldSearch(t, db, "sqlite")
+	seed(t, db, "sqlite")
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +130,7 @@ func TestUpgradeSearch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		storetest.CheckOldSearch(t, s)
+		check(t, s)
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}

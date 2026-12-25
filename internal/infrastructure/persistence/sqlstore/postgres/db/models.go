@@ -561,6 +561,22 @@ type RetentionSetting struct {
 	AgentsArchiveOthers bool
 }
 
+type SearchPart struct {
+	Key       int64
+	OwnerID   string
+	ThreadID  string
+	Kind      string
+	Ref       string
+	PageID    string
+	PageTitle string
+	Pos       int64
+	Words     string
+}
+
+type SearchRead struct {
+	ThreadID string
+}
+
 type SecurityLog struct {
 	ID       string
 	OwnerID  string

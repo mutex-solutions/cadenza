@@ -200,6 +200,9 @@
   color: var(--text2);
   font-size: 0.8125rem;
 }
+.lt-sub .reading {
+  display: block;
+}
 .lt-sub .cnt {
   all: unset;
   font-weight: 600;

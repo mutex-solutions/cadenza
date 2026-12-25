@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -131,6 +133,7 @@ func testLostUpdates(t *testing.T, s Store) {
 		"agent reply taken back": agentReplyToAReplyThatIsGone,
 		"comment in two sends":   queuedCommentInTwoSendsAtOnce,
 		"comment sent twice":     commentSentTwiceAtOnce,
+		"agent reply, deleted":   agentReplyInADeletedArtifact,
 	} {
 		t.Run(name, func(t *testing.T) { fn(t, s) })
 	}
@@ -328,6 +331,49 @@ func queuedCommentInTwoSendsAtOnce(t *testing.T, s Store) {
 			t.Fatalf("pair %d: calls named %s and %s, %d comments stored, want one", p, first[p], second[p], len(stored))
 		}
 	}
+}
+
+// beforePolicy has the default policy, and runs do before it gives it.
+type beforePolicy struct {
+	library.Permissions
+	do func() error
+}
+
+func (p beforePolicy) Policy(_ context.Context, v permissiondomain.Viewer, _ string) (*permissiondomain.Policy, error) {
+	return permissiondomain.NewPolicy(v, permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel}), p.do()
+}
+
+type noSessions struct{ library.Sessions }
+
+func (noSessions) Session(context.Context, kernel.OwnerID, string) (*accessdomain.AgentSession, error) {
+	return nil, kernel.NotFound("no session")
+}
+
+// An artifact the owner deletes while the agent replies in it stays gone: the
+// reply is refused, and its words are not found.
+func agentReplyInADeletedArtifact(t *testing.T, s Store) {
+	w := newAgentWork(t, s, "Plan", false)
+	note, err := libraryOver(s.Library()).AddReply(ctx, owner, library.ReplyInput{PostID: w.post, Kind: librarydomain.ReplyNote, Text: "hi"})
+	must(t, err)
+	remove := func(r library.Repo) error {
+		th, err := r.GetThread(ctx, owner, w.thread)
+		if err != nil {
+			return err
+		}
+		return r.RemoveArtifact(ctx, th, t0)
+	}
+	// A refused first try rolls back and takes the deletion with it, so the
+	// deletion is made for good before the second.
+	lib := library.NewService(library.Deps{Store: &meanwhile{Store: s.Library(), on: "thread", change: remove},
+		Files: storedFiles{}, Renderer: plainText{}, Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0),
+		Permissions: beforePolicy{do: func() error { return s.Library().InTx(ctx, remove) }}, Sessions: noSessions{}})
+	err = lib.AgentReply(ctx, w.a, note.ReplyID, "quayside")
+	found, ferr := s.Library().LibraryFound(ctx, owner, []string{w.thread}, []string{"quayside"})
+	must(t, ferr)
+	if len(found) != 0 {
+		t.Errorf("the deleted artifact has words in the index again: %+v", found)
+	}
+	wantNotFound(t, err)
 }
 
 func replaceKeepsAnAnswer(t *testing.T, s Store) {

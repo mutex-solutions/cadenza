@@ -70,6 +70,8 @@ var NotArchived = map[string]string{
 	"unsent_marks":           "they name words kept on devices, which sign in again",
 	"session_cursors":        "agent inbox positions; sessions start again",
 	"search_keys":            "the search index, rebuilt on import",
+	"search_parts":           "the search index, rebuilt on import",
+	"search_read":            "the search index, rebuilt on import",
 	"settings":               "the server's own settings; what an account keeps there belongs to this server",
 	"accounts":               "the account is made by signing up on the new server",
 	"invites":                "the server's invitations",

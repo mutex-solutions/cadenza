@@ -38,6 +38,7 @@ type Store interface {
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
 	Sharing() sharing.Store
+	SearchFill() *sqlstore.SearchFill
 }
 
 // Run runs every test against stores made by open. Each call to open must

@@ -35,6 +35,7 @@ func TestLibraryStatementsReadOnce(t *testing.T) {
 		allRows     = "SEARCH t USING COVERING INDEX threads_owner_counts (owner_id=?)\n"
 		machineRows = "SEARCH t USING COVERING INDEX threads_owner_counts (owner_id=? AND machine_id=?)\n"
 		words       = "SCAN threads_search"
+		content     = "SCAN search_parts_fts"
 		reports     = "LIST SUBQUERY 1\nSEARCH d USING INDEX reports_by_status (status=?)\n"
 		twin        = "SEARCH o USING INDEX copy_heads_original (artifact_id=? AND owner_id=?)\n"
 	)
@@ -47,9 +48,12 @@ func TestLibraryStatementsReadOnce(t *testing.T) {
 		{"the artifacts, for the counts of a filter", counts(approved), allRows, 1},
 		{"the artifacts, for the counts of a machine", counts(library.Filter{MachineID: "m"}), allRows, 1},
 		{"the artifacts of that machine", counts(library.Filter{MachineID: "m"}), machineRows, 1},
-		{"the search index, for the counts of two words", counts(search), words, 1},
-		{"the search index, for a page of two words", page(search), words, 1},
-		{"the search index, when a word is a machine's name", page(named), words, 2},
+		// A word may be in the title and the other in the content: each is looked up in both.
+		{"the titles, for the counts of two words", counts(search), words, 2},
+		{"the content, for the counts of two words", counts(search), content, 2},
+		{"the titles, for a page of two words", page(search), words, 2},
+		{"the content, for a page of two words", page(search), content, 2},
+		{"the titles, when a word is a machine's name", page(named), words, 2},
 		{"the reports, for the received copies a search reads", received(0), reports, 1},
 		{"the reports, for a page of received copies", received(51), reports, 1},
 		{"the other copies of an original", received(0), twin, 1},

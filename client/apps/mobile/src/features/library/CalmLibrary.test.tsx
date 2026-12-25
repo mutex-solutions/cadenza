@@ -205,7 +205,7 @@ describe("rows stay where they are", () => {
     expect(screen.getByTestId("nothing-needs-you")).toHaveTextContent("Nothing needs you.");
     expect(screen.getByRole("button", { name: "Needs you, 0" }).props.accessibilityState).toMatchObject({ selected: true });
     await fireEvent.press(screen.getByTestId("row-s1-1"));
-    expect(props.onOpen).toHaveBeenCalledWith("home", "s1-1");
+    expect(props.onOpen).toHaveBeenCalledWith("home", "s1-1", undefined);
     await act(async () => void (await screen.getByTestId("library").props.refreshControl.props.onRefresh()));
     expect(shown()).toEqual([]);
   });

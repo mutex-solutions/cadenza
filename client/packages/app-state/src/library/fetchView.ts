@@ -11,7 +11,7 @@ type Lists = Pick<Client, "call">;
 /** The first page of a query, and further ones until they go as far down as the rows in `held`. */
 async function pagesOf(client: Lists, query: LibraryQuery, want: number, held: readonly LibraryItem[]) {
   let page: LibraryPage = await client.call("library", { query: { ...query, limit: Math.min(MAX_LIMIT, want) } });
-  const { counts } = page;
+  const { counts, still_reading: stillReading } = page;
   let sessions = withSessions(undefined, page);
   const items = [...page.items];
   for (let end = items.at(-1); page.next && page.items.length && end; end = items.at(-1)) {
@@ -26,7 +26,7 @@ async function pagesOf(client: Lists, query: LibraryQuery, want: number, held: r
     sessions = withSessions(sessions, page);
     if (page.next === cursor) break;
   }
-  return { items, counts, sessions, next: page.next || undefined };
+  return { items, counts, stillReading, sessions, next: page.next || undefined };
 }
 
 export interface FetchOptions {

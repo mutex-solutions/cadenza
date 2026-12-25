@@ -178,7 +178,10 @@ func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 	if err := r.addArtifactFiles(ctx, p.Owner, p.ThreadID, p.Files); err != nil {
 		return err
 	}
-	return r.addBlockNames(ctx, p)
+	if err := r.addBlockNames(ctx, p); err != nil {
+		return err
+	}
+	return wrap(sqlstore.IndexPost(ctx, r.write, dialect, p), "index the post")
 }
 
 func (r *repo) withAttachments(ctx context.Context, p db.Post) (*library.Post, error) {
@@ -282,7 +285,11 @@ func (r *repo) CreateReply(ctx context.Context, x *library.Reply) error {
 	for _, f := range x.Files {
 		hashes = append(hashes, f.SHA256, f.PreviewSHA256)
 	}
-	return r.addArtifactFiles(ctx, x.Owner, x.ThreadID, hashes)
+	if err := r.addArtifactFiles(ctx, x.Owner, x.ThreadID, hashes); err != nil {
+		return err
+	}
+	parts := append(sqlstore.ReplyParts(x), sqlstore.AgentReplyParts(x.ID, x.AgentReply)...)
+	return wrap(sqlstore.AddSearchParts(ctx, r.write, dialect, x.Owner, x.ThreadID, parts), "index the reply")
 }
 
 // addArtifactFiles records that the files belong to the thread, so agents
@@ -309,7 +316,10 @@ func (r *repo) GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*
 
 func (r *repo) SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error {
 	n, err := r.q.SetAgentReply(ctx, db.SetAgentReplyParams{OwnerID: string(owner), ID: id, AgentReply: text, AgentReplyAt: nullMS(&at)})
-	return updated(n, err, "reply", id)
+	if err := updated(n, err, "reply", id); err != nil {
+		return err
+	}
+	return wrap(sqlstore.IndexAgentReply(ctx, r.write, dialect, owner, id, text), "index the agent's reply")
 }
 
 func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {

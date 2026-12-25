@@ -57,7 +57,7 @@ function hostOf(url: string): string {
 
 /** Counts as they were when nobody asks the server any more: only the rows at hand count. */
 function savedView(v: LibraryView): LibraryView {
-  return { ...v, next: undefined, sessions: undefined };
+  return { ...v, next: undefined, sessions: undefined, stillReading: undefined };
 }
 
 /** What the screen gets of a source: its rows, and its computers with who is online. */

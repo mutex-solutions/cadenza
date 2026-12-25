@@ -393,6 +393,64 @@ describe("library rows (U-31 to U-34)", () => {
     expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PNG");
   });
 
+  it("opens the version a search found its words in", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        libPage([
+          libItem("t1", { title: "Review", found: { in: "text", post: "p_2" } }),
+          libItem("t2", { title: "Mooring", found: { in: "answer" } }),
+        ]),
+    });
+    renderWith(<LibraryPage />, services);
+    expect((await screen.findByRole("link", { name: /^Review/ })).getAttribute("href")).toBe("/a/t1?post=p_2");
+    expect(screen.getByRole("link", { name: /^Mooring/ }).getAttribute("href")).toBe("/a/t2");
+  });
+
+  it("without the server, a new search claims nothing about the rows of the one before", async () => {
+    let down = false;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        down
+          ? { status: 503, body: { error: { kind: "internal", message: "down" } } }
+          : libPage([libItem("t1", { title: "Bird list", found: { in: "text", post: "p_1" } })]),
+    });
+    renderWith(<LibraryPage />, services);
+    const search = await screen.findByRole("searchbox", { name: "Find an artifact" });
+    fireEvent.change(search, { target: { value: "tapir" } });
+    expect(await screen.findByText(/ match “tapir”/)).toBeTruthy();
+    expect(screen.getByText(/^Found in the text/)).toBeTruthy();
+    down = true;
+    fireEvent.change(search, { target: { value: "lemur" } });
+    expect(await screen.findByText(/Can't reach the server/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Bird list/ })).toBeTruthy();
+    expect(screen.queryByText(/Found in the text/)).toBeNull();
+    expect(screen.queryByText(/ match “lemur”/)).toBeNull();
+  });
+
+  it("says where a search found its words, and nothing when the server doesn't say", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        libPage([
+          libItem("t1", {
+            title: "Review",
+            template: "plan",
+            posts: 2,
+            found: { in: "text", post: "p_2", page: "risks", page_title: "Risks" },
+          }),
+          libItem("t2", { title: "Mooring", template: "options", found: { in: "answer" } }),
+          libItem("t3", { title: "Older server", template: "research" }),
+        ]),
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("Found on page “Risks” · Plan · version 2")).toBeTruthy();
+    expect(screen.getByText("Found in what you wrote · Options")).toBeTruthy();
+    expect(screen.getByText("Notes")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Review, Found on page “Risks” · Plan · version 2/ })).toBeTruthy();
+  });
+
   it("says a row is approved once you approved it", async () => {
     const { services } = makeServices({
       ...routes,
@@ -424,5 +482,26 @@ describe("empty states (U-39)", () => {
     expect(await screen.findByText("Your CLI is paired.")).toBeTruthy();
     expect(screen.getByText(/Ask me in Cadenza whether to use the dark theme/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: /pair a CLI/i })).toBeNull();
+  });
+
+  it("says in a search, also one without a result, that older artifacts are still read", async () => {
+    const line = "Still reading older artifacts. Text in them is found soon.";
+    let reading = true;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        const q = new URL(c.url, "http://x").searchParams.get("q");
+        const page = libPage(q ? [] : [libItem("t1")]);
+        return q && reading ? { body: { ...page.body, still_reading: true } } : page;
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Artifact t1/ });
+    expect(screen.queryByText(line)).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "refund" } });
+    expect((await screen.findByText(line)).closest('[role="status"]')).toBeTruthy();
+    reading = false;
+    await act(() => services.library.reload());
+    expect(screen.queryByText(line)).toBeNull();
   });
 });

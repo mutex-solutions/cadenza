@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
@@ -48,6 +50,7 @@ type stores interface {
 	Files() files.Repo
 	Catalog() catalogdomain.Repo
 	Sharing() sharing.Store
+	SearchFill() *sqlstore.SearchFill
 	ClaimWriter(ctx context.Context) (func() error, error)
 	Close() error
 }
@@ -413,6 +416,89 @@ func TestRestoreDrill(t *testing.T) {
 			}
 			keptAside(t, eng, dst, out)
 		})
+	}
+}
+
+// A backup taken while older artifacts are still read for search: the restored
+// server goes on with those that are left.
+func TestRestoreGoesOnReadingForSearch(t *testing.T) {
+	for _, eng := range engines() {
+		t.Run(eng.name, func(t *testing.T) {
+			src, dst := eng.fresh(t), eng.fresh(t)
+			st := eng.open(t, src)
+			seed(t, st, src.BlobDir, "first")
+			db, err := sql.Open(map[string]string{"sqlite": "sqlite", "postgres": "pgx"}[eng.name], strings.Replace(src.Database, "sqlite:", "file:", 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			readOnlyOne(t, db, map[string]sqlstore.Dialect{"sqlite": sqlstore.SQLite, "postgres": sqlstore.Postgres}[eng.name])
+			out := filepath.Join(t.TempDir(), "cadenza.backup.tar.gz")
+			if err := errors.Join(db.Close(), st.Close()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := backup.Create(ctx, src, out, "0.9.0"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := backup.Restore(ctx, dst, out, false); err != nil {
+				t.Fatal(err)
+			}
+			restored := eng.open(t, dst)
+			defer restored.Close()
+			asks := func() int { // the question's text, "Ship it?"
+				t.Helper()
+				o, err := restored.Access().GetOwner(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows, err := restored.Library().LibraryPage(ctx, o.ID, library.PageQuery{Filter: library.Filter{Words: library.SearchWords("ship")}, Limit: 10})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(rows)
+			}
+			if n := asks(); n != 0 {
+				t.Fatalf("before it is read the search finds %d", n)
+			}
+			if err := restored.SearchFill().CatchUp(ctx, slog.New(slog.DiscardHandler)); err != nil {
+				t.Fatal(err)
+			}
+			if n := asks(); n != 1 {
+				t.Fatalf("after it is read the search finds %d", n)
+			}
+		})
+	}
+}
+
+// readOnlyOne leaves the database as a stop in the middle of the fill does:
+// only the artifact changed last is read, the owner's upload.
+func readOnlyOne(t *testing.T, db *sql.DB, d sqlstore.Dialect) {
+	t.Helper()
+	stmts := []string{`DELETE FROM search_parts`, `DELETE FROM search_read`,
+		`UPDATE threads SET updated_at = updated_at + 1000 WHERE title = 'Brand first'`}
+	if d == sqlstore.SQLite {
+		stmts = append(stmts, `INSERT INTO search_parts_fts (search_parts_fts) VALUES ('delete-all')`)
+	}
+	for _, stmt := range stmts {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stopped, n := errors.New("the server stopped"), 0
+	fill := sqlstore.NewSearchFill(d, 0, db, func(ctx context.Context, fn func(*sql.Tx) error) error {
+		if n++; n > 1 {
+			return stopped
+		}
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if err := fn(tx); err != nil {
+			return errors.Join(err, tx.Rollback())
+		}
+		return tx.Commit()
+	})
+	if err := fill.CatchUp(ctx, slog.New(slog.DiscardHandler)); !errors.Is(err, stopped) {
+		t.Fatalf("the fill ended with %v, want it stopped", err)
 	}
 }
 

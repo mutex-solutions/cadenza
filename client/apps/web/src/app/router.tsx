@@ -5,6 +5,11 @@ export function artifactPath(id: string): string {
   return `/a/${encodeURIComponent(id)}`;
 }
 
+/** An artifact's address from a search that found its words in one version, which the page then shows. */
+export function foundPath(id: string, post: string | undefined): string {
+  return post ? `${artifactPath(id)}?post=${encodeURIComponent(post)}` : artifactPath(id);
+}
+
 /** The editor on a draft of a new canvas, from its row in Yours. */
 export function draftPath(id: string): string {
   return `/new/${encodeURIComponent(id)}`;

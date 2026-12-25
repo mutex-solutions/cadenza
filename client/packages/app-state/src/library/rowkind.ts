@@ -61,6 +61,35 @@ export function rowKind(it: RowItem): string {
   return parts.filter(Boolean).join(" · ");
 }
 
+const FOUND_IN: Record<string, string> = {
+  text: "Found in the text",
+  question: "Found in a question",
+  answer: "Found in what you wrote",
+  reply: "Found in the agent’s reply",
+};
+
+/**
+ * Where a search found its words inside the artifact: "Found on page “Plan”", "Found in what you wrote". Empty without
+ * a search, when the title shows the words, and from a server that doesn't say.
+ * @internal Exported for its tests.
+ */
+export function rowFound(it: RowItem): string {
+  const f = it.found;
+  if (!f) return "";
+  if (f.in === "text" && f.page_title) return `Found on page “${f.page_title}”`;
+  return FOUND_IN[f.in] ?? "";
+}
+
+/** The version a search found its words in, which the row opens; undefined when they are somewhere else. */
+export function foundVersion(it: Pick<LibraryItem, "found">): string | undefined {
+  return it.found?.in === "text" ? it.found.post : undefined;
+}
+
+/** The line under a row's title: where a search found its words, then what the artifact is. */
+export function rowLine(it: RowItem): string {
+  return [rowFound(it), rowKind(it)].filter(Boolean).join(" · ");
+}
+
 /** What a row's thumbnail shows. */
 type RowThumb = { kind: "image"; url: string } | { kind: "ext"; label: string } | { kind: "bars" } | { kind: "canvas" } | { kind: "text" };
 

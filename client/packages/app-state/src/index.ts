@@ -239,9 +239,9 @@ export {
   signedOutOf,
   tabTitle,
 } from "./library/wording.ts";
-export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
+export { accessLabel, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
-export { endsRecent } from "./library/view.ts";
+export { endsRecent, stillReading } from "./library/view.ts";
 export {
   EMPTY_FILTER,
   filterCount,

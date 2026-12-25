@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -90,6 +91,9 @@ func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workD
 		return nil, fmt.Errorf("start server: %w", err)
 	}
 	startup := time.Since(began)
+	if err := srv.CatchUpSearch(ctx); err != nil {
+		return nil, errors.Join(err, srv.Close(), ln.Close())
+	}
 	h := fault.wrap(srv.Handler())
 	ts := &httptest.Server{Listener: ln, Config: &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}}
 	ts.Start()

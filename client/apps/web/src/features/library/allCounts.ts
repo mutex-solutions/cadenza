@@ -1,3 +1,4 @@
+import { stillReading } from "@cadenza/app-state";
 import type { LibraryState } from "@cadenza/app-state/web";
 import { useSources } from "../sources/useSources.ts";
 import type { SourcesState } from "../sources/sourceModel.ts";
@@ -40,4 +41,19 @@ export function needsEverywhere(home: number, st: SourcesState): number {
 /** The library's counts over every source shown. */
 export function useAllCounts(state: LibraryState): AllCounts | undefined {
   return combineCounts(state.counts, useSources());
+}
+
+/**
+ * Whether the search shown may miss text, on this server or another source shown.
+ * @internal Exported for its tests.
+ */
+export function anyReading(home: boolean, st: SourcesState): boolean {
+  if (!st.enabled) return home;
+  if (home && (st.only === null || st.only === "home")) return true;
+  return st.sources.some((v) => v.reading && (st.only === null || st.only === v.source.id));
+}
+
+/** Whether a source shown still reads older artifacts, so this search may miss text in them. */
+export function useStillReading({ filters, view }: LibraryState): boolean {
+  return anyReading(stillReading(filters.q, [view]), useSources());
 }
