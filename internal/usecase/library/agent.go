@@ -135,18 +135,26 @@ func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) 
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
-	now, post := pl.post.CreatedAt, pl.post
 	to, err := s.postThread(ctx, r, a, pl)
 	if err != nil {
 		return ShowOutput{}, err
 	}
+	return s.postTo(ctx, r, rec, a, to, pl)
+}
+
+// postTo is postIn for a caller that has found and locked the thread, and
+// goes on with it: to.t is then the thread as the post left it.
+func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to placed, pl postPlan) (ShowOutput, error) {
+	now, post := pl.post.CreatedAt, pl.post
 	t, created := to.t, to.created
 	if err := s.checkVersion(ctx, r, a, to, &pl); err != nil {
 		return ShowOutput{}, err
 	}
-	if post.Seq, err = t.AddPost(now); err != nil {
+	seq, err := t.AddPost(now)
+	if err != nil {
 		return ShowOutput{}, err
 	}
+	post.Seq = seq
 	post.ThreadID = t.ID
 	post.Question = pl.onlyAsks()
 	post.ByGrant = to.hand == handEdit
