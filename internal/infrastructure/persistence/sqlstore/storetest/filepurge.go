@@ -53,6 +53,13 @@ func (a afterConfirm) Confirm(c context.Context, o kernel.OwnerID, refs []media.
 	return nil
 }
 
+func (a afterConfirm) ConfirmWith(c context.Context, o kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error {
+	return a.Service.ConfirmWith(c, o, refs, func(record files.RecordFiles) error {
+		a.fn()
+		return store(record)
+	})
+}
+
 func (a afterConfirm) ConfirmAgent(c context.Context, o kernel.OwnerID, session string, refs []media.FileRef) error {
 	if err := a.Service.ConfirmAgent(c, o, session, refs); err != nil {
 		return err

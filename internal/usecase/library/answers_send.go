@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // Answers sent together. The owner collects answers, comments and a verdict
@@ -50,18 +51,16 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
-	// Before its files are recorded and counted: a send that came before needs
-	// none, and one that is refused must not cost the owner storage.
+	// A send that came before needs none of its files, which may be gone.
+	refs, of := sendFiles(in)
 	if _, before, err := sentEarlier(ctx, s.store, owner, threadID, in.SendID, mark); err != nil {
 		return SendAnswersOutput{}, err
-	} else if !before {
-		if err := s.confirmSendFiles(ctx, owner, in); err != nil {
-			return SendAnswersOutput{}, nothingSent(err)
-		}
+	} else if before {
+		refs = nil
 	}
 	now := s.clock.Now()
 	out := SendAnswersOutput{SendID: in.SendID}
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.txWithFiles(ctx, owner, refs, func(r Repo, rec *recorder, record files.RecordFiles) error {
 		to, err := sendSessions(ctx, r, owner, in)
 		if err != nil {
 			return nothingSent(err)
@@ -75,6 +74,9 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 		if out.sentResult, out.Replayed, err = sentEarlier(ctx, r, owner, threadID, in.SendID, mark); err != nil || out.Replayed {
 			return err
 		}
+		if err := record(ctx, r); err != nil {
+			return err
+		}
 		if out.Replies, err = s.storeSend(ctx, r, rec, w, in, now); err != nil {
 			return nothingSent(err)
 		}
@@ -86,6 +88,10 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 		return keepReceipt(ctx, r, AnswerReceipt{Owner: owner, SendID: in.SendID, ThreadID: threadID,
 			Fingerprint: mark, CreatedAt: now}, out.sentResult)
 	})
+	var refused *files.RefusedFile
+	if errors.As(err, &refused) {
+		return SendAnswersOutput{}, nothingSent(ofItem(of[refused.At], refused.Err))
+	}
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
@@ -369,35 +375,42 @@ func checkSendItems(in SendAnswersInput) error {
 			return ofItem(commentName(i), err)
 		}
 	}
-	return nil
-}
-
-// confirmSendFiles checks the files of every item, as for one sent alone, and
-// says which item a file that is refused belongs to.
-func (s *Service) confirmSendFiles(ctx context.Context, owner kernel.OwnerID, in SendAnswersInput) error {
-	check := func(name string, files []media.FileRef) error {
-		if len(files) == 0 {
-			return nil
-		}
-		if err := s.checkReplyFiles(ctx, owner, files); err != nil {
-			return ofItem(name, err)
+	return eachFiles(in, func(item string, files []media.FileRef) error {
+		if err := checkReplyFiles(files); err != nil {
+			return ofItem(item, err)
 		}
 		return nil
-	}
+	})
+}
+
+// eachFiles calls fn with the name and the files of every item of a send.
+func eachFiles(in SendAnswersInput, fn func(item string, files []media.FileRef) error) error {
 	for i, c := range in.Comments {
-		if err := check(commentName(i), c.Files); err != nil {
+		if err := fn(commentName(i), c.Files); err != nil {
 			return err
 		}
 	}
 	for _, a := range in.Answers {
-		if err := check("question "+a.QuestionID, a.Files); err != nil {
+		if err := fn("question "+a.QuestionID, a.Files); err != nil {
 			return err
 		}
 	}
 	if in.Review != nil {
-		return check("question "+in.Review.QuestionID, in.Review.Files)
+		return fn("question "+in.Review.QuestionID, in.Review.Files)
 	}
 	return nil
+}
+
+// sendFiles are the files of a send with their previews, and beside each the
+// name of the item it belongs to.
+func sendFiles(in SendAnswersInput) (refs []media.FileRef, of []string) {
+	_ = eachFiles(in, func(item string, files []media.FileRef) error {
+		for _, f := range withPreviews(files) {
+			refs, of = append(refs, f), append(of, item)
+		}
+		return nil
+	})
+	return refs, of
 }
 
 func checkSendComment(c QueuedComment) error {

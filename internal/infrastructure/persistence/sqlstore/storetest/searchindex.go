@@ -77,6 +77,31 @@ func SearchIndex(t *testing.T, open func(t *testing.T) (Store, sqlstore.Execer, 
 	})
 }
 
+// AnswersTogether stores three answers of one artifact and one of another in
+// one transaction, inside around, and checks each is found.
+func AnswersTogether(t *testing.T, s Store, around func(store func())) {
+	one, two := newContent(t, s, owner, "One"), newContent(t, s, owner, "Two")
+	one.version("plan", `{}`)
+	two.version("plan", `{}`)
+	around(func() {
+		must(t, s.Library().InTx(ctx, func(r library.Repo) error {
+			for i, a := range []struct {
+				of   *content
+				text string
+			}{{one, "harbour"}, {one, "lighthouse"}, {two, "quay"}, {one, "pilot"}} {
+				if err := r.CreateReply(ctx, &library.Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: a.of.th.ID, SessionID: a.of.th.SessionID,
+					Kind: librarydomain.ReplyAnswer, Text: a.text, Seq: int64(900 + i), CreatedAt: t0}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+	})
+	for q, title := range map[string]string{"harbour": "One", "lighthouse": "One", "pilot": "One", "quay": "Two"} {
+		wantPlaces(t, s, owner, q, map[string][]string{title: {librarydomain.FoundAnswer}})
+	}
+}
+
 // equalsBuildingAgain writes every kind of place one by one, then builds the
 // index again: the rows are the same.
 func equalsBuildingAgain(t *testing.T, s Store, x sqlstore.Execer, d sqlstore.Dialect) {

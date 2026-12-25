@@ -54,7 +54,7 @@ type caller struct {
 // New returns the /api/mcp handler.
 func New(d Deps) http.Handler {
 	var calls runningCalls
-	decoding := make(chan struct{}, 1)
+	decoding := newDecoding()
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
 		s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: d.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
@@ -106,9 +106,8 @@ type backend struct {
 	key string
 	// client ends when the client hangs up or cancels the call; the library
 	// ends a tool's own context for neither.
-	client context.Context //nolint:containedctx // a backend serves one request
-	// decoding holds the one picture the server decodes at a time.
-	decoding chan struct{}
+	client   context.Context //nolint:containedctx // a backend serves one request
+	decoding *decoding
 }
 
 func (b *backend) actor() library.Actor {

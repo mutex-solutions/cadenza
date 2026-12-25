@@ -47,10 +47,42 @@ func AddSearchParts(ctx context.Context, x Execer, d Dialect, owner kernel.Owner
 	return refreshDoc(ctx, x, d, owner, threadID)
 }
 
+// DocsOnce runs a transaction's statements and writes the SQLite word index
+// once for each artifact, however many of its places change: each row holds
+// all the words of its artifact. Call Refresh before the commit.
+type DocsOnce struct {
+	Execer
+	stale map[threadKey]bool
+}
+
+type threadKey struct {
+	owner kernel.OwnerID
+	id    string
+}
+
+// NewDocsOnce is for one transaction, tx.
+func NewDocsOnce(tx Execer) *DocsOnce { return &DocsOnce{tx, map[threadKey]bool{}} }
+
+// Refresh writes the rows of the artifacts whose places changed.
+func (o *DocsOnce) Refresh(ctx context.Context) error {
+	for t := range o.stale {
+		if err := refreshDoc(ctx, o.Execer, SQLite, t.owner, t.id); err != nil {
+			return err
+		}
+	}
+	clear(o.stale)
+	return nil
+}
+
 // refreshDoc writes the artifact's row of the SQLite word index again, with
-// its title and its places. PostgreSQL indexes the places themselves.
+// its title and its places, or leaves that to DocsOnce. PostgreSQL indexes the
+// places themselves.
 func refreshDoc(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) error {
 	if d != SQLite {
+		return nil
+	}
+	if once, ok := x.(*DocsOnce); ok {
+		once.stale[threadKey{owner, threadID}] = true
 		return nil
 	}
 	if _, err := x.ExecContext(ctx, `DELETE FROM threads_search WHERE rowid = (SELECT search_key FROM threads WHERE owner_id = ? AND id = ?)`,
@@ -163,22 +195,19 @@ func hasRow(ctx context.Context, x Querier, query string, args ...any) (bool, er
 // posts, its questions and its replies. It gives what the writes above gave
 // one by one.
 func IndexThread(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) error {
+	text, err := readThreadText(ctx, x, d, owner, threadID)
+	if err != nil {
+		return err
+	}
+	return replaceParts(ctx, x, d, owner, threadID, text.parts())
+}
+
+// replaceParts stores parts as all the rows of an artifact, and marks it as read.
+func replaceParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string, parts []SearchPart) error {
 	if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE owner_id = ? AND thread_id = ?`), string(owner), threadID); err != nil {
 		return err
 	}
-	posts, err := indexedPosts(ctx, x, d, owner, threadID)
-	if err != nil {
-		return err
-	}
-	var all []SearchPart
-	for i := range posts {
-		all = append(all, PostParts(&posts[i])...)
-	}
-	more, err := talkParts(ctx, x, d, owner, threadID)
-	if err != nil {
-		return err
-	}
-	if err := addParts(ctx, x, d, owner, threadID, append(all, more...)); err != nil {
+	if err := addParts(ctx, x, d, owner, threadID, parts); err != nil {
 		return err
 	}
 	if _, err := x.ExecContext(ctx, bind(d, `INSERT INTO search_read (thread_id) VALUES (?) ON CONFLICT DO NOTHING`), threadID); err != nil {
@@ -187,9 +216,41 @@ func IndexThread(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID,
 	return refreshDoc(ctx, x, d, owner, threadID)
 }
 
+// threadText is what an artifact's rows are made of.
+type threadText struct {
+	posts     []library.Post
+	questions []library.Question
+	replies   []library.Reply
+}
+
+func (t threadText) parts() []SearchPart {
+	var out []SearchPart
+	for i := range t.posts {
+		out = append(out, PostParts(&t.posts[i])...)
+	}
+	for i := range t.questions {
+		out = append(out, QuestionParts(&t.questions[i])...)
+	}
+	for i := range t.replies {
+		r := &t.replies[i]
+		out = append(out, ReplyParts(r)...)
+		out = append(out, AgentReplyParts(r.ID, r.AgentReply)...)
+	}
+	return out
+}
+
+func readThreadText(ctx context.Context, x Querier, d Dialect, owner kernel.OwnerID, threadID string) (threadText, error) {
+	posts, err := indexedPosts(ctx, x, d, owner, threadID)
+	if err != nil {
+		return threadText{}, err
+	}
+	t := threadText{posts: posts}
+	return t, t.readTalk(ctx, x, d, owner, threadID)
+}
+
 // indexedPosts are the posts whose text is indexed, with their attachments:
 // every question post, and the newest of the others.
-func indexedPosts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) ([]library.Post, error) {
+func indexedPosts(ctx context.Context, x Querier, d Dialect, owner kernel.OwnerID, threadID string) ([]library.Post, error) {
 	rows, err := x.QueryContext(ctx, bind(d, `SELECT p.id, p.summary, p.question FROM posts p
 WHERE p.owner_id = ? AND p.thread_id = ?
   AND (p.question OR p.seq = (SELECT MAX(n.seq) FROM posts n WHERE n.owner_id = p.owner_id AND n.thread_id = p.thread_id AND NOT n.question))
@@ -231,44 +292,42 @@ ORDER BY p.seq`), string(owner), threadID)
 	return posts, nil
 }
 
-// talkParts are the rows of an artifact's questions and replies.
-func talkParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) ([]SearchPart, error) {
-	var out []SearchPart
+// readTalk reads an artifact's questions and replies.
+func (t *threadText) readTalk(ctx context.Context, x Querier, d Dialect, owner kernel.OwnerID, threadID string) error {
 	rows, err := x.QueryContext(ctx, bind(d, `SELECT id, text, choices, details FROM questions WHERE owner_id = ? AND thread_id = ? ORDER BY created_at, id`),
 		string(owner), threadID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for rows.Next() {
 		var q library.Question
 		var choices, details string
 		if err := rows.Scan(&q.ID, &q.Text, &choices, &details); err != nil {
 			rows.Close()
-			return nil, err
+			return err
 		}
 		// What is empty or can't be read has no words.
 		_ = json.Unmarshal([]byte(choices), &q.Choices)
 		_ = json.Unmarshal([]byte(details), &q.Detail)
-		out = append(out, QuestionParts(&q)...)
+		t.questions = append(t.questions, q)
 	}
 	if err := closeRows(rows); err != nil {
-		return nil, err
+		return err
 	}
 	rows, err = x.QueryContext(ctx, bind(d, `SELECT id, choice, text, note, agent_reply FROM replies WHERE owner_id = ? AND thread_id = ? ORDER BY seq, id`),
 		string(owner), threadID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for rows.Next() {
 		var r library.Reply
 		if err := rows.Scan(&r.ID, &r.Choice, &r.Text, &r.Note, &r.AgentReply); err != nil {
 			rows.Close()
-			return nil, err
+			return err
 		}
-		out = append(out, ReplyParts(&r)...)
-		out = append(out, AgentReplyParts(r.ID, r.AgentReply)...)
+		t.replies = append(t.replies, r)
 	}
-	return out, closeRows(rows)
+	return closeRows(rows)
 }
 
 func closeRows(rows *sql.Rows) error {

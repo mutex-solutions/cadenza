@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useSyncExternalStore, type ComponentRef } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
-import { fullLine, peoplePlaceholder, type PeopleList } from "@cadenza/app-state";
+import { fullLine, peoplePlaceholder, type PeopleList, type Selected } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
@@ -14,6 +14,8 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
   const { colors } = useTheme();
   const state = useSyncExternalStore(people.subscribe, people.getState);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Android tells a new cursor after the new text, iOS before it: the last two hold what a paste replaced.
+  const selected = useRef<Selected[]>([]);
   const { said, typed, boxes, busy } = state;
   useEffect(() => {
     if (said) AccessibilityInfo.announceForAccessibility(said);
@@ -65,7 +67,8 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
           ref={input}
           accessibilityLabel={label}
           value={typed}
-          onChangeText={(text) => people.type(text)}
+          onChangeText={(text) => people.type(text, selected.current)}
+          onSelectionChange={(e) => (selected.current = [e.nativeEvent.selection, ...selected.current].slice(0, 2))}
           onKeyPress={(e) => e.nativeEvent.key === "Backspace" && people.removeLast()}
           onSubmitEditing={() => (typed ? people.add() : onSubmit())}
           submitBehavior="submit"

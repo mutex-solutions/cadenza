@@ -39,6 +39,26 @@ it("makes boxes of a list pasted at once, and says it to a screen reader", async
   say.mockRestore();
 });
 
+it("replaces what was selected with a pasted list, and keeps what was typed before one", async () => {
+  const select = (field: ReturnType<typeof screen.getByLabelText>, start: number, end: number) =>
+    fireEvent(field, "selectionChange", { nativeEvent: { selection: { start, end } } });
+  // Android tells the new cursor after the text, iOS before it.
+  for (const cursorFirst of [false, true]) {
+    const s = await show();
+    await s.type("@alex");
+    await select(s.field(), 0, 5);
+    if (cursorFirst) await select(s.field(), 16, 16);
+    await s.type("@alexander, @bao");
+    expect([s.names(), s.field().props.value]).toEqual([["@alexander", "@bao"], ""]);
+    await s.type("@chi");
+    await select(s.field(), 4, 4);
+    if (cursorFirst) await select(s.field(), 14, 14);
+    await s.type("@chi@dan, @lan");
+    expect(s.names()).toEqual(["@alexander", "@bao", "@chi", "@dan", "@lan"]);
+    await screen.unmount();
+  }
+});
+
 it("removes the last box with Backspace, only in the empty field", async () => {
   const s = await show();
   await s.type("mai, bao, x");

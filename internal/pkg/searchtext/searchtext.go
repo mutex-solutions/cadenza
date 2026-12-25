@@ -170,16 +170,19 @@ func tokens(run string, index bool) []string {
 	}
 	letters := lettersOf(run)
 	var out []string
-	word := "" // the letters that stay together so far
+	// The letters that stay together so far are run[word:end]: cut from the
+	// run at once, as a run may be a whole file.
+	word, end := 0, 0
 	for i, l := range letters {
 		alone, last := dense(first(l)), i == len(letters)-1
-		if !alone {
-			word += l
+		end += len(l)
+		if alone {
+			word = end
 		}
 		nextAlone := !last && dense(first(letters[i+1]))
-		if word != "" && (last || nextAlone) {
-			out = append(out, word)
-			word = ""
+		if word < end && (last || nextAlone) {
+			out = append(out, run[word:end])
+			word = end
 		}
 		if last && alone && (index || i == 0) {
 			out = append(out, l)

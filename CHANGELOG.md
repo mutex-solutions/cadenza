@@ -10,7 +10,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send to a person** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
-- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way.
+- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
+- Web, Phone: everybody in one Send gets the same version, also when you press Send again after a newer one came in.
+- Phone: a pasted list replaces exactly the text you had selected in the field.
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
 - Web: reloading the library keeps your search. It is in the address now.
 - A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
@@ -27,10 +29,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Files sent together with several answers now reach the agent. The server dropped them before.
 - Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
 - MCP: agents see the pictures you send as pictures, up to 4 at once and at most 1568 px on the longer side. The others stay links.
+- CLI: a file you send that is named like an agent's own settings, such as `CLAUDE.md` or `AGENTS.md`, is saved with `sent-` before its name.
+- A file that comes with an answer has a name on one line. One with a line break in its name is refused, with a hint to rename it.
+- MCP: the pictures of one account no longer hold up those of the others on the same server.
 - CLI, MCP: `cadenza files <reply id>` gives an agent the files of one of your replies again.
 - A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
-- API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server.
+- API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
+- API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
 
 ### For admins and self-hosters
 
@@ -43,7 +49,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
 - Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
 - Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
-- Server: three migrations (0065 to 0067) build the search index anew and add a small table for repeated sends. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup.
+- Server: three migrations (0065 to 0067) build the search index anew and add a small table for repeated sends. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
 
 ## v0.3.7
 
