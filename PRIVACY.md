@@ -1,14 +1,14 @@
 # Cadenza privacy policy
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
 only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
 [cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions operates that server for you using the same
-open-source code. The Cadenza project itself collects no work, names or accounts from self-hosted servers and stores no
-addresses of them. From v0.3.7 a server asks the project once a day for the newest version, and the project counts
-servers by that request. The first one leaves a day after the server first starts, so the person who runs it can turn it
-off before anything is sent ([The daily update check of a server](#the-daily-update-check-of-a-server)).
+open-source code. The Cadenza project itself collects no work, names or accounts from self-hosted servers. From v0.3.8 a
+server asks the project once a day for the newest version, and the project counts servers by that request. The first
+one leaves after the server's first whole day of running, so the person who runs it can turn it off before anything is
+sent ([The daily update check of a server](#the-daily-update-check-of-a-server)).
 
 Mutex Solutions runs these network services, described below: Cadenza Hosted, the default push relay for configured
 official phone app builds, the update service for the official phone apps, and the update check of servers. All but the
@@ -83,28 +83,35 @@ update check off. The official phone apps check the update service each time the
 
 ## The daily update check of a server
 
-Releases of the server from v0.3.7 on ask `updates.mutex.solutions` for the newest version once a day, the first time a
-day after the server first starts with such a release. Until then **Admin → Server → Updates** says when it begins. The
-request carries a random id that was made for this and is kept in the server's database, the server's version, how it
-was installed (Docker Compose, Homebrew, the plain program or unknown) and its mode (local or public). It holds no
-address or domain of the server, no name, no email address, no content and no numbers about them.
-
-Mutex Solutions counts servers by it. For 90 days it keeps a hash of the id with the times, the versions, the install
-method and the mode; the first and last time and version stay until 90 days after the last request. Totals without any
-id are kept for good: how many servers were active and how many were new on each day, and the days and versions with a
-sudden jump of new ones. A copy of each day's request under that hash goes to PostHog, an analytics service, in the US,
-which keeps it as long as our plan there does (one year on the free plan). Like any web request it comes from the
-server's IP address. Cloudflare, which carries our traffic, sees that address; our service does not read, store or log
-it.
+**What a server does.** Releases of the server from v0.3.8 on that are built with a key ask `updates.mutex.solutions` for
+the newest version once a day, the first time after the server's first whole day of running with such a release. Until
+then **Admin → Server → Updates** says when it begins. The request carries a random id that was made for this and is
+kept in the server's database, the server's version, how it was installed (Docker Compose, Homebrew, the plain program or
+unknown) and its mode (local or public), with a time, a random number and a signature. It holds no address or domain of
+the server, no name, no email address, no content and no numbers about them. Like any web request it comes from the
+server's IP address, or that of its proxy. The code that sends it is public, so anybody can check this.
 
 Whoever runs the server turns it off under **Admin → Server → Updates**, with `CADENZA_UPDATE_CHECK=off` or with
-`DO_NOT_TRACK=1`. Done within the first day, or before the first start, nothing is ever sent. Every field, what is kept
-and how to see the request yourself: [The update
+`DO_NOT_TRACK=1`. Done within that first day, or before the first start, nothing is ever sent. After a restore from a
+backup, a server waits a whole day again.
+
+**What we promise to do with it.** The code that receives the request is not public, so this part is our promise. Mutex
+Solutions counts servers by the request. For 90 days we keep a hash of the id with the times, the versions, the
+install method and the mode; the first and last time and version stay until 90 days after the last request. A deleted
+row can be in our backup, at Cloudflare, for about 8 days more. Totals without any id are kept for good: how many
+servers were active and how many were new on each day, and the days and versions with a sudden jump of new ones. Once a
+server was seen on a second day, a copy of its daily rows goes under that hash to PostHog, an analytics service, in the
+US, which keeps it as long as our plan there does (one year on the free plan). Cloudflare, which carries our traffic,
+sees the IP address a request comes from; the update service does not read, store or log it.
+
+Every field, what is kept and how to see the request yourself: [The update
 check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md).
 
 ## What the apps do not do
 
 - No analytics, advertising or tracking, and no crash reports other than the error text described under App updates.
+  This is about the apps. The server has the daily update check, by which we count servers, unless it is turned off
+  ([above](#the-daily-update-check-of-a-server)).
 - **Cloudflare Turnstile, only when a server turns it on.** A Public mode server whose operator sets
   `CADENZA_TURNSTILE_SITE_KEY` and `CADENZA_TURNSTILE_SECRET` (the hosted service may) shows Cloudflare's Turnstile
   check on a few web forms used without signing in: asking for a sign-in code, first-run setup, reporting content

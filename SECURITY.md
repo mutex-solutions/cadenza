@@ -43,8 +43,8 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   (and that are not its own work) look exactly like ids that don't exist. Every endpoint an agent can call declares
   its guard, and a test fails if one doesn't. The rules: [Access](https://mutex.solutions/docs/cadenza/concepts/access/).
 - **Reading never gives writing.** Only the session that holds a thread can add to it.
-- **The daily update check** is the one call a release makes without being set up or used: once a day, from a day after
-  its first start, it asks `updates.mutex.solutions` for the newest version. It sends a random id, the version, how the
+- **The daily update check** is the one call a release makes without being set up or used: once a day, after its
+  first whole day of running, a release built with a key asks `updates.mutex.solutions` for the newest version. It sends a random id, the version, how the
   server was installed and its mode, and takes a version number from the answer; nothing is downloaded. The switch in
   **Admin → Server**, `CADENZA_UPDATE_CHECK=off` or `DO_NOT_TRACK=1` turns it off
   ([docs/update-check.md](docs/update-check.md)).

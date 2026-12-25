@@ -3,15 +3,17 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.7 (unreleased)
+## v0.3.8 (unreleased)
 
 ### For admins and self-hosters
 
-- **Upgrade: from this version a server asks the project once a day for the newest version, and the project counts servers by it.** The first request leaves a day after the new version first starts. To send none at all, turn it off within that day under **Admin → Server → Updates**, which shows when it begins, or set `CADENZA_UPDATE_CHECK=off` (or `DO_NOT_TRACK=1`) in front of `sh` for `install-server.sh` and `install-docker.sh`, or in the server's settings. A server built from source never asks. [What is sent, and what the project keeps](docs/update-check.md).
-- **Upgrade with Docker Compose: to turn the update check off by the setting, run `install-docker.sh` with `CADENZA_UPDATE_CHECK=off`, not `./up.sh update`.** The stack file of an older folder does not pass the setting to the server, so `./up.sh update` starts v0.3.7 with the check on, even with `off` in `.env`. The switch in **Admin → Server** works on every server, and nothing is sent in the first day. [The command, and a way that keeps the old files](docs/update-check.md#a-compose-folder-from-before-v037).
-- Server, Web: the server's owner and admins see a line when a newer version is out, in the library's menu and under **Admin → Server → Updates**. The same place shows the exact request of the daily update check and when the first one leaves, and turns it off; the **Admin** item in the menu names the check once before it begins. Nothing is downloaded.
-- Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them.
+- **Upgrade: from this version a server asks the project once a day for the newest version, and the project counts servers by it.** The first request leaves after the first whole day of running with the new version. To send none at all, turn it off within that day under **Admin → Server → Updates**, which shows when it begins, or set `CADENZA_UPDATE_CHECK=off` (or `DO_NOT_TRACK=1`) in front of `sh` for `install-server.sh` and `install-docker.sh`, or in the server's settings. A server built from source never asks. [What is sent, and what the project keeps](docs/update-check.md).
+- **Upgrade with Docker Compose: to turn the update check off by the setting, run `install-docker.sh` with `CADENZA_UPDATE_CHECK=off`, not `./up.sh update`.** The stack file of an older folder does not pass the setting to the server, so `./up.sh update` starts v0.3.8 with the check on, even with `off` in `.env`. The switch in **Admin → Server** works on every server, and nothing is sent in the first day. [The command, and a way that keeps the old files](docs/update-check.md#a-compose-folder-from-before-v038).
+- Server, Web: the server's owner and admins see a line when a newer version is out, in the library's menu and under **Admin → Server → Updates**. The same place shows an example of the daily request with the server's id and when the first one leaves, and turns it off; the **Admin** item in the menu names the check once before it begins. Nothing is downloaded.
+- Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
+- Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` starts nothing when off would not reach it.
 - Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
+- Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
 
 ## v0.3.6
 

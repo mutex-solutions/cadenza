@@ -11,17 +11,17 @@ import (
 // The texts outside the web app that say the update check begins by itself.
 // Whoever changes account.UpdateCheckDefaultOn finds here what to rewrite.
 var updateCheckTexts = map[string]string{
-	"docs/update-check.md":            "It is **on by default** from v0.3.7, and the first request leaves **a day after the server first starts**",
-	"PRIVACY.md":                      "The first one leaves a day after the server first starts",
-	"README.md":                       "It begins a day\nafter the first start",
-	"SECURITY.md":                     "once a day, from a day after\n  its first start",
-	"CHANGELOG.md":                    "The first request leaves a day after the new version first starts.",
-	"deploy/compose/README.md":        "From a day after its first start the server asks",
-	"deploy/docker-compose.yml":       "From a day after its first start the server asks",
-	"deploy/compose/up.sh":            "Update check: once a day, from a day after this version first starts",
-	"install-server.sh":               "Update check: once a day, from a day after this version first starts",
-	"scripts/gen-formula.sh":          "from a day after its first start the server asks",
-	"docs/reference/configuration.md": "Once a day, from a day after its first start",
+	"docs/update-check.md":            "It is **on by default** from v0.3.8",
+	"PRIVACY.md":                      "The first\none leaves after the server's first whole day of running",
+	"README.md":                       "It begins after the\nfirst whole day of running",
+	"SECURITY.md":                     "once a day, after its\n  first whole day of running",
+	"CHANGELOG.md":                    "The first request leaves after the first whole day of running with the new version.",
+	"deploy/compose/README.md":        "After its first whole day of running the server asks",
+	"deploy/docker-compose.yml":       "After its first whole day of running the server asks",
+	"deploy/compose/up.sh":            "Update check: once a day, after its first whole day of running",
+	"install-server.sh":               "Update check: once a day, after its first whole day of running",
+	"scripts/gen-formula.sh":          "after its first whole day of running the server asks",
+	"docs/reference/configuration.md": "Once a day, after its first whole day of running",
 }
 
 // One constant decides whether the check is on by default, and the texts say
