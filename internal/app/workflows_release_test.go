@@ -162,6 +162,35 @@ func TestReleaseSignsBeforeItPublishes(t *testing.T) {
 	requireAll(t, ".goreleaser.yml", string(config), "\n  draft: true\n", "\n  replace_existing_draft: true\n")
 }
 
+// A signing job checks its own signature with the issuer and identity that
+// SECURITY.md tells people to check with, so the two can't drift apart.
+func TestSignaturesAreCheckedAsSecurityMdSays(t *testing.T) {
+	const issuer = "--certificate-oidc-issuer https://token.actions.githubusercontent.com"
+	const signer = "https://github.com/mutex-solutions/cadenza/.github/workflows/"
+	guide, err := os.ReadFile("../../SECURITY.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ workflow, job, inJob, inGuide string }{
+		{"release.yml", "sign", `"` + signer + `release.yml@refs/tags/$GITHUB_REF_NAME"`, `"` + signer + `release.yml@refs/tags/$tag"`},
+		{"release.yml", "sign-checksums", `"` + signer + `release.yml@refs/tags/$GITHUB_REF_NAME"`, `"` + signer + `release.yml@refs/tags/$tag"`},
+		{"android-release.yml", "sign", signer + "android-release.yml@refs/heads/main ", signer + "android-release.yml@refs/heads/main "},
+	} {
+		job := workflowJobs(t, c.workflow)[c.job]
+		requireAll(t, c.workflow+" "+c.job, job, issuer, "--certificate-identity "+c.inJob)
+		requireNone(t, c.workflow+" "+c.job, job, "--certificate-identity-regexp", "--certificate-oidc-issuer-regexp")
+		requireAll(t, "SECURITY.md", string(guide), issuer, "--certificate-identity "+c.inGuide)
+	}
+}
+
+// A job that hangs would hold the release, and the phone builds that wait for
+// it, for GitHub's six hours.
+func TestEveryReleaseJobHasATimeLimit(t *testing.T) {
+	for job, text := range workflowJobs(t, "release.yml") {
+		requireAll(t, "release.yml "+job, text, "\n    timeout-minutes: ")
+	}
+}
+
 func TestAPKLeavesTheSignedChecksumsAlone(t *testing.T) {
 	attach := workflowJobs(t, "android-release.yml")["release"]
 	requireAll(t, "android-release.yml", attach, "needs: sign", "cadenza-android-arm64.apk.sigstore.json")
@@ -246,6 +275,15 @@ func TestPublishRelease(t *testing.T) {
 		write(t, filepath.Join(draft, "checksums.txt.sigstore.json"), "signature", 0o600)
 	}); err != nil || calls != "" {
 		t.Errorf("an attempt after this release was published must end well and change nothing; got %v and %q", err, calls)
+	}
+	// android-release.yml adds the APK and its own signature once the release is public.
+	if calls, err := publishDraft(t, "v1.2.3", func(draft, _ string) {
+		write(t, filepath.Join(draft, ".public"), "", 0o600)
+		write(t, filepath.Join(draft, "checksums.txt.sigstore.json"), "signature", 0o600)
+		write(t, filepath.Join(draft, "cadenza-android-arm64.apk"), "apk", 0o600)
+		write(t, filepath.Join(draft, "cadenza-android-arm64.apk.sigstore.json"), "its signature", 0o600)
+	}); err != nil || calls != "" {
+		t.Errorf("an attempt after the APK was attached to the published release must end well and change nothing; got %v and %q", err, calls)
 	}
 	refuses := map[string]func(draft, signed string){
 		"a changed archive": func(draft, _ string) {

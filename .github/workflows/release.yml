@@ -178,7 +178,7 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           outputs: type=image,name=${{ env.WEB_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
-  # The only job that can ask for a signing identity. It runs no code of ours.
+  # Only this job and sign-checksums can ask for a signing identity. It runs no code of ours.
   sign:
     name: Sign the images
     needs: images
@@ -423,8 +423,10 @@ jobs:
   # version tags sees them only now, when the release is signed and out. A job of its own,
   # so that it can run again: GoReleaser can't publish the same release twice.
   tag-images:
+    name: Tag the signed images
     needs: [images, publish]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write

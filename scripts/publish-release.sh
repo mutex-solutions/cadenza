@@ -30,14 +30,8 @@ cmp -s "$draft/checksums.txt" "$signed/checksums.txt" ||
 	fail "The draft's checksums.txt is not the signed one."
 (cd "$draft" && sha256sum --check --strict --quiet checksums.txt) ||
 	fail "A file of the draft does not match the signed checksums."
-for file in "$draft"/*; do
-	name=${file##*/}
-	# The signature is there already when an earlier attempt stopped half way.
-	case "$name" in checksums.txt | "$bundle") continue ;; esac
-	awk -v f="$name" '$2 == f { found = 1 } END { exit !found }' "$draft/checksums.txt" ||
-		fail "The draft has $name, which the signed checksums do not name."
-done
-
+# Published by an earlier attempt: nothing is added, so what came after it (the
+# APK and its signature, from android-release.yml) doesn't matter here.
 public=$(sh "$(dirname "$0")/release-is-public.sh" "$tag")
 if [ "$public" = true ]; then
 	cmp -s "$draft/$bundle" "$signed/$bundle" ||
@@ -45,6 +39,14 @@ if [ "$public" = true ]; then
 	echo "$tag is already published with these files."
 	exit 0
 fi
+
+for file in "$draft"/*; do
+	name=${file##*/}
+	# The signature is there already when an earlier attempt stopped half way.
+	case "$name" in checksums.txt | "$bundle") continue ;; esac
+	awk -v f="$name" '$2 == f { found = 1 } END { exit !found }' "$draft/checksums.txt" ||
+		fail "The draft has $name, which the signed checksums do not name."
+done
 
 gh release upload "$tag" "$signed/$bundle" --clobber --repo "$repo"
 if [ "$latest" = true ]; then

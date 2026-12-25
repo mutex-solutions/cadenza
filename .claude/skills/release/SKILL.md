@@ -135,6 +135,9 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 | Release: no successful CI run | Re-run what failed in the CI run of that commit (`gh run rerun <id> --failed`), then re-run the Release run |
 | Release: no successful macOS and iOS run | `gh workflow run macos.yml --ref release/v0.3`, then re-run the Release run. It tests the branch's newest commit: if that is no longer the tagged one, tag the next patch |
 | Release: `expo.version` or `runtimeVersion` does not fit | Fix `app.json` on the branch, tag the next patch |
+| Release: a later job failed (images, signing, archives, publish, Homebrew, image tags) | `gh run rerun <id> --failed`. Until **Publish the release** passes, nobody sees anything. Never publish the draft by hand and never create a release for the tag: its files would have no signature |
+| Release: "already has a public release" | Somebody made a release for the tag by hand. Ask your human, delete that release, keep the tag, then `gh run rerun <id> --failed` |
+| Release passed, but no test builds or APK | They start only when the whole Release run is green, and only for the newest line. Look at the runs of `android-release.yml`, `android-firebase.yml`, `android-play.yml`, `ios-testflight.yml` on `main` |
 | CI: `cadenza-check patch` fails | The change is not for a patch. Take that part out |
 | An update broke the app | See below |
 | The hosted server is bad | `docs/maintainers/deploying-hosted.md` |
