@@ -20,15 +20,19 @@ import (
 const upgradeHelp = `usage: cadenza-server upgrade [--check] [--version V]
 
 Replaces this cadenza-server with the latest release (or --version V) after
-checking it against the release's checksums.txt, then restarts the service
-install-server.sh set up. --check only reports. A version older than this one
-is installed only when --version names it. The new version updates the
+checking the release's signature and the download's checksum, then restarts
+the service install-server.sh set up. --check only reports. A version older
+than this one is installed only when --version names it. Releases before
+v0.3.5 have no signature and install on their checksum alone. The new version updates the
 database when it starts, so back up first. Homebrew and Docker installs print
 the commands that upgrade them instead.
 `
 
 // backupsDoc explains backups; an upgrade's database changes are one-way.
 const backupsDoc = "https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/"
+
+// reinstall installs the latest cadenza-server over this one.
+const reinstall = "curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh"
 
 // image is the server's container image.
 const image = "ghcr.io/mutex-solutions/cadenza"
@@ -62,7 +66,7 @@ func defaultUpgrader() (upgrader, error) {
 	home, _ := os.UserHomeDir()
 	return upgrader{
 		version:  Version,
-		releases: selfupdate.Source{HTTP: &http.Client{Timeout: 5 * time.Minute}, BaseURL: selfupdate.DefaultReleases},
+		releases: selfupdate.Source{HTTP: &http.Client{Timeout: 5 * time.Minute}, BaseURL: selfupdate.DefaultReleases, Signer: selfupdate.ReleaseSigner()},
 		exe:      exe, goos: runtime.GOOS, goarch: runtime.GOARCH, probe: binaryVersion, home: home,
 		inDocker: inContainer(exe), out: os.Stdout,
 		run: func(ctx context.Context, name string, args ...string) error {
@@ -184,16 +188,13 @@ func (u upgrader) install(ctx context.Context, current, want string) error {
 	return u.restart(ctx, want)
 }
 
-// fetchServer returns the cadenza-server program of release want once its
-// archive matches the release's checksums.txt.
+// fetchServer returns the cadenza-server program of release want once the
+// release's signature and the archive's checksum are right.
 func fetchServer(ctx context.Context, rel selfupdate.Source, want, goos, goarch string) ([]byte, error) {
 	name := selfupdate.AssetName("cadenza-server", goos, goarch)
-	sums, err := rel.Download(ctx, "v"+want, "checksums.txt")
-	if errors.Is(err, selfupdate.ErrNotFound) {
-		return nil, fmt.Errorf("there is no release v%s; pick one from %s", want, rel.BaseURL)
-	}
+	sums, err := rel.SignedChecksums(ctx, "v"+want)
 	if err != nil {
-		return nil, fmt.Errorf("the release page is unreachable (%w); check the network and try again", err)
+		return nil, checksumsError(rel, want, err)
 	}
 	archive, err := rel.Download(ctx, "v"+want, name)
 	if errors.Is(err, selfupdate.ErrNotFound) {
@@ -202,10 +203,26 @@ func fetchServer(ctx context.Context, rel selfupdate.Source, want, goos, goarch 
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", name, err)
 	}
-	if err := selfupdate.Verify(archive, name, selfupdate.Checksums(sums)); err != nil {
+	if err := selfupdate.Verify(archive, name, sums); err != nil {
 		return nil, fmt.Errorf("the download does not match the release's checksums.txt (%w); nothing was changed", err)
 	}
 	return selfupdate.Extract(archive, "cadenza-server", goos)
+}
+
+// checksumsError says why release want's checksums could not be trusted.
+func checksumsError(rel selfupdate.Source, want string, err error) error {
+	const report = "nothing was changed. Do not install it another way; report it at https://github.com/mutex-solutions/cadenza/issues"
+	switch {
+	case errors.Is(err, selfupdate.ErrNotFound):
+		return fmt.Errorf("there is no release v%s; pick one from %s", want, rel.BaseURL)
+	case errors.Is(err, selfupdate.ErrUnsigned):
+		return fmt.Errorf("release v%s has no signature (%s); %s", want, selfupdate.SignatureName, report)
+	case errors.Is(err, selfupdate.ErrUnknownSigner):
+		return fmt.Errorf("this cadenza-server is too old to check the signature of release v%s; nothing was changed. Install it again: %s", want, reinstall)
+	case errors.Is(err, selfupdate.ErrBadSignature):
+		return fmt.Errorf("the signature of release v%s is wrong (%w); %s", want, err, report)
+	}
+	return fmt.Errorf("the release page is unreachable (%w); check the network and try again", err)
 }
 
 // restart restarts the user service install-server.sh set up for this

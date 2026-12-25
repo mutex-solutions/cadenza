@@ -82,8 +82,9 @@ cadenza-server upgrade --check     # only say whether there is a newer one
 cadenza-server upgrade --version 0.3.0
 ```
 
-It downloads the release for this OS and architecture from GitHub Releases, checks it against the release's
-`checksums.txt`, makes sure the new binary runs, and swaps it in. If anything fails, the old binary stays. Then it
+It downloads the release for this OS and architecture from GitHub Releases, checks that the release workflow signed
+the release's `checksums.txt` and that the download matches it, makes sure the new binary runs, and swaps it in.
+Releases before v0.3.5 have no signature; `--version` installs one on its checksum alone. If anything fails, the old binary stays. Then it
 restarts the systemd user service or launchd agent that `install-server.sh` set up, or tells you to restart the
 server yourself:
 
