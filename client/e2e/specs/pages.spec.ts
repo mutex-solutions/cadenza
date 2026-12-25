@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.ts";
 import type { App } from "../src/app.ts";
@@ -38,15 +39,15 @@ async function openPaged(page: Page, app: App): Promise<void> {
 const box = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
 
 /** A new artifact of an agent with two open questions, shown with pages. */
-async function openPagedWithQuestions(page: Page, app: App): Promise<void> {
+async function openPagedWithQuestions(page: Page, app: App): Promise<string> {
   const ask = JSON.stringify([
     { text: "Ship on Monday?", choices: ["Yes", "No"] },
     { text: "Keep the old logs?", choices: ["Yes", "No"] },
   ]);
   const data = JSON.stringify(await exampleData("plan"));
-  const posted = await app
-    .agent("s1")
-    .json<{ thread: string }>(["post", "--new", "--title", "Pages and questions", "--template", "plan", "--data", data, "--ask", ask]);
+  // The same post twice would be taken for a retry and return the first artifact, with what a test did to it.
+  const args = ["post", "--new", "--title", "Pages and questions", "--template", "plan", "--data", data, "--ask", ask];
+  const posted = await app.agent("s1").json<{ thread: string }>([...args, "--retry-id", randomUUID()]);
   await page.route("**/api/v1/threads/*", async (route) => {
     const res = await route.fetch();
     const view = await res.json();
@@ -56,6 +57,69 @@ async function openPagedWithQuestions(page: Page, app: App): Promise<void> {
   await page.goto(`/a/${posted.thread}`);
   await expect(page.locator(".cz-pagebar")).toBeVisible();
   await expect(page.locator(".cz-qbar")).toBeVisible();
+  return posted.thread;
+}
+
+/** The page bar sticks right under the question bar, or under the header when no question bar is there. */
+async function expectBarsStacked(page: Page): Promise<void> {
+  const gap = () =>
+    page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+      const questions = box(".cz-qtop");
+      const above = questions?.height ? questions.bottom : (box(".page-h, .back-bar")?.bottom ?? 0);
+      return Math.round((box(".cz-pagebar")?.top ?? NaN) - above);
+    });
+  // It stands where it sticks, not where the page starts.
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(1000);
+  await expect.poll(gap).toBe(0);
+}
+
+for (const width of [390, 800, 1440]) {
+  test.describe(`the page bar under the question bar at ${width} px`, () => {
+    test.use({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+    const scrollDown = (page: Page) => page.evaluate(() => scrollTo(0, 1500));
+    const card = (page: Page) => page.locator("#requests");
+
+    test("follows it when an answer waits, and when the last one is sent", async ({ page, app }) => {
+      await openPagedWithQuestions(page, app);
+      await scrollDown(page);
+      await expectBarsStacked(page);
+      for (const n of [1, 2]) {
+        if (n > 1) await page.getByRole("button", { name: "Next open question" }).click();
+        await card(page).getByRole("radio", { name: "Yes" }).click();
+        await card(page).getByRole("button", { name: "Add to queue" }).click();
+        await expect(page.locator(".cz-qbar")).toContainText(`${n} waiting`);
+        await scrollDown(page);
+        await expectBarsStacked(page);
+      }
+      await page.locator(".cz-qbar").getByRole("button", { name: "Send all" }).click();
+      await expect(page.locator(".cz-qbar")).toHaveCount(0, { timeout: 15_000 });
+      await scrollDown(page);
+      await expectBarsStacked(page);
+    });
+
+    test("follows it when another version arrives", async ({ page, app }) => {
+      const thread = await openPagedWithQuestions(page, app);
+      await scrollDown(page);
+      const data = JSON.stringify(await exampleData("plan"));
+      await app.agent("s1").json(["post", "--artifact", thread, "--title", "Pages again", "--template", "plan", "--data", data]);
+      await expect(page.locator(".cz-newer")).toBeVisible();
+      await expectBarsStacked(page);
+    });
+
+    test("follows it when the text size or the window's width changes", async ({ page, app }) => {
+      await openPagedWithQuestions(page, app);
+      await scrollDown(page);
+      await page.evaluate(() => (document.documentElement.dataset.textSize = "l"));
+      await scrollDown(page);
+      await expectBarsStacked(page);
+      for (const other of [1440, 800, 390, width]) {
+        await page.setViewportSize({ width: other, height: 844 });
+        await scrollDown(page);
+        await expectBarsStacked(page);
+      }
+    });
+  });
 }
 
 for (const width of [390, 1440]) {

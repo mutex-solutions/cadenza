@@ -27,14 +27,35 @@ export function placeQuery(search: string = location.search): string {
   return placeSearch(addressPlace(search));
 }
 
-/**
- * Where the app's sticky bars end: a paged post's own bar and a part a link opens sit under them. The bar of the
- * questions sticks below the page's, so it counts with the height it has, also before it sticks.
- */
+const HEADER = ".page-h, .back-bar";
+const QUESTIONS = ".cz-qtop";
+
+/** Where a sticky bar ends once it sticks, also before it does; 0 when it shows nothing. */
+function stuckEnd(bar: HTMLElement | null): number {
+  const height = bar?.getBoundingClientRect().height ?? 0;
+  return bar && height ? (parseFloat(getComputedStyle(bar).top) || 0) + height : 0;
+}
+
+/** Where the app's sticky bars end: a paged post's own bar and a part a link opens sit under them. */
 export function barBottom(): number {
-  const head = Math.max(0, document.querySelector(".page-h, .back-bar")?.getBoundingClientRect().bottom ?? 0);
-  const top = document.querySelector<HTMLElement>(".cz-qtop");
-  const height = top?.getBoundingClientRect().height ?? 0;
-  if (!top || !height) return head;
-  return Math.max(head, (parseFloat(getComputedStyle(top).top) || 0) + height);
+  return Math.max(...[HEADER, QUESTIONS].map((bar) => stuckEnd(document.querySelector<HTMLElement>(bar))));
+}
+
+/** Calls `changed` whenever those bars get another size, come or go; returns how to stop. */
+export function watchBars(changed: () => void): () => void {
+  if (typeof ResizeObserver !== "function") return () => undefined;
+  let watched: Element[] = [];
+  const observer = new ResizeObserver(() => {
+    watch();
+    changed();
+  });
+  // Another window width can bring another header: the one that left reports its last size, and the new one is found.
+  const watch = () => {
+    const bars = [...document.querySelectorAll(`${HEADER}, ${QUESTIONS}`)];
+    for (const bar of watched) if (!bars.includes(bar)) observer.unobserve(bar);
+    for (const bar of bars) if (!watched.includes(bar)) observer.observe(bar);
+    watched = bars;
+  };
+  watch();
+  return () => observer.disconnect();
 }

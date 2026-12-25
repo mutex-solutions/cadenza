@@ -287,6 +287,21 @@ describe("pages", () => {
     expect(shown(el)).toEqual(["start"]);
   });
 
+  it("keeps its bar under the host's bars when those change, until the post goes", async () => {
+    let head = 50;
+    let changed = () => {};
+    const stop = vi.fn();
+    const onHead = (f: () => void) => ((changed = f), stop);
+    const { el, viewer } = await paged({ head: () => head, onHead });
+    const place = () => el.querySelector<HTMLElement>(".cz-paged")!.style.getPropertyValue("--cz-head");
+    expect(place()).toBe("50px");
+    head = 144;
+    changed();
+    expect(place()).toBe("144px");
+    viewer.destroy();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it("keeps a new pin inside its headingless part after pages load", async () => {
     const { el, viewer } = await paged();
     viewer.setMarkers([{ id: "r1", label: "1", spot: { attachment: 0, block: "intro" } }]);

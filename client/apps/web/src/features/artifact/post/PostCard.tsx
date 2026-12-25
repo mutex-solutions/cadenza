@@ -6,7 +6,7 @@ import { useServices } from "../../../app/services.tsx";
 import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
-import { barBottom } from "./pagesHost.ts";
+import { barBottom, watchBars } from "./pagesHost.ts";
 import { ReplyItem } from "./ReplyItem.tsx";
 
 loadThrough(untilLoaded);
@@ -56,7 +56,14 @@ export function PostCard({
     if (!el) return;
     const first = postPages(post)[0]?.id;
     const pages = first
-      ? pagesInAddress({ post: post.id, latest: () => isLatest.current, first, viewer: () => viewer.current, head: barBottom })
+      ? pagesInAddress({
+          post: post.id,
+          latest: () => isLatest.current,
+          first,
+          viewer: () => viewer.current,
+          head: barBottom,
+          onHead: watchBars,
+        })
       : undefined;
     const v = renderPost(el, shown, {
       resolveFile,

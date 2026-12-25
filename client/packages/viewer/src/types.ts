@@ -90,6 +90,8 @@ export interface PagesHost {
   scroller?: Scroller;
   /** How much of the top of the screen the host's own bars cover, in pixels. */
   head?: () => number;
+  /** Calls back whenever `head` changes, until the function it returns is called. */
+  onHead?: (changed: () => void) => () => void;
   /** The host shows Contents and the arrows itself, above what scrolls; it hears of the first page too. */
   ownBar?: boolean;
   /** The words for a page the address names that is not in this post. */

@@ -53,6 +53,7 @@ class Pages implements PagedView {
   private readonly trail: Return[] = [];
   private page: string;
   private contents = false;
+  private readonly unwatch: (() => void) | undefined;
 
   constructor(a: PagesArgs) {
     this.doc = a.doc;
@@ -71,6 +72,7 @@ class Pages implements PagedView {
     this.links();
     this.listen();
     this.start(a.host.at);
+    this.unwatch = this.host.onHead?.(() => this.stick());
   }
 
   /** A part's own heading in place of the label older viewers show; a folded part's heading opens and closes it. */
@@ -222,6 +224,11 @@ class Pages implements PagedView {
     ui.footNext.hidden = i >= n - 1;
     ui.footPrev.textContent = `‹ ${this.pages[i - 1]?.title ?? ""}`;
     ui.footNext.textContent = `${this.pages[i + 1]?.title ?? ""} ›`;
+    this.stick();
+  }
+
+  /** Puts this post's bar under the host's own bars. */
+  private stick(): void {
     this.section.style.setProperty("--cz-head", `${this.host.head?.() ?? 0}px`);
   }
 
@@ -343,6 +350,7 @@ class Pages implements PagedView {
   }
 
   destroy(): void {
+    this.unwatch?.();
     this.section.removeEventListener("click", this.onClick);
     this.section.removeEventListener("keydown", this.onKey);
   }

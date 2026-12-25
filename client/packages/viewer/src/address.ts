@@ -27,6 +27,8 @@ export interface AddressOptions {
   viewer: () => Pick<PostViewer, "openPage" | "pageBack" | "pressPage"> | null;
   /** How much of the top of the screen the host's own bars cover. */
   head?: () => number;
+  /** Calls back whenever that changes, until the function it returns is called. */
+  onHead?: (changed: () => void) => () => void;
   missing?: string;
 }
 
@@ -96,6 +98,7 @@ export function pagesInAddress(o: AddressOptions): { host: PagesHost; stop: () =
     host: {
       ...(at ? { at } : {}),
       ...(o.head ? { head: o.head } : {}),
+      ...(o.onHead ? { onHead: o.onHead } : {}),
       ...(o.missing ? { missing: o.missing } : {}),
       onMove,
       // A second press before the browser has gone back would leave the artifact.
