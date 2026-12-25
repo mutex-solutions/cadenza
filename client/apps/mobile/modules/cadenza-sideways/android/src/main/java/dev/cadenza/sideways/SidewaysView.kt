@@ -72,21 +72,29 @@ class SidewaysView(context: Context, appContext: AppContext) : ExpoView(context,
     decisive = null
   }
 
-  /** Shows the scroll view outside a whole flick again, of which it saw no move. True when it took it. */
+  /** The scroll view outside saw no move of a flick: shows it all of it again. True when it took it. */
   private fun flick(up: MotionEvent): Boolean {
-    val page = generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as? ScrollView ?: return false
-    val here = IntArray(2).also(::getLocationInWindow)
-    val there = IntArray(2).also(page::getLocationInWindow)
-    val shown = listOfNotNull(first, decisive, up).map {
-      MotionEvent.obtain(it).apply { offsetLocation((here[0] - there[0]).toFloat(), (here[1] - there[1]).toFloat()) }
-    }
-    if (shown.size < 3) return false
-    page.onInterceptTouchEvent(shown[0])
-    val taken = page.onInterceptTouchEvent(shown[1])
-    if (taken) page.onTouchEvent(shown[2])
-    shown.forEach { it.recycle() }
+    val page = page() ?: return false
+    val move = decisive ?: return false
+    showStart(page)
+    val taken = show(page, move, page::onInterceptTouchEvent)
+    if (taken) show(page, up, page::onTouchEvent)
     return taken
   }
+
+  /** Android's scroll view forgets where a finger started when it may not take it, and with that how fast it is. */
+  private fun showStart(page: ScrollView) {
+    first?.let { show(page, it, page::onInterceptTouchEvent) }
+  }
+
+  private fun show(page: ScrollView, ev: MotionEvent, to: (MotionEvent) -> Boolean): Boolean {
+    val here = IntArray(2).also(::getLocationInWindow)
+    val there = IntArray(2).also(page::getLocationInWindow)
+    val shown = MotionEvent.obtain(ev).apply { offsetLocation((here[0] - there[0]).toFloat(), (here[1] - there[1]).toFloat()) }
+    return to(shown).also { shown.recycle() }
+  }
+
+  private fun page() = generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as ScrollView?
 
   /** A child that asks for the touch itself gets it (a web page that scrolls by itself), but a list not against the direction. */
   override fun requestDisallowInterceptTouchEvent(disallow: Boolean) {
@@ -125,7 +133,9 @@ class SidewaysView(context: Context, appContext: AppContext) : ExpoView(context,
   private inline fun change(step: () -> Unit) {
     val before = touch.owner
     step()
-    if (before != Owner.PAGE && touch.owner == Owner.PAGE) hold(false)
+    if (before == Owner.PAGE || touch.owner != Owner.PAGE) return
+    hold(false)
+    page()?.let(::showStart)
   }
 
   private fun hold(on: Boolean) = parent?.requestDisallowInterceptTouchEvent(on)

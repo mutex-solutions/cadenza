@@ -5,6 +5,7 @@ import { mergeNote, NoteHold, NoteWaits, whileSignedIn, type DraftText, type Not
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { expect, it } from "vitest";
 import { memoryDisk } from "../../test/noteDisk";
+import { moveToSource } from "./move";
 import { sendWaiting } from "./outbox";
 import { NoteSession, type SessionDeps } from "./session";
 import { NoteStore, type NoteRecord } from "./store";
@@ -17,7 +18,7 @@ const settle = async () => {
 function phone(
   client: ReturnType<typeof createClient>,
   disk: ReturnType<typeof memoryDisk>,
-  hold: NoteHold,
+  hold?: NoteHold,
   record?: NoteRecord,
   store = new NoteStore(disk),
 ) {
@@ -174,3 +175,57 @@ for (const how of ["an open note", "the outbox"])
     expect(second.calls.map((c) => `${c.method} ${c.path}`)).toEqual([]);
     expect(disk.files.size).toBe(0);
   });
+
+it("a second Move leaves alone what was written in the source's copy after the first one", async () => {
+  const server = noteServer();
+  const client = createClient({ fetch: server.fetch });
+  const [here, there] = [memoryDisk(), memoryDisk()];
+  const [from, to] = [new NoteStore(here), new NoteStore(there)];
+  const local = phone(client, here, undefined, undefined, from);
+  await local.session.start();
+  local.type("start");
+  const link = (state?: unknown) => (state ? NoteHold.from(client, state as NoteHoldState) : new NoteHold(client));
+  const move = (page: typeof local) =>
+    moveToSource(
+      "n1",
+      { place: "home", onlyYou: false },
+      { from, to, link: (_, state) => link(state), nameOf: () => "Home", settle: () => page.session.flush() },
+    );
+
+  // The new file is still being written when the person leaves the note, opens it again and writes on.
+  let release = () => {};
+  there.hold = new Promise((open) => (release = open));
+  const first = move(local).catch((e: unknown) => e);
+  await settle();
+  await local.session.leave();
+  const again = phone(client, here, undefined, await from.get("n1"), from);
+  await again.session.start();
+  again.type("start\nmore");
+  await again.session.leave();
+  release();
+  expect(String(await first)).toContain("changed while it moved");
+
+  // The source's copy gets a line without a connection.
+  server.state.down = true;
+  const record = (await to.get("n1"))!;
+  const copy = phone(client, there, link(record.state), record, to);
+  await copy.session.start();
+  copy.type("start\nsourceUnique");
+  await copy.session.leave();
+  await settle();
+  const file = () => JSON.parse(there.files.get("n1.json") ?? "null") as NoteRecord;
+  expect(file()).toMatchObject({ unsent: true, text: { body: "start\nsourceUnique" } });
+
+  server.state.down = false;
+  const last = phone(client, here, undefined, await from.get("n1"), from);
+  await last.session.start();
+  await expect(move(last)).rejects.toThrow("Open it there until it says Saved");
+  expect(file()).toMatchObject({ unsent: true, text: { body: "start\nsourceUnique" } });
+  expect((await from.get("n1"))?.text.body).toBe("start\nmore");
+
+  // Once that is sent, the source gets this note's words too, and the person hears where both are.
+  await sendWaiting(to, { open: () => false, link: (r) => link(r.state), away: () => false });
+  await expect(move(last)).rejects.toThrow("Both are together there now");
+  expect(server.text("t_1").split("\n").sort()).toEqual(["more", "sourceUnique", "start"]);
+  expect(file().text.body).toBe("start\nsourceUnique");
+});
