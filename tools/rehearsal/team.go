@@ -52,13 +52,13 @@ func (r *run) openTeam(ctx context.Context) error {
 	t.do(ctx, t.owner.token, "POST", "/server/mode", obj{"mode": "public"})
 	t.do(ctx, t.owner.token, "POST", "/people", obj{"name": "Nhóm", "handle": t.owner.handle})
 	t.lan = &person{key: "lan", handle: "lan", email: "lan@rehearsal.test"}
-	sent := t.do(ctx, "", "POST", "/auth/email", obj{"email": t.lan.email, "accept_terms": "rehearsal-1", "app_key": appKey("lan")})
+	app := *t.client
+	app.app = true
+	sent := app.do(ctx, "", "POST", "/auth/email", obj{"email": t.lan.email, "accept_terms": "rehearsal-1", "app_key": appKey("lan")})
 	code, err := r.mail.code(ctx, t.lan.email)
 	if err != nil {
 		return err
 	}
-	app := *t.client
-	app.app = true
 	t.lan.token = app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "email_code", "attempt": sent.str("attempt"), "code": code,
 		"app_key": appKey("lan"), "device_name": "Pixel 9"}).str("access_token")
 	t.do(ctx, t.lan.token, "POST", "/people", obj{"name": "Lan", "handle": "lan"})
