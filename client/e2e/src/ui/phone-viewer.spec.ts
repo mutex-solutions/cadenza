@@ -475,12 +475,13 @@ test("pictures keep their place before they come, and small ones in a gallery ar
     { file: picture(6, 1600, 800), caption: "Wide" },
   ];
   const gallery = { name: "g", block: "gallery", label: "Shots", value: shots };
+  const one = { ...gallery, name: "o", label: "One", value: [{ file: picture(8, 60, 40), caption: "Alone" }] };
   // The app is never answered: FILES has none of them.
   await phone.open(
     [
       { file: picture(3, 300, 150) },
       { file: picture(4, 1600, 800) },
-      { template: "t", version: 1, data: { template: "t", version: 1, slots: [gallery] } },
+      { template: "t", version: 1, data: { template: "t", version: 1, slots: [gallery, one] } },
     ],
     `<p><img src="cadenza-file:${"3".repeat(64)}" alt="In the text"></p>`,
   );
@@ -499,7 +500,9 @@ test("pictures keep their place before they come, and small ones in a gallery ar
   expect((await size('.cz-gallery-item img[alt="Wide"]'))[0]).toBe(item);
   // However quick, a swipe goes one picture on, and at the last one it doesn't go on to what is around the row.
   await expect(phone.web.locator(".cz-gallery-item").first()).toHaveCSS("scroll-snap-stop", "always");
-  await expect(phone.web.locator(".cz-gallery")).toHaveCSS("overscroll-behavior-x", "contain");
+  await expect(phone.web.locator(".cz-gallery").first()).toHaveCSS("overscroll-behavior-x", "contain");
+  // One picture has nowhere to go: a swipe on it moves the row of attachments around it.
+  await expect(phone.web.locator(".cz-gallery").last()).toHaveCSS("overscroll-behavior-x", "auto");
 });
 
 test("a picture in a canvas's text has its own size once it is there, whatever the post says", async ({ page }) => {

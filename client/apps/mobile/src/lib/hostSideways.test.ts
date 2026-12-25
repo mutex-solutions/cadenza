@@ -36,4 +36,11 @@ describe("what is under a finger that comes down", () => {
     expect(sideways('<input id="finger" type="range">')).toBe(true);
     expect(sideways('<input id="finger" type="checkbox">')).toBe(false);
   });
+
+  it("is looked for where the finger is on a page zoomed in", () => {
+    vi.stubGlobal("visualViewport", { scale: 2, offsetLeft: 50, offsetTop: 100 });
+    sideways('<p id="finger">Text</p>');
+    expect(document.elementFromPoint).toHaveBeenCalledWith(150, 550);
+    vi.unstubAllGlobals();
+  });
 });

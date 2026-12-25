@@ -252,10 +252,16 @@ check_answer() {
   [ "$(json_field status <"$modes_dir/phone-wait.json")" = answered ]
 }
 
-# check_pictures: two swipes went two pictures on.
-check_pictures() {
+# in_front n: picture n is the one the phone shows.
+in_front() {
   "$adb" exec-out screencap >"$out_dir/swipe-pictures/screen.raw"
-  python3 "$flows_dir/steps/pictures.py" check 3 "$out_dir/swipe-pictures/screen.raw"
+  python3 "$flows_dir/steps/pictures.py" check "$1" "$out_dir/swipe-pictures/screen.raw"
+}
+
+# check_pictures: each of two swipes went one picture on.
+check_pictures() {
+  in_front 2 && MAESTRO_CLI_NO_ANALYTICS=1 "$mbin" --device "$serial" test "$flows_dir/steps/swipe-on.yaml" \
+    >"$out_dir/swipe-pictures/again.log" 2>&1 && in_front 3
 }
 
 [ -n "$apk" ] || apk=$(build_apk)

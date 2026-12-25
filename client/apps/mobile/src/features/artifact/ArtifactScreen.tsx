@@ -11,6 +11,7 @@ import type { HostPost } from "../../lib/bridge";
 import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
 import { MONO, useTheme } from "../../theme";
+import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
 import { LiveText } from "../../ui/spoken";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
@@ -264,6 +265,7 @@ export function ArtifactScreen(props: {
               onMarker={(id) => setPanel({ at: id })}
               {...guarded.viewer}
               full={full.on}
+              edge={props.bar.sidebar?.shown === false ? EDGE_SWIPE_WIDE_WIDTH : 0}
               onSpot={(postId, spot) => {
                 setPicking(null);
                 if (spot) setComment({ postId, spot });

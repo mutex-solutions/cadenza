@@ -42,7 +42,7 @@ const CSS = `
 .cz-pick-area{position:relative;display:block;max-width:100%}
 .cz-image:has(img){width:fit-content}
 .cz-image img{display:block;max-width:100%;height:auto;border-radius:var(--_r);outline:1px solid var(--_line);outline-offset:-1px;background:var(--_surface);cursor:zoom-in}
-.cz-gallery{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:4px}
+.cz-gallery{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}.cz-gallery[tabindex="0"]{overscroll-behavior-x:contain}
 .cz-gallery-item{margin:0;min-width:0;flex:0 0 min(85%,420px);scroll-snap-align:start;scroll-snap-stop:always}
 figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-compare-block{margin:0}
