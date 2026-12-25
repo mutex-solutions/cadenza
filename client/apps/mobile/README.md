@@ -118,6 +118,18 @@ you own.
   app build does this). If the phone has never loaded it and is offline, posts
   show their titles only.
 
+## Read an error of a released app
+
+An error in the phone's log names no function (`function-name-stripped`): the names would take about 0.4 MB of the
+app's code (`metro/functionNames.js`). It still says where in the code it happened (`address at index.android.bundle:1:N`).
+To get files, lines and names, make the source map from the release's own commit, then give it the error:
+
+```sh
+git checkout v0.3.8 && pnpm -C client install --frozen-lockfile && cd client/apps/mobile
+npx expo export --platform android --source-maps --output-dir /tmp/app
+npx metro-symbolicate /tmp/app/_expo/static/js/android/*.hbc.map < error.txt
+```
+
 ## Checked on an emulator
 
 Release build on a Pixel 6a emulator profile (Android 15, x86_64 on KVM), November 2026:
