@@ -29,6 +29,15 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
 - Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
+- Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
+- Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
+- Web: over a library row, the ⋯ button takes the place of the small picture instead of covering half of it.
+- Web: the line that says what a filter shows is right under the chips. On a client's heading, an arrow shows that it folds.
+- Web: Shared with you lists what you received before what agents ask to publish.
+- Web, Phone: Delete and Report have a sign of their own in a row's menu. On the web, the menu on a phone names its artifact.
+- Web, Phone: on a share request, "Accept this time" is the filled button, not "Always accept". Archived shows no share requests.
+- Web: the words after a client's heading and the note above a share request have even spacing.
 - Web: **Shared with you** is calmer. A row is the title, who sent it and its version; Only from, Report and Remove from my library are in the row's **…** menu, as in the library.
 - Web: share requests on Shared with you have space between them. Where their buttons don't fit in one row they stand in even rows, with Block and report below.
 - Web: a long title takes two lines at most at the top of **Share**.
