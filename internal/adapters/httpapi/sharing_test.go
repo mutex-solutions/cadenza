@@ -59,8 +59,9 @@ func hostHarness(t *testing.T) *harness {
 		Legal: e.Legal, Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: log, Version: "test",
 		MinCLIVersion: "0.1.0"})
 	pages := publicpage.New(publicpage.Deps{Sharing: e.Sharing, Access: e.Access, Accounts: e.Accounts, Signin: e.Signin,
-		Log: log, Cookie: httpapi.CookieName, SigninCookie: httpapi.BindingCookieName, FileOrigins: []string{e.Blobs.URL},
-		PublicURL: e.BaseURL})
+		Log: log, LastChange: e.Bus.Released, Cookie: httpapi.CookieName, SigninCookie: httpapi.BindingCookieName,
+		FileOrigins: []string{e.Blobs.URL},
+		PublicURL:   e.BaseURL})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", api)
 	for _, p := range []string{"/p/", "/s/", "/invites/", "/invite/"} {

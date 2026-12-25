@@ -28,7 +28,10 @@ type view struct {
 	// Live is the copy's id on a page sent to a person (/s/): the page
 	// script follows the reader's changes and drops the copy when it is
 	// taken back. Empty on public pages, which have no reader to follow.
-	Live    string
+	Live string
+	// After is the last change from before the server read that copy: the
+	// script listens from there, so it hears what changes while the page loads.
+	After   int64
 	Message string
 	Form    *form
 	Link    *link

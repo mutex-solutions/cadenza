@@ -64,14 +64,20 @@ interface Stream {
 
 /**
  * Follows changes to a copy sent to the signed-in reader (/s/), so the page drops its content as soon as the
- * sender takes it back, and is loaded again when an admin takes it or one of its files down. Null on a page with
- * nothing to follow.
+ * sender takes it back, and is loaded again when an admin takes it or one of its files down. It hears of changes
+ * from the moment the server read the copy. Null on a page with nothing to follow.
  */
 export function watchPage(doc: Document, open: (url: string) => Stream, reload: () => void): Stream | null {
   const box = doc.getElementById("cz-view");
   const copy = box?.dataset.copy;
   if (!box || !copy) return null;
-  const stream = open("/api/v1/events/stream");
+  const { after } = box.dataset;
+  const stream = open("/api/v1/events/stream" + (after ? `?after=${after}` : ""));
+  // The server can't say what changed since: the page as it is now can.
+  stream.addEventListener("reset", () => {
+    stream.close();
+    reload();
+  });
   stream.addEventListener("change", (e) => {
     let ev: { kind?: string; ref?: string };
     try {

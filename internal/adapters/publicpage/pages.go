@@ -67,6 +67,9 @@ type Deps struct {
 	Accounts *account.Service
 	Signin   *access.Signin
 	Log      *slog.Logger
+	// LastChange is the number of the last change every reader can have heard
+	// of; nil leaves out where a copy's page listens from.
+	LastChange func() int64
 	// FileOrigins are where a copy's files may be served from: this server
 	// and object storage, as scheme://host, or scheme://*.host for a bucket
 	// addressed by subdomain. File links redirect only there.
