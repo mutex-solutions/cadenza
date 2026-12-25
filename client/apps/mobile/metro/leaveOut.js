@@ -19,6 +19,17 @@ const LEFT_OUT = [
   },
 
   // -- What the engine has itself --
+  // For engines without promises or generators. Hermes has both, and React Native asks the engine before it loads these.
+  {
+    file: "react-native/Libraries/Promise.js",
+    from: "react-native/Libraries/Core/polyfillPromise.js",
+    instead: "engineHasIt.js",
+  },
+  {
+    file: "regenerator-runtime/runtime.js",
+    from: "react-native/Libraries/Core/setUpRegeneratorRuntime.js",
+    instead: "engineHasIt.js",
+  },
 ];
 
 /** isFile: whether a full path is this file of a package, wherever the package is installed. */

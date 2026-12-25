@@ -46,4 +46,14 @@ describe("code left out of the phone app", () => {
   });
 
   // -- What the engine has itself --
+
+  // React Native's own check decides: with an engine like Hermes it never loads what is left out, on any other it fails at once.
+  it.each([
+    ["Promise", "react-native/Libraries/Core/polyfillPromise.js"],
+    ["generators", "react-native/Libraries/Core/setUpRegeneratorRuntime.js"],
+  ])("%s come from the engine: React Native loads its own only when a check of the engine fails", (_what, file) => {
+    const code = readFileSync(installed(file), "utf8");
+    expect(code).toMatch(/HermesInternal\?\.hasPromise|if \(!hasNativeGenerator\)/);
+    expect(() => load("./metro/empty/engineHasIt.js")).toThrow(/needs an engine that has them/);
+  });
 });
