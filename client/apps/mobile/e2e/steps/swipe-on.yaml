@@ -1,10 +1,11 @@
 # One quick swipe over the row of pictures that is open, mostly sideways: the page stays where it is.
-# It is long because a slow emulator leaves out a swipe's last moves; one seen only to half a picture settles back.
+# A slow emulator leaves out a swipe's last moves, and one seen only to half a picture settles back: so it is nearly a
+# picture long, but not longer, as the finger alone would then go two on.
 appId: solutions.mutex.cadenza
 ---
 - swipe:
-    start: "90%, 50%"
-    end: "10%, 29%"
+    start: "88%, 50%"
+    end: "13%, 31%"
     duration: 150
 - waitForAnimationToEnd
 - assertVisible:
