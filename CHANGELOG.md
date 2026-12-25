@@ -49,6 +49,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: an admin can take an @name away. It goes in the admin log and in the person's security log, they get an email and another @name, and nobody can have the old one again. `CADENZA_RESERVED_NAMES` lists @names nobody can choose, on top of ours.
 - Server: the field for a person can offer people while you type: everybody on the server, or only people you know. `CADENZA_PEOPLE_FIELD` sets it; a server with open sign-up starts with people you know. It never shows an email, and agents don't get this list.
 - Server: an export carries your @name, and the server you import it on offers it to you.
+- Server: when an agent asks a question on its own, the server makes 7 fewer database calls (about 27 before).
 - Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
 - Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
