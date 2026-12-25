@@ -186,6 +186,12 @@ export class NoteStore {
     return true;
   }
 
+  /** Removes the note's file, unless the claim is over: it is another page's by then. */
+  async removeClaimed(claim: Claim): Promise<void> {
+    await this.load();
+    if (this.holds(claim)) await this.remove(claim.key);
+  }
+
   /** Runs what talks to the source about one note after what talked about it before: two at once would answer each other. */
   request(key: string, f: () => Promise<void>): Promise<void> {
     const next = (this.requests.get(key) ?? Promise.resolve()).catch(() => undefined).then(f);

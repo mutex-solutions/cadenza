@@ -7,6 +7,8 @@ import type { NoteRecord, NoteStore } from "./store";
 export interface OutboxLink {
   readonly artifactId: string | undefined;
   save(mine: DraftText): Promise<{ text: DraftText }>;
+  /** The text the save gave is the file's from here on. */
+  shown(): void;
   keep(): Promise<void>;
   snapshot(next?: DraftText): object & { draftId?: string };
 }
@@ -49,6 +51,7 @@ async function sendOne(store: NoteStore, key: string, o: Outbox): Promise<boolea
   const going: NoteRecord = { ...record, state: link.snapshot(record.text) };
   if (!(await store.replace(record, going))) return false;
   const { text } = await link.save(record.text);
+  link.shown();
   const sent = (): NoteRecord => {
     const state = link.snapshot();
     return { ...going, text, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };

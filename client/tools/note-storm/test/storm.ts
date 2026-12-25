@@ -1,0 +1,226 @@
+// One run of the storm: a web browser, a phone and an agent write one note in any order over a bad connection, and both
+// apps are left, killed and opened again. Then all is calm, and no word may be missing.
+import { vi } from "vitest";
+import { Browser } from "./browser.ts";
+import { Phone } from "./phone.ts";
+import { wordsOf, wordsStored, World, type Device, type News } from "./world.ts";
+
+const STEPS = 45;
+
+/** What may happen next, and how often. */
+const STEP = {
+  type: 32,
+  undo: 3,
+  wait: 17,
+  answer: 10,
+  hear: 10,
+  composed: 5,
+  away: 3,
+  back: 2,
+  leave: 3,
+  kill: 3,
+  sendLeft: 3,
+  agentReads: 3,
+  agentPosts: 3,
+  deaf: 2,
+  delete: 1,
+};
+class Agent {
+  private read: { version: number; body: string } | undefined;
+
+  constructor(private readonly world: World) {}
+
+  private get note() {
+    return [...this.world.server.notes][0];
+  }
+
+  /** What an agent reads is a version: the server keeps the text first. */
+  open(): void {
+    this.world.server.idle();
+    const versions = this.note?.[1].versions;
+    this.read = versions && { version: versions.length, body: versions.at(-1)?.body ?? "" };
+  }
+
+  /** Adds a version made from what it read, unless the note moved on. */
+  post(): void {
+    const { note, read, world } = this;
+    if (!note || !read || note[1].versions.length !== read.version) return;
+    const lines = read.body.split("\n");
+    const word = world.word("a");
+    const at = world.random(lines.length);
+    if (world.random(2)) lines[at] = `${lines[at] ?? ""} ${word}`.trim();
+    else lines.splice(at, 0, word);
+    this.read = undefined;
+    if (!world.server.agentPost(note[0], lines.join("\n"))) world.written.delete(word);
+  }
+}
+
+/** A title that says the same as the first line may be the server's name for a text without one: some pages leave it out. */
+const asShown = ({ title, body }: { title: string; body: string }) => (title === body.split("\n")[0] ? body : `${title}\n${body}`).trim();
+
+/** The news of the server for one app, which hears it late or not at all. */
+class Ear {
+  private queue: News[] = [];
+  private deaf = false;
+
+  constructor(
+    world: World,
+    readonly d: Device,
+  ) {
+    world.hear((e) => this.queue.push(e));
+  }
+
+  deliver(): void {
+    const events = this.queue.splice(0);
+    // Away from the server it hears nothing, and later only that something may have changed.
+    if (!this.deaf && this.d.isOpen) events.forEach((e) => this.d.hear(e));
+  }
+
+  /** Loses the connection for news, or has it back. */
+  turn(): void {
+    this.deaf = !this.deaf;
+    if (this.deaf) return;
+    this.queue.length = 0;
+    if (this.d.isOpen) this.d.hear(undefined);
+  }
+
+  back(): void {
+    if (this.deaf) this.turn();
+  }
+}
+
+/** One seed's world with everybody in it. */
+class Storm {
+  readonly world: World;
+  readonly devices: Device[];
+  readonly ears: Ear[];
+  private readonly agent: Agent;
+
+  constructor(private readonly seed: number) {
+    this.world = new World(seed);
+    this.devices = [new Browser(this.world), new Phone(this.world)];
+    this.agent = new Agent(this.world);
+    this.ears = this.devices.map((d) => new Ear(this.world, d));
+  }
+
+  /** On a canvas with a version, or a new one that the web or the phone starts. */
+  async start(): Promise<void> {
+    const { world, devices, seed } = this;
+    const started = seed % 3;
+    if (started === 0) world.server.note("t_1", "one\ntwo\nthree");
+    for (const d of started === 0 ? devices : [devices[started - 1]!]) void d.open();
+    await world.still();
+  }
+
+  async step(what: keyof typeof STEP, ear: Ear): Promise<void> {
+    const { world, agent } = this;
+    const { d } = ear;
+    if (what === "type") this.type(d);
+    else if (what === "undo") {
+      if (d.page?.undo()) d.typed();
+    } else if (what === "wait") await vi.advanceTimersByTimeAsync(world.random(1000));
+    else if (what === "answer") world.letOne();
+    else if (what === "hear") ear.deliver();
+    else if (what === "composed") d.page?.release();
+    else if (what === "away") d.away();
+    else if (what === "back") d.back();
+    else if (what === "leave") d.leave();
+    else if (what === "kill") this.kill(d);
+    else if (what === "sendLeft") void d.sendLeft();
+    else if (what === "agentReads") agent.open();
+    else if (what === "agentPosts") agent.post();
+    else if (what === "delete") world.deleteOrRestore();
+    else ear.turn();
+    world.tell();
+    await world.still();
+  }
+
+  private type(d: Device): void {
+    const { artifactId, draftId } = this.world.at();
+    if (!d.isOpen && (artifactId ?? draftId ?? d.onDevice().length)) void d.open();
+    else if (d.page) {
+      d.page.type();
+      d.typed();
+    }
+  }
+
+  private kill(d: Device): void {
+    const { written, stored } = this.world;
+    // Typed a moment ago and on no storage yet: a killed app can't have kept it.
+    for (const w of written) if (w.startsWith(d.name[0]!) && !stored.has(w)) written.delete(w);
+    d.kill();
+  }
+
+  /** Once on a device's storage, a word is there or on the server from then on, at every moment. */
+  missing(): string[] {
+    const { world, devices } = this;
+    const safe = wordsOf(...world.kept());
+    const gone = [...world.stored].filter((w) => world.written.has(w) && !safe.has(w));
+    if (!gone.length) return [];
+    const files = new Set(devices.flatMap((d) => d.files().flatMap((f) => [...wordsStored(f)])));
+    return gone.filter((w) => !files.has(w));
+  }
+
+  /** Nothing goes wrong any more: all is sent, and both apps are open. */
+  async calm(): Promise<void> {
+    const { world, ears } = this;
+    world.calm = true;
+    ears.forEach((e) => e.back());
+    for (let round = 0; round < 8; round++) {
+      world.letAll();
+      for (const ear of ears) {
+        ear.d.page?.release();
+        ear.deliver();
+        ear.d.back();
+        if (round > 0) void ear.d.sendLeft();
+        if (round > 1) void ear.d.open();
+        await world.still();
+      }
+      await vi.advanceTimersByTimeAsync(61_000);
+      await world.still();
+    }
+  }
+
+  /** What is wrong once all is calm. */
+  wrong(): string[] {
+    const { world, devices } = this;
+    const { drafts, notes } = world.server;
+    const bad: string[] = [];
+    const there = wordsOf(...world.kept());
+    const lost = [...world.written].filter((w) => !there.has(w));
+    if (lost.length) bad.push(`lost ${lost.join(" ")}`);
+    // After a deletion each goes on in a canvas of its own.
+    if (world.deleted) return bad;
+    const shown = devices.map((d) => d.page && asShown(d.page.text));
+    const [now] = [...drafts.values()].slice(-1).map(asShown);
+    if (now !== undefined && shown.some((s) => s !== now))
+      bad.push(`shows ${JSON.stringify(shown)}, the server has ${JSON.stringify(now)}`);
+    if (notes.size + [...drafts.values()].filter((x) => !x.artifact_id).length > 1) bad.push("two notes");
+    return bad;
+  }
+}
+
+/** Runs one seed and gives what is wrong: nothing, when every word is there and all show one text. */
+export async function storm(seed: number): Promise<string[]> {
+  vi.setSystemTime(1_000_000);
+  const s = new Storm(seed);
+  const { world, devices, ears } = s;
+  const end = (bad: string[]) => {
+    devices.forEach((d) => d.kill());
+    return bad.map((b) => `seed ${seed}: ${b}`);
+  };
+  await s.start();
+  // Without a deletion there is one canvas at the end, and all show it.
+  const pick = world.mixture({ ...STEP, delete: seed % 2 });
+  for (let step = 0; step < STEPS; step++) {
+    const ear = ears[world.random(2)]!;
+    const what = pick();
+    world.log.push(`${ear.d.name} ${what}`);
+    await s.step(what, ear);
+    const lost = s.missing();
+    if (lost.length) return end([`lost ${lost.join(" ")} at step ${step} (${ear.d.name} ${what})`]);
+    if (world.random(2)) ears.forEach((e) => e.deliver());
+  }
+  await s.calm();
+  return end(s.wrong());
+}

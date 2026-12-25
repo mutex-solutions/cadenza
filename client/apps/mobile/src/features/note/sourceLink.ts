@@ -16,6 +16,7 @@ export interface LinkSource {
 export interface SourceLink extends NoteLink {
   snapshot(next?: Parameters<NoteLink["snapshot"]>[0]): NoteHoldState;
   deleteNew(): Promise<boolean>;
+  shown(): void;
 }
 
 /** at: the state a note's file kept, or which note it is. */
@@ -36,8 +37,10 @@ export function sourceLink(
       return hold.old;
     },
     snapshot: (next) => hold.snapshot(next),
-    became: (id) => hold.became(id),
-    open: () => hold.open(),
+    isAbout: (e) => hold.isAbout(e),
+    show: (editor) => hold.show(editor),
+    shown: () => hold.shown(),
+    open: (mine) => hold.open(mine),
     async save(mine) {
       await needNotes(source);
       return hold.save(mine);

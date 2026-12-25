@@ -628,9 +628,10 @@ describe("one note in two tabs", () => {
         }
         await settle();
         expect(one.paper.value, `seed ${seed}`).toBe(two.paper.value);
-        const all = [one.paper.value, ...[...server.notes.keys()].flatMap(server.versions)].join("\n");
+        // Whole words: w1x1 is not in w1x10.
+        const all = new Set([one.paper.value, ...[...server.notes.keys()].flatMap(server.versions)].join("\n").split(/\s+/));
         expect(
-          words.filter((w) => !all.includes(w)),
+          words.filter((w) => !all.has(w)),
           `seed ${seed}`,
         ).toEqual([]);
         for (const t of tabs) t.session.close();
@@ -668,4 +669,45 @@ describe("one note in two tabs", () => {
     expect(one.view().error).toBeUndefined();
     expect(one.paper.value).toBe("T\na\nb");
   });
+});
+
+it("names the agent's version when the clash is with what I typed while it came in", async () => {
+  const { server, page } = world();
+  server.note("t_1", "base");
+  const n = await page({ artifactId: "t_1" });
+  server.agentPost("t_1", "agent");
+  n.paper.meanwhile = "T\nmine";
+  n.session.heard();
+  await settle();
+  await settle();
+  expect(n.paper.value).toBe("T\nmine");
+  expect(n.view().strip?.version).toBe(2);
+});
+
+it("loses no word when an older app published a new note and this page never heard of it: they go on for the person only", async () => {
+  const { server, page, client } = world();
+  const n = await page();
+  n.type("T\nbase");
+  await settle();
+  const id = n.session.hold.draftId!;
+  await client.call("draft-publish", { params: { id }, query: { revision: 1 } });
+  n.type("T\ncontinued");
+  await settle();
+  expect([...server.drafts.values()]).toMatchObject([{ body: "continued", only_you: true }]);
+  expect(server.versions("t_1")).toEqual(["base"]);
+});
+
+it("keeps an older app's words when I type on in the same line while my save meets them", async () => {
+  const { server, page } = world();
+  const one = await page();
+  one.type("T\na\nb");
+  await settle();
+  const d = [...server.drafts.values()][0]!;
+  Object.assign(d, { body: "a old app\nb", revision: d.revision + 1, live: false });
+  one.type("T\na mine\nb");
+  one.paper.meanwhile = "T\na mine more\nb";
+  await settle();
+  await settle();
+  expect(one.paper.value).toContain("a mine more");
+  expect(one.paper.value).toContain("a old app");
 });

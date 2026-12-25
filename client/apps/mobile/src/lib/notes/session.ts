@@ -2,7 +2,7 @@
 // source can be reached. Another text that arrives meanwhile is brought into the editor around what is being typed.
 // A note that lives on this phone only has no source: it ends at the file. The file never waits for the source: what is
 // typed while a request is on its way is on the phone all the same.
-import type { DraftText } from "@cadenza/app-state";
+import { showAhead, type DraftText, type NoteEditorText, type NoteSaved, type NoteStrip } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
 import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { Claim, NoteRecord, NoteStore } from "./store";
@@ -25,24 +25,10 @@ export const NOTE_IDLE_MS = 5 * 60_000;
  */
 export const LOOK_AGAIN_MS = 30_000;
 
+/** When an editor that didn't take a text from elsewhere is asked again. */
+const SHOW_AGAIN_MS = 5_000;
+
 type NoteStatus = "saved" | "saving" | "onPhone" | "failed";
-
-interface NoteStrip {
-  text: string;
-  action: string;
-  version: number;
-}
-
-/**
- * What the server did with a save, or has now.
- * @internal Exported for its tests.
- */
-export interface NoteSaved {
-  text: DraftText;
-  strip?: NoteStrip;
-  /** No version holds the other side's lines in it. */
-  unkept?: boolean;
-}
 
 /** An earlier private draft of the note, from an app before notes saved themselves. */
 interface OldDraft {
@@ -52,16 +38,18 @@ interface OldDraft {
 
 /** The note on its source, as a session uses it (NoteHold of @cadenza/app-state). */
 export interface NoteLink {
-  open(): Promise<{ text: DraftText; version: number; old?: OldDraft }>;
+  /** mine: the text the editor's was made from, when it shows one already. */
+  open(mine?: DraftText): Promise<{ text: DraftText; version: number; old?: OldDraft }>;
   save(mine: DraftText): Promise<NoteSaved>;
   refresh(mine: DraftText): Promise<NoteSaved>;
+  /** Brings what these gave into the editor. Until it is shown, the snapshot has it and every save brings it along. */
+  show(editor: NoteEditorText): Promise<{ shown: boolean; strip?: NoteStrip }>;
   keep(): Promise<void>;
-  /** An event of the note's draft named the note. */
-  became(artifactId: string): void;
+  isAbout(e: { thread?: string; ref?: string }): boolean;
   /** The earlier draft becomes the note's text, with `mine`, what was typed and not sent, brought into it. */
-  useOld(mine?: DraftText): Promise<DraftText>;
+  useOld(mine: DraftText): Promise<DraftText>;
   /** The earlier draft goes. Gives the text to go on with: `mine`, with what was written elsewhere meanwhile. */
-  discardOld(mine?: DraftText): Promise<DraftText>;
+  discardOld(mine: DraftText): Promise<DraftText>;
   readonly artifactId: string | undefined;
   readonly version: number;
   /** An earlier draft that waits for the person's choice. */
@@ -98,9 +86,7 @@ export interface SessionDeps {
   resumed?: boolean;
   /** Brings a text into the editor that was made from `from`. False when the person typed on meanwhile. */
   apply: (next: DraftText, from: DraftText) => Promise<boolean>;
-  merge: (base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs?: boolean) => { text: DraftText; clashes: number };
-  /** What to say when lines of both were changed and the phone found it by itself; the other text is that version. */
-  clashStrip: (version: number) => NoteStrip;
+  merge: (base: DraftText, mine: DraftText, theirs: DraftText) => { text: DraftText };
   /**
    * Set for an error that says an earlier draft appeared and waits for the person's choice; `text` is then what was
    * typed, with the note's latest version brought in.
@@ -138,6 +124,8 @@ export class NoteSession {
   private moved = false;
   /** The note is gone from its source, and nothing was typed since. */
   private deleted = false;
+  /** Something changed on the source that nothing has read yet. */
+  private news = false;
   /** A save failed because the source was away: the next sign of it sends again. */
   private waiting = false;
 
@@ -175,20 +163,21 @@ export class NoteSession {
       this.set({ loaded: true, status: "onPhone" });
     }
     if (this.local) return Promise.resolve();
+    this.news = !!record && !!this.d.resumed;
     // A file with text the source never confirmed is sent: only reading would leave it on the phone.
-    return this.request(() => (record && this.d.resumed ? this.look() : this.read()));
+    return this.request(() => (this.news ? this.look() : this.read()));
   }
 
   private async read(): Promise<void> {
     const link = this.d.link;
     if (!link) return;
     try {
-      const got = await link.open();
+      const got = await link.open(this.state.loaded ? (this.confirmed ?? EMPTY) : undefined);
       this.confirmed = got.text;
-      const from = this.state.text;
-      if (!this.state.loaded) this.set({ loaded: true, text: got.text });
-      else if (!sameNote(got.text, from)) await this.bring(got.text, from);
+      if (this.state.loaded) await this.show(link);
+      else this.set({ loaded: true, text: got.text });
       this.set({ status: "saved", error: undefined, old: got.old, artifactId: link.artifactId, version: link.version });
+      if (this.news) await this.look();
     } catch (e) {
       // Without the source and without a file there is nothing to show, and nothing is typed into an empty page.
       if (this.state.loaded && this.d.away(e)) this.set({ status: "onPhone" });
@@ -221,30 +210,30 @@ export class NoteSession {
   retry(): void {
     if (this.closed) return;
     const { loaded, status } = this.state;
-    if (!loaded) this.later(() => this.read());
+    // By its turn an earlier read may have shown the note, and somebody types in it.
+    if (!loaded) this.later(() => (this.state.loaded ? this.look() : this.read()));
     else if (this.waiting || status === "failed") void this.flush().catch(() => undefined);
   }
 
-  /** Whether an event of the source is about this note. A new one is known by its draft until it has a version. */
+  /** Whether an event of the source is about this note. */
   isAbout(e: { thread?: string; ref?: string }): boolean {
-    const { link } = this.d;
-    if (!link) return false;
-    if (link.artifactId) return e.thread === link.artifactId;
-    const mine = !!e.ref && e.ref === link.snapshot().draftId;
-    if (mine && e.thread) link.became(e.thread);
-    return mine;
+    return !!this.d.link?.isAbout(e);
   }
 
   /** Something changed on the source: another device, or an agent's version. */
   changed(): void {
-    if (this.closed || this.local || !this.state.loaded || this.state.old) return;
+    if (this.closed || this.local || this.state.old) return;
+    this.news = true;
+    if (!this.state.loaded) return;
     this.later(() => this.look());
   }
 
-  /** Reads what is new. What is typed and not sent goes first: its save meets the change, a read would call it sent. */
+  /**
+   * Reads what is new. What is typed and not sent goes first: its save meets the change, a read would call it sent.
+   * While somebody types, the end of the pause does either.
+   */
   private look(): Promise<void> {
-    if (!this.dirty) return this.exchange("refresh");
-    return this.pause === undefined ? this.send() : Promise.resolve();
+    return this.pause === undefined || !this.dirty ? this.send() : Promise.resolve();
   }
 
   /** The app goes to the background, or Vim's :w: the file is written now, and the text is kept as a version. */
@@ -278,11 +267,9 @@ export class NoteSession {
   /** "Use this text": the earlier draft becomes the note's text. */
   useOld(): Promise<void> {
     return this.choose(async (link) => {
-      const from = this.state.text;
-      const text = await link.useOld(this.dirty ? from : undefined);
-      this.confirmed = text;
+      this.confirmed = await link.useOld(this.state.text);
       this.set({ old: undefined, error: undefined });
-      await this.bring(text, from);
+      await this.show(link);
       await this.settle(link);
     });
   }
@@ -290,10 +277,9 @@ export class NoteSession {
   /** "Discard": the earlier draft is deleted, and what was typed before it appeared goes on. */
   discardOld(): Promise<void> {
     return this.choose(async (link) => {
-      const from = this.state.text;
-      const text = await link.discardOld(from);
+      await link.discardOld(this.state.text);
       this.set({ old: undefined, error: undefined });
-      await this.bring(text, from);
+      await this.show(link);
       await this.send();
     });
   }
@@ -302,13 +288,11 @@ export class NoteSession {
     return this.request(async () => {
       const link = this.d.link;
       if (!link || !this.state.old) return;
-      const from = this.state.text;
       try {
         await f(link);
       } catch (e) {
         // Something changed since the choice was offered: what was written elsewhere is shown, and the choice stays open.
-        const text = this.d.waits?.(e)?.text;
-        if (text) await this.bring(text, from);
+        await this.show(link);
         this.set({ old: link.old ?? this.state.old, error: this.d.errorText(e) });
       }
     });
@@ -320,7 +304,7 @@ export class NoteSession {
     // Also what is typed and not written yet.
     await this.write();
     await this.keepLocal();
-    await this.bring(text, this.state.text);
+    await showAhead(this.editor, { from: this.state.text, text });
     await this.write();
     await this.keepLocal();
   }
@@ -392,7 +376,9 @@ export class NoteSession {
   }
 
   private send(): Promise<void> {
-    if (this.nothingYet || !this.state.loaded || this.state.old) return Promise.resolve();
+    if (!this.state.loaded || this.state.old) return Promise.resolve();
+    if (this.news && !this.dirty) return this.exchange("refresh");
+    if (this.nothingYet) return Promise.resolve();
     if (this.dirty) return this.exchange("save");
     this.set({ status: "saved" });
     return Promise.resolve();
@@ -402,28 +388,27 @@ export class NoteSession {
   private async exchange(how: "save" | "refresh"): Promise<void> {
     const link = this.d.link;
     if (!link) return;
-    const mine = this.state.text;
+    this.news = false;
     let out: NoteSaved;
     try {
-      out = await link[how](mine);
+      out = await link[how](this.state.text);
     } catch (e) {
-      return this.refused(link, how, mine, e);
+      return this.refused(link, how, e);
     }
     this.waiting = false;
     this.deleted = false;
     this.confirmed = out.text;
-    const clashed = !sameNote(out.text, mine) && (await this.bring(out.text, mine, out.unkept));
-    const strip = out.strip ?? (clashed ? this.d.clashStrip(link.version) : undefined);
-    if (strip) this.set({ strip });
+    if (out.strip) this.set({ strip: out.strip });
+    await this.show(link);
     await this.settle(link);
   }
 
-  private async refused(link: NoteLink, how: "save" | "refresh", mine: DraftText, e: unknown): Promise<void> {
+  private async refused(link: NoteLink, how: "save" | "refresh", e: unknown): Promise<void> {
     const waits = this.d.waits?.(e);
     if (waits) {
       // An older app saved a private draft meanwhile. The person chooses; what was typed stays in the editor and here.
-      if (waits.text) await this.bring(waits.text, mine);
-      this.confirmed = how === "save" ? undefined : (waits.text ?? mine);
+      this.confirmed = how === "save" ? undefined : (waits.text ?? this.state.text);
+      await this.show(link);
       await this.settle(link);
       return this.set({ old: link.old, ...(this.dirty && { status: "onPhone" }) });
     }
@@ -433,7 +418,7 @@ export class NoteSession {
     } else if (this.d.deleted?.(e)) {
       this.deleted = true;
       this.hasFile = false;
-      if (!this.dirty) await this.d.store.remove(this.d.key).catch(() => undefined);
+      if (!this.dirty) await this.d.store.removeClaimed(this.claim).catch(() => undefined);
       this.set({ error: DELETED, artifactId: undefined });
     } else {
       // Any other read that failed changes nothing about what is saved.
@@ -448,31 +433,23 @@ export class NoteSession {
     this.set({ status: this.dirty ? "saving" : "saved", error: undefined, artifactId: link.artifactId, version: link.version });
   }
 
-  /**
-   * Puts `next`, made from `from`, into the editor. When the person typed on, their newer text is merged with it
-   * and tried again, so no line of either is dropped by the save after it. True when lines of both were changed
-   * there: the person's stayed, and with unkept the others under them.
-   */
-  private async bring(next: DraftText, from: DraftText, unkept?: boolean): Promise<boolean> {
-    let clashed = false;
-    // Nobody types in a note that was left: the file takes the text as it is on the source.
-    if (this.closed) {
-      this.state = { ...this.state, text: next };
-      return false;
-    }
-    for (let i = 0; i < 50 && !this.closed; i++) {
-      if (await this.d.apply(next, from)) {
-        this.state = { ...this.state, text: this.afterApply(next, from) };
-        return clashed;
-      }
-      const now = this.state.text;
-      if (sameNote(now, from)) return clashed;
-      const merged = this.d.merge(from, now, next, unkept);
-      clashed ||= !unkept && merged.clashes > 0;
-      next = merged.text;
-      from = now;
-    }
-    return clashed;
+  /** The editor, or the file alone once the note was left: nobody types any more, but what was typed last stays. */
+  private readonly editor: NoteEditorText = {
+    text: () => this.state.text,
+    apply: async (next, from) => {
+      const took = (!this.closed && (await this.d.apply(next, from))) || (this.closed && sameNote(this.state.text, from));
+      if (took) this.state = { ...this.state, text: this.afterApply(next, from) };
+      return took;
+    },
+  };
+
+  /** Brings what the link has and the editor doesn't into the editor. What isn't taken now is offered again soon. */
+  private async show(link: NoteLink): Promise<void> {
+    const { shown, strip } = await link.show(this.editor);
+    if (strip) this.set({ strip });
+    if (shown || this.closed) return;
+    this.d.clearTimer(this.idle);
+    this.idle = this.d.setTimer(() => this.changed(), SHOW_AGAIN_MS);
   }
 
   /** What the note is once the editor took `next`: the editor tells of it too, and of letters typed right after it. */

@@ -25,17 +25,17 @@ export const noteWords = {
 /** The strip after a merge in which lines of both were changed. */
 export interface NoteStrip {
   text: string;
-  /** "Show version 8". */
-  action: string;
-  version: number;
+  /** "Show version 8", when a version holds the other text. */
+  action?: string;
+  version?: number;
 }
 
-/** by is who made the other text: an agent, or the same person somewhere else. */
+/** by is who made the other text: an agent, or the same person somewhere else. version holds it; 0 when none does. */
 export function mergeStrip(by: MadeBy | undefined, version: number): NoteStrip {
-  const action = `Show version ${version}`;
-  if (by?.kind !== "agent") return { text: "Also changed on another device.", action, version };
+  const where = version ? { action: `Show version ${version}`, version } : {};
+  if (by?.kind !== "agent") return { text: "Also changed on another device.", ...where };
   const who = by.agent ? agentOn(by) : "An agent";
-  return { text: `${who} changed lines you were writing. Yours stayed.`, action, version };
+  return { text: `${who} changed lines you were writing. Yours stayed.`, ...where };
 }
 
 /** "v7 · you", "v8 · Codex on vm-03". */

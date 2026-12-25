@@ -4,7 +4,6 @@
 import {
   isGone,
   isRefused,
-  mergeNote,
   NoteHold,
   NoteWaits,
   sameText,
@@ -24,7 +23,10 @@ export const SAVE_AFTER_MS = 800;
 const STORE_AFTER_MS = 250;
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MOST_MS = 60_000;
-const DELETED = "This canvas was deleted somewhere else. What you write here now becomes a new one.";
+
+class DeletedElsewhere extends Error {
+  override message = "This canvas was deleted somewhere else. What you write here now becomes a new one.";
+}
 
 export interface NoteView {
   status: "saved" | "saving" | "failed";
@@ -37,6 +39,8 @@ export interface NoteView {
   files: FileRef[];
   /** Why the last save failed. */
   error?: unknown;
+  /** It was deleted somewhere else, and nothing was written since. */
+  deleted: boolean;
 }
 
 /** The editor as saving needs it: the title is its first line. */
@@ -242,7 +246,7 @@ export class NoteSession {
 
   /** "Use this text" on the strip of an earlier draft. */
   useOld(): Promise<void> {
-    return this.choose((mine) => this.hold.useOld(this.dirty ? mine : undefined));
+    return this.choose((mine) => this.hold.useOld(mine));
   }
 
   /** "Discard" there. */
@@ -260,13 +264,13 @@ export class NoteSession {
         text = await how(mine);
       } catch (e) {
         // Something changed since the choice was offered: it is shown, and the choice stays open.
-        if (e instanceof NoteWaits && e.text) await this.takeIn(e.text, mine);
+        if (e instanceof NoteWaits && e.text) await this.takeIn(e.text);
         this.render();
         throw e;
       }
       this.o.paper.setReadOnly(false);
       if (!mineGoesOn) this.dirty = false;
-      await this.takeIn(text, mine);
+      await this.takeIn(text);
       this.settle();
     });
   }
@@ -349,19 +353,19 @@ export class NoteSession {
       if (out.strip) this.strip = out.strip;
       this.failed = undefined;
       this.retryAfter = RETRY_FIRST_MS;
-      await this.takeIn(out.text, mine, out.unkept);
+      await this.takeIn(out.text);
     } catch (e) {
       this.busy = Math.max(0, this.busy - 1);
       this.sending = false;
       this.dirty = this.dirty || wasDirty;
       if (e instanceof NoteWaits) {
         this.o.paper.setReadOnly(true);
-        if (e.text) await this.takeIn(e.text, mine);
+        if (e.text) await this.takeIn(e.text);
         this.dirty = this.dirty || wasDirty;
       } else if (wasDirty) {
         this.failed = e;
         this.retrySoon();
-      } else if (isGone(e)) this.failed = new Error(DELETED);
+      } else if (isGone(e)) this.failed = new DeletedElsewhere();
       else this.retrySoon();
       this.store();
       this.render();
@@ -382,30 +386,25 @@ export class NoteSession {
     this.render();
   }
 
-  /**
-   * Puts the server's text into the editor. Whatever was typed since `sent` stays: it is merged in first. unkept: no
-   * version holds the other side's lines, so they stay too.
-   */
-  private async takeIn(target: DraftText, sent: DraftText, unkept?: boolean): Promise<void> {
-    // Until it is in the editor, text kept or saved from there lacks the other side's lines.
-    if (!sameText(target, sent)) this.hold.notShown(sent, target, undefined, unkept);
-    for (;;) {
-      const now = this.current();
-      const next = sameText(now, sent) ? target : mergeNote(sent, now, target, unkept).text;
-      const sameWords = next.title === now.title && next.body === now.body;
-      if (sameWords || (await this.o.paper.apply(next, now))) {
-        this.takeFiles(next.files, now.files);
-        break;
-      }
-      if (sameText(this.current(), now)) {
-        // The editor won't have it though nothing was typed. Asking at once again would never end.
-        this.dirty = true;
-        this.failed ??= new Error("Couldn't show what changed elsewhere yet.");
-        this.retrySoon();
-        return;
-      }
+  /** Brings what the hold has into the editor, around what was typed meanwhile. target: the text the server has now. */
+  private async takeIn(target: DraftText): Promise<void> {
+    const { shown, strip } = await this.hold.show({
+      text: () => this.current(),
+      apply: async (next, from) => {
+        const sameWords = next.title === from.title && next.body === from.body;
+        if (!sameWords && !(await this.o.paper.apply(next, from))) return false;
+        this.takeFiles(next.files, from.files);
+        return true;
+      },
+    });
+    if (strip) this.strip = strip;
+    if (!shown) {
+      // Until it is in the editor, the note isn't saved as it looks here.
+      this.dirty = true;
+      this.failed ??= new Error("Couldn't show what changed elsewhere yet.");
+      this.retrySoon();
+      return;
     }
-    this.hold.shown();
     if (!sameText(this.current(), target) && !this.dirty) this.changed();
   }
 
@@ -437,6 +436,7 @@ export class NoteSession {
       version: this.hold.version,
       files: this.files,
       error: this.failed,
+      deleted: this.failed instanceof DeletedElsewhere,
     });
   }
 }

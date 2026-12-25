@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { AppState } from "react-native";
-import { isGone, mergeNote, mergeStrip, NoteWaits, type DraftText } from "@cadenza/app-state";
+import { isGone, mergeNote, NoteWaits, type DraftText } from "@cadenza/app-state";
 import { errorLine, type Client, type SyncEngine } from "@cadenza/app-transport";
 import { joinNote, splitNote } from "@cadenza/note-editor/phone";
 import { NoteSession, type SessionState } from "../../lib/notes/session";
@@ -62,7 +62,6 @@ async function makeSession(
     resumed,
     apply: async (next, from) => (await editor.current?.apply(joined(next), joined(from))) ?? false,
     merge: mergeNote,
-    clashStrip: (version) => mergeStrip(undefined, version),
     waits: (e) => (e instanceof NoteWaits ? e : undefined),
     deleted: isGone,
     away: sourceAway,

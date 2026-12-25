@@ -1,0 +1,169 @@
+// The web app's saving in a browser of its own: its storage, its locks and one tab, which can be killed and opened again.
+import { vi } from "vitest";
+import { sendUnsentNotes } from "../../../apps/web/src/features/artifact/note/noteSending.ts";
+import { NoteSession, startNote } from "../../../apps/web/src/features/artifact/note/noteSession.ts";
+import { Page, Running, wordsStored, type Device, type News, type World } from "./world.ts";
+
+/** localStorage as the app uses it: its keys are the object's own. */
+function storage(world: World): Record<string, string> {
+  const items: Record<string, string> = {};
+  const methods: Record<string, unknown> = {
+    getItem: (k: string) => items[k] ?? null,
+    setItem: (k: string, v: string) => {
+      world.busy++;
+      items[k] = v;
+      wordsStored(v).forEach((w) => world.stored.add(w));
+    },
+    removeItem: (k: string) => void delete items[k],
+  };
+  vi.stubGlobal("localStorage", new Proxy(items, { get: (_, k: string) => methods[k] ?? items[k] }));
+  return items;
+}
+
+/** navigator.locks for one browser; a killed tab's locks are free again. */
+function locks(): Set<string> {
+  const held = new Set<string>();
+  const request = async (name: string, _: unknown, f: (lock: object | null) => unknown) => {
+    if (held.has(name)) return f(null);
+    held.add(name);
+    try {
+      return await f({ name });
+    } finally {
+      held.delete(name);
+    }
+  };
+  vi.stubGlobal("navigator", { locks: { request } });
+  return held;
+}
+
+let editors = 0;
+
+export class Browser implements Device {
+  readonly name = "web";
+  page: Page | undefined;
+  isOpen = false;
+  private run: Running;
+  private session: NoteSession | undefined;
+  /** Counts the times the page was opened: one that was left while it loaded shows nothing any more. */
+  private turn = 0;
+  /** News that came while the page was loading. */
+  private missed = false;
+  private readonly items: Record<string, string>;
+  private readonly locks = locks();
+
+  constructor(private readonly world: World) {
+    this.items = storage(world);
+    this.run = new Running(world);
+  }
+
+  private get client() {
+    return this.run.client;
+  }
+
+  async open(): Promise<void> {
+    if (this.isOpen) return;
+    this.isOpen = true;
+    this.missed = false;
+    const { run, world } = this;
+    const turn = ++this.turn;
+    const here = () => run === this.run && this.isOpen && turn === this.turn;
+    try {
+      // A new note that a closed tab left is sent as the app starts; the library then has it.
+      if (!world.at().draftId && !world.at().artifactId && this.onDevice().length) {
+        await this.sendLeft();
+        if (!here()) return;
+        if (!world.at().draftId && !world.at().artifactId) return void (this.isOpen = false);
+      }
+      const start = await startNote(this.client, "home", world.at(), () => `e${++editors}`);
+      if (!here()) return start.release();
+      const page = new Page(world, "w");
+      page.text = { ...start.text, files: [] };
+      let last: { title: string; body: string } | undefined;
+      const session = new NoteSession(
+        {
+          scope: "home",
+          show: () => undefined,
+          paper: {
+            text: () => last ?? page.text,
+            // As the page does it: once it is gone, the text it had still takes in what comes.
+            apply: (next, from) => {
+              if (!last) return page.apply(next, from);
+              if (last.title !== from.title || last.body !== from.body) return Promise.resolve(false);
+              last = { title: next.title, body: next.body };
+              return Promise.resolve(true);
+            },
+            setReadOnly: () => undefined,
+          },
+        },
+        start,
+      );
+      this.page = page;
+      this.session = session;
+      this.end = () => (last = page.text);
+      if (this.missed) session.heard();
+    } catch {
+      if (here()) this.isOpen = false;
+    }
+  }
+
+  private end: () => void = () => undefined;
+
+  typed(): void {
+    this.session?.changed();
+  }
+
+  hear(e: News): void {
+    const { session } = this;
+    this.missed = true;
+    if (session && (!e || session.hold.isAbout(e))) session.heard();
+  }
+
+  away(): void {
+    void this.session?.leave();
+  }
+
+  back(): void {
+    void this.session?.flush().catch(() => undefined);
+  }
+
+  leave(): void {
+    this.end();
+    void this.session?.leave();
+    this.session?.close();
+    this.page?.end();
+    this.closed();
+  }
+
+  kill(): void {
+    this.run.dead = true;
+    const items = { ...this.items };
+    this.session?.close();
+    // What the tab would still have stored as it closed is not there: it was killed.
+    for (const k of Object.keys(this.items)) delete this.items[k];
+    Object.assign(this.items, items);
+    this.locks.clear();
+    this.closed();
+    this.run = new Running(this.world);
+  }
+
+  private closed(): void {
+    this.page = this.session = undefined;
+    this.isOpen = false;
+  }
+
+  sendLeft(): Promise<unknown> {
+    return sendUnsentNotes(this.client, "home").catch(() => undefined);
+  }
+
+  files(): string[] {
+    return Object.values(this.items);
+  }
+
+  onDevice(): string[] {
+    return Object.entries(this.items).flatMap(([k, v]) => {
+      if (!k.includes("/note/")) return [];
+      const { text } = (JSON.parse(v) as { kept: { text: { title: string; body: string } } }).kept;
+      return [`${text.title}\n${text.body}`];
+    });
+  }
+}
