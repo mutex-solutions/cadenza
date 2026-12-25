@@ -50,22 +50,6 @@ func TestAReleaseHoldsItsKeyMasked(t *testing.T) {
 	if out, err := script(master, "v0.4.0", "derive", file); err != nil {
 		t.Fatal(out)
 	}
-	// Without the secret a release goes on, ours too: it warns in the log and
-	// on the run's page, and has no key.
-	summary := filepath.Join(dir, "summary")
-	t.Setenv("GITHUB_STEP_SUMMARY", summary)
-	for _, repo := range []string{"mutex-solutions/cadenza", "somebody/cadenza"} {
-		t.Setenv("GITHUB_REPOSITORY", repo)
-		out, err := script("", "v0.4.0", "derive", file+"-none")
-		page, _ := os.ReadFile(summary)
-		if err != nil || !strings.Contains(out, "::warning title=This release has no update check::") || !strings.Contains(string(page), "the servers of v0.4.0 never ask") {
-			t.Errorf("%s without the secret: %v\n%s\non the page: %s", repo, err, out, page)
-		}
-		if _, err := os.Stat(file + "-none"); !os.IsNotExist(err) {
-			t.Errorf("%s without the secret has a key file: %v", repo, err)
-		}
-		_ = os.Remove(summary)
-	}
 	text, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +79,30 @@ func TestAReleaseHoldsItsKeyMasked(t *testing.T) {
 		out, err := script(c.master, c.tag, "program", c.program)
 		if (err == nil) != (c.problem == "") || !strings.Contains(out, c.problem) {
 			t.Errorf("%s: %v\n%s", c.what, err, out)
+		}
+	}
+}
+
+// Without the secret a release goes on, ours too: it warns in the log and on
+// the run's page, and has no key.
+func TestAReleaseWithoutTheSecretGoesOn(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	for _, repo := range []string{"mutex-solutions/cadenza", "somebody/cadenza"} {
+		dir := t.TempDir()
+		key, summary := filepath.Join(dir, "key"), filepath.Join(dir, "summary")
+		cmd := exec.Command("python3", "-I", "../../../../scripts/update-check-key.py", "derive", key)
+		cmd.Env = append(os.Environ(), "UPDATE_CHECK_MASTER=", "GITHUB_REF_NAME=v0.4.0", "GITHUB_REPOSITORY="+repo,
+			"GITHUB_OUTPUT="+filepath.Join(dir, "output"), "GITHUB_STEP_SUMMARY="+summary)
+		out, err := cmd.CombinedOutput()
+		page, _ := os.ReadFile(summary)
+		if err != nil || !strings.Contains(string(out), "::warning title=This release has no update check::") ||
+			!strings.Contains(string(page), "the servers of v0.4.0 never ask") {
+			t.Errorf("%s: %v\n%s\non the page: %s", repo, err, out, page)
+		}
+		if _, err := os.Stat(key); !os.IsNotExist(err) {
+			t.Errorf("%s: there is a key file: %v", repo, err)
 		}
 	}
 }
