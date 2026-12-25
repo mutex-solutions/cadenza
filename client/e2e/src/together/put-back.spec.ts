@@ -12,9 +12,12 @@ scenario(
     const id = await makeCanvas(client, "Copy rules", "Say Promo code.");
     await laptop.edit(id);
     await phone.edit(id);
+    // The phone hears nothing until it has written: an editor nothing was written in shows the new version instead.
+    await phone.page.context().setOffline(true);
     await laptop.body.fill("Written on the laptop.");
     await laptop.publish("Written on the laptop.");
     await phone.body.fill("Written on the phone.");
+    await phone.page.context().setOffline(false);
     const publish = phone.page.getByRole("button", { name: "Publish", exact: true });
     if (await publish.isEnabled()) await publish.click();
     for (const name of ["Keep both", "Use this text", "Use the other text"])
