@@ -5,9 +5,10 @@ import "net/http"
 // TurnstileOrigin serves Cloudflare Turnstile's script and frame.
 const TurnstileOrigin = "https://challenges.cloudflare.com"
 
-// PageLinksHash allows only the viewer's link handler in srcdoc frames, which inherit the host policy
-// (the script-free copy pages use it; the app gives a web page the frame below).
-const PageLinksHash = "'sha256-pIk7QTCkk+cxgzJ5H9eXkEDqWNx5WngIVsAw6ka25BI='"
+// PageLinksHash allows only the viewer's own script in srcdoc frames, which inherit the host policy
+// (the script-free copy pages use it; the app gives a web page the frame below). That script carries
+// links out, and says how tall the page is.
+const PageLinksHash = "'sha256-Bl+YHWFoo9hTpKHRbpsXrVWoUdY+Nxml0j77DPxITxE='"
 
 // pageFrame is the empty page the viewer writes an artifact's web page into,
 // inside a sandboxed frame. It is the one response with its own policy, so

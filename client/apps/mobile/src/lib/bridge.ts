@@ -31,6 +31,8 @@ export type BridgeMessage =
   | { type: "fullscreen"; on: boolean }
   /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
   | { type: "page"; postId: string; page: string; part?: string; depth: number; contents: boolean }
+  /** The reader chose how one web page is shown: in their theme, or as its author made it. */
+  | { type: "pageLook"; sha256: string; look: "theme" | "original" }
   /** A paged post asks the screen to scroll, to put a part or the place the reader left at the top. */
   | { type: "scrollBy"; px: number }
   | { type: "error"; message: string };
@@ -144,6 +146,9 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "marker":
       if (typeof v.id !== "string" || !ID.test(v.id)) return null;
       return { type: "marker", id: v.id };
+    case "pageLook":
+      if (typeof v.sha256 !== "string" || !SHA.test(v.sha256) || (v.look !== "theme" && v.look !== "original")) return null;
+      return { type: "pageLook", sha256: v.sha256, look: v.look };
     case "height":
       // The page's height, so the app can size the viewer inside its own scroll.
       if (!isInt(v.px) || v.px > 2_000_000) return null;

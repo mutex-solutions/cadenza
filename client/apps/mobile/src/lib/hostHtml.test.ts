@@ -27,6 +27,15 @@ describe("buildHostHtml", () => {
     expect(page).toContain("media-src 'self' data: blob: https://files.example;");
   });
 
+  it("starts with the looks the reader chose for web pages, tells the app a new choice, and loads the part that draws a page in the post", () => {
+    const sha = "a".repeat(64);
+    const page = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k", pageLooks: { [sha]: "original" } });
+    expect(page).toContain(`var LOOKS = {"${sha}":"original"};`);
+    expect(page).toContain('send({ type: "pageLook", sha256: sha256, look: look })');
+    expect(page).toContain('inpage: function () { return part("inpage"); }');
+    expect(html).toContain("var LOOKS = {};");
+  });
+
   it("loads the viewer from the server and defines the bridge", () => {
     expect(html).toContain('<script src="/viewer/viewer.js"></script>');
     expect(html.indexOf("/viewer/viewer.js")).toBeLessThan(html.indexOf("window.__cz ="));
@@ -114,6 +123,8 @@ describe("hostStyles", () => {
     expect(css).toContain('font:19.1px/30.4px "IBM Plex Sans",system-ui');
     expect(css).toContain('--cz-mono:"IBM Plex Mono",ui-monospace');
     expect(css).toContain(".cz-md{font-size:19.1px;line-height:30.4px}");
+    // The headings of a template's parts too, like the screen around them.
+    expect(css).toContain('h3{font:600 15px/24px "IBM Plex Mono",ui-monospace');
     expect(hostStyles(c, "dark", { scale: 0.875, sans: 'x";}body{', mono: "" })).toContain('font:14.9px/23.6px "xbody",system-ui');
   });
 });

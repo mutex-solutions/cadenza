@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Implementation plan</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2937;--muted:#6b7280;--border:#e5e7eb;--card:#f9fafb}
+body{margin:0;padding:24px;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;font-size:15px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.meta{color:var(--muted);font-size:14px}
+.step{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--card);margin-bottom:10px}
+.num{flex:none;width:28px;height:28px;border-radius:50%;background:#111827;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px}
+.step h3{margin:0 0 2px;font-size:15px}.step p{margin:0;color:var(--muted);font-size:14px}
+.badge{margin-left:auto;flex:none;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px}
+.done{background:#dcfce7;color:#166534}.progress{background:#dbeafe;color:#1e40af}.todo{background:#f3f4f6;color:#4b5563}.blocked{background:#fee2e2;color:#991b1b}
+.bar{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;margin:16px 0}.bar>div{height:100%;width:45%;background:#22c55e}
+</style></head><body>
+<h1>Plan: move uploads to object storage</h1><div class="meta">5 steps &middot; about 2 days &middot; 45% done</div>
+<div class="bar"><div></div></div>
+<h2>Steps</h2>
+<div class="step"><div class="num">1</div><div><h3>Add the storage client</h3><p>Wrap S3 calls behind one interface.</p></div><span class="badge done">Done</span></div>
+<div class="step"><div class="num">2</div><div><h3>Write to both places</h3><p>Disk stays the source of truth.</p></div><span class="badge done">Done</span></div>
+<div class="step"><div class="num">3</div><div><h3>Backfill old files</h3><p>About 40 GB, resumable.</p></div><span class="badge progress">In progress</span></div>
+<div class="step"><div class="num">4</div><div><h3>Read from object storage</h3><p>Behind a flag, 10% first.</p></div><span class="badge todo">To do</span></div>
+<div class="step"><div class="num">5</div><div><h3>Delete from disk</h3><p>Needs sign-off from ops.</p></div><span class="badge blocked">Blocked</span></div>
+</body></html>

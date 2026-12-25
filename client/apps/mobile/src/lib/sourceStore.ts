@@ -149,7 +149,9 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     setToken: (id: string, t: SourceToken) => store.setItemAsync(tokenKey(id), JSON.stringify(t)),
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */
     async signOut(id: string, ended = false): Promise<void> {
-      await allDone([left(id, ended), ...[tokenKey(id), deviceKey(id)].map((k) => store.deleteItemAsync(k))]);
+      // How they wanted web pages shown goes with them; a sign-in the server ended is theirs to come back to.
+      const keys = [tokenKey(id), deviceKey(id), ...(ended ? [] : [STORE_KEYS.pageLook])];
+      await allDone([left(id, ended), ...keys.map((k) => store.deleteItemAsync(k))]);
     },
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used

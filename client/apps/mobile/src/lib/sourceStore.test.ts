@@ -155,6 +155,15 @@ describe("who signs in to a source", () => {
     expect(mem.data.has(syncNewCopiesKey("home"))).toBe(false);
   });
 
+  it("forgets how web pages were shown when a person signs out, not when the server ended their sign-in", async () => {
+    const { mem, store } = setup();
+    mem.data.set(STORE_KEYS.pageLook, "kept");
+    await store.signOut("home", true);
+    expect(mem.data.get(STORE_KEYS.pageLook)).toBe("kept");
+    await store.signOut("home");
+    expect(mem.data.has(STORE_KEYS.pageLook)).toBe(false);
+  });
+
   it("says when a person signed out, until told to stop", async () => {
     const { store, left } = setup();
     const heard: [string, boolean][] = [];

@@ -1,0 +1,5 @@
+<!doctype html><html><head><title>Layered</title><style>
+@layer base,components;
+@layer base{body{background:#fdf6e3;color:#073642;font-family:"Trebuchet MS",sans-serif;padding:24px}a{color:#b58900}}
+@layer components{.tag{background:#073642;color:#fdf6e3;border-radius:4px;padding:2px 8px}}
+</style></head><body><h1>A page that uses cascade layers</h1><p>Its own layers must win over the app's base style. <a href="https://example.org">A link</a> <span class="tag">tag</span></p></body></html>
