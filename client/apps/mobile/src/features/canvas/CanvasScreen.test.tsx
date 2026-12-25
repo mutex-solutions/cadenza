@@ -4,7 +4,7 @@ import { ApiError } from "@cadenza/app-transport";
 import { AccessibilityInfo, AppState } from "react-native";
 import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
-import { unsavedCanvases } from "./unsavedCanvases";
+import { forgetUnsavedCanvases, unsavedCanvases, unsavedOnPhone } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -30,7 +30,7 @@ describe("CanvasScreen", () => {
     jest.useFakeTimers();
   });
   afterEach(() => {
-    unsavedCanvases.forget();
+    forgetUnsavedCanvases("src1");
     AppState.currentState = appState;
     jest.useRealTimers();
   });
@@ -716,14 +716,75 @@ describe("CanvasScreen", () => {
     const { client, saves, shell } = await leftUnsaved();
     await renderInApp(<CanvasScreen />, { client, shell });
     expect(await screen.findByDisplayValue("typed offline")).toBeTruthy();
-    expect(screen.getByTestId("canvas-error")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("canvas-cancel"));
     await waitFor(() => expect(saves).toEqual(["typed offline"]));
+    expect(screen.queryByTestId("canvas-error")).toBeNull();
+    // Saved, it is the server's: the phone keeps nothing.
+    expect(unsavedCanvases.waiting(unsavedCanvases.owner("src1"), client)).toEqual([]);
+  });
+
+  /** A new canvas typed into while the server is down, and the connection coming back. */
+  async function typedOffline() {
+    const state = { down: true, connection: "offline" };
+    const heard = new Set<() => void>();
+    const sync = {
+      ...fakeSync(),
+      getState: () => state,
+      subscribe: (f: () => void) => {
+        heard.add(f);
+        return () => void heard.delete(f);
+      },
+    } as unknown as ReturnType<typeof fakeSync>;
+    const save = jest.fn(() => {
+      if (state.down) throw new ApiError("offline", "down", 0);
+      return { id: "d1", updated_at: 1, revision: 1 };
+    });
+    const client = fakeClient({ drafts: () => ({ drafts: [], revisions: true }), "draft-save": save, "draft-discard": () => undefined });
+    await renderInApp(<CanvasScreen />, { client, sync });
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "typed offline");
+    await act(async () => jest.advanceTimersByTime(SAVE_AFTER_MS));
+    expect(await screen.findByTestId("canvas-error")).toBeTruthy();
+    const kept = () => unsavedOnPhone("src1");
+    return {
+      save,
+      kept,
+      async back() {
+        state.down = false;
+        state.connection = "polling";
+        await act(async () => heard.forEach((f) => f()));
+      },
+    };
+  }
+
+  it("saves itself when the connection is back, and is on the phone until then", async () => {
+    const s = await typedOffline();
+    expect(s.kept()).toEqual(["typed offline"]);
+    expect(s.save).toHaveBeenCalledTimes(1);
+    await s.back();
+    expect(s.save).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("canvas-error")).toBeNull();
+    expect(s.kept()).toEqual([]);
+  });
+
+  it("puts what was just typed on the phone when the app goes to the background", async () => {
+    const s = await typedOffline();
+    const listen = jest.spyOn(AppState, "addEventListener");
+    await screen.unmount();
+    await renderInApp(<CanvasScreen draftId="d5" />, {
+      client: fakeClient({
+        draft: () => ({ id: "d5", title: "", body: "one", files: [], revision: 1 }),
+        "draft-save": () => new Promise(() => undefined),
+      }),
+    });
+    await screen.findByDisplayValue("one");
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "one last line");
+    const heard = listen.mock.calls.filter(([kind]) => kind === "change").at(-1)?.[1] as (state: string) => void;
+    await act(async () => heard("background"));
+    expect(s.kept()).toContain("one last line");
   });
 
   it("neither shows nor sends it to someone else who signed in since", async () => {
     const { client, saves, shell } = await leftUnsaved();
-    unsavedCanvases.forget("src1");
+    forgetUnsavedCanvases("src1");
     await renderInApp(<CanvasScreen />, { client, shell });
     expect(screen.getByTestId("canvas-body").props.value).toBe("");
     expect(saves).toEqual([]);
@@ -733,7 +794,7 @@ describe("CanvasScreen", () => {
     const s = setup();
     const view = await renderInApp(<CanvasScreen />, s);
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "the last person's words");
-    unsavedCanvases.forget("src1");
+    forgetUnsavedCanvases("src1");
     await view.unmount();
     await act(async () => undefined);
     expect(s.client.call).not.toHaveBeenCalledWith("draft-save", expect.anything());
@@ -749,4 +810,16 @@ describe("CanvasScreen", () => {
     expect(s.client.call).toHaveBeenCalledWith("draft-save", { body: expect.objectContaining({ body: "one last line" }), keepalive: true });
     listen.mockRestore();
   });
+});
+
+it("text is on the phone while the save made on leaving waits for its answer", async () => {
+  jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() } as never);
+  const save = jest.fn(() => new Promise<never>(() => undefined));
+  await renderInApp(<CanvasScreen />, { client: fakeClient({ "draft-save": save }) });
+  await fireEvent.changeText(screen.getByTestId("canvas-body"), "last line");
+  await screen.unmount();
+  jest.restoreAllMocks();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(unsavedOnPhone("src1")).toContain("last line");
+  await forgetUnsavedCanvases("src1");
 });

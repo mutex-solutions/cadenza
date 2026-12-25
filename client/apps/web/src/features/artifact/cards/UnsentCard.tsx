@@ -4,7 +4,7 @@ import { S } from "@cadenza/strings";
 import { copyKeysHint, copyText, selectText } from "../../../app/clipboard.ts";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { keepAnswer } from "./answers.ts";
+import { useAnswers } from "./answers.ts";
 
 /**
  * Words written for a question that can't be sent any more: why, and the words to copy. When the box they were being
@@ -12,6 +12,7 @@ import { keepAnswer } from "./answers.ts";
  */
 export function UnsentCard({ unsent }: { unsent: Unsent }) {
   const { toaster } = useServices();
+  const answers = useAnswers();
   const { key, question, text, why } = unsent;
   const box = useRef<HTMLTextAreaElement>(null);
   const [typedIn] = useState(() => document.activeElement?.closest(".cz-cards form"));
@@ -41,7 +42,7 @@ export function UnsentCard({ unsent }: { unsent: Unsent }) {
         value={text}
       />
       <div className="cz-send two">
-        <button type="button" className="cz-btn" onClick={() => keepAnswer(key, {})}>
+        <button type="button" className="cz-btn" onClick={() => answers.keep(key, {})}>
           Discard
         </button>
         <button type="button" className="cz-btn primary" onClick={() => void copy()}>

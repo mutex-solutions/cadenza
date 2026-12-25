@@ -21,7 +21,11 @@ export function QuestionCard(props: {
   onSent: () => void;
 }) {
   const { q, colors } = props;
-  const { words, keep, text, setText, busy, error, ph, run, quietly } = usePhotoReply(props.onSent, wordsKey.answer(q.id), "note");
+  const { words, keep, write, hint, text, setText, busy, error, ph, run, quietly } = usePhotoReply(
+    props.onSent,
+    wordsKey.answer(q.id),
+    "note",
+  );
   const choice = words.choice ?? undefined;
 
   if (q.review) {
@@ -52,7 +56,7 @@ export function QuestionCard(props: {
             key={c}
             accessibilityRole="radio"
             accessibilityState={{ checked: choice === c }}
-            onPress={() => keep({ ...words, choice: choice === c ? undefined : c })}
+            onPress={() => write({ choice: choice === c ? undefined : c })}
             style={[
               styles.chip,
               {
@@ -82,6 +86,7 @@ export function QuestionCard(props: {
       />
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
       {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
+      {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
         <Button
           title="Send answer"

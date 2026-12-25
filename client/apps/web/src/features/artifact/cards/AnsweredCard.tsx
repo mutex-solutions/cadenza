@@ -5,7 +5,7 @@ import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
-import { readAnswer } from "./answers.ts";
+import { useAnswers } from "./answers.ts";
 import { AnswerForm } from "./AskCard.tsx";
 import { Verdict } from "./ReviewCard.tsx";
 
@@ -18,8 +18,9 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
   const { client } = useServices();
   const { question: q, reply } = card;
   const box = useRef<HTMLElement>(null);
+  const answers = useAnswers();
   const [opened, setOpened] = useState(() => {
-    const { sending, ...words } = readAnswer(wordsKey.again(q.id));
+    const { sending, ...words } = answers.read(wordsKey.again(q.id));
     return (
       !sending &&
       Object.keys(words).length > 0 &&

@@ -1,5 +1,5 @@
-// Whose things this browser keeps. They outlast a sign-out, so the same person finds their unsent text again; when
-// someone else signs in they are forgotten before anything is shown.
+// Whose things this browser keeps. What was opened here outlasts a sign-out; unsent words go with it, and outlast only a
+// sign-in that ran out. When someone else signs in, everything is forgotten before anything is shown.
 import { ACCOUNT_KEY, read, write } from "./kept.ts";
 import type { Services } from "./services.tsx";
 

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { agoText, answerWords, sendWords, wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { keepAnswer, readAnswer } from "./answers.ts";
+import { useAnswers } from "./answers.ts";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
@@ -23,11 +23,12 @@ export function AnswerForm({
   again?: boolean;
 }) {
   const { client } = useServices();
-  // A half-written answer survives a reload: kept in this tab until it's sent.
+  // A half-written answer survives closing the tab: kept in this browser until it's sent.
+  const answers = useAnswers();
   const key = again ? wordsKey.again(q.id) : wordsKey.answer(q.id);
-  const [choice, setChoiceState] = useState<string | null>(() => readAnswer(key).choice ?? null);
-  const [note, setNoteState] = useState(() => readAnswer(key).note ?? "");
-  const keep = (c: string | null, n: string) => keepAnswer(key, { choice: c, note: n });
+  const [choice, setChoiceState] = useState<string | null>(() => answers.read(key).choice ?? null);
+  const [note, setNoteState] = useState(() => answers.read(key).note ?? "");
+  const keep = (c: string | null, n: string) => answers.keep(key, { choice: c, note: n });
   const setChoice = (c: string | null) => {
     setChoiceState(c);
     keep(c, note);
@@ -39,14 +40,11 @@ export function AnswerForm({
   const choices = q.choices ?? [];
 
   const send = useAction(async () => {
-    const out = await sendWords(
-      (w) => keepAnswer(key, w),
-      { choice, note },
-      () =>
-        client.call("answer", {
-          params: { id: q.id },
-          body: { choice: choice ?? undefined, text: note.trim() || undefined, ...(again ? { again } : {}) },
-        }),
+    const out = await sendWords(answers.whileSending(key, { choice, note }), { choice, note }, () =>
+      client.call("answer", {
+        params: { id: q.id },
+        body: { choice: choice ?? undefined, text: note.trim() || undefined, ...(again ? { again } : {}) },
+      }),
     );
     notify.done(again ? answerWords.correctionSent(agent) : `Sent to ${agent}`, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
@@ -131,6 +129,11 @@ export function AnswerForm({
         </button>
       </div>
       <ErrorText error={send.error} />
+      {!send.busy && !send.error && !!answers.read(key).failed && (
+        <p className="cz-hint" role="status">
+          {answerWords.notSentYet}
+        </p>
+      )}
     </form>
   );
 }

@@ -203,3 +203,44 @@ it("a request for changes names the part in its words on a server that would dro
     body: { verdict: "request_changes", text: "On shot.webp: Crop it", post_id: "p1" },
   });
 });
+
+it("a send that fails after the person signed out brings none of the words back", async () => {
+  const written: unknown[] = [];
+  await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }), undefined, () => {
+    written.push(unsent.read("src1", wordsKey.answer("q1")).note);
+    unsent.forget("src1");
+    throw new Error("connection reset");
+  });
+  await fireEvent.changeText(screen.getByTestId("ask-note"), "Ana's note");
+  await fireEvent.press(screen.getByTestId("send-answer"));
+  expect(written).toEqual(["Ana's note"]);
+  expect(unsent.read("src1", wordsKey.answer("q1"))).toEqual({});
+});
+
+describe("words changed while they are being sent", () => {
+  it.each([
+    ["fails", true],
+    ["arrives", false],
+  ])("stay when the send of the ones before %s", async (_name, fails) => {
+    await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }), undefined, () => {
+      screen.getByTestId("ask-note").props.onChangeText("next");
+      if (fails) throw new Error("connection reset");
+      return { reply: "r9" };
+    });
+    await fireEvent.changeText(screen.getByTestId("ask-note"), "sent");
+    await fireEvent.press(screen.getByTestId("send-answer"));
+    const left = unsent.read("src1", wordsKey.answer("q1"));
+    expect(left.note).toBe("next");
+    expect(left.sending).toBeUndefined();
+    void unsent.forget("src1");
+  });
+});
+
+it("an answer that was on its way when the app closed says that it was not sent, until it is changed", async () => {
+  unsent.keep("src1", wordsKey.answer("q1"), { note: "Monday", failed: "1" });
+  await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }));
+  expect(screen.getByText("Not sent yet. Your words are still here to send.")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("ask-note"), "Tuesday");
+  expect(screen.queryByText(/^Not sent yet/)).toBeNull();
+  void unsent.forget("src1");
+});

@@ -206,7 +206,6 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
     server.state.down = false;
     const again = await open();
     expect(again.ui.getByDisplayValue("typed offline")).toBeTruthy();
-    again.press("retry");
     await waitFor(() => expect(bodies()).toEqual(["typed offline"]));
   });
 
@@ -539,7 +538,7 @@ editors("a newer draft made elsewhere (server before 0.3.2: %s)", { timeout: 15_
     expect([...server.state.drafts.values()][0]?.artifact_id).toBe("t1");
   });
 
-  it("asks when unsaved text is retried after reopening", async () => {
+  it("asks when unsaved text is saved after reopening", async () => {
     const b = await shared("Publish");
     server.state.down = true;
     b.type("typed offline");
@@ -551,7 +550,6 @@ editors("a newer draft made elsewhere (server before 0.3.2: %s)", { timeout: 15_
     server.state.drafts.set("d_8", { artifact_id: "t1", title: "Plan", body: "brand new work", revision: 1 });
     const again = await open();
     expect(again.ui.getByDisplayValue("typed offline")).toBeTruthy();
-    again.press("retry");
     await again.ui.findByRole("group", { name: /changed in another tab/ });
     expect(bodies()).toEqual(["brand new work"]);
     again.press("Keep both");

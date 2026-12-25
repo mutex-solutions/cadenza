@@ -23,6 +23,21 @@ interface SavedDraft {
   text: DraftText;
 }
 
+/** What an editor knew of its draft, as plain data: kept with text that could not be saved, for when the app starts again. */
+export interface HoldState {
+  id?: string;
+  newId: string;
+  artifactId?: string;
+  moved?: boolean;
+  base?: number;
+  openedTitle?: string;
+  canvasTitle?: string;
+  revision?: number;
+  old?: boolean;
+  seen?: DraftText;
+  unanswered?: DraftText[];
+}
+
 /** The three ways out when another editor's text is there. */
 export type DraftChoice = "both" | "mine" | "theirs";
 
@@ -89,6 +104,12 @@ function mayHaveArrived(e: unknown): boolean {
   return status < 400 || status >= 500;
 }
 
+/** Whether a save failed for want of a connection or a working server, so that the same save can go through later. */
+export function canSaveLater(e: unknown): boolean {
+  const { status } = e as Partial<ApiError>;
+  return status !== undefined && (status === 0 || status === 408 || status === 429 || status >= 500);
+}
+
 /** A draft id as the server makes them. */
 function madeUpId(random: (bytes: number) => Uint8Array): string {
   return `d_${Array.from(random(26), (b) => "abcdefghijklmnopqrstuvwxyz234567"[b % 32]).join("")}`;
@@ -144,6 +165,30 @@ export class DraftHold {
     private readonly random = (bytes: number): Uint8Array => globalThis.crypto.getRandomValues(new Uint8Array(bytes)),
   ) {
     this.newId = madeUpId(random);
+  }
+
+  /** Goes on where an earlier editor stopped. */
+  static from(client: Client, s: HoldState, random?: (bytes: number) => Uint8Array): DraftHold {
+    const hold = new DraftHold(client, s.artifactId, random);
+    const { id, newId, moved = false, base, openedTitle, canvasTitle, revision, old = false, seen, unanswered = [] } = s;
+    Object.assign(hold, { id, newId, moved, base, openedTitle, canvasTitle, revision, old, seen, unanswered });
+    return hold;
+  }
+
+  /**
+   * What the next editor needs to know. The other editor's text is left out: the next save meets it again. Brief also
+   * leaves out the texts this editor has seen, for a device short of room: the person may be asked once too often.
+   */
+  state(brief = false): HoldState {
+    const { id, newId, artifactId, moved, base, openedTitle, canvasTitle, revision, old, seen, unanswered } = this;
+    const known = { id, newId, artifactId, moved, base, openedTitle, canvasTitle, revision, old };
+    // The first and the last are the likeliest to have arrived.
+    return brief ? known : { ...known, seen, unanswered: unanswered.filter((_, i, all) => i === 0 || i === all.length - 1) };
+  }
+
+  /** The text went to a new draft, because the one it was in is gone. */
+  get isMoved(): boolean {
+    return this.moved;
   }
 
   get conflict(): boolean {

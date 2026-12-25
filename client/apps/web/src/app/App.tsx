@@ -22,6 +22,7 @@ function Lazy({ children }: { children: ReactNode }) {
 import { enterAccount } from "./account.ts";
 import { OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { KeyProvider } from "./keys.tsx";
+import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
@@ -161,6 +162,26 @@ function SignedIn() {
     };
   }, [auth, client, services]);
 
+  // Canvas text that could not be saved, also before the browser was closed, is saved in the background.
+  useEffect(() => {
+    if (auth !== "in") return;
+    let stop: (() => void) | undefined;
+    let live = true;
+    const load = () => {
+      off();
+      void untilLoaded(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
+        if (live) stop = m.saveUnsavedDrafts(services);
+      });
+    };
+    const off = onUnsaved(load);
+    if (hasUnsaved()) load();
+    return () => {
+      live = false;
+      off();
+      stop?.();
+    };
+  }, [auth, services]);
+
   useEffect(() => {
     if (auth !== "in") return;
     void sync.start();
@@ -188,6 +209,8 @@ function SignedIn() {
 
   const session = useMemo(() => {
     const logout = async () => {
+      // First: an editor or a send that fails on the way out would keep its words again.
+      forgetWords();
       // Without the module (out of reach before it loaded) the server is still asked.
       await signedOut()
         .then(

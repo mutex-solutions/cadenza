@@ -1,15 +1,23 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { unsentWords, writingOn, type Unsent, type Words } from "@cadenza/app-state";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { keepWhileSending, unsentWords, writingOn, type Unsent, type Words } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
 import { unsent } from "../../lib/unsent";
 
-/** The words written for one question or version of this source, and how to change them. */
-export function useWords(key: string): [Words, (words: Words) => void] {
-  const { sourceId } = useApp();
+/** The words written for one question or version of this source, how to change them, and how sendWords keeps those it sends. */
+export function useWords(key: string): [Words, (words: Words) => void, (sent: Words) => (words: Words) => void] {
+  const { sourceId, client } = useApp();
   const words = useSyncExternalStore(unsent.subscribe, () => unsent.read(sourceId, key));
-  const keep = useCallback((w: Words) => unsent.keep(sourceId, key, w), [sourceId, key]);
-  return [words, keep];
+  // A send that fails after the person signed out must not bring the words back; each sign-in has its own client.
+  const mark = useMemo(() => ({ client, at: unsent.mark(sourceId) }), [sourceId, client]);
+  const keep = useCallback(
+    (w: Words) => {
+      if (unsent.mark(sourceId) === mark.at) unsent.keep(sourceId, key, w);
+    },
+    [sourceId, key, mark],
+  );
+  const whileSending = useCallback((sent: Words) => keepWhileSending(() => unsent.read(sourceId, key), keep, sent), [sourceId, key, keep]);
+  return [words, keep, whileSending];
 }
 
 /**

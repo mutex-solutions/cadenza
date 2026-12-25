@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addSource } from "@cadenza/app-state";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
-import { STORE_KEYS, shareDestKey, syncNewCopiesKey } from "./storeKeys";
+import { STORE_KEYS, accountKey, shareDestKey, syncNewCopiesKey, unsavedCanvasKey, unsentKey } from "./storeKeys";
 
 const { sources: SOURCES_KEY, legacyServer: SERVER_KEY, legacyToken: TOKEN_KEY, legacyDevice: DEVICE_KEY } = STORE_KEYS;
 
@@ -98,7 +98,7 @@ describe("who signs in to a source", () => {
     const mem = memStore({ [shareDestKey("home")]: "links.example", [syncNewCopiesKey("home")]: "1" });
     const store = createSourceStore(mem);
     const left: string[] = [];
-    store.onLeft((id) => left.push(id));
+    store.onLeft((id) => void left.push(id));
     return { mem, store, left };
   }
 
@@ -122,14 +122,85 @@ describe("who signs in to a source", () => {
     expect(left).toEqual(["home", "home"]);
   });
 
+  it("doesn't take the person before one it can't name for the one who is there now", async () => {
+    const { mem, store, left } = setup();
+    await store.signedInAs("home", "ana", false);
+    await store.signedInAs("home", "", true);
+    expect(mem.data.has(accountKey("home"))).toBe(false);
+    expect(await store.signedInAs("home", "ana", true)).toBe(true);
+    expect(left).toEqual(["home", "home"]);
+  });
+
   it("says when a person signed out, until told to stop", async () => {
     const { store, left } = setup();
-    const heard: string[] = [];
-    const stop = store.onLeft((id) => heard.push(id));
+    const heard: [string, boolean][] = [];
+    const stop = store.onLeft((id, ended) => void heard.push([id, ended]));
     await store.signOut("home");
+    await store.signOut("home", true);
     stop();
     await store.signOut("work");
-    expect(heard).toEqual(["home"]);
-    expect(left).toEqual(["home", "work"]);
+    expect(heard).toEqual([
+      ["home", false],
+      ["home", true],
+    ]);
+    expect(left).toEqual(["home", "home", "work"]);
+  });
+});
+
+describe("words of the last person, when someone else signs in", () => {
+  const words = [unsentKey("home"), unsavedCanvasKey("home")];
+  function setup() {
+    const mem = memStore({ [accountKey("home")]: "ana", [words[0]!]: "Ana's note", [words[1]!]: "Ana's canvas" });
+    return { mem, store: createSourceStore(mem) };
+  }
+
+  it("are gone before the new account is named, also with nobody listening yet", async () => {
+    const { mem, store } = setup();
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const remove = mem.deleteItemAsync;
+    mem.deleteItemAsync = async (k) => {
+      if (words.includes(k)) await held;
+      await remove(k);
+    };
+    const signedIn = store.signedInAs("home", "ben", true);
+    await new Promise((r) => setTimeout(r, 0));
+    // The app closed now would open as Ana's.
+    expect(mem.data.get(accountKey("home"))).toBe("ana");
+    release();
+    expect(await signedIn).toBe(true);
+    expect(mem.data.get(accountKey("home"))).toBe("ben");
+    expect(words.filter((k) => mem.data.has(k))).toEqual([]);
+  });
+
+  it("are waited for by whoever keeps them in memory", async () => {
+    const { mem, store } = setup();
+    let release = () => {};
+    store.onLeft(() => new Promise<void>((done) => (release = done)));
+    const signedIn = store.signedInAs("home", "ben", true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mem.data.get(accountKey("home"))).toBe("ana");
+    release();
+    expect(await signedIn).toBe(true);
+  });
+
+  it("stop the sign-in when the phone can't delete them", async () => {
+    const { mem, store } = setup();
+    mem.deleteItemAsync = () => Promise.reject(new Error("locked"));
+    await expect(store.signedInAs("home", "ben", true)).rejects.toThrow("locked");
+    expect(mem.data.get(accountKey("home"))).toBe("ana");
+  });
+
+  it("are deleted also where nobody is known to have been", async () => {
+    const { mem, store } = setup();
+    mem.data.delete(accountKey("home"));
+    expect(await store.signedInAs("home", "ben", false)).toBe(false);
+    expect(words.filter((k) => mem.data.has(k))).toEqual([]);
+  });
+
+  it("stay for the same person", async () => {
+    const { mem, store } = setup();
+    await store.signedInAs("home", "ana", true);
+    expect(words.filter((k) => mem.data.has(k))).toEqual(words);
   });
 });

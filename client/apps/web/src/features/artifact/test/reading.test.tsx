@@ -251,7 +251,7 @@ describe("questions", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.change(within(card).getByRole("textbox", { name: "Add a note (optional)" }), { target: { value: "until Monday" } });
-    expect(Object.values({ ...sessionStorage }).some((v) => String(v).includes("until Monday"))).toBe(true);
+    expect(Object.values({ ...localStorage }).some((v) => String(v).includes("until Monday"))).toBe(true);
     fireEvent.click(send);
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]?.body).toEqual({ choice: "Quarantine both", text: "until Monday" }),
@@ -689,7 +689,7 @@ describe("words not sent yet", () => {
     expect(screen.getByRole("button", { name: "plan.pdf" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(Object.keys(sessionStorage).filter((k) => k.endsWith(".changes"))).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.endsWith(".changes"))).toEqual([]);
   });
 });
 

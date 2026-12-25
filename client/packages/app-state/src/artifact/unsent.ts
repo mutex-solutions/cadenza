@@ -33,6 +33,22 @@ export async function sendWords<T>(keep: (words: Words) => void, words: Words, s
   }
 }
 
+/** Whether two sets of words say the same, however far they got. */
+export function sameWords(a: Words, b: Words): boolean {
+  const said = ({ choice, note, text, part }: Words) => JSON.stringify([choice, note, text, part].map((v) => v || ""));
+  return said(a) === said(b);
+}
+
+/**
+ * How sendWords keeps the words it sends: once they are on their way, only those are cleared or marked as failed. What
+ * was written meanwhile stays, and words forgotten at sign-out don't come back.
+ */
+export function keepWhileSending(read: () => Words, keep: (words: Words) => void, sent: Words): (words: Words) => void {
+  return (words) => {
+    if (words.sending || sameWords(read(), sent)) keep(words);
+  };
+}
+
 /** Whether something is written on this version: a version that arrives now must not take its place on screen. */
 export function writingOn(view: ThreadView, postId: string, read: (key: string) => Words): boolean {
   if (written(read(wordsKey.comment(postId)))) return true;
@@ -129,6 +145,12 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
     // An older matching correction doesn't prove a new attempt to restore those words arrived.
     const late = stored?.session_ended ? answerWords.unsent.ended : undefined;
     add(again, sendable ? late : (gone ?? answerWords.unsent.answered), stored);
+  }
+  // Only after a failed send: the same comment can be meant twice.
+  for (const { id } of view.posts) {
+    const w = read(wordsKey.comment(id));
+    const isThis = (r: ReplyView) => r.kind === "note" && r.post === id && storedText(r.text) === storedText(w.text);
+    if (w.failed && !w.sending && written(w) && view.replies.some(isThis)) arrived.push(wordsKey.comment(id));
   }
   return { unsent, arrived };
 }

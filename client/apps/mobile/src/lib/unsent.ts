@@ -1,29 +1,31 @@
-// The answers and comments written on this phone and not sent yet, by source, kept while the app runs: a new version
-// of an artifact or another screen doesn't lose them. They go when the person leaves the source.
+// The answers and comments written on this phone and not sent yet, by source: a new version of an artifact, another
+// screen or closing the app doesn't lose them. They go when the person leaves the source. Nothing here sends them.
 import type { Words } from "@cadenza/app-state";
+import { KeptMap } from "./keptMap";
+import type { SecureStoreLike } from "./session";
+import { unsentKey } from "./storeKeys";
 
 const NONE: Words = {};
-const sources = new Map<string, Map<string, Words>>();
-const listeners = new Set<() => void>();
 
-function changed(): void {
-  for (const f of listeners) f();
+function parse(value: unknown): Words | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const words = Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === "string")) as Record<string, string>;
+  // The app closed while they were on their way, so nobody knows if they arrived: they are to be sent again.
+  const { sending, ...rest } = words;
+  if (!Object.keys(rest).length) return undefined;
+  return sending ? { ...rest, failed: "1" } : rest;
 }
 
+const kept = new KeptMap<Words>(unsentKey, parse);
+
 export const unsent = {
-  read: (source: string, key: string): Words => sources.get(source)?.get(key) ?? NONE,
-  keep(source: string, key: string, words: Words): void {
-    const of = sources.get(source) ?? new Map<string, Words>();
-    sources.set(source, of);
-    if (Object.values(words).some(Boolean)) of.set(key, words);
-    else of.delete(key);
-    changed();
-  },
-  forget(source: string): void {
-    if (sources.delete(source)) changed();
-  },
-  subscribe(f: () => void): () => void {
-    listeners.add(f);
-    return () => void listeners.delete(f);
-  },
+  read: (source: string, key: string): Words => kept.get(source, key) ?? NONE,
+  keep: (source: string, key: string, words: Words): void => kept.set(source, key, Object.values(words).some(Boolean) ? words : undefined),
+  /** Resolves once the phone has none of them. */
+  forget: (source: string): Promise<void> => kept.forget(source),
+  /** Changes when a source's words are forgotten. */
+  mark: (source: string): number => kept.mark(source),
+  /** Brings back what was written for a source before the app closed, and keeps its words in store from now on. */
+  load: (store: SecureStoreLike, source: string): Promise<void> => kept.load(store, source),
+  subscribe: kept.subscribe,
 };

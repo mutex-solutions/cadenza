@@ -51,5 +51,24 @@ export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.$
 /** Where Share made or copied a link last for one source: "private", or the address a public link lives at. */
 export const shareDestKey = (sourceId: string) => `cadenza.share.last.${keyPart(sourceId)}`;
 
+/** The answers and comments written for one source and not sent yet (JSON). */
+export const unsentKey = (sourceId: string) => `cadenza.unsent.${keyPart(sourceId)}`;
+
+/** The canvas text written for one source and not saved yet (JSON). */
+export const unsavedCanvasKey = (sourceId: string) => `cadenza.unsaved-canvas.${keyPart(sourceId)}`;
+
+/** What a person wrote for one source: only for them, and only on this phone. */
+export const WORDS_KEYS: readonly ((sourceId: string) => string)[] = [unsentKey, unsavedCanvasKey];
+
+/** Whether a key must not move to another phone with a backup. */
+export const staysHere = (key: string): boolean => WORDS_KEYS.some((k) => key.startsWith(k("")));
+
 /** Every key kept per source; a wipe removes each for every source it finds. */
-export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [tokenKey, accountKey, deviceKey, syncNewCopiesKey, shareDestKey];
+export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
+  tokenKey,
+  accountKey,
+  deviceKey,
+  syncNewCopiesKey,
+  shareDestKey,
+  ...WORDS_KEYS,
+];

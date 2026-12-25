@@ -4,6 +4,8 @@ import { passkeyUsedPref, trustedDevicePref } from "../../app/prefs.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { EmailLinkPage } from "./EmailLinkPage.tsx";
 import { SigninPage } from "./SigninPage.tsx";
+import { words } from "../../app/unsentStore.ts";
+import { HOME } from "../../app/unsentWords.ts";
 import { VerifyEmailPage } from "./VerifyEmailPage.tsx";
 import { rememberReturn, takeReturn } from "./returnPath.ts";
 import { stubPasskeys } from "./webauthn.fake.ts";
@@ -736,7 +738,9 @@ describe("email verification page", () => {
     renderWith(<VerifyEmailPage go={go} />, services);
     expect(await screen.findByText("This verification link is for another account.")).toBeTruthy();
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
+    words.keep(HOME, "answer", "q1", "not sent");
     fireEvent.click(screen.getByRole("button", { name: "Sign out and continue" }));
+    expect(words.read(HOME, "answer", "q1")).toBeNull();
     await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Faccount%2Fverify-email"));
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBe("tok1");
     expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(1);

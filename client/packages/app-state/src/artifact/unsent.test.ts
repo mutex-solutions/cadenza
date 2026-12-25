@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
-import { sendWords, unsentWords, wordsKey, writingOn, type Words } from "./unsent.ts";
+import { keepWhileSending, sendWords, unsentWords, wordsKey, writingOn, type Words } from "./unsent.ts";
 import { answerWords } from "./wording.ts";
 
 const file = { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" };
@@ -259,7 +259,40 @@ describe("words that can't be sent any more", () => {
   });
 });
 
+describe("a comment whose send failed", () => {
+  const v = view(["p1", "p2"], [], [answer({ kind: "note", question: undefined, text: "Add numbers\r\nplease" })]);
+  const arrived = (kept: Record<string, Words>) => unsentWords(v, reader(kept)).arrived;
+  const failed = { text: " Add numbers\nplease ", failed: "1" };
+  it("has arrived when its version has it", () => {
+    expect(arrived({ "p1.comment": failed })).toEqual(["p1.comment"]);
+  });
+  it("stays when it is on another version, says something else, is on its way again, or never failed", () => {
+    expect(arrived({ "p2.comment": failed })).toEqual([]);
+    expect(arrived({ "p1.comment": { ...failed, text: "Add number" } })).toEqual([]);
+    expect(arrived({ "p1.comment": { ...failed, sending: "1" } })).toEqual([]);
+    expect(arrived({ "p1.comment": { text: failed.text } })).toEqual([]);
+  });
+});
+
 describe("sending words", () => {
+  it.each([
+    ["arrives", async () => 1],
+    ["fails", () => Promise.reject(new Error("offline"))],
+  ])("leaves what was written meanwhile when the send %s", async (_name, end) => {
+    let kept: Words = { note: "sent" };
+    const keep = keepWhileSending(
+      () => kept,
+      (w) => (kept = w),
+      kept,
+    );
+    const done = sendWords(keep, kept, async () => {
+      expect(kept.sending).toBe("1");
+      kept = { note: "next" };
+      return end();
+    }).catch(() => undefined);
+    await done;
+    expect(kept).toEqual({ note: "next" });
+  });
   it("keeps them until the server has them, and when it refuses", async () => {
     const kept: Words[] = [];
     const keep = (w: Words) => void kept.push(w);

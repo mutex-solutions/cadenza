@@ -1,6 +1,7 @@
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeAll } from "vitest";
 import { loadKeys } from "../keys.tsx";
+import { forgetWords } from "../unsentWords.ts";
 
 // Screens load on demand (lazy chunks); the first load in a busy parallel
 // run can take over the default 1 s, so findBy/waitFor wait up to 5 s.
@@ -11,6 +12,8 @@ beforeAll(loadKeys);
 
 afterEach(() => {
   cleanup();
+  // The next test is another page, which remembers nothing of what this one wrote.
+  forgetWords();
   try {
     localStorage.clear();
     sessionStorage.clear();

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
   draftConflictWords,
+  unsavedWords,
   markdownBlocks,
   prefixLine,
   uploadProblem,
@@ -54,9 +55,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const { client, sourceId, sync } = useApp();
   const { nav, toast } = useShell();
   const insets = useSafeAreaInsets();
-  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, () =>
-    toast("Draft not saved — open the canvas again to retry."),
-  );
+  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, (e) => toast(unsavedWords.later(e)));
   // Once it is a new canvas, it is not the one it began as, nor has it that one's readers.
   const editing = !!d.canvas;
   const [mode, setMode] = useState<Mode>("write");
@@ -275,7 +274,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       <ConfirmSheet
         visible={unsaved}
         title="Leave without saving?"
-        message="Your last changes are not saved. This phone keeps them until you close the app: open the canvas again to retry."
+        message="Your last changes are not saved yet. This phone keeps them until they are, or until you sign out."
         confirmLabel="Leave"
         cancelLabel="Keep editing"
         danger

@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
-import { agentLabel, answerWords, changesBody, postParts, sendWords, shortAgo, wordsKey, type PostPart } from "@cadenza/app-state";
+import {
+  agentLabel,
+  answerWords,
+  changesBody,
+  postParts,
+  sendWords,
+  shortAgo,
+  wordsKey,
+  type PostPart,
+  type Words,
+} from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -31,14 +41,18 @@ export function AskCard(props: {
   const { client } = useApp();
   const { toast } = useShell();
   const { q } = props;
-  const [words, keep] = useWords(props.again ? wordsKey.again(q.id) : q.review ? wordsKey.changes(q.id) : wordsKey.answer(q.id));
+  const [words, keep, whileSending] = useWords(
+    props.again ? wordsKey.again(q.id) : q.review ? wordsKey.changes(q.id) : wordsKey.answer(q.id),
+  );
   const choice = words.choice ?? undefined;
   const note = (q.review ? words.text : words.note) ?? "";
-  const setNote = (text: string) => keep({ ...words, [q.review ? "text" : "note"]: text, failed: undefined });
+  /** Changed words are new ones: the send on its way, or that failed, was of others. */
+  const write = (change: Words) => keep({ ...words, ...change, sending: undefined, failed: undefined });
+  const setNote = (text: string) => write({ [q.review ? "text" : "note"]: text });
   // The note opens with the first choice and stays open.
   const [opened, setOpened] = useState(!!choice);
   const setChoice = (c: string | undefined) => {
-    keep({ ...words, choice: c, failed: undefined });
+    write({ choice: c });
     if (c) setOpened(true);
   };
   const [changes, setChanges] = useState(!!q.review && !!note);
@@ -51,7 +65,7 @@ export function AskCard(props: {
     setError("");
     try {
       // Approving drops a request for changes written before it.
-      const out = await sendWords(keep, words, async () => {
+      const out = await sendWords(whileSending(words), words, async () => {
         const full = at && body.text ? { ...body, ...(await changesBody(client, body.text, at)) } : body;
         return client.call("answer", { params: { id: q.id }, body: props.again ? { ...full, again: true } : full });
       });
@@ -120,7 +134,7 @@ export function AskCard(props: {
               label={p.label}
               accessibilityLabel={p.label}
               pressed={part?.key === p.key}
-              onPress={() => keep({ ...words, part: part?.key === p.key ? undefined : p.key, failed: undefined })}
+              onPress={() => write({ part: part?.key === p.key ? undefined : p.key })}
             />
           ))}
         </View>
@@ -166,6 +180,7 @@ export function AskCard(props: {
         />
       ) : null}
       {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
+      {words.failed && !error && !busy ? <Text style={[styles.laterText, { color: colors.text2 }]}>{answerWords.notSentYet}</Text> : null}
       {q.review ? (
         <View style={styles.actions}>
           {stale ? (

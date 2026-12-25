@@ -116,8 +116,9 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
     },
     async signOut(id) {
       await conns[id]?.client.call("logout").catch(() => undefined);
-      signedOut(id);
+      const gone = signedOut(id, false);
       await forget(conns[id], diskOf(id));
+      await gone;
     },
     onChange: changes.onChange,
   };
@@ -154,7 +155,7 @@ function useConnections(
           await store.setToken(id, t);
         },
         onSignedOut: (id) => {
-          signedOut(id);
+          void signedOut(id, true);
           void forget(out[id], diskOf(id));
         },
         onChange: (id, kind) => {
@@ -228,11 +229,14 @@ function useSavedSources(store: SourceStore) {
   }, [store]);
 
   const signedOut = useCallback(
-    (id: string) => {
-      if (!tokens.current[id]) return;
+    async (id: string, ended: boolean) => {
+      // The person signing out counts, also when the server had ended the sign-in just before.
+      if (ended && !tokens.current[id]) return;
       delete tokens.current[id];
-      void store.signOut(id);
+      const gone = store.signOut(id, ended);
       setSaved((s) => s && { ...s, tokens: { ...tokens.current } });
+      // A phone that can't delete them now does so before someone else signs in here.
+      await gone.catch(() => undefined);
     },
     [store],
   );

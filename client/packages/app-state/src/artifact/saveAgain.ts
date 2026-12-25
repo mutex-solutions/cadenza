@@ -1,0 +1,66 @@
+// Saving once more after a save that failed for want of a connection: when the live updates are connected again, and
+// after pauses that grow, since a server can fail while the connection stays.
+import type { SyncState } from "@cadenza/app-transport";
+import { canSaveLater } from "./drafts.ts";
+
+/** The part of the sync engine that says whether the server can be reached. */
+export interface Connection {
+  getState(): Pick<SyncState, "connection">;
+  subscribe(f: () => void): () => void;
+}
+
+const FIRST_PAUSE_MS = 5_000;
+const LAST_PAUSE_MS = 60_000;
+
+const up = (c: Connection) => ["live", "polling"].includes(c.getState().connection);
+
+export class SaveAgain {
+  private stopped = false;
+  private pause = FIRST_PAUSE_MS;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private wasUp: boolean;
+  private readonly unsubscribe: () => void;
+
+  /** again saves; it calls failed or saved with what came of it. */
+  constructor(
+    connection: Connection,
+    private readonly again: () => void,
+  ) {
+    this.wasUp = up(connection);
+    this.unsubscribe = connection.subscribe(() => {
+      const back = !this.wasUp && up(connection);
+      this.wasUp = up(connection);
+      if (back && this.timer !== undefined) this.run();
+    });
+  }
+
+  /** A save failed: another follows if it can go through later. */
+  failed(e: unknown): void {
+    this.cancel();
+    if (this.stopped || !canSaveLater(e)) return;
+    this.timer = setTimeout(() => this.run(), this.pause);
+    this.pause = Math.min(this.pause * 2, LAST_PAUSE_MS);
+  }
+
+  /** Nothing is left to save. */
+  saved(): void {
+    this.cancel();
+    this.pause = FIRST_PAUSE_MS;
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.cancel();
+    this.unsubscribe();
+  }
+
+  private cancel(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private run(): void {
+    this.cancel();
+    this.again();
+  }
+}

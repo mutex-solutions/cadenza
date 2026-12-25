@@ -96,9 +96,10 @@ you own.
   Scanning the server's QR code (`cadenza://add-source?url=…`) opens Add a
   source with the address filled in. Most emulators cannot pass multicast, so check the list on a real
   phone on the same Wi-Fi as a server.
-- Sign-ins (each source's tokens and push registration) and small preferences
-  are kept in the secure store (`expo-secure-store`: the Keychain on iOS,
-  Keystore-backed storage on Android). Every key is listed in
+- Sign-ins (each source's tokens and push registration), answers not sent,
+  canvas text not saved and small preferences are kept in the secure store
+  (`expo-secure-store`: the Keychain on iOS, Keystore-backed storage on
+  Android). Every key is listed in
   `src/lib/storeKeys.ts`; a test fails on a secure-store write that uses any
   other key.
 - Deleting the app signs you out, on iOS too. iOS keeps Keychain items after

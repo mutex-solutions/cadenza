@@ -1,8 +1,10 @@
 // What someone is writing on an artifact while it changes under them: it stays with the version and question they started
 // it on, is never sent elsewhere, and is still there when it can't be sent.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { words } from "../../../app/unsentStore.ts";
+import { forgetWords, HOME } from "../../../app/unsentWords.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
 
 const p1 = threadView("t1").posts[0]!;
@@ -19,6 +21,7 @@ const reply = (extra: Partial<ReplyView>): ReplyView => ({
 });
 const sent = () => ({ body: { reply: "r_9" } });
 const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
+const kept = (k: string) => words.read(HOME, "answer", k);
 const version = () => screen.getByRole("tab", { selected: true }).textContent;
 
 function open(view: ThreadView, routes: Parameters<typeof openArtifact>[1] = {}) {
@@ -136,7 +139,38 @@ describe("an answer half written", () => {
 
     expect(await screen.findByRole("region", { name: /^Your answer/ })).toBeTruthy();
     expect(screen.queryByRole("region", { name: /^Not sent/ })).toBeNull();
-    expect(sessionStorage.getItem("cadenza.answer.q_1")).toBeNull();
+    expect(kept("q_1")).toBeNull();
+  });
+
+  it("is still there when the page is opened again, to be sent once more if nobody knows it arrived", async () => {
+    const view = asks({ choices: undefined });
+    const { f } = open(view, { "POST /api/v1/questions/q_1/answer": () => new Promise<never>(() => undefined) });
+    const form = within(await card());
+    type(form.getByRole("textbox"), "Monday");
+    fireEvent.click(form.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
+    // What a page opened now would find.
+    expect(JSON.parse(kept("q_1") ?? "")).toMatchObject({ note: "Monday", failed: "1" });
+    expect(kept("q_1")).not.toContain("sending");
+  });
+
+  it("isn't written back by a send that fails after signing out", async () => {
+    let drop = () => {};
+    open(asks({ choices: undefined }), {
+      "POST /api/v1/questions/q_1/answer": () => new Promise((_, reject) => (drop = () => reject(new Error("connection reset")))),
+    });
+    const form = within(await card());
+    type(form.getByRole("textbox"), "Ana's note");
+    fireEvent.click(form.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(kept("q_1")).toContain("Ana's note"));
+    forgetWords();
+    await act(async () => drop());
+    expect(kept("q_1")).toBeNull();
+    // Nor does that send hide what is written later.
+    cleanup();
+    words.keep(HOME, "answer", "q_1", JSON.stringify({ note: "Later" }));
+    open(asks({ choices: undefined, status: "dismissed" }));
+    expect(await screen.findByRole("region", { name: /^Not sent/ })).toBeTruthy();
   });
 
   it("clears kept words when the answer is visible before the request fails", async () => {
@@ -156,7 +190,7 @@ describe("an answer half written", () => {
     await act(async () => drop());
 
     expect(screen.queryByRole("region", { name: /^Not sent/ })).toBeNull();
-    expect(sessionStorage.getItem("cadenza.answer.q_1")).toBeNull();
+    expect(kept("q_1")).toBeNull();
   });
 });
 
@@ -264,5 +298,118 @@ describe("two answers on one version", () => {
     expect(within(card).getByRole("button", { name: "Answer again" })).toBeTruthy();
     expect(within(card).queryByRole("form")).toBeNull();
     expect(sessionStorage.getItem("cadenza.answer.q_2.again")).toBeNull();
+    expect(kept("q_2.again")).toBeNull();
+  });
+});
+
+describe("words changed while they are being sent", () => {
+  const ends: [string, (done: (v: unknown) => void, fail: (e: Error) => void) => void][] = [
+    ["fails", (_, fail) => fail(new Error("connection reset"))],
+    ["arrives", (done) => done(sent())],
+  ];
+  /** A route that answers when told to. */
+  function held(end: (typeof ends)[number][1]) {
+    let settle = () => {};
+    const route = () => new Promise((done, fail) => (settle = () => end(done, fail))) as never;
+    return { route, settle: () => act(async () => settle()) };
+  }
+
+  it.each(ends)("stay in an answer when the send before %s", async (_name, end) => {
+    const { route, settle } = held(end);
+    const { f } = open(threadView("t1", { questions: [question("q_1", { choices: undefined })] }), {
+      "POST /api/v1/questions/q_1/answer": route,
+    });
+    const form = within(await screen.findByRole("region", { name: "Claude Code asks" }));
+    type(form.getByRole("textbox"), "sent");
+    fireEvent.click(form.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
+    type(form.getByRole("textbox"), "next");
+    await settle();
+    expect(JSON.parse(kept("q_1") ?? "")).toEqual({ choice: null, note: "next" });
+  });
+
+  it.each(ends)("stay in a comment when the send before %s", async (_name, end) => {
+    const { route, settle } = held(end);
+    const { f } = open(threadView("t1"), { "POST /api/v1/replies": route });
+    await screen.findByRole("heading", { level: 1 });
+    key("c");
+    const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
+    type(dialog.getByRole("textbox"), "sent");
+    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
+    type(dialog.getByRole("textbox"), "next");
+    await settle();
+    expect(JSON.parse(kept("p_1.comment") ?? "")).toEqual({ text: "next" });
+  });
+});
+
+describe("words whose send was cut off as the page closed", () => {
+  const cutOff = (k: string, w: object) => words.keep(HOME, "answer", k, JSON.stringify({ ...w, failed: "1" }));
+
+  it("say that they were not sent, until they are changed", async () => {
+    cutOff("q_1", { note: "Monday" });
+    open(threadView("t1", { questions: [question("q_1", { choices: undefined })] }));
+    const form = within(await screen.findByRole("region", { name: "Claude Code asks" }));
+    expect(form.getByRole("status").textContent).toBe("Not sent yet. Your words are still here to send.");
+    type(form.getByRole("textbox"), "Tuesday");
+    expect(form.queryByRole("status")).toBeNull();
+  });
+
+  it("are not offered again when they are a comment that did arrive", async () => {
+    cutOff("p_1.comment", { text: "Too long" });
+    open(threadView("t1", { replies: [reply({ kind: "note", text: "Too long" })] }));
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(kept("p_1.comment")).toBeNull());
+    key("c");
+    expect((within(screen.getByRole("dialog")).getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("say so in the comment box when they did not", async () => {
+    cutOff("p_1.comment", { text: "Too long" });
+    open(threadView("t1"));
+    await screen.findByRole("heading", { level: 1 });
+    key("c");
+    expect(within(screen.getByRole("dialog")).getByRole("status").textContent).toMatch(/^Not sent yet/);
+  });
+});
+
+describe("another tab with the same question", () => {
+  const asks = threadView("t1", { questions: [question("q_1", { choices: undefined })] });
+  const name = `cadenza.unsent/${HOME}/answer/q_1`;
+  /** The other tab writes, then sends: this one hears of the second. */
+  const sends = (text: string) =>
+    act(async () => {
+      const oldValue = JSON.stringify({ note: text, failed: "1" });
+      localStorage.removeItem(name);
+      window.dispatchEvent(new StorageEvent("storage", { key: name, oldValue, newValue: null }));
+    });
+  const write = async (text: string) => {
+    const made = open(asks);
+    type(within(await screen.findByRole("region", { name: "Claude Code asks" })).getByRole("textbox"), text);
+    return made;
+  };
+
+  it("leaves what was written here, on the screen and in the browser, when it sends its own answer", async () => {
+    const { arrives } = await write("A long answer");
+    await sends("Monday");
+    expect(kept("q_1")).toContain("A long answer");
+    await arrives({
+      ...asks,
+      questions: [question("q_1", { choices: undefined, status: "answered" })],
+      replies: [reply({ question: "q_1", text: "Monday" })],
+    });
+    const card = await screen.findByRole("region", { name: /^Not sent/ });
+    expect((within(card).getByRole("textbox") as HTMLTextAreaElement).value).toBe("A long answer");
+  });
+
+  it("clears the same words, and writes nothing back once someone signed out there", async () => {
+    await write("Monday");
+    await sends("Monday");
+    expect(kept("q_1")).toBeNull();
+    cleanup();
+    await write("Ana's words");
+    localStorage.setItem("cadenza.unsent-mark/", "signed out in the other tab");
+    await sends("Ana's words, older");
+    expect(kept("q_1")).toBeNull();
   });
 });

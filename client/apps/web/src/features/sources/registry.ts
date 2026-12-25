@@ -17,6 +17,7 @@ import {
   type TokenShelf,
 } from "@cadenza/app-state";
 import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
+import { forgetWords } from "../../app/unsentWords.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
 import { refuseAddress } from "./refuseAddress.ts";
 import {
@@ -118,6 +119,7 @@ export class SourceRegistry {
     if (!on) {
       for (const id of [...this.scopes.keys()]) this.dropScope(id);
       this.tokens.clearAll(this.list.map((s) => s.id));
+      for (const s of this.list) forgetWords(s.id);
       this.clearPending();
       this.adding = false;
       this.session = "";
@@ -286,6 +288,7 @@ export class SourceRegistry {
     const { id } = r.source;
     if (this.nameTaken(id, r.source.name)) r.source.name = id;
     // A newly added server starts signed out, whatever an older entry left behind.
+    forgetWords(id);
     this.tokens.clear(id);
     this.list = r.list;
     this.saveList();
@@ -368,6 +371,7 @@ export class SourceRegistry {
     const sc = this.scopes.get(id);
     // Tell the source, but never wait long: the token here goes either way.
     if (sc) await Promise.race([sc.client.call("logout").catch(() => undefined), new Promise((ok) => setTimeout(ok, 3000))]);
+    forgetWords(id);
     this.tokens.clear(id);
   }
 

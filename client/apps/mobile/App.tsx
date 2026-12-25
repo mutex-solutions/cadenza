@@ -14,6 +14,8 @@ import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { phoneRecent } from "./src/app/recent";
 import { publishers, useAlso } from "./src/app/useAlso";
+import { useKeptWords } from "./src/app/useKeptWords";
+import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
@@ -76,6 +78,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   // Made after the install check, which may wipe the store it reads.
   const [recent] = useState(() => phoneRecent(secureStore));
   const sources = useSources(sourceStore, sourceDisk, (id) => forgetSource(recent, id));
+  const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -88,6 +91,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
     timer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
   useForgetPeople(sourceStore, sources.conns, recent);
+  useSaveUnsaved(wordsBack, sources.conns, showToast);
   const shell = useMemo<Shell>(
     () => ({
       sources,
@@ -118,7 +122,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <ShellContext.Provider value={shell}>
-        {sources.list === undefined || later === undefined ? (
+        {sources.list === undefined || !wordsBack || later === undefined ? (
           <View style={{ flex: 1 }} />
         ) : (
           <ScreenBoundary>

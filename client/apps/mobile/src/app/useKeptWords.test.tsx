@@ -1,0 +1,25 @@
+import { afterEach, expect, it, jest } from "@jest/globals";
+import { renderHook, waitFor } from "@testing-library/react-native";
+import type { SecureStoreLike } from "../lib/session";
+import { unsavedCanvasKey, unsentKey } from "../lib/storeKeys";
+import { unsent } from "../lib/unsent";
+import { useKeptWords } from "./useKeptWords";
+
+const HOME = { id: "home", name: "Home", url: "https://home.example", addedAt: 0 };
+const WORK = { id: "work", name: "Work", url: "https://work.example", addedAt: 1 };
+
+afterEach(() => [HOME, WORK].forEach((s) => unsent.forget(s.id)));
+
+it("is ready once the words written before the app closed are back, and loads a source added later", async () => {
+  const get = jest.fn(async (k: string) => (k === unsentKey("home") ? JSON.stringify([["q1", { note: "Hm" }]]) : null));
+  const store = { getItemAsync: get, setItemAsync: async () => undefined, deleteItemAsync: async () => undefined } as SecureStoreLike;
+  const { result, rerender } = await renderHook((p: { list?: (typeof HOME)[] }) => useKeptWords(store, p.list), { initialProps: {} });
+  expect(result.current).toBe(false);
+  await rerender({ list: [HOME] });
+  await waitFor(() => expect(result.current).toBe(true));
+  expect(unsent.read("home", "q1")).toEqual({ note: "Hm" });
+  await rerender({ list: [HOME, WORK] });
+  await waitFor(() => expect(get).toHaveBeenCalledWith(unsentKey("work")));
+  const keys = [HOME, WORK].flatMap((s) => [unsentKey(s.id), unsavedCanvasKey(s.id)]);
+  expect(get.mock.calls.map(([k]) => k)).toEqual(keys);
+});

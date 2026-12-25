@@ -23,7 +23,7 @@ export interface ReplyFormProps {
 
 export function ReplyForm(props: ReplyFormProps) {
   const { colors } = props;
-  const { text, setText, busy, error, ph, run } = usePhotoReply(props.onSent, wordsKey.comment(props.post.id), "text");
+  const { text, setText, hint, busy, error, ph, run } = usePhotoReply(props.onSent, wordsKey.comment(props.post.id), "text");
 
   const send = () =>
     run(async (client, files, trimmed) => {
@@ -50,6 +50,7 @@ export function ReplyForm(props: ReplyFormProps) {
       />
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
       {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
+      {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
         <Button title={S.artifact.sendNote} kind="primary" onPress={() => void send()} busy={busy} disabled={!hasBody} />
       </View>

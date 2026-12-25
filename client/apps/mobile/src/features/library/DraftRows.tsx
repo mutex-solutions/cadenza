@@ -6,6 +6,7 @@ import type { DraftSummary } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { onCanvasSaved } from "../canvas/unsavedCanvases";
 
 /** A draft of a new canvas and the source it waits on. */
 interface SourceDraft {
@@ -18,6 +19,8 @@ function useNewDrafts(): SourceDraft[] {
   const { sources } = useShell();
   const conns = useMemo(() => sources.conns ?? {}, [sources.conns]);
   const [list, setList] = useState<SourceDraft[]>([]);
+  const [saves, setSaves] = useState(0);
+  useEffect(() => onCanvasSaved(() => setSaves((n) => n + 1)), []);
   useEffect(() => {
     let live = true;
     const ids = Object.keys(conns).filter((id) => conns[id]?.signedIn);
@@ -32,7 +35,7 @@ function useNewDrafts(): SourceDraft[] {
     return () => {
       live = false;
     };
-  }, [conns]);
+  }, [conns, saves]);
   return list;
 }
 

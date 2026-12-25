@@ -2,8 +2,8 @@
 // and the account's notifications). App loads it once someone is signed in, so signing out offline has it at hand.
 // It takes the transport as types only: a value import would split the transport out of the first bundle's chunk.
 import type { ApiError, Client } from "@cadenza/app-transport";
-import { forgetAnswers } from "../features/artifact/cards/answers.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { dropOldAnswers } from "./unsentWords.ts";
 
 const offline = (e: unknown) => (e as Partial<ApiError>).offline;
 
@@ -13,7 +13,7 @@ const offline = (e: unknown) => (e as Partial<ApiError>).offline;
  */
 export function changedElsewhere(e: StorageEvent, sync: { clear(): Promise<void> }, resetSession: () => Promise<void>): void {
   if (e.key === ACCOUNT_KEY && e.oldValue && e.newValue !== e.oldValue) {
-    forgetAnswers();
+    dropOldAnswers();
     void sync.clear().finally(() => location.reload());
   } else if (e.key === SIGNED_IN && e.oldValue && !e.newValue) void resetSession();
 }

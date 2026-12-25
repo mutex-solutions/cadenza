@@ -5,7 +5,7 @@ import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { keepAnswer, readAnswer } from "./answers.ts";
+import { useAnswers } from "./answers.ts";
 import type { Notify } from "../notify.ts";
 import { WriteDialog } from "../WriteDialog.tsx";
 
@@ -29,31 +29,30 @@ export function Verdict({
   again?: boolean;
 }) {
   const { client } = useServices();
+  const answers = useAnswers();
   const [changing, setChanging] = useState(false);
   const kept = again ? wordsKey.again(q.id) : wordsKey.changes(q.id);
   const submit = async (verdict: "approve" | "request_changes", text?: string, part?: PostPart) => {
-    // Approving drops a request for changes written before it.
-    const out = await sendWords(
-      (w) => keepAnswer(kept, w),
-      readAnswer(kept),
-      async () =>
-        client.call("answer", {
-          params: { id: q.id },
-          body: {
-            verdict,
-            ...(text ? await changesBody(client, text, part) : {}),
-            ...(postId ? { post_id: postId } : {}),
-            ...(again ? { again } : {}),
-          },
-        }),
-    );
+    const out = await client.call("answer", {
+      params: { id: q.id },
+      body: {
+        verdict,
+        ...(text ? await changesBody(client, text, part) : {}),
+        ...(postId ? { post_id: postId } : {}),
+        ...(again ? { again } : {}),
+      },
+    });
     const sent = verdict === "approve" ? `Approved. Sent to ${agent}` : "Sent: what should change";
     notify.done(again ? answerWords.correctionSent(agent) : sent, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });
   };
-  const answer = useAction(() => submit("approve"));
+  const answer = useAction(() => {
+    // Approving drops a request for changes written before it.
+    const words = answers.read(kept);
+    return sendWords(answers.whileSending(kept, words), words, () => submit("approve"));
+  });
   return (
     <>
       <div className="cz-send two">
