@@ -31,6 +31,12 @@ func (s policyRead) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID 
 	return made, live, err
 }
 
+func (s policyRead) WaitedAnswer(ctx context.Context, owner kernel.OwnerID, questionID string, used time.Time) (*library.WaitedAnswer, error) {
+	ans, err := s.Store.WaitedAnswer(ctx, owner, questionID, used)
+	s.after()
+	return ans, err
+}
+
 // One of a post's two questions is answered when the session ends: its wait
 // says that the session ended and gives nothing, however it finds out.
 func TestASessionEndedWithOneAnswerInGetsNothing(t *testing.T) {

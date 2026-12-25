@@ -168,6 +168,12 @@ describe("XSS safety", () => {
     expect(o.openLink).toHaveBeenCalledWith("https://a.test");
   });
 
+  it("names a task list's boxes for a screen reader", () => {
+    const html = '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>';
+    const el = renderAttachment(slotAttachment("text", { md: "- [x] a", html }), options());
+    expect([...el.querySelectorAll("input")].map((b) => b.getAttribute("aria-label"))).toEqual(["Done", "To do"]);
+  });
+
   it("renders markdown in callouts, lists, checklists and choices", () => {
     const html = { md: "**b**", html: "<p><strong>b</strong></p>" };
     for (const [block, value] of [
@@ -424,4 +430,32 @@ describe("post layout", () => {
       installIO();
     }
   });
+});
+
+describe("the place of a picture", () => {
+  const sized = { ...ref("./a.png", "image/webp"), width: 1600, height: 900 };
+
+  it("is kept before the picture and its preview come, and follows the picture itself once it is there", async () => {
+    const img = renderAttachment({ index: 0, file: sized }, options()).querySelector("img")!;
+    expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual(["1600", "900"]);
+    await flush();
+    await flush();
+    img.dispatchEvent(new Event("load")); // the preview, which is smaller
+    expect(img.getAttribute("width")).toBe("1600");
+    img.src = img.dataset.full!;
+    img.dispatchEvent(new Event("load"));
+    expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual([null, null]);
+  });
+
+  it("is unknown for a picture posted before sizes were said", () => {
+    const img = renderAttachment({ index: 0, file: ref("./a.png", "image/webp") }, options()).querySelector("img")!;
+    expect(img.hasAttribute("width")).toBe(false);
+  });
+});
+
+it("a small video isn't drawn larger than it is", () => {
+  const v = renderAttachment({ index: 0, file: ref("./v.mp4", "video/mp4") }, options()).querySelector("video")!;
+  Object.defineProperty(v, "videoWidth", { value: 320 });
+  v.dispatchEvent(new Event("loadedmetadata"));
+  expect(v.style.maxWidth).toBe("320px");
 });

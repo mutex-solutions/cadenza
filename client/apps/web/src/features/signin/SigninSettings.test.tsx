@@ -47,10 +47,10 @@ describe("Settings → Sign-in", () => {
     const sheet = screen.getByRole("dialog", { name: "Company SSO" });
     expect(within(sheet).getByText(settings.redirect_uri)).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
-    expect(await within(sheet).findByText("The issuer URL is required")).toBeTruthy();
+    expect(await within(sheet).findByText("The issuer URL is required.")).toBeTruthy();
     fireEvent.change(within(sheet).getByLabelText("Issuer URL"), { target: { value: "http://id.acme.dev" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
-    expect(await within(sheet).findByText("The issuer must be an https address")).toBeTruthy();
+    expect(await within(sheet).findByText("The issuer must be an https address.")).toBeTruthy();
 
     fireEvent.change(within(sheet).getByLabelText("Name on the button"), { target: { value: "Acme SSO" } });
     fireEvent.change(within(sheet).getByLabelText("Issuer URL"), { target: { value: "https://id.acme.dev/realms/acme" } });
@@ -144,6 +144,24 @@ describe("Settings → Sign-in", () => {
     await act(async () => slow.resolve());
     await waitFor(() => expect(screen.getByRole("switch", { name: "Email code" }).getAttribute("aria-checked")).toBe("false"));
     expect(screen.getByRole("switch", { name: "Password" }).getAttribute("aria-checked")).toBe(String(current.password));
+  });
+
+  it("brings what is wrong with the issuer into view at every press of Save", async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+    try {
+      const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: settings }) });
+      renderWith(<SigninMethodsPanel />, services);
+      fireEvent.click(await screen.findByRole("button", { name: /Company SSO/ }));
+      const sheet = screen.getByRole("dialog", { name: "Company SSO" });
+      scroll.mockClear();
+      for (const times of [1, 2]) {
+        fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+        expect(within(sheet).getByRole("alert").textContent).toMatch(/^The issuer URL is required/);
+        expect(scroll).toHaveBeenCalledTimes(times);
+      }
+    } finally {
+      scroll.mockRestore();
+    }
   });
 
   it("says an owner set up by email has no password, and how to set one when passwords are on", async () => {

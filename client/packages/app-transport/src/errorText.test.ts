@@ -31,6 +31,26 @@ describe("errorLine", () => {
     const e = new ApiError("rate_limited", "too many attempts", 429, "try again in 42 s", undefined, 42);
     expect(errorLine(e)).toBe("Too many attempts. Try again in 42 s.");
   });
+  const id = "abcdefghijklmnopqrstuvwxyz".replace("a", "7");
+  it.each([
+    [`question q_${id} is already withdrawn`, "Question is already withdrawn."],
+    [`artifact t_${id} not found`, "Artifact not found."],
+    [`artifact t_${id.slice(0, 16)} not found`, "Artifact not found."],
+    [`t_${id} has no version to publish`, "This has no version to publish."],
+    [
+      `only your uploads and canvases can be renamed; t_${id} is an agent's`,
+      "Only your uploads and canvases can be renamed; this is an agent's.",
+    ],
+    [`number 3 of t_${id} is a question, not a version`, "Number 3 of this is a question, not a version."],
+    [`no signed-in device sd_${id}`, "No signed-in device."],
+    [`question "q_${id}" is answered twice in this send, or has no id`, "Question is answered twice in this send, or has no id."],
+    [`"t_${id}" doesn't sync`, "This doesn't sync."],
+    [`"t_${id} plan" is too long`, `"t_${id} plan" is too long.`],
+    ["my_notes.txt is too large", "my_notes.txt is too large."],
+    [`the file my_${id}.txt is too large`, `The file my_${id}.txt is too large.`],
+  ])("leaves out a raw id: %j reads %j", (message, want) => {
+    expect(errorLine(new ApiError("conflict", message, 409))).toBe(want);
+  });
   it("words any other error too", () => {
     expect(errorLine(new Error("down"))).toBe("Down.");
     expect(errorLine("offline")).toBe("Offline.");

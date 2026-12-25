@@ -56,6 +56,27 @@ describe("Settings rail", () => {
     expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
   });
 
+  it.each([
+    ["clients", "local", "CLIs"],
+    ["clients", "public", "Phones"],
+    ["sharing", "public", "Public copies"],
+    ["people", "public", "Blocked"],
+  ])("skips no heading level in %s in %s mode", async (section, mode, last) => {
+    const empty = { "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }), "GET /api/v1/host-keys": () => ({ body: { keys: [] } }) };
+    const mai = { id: "p1", handle: "mai", name: "Mai", server: "c.test" };
+    const people = { handle: "long", who_can_send: "approve", contacts: [mai], blocked: [mai], sent_to: [mai] };
+    const version = { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false, mode };
+    const { services } = makeServices(
+      settingsRoutes({ ...empty, "GET /api/v1/people": () => ({ body: people }), "GET /api/v1/version": () => ({ body: version }) }),
+    );
+    renderWith(<SettingsPage params={{ "*": section }} />, services);
+    await screen.findByRole("heading", { name: last });
+    // A label that repeats the title is hidden, so what comes after it follows the title.
+    const levels = [...document.querySelectorAll(".set-pane :is(h1, h2, h3, h4):not(.set-same)")].map((h) => Number(h.tagName[1]));
+    expect(levels.length).toBeGreaterThan(1);
+    levels.forEach((level, i) => expect(level - (levels[i - 1] ?? 0)).toBeLessThanOrEqual(1));
+  });
+
   it("in Local mode leaves out the servers that publish here: a Local server holds no public copies", async () => {
     const keys = { "GET /api/v1/host-keys": () => ({ body: { keys: [{ id: "hk1", label: "vm2", created_at: 0 }] } }) };
     const hosts = { "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }) };

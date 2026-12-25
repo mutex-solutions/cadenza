@@ -1,6 +1,6 @@
 // What one person leaves in the browser must not reach the next one, and must still be there for the same person.
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { RECENT_KEY, artifactOpened, parseSyncChoice, serializeRecent } from "@cadenza/app-state";
+import { RECENT_KEY, artifactOpened, parseSyncChoice, readPictures, serializeRecent, sharpChoice } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
@@ -131,6 +131,23 @@ describe("someone else signs in on this browser", () => {
     expect(kept.join()).not.toContain("ana");
     expect(localStorage.getItem("cadenza.settings-sync.notifications.seen")).toBeNull();
     expect(shareDestPref.get()).toBe("");
+  });
+
+  it.each([
+    ["", () => undefined],
+    [", also when the browser's storage was cleared in between", () => localStorage.clear()],
+  ])("does not make their pictures smaller because the last person wanted that%s", async (_when, meanwhile) => {
+    let up = true;
+    const { at, expire, services } = start({ "GET /api/v1/pictures": () => (up ? { body: { keep_sharp: false } } : offline()) });
+    await screen.findByText(/Nothing here yet/);
+    await readPictures(services.client);
+    await expire();
+    meanwhile();
+    at.next = "ben";
+    await signIn();
+    await screen.findByText(/Nothing here yet/);
+    up = false;
+    expect(await sharpChoice(services.client)()).toBe(true);
   });
 
   it("drops the offline copy even when the last person never signed out", async () => {

@@ -116,11 +116,16 @@ func (c *client) withdraw(ctx context.Context, ids []string) (spec.WithdrawOutpu
 	return out, c.call(ctx, "withdraw", nil, nil, spec.WithdrawInput{IDs: ids}, &out)
 }
 
+// version asks the server what it is and can do.
+func (c *client) version(ctx context.Context) (v spec.Version, err error) {
+	return v, c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v)
+}
+
 // needQuestions refuses what a server from before questions came with posts
 // would ignore without saying so.
 func (c *client) needQuestions(ctx context.Context, what string) error {
-	var v spec.Version
-	if err := c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v); err != nil {
+	v, err := c.version(ctx)
+	if err != nil {
 		return err
 	}
 	if slices.Contains(v.Features, spec.FeatureQuestions) {

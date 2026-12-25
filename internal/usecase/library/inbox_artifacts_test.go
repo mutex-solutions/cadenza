@@ -19,12 +19,27 @@ import (
 
 type perArtifactStore struct {
 	library.Store
-	threads, policies, lists, made, undelivered, left, replies, questions, picked int
+	threads, policies, lists, made, undelivered, left, replies, questions, picked, answers int
 }
 
 func (s *perArtifactStore) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
 	s.made++
 	return s.Store.MadeBy(ctx, owner, sessionID, ids, used)
+}
+
+func (s *perArtifactStore) WaitedAnswer(ctx context.Context, owner kernel.OwnerID, questionID string, used time.Time) (*library.WaitedAnswer, error) {
+	s.answers++
+	return s.Store.WaitedAnswer(ctx, owner, questionID, used)
+}
+
+func (s *perArtifactStore) AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*library.Reply, error) {
+	s.answers++
+	return s.Store.AnswerFor(ctx, owner, questionID)
+}
+
+func (s *perArtifactStore) AnswerBefore(ctx context.Context, rep *library.Reply) (*library.Reply, error) {
+	s.answers++
+	return s.Store.AnswerBefore(ctx, rep)
 }
 
 func (s *perArtifactStore) Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]library.Reply, error) {
@@ -131,11 +146,43 @@ func TestTheMakersAnswerAndWaitReadNoPolicy(t *testing.T) {
 		t.Fatalf("the answer went to %+v after %d policy reads and %d reads of the session or its machine alone, want the maker on vm-03, 0 and 0",
 			out.To, store.policies, named.apart)
 	}
+	store.answers = 0
 	state, _, err := s.QuestionState(ctx, f.a, ask.QuestionID)
 	mustOK(t, err)
-	if state.Answer == nil || store.policies != 0 || store.threads != 0 || store.made != 1 {
-		t.Fatalf("the wait got %+v after %d policy reads, %d artifact reads and %d reads of whose it is, want 0, 0 and 1",
-			state.Answer, store.policies, store.threads, store.made)
+	if state.Answer == nil || store.policies != 0 || store.threads != 0 || store.made != 0 || store.answers != 1 {
+		t.Fatalf("the wait got %+v after %d policy reads, %d artifact reads, %d reads of whose it is and %d of answers, want 0, 0, 0 and 1",
+			state.Answer, store.policies, store.threads, store.made, store.answers)
+	}
+}
+
+// A session the owner lets edit, waiting on its own question, is asked about
+// once: what it may do is read, not also whether it made the artifact. The
+// maker reads a correction's earlier answer without looking for one before it.
+func TestAnEditorsWaitReadsOnceWhatItMayDo(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	q := f.edAsks(t)
+	_, err := f.Library.Answer(ctx, f.owner, q, library.AnswerInput{Text: "round"})
+	mustOK(t, err)
+	f.pickUp(t, f.ed)
+	_, err = f.Library.Answer(ctx, f.owner, q, library.AnswerInput{Text: "square", Again: true})
+	mustOK(t, err)
+	store := &perArtifactStore{Store: f.Store.Library()}
+	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock, Files: f.Files, Sessions: f.Access, Permissions: f.Permission})
+	st, _, err := s.QuestionState(ctx, f.ed, q)
+	mustOK(t, err)
+	if st.Answer == nil || st.Answer.Text != "square" || !st.Answer.Correction {
+		t.Fatalf("the editor's answer: %+v", st.Answer)
+	}
+	if store.made != 0 || store.threads != 1 || store.policies != 1 || store.answers != 1 {
+		t.Fatalf("the editor's wait: %d reads of whose it is, %d of the artifact, %d policies, %d answers; want 0, 1, 1, 1",
+			store.made, store.threads, store.policies, store.answers)
+	}
+	store.answers = 0
+	st, _, err = s.QuestionState(ctx, f.a, q)
+	mustOK(t, err)
+	if st.Answer == nil || st.Answer.Text != "round" || st.Answer.Correction || store.answers != 2 {
+		t.Fatalf("the maker reads %+v with %d reads of answers, want the first answer and 2", st.Answer, store.answers)
 	}
 }
 

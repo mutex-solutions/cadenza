@@ -86,6 +86,7 @@ describe("PNG pictures", () => {
     const d = phone(new Uint8Array([1]));
     const item = await preparePhotoFile(shot, d, keep);
     expect([item.name, item.type]).toEqual(["Shot 1.png", "image/png"]);
+    expect([item.width, item.height]).toEqual([4032, 3024]);
     expect(d.sharpPNG).toHaveBeenCalledWith("file:///shot.png");
     expect(d.toWebP).toHaveBeenCalledTimes(1); // the preview
     expect(d.reads).toEqual(["file:///shot.png.640.webp"]);
@@ -95,6 +96,7 @@ describe("PNG pictures", () => {
     const d = phone(new Uint8Array([1]));
     const item = await preparePhotoFile(shot, d, async () => false);
     expect([item.name, item.type]).toEqual(["Shot 1.webp", "image/webp"]);
+    expect([item.width, item.height]).toEqual([2560, 1920]);
     expect(d.sharpPNG).not.toHaveBeenCalled();
   });
 

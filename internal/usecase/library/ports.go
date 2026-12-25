@@ -83,6 +83,8 @@ type Repo interface {
 	ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]SessionName, error)
 	// AnswerFor is the answer reply to a question.
 	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
+	// WaitedAnswer is AnswerFor with what a wait asks about it, in one read.
+	WaitedAnswer(ctx context.Context, owner kernel.OwnerID, questionID string, usedSince time.Time) (*WaitedAnswer, error)
 	// AnswerBefore is the answer rep, itself an answer, corrects: the one
 	// sent before it to the same question.
 	AnswerBefore(ctx context.Context, rep *Reply) (*Reply, error)
@@ -184,6 +186,17 @@ type LeftReply struct {
 	Title           string
 	Kind            string
 	ChangedAt, Sent time.Time
+}
+
+// WaitedAnswer is a question's answer as it stands, with the sequence of the
+// question's first answer (its own when it corrects none) and whether the
+// session it is for made the artifact itself, as MadeBy says it, and is live,
+// as SessionLiveSince says it.
+type WaitedAnswer struct {
+	Reply
+	FirstSeq int64
+	Made     bool
+	Live     bool
 }
 
 // PickedUp is a reply its agent picked up, with the question it answers

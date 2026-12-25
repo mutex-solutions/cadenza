@@ -43,6 +43,8 @@
   color: var(--pencilText);
 }
 .share-who .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin-left: auto;
   font-weight: 400;
   color: color-mix(in srgb, var(--muted) 60%, var(--ink));
@@ -111,6 +113,12 @@
   padding: 0.5rem 0.625rem;
   resize: vertical;
 }
+/* A person's long name breaks inside the button instead of running off the screen. */
+.share-copy .btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* Connecting a source by code, and the page that confirms it. */
 .set-connect {
@@ -163,6 +171,7 @@
 /* Share: a heading, then one card per place a link can live; nothing indented, nothing wraps mid-control. */
 .share-sec {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
   min-width: 0;
 }

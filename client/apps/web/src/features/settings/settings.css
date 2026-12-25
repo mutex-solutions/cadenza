@@ -9,6 +9,8 @@
   margin: 0.25rem 0 0.5rem;
   font: 700 2.125rem/2.5rem var(--ui);
   letter-spacing: -0.03em;
+  /* With large text one word can be wider than a phone's screen. */
+  overflow-wrap: anywhere;
 }
 .set-section {
   display: block;
@@ -190,6 +192,7 @@ button.set-cell {
   font-size: 0.8125rem;
   line-height: 1.1875rem;
   margin: 0.5rem 0.25rem 0;
+  overflow-wrap: anywhere;
 }
 .set-never {
   margin: 0.75rem 0.25rem;
@@ -553,7 +556,9 @@ select.set-inline {
 .set-cells > .cell + .cell {
   box-shadow: 0 -1px 0 var(--line);
 }
-.set-section > h3.set-lbl {
+.set-section > h3.set-lbl,
+.set-group h2.set-lbl,
+.set-section > * ~ h2.set-lbl {
   margin-top: 1.125rem;
 }
 .set-host > .cell {
@@ -585,7 +590,7 @@ select.set-inline {
   grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr));
 }
 .skins.fonts {
-  grid-template-columns: repeat(auto-fill, minmax(11.875rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.875rem), 1fr));
 }
 .skin-b {
   display: grid;

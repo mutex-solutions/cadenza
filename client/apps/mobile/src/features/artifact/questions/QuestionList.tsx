@@ -1,15 +1,6 @@
 import { useState } from "react";
 import { StyleSheet } from "react-native";
-import {
-  answerSummary,
-  askedLine,
-  queueRecommended,
-  questionWords,
-  recommendedRest,
-  waitingAnswer,
-  wordsKey,
-  type Asked,
-} from "@cadenza/app-state";
+import { answerSummary, askedLine, questionWords, recommendedRest, waitingAnswer, wordsKey, type Asked } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -18,6 +9,7 @@ import { SectionLabel } from "../../../ui/SectionLabel";
 import { Segmented } from "../../../ui/Segmented";
 import { Sheet } from "../../../ui/Sheet";
 import { Text } from "../../../ui/Text";
+import { ApprovedLine, useApprovals } from "./ApproveOpen";
 import { CommentRows } from "./CommentRows";
 import { ALL } from "./useAnswering";
 import type { Questions } from "./useQuestions";
@@ -46,6 +38,7 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
   const waiting = qs.asked.filter((a) => a.state === "waiting");
   const rows = qs.asked.filter((a) => filter === "all" || a.state === "open");
   const recommended = qs.canQueue ? recommendedRest(qs.asked, qs.store.read).length : 0;
+  const approvals = useApprovals(qs, props.visible);
   const goTo = (id: string) => {
     onClose();
     qs.go(id);
@@ -54,11 +47,21 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
     <>
       {qs.errors[ALL] ? <Note tone="error">{qs.errors[ALL]}</Note> : null}
       {qs.held ? <Note>{qs.held}</Note> : null}
+      {approvals.approved ? <ApprovedLine count={approvals.approved} onUndo={approvals.undo} /> : null}
       {recommended ? (
         <Button
           testID="use-recommended"
           title={`${questionWords.useRecommended} (${recommended})`}
-          onPress={() => queueRecommended(qs.store, qs.asked)}
+          disabled={approvals.fresh}
+          onPress={approvals.recommend}
+        />
+      ) : null}
+      {approvals.open ? (
+        <Button
+          testID="approve-open"
+          title={`${questionWords.approveOpen} (${approvals.open})`}
+          disabled={approvals.fresh}
+          onPress={approvals.approve}
         />
       ) : null}
       {qs.waiting ? (
@@ -67,7 +70,7 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
           title={`${questionWords.sendAll} (${qs.waiting})`}
           kind="accent"
           busy={qs.busy === ALL}
-          disabled={!!qs.held}
+          disabled={!!qs.held || approvals.fresh}
           onPress={() => void qs.sendAll().then((ok) => ok && onClose())}
         />
       ) : null}
@@ -79,7 +82,7 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
       title={questionWords.questions}
       onClose={onClose}
       testID="question-sheet"
-      footer={recommended || qs.waiting ? footer : undefined}
+      footer={recommended || approvals.open || qs.waiting ? footer : undefined}
     >
       {qs.waiting ? <SectionLabel inSheet>{questionWords.waiting}</SectionLabel> : null}
       {waiting.map((a) => (

@@ -132,9 +132,9 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		return in, nil, cleanup, err
 	}
 	if name != "" {
-		slots := map[string]media.FileRef{}
-		for _, p := range paths {
-			slots[p] = byPath[p].ref()
+		slots, err := c.slotRefs(ctx, paths, byPath)
+		if err != nil {
+			return in, nil, cleanup, err
 		}
 		replace, version := def.ReplacePaths, def.Version
 		if name == template.LayoutName {

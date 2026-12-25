@@ -118,7 +118,8 @@ async function copy(m: MoveDraft, f: FileRef, signal: AbortSignal): Promise<File
   };
   const data = await read(f.sha256);
   const preview = f.preview_sha256 ? await read(f.preview_sha256) : undefined;
-  const [ref] = await uploadFiles(m.to, [{ data, name: f.name, type: f.type, preview }], { fetch: doFetch });
+  const item = { data, name: f.name, type: f.type, preview, width: f.width, height: f.height };
+  const [ref] = await uploadFiles(m.to, [item], { fetch: doFetch });
   // Half a file can come with a good answer.
   if (ref?.sha256 !== f.sha256 || (ref.preview_sha256 ?? "") !== (f.preview_sha256 ?? ""))
     throw new Error(`${f.name} didn't arrive whole. Try again.`);

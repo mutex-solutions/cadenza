@@ -1,4 +1,4 @@
-import { RECENT_KEY, linkOpened, pagesOf, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
+import { RECENT_KEY, dropPictureSpace, linkOpened, pagesOf, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
 import { pagesInAddress } from "./address.ts";
 import type { AttachmentView, PostViewer, ViewerOptions } from "./types.ts";
 
@@ -44,6 +44,16 @@ export function bootPage(doc: Document, renderPost: RenderPost): boolean {
   doc.getElementById("cz-fallback")?.remove();
   box.hidden = false;
   return true;
+}
+
+/**
+ * Lets the pictures the server drew have their own size once they are there: what the copy says of it only keeps
+ * their place. Call it before the viewer draws, which does this for its own.
+ */
+export function ownSizes(doc: Document): void {
+  for (const img of doc.querySelectorAll<HTMLImageElement>("main img[width]"))
+    if (img.complete && img.naturalWidth) dropPictureSpace(img);
+    else img.addEventListener("load", () => dropPictureSpace(img), { once: true });
 }
 
 /** The part of EventSource the page uses. */

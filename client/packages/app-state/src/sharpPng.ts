@@ -9,11 +9,17 @@ const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
  */
 const SHOWN = new Set("IHDR PLTE IDAT IEND tRNS cHRM gAMA iCCP sBIT sRGB cICP mDCV cLLI bKGD pHYs acTL fcTL fdAT".split(" "));
 
+/** The name "eXIf" as a number. */
+const EXIF = 0x65584966;
+
 type Bytes = Uint8Array<ArrayBuffer>;
 
-/** The picture to store, or null when the file is no PNG, is cut short or is too big to store. */
+/** What a PNG begins with after its signature: how long its header is, and "IHDR". */
+const HEADER = [0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];
+
+/** The picture to store, or null when the file is no PNG, has no header, is cut short or is too big to store. */
 export function sharpPng(bytes: Bytes): Bytes | null {
-  if (!SIGNATURE.every((b, i) => bytes[i] === b)) return null;
+  if (![...SIGNATURE, ...HEADER].every((b, i) => bytes[i] === b)) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const parts = [bytes.subarray(0, 8)];
   for (let at = 8; at + 12 <= bytes.length;) {
@@ -27,6 +33,16 @@ export function sharpPng(bytes: Bytes): Bytes | null {
     at = end;
   }
   return null;
+}
+
+/** How big a stored PNG is shown, in pixels; turned when its EXIF says so. */
+export function pngSize(png: Bytes): { width: number; height: number } {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  let turn = 1;
+  for (let at = 8; at + 12 <= png.length; at += 12 + view.getUint32(at))
+    if (view.getUint32(at + 4) === EXIF) turn = turnOf(png.subarray(at + 8, at + 8 + view.getUint32(at)));
+  const [width, height] = [view.getUint32(16), view.getUint32(20)];
+  return turn >= 5 ? { width: height, height: width } : { width, height };
 }
 
 function join(parts: Bytes[]): Bytes | null {

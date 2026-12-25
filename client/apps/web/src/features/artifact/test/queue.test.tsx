@@ -1,9 +1,10 @@
 // Answers and comments that wait, and sending them together.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { SyncState } from "@cadenza/app-transport";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { forgetWords } from "../../../app/unsentWords.ts";
+import { settle } from "../../sharing/useSettled.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
 
 const SEND = "/api/v1/threads/t1/answers";
@@ -180,6 +181,177 @@ describe("the list", () => {
     fireEvent.click(within(list).getByRole("button", { name: /Question 3/ }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect((await bar()).textContent).toContain("3 of 3");
+  });
+});
+
+describe("Approve open proposals", () => {
+  const propose = (n: number, extra: Partial<QuestionView> = {}) =>
+    ask(n, { choices: undefined, proposal_html: `<p>Plan ${n}</p>`, ...extra });
+  const approve = (n: number) => ({ name: `Approve open proposals (${n})` });
+  const holdFor = (ms: number) => {
+    const before = settle.ms;
+    settle.ms = ms;
+    onTestFinished(() => void (settle.ms = before));
+  };
+
+  it("puts them in the queue and sends nothing until Send all", async () => {
+    holdFor(0);
+    localStorage.setItem("cadenza.unsent/home/answer/q_3", JSON.stringify({ decision: "reject", queued: "1" }));
+    const { f } = openArtifact(view([propose(1), propose(2), propose(3), ask(4, { recommend: "Retry once" })]), { ...version, ...sent(1) });
+    const list = await openList();
+    fireEvent.click(await within(list).findByRole("button", approve(2)));
+    expect(within(list).queryByRole("button", { name: /Approve open/ })).toBeNull();
+    expect(document.activeElement?.textContent).toContain("2 approved, not sent yet");
+    expect(within(list).getByRole("button", { name: "Take out: Question 1? · Plan 1" })).toBeTruthy();
+    expect(f.calls.filter((c) => c.method === "POST" && /answer/.test(c.url))).toHaveLength(0);
+    expect(kept("q_4")).toEqual({});
+    const send = within(list).getByRole("button", { name: "Send all" });
+    await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(send);
+    await waitFor(() => expect(f.of("POST", SEND)).toHaveLength(1));
+    expect(f.of("POST", SEND)[0]?.body).toMatchObject({
+      answers: [
+        { question_id: "q_1", decision: "approve" },
+        { question_id: "q_2", decision: "approve" },
+        { question_id: "q_3", decision: "reject" },
+      ],
+    });
+  });
+
+  it("can be undone, and keeps the focus in the dialog", async () => {
+    openArtifact(view([propose(1), propose(2)]), version);
+    const list = await openList();
+    fireEvent.click(await within(list).findByRole("button", approve(2)));
+    fireEvent.click(within(list).getByRole("button", { name: "Undo" }));
+    expect([kept("q_1"), kept("q_2")]).toEqual([{}, {}]);
+    expect(within(list).getByRole("button", approve(2))).toBeTruthy();
+    expect(list.contains(document.activeElement)).toBe(true);
+  });
+
+  it("holds Send all back for a moment, so a double click sends nothing", async () => {
+    holdFor(60_000);
+    const { f } = openArtifact(view([propose(1), propose(2)]), { ...version, ...sent() });
+    const list = await openList();
+    fireEvent.click(await within(list).findByRole("button", approve(2)));
+    fireEvent.click(within(list).getByRole("button", { name: "Send all" }));
+    await act(async () => {});
+    expect(f.of("POST", SEND)).toHaveLength(0);
+  });
+
+  it("leaves out a proposal the agent takes back, before or after the press", async () => {
+    const made = openArtifact(view([propose(1), propose(2), propose(3), propose(4)]), version);
+    const list = await openList();
+    await within(list).findByRole("button", approve(4));
+    const now = async (gone: number[]) => {
+      made.update(view([1, 2, 3, 4].map((n) => propose(n, gone.includes(n) ? { status: "withdrawn" } : {}))));
+      await act(async () => void (await made.services.sync.refreshThread("t1")));
+    };
+    await now([1]);
+    fireEvent.click(await within(list).findByRole("button", approve(3)));
+    expect(kept("q_1")).toEqual({});
+    await now([1, 2]);
+    expect(await within(list).findByText(/2 approved, not sent yet/)).toBeTruthy();
+    expect(within(list).queryByRole("button", { name: "Take out: Question 2? · Plan 2" })).toBeNull();
+  });
+
+  it("holds Send all back again when you approve once more right after Undo", async () => {
+    holdFor(20);
+    const { f } = openArtifact(view([propose(1), propose(2)]), { ...version, ...sent() });
+    const list = await openList();
+    fireEvent.click(await within(list).findByRole("button", approve(2)));
+    await waitFor(() => expect(within(list).getByRole("button", { name: "Send all" }).hasAttribute("disabled")).toBe(false));
+    settle.ms = 60_000;
+    fireEvent.click(within(list).getByRole("button", { name: "Undo" }));
+    fireEvent.click(within(list).getByRole("button", approve(2)));
+    // Not there when Approve is held back too.
+    const send = within(list).queryByRole("button", { name: "Send all" });
+    if (send) fireEvent.click(send);
+    await act(async () => {});
+    expect(f.of("POST", SEND)).toHaveLength(0);
+  });
+
+  it("keeps the focus on what it did when pressed again for proposals that came later", async () => {
+    holdFor(0);
+    const made = openArtifact(view([propose(1), propose(2)]), version);
+    const list = await openList();
+    fireEvent.click(await within(list).findByRole("button", approve(2)));
+    made.update(view([1, 2, 3, 4].map((n) => propose(n))));
+    await act(async () => void (await made.services.sync.refreshThread("t1")));
+    const again = await within(list).findByRole("button", approve(2));
+    await waitFor(() => expect(again.hasAttribute("disabled")).toBe(false));
+    again.focus();
+    fireEvent.click(again);
+    // Not the page: its text has the line too.
+    expect(list.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.textContent).toContain("4 approved, not sent yet");
+  });
+
+  it("keeps the focus in the dialog after Use recommended, and holds the other buttons back for a moment", async () => {
+    holdFor(60_000);
+    const { f } = openArtifact(view([propose(1), propose(2), ask(3, { recommend: "Retry once" })]), { ...version, ...sent() });
+    const list = await openList();
+    const use = await within(list).findByRole("button", { name: /Use recommended/ });
+    use.focus();
+    fireEvent.click(use);
+    expect(kept("q_3")).toMatchObject({ choice: "Retry once", queued: "1" });
+    expect(list.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(list).getByRole("button", approve(2)));
+    fireEvent.click(within(list).getByRole("button", { name: "Send all" }));
+    await act(async () => {});
+    expect([kept("q_1"), kept("q_2")]).toEqual([{}, {}]);
+    expect(f.of("POST", SEND)).toHaveLength(0);
+  });
+
+  it("doesn't press Use recommended with the second click of a double click", async () => {
+    holdFor(60_000);
+    openArtifact(view([propose(1), propose(2), ask(3, { recommend: "Retry once" })]), version);
+    const list = await openList();
+    fireEvent.click(await within(list).findByRole("button", approve(2)));
+    fireEvent.click(within(list).getByRole("button", { name: /Use recommended/ }));
+    expect(kept("q_1")).toMatchObject({ decision: "approve" });
+    expect(kept("q_3")).toEqual({});
+  });
+
+  it("stays out of a Send all you pressed before it, also while that waits for another tab", async () => {
+    holdFor(0);
+    localStorage.setItem("cadenza.unsent/home/answer/q_3", JSON.stringify({ decision: "reject", queued: "1" }));
+    let start = () => {};
+    const turn = new Promise<void>((done) => (start = done));
+    const before = Object.getOwnPropertyDescriptor(navigator, "locks");
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: (_: string, run: () => Promise<unknown>) => turn.then(run) },
+    });
+    onTestFinished(() => {
+      if (before) Object.defineProperty(navigator, "locks", before);
+      else Reflect.deleteProperty(navigator, "locks");
+    });
+    const { f } = openArtifact(view([propose(1), propose(2), propose(3)]), { ...version, ...sent(2) });
+    const list = await openList();
+    await within(list).findByRole("button", approve(2));
+    fireEvent.click(within(list).getByRole("button", { name: "Send all" }));
+    expect(within(list).getByRole("button", { name: "Sending…" })).toBeTruthy();
+    fireEvent.click(within(list).getByRole("button", approve(2)));
+    await act(async () => start());
+    await waitFor(() => expect(f.of("POST", SEND)).toHaveLength(1));
+    expect((f.of("POST", SEND)[0]?.body as { answers: unknown }).answers).toEqual([{ question_id: "q_3", decision: "reject" }]);
+    expect([kept("q_1"), kept("q_2")]).toMatchObject([
+      { decision: "approve", queued: "1" },
+      { decision: "approve", queued: "1" },
+    ]);
+  });
+
+  it("isn't offered for one open proposal, nor on a server without a queue", async () => {
+    openArtifact(view([propose(1), propose(2, { status: "withdrawn" }), ask(3, { recommend: "Retry once" })]), version);
+    const list = await openList();
+    await within(list).findByRole("button", { name: /Use recommended/ });
+    expect(within(list).queryByRole("button", { name: /Approve open/ })).toBeNull();
+    cleanup();
+    const { f } = openArtifact(view([propose(1), propose(2)]), { "GET /api/v1/version": () => ({ body: { features: [] } }) });
+    await openList();
+    await waitFor(() => expect(f.of("GET", "/api/v1/version").length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: /Approve open/ })).toBeNull();
   });
 });
 
