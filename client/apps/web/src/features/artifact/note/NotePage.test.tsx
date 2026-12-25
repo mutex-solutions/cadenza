@@ -322,6 +322,20 @@ describe("the server away", () => {
   });
 });
 
+it("opens by itself once the server is back, with nothing to press", async () => {
+  server.note("t_1", "one");
+  server.state.down = true;
+  const { services } = makeServices({}, { fetch: server.fetch });
+  const before = made.length;
+  renderWith(<NotePage id="t_1" />, services);
+  expect(await screen.findByText(/Couldn't open this canvas\./)).toBeTruthy();
+  server.state.down = false;
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  await waitFor(() => expect(made.length).toBe(before + 1));
+  expect((made.at(-1) as FakeEditor).box.value).toBe("T\none");
+  expect(screen.queryByText(/Couldn't open this canvas\./)).toBeNull();
+});
+
 describe("a draft from before notes saved themselves", () => {
   beforeEach(() => {
     server.note("t_1", "one", "two");

@@ -1,6 +1,8 @@
 // The note page's link between the editor, which loads late, and the saving (NoteSession): starts both, hears the
 // server's changes, and saves on every way out of the page.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { retryDelay } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { NoteEditor, NoteSelection, VimMode } from "@cadenza/note-editor";
 import { draftsChanged } from "../../../app/drafts.ts";
@@ -61,6 +63,9 @@ function usePictures(files: FileRef[] | undefined, editor: NoteEditor | undefine
     };
   }, [files, editor, urls, resolveFile, saved]);
 }
+
+/** No connection, or a proxy answering for a server that is starting. */
+const isAway = (e: unknown) => e instanceof ApiError && (e.offline || [502, 503, 504].includes(e.status));
 
 interface Live {
   editor: NoteEditor;
@@ -225,6 +230,15 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
       stop();
     };
   }, [client, scope, artifactId, draftId, attempt, urls]);
+
+  // A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again.
+  const tries = useRef(0);
+  useEffect(() => {
+    if (phase === "ready") tries.current = 0;
+    if (phase !== "load-error" || !isAway(error)) return;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), retryDelay(tries.current++));
+    return () => clearTimeout(timer);
+  }, [phase, error]);
 
   // A new canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
   const fresh = phase === "ready" && !artifactId ? live?.editor : undefined;

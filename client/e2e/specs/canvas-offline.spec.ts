@@ -1,70 +1,82 @@
-// A canvas opened for editing without a connection: it fills by itself once the connection is back.
+// A canvas opened for writing without a connection: it fills by itself once the connection is back.
 import type { Page } from "@playwright/test";
-import { makeCanvas } from "../src/canvas.ts";
+import { canvasBody, canvasText, expectSaved, makeCanvas, writeCanvas } from "../src/canvas.ts";
 import { emptyTest as test, expect } from "../src/fixtures.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
 const TEXT = `# Kế hoạch\n\n${"Đường phố đông đúc: ắ ằ ẳ ẵ ặ ế ề ể ễ ệ. ".repeat(200)}`;
-const body = (p: Page) => p.getByRole("textbox", { name: "Body" });
 const edit = (p: Page) => p.getByRole("button", { name: "Edit", exact: true }).first();
-const failed = (p: Page) => p.getByText("Couldn't load the draft.");
+const failed = (p: Page) => p.getByText("Couldn't open this canvas.");
 
 for (const size of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
 ])
-  test(`opened offline, it shows its text and can be published ${size.width}`, async ({ page, context, cadenza }) => {
-    const id = await makeCanvas(cadenza.owner.client, `Offline ${size.width}`, TEXT);
+  test(`opened offline, it shows its text once the connection is back and can be written on ${size.width}`, async ({
+    page,
+    context,
+    cadenza,
+  }) => {
+    const { client } = cadenza.owner;
+    const id = await makeCanvas(client, `Offline ${size.width}`, TEXT);
     await page.setViewportSize(size);
     // The editor's scripts are here from an earlier visit.
     await page.goto(`/a/${id}`);
     await edit(page).click();
-    await expect(body(page)).toBeEnabled();
+    await expect(canvasText(page)).toContainText("Kế hoạch");
     await page.goBack();
-    await expect(body(page)).toBeHidden();
+    await expect(canvasText(page)).toBeHidden();
 
     await context.setOffline(true);
     await edit(page).click();
     await expect(failed(page)).toBeVisible();
-    await expect(body(page)).toBeDisabled();
+    await expect(canvasText(page)).toBeHidden();
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(failed(page)).toBeVisible();
     await context.setOffline(false);
-    await expect(body(page)).toHaveValue(TEXT, { timeout: 35_000 });
+    await expect(canvasText(page)).toContainText("ắ ằ ẳ ẵ ặ", { timeout: 35_000 });
     await expect(failed(page)).toBeHidden();
+    expect(await canvasBody(client, id)).toBe(TEXT);
 
-    await page.getByRole("textbox", { name: "Title" }).fill(`Back online ${size.width}`);
-    await expect(page.getByText(/Draft saved/)).toBeVisible();
-    await page.getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByRole("heading", { name: `Back online ${size.width}` }).first()).toBeVisible();
-    const view = await cadenza.owner.client.call("thread-view", { params: { id } });
-    expect(view.posts).toHaveLength(2);
+    await canvasText(page).click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.insertText("\n\nBack online.");
+    await expectSaved(page);
+    expect(await canvasBody(client, id)).toBe(`${TEXT}\n\nBack online.`);
   });
 
-test("one draft opened offline in two tabs opens in both, and a clash still asks", async ({ page, context, cadenza }) => {
-  await cadenza.owner.client.call("draft-save", { body: { title: "Two tabs", body: "one" } });
+test("one new canvas opened offline in two tabs opens in both, and both keep their lines", async ({ page, context, cadenza }) => {
+  const { client } = cadenza.owner;
   const two = await context.newPage();
-  const row = (p: Page) => p.getByRole("link", { name: /Two tabs/ }).first();
   await page.goto("/");
   await page.getByRole("button", { name: "Do it later" }).click();
+  await page.goto("/new");
+  await writeCanvas(page, "Two tabs\none");
+  await expect.poll(() => page.url()).toContain("/new/");
+  const id = page.url().split("/").pop() ?? "";
   for (const p of [page, two]) {
-    await p.goto("/");
+    await p.goto(`/new/${id}`);
     await p.waitForFunction(() => !!navigator.serviceWorker.controller);
-    await row(p).click();
-    await expect(body(p)).toHaveValue("one");
-    await p.goBack();
-    await expect(row(p)).toBeVisible();
+    await expect(canvasText(p)).toContainText("one");
+    await p.goto("/");
   }
   await context.setOffline(true);
   for (const p of [page, two]) {
-    await row(p).click();
+    await p.goto(`/new/${id}`);
     await expect(failed(p).or(p.getByText("What you opened shows up by itself")).first()).toBeVisible();
   }
   await context.setOffline(false);
-  for (const p of [page, two]) await expect(body(p)).toHaveValue("one", { timeout: 40_000 });
-  await body(page).fill("from the first tab");
-  await expect(page.getByText(/Draft saved/)).toBeVisible();
-  await body(two).fill("from the second tab");
-  await expect(two.getByRole("button", { name: "Keep both" })).toBeVisible();
+  for (const p of [page, two]) await expect(canvasText(p)).toContainText("one", { timeout: 40_000 });
+  const add = async (p: Page, line: string) => {
+    await canvasText(p).click();
+    await p.keyboard.press("ControlOrMeta+End");
+    await p.keyboard.insertText(`\n\n${line}`);
+    await expectSaved(p);
+  };
+  await add(page, "from the first tab");
+  await add(two, "from the second tab");
+  const { body } = await client.call("draft", { params: { id } });
+  expect(body).toContain("from the first tab");
+  expect(body).toContain("from the second tab");
 });
