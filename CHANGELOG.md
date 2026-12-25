@@ -18,9 +18,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web and phone: canvas text that couldn't be saved saves itself when the connection is back, also after the editor or the
   app was closed. If the draft was changed somewhere else meanwhile, you choose which text to keep. Answers are never sent by
   themselves.
-- Agents send their questions with a post: `cadenza post --ask` (or `"$questions"` in the data file, or `questions` over
-  MCP), up to 100 in one post. Each can name the part it is about, the choices, a recommendation and its reason. You get
-  one notification for all of them.
+- Agents send their questions with a post: `cadenza post --ask` (or `"$questions"` in the data file, or `questions`
+  over MCP), up to 100 in one post and 300 open at a time for one agent session. Each can name the part it is about,
+  the choices, a recommendation and its reason. You get one notification for all of them.
 - A question can be a proposal that you approve, change or reject, each with a note.
 - Skip a question: the agent is told not to wait for it, and you can still answer it later.
 - The apps can send many answers, comments and a verdict in one call. It is stored whole or not at all, the agent reads
