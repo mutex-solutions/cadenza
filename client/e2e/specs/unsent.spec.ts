@@ -334,8 +334,8 @@ test("signing out deletes the words, also those another tab still shows", async 
   await b.context.setOffline(true);
   await replaceCanvas(editor, "secret title\nsecret canvas, not saved");
   await expect(notSaved(editor)).toBeVisible({ timeout: 15_000 });
+  await b.context.route("**/api/v1/drafts*", (r) => r.abort());
   await b.context.setOffline(false);
-  await editor.route("**/api/v1/drafts*", (r) => r.abort());
   const two = await b.tab("/");
   expect(Object.keys(await stored(two)).length).toBeGreaterThan(0);
   await signOut(two);

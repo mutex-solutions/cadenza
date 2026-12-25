@@ -115,28 +115,22 @@ scenario(
 
 scenario(
   "editing",
-  "an agent adds a version to a canvas you are writing: your text stays, and Publish asks first",
+  "an agent adds a version to a canvas you are writing: what you wrote is a version first, and its text comes in",
   async ({ cadenza, codex, laptop, phone }) => {
     const id = await makeCanvas(cadenza.owner.client, "Copy rules", "Say Promo code.");
     await allowEditing(cadenza, codex, id);
     await laptop.edit(id);
-    await laptop.body.fill("Written on the laptop.");
-    await expect(laptop.page.getByText(/^Draft saved/)).toBeVisible();
+    await laptop.write("Written on the laptop.");
     await phone.read(id);
+    // The agent reads before it writes: the server keeps what is being written as a version for it.
+    expect((await codex.run("open", id)).stdout).toContain("Written on the laptop.");
     await codex.post("Copy rules", "Written by Codex.", "--artifact", id);
     await expect(phone.artifact.getByText("Written by Codex.")).toBeVisible();
-    await expect(laptop.body).toHaveValue("Written on the laptop.");
-
-    const publish = laptop.page.getByRole("button", { name: "Publish", exact: true });
-    // The page may have asked already, when it heard of the version.
-    if (await publish.isEnabled()) await publish.click();
-    await expect(laptop.page.getByRole("button", { name: "Keep both" })).toBeVisible();
-    expect((await bodies(cadenza, id)).at(-1)).toContain("Written by Codex.");
-    await laptop.page.getByRole("button", { name: "Use this text" }).click();
-    await laptop.publish("Written on the laptop.");
+    await expect(laptop.text).toContainText("Written by Codex.");
     const all = await bodies(cadenza, id);
     expect(all).toHaveLength(3);
-    expect(all[1]).toContain("Written by Codex.");
+    expect(all[1]).toContain("Written on the laptop.");
+    expect(all[2]).toContain("Written by Codex.");
   },
 );
 
