@@ -1,5 +1,5 @@
 import { expect, it, jest } from "@jest/globals";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { PeopleList } from "@cadenza/app-state";
 import { renderInApp } from "../../test/artifact";
@@ -56,4 +56,11 @@ it("shows why one is wrong, and puts it back to be corrected", async () => {
   expect(screen.queryByRole("button", { name: /^mai/ })).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "b!o, No ! please" }));
   expect([s.field().props.value, s.names()]).toEqual(["b!o", ["mai"]]);
+});
+
+it("lets only the box with a reason grow, so the field is as high as its rows", async () => {
+  const s = await show();
+  await s.type("mai, b!o,");
+  const grows = (name: string) => StyleSheet.flatten(screen.getByLabelText(name).props.style).flexGrow;
+  expect([grows("mai"), grows("b!o, No ! please")]).toEqual([undefined, 1]);
 });

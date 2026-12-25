@@ -38,7 +38,7 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
               ]}
             >
               <Pressable
-                style={styles.name}
+                style={[styles.name, why ? styles.grow : null]}
                 disabled={!why || busy}
                 onPress={() => change(b.id)}
                 accessibilityRole={why ? "button" : "text"}
@@ -88,7 +88,9 @@ const styles = StyleSheet.create({
   rest: { flex: 1, minWidth: 0 },
   box: { flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 4, borderWidth: 1, borderRadius: 12 },
   person: { flexDirection: "row", alignItems: "center", maxWidth: "100%", borderWidth: 1, borderRadius: 10 },
-  name: { flexShrink: 1, flexGrow: 1, paddingLeft: 10, paddingVertical: 6 },
+  name: { flexShrink: 1, paddingLeft: 10, paddingVertical: 6 },
+  // Only in the full-width box: a name that grows in a small box makes the field count a line for every box.
+  grow: { flexGrow: 1 },
   text: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   why: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
   x: { minWidth: 36, minHeight: 36, alignItems: "center", justifyContent: "center" },
