@@ -28,3 +28,25 @@ WHERE s.owner_id = ` + b.arg(owner) + ` AND s.id = ` + b.arg(sessionID) + ` AND 
 WHERE x.owner_id || '' = ` + b.arg(owner) + ` AND x.session_id || '' = ` + b.arg(sessionID) + ` AND x.author <> '` + permissiondomain.AuthorOwner + `'`
 	return b.finish(query), b.args
 }
+
+// LeftUnreadSQL reads, in one statement, what an agent's empty inbox looks
+// through: the window latest artifacts on the session's computer that are not
+// archived, and of those another agent session made, its agent, folder and
+// repository (found is 0 when the session is gone), when the latest reply for
+// it that nobody picked up was sent (0 for none), and where the asking
+// session itself works. The latest changed come first.
+func LeftUnreadSQL(d Dialect, owner, machineID, sessionID string, window int) (string, []any) {
+	b := sqlBuilder{d: d}
+	query := `WITH w AS (SELECT t.id, t.title, t.session_id, t.author, t.created_at, t.unpublished, t.updated_at FROM threads t
+WHERE t.owner_id = ` + b.arg(owner) + ` AND t.machine_id = ` + b.arg(machineID) + ` AND t.status <> 'archived'
+ORDER BY t.updated_at DESC LIMIT ` + b.arg(window) + `)
+SELECT w.id, w.title, w.session_id, w.created_at, CASE WHEN w.unpublished THEN 1 ELSE 0 END,
+CASE WHEN s.id IS NULL THEN 0 ELSE 1 END, COALESCE(s.agent, ''), COALESCE(s.cwd, ''), COALESCE(s.repo, ''), COALESCE(s.created_at, 0),
+COALESCE((SELECT MAX(r.created_at) FROM replies r WHERE r.thread_id = w.id AND r.session_id = w.session_id AND r.delivered_at IS NULL), 0),
+COALESCE(me.cwd, ''), COALESCE(me.repo, '')
+FROM w LEFT JOIN agent_sessions s ON s.id = w.session_id AND s.owner_id = ` + b.arg(owner) + `
+LEFT JOIN agent_sessions me ON me.id = ` + b.arg(sessionID) + ` AND me.owner_id = ` + b.arg(owner) + `
+WHERE w.author = '` + permissiondomain.AuthorAgent + `' AND w.session_id <> '' AND w.session_id <> ` + b.arg(sessionID) + `
+ORDER BY w.updated_at DESC`
+	return b.finish(query), b.args
+}

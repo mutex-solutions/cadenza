@@ -28,7 +28,7 @@ func editingTests() map[string]func(*testing.T, Store) {
 		"LiveSessions":        testLiveSessions,
 		"SessionPolicy":       testSessionPolicy,
 		"MadeBy":              testMadeBy,
-		"UnreadForOthers":     testUnreadForOthers,
+		"LeftUnread":          testLeftUnread,
 		"OpenQuestionsBefore": testOpenQuestionsBefore,
 		"ThreadSessions":      testThreadSessions,
 		"EditRemoveRaces":     testEditRemoveRaces,
@@ -369,49 +369,73 @@ func testMadeBy(t *testing.T, s Store) {
 	}))
 }
 
-// UnreadForOthers is true only while a reply nobody picked up waits for
-// another session that made an artifact, not archived, on the machine.
-func testUnreadForOthers(t *testing.T, s Store) {
+// LeftUnread lists the artifacts other sessions made on the computer with
+// their session, and says when the latest reply for that session nobody
+// picked up was sent.
+func testLeftUnread(t *testing.T, s Store) {
 	w := newEditWork(t, s, "Plan")
 	r := s.Library()
-	unread := func(o kernel.OwnerID, machineID, sessionID string) bool {
+	next := library.Actor{Owner: owner, MachineID: w.a.MachineID, SessionID: "s_next", Agent: w.a.Agent}
+	left := func(a library.Actor, window int) []library.LeftCandidate {
 		t.Helper()
-		got, err := r.UnreadForOthers(ctx, o, machineID, sessionID)
+		got, err := r.LeftUnread(ctx, a, window)
 		must(t, err)
 		return got
 	}
-	if unread(owner, w.a.MachineID, "s_next") {
-		t.Fatal("nothing was sent yet")
+	got := left(next, 100)
+	if len(got) != 1 || got[0].ThreadID != w.thread || got[0].SessionID != w.a.SessionID || !got[0].Found || got[0].Title != "Plan" ||
+		!got[0].Sent.IsZero() || got[0].OwnCwd != "" {
+		t.Fatalf("with nothing sent: %+v", got)
 	}
-	reply := func(id, sessionID string) {
+	made, err := s.Access().GetAgentSession(ctx, owner, w.a.SessionID)
+	must(t, err)
+	if c := got[0]; c.Agent != made.Agent || c.Cwd != made.Cwd || c.Repo != made.Repo || !c.SessionCreatedAt.Equal(made.CreatedAt) {
+		t.Fatalf("the session of the artifact: %+v, want %+v", c, made)
+	}
+	testLeftUnreadReplies(t, s, w, next)
+}
+
+func testLeftUnreadReplies(t *testing.T, s Store, w editWork, next library.Actor) {
+	r := s.Library()
+	left := func(a library.Actor, window int) []library.LeftCandidate {
+		t.Helper()
+		got, err := r.LeftUnread(ctx, a, window)
+		must(t, err)
+		return got
+	}
+	reply := func(id, sessionID string, seq int64, at time.Time) {
 		t.Helper()
 		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: w.thread, PostID: w.post, SessionID: sessionID,
-			Kind: librarydomain.ReplyNote, Text: "note", Seq: 1, CreatedAt: t0}))
+			Kind: librarydomain.ReplyNote, Text: "note", Seq: seq, CreatedAt: at}))
 	}
-	reply("r_editor", w.ed.SessionID)
-	if unread(owner, w.a.MachineID, "s_next") {
-		t.Fatal("a reply for a session that did not make the artifact counts")
+	reply("r_editor", w.ed.SessionID, 1, t0)
+	if got := left(next, 100); len(got) != 1 || !got[0].Sent.IsZero() {
+		t.Fatalf("a reply for a session that did not make the artifact counts: %+v", got)
 	}
-	reply("r_maker", w.a.SessionID)
-	for name, c := range map[string]struct {
-		o                kernel.OwnerID
-		machine, session string
-		want             bool
-	}{
-		"another session on the machine": {owner, w.a.MachineID, "s_next", true},
-		"the session it is for":          {owner, w.a.MachineID, w.a.SessionID, false},
-		"another machine":                {owner, "m_other", "s_next", false},
-		"another account":                {"o_2", w.a.MachineID, "s_next", false},
+	reply("r_maker", w.a.SessionID, 2, t0.Add(time.Minute))
+	reply("r_maker2", w.a.SessionID, 3, t0.Add(time.Hour))
+	if got := left(next, 100); len(got) != 1 || !got[0].Sent.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("the latest unread reply: %+v", got)
+	}
+	for name, a := range map[string]library.Actor{
+		"the session it is for": w.a,
+		"another computer":      {Owner: owner, MachineID: "m_other", SessionID: "s_next"},
+		"another account":       {Owner: "o_2", MachineID: w.a.MachineID, SessionID: "s_next"},
 	} {
-		if got := unread(c.o, c.machine, c.session); got != c.want {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
+		if got := left(a, 100); len(got) != 0 {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	if ok, err := r.MarkReplyDelivered(ctx, owner, "r_maker", t0); err != nil || !ok {
-		t.Fatalf("pick up: %v %v", ok, err)
+	if got := left(next, 0); len(got) != 0 {
+		t.Fatalf("a window of no artifacts: %+v", got)
 	}
-	if unread(owner, w.a.MachineID, "s_next") {
-		t.Fatal("a reply that was picked up counts")
+	for _, id := range []string{"r_maker", "r_maker2"} {
+		if ok, err := r.MarkReplyDelivered(ctx, owner, id, t0); err != nil || !ok {
+			t.Fatalf("pick up: %v %v", ok, err)
+		}
+	}
+	if got := left(next, 100); len(got) != 1 || !got[0].Sent.IsZero() {
+		t.Fatalf("replies that were picked up count: %+v", got)
 	}
 }
 

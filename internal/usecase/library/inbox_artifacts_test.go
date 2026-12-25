@@ -6,6 +6,7 @@ package library_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,12 +19,27 @@ import (
 
 type perArtifactStore struct {
 	library.Store
-	threads, policies, lists, made int
+	threads, policies, lists, made, undelivered, left, askedSince int
 }
 
 func (s *perArtifactStore) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
 	s.made++
 	return s.Store.MadeBy(ctx, owner, sessionID, ids, used)
+}
+
+func (s *perArtifactStore) Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]library.Reply, error) {
+	s.undelivered++
+	return s.Store.Undelivered(ctx, owner, sessionID, after, limit)
+}
+
+func (s *perArtifactStore) LeftUnread(ctx context.Context, a library.Actor, window int) ([]library.LeftCandidate, error) {
+	s.left++
+	return s.Store.LeftUnread(ctx, a, window)
+}
+
+func (s *perArtifactStore) AskedSince(ctx context.Context, a library.Actor, since time.Time) ([]library.AskingSession, error) {
+	s.askedSince++
+	return s.Store.AskedSince(ctx, a, since)
 }
 
 func (s *perArtifactStore) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, archived bool, limit int) ([]library.ThreadRow, error) {
@@ -62,24 +78,30 @@ func TestInboxReadsDoNotGrowWithItsArtifacts(t *testing.T) {
 	}
 }
 
-// An empty inbox looks through the machine's artifacts for what another
-// session left unread only when something is left.
-func TestAnEmptyInboxSearchesOnlyWhenSomethingIsLeft(t *testing.T) {
+// An empty inbox beside many earlier sessions with unread answers finds them
+// with one read of the artifacts and one of who asked again: it reads no
+// session and no session's replies on its own.
+func TestAnEmptyInboxBesideManySessionsReadsThemTogether(t *testing.T) {
 	f := setup(t)
-	_, other := f.Session(t, f.mk, "session-2")
-	_, err := f.Library.Show(ctx, other, library.ShowInput{Title: "Plan", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
-	mustOK(t, err)
-	store := &perArtifactStore{Store: f.Store.Library()}
-	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock, Sessions: f.Access, Permissions: f.Permission})
-	if _, err := s.Responses(ctx, f.a); err != nil || store.lists != 0 {
-		t.Fatalf("with nothing left unread the empty inbox listed the machine's artifacts %d times: %v", store.lists, err)
+	for i := range 12 {
+		_, earlier := f.Session(t, f.mk, fmt.Sprint("earlier-", i))
+		asked, err := f.Library.Ask(ctx, earlier, library.AskInput{NewThread: true, Title: fmt.Sprint("Task ", i), Text: "Ship?", Why: "The release is ready",
+			IfYes: "I ship", IfNo: "I wait", RetryID: fmt.Sprint("ask-", i)})
+		mustOK(t, err)
+		_, err = f.Library.Answer(ctx, f.owner, asked.QuestionID, library.AnswerInput{Text: "yes"})
+		mustOK(t, err)
 	}
-	asked, err := f.Library.Ask(ctx, other, library.AskInput{Text: "Ship?", RetryID: "ask-1"})
+	store := &perArtifactStore{Store: f.Store.Library()}
+	named := namedOnce{Sessions: f.Access}
+	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock, Sessions: &named, Permissions: f.Permission})
+	got, err := s.Responses(ctx, f.a)
 	mustOK(t, err)
-	_, err = f.Library.Answer(ctx, f.owner, asked.QuestionID, library.AnswerInput{Text: "yes"})
-	mustOK(t, err)
-	if _, err := s.Responses(ctx, f.a); err != nil || store.lists != 1 {
-		t.Fatalf("with an answer left unread: %d lists, %v", store.lists, err)
+	if len(got.Items) != 0 || !strings.Contains(got.NextStep, "Another session of yours has not read") {
+		t.Fatalf("the empty inbox says %q with %d items", got.NextStep, len(got.Items))
+	}
+	if store.lists != 0 || store.undelivered != 1 || store.left != 1 || store.askedSince != 1 || named.apart != 0 {
+		t.Fatalf("beside 12 sessions: %d lists of artifacts, %d reads of unread replies, %d of what is left, %d of who asked again, %d of single sessions; want 0, 1, 1, 1, 0",
+			store.lists, store.undelivered, store.left, store.askedSince, named.apart)
 	}
 }
 

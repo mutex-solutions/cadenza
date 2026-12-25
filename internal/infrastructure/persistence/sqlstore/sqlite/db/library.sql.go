@@ -1626,45 +1626,6 @@ func (q *Queries) Undelivered(ctx context.Context, arg UndeliveredParams) ([]Rep
 	return items, nil
 }
 
-const unreadForOthers = `-- name: UnreadForOthers :many
-SELECT t.id FROM threads t
-WHERE t.owner_id = ?1 AND t.machine_id = ?2 AND t.status <> 'archived' AND t.author = 'agent'
-  AND t.session_id <> '' AND t.session_id <> ?3
-  AND EXISTS (SELECT 1 FROM replies r WHERE r.thread_id = t.id AND r.session_id = t.session_id AND r.delivered_at IS NULL)
-LIMIT 1
-`
-
-type UnreadForOthersParams struct {
-	OwnerID   string
-	MachineID string
-	SessionID string
-}
-
-// One artifact, if any, that another session made on the machine, not
-// archived, with a reply for that session nobody picked up.
-func (q *Queries) UnreadForOthers(ctx context.Context, arg UnreadForOthersParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, unreadForOthers, arg.OwnerID, arg.MachineID, arg.SessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const updateQuestion = `-- name: UpdateQuestion :execrows
 UPDATE questions SET status = ?1, replaced_by = ?2, closed_at = ?3
 WHERE owner_id = ?4 AND id = ?5

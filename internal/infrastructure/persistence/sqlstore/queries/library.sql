@@ -218,15 +218,6 @@ WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND se
 ORDER BY seq, created_at, id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
--- name: UnreadForOthers :many
--- One artifact, if any, that another session made on the machine, not
--- archived, with a reply for that session nobody picked up.
-SELECT t.id FROM threads t
-WHERE t.owner_id = sqlc.arg(owner_id) AND t.machine_id = sqlc.arg(machine_id) AND t.status <> 'archived' AND t.author = 'agent'
-  AND t.session_id <> '' AND t.session_id <> sqlc.arg(session_id)
-  AND EXISTS (SELECT 1 FROM replies r WHERE r.thread_id = t.id AND r.session_id = t.session_id AND r.delivered_at IS NULL)
-LIMIT 1;
-
 -- name: MarkDelivered :execrows
 UPDATE replies SET delivered_at = sqlc.arg(delivered_at)
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND seq <= sqlc.arg(up_to) AND delivered_at IS NULL;
