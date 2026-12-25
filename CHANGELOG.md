@@ -29,6 +29,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
 - Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web: in Settings and Admin, names and labels are shown in full on a phone and with large text. A button or a value that does not fit beside them goes below. In Settings → Notes the text no longer runs one syllable a line.
+- Web: Admin looks like Settings: the same title row, menu and widths. On a phone, each person in Admin → Users takes less room.
+- Web: the sheet of a CLI on a phone no longer draws its handle through the name, and its sessions stay visible with large text.
+- Web: Settings → Clients no longer says that no CLI is paired when the list could not be loaded.
+- Web: sign-in, the first setup and Company SSO fit a phone's screen with large text and a long email address. The advice about the code is there once.
+- Web, Phone: one name for one thing: "Approve a phone or browser", "Agents' access" and "Computer name".
+- Web, Phone: Add a source says that "not a server" is no web address, in place of "Can't reach not%20a%20server".
 - Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
 
 ### Agents and the CLI
