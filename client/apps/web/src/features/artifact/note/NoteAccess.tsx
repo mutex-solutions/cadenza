@@ -1,7 +1,7 @@
 // The line under a note's title that always says who can read it, the dialog behind it, and what is said once about
 // agents reading along.
 import { useCallback, useEffect, useState } from "react";
-import { accessLine, copyWaitLine, noteWords } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, noteWords, pageState } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -71,7 +71,10 @@ function New({ session, onDelete }: Props) {
   );
 }
 
-/** A note with a version: its access, and its public link when it has one. */
+/** A page that is switched off or ended is not published now. */
+const OPEN = new Set(["active", "unconfirmed"]);
+
+/** A note with a version: its access, and its public page when it has one. */
 function Kept({ artifactId, version }: Props & { artifactId: string }) {
   const { client, onChange } = useServices();
   const access = useArtifactAccess(artifactId);
@@ -79,7 +82,7 @@ function Kept({ artifactId, version }: Props & { artifactId: string }) {
   const [open, setOpen] = useState(false);
   const load = useCallback(() => {
     client.call("artifact-copies", { params: { id: artifactId } }).then(
-      (out) => setCopies(out.copies.filter((c) => c.audience === "public" && c.state !== "removed" && c.state !== "taken_down")),
+      (out) => setCopies(out.copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c)))),
       () => undefined,
     );
   }, [client, artifactId]);

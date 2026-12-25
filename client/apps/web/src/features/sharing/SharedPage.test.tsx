@@ -62,6 +62,31 @@ describe("reporting an accepted copy", () => {
   });
 });
 
+describe("public pages somebody told you about", () => {
+  const page = shared({ id: "pg1", what: "page", state: "accepted", title: "Price list", version: 3, link: "https://c.test/p/x" });
+  const list = (features: string[]) =>
+    makeServices({
+      "GET /api/v1/version": () => ({ body: { features } }),
+      "GET /api/v1/shared": () => ({ body: { items: [page] } }),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [] } }),
+    });
+
+  it("are asked for and said to be public pages, where the server has them", async () => {
+    const { services, f } = list(["give"]);
+    renderWith(<SharedPage />, services);
+    expect(await screen.findByText("Public page · v3")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Price list · from Mai" }).getAttribute("href")).toBe("https://c.test/p/x");
+    expect(f.of("GET", "/api/v1/shared")[0]?.url).toContain("pages=true");
+  });
+
+  it("are not asked for on an older server", async () => {
+    const { services, f } = list([]);
+    renderWith(<SharedPage />, services);
+    await screen.findByText("Public page · v3");
+    expect(f.of("GET", "/api/v1/shared")[0]?.url).not.toContain("pages");
+  });
+});
+
 describe("removing an accepted copy", () => {
   const removable = (more: Parameters<typeof makeServices>[0] = {}, features = ["remove-received"]) => {
     let items = [PLAN];
@@ -164,7 +189,8 @@ describe("removing an accepted copy", () => {
     const { services, f } = removable({}, []);
     renderWith(<SharedPage />, services);
     await screen.findByRole("button", { name: "Report Plan" });
-    await waitFor(() => expect(f.of("GET", "/api/v1/version")).toHaveLength(1));
+    // Asked twice: whether a row can be removed, and whether there are pages to list.
+    await waitFor(() => expect(f.of("GET", "/api/v1/version")).toHaveLength(2));
     expect(screen.queryByRole("button", { name: /^Remove from my library/ })).toBeNull();
   });
 });

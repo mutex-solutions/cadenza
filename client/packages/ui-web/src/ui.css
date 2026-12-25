@@ -400,6 +400,7 @@ a.cell {
   color: var(--bad);
 }
 .cell .chev {
+  display: flex;
   flex: none;
   color: var(--lineStrong);
 }
@@ -588,6 +589,13 @@ a.cell {
 }
 .dlg-x {
   color: var(--muted);
+}
+.dlg-back {
+  flex: none;
+  margin-left: -0.625rem;
+}
+.dlg-back svg {
+  transform: rotate(180deg);
 }
 .dlg-b {
   display: grid;

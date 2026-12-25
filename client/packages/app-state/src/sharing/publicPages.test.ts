@@ -64,9 +64,9 @@ describe("a public page's state", () => {
     expect(active.map((c) => c.id)).toEqual(["b", "a"]);
     expect(shut.map((c) => c.id)).toEqual(["off"]);
     expect([pagesCount({ active, shut }), pagesCount({ active, shut: [] }), pagesCount({ active: [], shut })]).toEqual([
-      "2 active · 1 not",
-      "2 active",
-      "None active · 1 not",
+      "2 active · 1 not · Unpublish, another page",
+      "2 active · Unpublish, another page",
+      "None active · 1 not · Unpublish, another page",
     ]);
   });
 });
@@ -112,7 +112,10 @@ describe("a public page's words", () => {
 
 describe("changing a public page", () => {
   it("reads back what the page's server has when the answer was lost", async () => {
-    const call = vi.fn().mockRejectedValueOnce(lost).mockResolvedValueOnce(page({ off: true }));
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(lost)
+      .mockResolvedValueOnce(page({ off: true }));
     await expect(setPage(caller(call), "sc1", { on: false })).rejects.toBe(lost);
     expect(call.mock.calls.map((c) => c[1])).toEqual([
       { params: { id: "sc1" }, body: { on: false } },
@@ -128,7 +131,10 @@ describe("changing a public page", () => {
   });
 
   it("asks once more with the same old address, so a lost answer makes one new address", async () => {
-    const call = vi.fn().mockRejectedValueOnce(lost).mockResolvedValueOnce(page({ link: "https://team.test/p/new" }));
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(lost)
+      .mockResolvedValueOnce(page({ link: "https://team.test/p/new" }));
     expect((await renewPage(caller(call), page())).link).toBe("https://team.test/p/new");
     expect(call.mock.calls.map((c) => c[1].body)).toEqual([{ link: "https://team.test/p/old" }, { link: "https://team.test/p/old" }]);
   });

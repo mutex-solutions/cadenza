@@ -86,7 +86,10 @@ export const foldedPref = makePref<string>("cadenza.folded", "", () => true);
 /** Where Share made or copied a link last on this browser: "private", or the address a public link lives at. */
 export const shareDestPref = makePref<string>("cadenza.share.last", "", () => true);
 
-/** A new public link starts kept up to date (Settings → Sharing). */
+/** The tab Share opens on: the one used last on this browser. */
+export const shareTabPref = makePref<"copy" | "publish">("cadenza.share.tab", "copy", (r) => r === "copy" || r === "publish");
+
+/** A new public page starts kept up to date (Settings → Sharing). */
 export const syncNewCopiesPref = makePref<boolean>("cadenza.sync.new-copies", false, bool);
 
 /** Settings → Text size: small, default or large; everything in rem scales with it. */

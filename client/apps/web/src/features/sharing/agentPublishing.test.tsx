@@ -8,8 +8,8 @@ import { host, sent } from "./fixtures.ts";
 import { SourcesSection } from "./SourcesSection.tsx";
 
 const place = { id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true };
-const LINE = /can also make public links/;
-const ONE_REQUEST = "It can also make public links.";
+const LINE = /can also publish/;
+const ONE_REQUEST = "It can also publish pages anybody can open.";
 
 function server(state: { on?: boolean; notice?: boolean } = {}, more: Routes = {}): Routes {
   return {
@@ -25,7 +25,7 @@ describe("the notice after the update", () => {
       server({}, { "POST /api/v1/share-hosts/h1": () => ({ body: host() }), "POST /api/v1/agent-publishing/seen": () => ({}) }),
     );
     renderWith(<AgentPublishNotice />, services);
-    expect(await screen.findByRole("heading", { name: "Agents can now make public links" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Agents can now publish" })).toBeTruthy();
     const sw = screen.getByRole("switch", { name: "Agents may publish to Mutex" });
     expect(sw.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(sw);
@@ -87,7 +87,7 @@ describe("the line beside Allow", () => {
   const names = { machines: [{ id: "m1", name: "laptop" }], sessions: [] } as never;
   const card = <AccessRequestCard req={req} names={names} notify={{ done: () => undefined, changed: () => undefined } as never} />;
 
-  it("says reading includes making public links", async () => {
+  it("says reading includes publishing", async () => {
     renderWith(card, makeServices(server()).services);
     expect(await screen.findByText(ONE_REQUEST)).toBeTruthy();
   });
@@ -105,7 +105,7 @@ describe("the line beside Allow", () => {
     await screen.findByText(LINE);
     first.unmount();
     renderWith(<AlsoLinks about="many" className="x" />, services);
-    expect(screen.getByText("Agents that can read something can also make public links to it.")).toBeTruthy();
+    expect(screen.getByText("Agents that can read something can also publish it.")).toBeTruthy();
     await waitFor(() => expect(screen.getByText(LINE)).toBeTruthy());
   });
 });
@@ -132,10 +132,10 @@ describe("Settings → Sharing", () => {
     renderWith(<SourcesSection name="Home" publicMode={false} />, services);
     expect(await screen.findByText("Codex on laptop · Mutex · version 7")).toBeTruthy();
     expect(screen.getByText(/anything they can open online/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove the link to Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish Plan" }));
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Remove link" }));
-    expect(await screen.findByText("No agent has made a public link.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    expect(await screen.findByText("No agent has published anything.")).toBeTruthy();
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1);
   });
 
@@ -156,11 +156,11 @@ describe("Settings → Sharing", () => {
       ),
     );
     renderWith(<SourcesSection name="Home" publicMode={false} />, services);
-    await screen.findByRole("button", { name: "Remove the link to Plan" });
+    await screen.findByRole("button", { name: "Unpublish Plan" });
     fireEvent.click(screen.getByText("Copies on Mutex"));
-    fireEvent.click(screen.getByRole("button", { name: "Remove the copy of Plan" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove copy" }));
-    expect(await screen.findByText("No agent has made a public link.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish: Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    expect(await screen.findByText("No agent has published anything.")).toBeTruthy();
   });
 
   it("takes the line beside Allow away when the last switch goes off", async () => {
@@ -192,6 +192,6 @@ describe("Settings → Sharing", () => {
     const { services } = makeServices(settings);
     renderWith(<SourcesSection name="Home" publicMode={false} />, services);
     expect(await screen.findByText(/Agents can publish what they made/)).toBeTruthy();
-    expect(screen.queryByText("Links agents made")).toBeNull();
+    expect(screen.queryByText("Pages agents published")).toBeNull();
   });
 });

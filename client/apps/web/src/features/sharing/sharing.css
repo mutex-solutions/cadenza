@@ -423,3 +423,122 @@
     flex-basis: 100%;
   }
 }
+
+/* The Share sheet: the views of one dialog, each a column of cells like the rest of the app. */
+.share-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  outline: none;
+}
+.share-view > *,
+.share-view .cell-g + .cell-g,
+.share-give > .cell-g {
+  margin: 0;
+}
+.share-give {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.share-give > p {
+  margin: 0;
+}
+.share-give > p:empty {
+  display: none;
+}
+.share-two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.share-two > .btn {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.share-lately {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.share-lately .btn {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.share-view section > h3 {
+  margin: 0 0.25rem 0.5rem;
+}
+/* Active, Off, Ended: a word with a dot, so the color is never the only sign. */
+.share-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font: 600 0.8125rem/1.125rem var(--ui);
+  white-space: nowrap;
+}
+.share-state::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--lineStrong);
+}
+.share-state[data-on] {
+  color: var(--good);
+}
+.share-state[data-on]::before {
+  background: var(--good);
+}
+/* The whole of a page's row opens it; Copy, a button of its own, lies above that. */
+.share-page {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.share-page > .cell {
+  flex: 1;
+  min-width: 0;
+}
+.share-page > .cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.share-page > .linkbtn,
+.share-page > .share-hand {
+  z-index: 1;
+  margin: 0;
+}
+.share-page > .share-hand {
+  order: 1;
+  margin: 0 1rem 0.75rem;
+}
+.share-page > .chev {
+  display: flex;
+  margin: 0 1rem 0 0.75rem;
+  color: var(--lineStrong);
+}
+@media (hover: hover) {
+  .share-page:has(> .cell:hover) {
+    background: var(--sheet2);
+  }
+}
+.share-hand {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 0.375rem;
+}
+.share-hand small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.cell:has(.share-hand) {
+  flex-wrap: wrap;
+}

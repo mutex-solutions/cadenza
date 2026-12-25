@@ -1,9 +1,11 @@
-/** The copies a source holds, each with Remove: the way to take one down once its original is deleted and has no Share left. */
+/** The copies a source holds, each with Unpublish or Take back: the way to take one down once its original is deleted and has no Share left. */
 import { useState } from "react";
 import { copyWhere, removeCopyAsk } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+
+const undo = (c: SentCopy) => (c.audience === "public" ? "Unpublish" : "Take back");
 
 export function HostCopies({
   copies,
@@ -37,16 +39,16 @@ export function HostCopies({
                 <small>{copyWhere(c)}</small>
               )}
             </span>
-            <button type="button" className="set-link bad" aria-label={`Remove the copy of ${c.title}`} onClick={() => setAsking(c)}>
-              Remove
+            <button type="button" className="set-link bad" aria-label={`${undo(c)}: ${c.title}`} onClick={() => setAsking(c)}>
+              {undo(c)}
             </button>
           </li>
         ))}
       </ul>
       {asking && (
         <Confirm
-          title="Remove this copy?"
-          confirmLabel="Remove copy"
+          title={asking.audience === "public" ? "Unpublish this page?" : "Take this copy back?"}
+          confirmLabel={undo(asking)}
           danger
           onConfirm={async () => {
             await client.call("copy-remove", { params: { id: asking.id } });

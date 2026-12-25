@@ -8,6 +8,8 @@ export interface DialogProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Goes back to the view before this one, with a button in front of the title. */
+  onBack?: () => void;
   /** Extra class on the box, e.g. for a wider dialog. */
   className?: string;
 }
@@ -16,7 +18,7 @@ export interface DialogProps {
  * A dialog for anything you fill in or confirm; below 40rem it is a sheet from the bottom. Tab stays inside and
  * focus goes back where it was on close.
  */
-export function Dialog({ title, onClose, children, className }: DialogProps) {
+export function Dialog({ title, onClose, onBack, children, className }: DialogProps) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -83,6 +85,11 @@ export function Dialog({ title, onClose, children, className }: DialogProps) {
         onKeyDown={onKey}
       >
         <div className="dlg-h">
+          {onBack && (
+            <button type="button" className="ibtn dlg-back" aria-label="Back" onClick={onBack}>
+              <Icon name="chev" size={20} />
+            </button>
+          )}
           <h2 id={id}>{title}</h2>
           <button type="button" className="ibtn dlg-x" aria-label="Close" onClick={onClose}>
             <Icon name="close" size={20} />

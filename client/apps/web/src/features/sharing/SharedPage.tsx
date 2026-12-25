@@ -1,6 +1,6 @@
-/** Shared with you: accepted copies, share requests (which never notify) and agents' publish requests. */
+/** Shared with you: accepted copies and public pages, share requests (which never notify) and agents' publish requests. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { shareEvent, versionIn, type CopyToReport } from "@cadenza/app-state";
+import { receivedItems, shareEvent, versionIn, type CopyToReport } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, useSearch } from "../../app/router.tsx";
@@ -51,10 +51,10 @@ export default function SharedPage() {
     const n = ++seq.current;
     setLoading(true);
     setError(null);
-    client.call("shared", { query: from ? { from } : {} }).then(
-      (r) => {
+    receivedItems(client, from).then(
+      (now) => {
         if (n !== seq.current) return;
-        setItems(r.items);
+        setItems(now);
         setLoading(false);
       },
       (e: unknown) => {

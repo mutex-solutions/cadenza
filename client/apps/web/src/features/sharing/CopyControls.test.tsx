@@ -4,7 +4,7 @@ import { makeServices, press, renderWith } from "../../app/test/helpers.tsx";
 import { CopyControls } from "./CopyControls.tsx";
 import { sent } from "./fixtures.ts";
 
-const words = { status: "", where: "on Mutex", removeAsk: "Remove the copy from Mutex? The link stops working." };
+const words = { status: "", where: "on Mutex", removeAsk: "Unpublish this from Mutex? The address stops working." };
 
 describe("CopyControls", () => {
   it("says a canvas's copy waits ten quiet minutes, and Update now sends at once", async () => {
@@ -36,22 +36,22 @@ describe("CopyControls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
-    fireEvent.click(screen.getByRole("button", { name: "Remove link" }));
-    expect(screen.getByText("Remove the copy from Mutex? The link stops working.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    expect(screen.getByText("Unpublish this from Mutex? The address stops working.")).toBeTruthy();
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Remove link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
   });
-  it("asks once more after a double click on Remove link or Keep up to date: only a new click answers", async () => {
+  it("asks once more after a double click on Unpublish or Keep up to date: only a new click answers", async () => {
     const { services, f } = makeServices({
       "POST /api/v1/copies/sc1/sync": () => ({ body: sent() }),
       "DELETE /api/v1/copies/sc1": () => ({ body: {} }),
     });
     renderWith(<CopyControls copy={sent({ behind: 2 })} words={words} onChanged={() => {}} />, services);
-    press(screen.getByRole("button", { name: "Remove link" }));
-    press(screen.getByRole("button", { name: "Remove link" }), 2);
-    expect(screen.getByRole("group", { name: "Remove link" })).toBeTruthy();
+    press(screen.getByRole("button", { name: "Unpublish" }));
+    press(screen.getByRole("button", { name: "Unpublish" }), 2);
+    expect(screen.getByRole("group", { name: "Unpublish" })).toBeTruthy();
     // Cancel gives its place to what was there before: that isn't pressed either.
     press(screen.getByRole("button", { name: "Cancel" }));
     press(screen.getByRole("button", { name: "Update to version 3" }), 2);
@@ -60,29 +60,29 @@ describe("CopyControls", () => {
     expect(screen.getByRole("group", { name: "Keep up to date" })).toBeTruthy();
     press(screen.getByRole("button", { name: "Cancel" }));
     expect(f.calls).toHaveLength(0);
-    press(screen.getByRole("button", { name: "Remove link" }));
-    press(screen.getByRole("button", { name: "Remove link" }));
+    press(screen.getByRole("button", { name: "Unpublish" }));
+    press(screen.getByRole("button", { name: "Unpublish" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
   });
   it("offers only Remove once its source is not connected any more", () => {
     const { services } = makeServices({});
     renderWith(<CopyControls copy={sent({ behind: 2 })} words={{ ...words, disconnected: true }} onChanged={() => {}} />, services);
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Remove link"]);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Unpublish"]);
     expect(screen.queryByRole("switch")).toBeNull();
   });
-  it("offers to share again, or remove, a copy that was not confirmed", async () => {
+  it("offers to try again, or remove, a copy that was not confirmed", async () => {
     const { services, f } = makeServices({ "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }) });
     const changed = vi.fn();
     const copy = sent({ behind: 2, link: "", state: "unconfirmed" });
     const shown = renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true }} onChanged={changed} />, services);
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Share again", "Remove link"]);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Try again", "Unpublish"]);
     expect(screen.queryByRole("switch")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Share again/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
     shown.unmount();
     renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true, disconnected: true }} onChanged={changed} />, services);
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Remove link"]);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Unpublish"]);
   });
   it("cancels turning sync on for a behind copy without calling the server", () => {
     const { services, f } = makeServices({});
@@ -119,9 +119,9 @@ describe("CopyControls", () => {
   });
   it("calls a copy sent to a person a copy, not a link", () => {
     const { services } = makeServices({});
-    const to = { status: "", where: "sent to @bao", removeAsk: "Remove the copy sent to @bao?" };
+    const to = { status: "", where: "sent to @bao", removeAsk: "Take the copy back from @bao?" };
     renderWith(<CopyControls copy={sent({ audience: "person", to: "@bao" })} words={to} onChanged={() => {}} />, services);
-    expect(screen.getByRole("button", { name: "Remove copy" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Remove link" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Take back" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unpublish" })).toBeNull();
   });
 });

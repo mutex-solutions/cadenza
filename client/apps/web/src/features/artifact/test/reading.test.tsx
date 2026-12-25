@@ -199,8 +199,8 @@ describe("reading an artifact", () => {
     key("h");
     key("S");
     const dialog = await screen.findByRole("dialog", { name: /^Share/ });
-    expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Create link on Mutex" }));
+    expect(await within(dialog).findByText("Version 1 of 2")).toBeTruthy();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Publish on Mutex" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
   });
 

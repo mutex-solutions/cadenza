@@ -194,4 +194,5 @@ export function fullLine(state: PeopleState): string {
 }
 
 /** What the empty field says. */
-export const peoplePlaceholder = ({ boxes }: PeopleState): string => (boxes.length ? "Add more" : "Add @handles or emails");
+export const peoplePlaceholder = ({ boxes }: PeopleState, tell = false): string =>
+  boxes.length ? "Add more" : tell ? "Tell people: @handle or email" : "Add @handles or emails";
