@@ -16,7 +16,7 @@ export function PasswordNote({ elsewhere }: { elsewhere: boolean }) {
   return (
     <p className="msg">
       {elsewhere
-        ? "The password signs you in only on the server's own computer, and with Docker usually nowhere. Stay signed in here: "
+        ? "The password signs you in only on the server's own computer, and with Docker usually nowhere. Stay signed in here. "
         : "The password signs you in only on this computer. "}
       Other browsers and phones join with a code, which you approve here under Settings → Clients.
     </p>
