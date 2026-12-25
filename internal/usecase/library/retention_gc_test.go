@@ -64,13 +64,23 @@ type dropFiles struct {
 	fail string
 }
 
-func (d *dropFiles) DropUnused(ctx context.Context, shas []string) error {
-	for _, sha := range shas {
+func (d *dropFiles) DropEach(ctx context.Context, shas []string, tried func(string, error) bool) error {
+	return dropEach(shas, tried, func(sha string) error {
 		if sha == d.fail {
 			return errors.New("storage refused the delete")
 		}
+		return d.DropUnused(ctx, []string{sha})
+	})
+}
+
+// dropEach is files.Service.DropEach with drop for each file.
+func dropEach(shas []string, tried func(string, error) bool, drop func(sha string) error) error {
+	for _, sha := range shas {
+		if !tried(sha, drop(sha)) {
+			break
+		}
 	}
-	return d.Service.DropUnused(ctx, shas)
+	return nil
 }
 
 type failingSweep struct {
@@ -266,15 +276,72 @@ type pendingDeleteProbe struct {
 	*files.Service
 	failures map[string]error
 	attempts map[string]int
+	calls    int
 }
 
-func (d *pendingDeleteProbe) DropUnused(ctx context.Context, shas []string) error {
-	sha := shas[0]
-	d.attempts[sha]++
-	if err := d.failures[sha]; err != nil {
-		return err
+func (d *pendingDeleteProbe) DropEach(ctx context.Context, shas []string, tried func(string, error) bool) error {
+	d.calls++
+	return dropEach(shas, tried, func(sha string) error {
+		d.attempts[sha]++
+		if err := d.failures[sha]; err != nil {
+			return err
+		}
+		return d.DropUnused(ctx, []string{sha})
+	})
+}
+
+// Each call searches everything stored, so a sweep makes one for the files of
+// all artifacts it purges.
+func TestSweepDropsTheFilesOfAllPurgesTogether(t *testing.T) {
+	f, lib, dropper := pendingSweep(t, 0, nil)
+	for _, name := range []string{"a", "b", "c"} {
+		ref := f.UploadAs(t, f.a, name+".html", media.TypeHTML, []byte("<p>"+name+"</p>"))
+		if err := f.Library.Delete(ctx, f.owner, f.postFile(t, ref)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return d.Service.DropUnused(ctx, shas)
+	f.Clock.Advance(library.DeleteGrace)
+	res, err := lib.Sweep(ctx)
+	if err != nil || res.Purged != 3 {
+		t.Fatalf("sweep did %+v, %v, want 3 purged", res, err)
+	}
+	if dropper.calls != 1 || len(dropper.attempts) != 3 {
+		t.Fatalf("%d files dropped in %d calls, want 3 in one", len(dropper.attempts), dropper.calls)
+	}
+}
+
+// brokenSearch is a file repo that can't look for the uses of files.
+type brokenSearch struct {
+	files.Repo
+	err error
+}
+
+func (r brokenSearch) FilesNamed(context.Context, []string) (map[string]bool, error) {
+	return nil, r.err
+}
+
+// A failed search is one failure, however many files wait for it.
+func TestSweepSaysOnceThatTheSearchFailed(t *testing.T) {
+	f := setup(t)
+	for i := range 3 {
+		if err := f.Store.Files().MarkDeletion(ctx, fmt.Sprintf("%064x", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var logged bytes.Buffer
+	broken := errors.New("a table can't be read")
+	lib := library.NewService(library.Deps{
+		Store: f.Store.Library(), Files: files.NewService(brokenSearch{f.Store.Files(), broken}, f.Blobs, f.Clock), Templates: f.Catalog,
+		Renderer: testkit.Markdown{}, Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission,
+		Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL, Log: slog.New(slog.NewTextHandler(&logged, nil)),
+	})
+	_, err := lib.Sweep(ctx)
+	if !errors.Is(err, broken) || strings.Count(err.Error(), broken.Error()) != 1 {
+		t.Errorf("the sweep returned %v, want the search's error once", err)
+	}
+	if text := logged.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, "files=3") {
+		t.Errorf("logged:\n%swant one line that says 3 files wait", text)
+	}
 }
 
 func TestSweepStopsRetryingWhenPendingDeletionsCannotProgress(t *testing.T) {
@@ -314,11 +381,13 @@ type blockedPendingDeletes struct {
 	attempts int
 }
 
-func (d *blockedPendingDeletes) DropUnused(context.Context, []string) error {
-	d.attempts++
-	if d.attempts > 3 {
-		// Make a missing stop-on-error guard fail instead of hanging the suite.
-		return context.DeadlineExceeded
-	}
-	return d.err
+func (d *blockedPendingDeletes) DropEach(_ context.Context, shas []string, tried func(string, error) bool) error {
+	return dropEach(shas, tried, func(string) error {
+		d.attempts++
+		if d.attempts > 3 {
+			// Make a missing stop-on-error guard fail instead of hanging the suite.
+			return context.DeadlineExceeded
+		}
+		return d.err
+	})
 }

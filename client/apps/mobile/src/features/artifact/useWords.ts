@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  arrivedSpots,
   commentsWait,
   keepWhileSending,
+  settleSpots,
   UnsentMarks,
   unsentWords,
   writingOn,
@@ -46,18 +48,16 @@ export function useWords(key: string): [Words, (words: Words) => void, (sent: Wo
  * own words in view.
  */
 export function useUnsent(view: ThreadView | undefined, postId?: string): Unsent[] {
-  const { sourceId } = useApp();
-  const read = useCallback(
-    () => (view ? unsentWords(view, (key) => unsent.read(sourceId, key), postId) : undefined),
-    [view, sourceId, postId],
-  );
+  const store = useWordsStore();
+  const read = useCallback(() => (view ? unsentWords(view, store.read, postId) : undefined), [view, store, postId]);
   const snapshot = useSyncExternalStore(unsent.subscribe, () => {
     const kept = read();
-    return kept ? `${kept.unsent.map((u) => u.key).join()}:${kept.arrived.join()}` : "";
+    return view && kept ? `${kept.unsent.map((u) => u.key).join()}:${kept.arrived.join()}:${arrivedSpots(view, store.read).join()}` : "";
   });
   useEffect(() => {
-    for (const key of read()?.arrived ?? []) unsent.keep(sourceId, key, {});
-  }, [read, snapshot, sourceId]);
+    for (const key of read()?.arrived ?? []) store.keep(key, {});
+    if (view) settleSpots(view, store);
+  }, [read, snapshot, view, store]);
   return read()?.unsent.filter((u) => u.question.status !== "open") ?? [];
 }
 

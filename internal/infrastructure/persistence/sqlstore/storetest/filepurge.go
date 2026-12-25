@@ -374,8 +374,11 @@ func (readBlobs) ReadBlob(_ context.Context, sha string) (io.ReadCloser, error) 
 	return io.NopCloser(bytes.NewBufferString("123456789")), nil
 }
 
+// An import stores several files at a time, so the write takes the lock.
 func (b readBlobs) WriteBlob(_ context.Context, sha string, size int64, r io.Reader) error {
+	b.mu.Lock()
 	b.objs[sha] = size
+	b.mu.Unlock()
 	_, err := io.Copy(io.Discard, r)
 	return err
 }

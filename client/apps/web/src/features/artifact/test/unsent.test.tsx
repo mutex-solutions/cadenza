@@ -49,8 +49,78 @@ describe("a comment", () => {
     );
     expect(version()).toMatch(/^Version 1/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/replies")[0]?.body).toEqual({ post_id: "p_1", kind: "note", text: "Too long" }));
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/replies")[0]?.body).toEqual({
+        post_id: "p_1",
+        kind: "note",
+        text: "Too long",
+        send_id: expect.any(String),
+      }),
+    );
     await waitFor(() => expect(version()).toMatch(/^Version 2/));
+  });
+
+  it("sent again after its answer was lost goes under the same id, also once the page shows it arrived", async () => {
+    const view = threadView("t1");
+    const { f, arrives } = open(view, { "POST /api/v1/replies": () => Promise.reject(new Error("connection reset")) as never });
+    await screen.findByRole("heading", { level: 1 });
+    key("c");
+    const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
+    const bodies = () => f.of("POST", "/api/v1/replies").map((r) => r.body as { text: string; send_id: string });
+    const press = async (times: number) => {
+      fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+      await waitFor(() => expect(bodies()).toHaveLength(times));
+      await waitFor(() => expect((dialog.getByRole("button", { name: "Add comment" }) as HTMLButtonElement).disabled).toBe(false));
+    };
+    type(dialog.getByRole("textbox"), "Too long");
+    await press(1);
+    await press(2);
+    await arrives({ ...view, replies: [reply({ kind: "note", text: "Too long", send_id: bodies()[0]!.send_id })] });
+    await waitFor(() => expect(kept("p_1.comment")).toBeNull());
+    await press(3);
+    expect(bodies()[0]!.send_id).toMatch(/^s_/);
+    expect(new Set(bodies().map((b) => b.send_id)).size).toBe(1);
+    type(dialog.getByRole("textbox"), "Too short");
+    await press(4);
+    expect(bodies()[3]!.send_id).not.toBe(bodies()[0]!.send_id);
+    // Thrown away, and the same words written again: another comment.
+    type(dialog.getByRole("textbox"), "");
+    type(dialog.getByRole("textbox"), "Too short");
+    await press(5);
+    expect(bodies()[4]!.send_id).not.toBe(bodies()[3]!.send_id);
+  });
+
+  it("goes under the id another tab gave the same words after this one opened", async () => {
+    const { f } = open(threadView("t1"), { "POST /api/v1/replies": sent });
+    await screen.findByRole("heading", { level: 1 });
+    const theirs = { text: "Too long", failed: "1" };
+    words.keep(HOME, "answer", "p_1.comment", JSON.stringify({ text: "Too long" }));
+    key("c");
+    const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
+    const said = JSON.stringify({ post_id: "p_1", kind: "note", text: "Too long" });
+    words.keep(HOME, "answer", "p_1.comment", JSON.stringify({ ...theirs, send_id: "s_other_tab", body: said }));
+    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
+    expect(f.of("POST", "/api/v1/replies")[0]?.body).toMatchObject({ text: "Too long", send_id: "s_other_tab" });
+  });
+
+  it("taken back meanwhile isn't said to be added, and goes as a new one when it is sent again", async () => {
+    let answers = 0;
+    const { f } = open(threadView("t1"), {
+      "POST /api/v1/replies": () => ({ body: ++answers === 1 ? { reply: "r_9", taken_back: true } : { reply: "r_10" } }),
+    });
+    await screen.findByRole("heading", { level: 1 });
+    key("c");
+    const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
+    type(dialog.getByRole("textbox"), "Too long");
+    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    expect((await dialog.findByRole("alert")).textContent).toContain("You took this comment back");
+    expect(screen.queryByText("Comment added")).toBeNull();
+    expect((dialog.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Too long");
+    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    expect(await screen.findByText("Comment added")).toBeTruthy();
+    const ids = f.of("POST", "/api/v1/replies").map((r) => (r.body as { send_id: string }).send_id);
+    expect(ids[1]).not.toBe(ids[0]);
   });
 
   it("not started doesn't hold the page back", async () => {
@@ -339,7 +409,9 @@ describe("words changed while they are being sent", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
     type(dialog.getByRole("textbox"), "next");
     await settle();
-    expect(JSON.parse(kept("p_1.comment") ?? "")).toEqual({ text: "next" });
+    const left = JSON.parse(kept("p_1.comment") ?? "");
+    expect(left).toMatchObject({ text: "next" });
+    expect(left.failed).toBeUndefined();
   });
 });
 

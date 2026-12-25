@@ -31,6 +31,9 @@ func fileLossTests() map[string]func(*testing.T, Store) {
 		"PurgeKeepsEscaped":           testPurgeKeepsEscaped,
 		"LateDelete":                  testLateDelete,
 		"DeletedAccountFilesGo":       testDeletedAccountFilesGo,
+		"UseDuringLastCheck":          testUseDuringLastCheck,
+		"CopiesShareLastCheck":        testCopiesShareLastCheck,
+		"LastCheckSearchesEveryone":   testLastCheckSearchesEveryone,
 		"RemovedCopyStaysRemoved":     testRemovedCopyStaysRemoved,
 		"RemovedCopyRefusesOldWrites": testRemovedCopyRefusesOldWrites,
 	}

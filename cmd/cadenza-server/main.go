@@ -211,18 +211,18 @@ why. It only reads the database and the file storage and deletes nothing. Run
 it with the same settings and as the same system user as the server; it can run
 while the server serves.
 
-A file is left out when its hash stands anywhere in the database, or when it
-was stored, uploaded or posted in the last 7 days. Those days don't count from
-its last use: an older file dropped from a draft a moment ago is listed. What
-can't be read, or isn't there, ends the command without a list. Each line has a
-reason:
+A file is left out when its hash stands anywhere in the database, except in
+reports, or when it was stored, uploaded or posted in the last 7 days. Those
+days don't count from its last use: an older file dropped from a draft a moment
+ago is listed. What can't be read, or isn't there, ends the command without a
+list. Each line has a reason:
   record   an account has the file on record and nothing names it
   upload   an upload was started and the file was never used
   bytes    bytes in storage that no account has on record
   staged   a spare copy of an upload that was never finished
-"at_risk" names files the server is about to delete although something names
-them. If another server keeps files in the same bucket or folder, its files
-show up as "bytes" or "upload" here: they are in use there.
+"at_risk" names files that are marked for deletion although something names
+them; the server keeps them. If another server keeps files in the same bucket
+or folder, its files show up as "bytes" or "upload" here: they are in use there.
 `,
 	"export": `usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
 

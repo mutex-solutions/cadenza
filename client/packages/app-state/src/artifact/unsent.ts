@@ -1,13 +1,15 @@
 // What a person wrote on an artifact and hasn't sent: which version and question the words belong to, sending them,
 // and which of them can't be sent any more. Each app keeps the words its own way.
 import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { newId } from "./newId.ts";
 import { answerWords, decisionNames } from "./wording.ts";
 import { changesText, postParts } from "./spots.ts";
 
 /**
  * The words of one answer or comment. Only the fields someone filled in; sending is set while they are on their way,
  * why is the reason for a change to a proposal,
- * failed when a send went wrong, to the session picked when the agent that asked can't get it, queued when they wait for Send all. list, body, send_id and post hold comments and a send whose outcome isn't known.
+ * failed when a send went wrong, to the session picked when the agent that asked can't get it, queued when they wait for Send all. list, body, send_id and post hold comments and a send whose outcome isn't known;
+ * a comment's own words hold body and send_id of its last try.
  */
 export type Words = Readonly<
   Partial<
@@ -58,15 +60,61 @@ export function holdsWords(w: Words): boolean {
   return written(w) || !!w.list;
 }
 
-/** Sends words. They stay kept until the server has them, and when it refuses. */
-export async function sendWords<T>(keep: (words: Words) => void, words: Words, send: () => Promise<T>): Promise<T> {
-  keep({ ...words, sending: "1" });
+/** What a send says, with the id it goes under. */
+export type Once = <B extends object>(body: B) => B & { send_id: string };
+
+/**
+ * The id a comment goes under: the one of the last try when it says the same, because that one may have arrived and
+ * the server stores an id once. Anything else is a new comment.
+ */
+export function tryOf(last: Words, body: object): { send_id: string; body: string } {
+  const said = JSON.stringify(body);
+  return { send_id: (last.body === said && last.send_id) || `s_${newId()}`, body: said };
+}
+
+/** The last try alone, for words that are edited: they may be changed back. */
+export function lastTry({ send_id, body }: Words): Words {
+  return send_id && body ? { send_id, body } : {};
+}
+
+/** The comment arrived and was taken back since: pressing Send again is to send a new one. */
+export class TakenBackError extends Error {
+  constructor() {
+    super(answerWords.takenBack);
+  }
+}
+
+/** What the server says it stored; fails when that was taken back since. */
+export function stillThere<T extends { taken_back?: boolean }>(out: T): T {
+  if (out.taken_back) throw new TakenBackError();
+  return out;
+}
+
+/** The words as they are for a new comment, without the last try. */
+function untried(w: Words): Words {
+  return { ...w, send_id: undefined, body: undefined, failed: undefined };
+}
+
+/**
+ * Sends words. They stay kept until the server has them, and when it refuses. A comment is sent through once, which
+ * keeps its id with the words before it leaves. What can fail before that, such as uploading its photos, goes first:
+ * words that failed here without an id are taken for those of an older app, which may have arrived.
+ */
+export async function sendWords<T>(keep: (words: Words) => void, words: Words, send: (once: Once) => Promise<T>): Promise<T> {
+  let now = words;
+  keep({ ...now, sending: "1" });
   try {
-    const out = await send();
+    const out = await send((body) => {
+      const tried = tryOf(now, body);
+      now = { ...now, ...tried };
+      keep({ ...now, sending: "1" });
+      return { ...body, send_id: tried.send_id };
+    });
     keep({});
     return out;
   } catch (e) {
-    keep(written(words) ? { ...words, failed: "1" } : words);
+    if (e instanceof TakenBackError) keep(untried(now));
+    else keep(written(now) ? { ...now, failed: "1" } : now);
     throw e;
   }
 }
@@ -80,11 +128,16 @@ export function sameWords(a: Words, b: Words): boolean {
 
 /**
  * How sendWords keeps the words it sends: once they are on their way, only those are cleared or marked as failed. What
- * was written meanwhile stays, and words forgotten at sign-out don't come back.
+ * was written meanwhile stays, for a new comment once the first has arrived, and words forgotten at sign-out don't come
+ * back.
  */
 export function keepWhileSending(read: () => Words, keep: (words: Words) => void, sent: Words): (words: Words) => void {
+  let begun = false;
   return (words) => {
-    if (words.sending || sameWords(read(), sent)) keep(words);
+    const now = read();
+    if (!begun || sameWords(now, sent)) keep(words);
+    else if (!Object.keys(words).length && now.send_id) keep(untried(now));
+    begun = true;
   };
 }
 
@@ -209,10 +262,12 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
     const late = stored?.session_ended ? answerWords.unsent.ended : undefined;
     add(again, sendable ? late : (gone ?? answerWords.unsent.answered), stored);
   }
-  // Only after a failed send: the same comment can be meant twice.
+  // Only after a failed send: the same comment can be meant twice. A comment sent under an id is told by nothing else:
+  // the same words may be there from before. One an older app sent is told by its words.
   for (const { id } of view.posts) {
     const w = read(wordsKey.comment(id));
-    const isThis = (r: ReplyView) => r.kind === "note" && r.post === id && storedText(r.text) === storedText(w.text);
+    const isThis = (r: ReplyView) =>
+      w.send_id ? r.send_id === w.send_id : !r.send_id && r.kind === "note" && r.post === id && storedText(r.text) === storedText(w.text);
     if (w.failed && !w.sending && written(w) && view.replies.some(isThis)) arrived.push(wordsKey.comment(id));
   }
   return { unsent, arrived };

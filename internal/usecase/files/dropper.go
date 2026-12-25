@@ -3,17 +3,20 @@ package files
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Dropper removes stored bytes no owner keeps a record of any more. Uploads,
+// Dropper removes stored bytes nothing uses any more. Uploads,
 // imports and sweeps share one Dropper so a sweep never deletes bytes while
 // another operation is recording its holder.
 type Dropper struct {
 	repo  Repo
 	blobs BlobStore
 	locks shaLocks
+	// imports counts the imports that held LockFiles and ended.
+	imports atomic.Uint64
 }
 
 // NewDropper returns a dropper over a file repo and blob store.
@@ -26,39 +29,70 @@ func (d *Dropper) Lock(sha string) func() { return d.locks.lock(sha) }
 
 // LockFiles locks the stripe of every distinct sha in sha256s once, in
 // stripe order so operations sharing hashes or stripes cannot deadlock, and
-// returns its unlock.
+// returns its unlock. Imports hold it until their rows are stored or refused.
 func (d *Dropper) LockFiles(sha256s []string) func() {
-	return d.locks.lockAll(sha256s)
+	unlock := d.locks.lockAll(sha256s)
+	return func() {
+		d.imports.Add(1)
+		unlock()
+	}
 }
 
-// DropUnused marks every unused file before deleting any bytes, so the sweep
-// can resume the work if the process stops while waiting for storage. A storage
+// DropUnused deletes the bytes of the files nothing uses any more. A storage
 // timeout leaves the remaining files for the sweep.
 func (d *Dropper) DropUnused(ctx context.Context, sha256s []string) error {
 	var errs []error
-	pending := make([]string, 0, len(sha256s))
-	for _, sha := range sha256s {
-		marked, err := d.markUnused(ctx, sha)
-		if err != nil {
-			errs = append(errs, err)
-		}
-		if marked {
-			pending = append(pending, sha)
-		}
-		if ctx.Err() != nil {
-			return errors.Join(errs...)
-		}
+	err := d.DropEach(ctx, sha256s, func(_ string, err error) bool {
+		errs = append(errs, err)
+		return !errors.Is(err, context.DeadlineExceeded)
+	})
+	return errors.Join(append(errs, err)...)
+}
+
+// DropEach deletes the bytes of each file that no account has on record and
+// nothing stored names, whoever's it is. It calls tried for every file it
+// could decide on or failed at, and stops when tried returns false or ctx ends.
+// The error is that of the search for names: then it deleted nothing, and the
+// files tried wasn't called for stay marked.
+//
+// It marks every file without a record before deleting any bytes, so the sweep
+// can resume the work if the process stops while waiting for storage. One
+// search serves all files, because it reads everything stored.
+func (d *Dropper) DropEach(ctx context.Context, sha256s []string, tried func(sha256 string, err error) (goOn bool)) error {
+	next := func(sha string, err error) bool { return tried(sha, err) && ctx.Err() == nil }
+	pending, goOn := d.markEach(ctx, sha256s, next)
+	if !goOn || len(pending) == 0 {
+		return nil
+	}
+	imports := d.imports.Load()
+	named, err := d.repo.FilesNamed(ctx, pending)
+	if err != nil {
+		return err
 	}
 	for _, sha := range pending {
-		err := d.dropIfUnused(ctx, sha)
-		if err != nil {
-			errs = append(errs, err)
+		var dropErr error
+		if !named[sha] {
+			dropErr = d.dropIfUnused(ctx, sha, imports)
 		}
-		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+		if !next(sha, dropErr) {
 			break
 		}
 	}
-	return errors.Join(errs...)
+	return nil
+}
+
+// markEach marks every file without a record and returns them. It calls next
+// for the others and stops, with goOn false, when that returns false.
+func (d *Dropper) markEach(ctx context.Context, sha256s []string, next func(sha256 string, err error) bool) (pending []string, goOn bool) {
+	for _, sha := range sha256s {
+		marked, err := d.markUnused(ctx, sha)
+		if marked {
+			pending = append(pending, sha)
+		} else if !next(sha, err) {
+			return nil, false
+		}
+	}
+	return pending, true
 }
 
 func (d *Dropper) markUnused(ctx context.Context, sha string) (bool, error) {
@@ -72,11 +106,18 @@ func (d *Dropper) markUnused(ctx context.Context, sha string) (bool, error) {
 }
 
 // dropIfUnused holds sha's lock so no upload or import records the bytes
-// between the holder check and the delete. The mark of a file that is in use
-// again stays: it may come from a delete that is still to be carried out, and
-// makes every new use look for the bytes.
-func (d *Dropper) dropIfUnused(ctx context.Context, sha string) error {
+// between the holder check and the delete. Whatever attaches a file records it
+// first, so the check sees each use made since the search. Only an import stores
+// attachments without a record, so after one that ended since the search the
+// file waits, marked, for the next sweep. Words written since that only spell
+// the hash don't count: nobody can open a file by them. The mark of a file that
+// is in use again stays: it may come from a delete that is still to be carried
+// out, and makes every new use look for the bytes.
+func (d *Dropper) dropIfUnused(ctx context.Context, sha string, imports uint64) error {
 	defer d.locks.lock(sha)()
+	if d.imports.Load() != imports {
+		return nil
+	}
 	n, err := d.repo.FileHolders(ctx, sha)
 	if err != nil || n > 0 {
 		return err
@@ -109,4 +150,17 @@ func (s *Service) hasBytes(ctx context.Context, sha256 string) (bool, error) {
 		return false, kernel.Unavailable("file storage is not reachable")
 	}
 	return exists, nil
+}
+
+// DropUnused deletes the bytes of each file nothing uses any more. A purge
+// forgets the owner's record first, in its transaction; a file another owner
+// still has, or anything stored still names, stays.
+func (s *Service) DropUnused(ctx context.Context, sha256s []string) error {
+	return s.dropper.DropUnused(ctx, sha256s)
+}
+
+// DropEach is DropUnused that reports each file to tried and stops when it
+// returns false.
+func (s *Service) DropEach(ctx context.Context, sha256s []string, tried func(sha256 string, err error) (goOn bool)) error {
+	return s.dropper.DropEach(ctx, sha256s, tried)
 }

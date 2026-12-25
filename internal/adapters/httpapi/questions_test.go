@@ -135,6 +135,21 @@ func wantAnswersEverywhere(t *testing.T, h *harness, owner, agent string, out sp
 	}
 }
 
+// The comment an app sends again with its id is stored once.
+func TestCommentSentTwiceOverHTTP(t *testing.T) {
+	h, owner, agent, _ := libraryHarness(t)
+	out := askWithPost(t, h, agent, 1)
+	in := spec.ReplyInput{PostID: out.PostID, Kind: "note", Text: "Too long", SendID: "comment-01"}
+	var first, again spec.ReplyOutput
+	h.mustCall(t, "POST", "/api/v1/replies", owner, in, &first)
+	h.mustCall(t, "POST", "/api/v1/replies", owner, in, &again)
+	var v spec.ThreadView
+	h.mustCall(t, "GET", "/api/v1/threads/"+out.ThreadID, owner, nil, &v)
+	if first.ReplyID == "" || first.ReplyID != again.ReplyID || len(v.Replies) != 1 {
+		t.Fatalf("first %+v, again %+v, %d stored; want one comment", first, again, len(v.Replies))
+	}
+}
+
 // Only the session that asked withdraws or reads a post's answers; the
 // owner's key and other sessions get nothing.
 func TestWithdrawOverHTTP(t *testing.T) {

@@ -48,7 +48,8 @@ type Files interface {
 	PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (files.UploadResponse, error)
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
-	// DropUnused deletes the bytes of the files no owner has on record.
+	// DropUnused deletes the bytes of the files nothing uses any more. It
+	// searches everything stored once per call, so call it for many files.
 	DropUnused(ctx context.Context, sha256s []string) error
 }
 

@@ -160,7 +160,7 @@ type Blobs interface {
 // other imports, and removes bytes no owner holds any more.
 type BlobSweeper interface {
 	LockFiles(sha256s []string) func()
-	// DropUnused deletes the bytes of each file no owner keeps a record of.
+	// DropUnused deletes the bytes of each file nothing uses any more.
 	DropUnused(ctx context.Context, sha256s []string) error
 }
 

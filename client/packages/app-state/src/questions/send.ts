@@ -3,9 +3,10 @@
 import type { Client } from "@cadenza/app-transport";
 import type { AgentRef, PostView, QuestionView, SendAnswersInput, SendAnswersOutput, ThreadView } from "@cadenza/app-transport/api";
 import { postParts, type PostPart } from "../artifact/spots.ts";
+import { newId } from "../artifact/newId.ts";
 import { wordsKey, type Words } from "../artifact/unsent.ts";
 import { askedOn } from "./order.ts";
-import { answerBody, bodyOf, commentsOf, keepComments, newId, parseComments, type QueuedComment, type WordsStore } from "./queue.ts";
+import { answerBody, bodyOf, commentsOf, keepComments, parseComments, type QueuedComment, type WordsStore } from "./queue.ts";
 import { MAX_ANSWERS, MAX_COMMENTS, questionWords, tooMuchLine } from "./wording.ts";
 
 /** Your decision on the version, sent with everything that waits. */
@@ -162,6 +163,16 @@ interface Delivery {
 /** Forgets this send, and not one another tab began since. */
 function forgetSend(store: WordsStore, key: string, sendId: string): void {
   if (store.read(key).send_id === sendId) store.keep(key, {});
+}
+
+/**
+ * Resolves once what is kept is on the device. Without its id there, a send whose answer gets lost could go twice, so
+ * nothing may leave when this fails.
+ */
+export async function onDevice(store: WordsStore): Promise<void> {
+  await store.saved?.().catch(() => {
+    throw new Error(questionWords.noRoom);
+  });
 }
 
 async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery): Promise<SendAnswersOutput> {
