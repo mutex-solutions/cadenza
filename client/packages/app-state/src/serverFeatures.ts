@@ -1,7 +1,15 @@
 // What a server says it can do. The apps talk to servers older than themselves, so what only newer ones do is asked first.
 import type { Client } from "@cadenza/app-transport";
 
-type Feature = "delete-with-copies" | "editing" | "put-back" | "undo-deny" | "questions" | "agent-publishing" | "one-setting" | "remove-received";
+type Feature =
+  | "delete-with-copies"
+  | "editing"
+  | "put-back"
+  | "undo-deny"
+  | "questions"
+  | "agent-publishing"
+  | "one-setting"
+  | "remove-received";
 
 const known = new WeakMap<object, readonly string[]>();
 
