@@ -15,12 +15,16 @@ import {
   endSpotTry,
   keepComment,
   keepSpotDraft,
+  openProposals,
   queueAnswer,
+  queueApprovals,
   queueRecommended,
   settleSpots,
   spotDraft,
   spotOnce,
   takeOut,
+  undoableApprovals,
+  undoApprovals,
   waitingAnswer,
   type WordsStore,
 } from "./queue.ts";
@@ -244,6 +248,68 @@ describe("the queue", () => {
     expect(s.read("p")).toEqual({});
   });
 
+  describe("approving the open proposals", () => {
+    const p = (id: string, extra: Partial<QuestionView> = {}) => q(id, { proposal_html: `<p>${id}</p>`, ...extra });
+
+    it("queues Approve only for open proposals you said nothing about", () => {
+      const said: Record<string, Words> = {
+        rejected: { decision: "reject" },
+        queuedNo: { decision: "reject", queued: "1" },
+        changed: { decision: "change", note: "Sync" },
+        noted: { note: "hm" },
+        reasoned: { why: "too long" },
+        going: { sending: "1" },
+      };
+      const s = store({ ...said, routed: { to: "s_2" } });
+      const list = asked(
+        [
+          p("a"),
+          p("routed"),
+          ...Object.keys(said).map((id) => p(id)),
+          p("answered", { status: "answered" }),
+          p("skipped", { status: "answered" }),
+          p("gone", { status: "withdrawn" }),
+          p("review", { review: true }),
+          p("older", { post_id: "p0" }),
+          q("plain", { choices: ["A"], recommend: "A" }),
+        ],
+        s,
+        [reply("skipped", { skipped: true })],
+      );
+      expect(ids(openProposals(list, s.read)).sort()).toEqual(["a", "routed"]);
+      expect(queueApprovals(s, list).sort()).toEqual(["a", "routed"]);
+      expect(s.read("a")).toMatchObject({ decision: "approve", queued: "1" });
+      expect(s.read("routed")).toMatchObject({ decision: "approve", queued: "1", to: "s_2" });
+      for (const [id, words] of Object.entries(said)) expect(s.read(id)).toEqual(words);
+      expect([...s.all.keys()].sort()).toEqual(["a", "routed", ...Object.keys(said)].sort());
+    });
+
+    it("leaves alone what you answered after the list was drawn, and a proposal it didn't show", () => {
+      const s = store();
+      const drawn = asked([p("a"), p("b")], s);
+      s.keep("b", { decision: "reject", queued: "1" });
+      expect(queueApprovals(s, drawn)).toEqual(["a"]);
+      expect(s.read("b").decision).toBe("reject");
+    });
+
+    it("undoes only its own approvals that still wait as they were", () => {
+      const s = store({ own: { decision: "approve", queued: "1" }, a: { to: "s_2" } });
+      const all = [p("own"), p("a"), p("b"), p("c"), p("d"), p("e")];
+      const made = queueApprovals(s, asked(all, s));
+      s.keep("b", { ...s.read("b"), note: "but shorter" });
+      s.keep("c", { decision: "reject", queued: "1" });
+      s.keep("d", { ...s.read("d"), sending: "1" });
+      const now = asked([...all.slice(0, 5), p("e", { status: "withdrawn" })], s);
+      expect(ids(undoableApprovals(now, made, s.read))).toEqual(["a"]);
+      undoApprovals(s, now, made);
+      expect(s.read("a")).toEqual({ to: "s_2" });
+      expect(s.read("own").queued).toBe("1");
+      expect(s.read("b")).toMatchObject({ decision: "approve", note: "but shorter", queued: "1" });
+      expect(s.read("c").decision).toBe("reject");
+      expect(s.read("d").sending).toBe("1");
+    });
+  });
+
   it("collects comments on a version, which can be changed and dropped", () => {
     const s = store();
     keepComment(s, "p1", { text: " Too long ", part: "0:goal" });
@@ -448,6 +514,49 @@ describe("sending the queue", () => {
     expect(two).toBe(one);
     expect(three).not.toBe(two);
     expect(s.all.size).toBe(0);
+  });
+
+  it("sends only what waited when you pressed, as it was then, however long the send waits its turn", async () => {
+    const s = filled();
+    keepComment(s, "p1", { id: "c1", text: "First wording" });
+    const w = sender(s, () => ok(3));
+    let start = () => {};
+    const turn = new Promise<void>((done) => (start = done));
+    const out = w.send(open, { alone: (_, run) => turn.then(run) });
+    // Meanwhile you answer another one, change what waits, and write one more comment.
+    queueAnswer(s, q("b"), { note: "late" });
+    queueAnswer(s, q("c", { proposal_html: "x" }), { decision: "approve" });
+    keepComment(s, "p1", { id: "c1", text: "Second wording" });
+    keepComment(s, "p1", { text: "One more" });
+    start();
+    await out;
+    expect(w.bodies).toMatchObject([
+      { answers: [{ question_id: "a", choice: "A" }], comments: [{ text: "Too long" }, { text: "General" }] },
+    ]);
+    expect(w.bodies[0]?.answers).toHaveLength(1);
+    expect([s.read("b"), s.read("c")]).toMatchObject([
+      { note: "late", queued: "1" },
+      { decision: "approve", queued: "1" },
+    ]);
+    expect(commentsOf(s.read, "p1").map((c) => c.text)).toEqual(["Second wording", "One more"]);
+  });
+
+  it("leaves out a question the agent took back after a lost send, and sends the rest at the first press", async () => {
+    const s = filled();
+    const now = view([q("a", { status: "withdrawn" }), q("b"), q("c", { proposal_html: "x" }), q("r", { review: true })]);
+    const w = sender(
+      s,
+      (body, n) => {
+        if (n === 1) throw failure(0);
+        if ((body.answers as { question_id: string }[]).some((a) => a.question_id === "a")) throw failure(409);
+        return ok(3);
+      },
+      () => now,
+    );
+    await expect(w.send(open)).rejects.toThrow();
+    await w.send(now);
+    expect(w.bodies[1]).toMatchObject({ answers: [{ question_id: "c", decision: "reject" }] });
+    expect(w.bodies[1]?.send_id).not.toBe(w.bodies[0]?.send_id);
   });
 
   it("finds out what arrived before sending a queue that changed after a lost answer", async () => {

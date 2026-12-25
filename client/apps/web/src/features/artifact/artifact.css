@@ -1094,6 +1094,16 @@ video.cz-inline-img {
 .cz-queue {
   margin-bottom: 1rem;
 }
+.cz-queue > .cz-send {
+  flex-wrap: wrap;
+}
+.cz-approved {
+  margin: 0 0 0.75rem;
+}
+.cz-queue:focus,
+.cz-approved:focus {
+  outline: none;
+}
 .cz-waiting,
 .cz-qlist {
   margin: 0.5rem 0;

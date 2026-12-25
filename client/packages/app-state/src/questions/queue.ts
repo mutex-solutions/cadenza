@@ -103,6 +103,39 @@ export function queueRecommended(store: WordsStore, asked: readonly Asked[]): nu
   return rest.length;
 }
 
+/** The proposals one press approves: the open ones you have said nothing about. */
+export function openProposals(asked: readonly Asked[], read: (key: string) => Words): Asked[] {
+  return asked.filter(({ q, state }) => {
+    if (state !== "open" || !q.proposal_html) return false;
+    const w = read(wordsKey.answer(q.id));
+    return !w.decision && !w.note?.trim() && !w.why?.trim() && !w.sending;
+  });
+}
+
+/** Puts Approve in the queue for each of them. Returns their ids, for Undo. */
+export function queueApprovals(store: WordsStore, asked: readonly Asked[]): string[] {
+  const open = openProposals(asked, (key) => store.read(key));
+  for (const { q } of open) queueAnswer(store, q, { ...store.read(wordsKey.answer(q.id)), decision: "approve" });
+  return open.map(({ q }) => q.id);
+}
+
+/** Which of these approvals Undo can still take out: not the ones that went, or that you changed since. */
+export function undoableApprovals(asked: readonly Asked[], ids: readonly string[], read: (key: string) => Words): Asked[] {
+  return asked.filter(({ q, state }) => {
+    if (state !== "waiting" || !ids.includes(q.id)) return false;
+    const w = read(wordsKey.answer(q.id));
+    return w.decision === "approve" && !w.note?.trim() && !w.why?.trim() && !w.sending;
+  });
+}
+
+/** Takes these approvals out of the queue again. Who you picked to get the answer stays. */
+export function undoApprovals(store: WordsStore, asked: readonly Asked[], ids: readonly string[]): void {
+  for (const { q } of undoableApprovals(asked, ids, (key) => store.read(key))) {
+    const key = wordsKey.answer(q.id);
+    store.keep(key, { to: store.read(key).to });
+  }
+}
+
 /** A comment you collected on a version, to go with your decision. */
 export interface QueuedComment {
   id: string;

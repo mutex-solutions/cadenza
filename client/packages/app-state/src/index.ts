@@ -103,19 +103,24 @@ export {
   endSpotTry,
   keepComment,
   keepSpotDraft,
+  openProposals,
   queueAnswer,
+  queueApprovals,
   queueRecommended,
   recommendedRest,
   settleSpots,
   spotDraft,
   spotOnce,
   takeOut,
+  undoableApprovals,
+  undoApprovals,
   waitingAnswer,
 } from "./questions/queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
 export { onDevice, sendQueue, settleSend } from "./questions/send.ts";
 export type { ReviewDecision } from "./questions/send.ts";
 export {
+  approvedLine,
   askedLine,
   commentsElsewhereLine,
   doneLine,

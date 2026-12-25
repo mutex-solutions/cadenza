@@ -2,10 +2,10 @@ import { questionWords } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import type { Questions } from "./useQuestions.ts";
 
-/** Sends what waits, once the server has said that it takes several answers together. */
-export function SendAll({ questions: { sending, canQueue } }: { questions: Questions }) {
+/** Sends what waits, once the server has said that it takes several answers together. wait holds it back for a moment. */
+export function SendAll({ questions: { sending, canQueue }, wait = false }: { questions: Questions; wait?: boolean }) {
   return (
-    <button type="button" className="cz-btn primary" disabled={sending.busy || !canQueue} onClick={() => void sending.run()}>
+    <button type="button" className="cz-btn primary" disabled={sending.busy || !canQueue || wait} onClick={() => void sending.run()}>
       {sending.busy ? "Sending…" : questionWords.sendAll}
     </button>
   );
