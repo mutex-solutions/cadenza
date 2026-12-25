@@ -67,13 +67,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The CLI installer's tests, with the signature cases. The server's and
+      # Docker's tests fake systemd and read GNU stat: they run on Linux, in ci.yml.
       - name: Installer tests with the system's openssl
         run: |
           export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
           command -v openssl && openssl version
           sh scripts/test-install.sh
-          sh scripts/test-install-server.sh
-          sh scripts/test-install-docker.sh
       # The first release with signed checksums, from GitHub, signature checked.
       # Also when the tests above failed, so one run shows both.
       - name: Install the real v0.3.5

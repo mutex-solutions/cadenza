@@ -211,10 +211,11 @@ Plan a change of any of them ahead, because an installed program cannot learn it
   breaks nothing here.
 
 The installers are tried where they run: the nightly and pre-release macOS run (`.github/workflows/macos.yml`, job
-"Installers") runs the shell installers' tests and installs the real v0.3.5 with the system's LibreSSL, and
+"Installers") runs the CLI installer's tests and installs the real v0.3.5, CLI and server, with the system's LibreSSL, and
 `windows-installer.yml` does the same for `install.ps1` with Windows PowerShell 5.1 and PowerShell 7. The
 Windows one runs for every pull request that changes `install.ps1` or its test, and by hand:
-`gh workflow run windows-installer.yml --ref <branch>`.
+`gh workflow run windows-installer.yml --ref <branch>`. The server's and Docker's installer tests fake systemd and
+run on Linux only; there `CADENZA_TEST_AS=darwin sh scripts/test-install.sh` also tries a Mac's archive names.
 
 ## Android app
 

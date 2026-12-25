@@ -126,6 +126,7 @@ jobs:
             scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
           shellcheck scripts/sign-android.sh scripts/sign-ios.sh
           sh scripts/test-install.sh
+          CADENZA_TEST_AS=darwin sh scripts/test-install.sh
           pwsh -NoLogo -NoProfile -File scripts/test-install-older.ps1
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
