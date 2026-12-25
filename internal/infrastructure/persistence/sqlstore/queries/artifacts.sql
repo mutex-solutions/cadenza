@@ -35,8 +35,9 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- since the given time, the longest waiting first, after a given one.
 SELECT owner_id, id, updated_at FROM drafts
 WHERE live AND revision <> kept_revision AND updated_at <= sqlc.arg(idle_since)
-  AND (updated_at > sqlc.arg(after_at) OR (updated_at = sqlc.arg(after_at) AND id > sqlc.arg(after_id)))
-ORDER BY updated_at, id
+  AND (updated_at > sqlc.arg(after_at) OR (updated_at = sqlc.arg(after_at)
+    AND (id > sqlc.arg(after_id) OR (id = sqlc.arg(after_id) AND owner_id > sqlc.arg(after_owner)))))
+ORDER BY updated_at, id, owner_id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: DeleteDraft :exec

@@ -440,7 +440,7 @@ func (s *Service) removeDraft(ctx context.Context, r Repo, rec *recorder, d *Dra
 	if err := r.DeleteDraft(ctx, d.Owner, d.ID); err != nil {
 		return err
 	}
-	s.unversioned.forget(d.ID)
+	s.unversioned.forget(d)
 	_, err := rec.add(ctx, draftEvent(d, artifactID, now))
 	return err
 }

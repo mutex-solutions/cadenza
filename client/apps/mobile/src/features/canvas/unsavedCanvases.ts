@@ -31,6 +31,9 @@ export const unsavedOnPhone = (source: string): string[] =>
 /** Brings back a source's text from before the app closed, and keeps it in store from now on. */
 export const loadUnsavedCanvases = (store: SecureStoreLike, source: string): Promise<void> => kept.load(store, source);
 
+/** Whether all of a source's text is here: false when the phone could not read what it has in store. */
+export const canvasesReadable = (source: string): Promise<boolean> => kept.readable(source);
+
 /**
  * Calls f after the text the phone keeps changed, not in the middle of it: whoever looks while a text is put away would
  * have it there twice. Returns the unsubscribe.

@@ -167,12 +167,13 @@ func TestAllowedSendCrashRetryDoesNotDuplicate(t *testing.T) {
 
 // countingRemote records how many copies a host received.
 type countingRemote struct {
-	mu      sync.Mutex
-	creates int
+	mu       sync.Mutex
+	creates  int
+	keepsIDs bool // a source from v0.3.5 on
 }
 
 func (r *countingRemote) Upload(context.Context, sharing.Conn, []sharing.FileSource) (bool, error) {
-	return false, nil
+	return r.keepsIDs, nil
 }
 
 func (r *countingRemote) Create(context.Context, sharing.Conn, sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {

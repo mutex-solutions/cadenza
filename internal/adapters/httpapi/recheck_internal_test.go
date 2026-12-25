@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -61,8 +62,13 @@ func TestHeldShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 	owner, _ := e.Owner(t)
 	key, actor := e.Session(t, e.Machine(t, "vm0"), "agent-1")
 	now := e.Clock.Now()
+	post, err := e.Library.Show(t.Context(), actor, library.ShowInput{Title: "Plan", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: "note", Data: []byte(`{"body":"x"}`)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	req := &sharingdomain.PublishRequest{ID: "pr_1", Owner: owner, SessionID: actor.SessionID, MachineID: actor.MachineID, Agent: actor.Agent,
-		ArtifactID: "t_1", Dest: sharingdomain.DestPerson, To: "@mai", Status: sharingdomain.RequestOpen, CreatedAt: now}
+		ArtifactID: post.ThreadID, Dest: sharingdomain.DestPerson, To: "@mai", Status: sharingdomain.RequestOpen, CreatedAt: now}
 	if err := e.Store.Sharing().InTx(t.Context(), func(r sharing.Repo) error { return r.CreatePublishRequest(t.Context(), req) }); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +76,7 @@ func TestHeldShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock := &undoEnds{at: now}
-	a := New(Deps{Access: e.Access, Bus: e.Bus, Clock: kernel.SystemClock{}, Sharing: sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Clock: clock})})
+	a := New(Deps{Access: e.Access, Bus: e.Bus, Clock: kernel.SystemClock{}, Sharing: sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Clock: clock})})
 	a.shareRecheck = time.Millisecond
 	// The client leaves long before the timeout, so a call that only answers then fails here.
 	ctx, leave := context.WithTimeout(t.Context(), 10*time.Second)
@@ -79,7 +85,7 @@ func TestHeldShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 	r.SetPathValue("id", req.ID)
 	r.Header.Set("Authorization", "Bearer "+key)
 	w := httptest.NewRecorder()
-	err := a.shareWait(w, r, &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: owner, SessionID: actor.SessionID, MachineID: actor.MachineID, Agent: actor.Agent})
+	err = a.shareWait(w, r, &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: owner, SessionID: actor.SessionID, MachineID: actor.MachineID, Agent: actor.Agent})
 	if err != nil || clock.reads != 2 || !strings.Contains(w.Body.String(), `"`+spec.ShareDenied+`"`) {
 		t.Fatalf("after %d reads the agent heard %q %v, want denied", clock.reads, w.Body.String(), err)
 	}

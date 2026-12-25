@@ -18,6 +18,7 @@ import { ApiError, type SyncEngine } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
+import { useOnScreen } from "../note/useOnScreen";
 import { unsavedCanvases } from "./unsavedCanvases";
 import { useDraftRow } from "./useDraftRow";
 import { useMoving } from "./useMoving";
@@ -462,6 +463,7 @@ export function useCanvasDraft(
     onShown(said);
   });
 
+  useOnScreen(sourceId, slot);
   const open = useSaveOnLeaving(flush, shelve, (e) => {
     const key = draftKey(hold.id, start.artifactId);
     if (unsavedCanvases.keep(owner, key, { content: latest.current, error: e, hold }, slot)) onKept(e);

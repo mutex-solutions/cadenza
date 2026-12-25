@@ -33,15 +33,13 @@ it.each(["signed out", "online", "offline"])("removes a source from this phone: 
   const disk = fakeDisk();
   const diskOf = () => disk;
   const removed = jest.fn();
-  const left = jest.fn();
-  const { result } = await renderHook(() => useSources(store, diskOf, { removed, left }));
+  const { result } = await renderHook(() => useSources(store, diskOf, { removed }));
   await waitFor(() => expect(result.current.list).toHaveLength(1));
   await act(() => result.current.remove(HOME.id));
   expect(store.saveSources).toHaveBeenCalledWith([]);
   expect(result.current.list).toEqual([]);
   expect(removed.mock.calls).toEqual([[HOME.id]]);
-  expect(left.mock.calls).toEqual([[HOME.id]]);
-  expect(store.signOut).toHaveBeenCalledWith(HOME.id);
+  expect(store.signOut).toHaveBeenCalledWith(HOME.id, false);
   // Only a sign-out the server did not hear of is owed, with the token that ends it.
   expect(owed.map((o) => [o.url, o.token])).toEqual(state === "offline" ? [[HOME.url, { kind: "password", token: "home-token" }]] : []);
   if (state !== "signed out") {
@@ -147,29 +145,4 @@ it.each(["online", "offline"])("signs out of a source and keeps it in the list: 
   expect(result.current.list).toHaveLength(1);
   expect(result.current.conns[HOME.id]?.signedIn).toBe(false);
   expect(owed.map((o) => [o.url, o.token])).toEqual(state === "offline" ? [[HOME.url, { kind: "password", token: "home-token" }]] : []);
-});
-
-it("tells of a source the person signed out of, and of one someone else signed in to", async () => {
-  jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    if (String(url).endsWith("/api/v1/me")) return new Response(JSON.stringify({ owner_id: "other" }), { status: 200 });
-    throw new TypeError("no network");
-  });
-  const store = {
-    load: async () => ({ sources: [HOME], tokens: { [HOME.id]: { kind: "password", token: "home-token" } } }),
-    getDevice: async () => null,
-    saveSources: jest.fn(async () => undefined),
-    signOut: jest.fn(async () => undefined),
-    setToken: jest.fn(async () => undefined),
-    signedInAs: jest.fn(async () => true),
-    changeOwedSignOuts: async () => undefined,
-  } as unknown as SourceStore;
-  const disk = fakeDisk();
-  const diskOf = () => disk;
-  const left = jest.fn();
-  const { result } = await renderHook(() => useSources(store, diskOf, { left }));
-  await waitFor(() => expect(result.current.list).toHaveLength(1));
-  await act(() => result.current.signOut(HOME.id));
-  expect(left.mock.calls).toEqual([[HOME.id]]);
-  await act(async () => void (await result.current.add(HOME.url, { kind: "password", token: "new" })));
-  expect(left.mock.calls).toEqual([[HOME.id], [HOME.id]]);
 });

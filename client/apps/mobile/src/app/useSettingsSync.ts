@@ -11,12 +11,14 @@ import {
   isRemoved,
   joinStamps,
   knowSources,
+  newerStamps,
   notificationValues,
   parseSyncChoice,
   serverHas,
   sourceEntries,
   sourceId,
   stampChanges,
+  stampOwnChanges,
   syncCategory,
   syncNotifications,
   SYNC_OFF,
@@ -58,6 +60,8 @@ interface Deps {
   look: LookPrefs;
   setLook(l: Partial<LookPrefs>): void;
   sources: Sources;
+  /** What was written before the app closed is back: before that nobody can tell whether a source may go. */
+  ready: boolean;
 }
 
 interface Kept {
@@ -80,8 +84,7 @@ export function useSettingsSync(d: Deps): SettingsSync {
   const [last, setLast] = useState(0);
   const deps = useRef(d);
   deps.current = d;
-  const applying = useRef(false);
-  const { kept, key } = useKeptStamps(d, applying);
+  const { kept, key, bySync } = useKeptStamps(d);
 
   useEffect(() => {
     void secureStore.getItemAsync(STORE_KEYS.settingsSync).then(
@@ -102,7 +105,7 @@ export function useSettingsSync(d: Deps): SettingsSync {
 
   const syncNow = useCallback(async () => {
     const c = conn(choice.through);
-    if (!choice.on || !choice.joined || !c) return;
+    if (!deps.current.ready || !choice.on || !choice.joined || !c) return;
     const account = (await c.client.call("me")).owner_id;
     if (kept.current.account && kept.current.account !== account) {
       // Someone else signed in to the source: what the last person chose must not reach their account.
@@ -111,22 +114,21 @@ export function useSettingsSync(d: Deps): SettingsSync {
       return setChoice(SYNC_OFF);
     }
     kept.current = { ...kept.current, account };
-    applying.current = true;
-    try {
-      kept.current = await syncRound(c, choice.categories, deps.current, kept.current);
-      await save(kept.current);
-      setLast(Date.now());
-    } finally {
-      applying.current = false;
-    }
-  }, [choice, conn, kept, setChoice]);
+    const start = kept.current;
+    const out = await syncRound(c, choice.categories, deps.current, start, bySync);
+    // What the person chose meanwhile is newer than what this round brought.
+    const stamps = (of: "appearance" | "sources") => newerStamps(start[of] ?? {}, kept.current[of] ?? {}, out[of] ?? {});
+    kept.current = { ...out, appearance: stamps("appearance"), sources: stamps("sources") };
+    await save(kept.current);
+    setLast(Date.now());
+  }, [choice, conn, kept, bySync, setChoice]);
 
   // Sync when turned on, after a change here (a moment later), and when the app comes back.
   useEffect(() => {
-    if (!choice.on || !choice.joined) return;
+    if (!d.ready || !choice.on || !choice.joined) return;
     const t = setTimeout(() => void syncNow().catch(() => undefined), 1500);
     return () => clearTimeout(t);
-  }, [choice.on, choice.joined, key, syncNow]);
+  }, [d.ready, choice.on, choice.joined, key, syncNow]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && void syncNow().catch(() => undefined));
     return () => sub.remove();
@@ -137,9 +139,16 @@ export function useSettingsSync(d: Deps): SettingsSync {
   return useMemo(() => ({ choice, last, setChoice, syncNow, turnOn, join }), [choice, last, setChoice, syncNow, turnOn, join]);
 }
 
+/** What sync is setting here, by key: a change to just that is not the person's. */
+interface BySync {
+  appearance: Values;
+  sources: Values;
+}
+
 /** Loads the stamps kept on this phone and stamps what changes here, so the newest choice wins wherever it was made. */
-function useKeptStamps(d: Deps, applying: { current: boolean }) {
+function useKeptStamps(d: Deps) {
   const kept = useRef<Kept>({});
+  const [bySync] = useState<BySync>(() => ({ appearance: {}, sources: {} }));
   const before = useRef<{ appearance: Values; list: Source[] } | null>(null);
   useEffect(() => {
     void secureStore.getItemAsync(STORE_KEYS.settingsSyncStamps).then(
@@ -165,20 +174,20 @@ function useKeptStamps(d: Deps, applying: { current: boolean }) {
     before.current = { appearance, list };
     const k = kept.current;
     const known = knowSources(list, k.sources ?? {});
-    if (!was || applying.current) {
+    if (!was) {
       kept.current = { ...k, sources: known };
       return;
     }
     const now = Date.now();
     kept.current = {
       ...k,
-      appearance: stampChanges(was.appearance, appearance, k.appearance ?? {}, now),
-      sources: stampChanges(sourceEntries(was.list, known), sourceEntries(list, known), known, now),
+      appearance: stampOwnChanges(was.appearance, appearance, k.appearance ?? {}, bySync.appearance, now),
+      sources: stampOwnChanges(sourceEntries(was.list, known), sourceEntries(list, known), known, bySync.sources, now),
     };
     void save(kept.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key is the content of appearance and list
   }, [key, list]);
-  return { kept, key };
+  return { kept, key, bySync };
 }
 
 /** The first turn-on: asks whose settings to use when the source already holds some, and joins with the answer. */
@@ -264,10 +273,11 @@ async function localValues(c: SourceConn, categories: SyncCategory[], d: Deps, k
 }
 
 /** syncRound syncs each chosen category through the chosen source, applies what's newer there, and returns what to keep. */
-async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: Kept): Promise<Kept> {
+async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: Kept, bySync: BySync): Promise<Kept> {
   const out = { ...k };
   if (categories.includes("appearance")) {
     const r = await syncCategory(c.client, "appearance", appearanceValues(d.appearance, d.look), k.appearance ?? {}, "phone");
+    bySync.appearance = { ...r.apply };
     const { appearance, ...look } = r.apply;
     if (appearance === "auto" || appearance === "light" || appearance === "dark") d.setAppearance(appearance);
     if (Object.keys(look).length) d.setLook(look as Partial<LookPrefs>);
@@ -280,24 +290,36 @@ async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: 
   }
   if (await syncsNotes(c, categories)) Object.assign(out, await syncNotes(c, k));
   if (categories.includes("sources")) {
-    const list = d.sources.list ?? [];
+    const list = d.sources.listNow();
     const r = await syncCategory(c.client, "sources", sourceEntries(list, k.sources ?? {}), k.sources ?? {}, "phone");
-    await applySources(d.sources, list, r.apply as Record<string, SyncedSource>);
-    out.sources = r.stamps;
+    const apply = r.apply as Record<string, SyncedSource>;
+    bySync.sources = Object.fromEntries(
+      Object.entries(apply).map(([id, v]) => [id, isRemoved(v) ? { removed: true } : { url: v.url, name: v.name }]),
+    );
+    await applySources(d.sources, list, apply);
+    out.sources = { ...r.stamps };
+    // Signed in to while the removal was on its way: the person's choice is the newer one.
+    for (const s of d.sources.listNow()) {
+      if (!s.removedElsewhere && isRemoved(apply[s.id])) out.sources[s.id] = (r.stamps[s.id] ?? 0) + 1;
+    }
   }
   return out;
 }
 
-/** Adds, renames or removes the sources another device changed; a new one arrives signed out. */
+/**
+ * Adds, renames or removes the sources another device changed; a new one arrives signed out. One that stayed here
+ * after a removal is asked about again each time: it goes once nothing waits for it.
+ */
 async function applySources(sources: Sources, list: Source[], apply: Record<string, SyncedSource>) {
   for (const [id, v] of Object.entries(apply)) {
     const here = list.find((s) => s.id === id);
     if (isRemoved(v)) {
-      if (here) await sources.remove(id);
-    } else if (!here) {
+      if (here) await sources.removedElsewhere(here);
+    } else if (!here || here.removedElsewhere) {
       if (sourceId(v.url) === id) await sources.addSignedOut(v.url, v.name);
     } else if (v.name && v.name !== here.name) {
       await sources.rename(id, v.name);
     }
   }
+  for (const s of list) if (s.removedElsewhere && !(s.id in apply)) await sources.removedElsewhere(s);
 }

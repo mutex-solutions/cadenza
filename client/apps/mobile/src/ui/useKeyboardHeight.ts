@@ -5,10 +5,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 /**
  * How tall the on-screen keyboard is, 0 when it's down. A bottom sheet sits
  * above it by this much: a Modal doesn't resize for the keyboard.
+ * What appears while the keyboard is up already starts with its height.
  * iOS says before the keyboard moves, Android only after.
  */
 export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
+  const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
   useEffect(() => {
     const ios = Platform.OS === "ios";
     const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => setHeight(e.endCoordinates.height));

@@ -188,10 +188,10 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 		if !forever {
 			hold = max(min(hold, time.Until(deadline)), 0)
 		}
-		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
+		q := url.Values{"timeout": {strconv.Itoa(int(retry.hold(hold).Round(time.Second) / time.Second))}}
 		var out spec.PostAnswers
 		err := c.poll(ctx, "post-answers", id, q, &out, &out.Status)
-		if kernel.Is(err, kernel.KindNotFound) {
+		if kernel.Is(err, kernel.KindNotFound) && !kernel.HasReason(err, kernel.ReasonDeleted) {
 			// An older server doesn't know the call. Asked only now: a server
 			// that restarts must not end the wait.
 			if old := c.needQuestions(ctx, "waiting on a post"); kernel.Is(old, kernel.KindInvalid) {

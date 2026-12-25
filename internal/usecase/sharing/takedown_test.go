@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -172,4 +173,27 @@ func TestOpenReportWithATitleOfTwoLines(t *testing.T) {
 	if v.CopyState != account.CopySame || !strings.HasPrefix(v.Snapshot, "Plan\nfor Q1\nVersion 1\n") {
 		t.Fatalf("view %+v", v)
 	}
+}
+
+// A copy a report removes closes where it is open: its reader's apps hear of
+// it, and the copy is gone when they read again.
+func TestReadersHearThatAReportRemovedTheirCopy(t *testing.T) {
+	f := setup(t)
+	id, _ := f.textOnly(t, "text")
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "rude", 0))
+	open := f.onlyReport(t)
+	must(t, f.Accounts.ResolveReport(ctx, f.ana, open.ID, account.ReportResolveInput{Action: account.ReportRemoved}))
+	evs, err := f.Store.Events().ListEvents(ctx, f.chi, 0, 1000)
+	must(t, err)
+	told := 0
+	for _, e := range evs {
+		if e.Kind == sharingdomain.EventSharedChanged && e.RefID == id {
+			told++
+		}
+	}
+	if told != 1 {
+		t.Errorf("the reader's apps were told %d times", told)
+	}
+	_, err = f.Sharing.SharedCopy(ctx, f.chi, id)
+	wantKind(t, err, kernel.KindNotFound, "reading the removed copy")
 }

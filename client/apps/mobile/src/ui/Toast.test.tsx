@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { Keyboard, StyleSheet } from "react-native";
 import { fakeKeyboard } from "../test/keyboard";
 import { SafeArea } from "../test/safeArea";
 import { Toast } from "./Toast";
@@ -48,5 +48,11 @@ describe("Toast", () => {
     await keyboard.hide();
     expect(bottom()).toBe(16);
     keyboard.restore();
+  });
+  it("sits above a keyboard that was up before it came", async () => {
+    const metrics = jest.spyOn(Keyboard, "metrics").mockReturnValue({ height: 336, screenX: 0, screenY: 0, width: 390 });
+    await render(<Toast text="Work stays" />, { wrapper: SafeArea });
+    expect(StyleSheet.flatten(screen.getByTestId("toast").props.style).bottom).toBe(352);
+    metrics.mockRestore();
   });
 });

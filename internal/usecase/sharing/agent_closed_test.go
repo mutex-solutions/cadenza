@@ -145,7 +145,9 @@ func TestAgentsHearThatTheirPageWasTakenDown(t *testing.T) {
 }
 
 // Once the admin restores the page, its source says so at the agent's next
-// share, and the link is given again.
+// share, and the link is given again, also when the page itself can't be
+// asked. The "sent" of an older source is what it says of a page that is
+// down too, so there the agent still hears of the takedown.
 func TestARestoredLinkIsGivenAgain(t *testing.T) {
 	f := setup(t)
 	_, svc, remote, _ := f.checked(t, true)
@@ -155,6 +157,11 @@ func TestARestoredLinkIsGivenAgain(t *testing.T) {
 	must(t, err)
 	must(t, f.Store.Sharing().SetSentTakenDown(ctx, f.ana, rows[0].ID, true))
 	out, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "took this page down") {
+		t.Fatalf("an older source: %+v, %v", out, err)
+	}
+	remote.keepsIDs = true
+	out, err = svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 	must(t, err)
 	if out.Link != made.Link || remote.count() != 1 {
 		t.Fatalf("%+v, %d pages made", out, remote.count())

@@ -34,6 +34,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Arabic and Hebrew lines in a canvas are written from the right.
 - A source whose server is older than 0.3.7 keeps the page with drafts and Publish. Apps from 0.3.2 to 0.3.6 keep working with a new server: what they save stays a private draft until they publish it. When such an app and a new one changed the same line of a canvas that has no version yet, both lines stay.
 - Web, Phone: the bar over an artifact names the question that is on screen while you scroll, not the one you used last.
+- Share says "Taken down" for a copy on another server as soon as this server hears of it, also when an agent or Remove found out.
+- When an admin of the other server restores a copy, Share and your agents read it as before. Opening Share, or an agent sharing it again, asks that server once more; no new version is needed.
+- Phone: when another device removes a source, it stays on this phone while an answer, comment, canvas text or note you wrote for it was not sent. The app says so, and asks before it deletes them. Sign in again keeps notes that were not sent, too.
+- Phone: **Remove** and **Sign out** count what was not sent before they ask, and ask again when more came meanwhile.
 - Web: the library's rows no longer jump down on a slow first load, or when you come back, because share requests above them arrived late.
 - Web: in a library of more than 50 artifacts, starred ones and ones that need you from further down show together with the first rows. They came later and pushed the others down.
 - Phone: a long library goes on loading when you scroll fast to its end. It could stop there until you tapped Load more.
@@ -51,9 +55,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### For admins and self-hosters
 
-- Server: three migrations (0061 to 0063) add three columns to drafts and an index that keeps uploads fast on an account with thousands of uploads a day: 0.9 ms instead of 66 ms for each.
+- Server: four migrations (0061 to 0064) add three columns to drafts, change how drafts are keyed, and add an index that keeps uploads fast on an account with thousands of uploads a day: 0.9 ms instead of 66 ms for each.
 - A new canvas can start for you only. Drafts from before this version stay private, and one that was never published becomes a canvas for you only.
 - The 200-draft limit now counts only drafts that are no canvas yet. It stops neither editing a canvas nor Undo after deleting one.
+- When an admin removes a reported copy, it closes at once where it is open.
+- If ending the sign-ins of a suspended account failed, giving the same answer to the report again now ends them.
 - Server: the backup command that `cadenza-server upgrade` names backs up the server it upgrades, whatever settings your shell has.
 - Hosted: the alert for slow requests leaves out the requests the server holds on purpose while an agent waits for an answer.
 - For contributors: `scripts/phone-speed.py` measures the phone app on an emulator of its own, with a test server of its own; CONTRIBUTING.md says how.
@@ -79,10 +85,20 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: an agent that waits for your answer goes on waiting when you delete the artifact and undo it at that moment. It could be told that its question doesn't exist, or that you took its permission to edit away.
 - Server: an agent you removed from an artifact no longer gets an answer it had not read when you delete that artifact. An agent that may still edit it gets the answer when you undo.
 - Server: an agent is no longer told that no answer will come when you answered just before deleting the artifact.
+- Server: an agent that waits for you goes on waiting when you delete the artifact and undo it within 10 seconds. Over MCP it gave up within a second.
+- CLI: when you delete an artifact an agent waits on, `cadenza wait` asks once more after 10 seconds before it gives up, in case you undo it.
+- Server: when the server stops during an agent's wait on several questions over MCP, the agent no longer gets an answer you had just taken back.
+- Server: an agent whose access you took away no longer gets the link of a share it had asked for.
+- Server: enabling an account right after it was suspended no longer leaves it refused until a restart.
+- Updating a copy on a server older than 0.3.5 no longer turns "Taken down" into "Sent" while its page is still down.
+- Web: the open page of a copy sent to you connects again when the server answered with an error, for example during a restart, and hears what it missed.
 - Web: text of a closed canvas that the server did not get is sent again by itself while the app stays open, not only when it starts.
 - Web, Phone: text with line breaks that the browser puts in by itself under a long canvas no longer joins two lines further up.
 - Web, Phone: a double click or double tap on Checklist, or on Show in a strip, no longer presses the button that takes its place.
 - Phone: Show more can't bring rows back after you signed out of their source.
+- Phone: when the notes kept for one person can't be deleted, nobody else is signed in to that source on the phone until they are.
+- Phone: signing in to a source again no longer deletes what you hadn't sent when the server can't be reached to say who you are. The sign-in fails, and you can try again.
+- Phone: messages about news no longer hide behind an open sheet or the keyboard, and come one after the other.
 - Phone: a search that finds only a draft or a note no longer says "Nothing matches" under it.
 - Phone: Star in an artifact's own menu no longer says "Starred" when the server refused.
 

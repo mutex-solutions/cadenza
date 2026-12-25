@@ -8,11 +8,13 @@ import { createSourceStore, type SourceToken } from "../lib/sourceStore";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { unsent } from "../lib/unsent";
 import { fakeDisk } from "../test/disk";
+import { noteMocks } from "../test/noteMocks";
 import { forgetUnsavedCanvases, unsavedCanvases } from "../features/canvas/unsavedCanvases";
 import { phoneRecent } from "./recent";
 import { useForgetPeople } from "./useForgetPeople";
 import { useSources } from "./useSources";
 
+jest.mock("../features/note/notes", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").notesModule);
 jest.mock("../native/notifications", () => ({ ensureNotifications: async () => undefined }));
 jest.mock("expo-notifications", () => ({
   dismissAllNotificationsAsync: jest.fn(async () => undefined),
@@ -162,3 +164,20 @@ it("the same person signing in again keeps their rows and search", async () => {
   expect(titles()).toHaveLength(2);
   expect(result.current.library.getState().filter.q).toBe("salary");
 });
+
+it.each(["signing out", "removing the source", "someone else signing in"])(
+  "%s deletes the notes written for it, and no other's",
+  async (how) => {
+    noteMocks.reset();
+    const { result } = await phone();
+    const note = { key: "n1", text: { title: "", body: "Ana's", files: [] }, updatedAt: 1, unsent: true };
+    for (const s of [HOME, WORK]) await noteMocks.notes.of(s.id).put(note);
+    await act(async () => {
+      if (how === "signing out") await result.current.signOut(HOME.id);
+      else if (how === "removing the source") await result.current.remove(HOME.id);
+      else await result.current.add(HOME.url, tokenOf("ben"));
+    });
+    expect(await noteMocks.notes.of(HOME.id).list()).toEqual([]);
+    expect(await noteMocks.notes.of(WORK.id).list()).toHaveLength(1);
+  },
+);
