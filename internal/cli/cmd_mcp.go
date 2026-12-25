@@ -113,7 +113,7 @@ func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 }
 
 func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
-	c, err := b.client(ctx)
+	c, d, err := b.a.waitClient(ctx, b.f, d, false)
 	if err != nil {
 		return nil, err
 	}

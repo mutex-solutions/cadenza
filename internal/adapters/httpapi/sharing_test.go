@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/adapters/publicpage"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -485,6 +486,7 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	w.undoTakesBackOnlyANo(t, out.RequestID, waiting.RequestID)
 	// The agent learns both answers, and a no is not asked again.
 	w.agentReads(t, out.RequestID, spec.CopySent)
+	w.home.Clock.Advance(sharingdomain.UndoWindow)
 	w.agentReads(t, waiting.RequestID, spec.ShareDenied)
 	if code, _ := w.home.call(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, nil); code != http.StatusForbidden {
 		t.Fatalf("asking again after a no: %d", code)

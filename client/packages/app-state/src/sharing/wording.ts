@@ -71,6 +71,18 @@ export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny")
   return send ? `Allowed. Sent to ${r.to ?? "them"} as from you, sent by ${who}` : `Allowed. Published to ${r.host ?? "the other source"}`;
 }
 
+/** From when an agent that waits is told a no: the server's sharingdomain.UndoWindow. */
+const NO_TOLD_AFTER_MS = 10_000;
+
+/**
+ * What a late Undo of a no says: the request waits again, but the agent may be gone. `pressed` is when Don't allow
+ * was. Undefined while the agent has heard nothing.
+ */
+export function undoneLateLine(r: PublishRequest, pressed: number, now: number = Date.now()): string | undefined {
+  if (now - pressed < NO_TOLD_AFTER_MS) return undefined;
+  return `It waits for you again. ${agentLabel(r.agent)} may have heard no already, so tell it to ask again`;
+}
+
 /** Name the source that gets permission, not the host that holds the copies. */
 export function connectionLine(who: string): string {
   return `${who} can publish public copies and send copies to people under your name.`;

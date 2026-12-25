@@ -250,6 +250,18 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   can. The mark is left out of the name shown.
 - Hints for agents name what works: how to wait for an artifact they asked to open, how to ask without choices, the MCP
   argument for a new version, and that flags go after the command.
+- The notification about a request to publish or send names the agent that asks, not the one that made the artifact.
+- A review asks about the same version number as the tab over the artifact, also after a question in between.
+- Undo after **Don't allow** on a request to publish or send reaches the agent that waits: it hears a no only after 10
+  seconds. If you press Undo later than that, the web and phone apps say that the agent may have heard the no already.
+- Web: the line under an artifact's title counts versions like the tabs, without the questions between them.
+- Web and phone: **Show all** opens the text of an answered question that is cut to two lines. On the web, long links in a
+  question wrap.
+- `cadenza ask --about` shows `--why`, `--if-yes` and `--if-no` under the question instead of dropping them.
+- `install.sh` and `install.ps1` keep a cadenza that is newer than the latest release. `CADENZA_VERSION` still installs any version.
+- `cadenza wait` keeps waiting for about five minutes while the server restarts, also behind a proxy that answers 502, 503 or
+  504, when only picking up the answer fails, and when it starts during the restart. It doesn't download an answer's
+  files again that it has saved.
 
 ## v0.3.3
 

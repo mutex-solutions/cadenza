@@ -22,6 +22,9 @@ import { Message } from "../../ui/Message";
 import { AskCard } from "./AskCard";
 import { useWords } from "./useWords";
 
+/** How much of the question shows until Show all. */
+const ASKED_LINES = 2;
+
 /**
  * An answer you sent, kept on the version it was given on: what was asked, what you said, when, and whether the agent
  * has it. Once it does, Answer again opens the question below and sends a correction; one half written is open again.
@@ -45,6 +48,11 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
         props.posts.find((p) => p.id === reply.post),
       ),
   );
+  // Laid out in full first: only then is it known how many lines there are.
+  const [lines, setLines] = useState(0);
+  const [whole, setWhole] = useState(false);
+  const long = lines > ASKED_LINES;
+  const clipped = long && !whole;
   const again = opened && canAnswerAgain;
   const ended = !!reply.session_ended;
   const agent = agentLabel(props.agent);
@@ -73,9 +81,17 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
         style={[styles.card, { backgroundColor: colors.sheet2, borderLeftColor: colors.good }]}
       >
         {asked ? (
-          <Text numberOfLines={2} style={[styles.asked, { color: colors.muted }]}>
+          <Text
+            testID="asked"
+            numberOfLines={clipped ? ASKED_LINES : undefined}
+            onTextLayout={clipped ? undefined : (e) => setLines(e.nativeEvent.lines.length)}
+            style={[styles.asked, { color: colors.muted }]}
+          >
             {asked}
           </Text>
+        ) : null}
+        {long ? (
+          <LinkButton testID="asked-all" label={whole ? answerWords.showLess : answerWords.showAll} onPress={() => setWhole(!whole)} />
         ) : null}
         <View style={styles.row}>
           <View style={[styles.ck, { backgroundColor: colors.good }]}>

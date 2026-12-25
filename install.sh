@@ -1,11 +1,11 @@
 #!/bin/sh
 # cadenza installer: the agent-side command: downloads the latest release for your OS and architecture.
-# Run it again to update: it replaces the cadenza already installed, in place.
+# Run it again to update: it replaces the cadenza already installed, in place, unless that one is newer.
 #
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
 #
 # Env overrides:
-#   CADENZA_VERSION=v0.1.0          install a specific tag (default: latest)
+#   CADENZA_VERSION=v0.1.0          install this tag, also over a newer one (default: latest)
 #   CADENZA_INSTALL_DIR=~/.local/bin   where to put the binary
 #   CADENZA_SKIP_CHECKSUM=1         install without verifying checksums.txt (not recommended)
 #
@@ -74,6 +74,11 @@ fi
 case "$install_dir" in /*) ;; *) install_dir="$(pwd)/${install_dir#./}" ;; esac # for the PATH line below
 mkdir -p "$install_dir"
 old=$(installed_version "$install_dir/$BINARY")
+if [ -z "${CADENZA_VERSION:-}" ] && [ -n "$old" ] && older "$version" "$old"; then
+  info "Kept cadenza v${old#v}: it is newer than the latest release, $version."
+  info "To install $version anyway, run this again with CADENZA_VERSION=$version"
+  return 0
+fi
 
 # --- Download + extract ---
 tmp=$(mktemp -d)
@@ -129,6 +134,30 @@ installed_version() {
   [ -x "$1" ] || return 0
   CADENZA_NO_GUIDE_REFRESH=1 "$1" version 2>/dev/null \
     | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*[-0-9A-Za-z.]*\).*/\1/p' | head -1
+}
+
+# older succeeds when version $1 comes before $2 in semantic versioning order:
+# 0.9.0 before 0.10.0, and 1.0.0-rc.2 before 1.0.0-rc.10 before 1.0.0.
+older() {
+  awk -v a="${1#v}" -v b="${2#v}" '
+    function cmp(x, y,   xn, yn) {
+      xn = x ~ /^[0-9]+$/; yn = y ~ /^[0-9]+$/
+      if (xn && yn) return (x + 0 < y + 0) ? -1 : (x + 0 > y + 0)
+      if (xn != yn) return xn ? -1 : 1
+      return (x "" < y "") ? -1 : (x "" > y "")
+    }
+    BEGIN {
+      sub(/\+.*/, "", a); sub(/\+.*/, "", b)
+      ap = bp = ""
+      if (i = index(a, "-")) { ap = substr(a, i + 1); a = substr(a, 1, i - 1) }
+      if (i = index(b, "-")) { bp = substr(b, i + 1); b = substr(b, 1, i - 1) }
+      split(a, x, "."); split(b, y, ".")
+      for (i = 1; i <= 3; i++) if (c = cmp(x[i] + 0, y[i] + 0)) exit c > 0
+      if (ap == "" || bp == "") exit !(ap != "" && bp == "")
+      n = split(ap, x, "."); m = split(bp, y, ".")
+      for (i = 1; i <= n && i <= m; i++) if (c = cmp(x[i], y[i])) exit c > 0
+      exit !(n < m)
+    }'
 }
 
 sha256_of() {

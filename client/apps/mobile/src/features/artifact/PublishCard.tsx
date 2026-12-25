@@ -1,7 +1,16 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, agentReasonNote, agoText, publishDecision, publishScope, repoName, serverHas } from "@cadenza/app-state";
+import {
+  agentLabel,
+  agentReasonNote,
+  agoText,
+  publishDecision,
+  publishScope,
+  repoName,
+  serverHas,
+  undoneLateLine,
+} from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { PublishRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -40,10 +49,11 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
   async function decide(decision: "allow" | "deny") {
     setBusy(true);
     setError("");
+    const pressed = Date.now();
     try {
       await client.call("publish-request-decide", { params: { id: req.id }, body: publishDecision(req, decision) });
       // Only a no has Undo: an allowed copy is out already. An older server can't take a no back.
-      const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen() : undefined;
+      const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen(pressed) : undefined;
       toast(decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed", undo);
       props.onDone();
     } catch (err) {
@@ -55,10 +65,12 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
     }
   }
 
-  // Undo takes the no back and the request waits here again.
-  async function reopen() {
+  // Undo takes the no back and the request waits here again. So late that the agent may have heard the no, it says so.
+  async function reopen(pressed: number) {
     try {
       await client.call("publish-request-undo", { params: { id: req.id } });
+      const late = undoneLateLine(req, pressed);
+      if (late) toast(late);
       props.onDone();
     } catch (err) {
       toast(errorText(err));

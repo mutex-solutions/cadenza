@@ -26,6 +26,12 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 	switch e.Kind {
 	case eventlogdomain.EventCopyShared:
 		return d.sh.DescribeShared(ctx, e.Owner, e.RefID)
+	case eventlogdomain.EventPublishRequested:
+		session, err := d.sh.PublishRequester(ctx, e.Owner, e.RefID)
+		if err != nil {
+			return library.EventInfo{}, err
+		}
+		e.SessionID = session
 	case eventlogdomain.EventCopyTakenDown:
 		return d.sh.DescribeTakenDown(ctx, e.Owner, e.RefID)
 	}

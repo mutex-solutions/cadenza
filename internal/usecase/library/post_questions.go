@@ -154,11 +154,15 @@ func quoted(list []string) string {
 // among atts, and the HTML the apps show. The returned text HTML also holds
 // the proposal and the recommendation, for apps that don't know them.
 func (s *Service) detailOf(q PostQuestion, atts []Attachment) (QuestionDetail, string) {
+	return s.detailWith(q, s.render.Render(q.Text), atts)
+}
+
+// detailWith is detailOf for a question whose text is rendered already.
+func (s *Service) detailWith(q PostQuestion, ask string, atts []Attachment) (QuestionDetail, string) {
 	d := QuestionDetail{Key: q.Key, Group: q.Group, At: q.At, Recommend: q.Recommend, Reason: q.Reason, Proposal: q.Proposal}
 	if p, ok := findPlace(q.At, atts); ok {
 		d.Placed, d.Attachment, d.Page, d.Block = true, p.Attachment, p.Page, p.Block
 	}
-	ask := s.render.Render(q.Text)
 	if d.Proposal == "" && d.Recommend == "" {
 		return d, ask
 	}
@@ -172,6 +176,19 @@ func (s *Service) detailOf(q PostQuestion, atts []Attachment) (QuestionDetail, s
 		full += "<p>" + html.EscapeString(line) + "</p>"
 	}
 	return d, full
+}
+
+// askHTML is the question's text as HTML; its pieces are rendered each on
+// their own, so a code block left open in one doesn't swallow the next.
+func (s *Service) askHTML(text string, pieces []string) string {
+	if len(pieces) == 0 {
+		return s.render.Render(text)
+	}
+	out := ""
+	for _, piece := range pieces {
+		out += s.render.Render(piece)
+	}
+	return out
 }
 
 // adviceLine is the recommendation and its reason in plain words.
@@ -202,7 +219,10 @@ func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Ac
 	if pl.question != nil {
 		text := pl.question.Text
 		if pl.question.NameVersion {
-			text = ReviewQuestionFor(pl.in.Title, post.Seq)
+			var err error
+			if text, err = reviewText(ctx, r, pl.in.Title, post); err != nil {
+				return nil, nil, err
+			}
 		}
 		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: text, choices: pl.question.Choices,
 			waiting: true, review: pl.question.Review, byGrant: byGrant, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID,

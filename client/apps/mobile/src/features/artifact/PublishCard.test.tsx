@@ -168,6 +168,28 @@ describe("PublishCard", () => {
     expect(screen.getByText("Latest version · Once")).toBeTruthy();
   });
 
+  it("says when Undo came so late that the agent may have heard the no", async () => {
+    const client = fakeClient({
+      version: () => ({ features: ["undo-deny"] }),
+      "publish-request-decide": () => ({}),
+      "publish-request-undo": () => ({}),
+    });
+    const shell = fakeShell();
+    await renderInApp(<PublishCard req={REQ} onDone={jest.fn()} />, { client, shell });
+    const start = Date.now();
+    const now = jest.spyOn(Date, "now").mockReturnValue(start);
+    await fireEvent.press(screen.getByTestId("publish-deny"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not allowed", expect.any(Function)));
+    now.mockReturnValue(start + 14_000);
+    shell.toast.mock.lastCall?.[1]?.();
+    await waitFor(() =>
+      expect(shell.toast).toHaveBeenLastCalledWith(
+        "It waits for you again. Claude Code may have heard no already, so tell it to ask again",
+      ),
+    );
+    now.mockRestore();
+  });
+
   it("offers no Undo on a server that has none", async () => {
     const client = fakeClient({ version: () => ({ server: "0.3.1" }), "publish-request-decide": () => ({}) });
     const shell = fakeShell();

@@ -116,6 +116,7 @@ jobs:
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
             scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh
           sh scripts/test-install.sh
+          pwsh -NoProfile -File scripts/test-install.ps1
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
           sh scripts/test-compose-up.sh

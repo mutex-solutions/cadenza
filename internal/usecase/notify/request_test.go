@@ -104,6 +104,48 @@ func TestPublishRequestNotifiesOnceWithoutItsReason(t *testing.T) {
 	}
 }
 
+// A publish request names the agent that asks and its computer, whether the
+// artifact is another agent's work or the owner's own canvas.
+func TestPublishRequestNamesTheAgentThatAsks(t *testing.T) {
+	e, owner, a := setup(t)
+	show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Pricing", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := e.Library.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "text"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas, err := e.Library.PublishDraft(ctx, owner, library.PublishDraftInput{ID: draft.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Permission.SetLevel(ctx, owner, int(permissiondomain.LevelEverything)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Sharing.AddHost(ctx, owner, sharing.ShareHostInput{URL: "https://team.test", Key: sharingdomain.PrefixHostKey + "k"}); err != nil {
+		t.Fatal(err)
+	}
+	_, asker := e.Session(t, e.Machine(t, "macbook"), "s2")
+	sub := e.Bus.Subscribe(20)
+	defer sub.Close()
+	for _, id := range []string{show.ThreadID, canvas.ArtifactID} {
+		if _, err := e.Sharing.AgentShare(ctx, asker, id, sharing.AgentShareInput{ToPerson: "mai@people.test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain(t, e, sub)
+	msgs := e.Push.Messages()
+	if len(msgs) != 2 {
+		t.Fatalf("one notification for each request: %+v", msgs)
+	}
+	for _, m := range msgs {
+		if m.Title != "Claude Code wants to read or publish something of yours · macbook" {
+			t.Errorf("the notification says %q, want the agent on macbook", m.Title)
+		}
+	}
+}
+
 func TestReviewNotifiesWantsYourOK(t *testing.T) {
 	e, _, a := setup(t)
 	sub := e.Bus.Subscribe(20)

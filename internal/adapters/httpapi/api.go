@@ -17,6 +17,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -105,6 +106,9 @@ type API struct {
 	streams atomic.Int64  // open /api/v1/stream connections
 	open    openCalls     // the calls each account holds open
 	recheck time.Duration // how often an open stream checks its sign-in again
+	// shareRecheck is how long a held share request waits before it reads its
+	// state again: a no reaches the agent once Undo is over.
+	shareRecheck time.Duration
 	// streamBase is cancelled by StopStreams so shutdown ends open streams
 	// without cancelling ordinary in-flight requests.
 	streamBase context.Context
@@ -116,7 +120,7 @@ type handler func(w http.ResponseWriter, r *http.Request, p *accessdomain.Princi
 // New returns the HTTP API with every route from the spec registered.
 func New(d Deps) *API {
 	streamBase, stopStream := context.WithCancel(context.Background())
-	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock), recheck: heartbeat,
+	a := &API{d: d, mux: http.NewServeMux(), limiter: newLimiter(d.Clock), recheck: heartbeat, shareRecheck: sharingdomain.UndoWindow,
 		streamBase: streamBase, stopStream: stopStream}
 	hs := a.accessHandlers()
 	maps.Copy(hs, a.agentRoutes())

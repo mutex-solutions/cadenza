@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportTitle, newerLine, versionTabs, workVersion } from "./versions.ts";
+import { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./versions.ts";
 
 const work = (id: string, title = "Checkout", summary?: string) => ({ id, title, summary, attachments: [] });
 const decision = (id: string, title: string) => ({ id, title, attachments: [{ template: "decision" }] as never });
@@ -138,6 +138,7 @@ describe("versionTabs", () => {
     expect(workVersion(posts, "b")).toBe(2);
     expect(workVersion(posts, "q")).toBeUndefined();
     expect(workVersion(posts, undefined)).toBeUndefined();
+    expect(["a", "q", "b", undefined].map((id) => versionOnScreen(posts, id))).toEqual([1, 1, 2, 2]);
   });
 
   it("marks a decision answered and shortens a long question", () => {

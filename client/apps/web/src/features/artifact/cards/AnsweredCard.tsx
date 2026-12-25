@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   answerSummary,
   type AnsweredCard as Answered,
   answerWords,
+  askedText,
   correctionArrived,
   notPickedUp,
   questionWords,
@@ -17,6 +18,22 @@ import { useAnswers } from "./answers.ts";
 import { AnswerForm } from "./AnswerForm.tsx";
 import { AskedText } from "./AskedText.tsx";
 import { Verdict } from "./ReviewCard.tsx";
+
+/** Whether the question's text is cut off by its two lines; it follows the card's width. */
+function useCut(box: RefObject<HTMLElement | null>, html: string): boolean {
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current?.querySelector(".cz-asked");
+    if (!el) return;
+    const measure = () => setCut(el.scrollHeight - el.clientHeight > 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [box, html]);
+  return cut;
+}
 
 /**
  * An answer you sent. Until the agent has it, Change takes it back: the question opens again, or the answer it
@@ -54,6 +71,9 @@ export function AnsweredCard({
     );
   });
   const pressed = useRef(false);
+  const asked = askedText(q) || (reply.question_text ?? "");
+  const [whole, setWhole] = useState(false);
+  const cut = useCut(box, asked);
   const again = opened && card.canAnswerAgain;
   const ended = !!reply.session_ended;
   useEffect(() => {
@@ -67,13 +87,18 @@ export function AnsweredCard({
   const picked = reply.delivered ? `${agent} has it` : notPickedUp(reply);
   return (
     <section
-      className={again ? "cz-ask answered again" : "cz-ask answered"}
+      className={`cz-ask answered${again ? " again" : ""}${whole ? " whole" : ""}`}
       id={`answered-${q.id}`}
       aria-label="Your answer"
       aria-labelledby={`answered-${q.id} asked-${q.id}`}
       ref={box}
     >
-      <AskedText q={q} id={`asked-${q.id}`} instead={reply.question_text} />
+      <AskedText q={q} id={`asked-${q.id}`} instead={reply.question_text} whole={whole} />
+      {!again && (cut || whole) && (
+        <button type="button" className="cz-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? answerWords.showLess : answerWords.showAll}
+        </button>
+      )}
       <span className="cz-ans-ck" aria-hidden="true">
         ✓
       </span>

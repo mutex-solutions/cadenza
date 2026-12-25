@@ -22,6 +22,7 @@ const maxAskRetryChain = 64
 // then advances to a new one; an explicit retry id always replays the first
 // question so a lost response can be retried safely even after an answer.
 func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, error) {
+	in = in.withReasons()
 	if err := checkAsk(in); err != nil {
 		return AskOutput{}, err
 	}
@@ -99,6 +100,24 @@ func (in AskInput) needsDecision() bool {
 	}
 	reasons := in.Why != "" || in.IfYes != "" || in.IfNo != ""
 	return reasons || in.RequireContext && in.Replaces == ""
+}
+
+// withReasons puts why the agent asks and what it does on each answer under a
+// question about a post, which gets no decision version to show them. Each is
+// rendered on its own, so a code block left open in one doesn't swallow the next.
+func (in AskInput) withReasons() AskInput {
+	if in.PostID == "" || strings.TrimSpace(in.Text) == "" {
+		return in
+	}
+	in.pieces = []string{in.Text}
+	for _, r := range []struct{ label, text string }{{"Why", in.Why}, {"If yes", in.IfYes}, {"If no", in.IfNo}} {
+		if text := strings.TrimSpace(r.text); text != "" {
+			part := "**" + r.label + ":** " + text
+			in.Text += "\n\n" + part
+			in.pieces = append(in.pieces, part)
+		}
+	}
+	return in
 }
 
 func isAutoAskRetryID(id string) bool {

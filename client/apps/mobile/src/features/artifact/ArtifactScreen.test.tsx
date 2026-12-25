@@ -113,6 +113,21 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText("No such artifact.")).toBeTruthy();
     expect(screen.queryByText("Loading…")).toBeNull();
   });
+  it("cuts a long answered question to two lines, and opens it", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const reply = aReply({ id: "r1", question: "q1", choice: "Blue", text: "", delivered: true });
+    await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView({ questions: [q], replies: [reply] }), []));
+    const lines = () => screen.getByTestId("asked").props.numberOfLines as number | undefined;
+    const laidOut = (n: number) => fireEvent(screen.getByTestId("asked"), "textLayout", { nativeEvent: { lines: Array(n).fill({}) } });
+    await laidOut(2);
+    expect(screen.queryByText("Show all")).toBeNull();
+    await laidOut(5);
+    expect(lines()).toBe(2);
+    await fireEvent.press(screen.getByText("Show all"));
+    expect(lines()).toBeUndefined();
+    await fireEvent.press(screen.getByText("Show less"));
+    expect(lines()).toBe(2);
+  });
   it("keeps your answer on the version, with what was asked, when, pickup and Take back", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
     const reply = aReply({ id: "r1", question: "q1", choice: "Blue", text: "", delivered: false });

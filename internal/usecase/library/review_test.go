@@ -44,6 +44,68 @@ func TestPostReviewAsksForTheOwnersOK(t *testing.T) {
 	}
 }
 
+// A review names the version as the tabs count it: a question between two
+// versions has no number, so it takes none.
+func TestReviewNamesTheVersionOfTheTabs(t *testing.T) {
+	f := setup(t)
+	post := func(retry, thread string) library.ShowOutput {
+		t.Helper()
+		out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", ThreadID: thread, RetryID: retry, Review: true,
+			Attachments: []library.AttachmentInput{f.progress(t)}})
+		mustOK(t, err)
+		return out
+	}
+	first := post("r1", "")
+	_, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: first.ThreadID, Text: "Which?", Why: "Two ways", Choices: []string{"a", "b"},
+		RetryID: "q1", RequireContext: true})
+	mustOK(t, err)
+	second := post("r2", first.ThreadID)
+	if q := questionView(t, f, first.ThreadID, second.QuestionID); !strings.Contains(q.TextHTML, "“Checkout” (version 2)?") {
+		t.Fatalf("the card says %s, the tab Version 2", q.TextHTML)
+	}
+}
+
+// A question about a post keeps the reasons given with it: they show under it.
+func TestAskAboutAPostKeepsItsReasons(t *testing.T) {
+	f := setup(t)
+	out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}})
+	mustOK(t, err)
+	in := library.AskInput{PostID: out.PostID, Text: "Ship it?", Why: "Tests pass", IfYes: "I deploy", IfNo: "I wait", RetryID: "q1", RequireContext: true}
+	asked, err := f.Library.Ask(ctx, f.a, in)
+	mustOK(t, err)
+	v := f.thread(t, out.ThreadID)
+	if len(v.Posts) != 1 || len(v.Questions) != 1 || v.Questions[0].ID != asked.QuestionID {
+		t.Fatalf("one question on the post, no version of its own: %+v", v)
+	}
+	for _, want := range []string{"Ship it?", "Why", "Tests pass", "If yes", "I deploy", "If no", "I wait"} {
+		if !strings.Contains(v.Questions[0].TextHTML, want) {
+			t.Errorf("the card lacks %q: %s", want, v.Questions[0].TextHTML)
+		}
+	}
+	in.RetryID, in.Why = "q2", strings.Repeat("x", library.MaxQuestion)
+	if _, err := f.Library.Ask(ctx, f.a, in); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("reasons too long to show are refused, not cut: %v", err)
+	}
+}
+
+// Markdown left open in one part of the question, such as a code block, ends
+// with that part: the owner still reads what happens on yes and on no.
+func TestAnUnclosedCodeBlockKeepsTheOtherReasons(t *testing.T) {
+	f := setup(t)
+	out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Parser", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}})
+	mustOK(t, err)
+	asked, err := f.Library.Ask(ctx, f.a, library.AskInput{PostID: out.PostID, Text: "Merge it?\n\n```\ndiff", Why: "The log:\n\n```\npanic: nil map",
+		IfYes: "I merge", IfNo: "I wait", RetryID: "q1"})
+	mustOK(t, err)
+	// The test's renderer makes one paragraph of each text it gets.
+	got := questionView(t, f, out.ThreadID, asked.QuestionID).TextHTML
+	for _, own := range []string{"<p>Merge it?", "<p>**Why:** The log:", "<p>**If yes:** I merge</p>", "<p>**If no:** I wait</p>"} {
+		if !strings.Contains(got, own) {
+			t.Errorf("%q is not rendered on its own: %s", own, got)
+		}
+	}
+}
+
 // The verdict on a review reaches the agent and reads as changes requested.
 func TestReviewVerdictReachesTheAgent(t *testing.T) {
 	f := setup(t)

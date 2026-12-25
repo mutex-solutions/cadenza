@@ -21,16 +21,20 @@ import (
 // passes or the client leaves. The CLI calls it in a loop.
 func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
-	return a.holdUntilDecided(w, r, p.Owner, spec.EventQuestionChanged, id, func(ctx context.Context) (any, bool, error) {
+	return a.holdUntilDecided(w, r, p.Owner, held{kind: spec.EventQuestionChanged, id: id}, func(ctx context.Context) (any, bool, error) {
 		out, _, err := a.d.Library.QuestionState(ctx, actor(p), id)
 		return forClient(r, specmap.WaitOutputToSpec(out)), out.Status == spec.QuestionOpen, err
 	})
 }
 
+// timers end a held call (deadline) or have it read the state again.
+type timers struct{ deadline, again <-chan time.Time }
+
 // waitForChange blocks until an event may have changed what the caller
-// waits on, or the deadline passed (last), or the client left (gone).
+// waits on or it is time to look again, or the deadline passed (last), or
+// the client left (gone).
 // A server that is stopping answers unavailable, so the agent asks again.
-func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, deadline <-chan time.Time,
+func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, t timers,
 	changed func(eventlogdomain.Event) bool) (last, gone bool, err error) {
 	for {
 		select {
@@ -39,8 +43,10 @@ func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, de
 				return false, true, kernel.Unavailable("the server is stopping").WithFix("wait again in a moment")
 			}
 			return false, true, nil
-		case <-deadline:
+		case <-t.deadline:
 			return true, false, nil
+		case <-t.again:
+			return false, false, nil
 		case <-(*sub).Lagged:
 			(*sub).Close()
 			*sub = a.d.Bus.Subscribe(64)
@@ -58,7 +64,7 @@ func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, de
 // calls it in a loop.
 func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
-	return a.holdUntilDecided(w, r, p.Owner, spec.EventAccessDecided, id, func(ctx context.Context) (any, bool, error) {
+	return a.holdUntilDecided(w, r, p.Owner, held{kind: spec.EventAccessDecided, id: id}, func(ctx context.Context) (any, bool, error) {
 		out, err := a.d.Library.AccessRequestState(ctx, actor(p), id)
 		return specmap.OpenRequestOutputToSpec(out), out.Status == spec.OpenWaiting, err
 	})
@@ -69,24 +75,42 @@ func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomai
 // calls it in a loop.
 func (a *API) shareWait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
-	return a.holdUntilDecided(w, r, p.Owner, spec.EventPublishDecided, id, func(ctx context.Context) (any, bool, error) {
+	return a.holdUntilDecided(w, r, p.Owner, held{kind: spec.EventPublishDecided, id: id, recheck: a.shareRecheck}, func(ctx context.Context) (any, bool, error) {
 		out, err := a.d.Sharing.PublishRequestState(ctx, actor(p), id)
 		return specmap.AgentShareOutputToSpec(out), out.Status == spec.ShareWaiting, err
 	})
 }
 
+// held is what a held call waits for: an event of kind about id. recheck,
+// when set, reads the state again that long after the call began or the event
+// came, for an answer the agent may hear only later.
+type held struct {
+	kind, id string
+	recheck  time.Duration
+}
+
+// again is a channel that ticks when the state is due to be read again; nil,
+// which never does, without a recheck.
+func (h held) again() (<-chan time.Time, func()) {
+	if h.recheck <= 0 {
+		return nil, func() {}
+	}
+	t := time.NewTimer(h.recheck)
+	return t.C, func() { t.Stop() }
+}
+
 // holdUntilDecided answers with the state of a question or request once the
-// owner has decided, and holds the call while it waits: until an event of
-// that kind for it, the timeout or the client leaving. At the timeout it
+// owner has decided, and holds the call while it waits: until its event, its
+// recheck, the timeout or the client leaving. At the timeout it
 // reads the state again: the artifact may have been deleted meanwhile, which
 // doesn't end the call at once because the owner can undo it.
-func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, kind, id string,
+func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, h held,
 	state func(context.Context) (out any, waiting bool, err error)) error {
-	return a.holdUntil(w, r, owner, func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == id }, state)
+	return a.holdUntil(w, r, owner, h, func(e eventlogdomain.Event) bool { return e.Kind == h.kind && e.RefID == h.id }, state)
 }
 
 // holdUntil is holdUntilDecided for any event that may change the state.
-func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, changed func(eventlogdomain.Event) bool,
+func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, h held, changed func(eventlogdomain.Event) bool,
 	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
 	if timeout > 0 { // else it answers at once, holding nothing
@@ -113,7 +137,10 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 			return ok(w, out)
 		}
 		var gone bool
-		if last, gone, err = a.waitForChange(ctx, &sub, deadline.C, changed); gone || err != nil {
+		again, stopAgain := h.again()
+		last, gone, err = a.waitForChange(ctx, &sub, timers{deadline: deadline.C, again: again}, changed)
+		stopAgain()
+		if gone || err != nil {
 			return err
 		}
 	}

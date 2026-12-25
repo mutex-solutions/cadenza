@@ -197,6 +197,7 @@ func TestSessionsAskingForTheSameShareFollowOneRequest(t *testing.T) {
 	level(permissiondomain.LevelAllAgents)
 	_, err = f.Sharing.DecidePublish(ctx, f.ana, first.RequestID, sharingdomain.PublishDeny, 0)
 	must(t, err)
+	f.Clock.Advance(sharingdomain.UndoWindow)
 	want(sharingdomain.ShareDenied)
 }
 
@@ -208,6 +209,7 @@ func TestDeniedAgentShareStaysDenied(t *testing.T) {
 	must(t, err)
 	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
 	must(t, err)
+	f.Clock.Advance(sharingdomain.UndoWindow)
 	state, err := f.Sharing.PublishRequestState(ctx, f.agent, out.RequestID)
 	must(t, err)
 	if state.Status != sharingdomain.ShareDenied {

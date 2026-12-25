@@ -131,14 +131,15 @@ func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishReques
 }
 
 // PublishRequestState is where a publish or send request the agent asked
-// for stands: waiting, denied, or what allowing it made.
+// for stands: waiting, denied, or what allowing it made. A no reads as
+// waiting until the owner can no longer press Undo (sharingdomain.UndoWindow).
 func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id string) (AgentShareOutput, error) {
 	req, err := s.askedRequest(ctx, a, id)
 	if err != nil {
 		return AgentShareOutput{}, err
 	}
 	switch {
-	case req.Waiting():
+	case req.Waiting(), req.Undoable(s.d.Clock.Now()):
 		return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: id}, nil
 	case req.Status == sharingdomain.RequestDenied:
 		return AgentShareOutput{Status: sharingdomain.ShareDenied, RequestID: id}, nil
@@ -185,7 +186,7 @@ func (s *Service) askedRequest(ctx context.Context, a library.Actor, id string) 
 // is closed: the work moved on, and the owner is asked anew. It is all read
 // and written under the artifact's lock, which an answer takes too.
 func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest) (AgentShareOutput, error) {
-	var done *sharingdomain.PublishRequest
+	var done, undoable *sharingdomain.PublishRequest
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := canAsk(ctx, r, req); err != nil {
 			return err
@@ -197,7 +198,13 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		if done, err = answered(ctx, r, earlier, req); err != nil || done != nil {
 			return err
 		}
-		if sharingdomain.RefusedLast(earlier) {
+		refused := sharingdomain.RefusedLast(earlier)
+		if i := slices.IndexFunc(earlier, func(e sharingdomain.PublishRequest) bool { return e.Undoable(req.CreatedAt) }); refused && i >= 0 {
+			// The owner can still press Undo: the agent is told it waits.
+			undoable = &earlier[i]
+			return nil
+		}
+		if refused {
 			return kernel.Forbidden("your human said no to sharing this there").
 				WithFix("don't ask again; they can share it themselves in the app")
 		}
@@ -231,6 +238,9 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 	if done != nil {
 		out, _, err := s.recordedOutput(ctx, done)
 		return out, err
+	}
+	if undoable != nil {
+		return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: undoable.ID}, nil
 	}
 	return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: req.ID}, nil
 }

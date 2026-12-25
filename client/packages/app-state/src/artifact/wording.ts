@@ -10,6 +10,9 @@ export const answerWords = {
   correctionHint: (agent: string) => `${agent} already has your answer. A new one goes as a correction.`,
   correctionSent: (agent: string) => `Correction sent to ${agent}`,
   correctionTakenBack: (agent: string) => `Taken back. ${agent} keeps your earlier answer`,
+  /** Opens and closes the text of an answered question that is cut to two lines. */
+  showAll: "Show all",
+  showLess: "Show less",
   corrected: "You corrected this since",
   sessionEnded: (agent: string) => `That ${agent} session has ended, so it can't get a new answer. Add a comment instead.`,
   /** On a comment about a version that isn't the latest. */

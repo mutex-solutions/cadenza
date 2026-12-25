@@ -53,6 +53,21 @@ describe("reading an artifact", () => {
     await waitFor(() => expect(services.library.getState().items[0]?.unread).toBe(false));
   });
 
+  it("counts versions under the title like the tabs: a question between them has no number", async () => {
+    const view = threadView("t1");
+    const p1 = view.posts[0]!;
+    const posts = [
+      p1,
+      { ...p1, id: "p_q", seq: 2, title: "Which?", attachments: [], question_only: true },
+      { ...p1, id: "p_2", seq: 3, title: "Second" },
+    ];
+    openArtifact({ ...view, thread: { ...view.thread, posts: 3 }, posts });
+    await screen.findByRole("tab", { name: /^Version 2/, selected: true });
+    expect(document.querySelector(".cz-tempo")?.textContent).toMatch(/^Version 2 · /);
+    fireEvent.click(screen.getByRole("tab", { name: /^Version 1/ }));
+    expect(document.querySelector(".cz-tempo")?.textContent).toMatch(/^Version 1 of 2 · /);
+  });
+
   it("shows the done summary on a finished thread", async () => {
     const v = threadView("t1");
     openArtifact({ ...v, thread: { ...v.thread, status: "ready", summary: "Shipped the redesign" } });
@@ -327,6 +342,31 @@ describe("questions", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Change" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/replies/r_1/take-back")).toHaveLength(1));
     expect(await screen.findByText("Taken back. Nothing was sent")).toBeTruthy();
+  });
+
+  it("opens the whole text of an answered question that is cut off", async () => {
+    // jsdom lays nothing out: two lines of 40 px, unless the card shows it all.
+    const heights = [
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(90),
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.closest(".whole") ? 90 : 40;
+      }),
+    ];
+    openArtifact(
+      threadView("t1", {
+        questions: [question("q_1", { status: "answered", text_html: "<p>Ship it?</p><p><strong>If no:</strong> I wait</p>" })],
+        replies: [
+          { id: "r_1", kind: "answer", thread: "t1", question: "q_1", choice: "Retry once", delivered: true, created_at: Date.now() },
+        ],
+      }),
+    );
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
+    const all = within(card).getByRole("button", { name: "Show all", expanded: false });
+    fireEvent.click(all);
+    expect(card.classList).toContain("whole");
+    fireEvent.click(within(card).getByRole("button", { name: "Show less", expanded: true }));
+    expect(card.classList).not.toContain("whole");
+    for (const h of heights) h.mockRestore();
   });
 
   it("answers again once the agent has the answer, as a correction, with the keys", async () => {

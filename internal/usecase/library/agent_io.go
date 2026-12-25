@@ -42,7 +42,8 @@ type ShowInput struct {
 // ReviewQuestionFor names the version, so the record says what was approved.
 const ReviewQuestion = "Approve this?"
 
-// ReviewQuestionFor is the review question for one version.
+// ReviewQuestionFor is the review question for one version, numbered
+// as the tabs over the artifact; 0 leaves the number out.
 func ReviewQuestionFor(title string, version int) string {
 	if title == "" {
 		return ReviewQuestion
@@ -136,7 +137,8 @@ type AskInput struct {
 	Group     string `json:"group,omitempty" jsonschema:"a heading questions that belong together share"`
 	// RequireContext is set by the agent entry points (CLI, MCP, HTTP): a
 	// question without post_id must then carry why/if_yes/if_no.
-	RequireContext bool `json:"-"`
+	RequireContext bool     `json:"-"`
+	pieces         []string // Text with its reasons, each rendered on its own (withReasons)
 }
 
 // AskOutput is the question an agent just asked.

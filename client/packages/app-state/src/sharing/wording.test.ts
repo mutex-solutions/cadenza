@@ -12,6 +12,7 @@ import {
   removeCopyAsk,
   removeHostAsk,
   sharedLine,
+  undoneLateLine,
 } from "./wording.ts";
 
 const sent = (x: Partial<SentCopy> = {}): SentCopy => ({
@@ -70,6 +71,11 @@ describe("people and requests", () => {
     expect(sharedLine(item())).toBe("Mai wants to share a post");
     expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
     expect(sharedLine(item({ state: "accepted", title: "Plan", sent_by: "Codex" }))).toBe("Plan · from Mai, sent by Codex");
+  });
+  it("say when Undo came so late that the agent may have heard the no", () => {
+    const r = { agent: "codex" } as PublishRequest;
+    expect(undoneLateLine(r, 1000, 10_999)).toBeUndefined();
+    expect(undoneLateLine(r, 1000, 11_000)).toBe("It waits for you again. Codex may have heard no already, so tell it to ask again");
   });
   it("word an agent's request", () => {
     const r: PublishRequest = {

@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -102,15 +103,40 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	return snap, nil
 }
 
+// workVersion is a post's number as the apps' tabs count: posts that are only
+// a question have none (0).
+func workVersion(ctx context.Context, r Repo, post *Post) (int, error) {
+	all, err := r.ListPosts(ctx, post.Owner, post.ThreadID)
+	if err != nil {
+		return 0, err
+	}
+	qs, err := r.ListQuestions(ctx, post.Owner, post.ThreadID)
+	if err != nil {
+		return 0, err
+	}
+	return 1 + slices.IndexFunc(withoutQuestions(all, qs), func(p Post) bool { return p.ID == post.ID }), nil
+}
+
+// reviewText asks for the owner's OK on post, by its title and number.
+func reviewText(ctx context.Context, r Repo, title string, post *Post) (string, error) {
+	n, err := workVersion(ctx, r, post)
+	return ReviewQuestionFor(title, n), err
+}
+
 // ListPosts is in sequence order. A question alone doesn't start a new work version.
 func (s *Service) workPosts(ctx context.Context, owner kernel.OwnerID, id string, all []Post) ([]Post, error) {
 	qs, err := s.store.ListQuestions(ctx, owner, id)
 	if err != nil {
 		return nil, err
 	}
+	return withoutQuestions(all, qs), nil
+}
+
+// withoutQuestions leaves out the posts that are only a question.
+func withoutQuestions(all []Post, qs []Question) []Post {
 	questions := questionPosts(all, qs)
 	if len(questions) == 0 {
-		return all, nil
+		return all
 	}
 	var posts []Post
 	for _, p := range all {
@@ -118,7 +144,7 @@ func (s *Service) workPosts(ctx context.Context, owner kernel.OwnerID, id string
 			posts = append(posts, p)
 		}
 	}
-	return posts, nil
+	return posts
 }
 
 // A rename applies to the latest work and any trailing questions.

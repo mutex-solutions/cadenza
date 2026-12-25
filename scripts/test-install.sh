@@ -81,7 +81,50 @@ has "$t/out" "checksum mismatch"
 has "$t/bin/cadenza" "cadenza 0.2.11"
 cp "$t/sums" "$t/release-9.9.9/checksums.txt"
 
-# 7. A relative CADENZA_INSTALL_DIR is named in full, so the PATH line works
+# 7. Without CADENZA_VERSION an older release never replaces a newer cadenza,
+# and an older cadenza is updated. A stand-in curl names the latest release.
+mkdir -p "$t/fakebin"
+cat >"$t/fakebin/curl" <<EOF
+#!/bin/sh
+case "\$*" in *api.github.com*) echo '  "tag_name": "v'"\$(cat "$t/latest")"'",'; exit 0 ;; esac
+exec /usr/bin/curl "\$@"
+EOF
+chmod +x "$t/fakebin/curl"
+# latest INSTALLED LATEST runs the installer over a cadenza INSTALLED.
+latest() {
+  mkdir -p "$t/newer"
+  printf '#!/bin/sh\necho "cadenza %s"\n' "$1" >"$t/newer/cadenza"
+  chmod +x "$t/newer/cadenza"
+  echo "$2" >"$t/latest"
+  env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} CADENZA_INSTALL_DIR="$t/newer" \
+    CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$root/install.sh" </dev/null >"$t/out" 2>&1 || { cat "$t/out"; fail "$1 with latest $2"; }
+}
+while read -r installed release; do
+  latest "$installed" "$release"
+  has "$t/out" "Kept cadenza v$installed: it is newer than the latest release, v$release."
+  has "$t/out" "CADENZA_VERSION=v$release"
+  has "$t/newer/cadenza" "cadenza $installed"
+done <<EOF
+0.10.0 0.9.0
+1.0.0 0.99.99
+0.3.4 0.3.4-rc.1
+0.3.5-rc.1 0.3.4
+0.3.4-rc.10 0.3.4-rc.2
+0.3.4-rc.1 0.3.4-beta.9
+EOF
+while read -r installed release; do
+  latest "$installed" "$release"
+  has "$t/out" "Updated cadenza v$installed → v$release"
+  has "$t/newer/cadenza" '{"cadenza":"9.9.9"}'
+done <<EOF
+0.9.0 0.10.0
+0.3.4-rc.1 0.3.4
+0.3.4 0.3.5-rc.1
+0.3.4-rc.2 0.3.4-rc.10
+EOF
+latest 0.3.4 0.3.4
+has "$t/out" "cadenza v0.3.4 was already installed"
+# 8. A relative CADENZA_INSTALL_DIR is named in full, so the PATH line works
 # from every folder.
 mkdir -p "$t/here"
 cd "$t/here"

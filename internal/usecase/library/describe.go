@@ -27,6 +27,8 @@ type EventInfo struct {
 // Describe looks up what an event is about. For an access request, the
 // agent and machine are the requester's, and the title is left out: the
 // artifact's title is not the agent's to show, and its reason is unverified.
+// A publish request also names the requester (e.SessionID), with the title: the
+// requester can read the artifact.
 func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
 	if e.Kind == eventlogdomain.EventAccessRequested {
 		return s.describeRequester(ctx, e)
@@ -37,6 +39,13 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 	}
 	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: accessdomain.AgentLabel(row.Agent), Machine: row.MachineName, Title: row.Title}
 	switch e.Kind {
+	case eventlogdomain.EventPublishRequested:
+		// Any agent that can read the artifact may ask, not only its author.
+		asker, err := s.describeRequester(ctx, e)
+		if err != nil {
+			return info, err
+		}
+		info.Agent, info.Machine = asker.Agent, asker.Machine
 	case eventlogdomain.EventQuestionAsked:
 		q, err := s.store.GetQuestion(ctx, e.Owner, e.RefID)
 		if err != nil {
@@ -114,7 +123,7 @@ func (s *Service) sentWith(ctx context.Context, q *Question) (int, error) {
 	return n, err
 }
 
-// describeRequester is who asked to read an artifact.
+// describeRequester is who asked to read or publish an artifact.
 func (s *Service) describeRequester(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
 	agent, machine, err := s.sessionLabel(ctx, e.Owner, e.SessionID)
 	if err != nil {

@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { PublishRequests } from "./PublishRequests.tsx";
@@ -100,6 +100,24 @@ describe("PublishRequests", () => {
     down = false;
     services.toaster.undo();
     expect(await screen.findByText("first reason")).toBeTruthy();
+  });
+
+  it("says when Undo came so late that the agent may have heard the no", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features: ["undo-deny"] } }),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [asked] } }),
+      "POST /api/v1/publish-requests/r1/decide": () => ({ body: {} }),
+      "POST /api/v1/publish-requests/r1/undo": () => ({ body: {} }),
+    });
+    renderWith(<PublishRequests />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Don't allow" }));
+    await waitFor(() => expect(services.toaster.getState()?.undo).toBeDefined());
+    // The message stayed, as it does under the pointer.
+    const real = Date.now;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => real() + 14_000);
+    services.toaster.undo();
+    await waitFor(() => expect(services.toaster.getState()?.text).toMatch(/^It waits for you again\. Codex may have heard no already/));
+    now.mockRestore();
   });
 
   it("offers no Undo on a server that has none", async () => {

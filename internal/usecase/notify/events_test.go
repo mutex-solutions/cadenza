@@ -90,12 +90,9 @@ func TestEachEventNotifiesOnce(t *testing.T) {
 		{eventlogdomain.EventCopyPublished, notifydomain.KindPublish},
 		{eventlogdomain.EventDeviceSignedIn, notifydomain.KindDevice},
 	}
-	shared := sharedWith(t, e, owner)
+	refs := map[string]string{eventlogdomain.EventCopyShared: sharedWith(t, e, owner), eventlogdomain.EventPublishRequested: publishRequest(t, e, a, owner)}
 	for i, m := range more {
-		ev := eventlogdomain.Event{Seq: int64(1000 + i), Owner: owner, Kind: m.kind, ThreadID: threadID, At: e.Clock.Now()}
-		if m.kind == eventlogdomain.EventCopyShared {
-			ev.RefID = shared
-		}
+		ev := eventlogdomain.Event{Seq: int64(1000 + i), Owner: owner, Kind: m.kind, ThreadID: threadID, RefID: refs[m.kind], At: e.Clock.Now()}
 		events = append(events, ev)
 	}
 	for range 3 {
@@ -116,6 +113,23 @@ func TestEachEventNotifiesOnce(t *testing.T) {
 			t.Fatalf("kind %s: %d notifications, want %d (all: %v)", k, kinds[k], n, kinds)
 		}
 	}
+}
+
+// publishRequest is a request of a's to send work of its own to a person.
+func publishRequest(t *testing.T, e *testkit.Env, a library.Actor, owner kernel.OwnerID) string {
+	t.Helper()
+	show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Report", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Sharing.AddHost(ctx, owner, sharing.ShareHostInput{URL: "https://team.test", Key: sharingdomain.PrefixHostKey + "k"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.Sharing.AgentShare(ctx, a, show.ThreadID, sharing.AgentShareInput{ToPerson: "mai@people.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.RequestID
 }
 
 func TestKindsTurnedOffDoNotNotify(t *testing.T) {

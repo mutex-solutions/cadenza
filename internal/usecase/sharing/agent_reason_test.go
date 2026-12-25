@@ -6,6 +6,7 @@ package sharing_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -125,4 +126,43 @@ func TestUndoDenyAfterItsMachineIsRemoved(t *testing.T) {
 	if len(reqs.Requests) != 0 {
 		t.Fatalf("reopened: %+v", reqs.Requests)
 	}
+}
+
+// An agent already waiting hears nothing of a no while the owner can press
+// Undo, so the yes that follows still reaches it; asking again then is the
+// same request. After that time the no is told.
+func TestUndoneNoNeverReachesTheAgent(t *testing.T) {
+	f := setup(t)
+	out := f.ask(t, f.agent, "")
+	decide := func(decision string) {
+		t.Helper()
+		_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, decision, 0)
+		must(t, err)
+	}
+	reads := func(want string) {
+		t.Helper()
+		state, err := f.Sharing.PublishRequestState(ctx, f.agent, out.RequestID)
+		must(t, err)
+		if state.Status != want {
+			t.Fatalf("the agent reads %+v, want %s", state, want)
+		}
+	}
+	decide(sharingdomain.PublishDeny)
+	f.Clock.Advance(sharingdomain.UndoWindow - time.Millisecond)
+	reads(sharingdomain.ShareWaiting)
+	if again := f.ask(t, f.agent, ""); again.RequestID != out.RequestID || again.Status != sharingdomain.ShareWaiting {
+		t.Fatalf("asking again: %+v, want %+v", again, out)
+	}
+	if reqs, err := f.Sharing.PublishRequests(ctx, f.ana); err != nil || len(reqs.Requests) != 0 {
+		t.Fatalf("the owner still sees the request they refused: %+v %v", reqs, err)
+	}
+	must(t, f.Sharing.UndoPublishDecision(ctx, f.ana, out.RequestID))
+	f.Clock.Advance(sharingdomain.UndoWindow)
+	reads(sharingdomain.ShareWaiting)
+	decide(sharingdomain.PublishDeny)
+	f.Clock.Advance(sharingdomain.UndoWindow)
+	reads(sharingdomain.ShareDenied)
+	must(t, f.Sharing.UndoPublishDecision(ctx, f.ana, out.RequestID))
+	decide(sharingdomain.PublishAllow)
+	reads(sharingdomain.CopyPending)
 }

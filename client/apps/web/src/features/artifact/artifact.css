@@ -161,7 +161,7 @@
   gap: 0.625rem;
   font-size: 0.9375rem;
 }
-/* What you answered: two lines, all of it while you answer again. */
+/* What you answered: two lines, all of it after Show all and while you answer again. */
 .cz-asked {
   flex: 1 1 100%;
   display: -webkit-box;
@@ -172,6 +172,7 @@
   overflow-wrap: anywhere;
 }
 .cz-ask.again .cz-asked,
+.cz-ask.whole .cz-asked,
 .cz-asked.cz-whole {
   display: block;
 }
@@ -297,6 +298,7 @@
   margin: 0.75rem 0;
   font-size: 1.125rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .cz-ask-q p {
   margin: 0;

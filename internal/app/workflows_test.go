@@ -3,6 +3,7 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -94,6 +95,33 @@ func TestSingleJobReleaseWorkflowsCheckTrustedTag(t *testing.T) {
 		sha := strings.Index(text, refs[name])
 		if def < 0 || check < 0 || sha < 0 || def >= check || check >= sha {
 			t.Errorf("%s must run the tag check from the default branch before checking out the release", name)
+		}
+	}
+}
+
+// A release stops before anything is built when the phone app's version isn't
+// the tag's: the check runs here as the workflow has it.
+func TestReleaseChecksThePhoneAppsVersion(t *testing.T) {
+	const name = "The phone app's version is the tag's"
+	text := readWorkflow(t, "release.yml")
+	_, step, found := strings.Cut(text, "- name: "+name+"\n        run: |\n")
+	if !found || strings.Index(text, name) > strings.Index(text, "\n  goreleaser:\n    needs: verify\n") {
+		t.Fatalf("release.yml: the verify job must have the step %q", name)
+	}
+	script, _, _ := strings.Cut(step, "\n\n")
+	dir := t.TempDir()
+	app := filepath.Join(dir, "client/apps/mobile/app.json")
+	if err := os.MkdirAll(filepath.Dir(app), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app, []byte(`{"expo":{"version":"0.3.4"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for tag, want := range map[string]bool{"v0.3.4": true, "v0.3.4-rc.1": true, "v0.3.5": false, "v0.3.40": false} {
+		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd.Dir, cmd.Env = dir, append(os.Environ(), "GITHUB_REF_NAME="+tag)
+		if out, err := cmd.CombinedOutput(); (err == nil) != want {
+			t.Errorf("tag %s with app version 0.3.4: passed %v, want %v: %s", tag, err == nil, want, out)
 		}
 	}
 }

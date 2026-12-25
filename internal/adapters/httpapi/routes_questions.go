@@ -48,7 +48,7 @@ func (a *API) postAnswers(w http.ResponseWriter, r *http.Request, p *accessdomai
 	changed := func(e eventlogdomain.Event) bool {
 		return e.Kind == spec.EventQuestionChanged && (thread == "" || e.ThreadID == thread)
 	}
-	return a.holdUntil(w, r, p.Owner, changed, func(ctx context.Context) (any, bool, error) {
+	return a.holdUntil(w, r, p.Owner, held{}, changed, func(ctx context.Context) (any, bool, error) {
 		out, err := a.d.Library.PostAnswers(ctx, actor(p), id)
 		thread = out.ThreadID
 		return specmap.PostAnswersToSpec(out), out.Status == spec.AnswersOpen, err

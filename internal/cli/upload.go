@@ -386,10 +386,11 @@ func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
 	var local, transient []error
 	for i := range r.Files {
 		f := &r.Files[i]
+		name := uniqueName(f.Name, used) // also for one saved before, which keeps its name
 		if f.URL == "" {
 			continue
 		}
-		p, err := a.download(ctx, f.URL, dir, uniqueName(f.Name, used))
+		p, err := a.download(ctx, f.URL, dir, name)
 		if err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				transient = append(transient, err)

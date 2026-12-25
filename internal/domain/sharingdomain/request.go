@@ -131,6 +131,19 @@ func (r *PublishRequest) Decide(decision string, now time.Time) error {
 	return nil
 }
 
+// UndoWindow is how long the owner's no is kept from the agent, so that Undo
+// comes before the agent hears it: a wait that ended can't be taken back. The
+// apps show Undo for 5 to 6 seconds; the rest is for a slow network. Undo stays
+// longer under the pointer or a screen reader, and after this long the apps say
+// that the agent may have heard the no (NO_TOLD_AFTER_MS in app-state).
+const UndoWindow = 10 * time.Second
+
+// Undoable says whether the request was denied so recently that the agent is
+// still told it waits.
+func (r *PublishRequest) Undoable(now time.Time) bool {
+	return r.Status == RequestDenied && now.Before(r.DecidedAt.Add(UndoWindow))
+}
+
 // CheckReopen says whether the owner's answer can be taken back: only a no,
 // since a yes has sent the copy already.
 func (r *PublishRequest) CheckReopen() error {

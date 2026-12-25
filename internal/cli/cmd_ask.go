@@ -85,12 +85,13 @@ func checkRetryID(id string) error {
 const serverWait = 25 * time.Second
 
 // Retry backoff for a poll that failed with a transient error, such as a
-// server restart. Consecutive failures are capped so a long wait cannot hang
-// forever while a server stays unreachable.
+// server restart or a proxy's 502, 503 or 504 meanwhile. An update can take a
+// few minutes, so the capped number of failures adds up to about five; after
+// that the server counts as unreachable.
 const (
 	waitRetryInitial = time.Second
 	waitRetryMax     = 30 * time.Second
-	waitMaxFailures  = 5
+	waitMaxFailures  = 15
 )
 
 // pollRetry tracks consecutive transient failures of one wait loop.
@@ -167,7 +168,7 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := a.agentClient(ctx, f)
+	c, limit, err := a.waitClient(ctx, f, limit, forever)
 	if err != nil {
 		return err
 	}
@@ -217,21 +218,35 @@ func replacedNext(by string) string {
 		"post the next version with --review to ask for your human's OK again"
 }
 
+// waitClient is agentClient for a wait: a session without a key gets one also
+// from a server that is restarting. It returns what is left of limit.
+func (a *App) waitClient(ctx context.Context, f *flags, limit time.Duration, forever bool) (*client, time.Duration, error) {
+	deadline := time.Now().Add(limit)
+	retry := pollRetry{delay: waitRetryInitial}
+	for {
+		c, err := a.agentClient(ctx, f)
+		if err == nil {
+			return c, max(time.Until(deadline), 0), nil
+		}
+		if rerr := retry.fail(ctx, a, "connecting", err, deadline, !forever); rerr != nil {
+			return nil, 0, rerr
+		}
+	}
+}
+
 // waitAnswer waits until question id is no longer open, or limit passes
 // unless forever, one held call at a time; an answer's files are saved. A
 // poll that fails because the server is briefly unreachable is retried with
 // backoff instead of ending the wait.
 func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration, forever bool) (spec.WaitOutput, error) {
 	deadline := time.Now().Add(limit)
-	retry := pollRetry{delay: waitRetryInitial}
+	retry, picking := pollRetry{delay: waitRetryInitial}, pollRetry{delay: waitRetryInitial}
+	var got pickedUp
 	refused, reread := "", false
 	for {
 		hold := serverWait
 		if !forever {
-			hold = min(hold, time.Until(deadline))
-		}
-		if hold < 0 {
-			hold = 0
+			hold = min(hold, max(time.Until(deadline), 0))
 		}
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
@@ -241,12 +256,18 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			}
 			continue
 		}
-		retry.ok()
 		if out.Status != spec.QuestionOpen {
 			if out.Answer == nil {
 				return out, nil
 			}
-			err := c.deliverAnswer(ctx, out.Answer)
+			err := c.deliverAnswer(ctx, out.Answer, &got)
+			if kernel.Is(err, kernel.KindUnavailable) {
+				// Not picked up, so the next poll gives the answer again.
+				if rerr := picking.fail(ctx, c.a, "picking up the answer", err, deadline, !forever); rerr != nil {
+					return out, rerr
+				}
+				continue
+			}
 			if !kernel.Is(err, kernel.KindNotFound) {
 				return out, err
 			}
@@ -266,8 +287,31 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			}
 			out = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}
 		}
+		retry.ok()
+		picking.ok()
 		if !forever && !time.Now().Before(deadline) {
 			return out, nil
+		}
+	}
+}
+
+// pickedUp is what a wait has saved of an answer it could not acknowledge
+// yet, so that trying again doesn't download it again.
+type pickedUp struct {
+	id    string
+	files []spec.ResponseFile
+	done  bool // every file is saved, or can't be
+}
+
+// restore puts what is saved into ans, the same answer read again.
+func (p *pickedUp) restore(ans *spec.Response) {
+	if p.id != ans.ID || len(p.files) != len(ans.Files) {
+		*p = pickedUp{id: ans.ID}
+		return
+	}
+	for i, f := range p.files {
+		if p.done || f.Path != "" {
+			ans.Files[i] = f
 		}
 	}
 }
@@ -275,13 +319,20 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 // deliverAnswer saves the answer's files, then acknowledges it, so
 // `responses` does not repeat it and the apps show it as delivered. A local
 // write failure is warned about and still acknowledged; a transient download
-// failure leaves the answer unacknowledged so it can be retried.
-func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response) error {
-	if err := c.a.saveResponseFiles(ctx, ans); err != nil {
+// failure leaves the answer unacknowledged so it can be retried. got keeps
+// what is saved for that retry.
+func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response, got *pickedUp) error {
+	got.restore(ans)
+	if !got.done {
+		err := c.a.saveResponseFiles(ctx, ans)
+		got.files = ans.Files
 		if kernel.Is(err, kernel.KindUnavailable) {
 			return err
 		}
-		c.a.warnResponseSave(err)
+		if err != nil {
+			c.a.warnResponseSave(err)
+		}
+		got.done = true
 	}
 	return c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: []string{ans.ID}}, nil)
 }
