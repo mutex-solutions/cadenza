@@ -94,7 +94,9 @@ describe("UpdateCheckSection", () => {
     let reads = 0;
     const { services } = makeServices({
       [`GET ${PATH}`]: () =>
-        reads++ === 0 ? { body: { state: "off" } } : new Promise<{ status?: number; body: object }>((done) => waiting.push((a) => done(a as { body: object }))),
+        reads++ === 0
+          ? { body: { state: "off" } }
+          : new Promise<{ status?: number; body: object }>((done) => waiting.push((a) => done(a as { body: object }))),
       [`POST ${PATH}`]: () => down, // stored, but the answer was lost
     });
     renderWith(<UpdateCheckSection />, services);
