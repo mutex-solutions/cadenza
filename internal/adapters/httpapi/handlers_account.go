@@ -198,10 +198,15 @@ func (a *API) export(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	if len(id) > maxExportID {
 		return kernel.Invalid("an export's id has at most %d characters", maxExportID)
 	}
+	release, err := a.d.Accounts.StartExport(p.Owner, id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	name := "cadenza-export-" + time.Now().UTC().Format("2006-01-02") + ".zip"
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	if err := a.d.Accounts.ExportAs(r.Context(), p.Owner, id, w); err != nil {
+	if err := a.d.Accounts.ExportAs(r.Context(), p.Owner, id, newPacedWriter(w)); err != nil {
 		a.d.Log.Error("export failed", "error", err, "request_id", w.Header().Get(spec.HeaderRequestID))
 		// Part of the file may be out already: break the connection, so the
 		// browser doesn't take what it has for the whole export.

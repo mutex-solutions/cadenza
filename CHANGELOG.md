@@ -49,6 +49,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: a web page, text file, log or table in an artifact stops loading when the connection hangs. A web page then says that it is unavailable, and a file keeps its **Download**.
 - Web, Phone: the preview of a text file, log or table saved as UTF-16, as Windows often does, is readable.
 - Web: when the server can't be reached, the message says that Cadenza keeps trying. Keyboard shortcuts that couldn't load then work by themselves once the server is back.
+- Server, Web: an account's export runs once at a time, and a download that stops moving ends. Settings says when another export is still running.
+- Server: signed out, every link under `/s/` asks you to sign in first, and says after that when there is nothing behind it.
+- Viewer: diagrams are drawn more strictly. Web addresses in their words read and copy as before.
 
 ### For admins and self-hosters
 
@@ -81,6 +84,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web: a report about a public page keeps its title, summary and version as they were, and since when, so admins can compare. It also says when the reporter had an older version open.
 - Server, Web: a report keeps the longest canvas whole. The admin's list shows the beginning and **Show all of it**, and says since when with day and time.
 - Server: pressing **Update** on a copy with nothing new no longer makes its page look new, or changed, to the admin who reads a report about it.
+- Hosted: an alert when an account holds as many live pages and waiting agents open as it may.
 
 ### Agents and the CLI
 

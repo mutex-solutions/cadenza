@@ -48,7 +48,7 @@ func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (Signin
 func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id string) error {
 	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		d, err := r.GetSigninDevice(ctx, id)
-		if err == nil && d.Account != p.Owner {
+		if kernel.Is(err, kernel.KindNotFound) || err == nil && d.Account != p.Owner {
 			err = kernel.NotFound("no signed-in device %s", id)
 		}
 		if err != nil {

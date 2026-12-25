@@ -26,6 +26,8 @@ type requestPage struct {
 	baoToken, chiToken string
 	slug               string
 	open               func(token string) (int, string)
+	// openAt is open for another address under /s/.
+	openAt func(slug, token string) (int, string)
 }
 
 func newRequestPage(t *testing.T) *requestPage {
@@ -63,7 +65,8 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 	if secure {
 		name = "__Host-cadenza_session"
 	}
-	rp.open = func(token string) (int, string) {
+	rp.open = func(token string) (int, string) { return rp.openAt(slug, token) }
+	rp.openAt = func(slug, token string) (int, string) {
 		r := httptest.NewRequest("GET", "https://cadenza.test/s/"+slug, nil)
 		if token != "" {
 			r.AddCookie(&http.Cookie{Name: name, Value: token, Secure: true, HttpOnly: true,
@@ -112,6 +115,21 @@ func TestPersonPageAfterAccepting(t *testing.T) {
 	}
 	if code, body := rp.open(rp.baoToken); code != http.StatusOK || !strings.Contains(body, "Launch checklist") {
 		t.Fatalf("after accepting %d: %s", code, body)
+	}
+}
+
+// Signed out, the page of a copy sent to a person and an address that leads
+// nowhere can't be told apart.
+func TestPersonPageSignedOutTellsNothing(t *testing.T) {
+	rp := newRequestPage(t)
+	nowhere := kernel.NewID("")
+	code, body := rp.open("")
+	otherCode, otherBody := rp.openAt(nowhere, "")
+	if code != http.StatusUnauthorized || otherCode != code || strings.ReplaceAll(otherBody, nowhere, rp.slug) != body {
+		t.Fatalf("a copy: %d %s\nnowhere: %d %s", code, body, otherCode, otherBody)
+	}
+	if code, _ := rp.openAt(nowhere, rp.chiToken); code != http.StatusNotFound {
+		t.Fatalf("nowhere, signed in: %d", code)
 	}
 }
 

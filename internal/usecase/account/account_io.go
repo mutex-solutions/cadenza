@@ -203,6 +203,7 @@ type ImportOutput struct {
 const (
 	ExportUnknown = "unknown" // not started yet, or no longer remembered
 	ExportRunning = "running"
+	ExportBusy    = "busy" // not started: another export of the account runs
 	ExportDone    = "done"
 	ExportFailed  = "failed" // it stopped: the file is not complete
 )

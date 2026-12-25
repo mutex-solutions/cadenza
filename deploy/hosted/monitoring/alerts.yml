@@ -65,6 +65,12 @@ groups:
         annotations:
           summary: "Live updates are not reaching apps and agents"
           runbook: docs/maintainers/hosted-runbook.md#buslag
+      - alert: OpenCallsRefused
+        expr: increase(cadenza_open_calls_refused_total[1h]) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "An account holds as many live pages and waits open as it may; more were refused"
+          runbook: docs/maintainers/hosted-runbook.md#opencallsrefused
 
   - name: cadenza-signup
     rules:

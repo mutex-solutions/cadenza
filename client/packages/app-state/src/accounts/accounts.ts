@@ -56,6 +56,7 @@ const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many
 
 /** How an export's download ended, in words: only what the server knows, not whether the file arrived or imports. */
 export function exportSummary(s: Pick<ExportStatus, "state" | "files" | "missing_files">): string {
+  if (s.state === "busy") return "Another export of this account is still running. Wait for it or cancel it, then export again.";
   if (s.state !== "done") return "The export stopped before it was complete. Download it again.";
   const missing = s.missing_files
     ? `${n(s.missing_files, "file is", "files are")} missing or damaged: the index.html in it lists them.`

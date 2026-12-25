@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path"
+	"strings"
 	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -69,8 +70,11 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 		return ReportOutput{}, kernel.Unavailable("reporting is unavailable")
 	}
 	shown, err := s.d.CheckTarget(ctx, r.Path)
-	if err != nil {
-		if kernel.Is(err, kernel.KindNotFound) {
+	missing := kernel.Is(err, kernel.KindNotFound)
+	// A private link looks the same whether it exists or not, so its report is
+	// kept either way. The log tells the operator.
+	if err != nil && (!missing || !strings.HasPrefix(r.Path, "/s/")) {
+		if missing {
 			return ReportOutput{}, kernel.Invalid("there is no content at this address").WithFix("paste the link to the copy or file")
 		}
 		return ReportOutput{}, err
@@ -79,7 +83,7 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 	if err := s.d.Store.CreateReport(ctx, r); err != nil {
 		return ReportOutput{}, err
 	}
-	s.d.Log.Warn("content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path)
+	s.d.Log.Warn("content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path, "exists", !missing)
 	s.notify(ctx, *r)
 	return ReportOutput{ID: r.ID, Status: r.Status}, nil
 }

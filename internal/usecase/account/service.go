@@ -57,8 +57,9 @@ type Service struct {
 	mode      atomic.Value // string
 	mu        sync.RWMutex
 	suspended map[kernel.OwnerID]bool
-	quotas    map[kernel.OwnerID]Quota // accounts with their own limits
-	exports   map[kernel.OwnerID]*lastExport
+	quotas    map[kernel.OwnerID]Quota         // accounts with their own limits
+	exports   map[kernel.OwnerID][]*lastExport // oldest first (remember)
+	exporting map[kernel.OwnerID]string        // the id of the export running now (StartExport)
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
 	// onReport tells the admins about a stored report (OnReport).
@@ -88,7 +89,8 @@ func NewService(d Deps) *Service {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
-		exports:   map[kernel.OwnerID]*lastExport{},
+		exports:   map[kernel.OwnerID][]*lastExport{},
+		exporting: map[kernel.OwnerID]string{},
 		importing: map[kernel.OwnerID]bool{}}
 	s.mode.Store(s.defaultMode())
 	return s

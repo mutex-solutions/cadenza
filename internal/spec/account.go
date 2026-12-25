@@ -264,8 +264,9 @@ type ExportQuery struct {
 
 // ExportStatus is how the account's last export went.
 type ExportStatus struct {
-	// State is unknown (not started, or forgotten), running, done (the server
-	// sent all of it) or failed (the download stopped halfway).
+	// State is unknown (not started, or forgotten), running, busy (refused,
+	// since another export of the account is running), done (the server sent
+	// all of it) or failed (the download stopped halfway).
 	State string `json:"state"`
 	// Files is how many files the server put in whole.
 	Files int `json:"files"`

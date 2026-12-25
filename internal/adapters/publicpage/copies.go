@@ -88,13 +88,11 @@ func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
 func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	viewer, err := p.viewer(r.Context(), r)
 	if kernel.Is(err, kernel.KindUnauthorized) {
-		if err := p.d.Sharing.CheckPersonLink(r.Context(), r.PathValue("slug")); err != nil {
-			p.fail(w, err)
-			return
-		}
+		// Every address gets this answer, also one that leads nowhere: a
+		// stranger must not learn which exist.
 		back := url.QueryEscape("/s/" + r.PathValue("slug"))
-		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "This was shared with one person. " +
-			"Sign in to Cadenza here as them, and it opens.", Link: &link{"/signin?return=" + back, "Sign in"}, App: p.appBar(r)})
+		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "Pages like this one are shared with one person. " +
+			"If that is you, sign in to Cadenza here.", Link: &link{"/signin?return=" + back, "Sign in"}, App: p.appBar(r)})
 		return
 	}
 	if err != nil {

@@ -106,6 +106,13 @@ Committed changes aren't reaching apps and agents (`cadenza_bus_lag_events` over
 `cadenza_bus_held_events` and `cadenza_bus_open_batches`: a write that never ends holds everything after it. If it
 doesn't recover, restart the server (`kubectl -n <ns> rollout restart deploy/<api>`); apps catch up from the change log.
 
+### OpenCallsRefused
+
+One account may hold 200 live pages and waiting agents open at once; more are told to try again in 10 seconds.
+`cadenza_open_calls_refused_total` counts those. Nobody reaches it by normal use, so look for a client that opens
+connections in a loop: the ingress log shows which address calls `/api/v1/events/stream` or a `/wait` address most, and
+`cadenza_sse_streams` how many streams are open. If it goes on, suspend the account under **Admin → Accounts**.
+
 ### AppSignupsFull
 
 The phone app's sign-ups are limited to 30 an hour for the whole server and 5 for one address (an IPv6 /64), since
@@ -188,6 +195,8 @@ admins decide in the web app, under **Admin → Content reports**; see [Takedown
 
 A report stays open until someone decides it, also when the page is already gone (its link removed or its artifact
 deleted). `reject` closes such a report.
+A report about a private link (`/s/…`) is kept also when nothing was ever at that address, because the form must not
+tell whether a private link exists. The log line `content reported` then says `exists=false`: `reject` it.
 
 A **Block and report** is in the list **Reports** on the same page: open it, then dismiss it, remove the page or
 suspend the account. The actions below are for the reports from the public form.

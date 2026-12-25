@@ -2,9 +2,11 @@ package httpapi_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
@@ -23,11 +25,40 @@ func phishing() spec.ReportInput {
 
 func TestReportMustNameExistingContent(t *testing.T) {
 	h := newHarness(t)
-	for _, path := range []string{"/p/missing", "/s/missing", "/nope"} {
+	for _, path := range []string{"/p/missing", "/nope"} {
 		in := phishing()
 		in.URL = "https://cadenza.test" + path
 		if code, _ := h.call(t, "POST", "/api/v1/reports", "", in, nil); code != 400 {
 			t.Errorf("%s: %d", path, code)
+		}
+	}
+}
+
+// Signed out, a private link looks the same whether it exists or not, also to
+// somebody who reports it and then answers the report.
+func TestReportsDontTellWhetherAPrivateLinkExists(t *testing.T) {
+	h := newHarness(t)
+	id, _ := h.Public(t)
+	c, err := sharing.NewCopy(id, "person", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Slug = "abc"
+	if err := h.Store.Sharing().CreateCopy(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(path string) (answers [2]string) {
+		in := phishing()
+		in.URL = "https://cadenza.test" + path
+		var rep spec.ReportOutput
+		h.mustCall(t, "POST", "/api/v1/reports", "", in, &rep)
+		code, body := h.call(t, "POST", "/api/v1/reports/"+rep.ID+"/counter", "", spec.CounterInput{}, nil)
+		return [2]string{rep.Status, fmt.Sprint(code, strings.ReplaceAll(fmt.Sprint(body), rep.ID, "rp"))}
+	}
+	live := ask("/s/abc")
+	for _, path := range []string{"/s/missing", "/s/abc/files/missing", "/s/abc/other"} {
+		if got := ask(path); got != live {
+			t.Errorf("%s answers %q, a live link %q", path, got, live)
 		}
 	}
 }
