@@ -220,9 +220,12 @@ type SendInput struct {
 	// dashes or underscores. The same send again with it sends nothing and
 	// returns the first copy.
 	SendID string `json:"send_id,omitempty"`
-	// As is the handle the app showed the sender ("They will see you as").
-	// Without a live handle, theirs or a free one they typed goes live with
-	// the send; once one is live, As changes nothing.
+	// As is the handle the app showed the sender ("They will see you as"),
+	// always sent, also when it is live. Without a live handle, the kept one
+	// or a free one they typed goes live with the send. When it isn't theirs
+	// any more, nothing is sent: a conflict with reason "handle_changed", and
+	// the one they have now in Error.Free. Left out only by apps from before
+	// it, for which the kept one goes live.
 	As string `json:"as,omitempty"`
 }
 

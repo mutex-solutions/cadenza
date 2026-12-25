@@ -55,9 +55,9 @@ type SendInput struct {
 	HostID  string `json:"host_id,omitempty"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	SendID  string `json:"send_id,omitempty"`
 	// As is the handle the app showed the sender.
 	As string `json:"as,omitempty"`
-	SendID  string `json:"send_id,omitempty"`
 }
 
 // CopyContent is the frozen version a copy holds: never who made it, a person

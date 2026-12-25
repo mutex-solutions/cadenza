@@ -204,10 +204,9 @@ func TestASendMakesWhatWasShownLive(t *testing.T) {
 	if got := f.shared(t, f.bao); len(got) != 1 || got[0].From.Handle != "mai.tran" {
 		t.Fatalf("bao sees %+v", got)
 	}
-	_, err = f.Sharing.Send(ctx, mai, art, sharing.SendInput{To: "@chi", As: "another"})
-	must(t, err)
-	if p := f.people(t, mai); p.Handle != "mai.tran" {
-		t.Fatalf("a later send changed the handle to %q", p.Handle)
+	for _, as := range []string{"@mai.tran", ""} { // "" from an app from before
+		_, err = f.Sharing.Send(ctx, mai, f.work(t, mai), sharing.SendInput{To: "@chi", As: as})
+		must(t, err)
 	}
 }
 

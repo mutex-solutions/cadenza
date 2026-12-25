@@ -43,6 +43,10 @@ const ReasonDeleted = "deleted"
 // or looks like another: the answer never says which.
 const ReasonHandleNotFree = "handle_not_free"
 
+// ReasonHandleChanged is a conflict because the app showed the person a
+// handle that isn't theirs any more: nothing was sent.
+const ReasonHandleChanged = "handle_changed"
+
 // ReasonHandleTooSoon is a conflict because a handle changed not long ago.
 const ReasonHandleTooSoon = "handle_too_soon"
 

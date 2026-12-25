@@ -2,6 +2,7 @@ package account_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -67,8 +68,8 @@ func TestAnAdminTakesAHandleAway(t *testing.T) {
 	}
 	// A send whose line still showed the old one: nothing goes out.
 	_, err = e.Sharing.Send(ctx, bao, art.ArtifactID, sharing.SendInput{To: "@ana", As: "mai.boss"})
-	if !kernel.HasReason(err, kernel.ReasonHandleNotFree) {
-		t.Fatalf("sent under the handle taken away: %v", err)
+	if e, _ := errors.AsType[*kernel.Error](err); e == nil || e.Reason != kernel.ReasonHandleChanged || len(e.Free) != 1 || e.Free[0] != p.Suggested {
+		t.Fatalf("sent under the handle taken away: %+v", err)
 	}
 	// The next one goes out under the new one.
 	_, err = e.Sharing.Send(ctx, bao, art.ArtifactID, sharing.SendInput{To: "@ana"})

@@ -30,16 +30,34 @@ func TestOnlyPeopleFindPeople(t *testing.T) {
 		if code, _ := w.host.call(t, "GET", findPath+"?q=bao", token, nil, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
 			t.Errorf("%s: %d", name, code)
 		}
-		if code, _ := w.host.call(t, "GET", "/api/v1/people", token, nil, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
-			t.Errorf("%s reads the people: %d", name, code)
+		for i := range spec.Endpoints {
+			e := &spec.Endpoints[i]
+			if !tellsOfPeople(e) {
+				continue
+			}
+			path := strings.ReplaceAll(e.Path, "{id}", string(w.baoID))
+			if code, _ := w.host.call(t, e.Method, path, token, map[string]string{}, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
+				t.Errorf("%s: %s answers %d", name, e.Name, code)
+			}
 		}
 	}
 	w.host.mustCall(t, "GET", findPath+"?q=bao", session, nil, nil)
 	for i := range spec.Endpoints {
-		if e := &spec.Endpoints[i]; strings.HasPrefix(e.Path, "/api/v1/people") && e.Agent {
+		if e := &spec.Endpoints[i]; tellsOfPeople(e) && e.Agent {
 			t.Errorf("%s is an agent's", e.Name)
 		}
 	}
+	for i := range spec.Commands {
+		if c := &spec.Commands[i]; strings.Contains(c.Name, "people") || strings.Contains(c.Name, "handle") {
+			t.Errorf("the CLI and MCP have %s", c.Name)
+		}
+	}
+}
+
+// tellsOfPeople picks the calls whose answer tells of the people here: the
+// people pages, the accounts and how an account appears on a source.
+func tellsOfPeople(e *spec.Endpoint) bool {
+	return strings.HasPrefix(e.Path, "/api/v1/people") || strings.HasPrefix(e.Path, "/api/v1/accounts") || e.Name == "share-host-handle"
 }
 
 func TestFindingPeopleOverHTTP(t *testing.T) {

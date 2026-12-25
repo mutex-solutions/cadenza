@@ -1,7 +1,7 @@
 -- Everybody gets a handle. An account without a live one has one kept for it
 -- (kept), and a handle its owner gave up, lost or left with their account
 -- stays out of others' reach for a while (share_old_handles).
--- Keep in step with schema/postgres/0069_handles.sql.
+-- Keep in step with schema/postgres/0068_handles.sql.
 ALTER TABLE share_profiles ADD COLUMN kept TEXT NOT NULL DEFAULT '';
 ALTER TABLE share_profiles ADD COLUMN kept_from TEXT NOT NULL DEFAULT '';
 -- The live or kept handle in the form that look-alikes share

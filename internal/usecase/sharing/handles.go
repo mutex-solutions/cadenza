@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 // company's sign-in calls them, if it said.
 func (s *Service) keep(ctx context.Context, owner kernel.OwnerID, company string) (sharingdomain.Profile, error) {
 	p, err := s.d.Store.GetProfile(ctx, owner)
-	if err != nil || p.Handle != "" || p.Kept != "" || !s.publicMode() {
+	if err != nil || p.Handle != "" || s.stillKept(&p) || !s.publicMode() {
 		return p, err
 	}
 	a, err := s.d.Accounts.Get(ctx, owner)
@@ -30,7 +31,7 @@ func (s *Service) keep(ctx context.Context, owner kernel.OwnerID, company string
 		return p, err
 	}
 	err = s.changeProfile(ctx, owner, func(r Repo, now *sharingdomain.Profile) error {
-		if now.Handle == "" && now.Kept == "" {
+		if now.Handle == "" && !s.stillKept(now) {
 			if err := s.suggest(ctx, r, now, sharingdomain.Seeds(company, a.Email, now.Name, a.Name)); err != nil {
 				return err
 			}
@@ -39,6 +40,12 @@ func (s *Service) keep(ctx context.Context, owner kernel.OwnerID, company string
 		return nil
 	})
 	return p, err
+}
+
+// stillKept reports whether p has a kept handle that the operator didn't
+// reserve since.
+func (s *Service) stillKept(p *sharingdomain.Profile) bool {
+	return p.Kept != "" && !s.reserved.Has(p.Kept)
 }
 
 // KeepCompanyName keeps a handle made of what a company sign-in calls a new
@@ -90,22 +97,38 @@ func (s *Service) changeProfile(ctx context.Context, owner kernel.OwnerID, chang
 
 // goLive makes sure owner is seen by handle when something of theirs reaches
 // a person: as is what their app showed them, or "" from an app that shows
-// nothing, for which the kept one goes live. A live handle stays as it is.
+// nothing, for which the kept one goes live. Nothing reaches anybody under
+// another handle than the one shown.
 func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as string) error {
+	if !s.publicMode() {
+		return nil
+	}
+	handle := ""
+	if as != "" {
+		var err error
+		if handle, err = sharingdomain.HandleOf(as); err != nil {
+			return err
+		}
+	}
 	p, err := r.GetProfile(ctx, owner)
-	if err != nil || p.Handle != "" || !s.publicMode() {
+	if err != nil {
 		return err
+	}
+	if p.Handle != "" {
+		return stillLive(&p, handle)
 	}
 	if err := r.LockHandles(ctx); err != nil {
 		return err
 	}
-	if p, err = r.GetProfile(ctx, owner); err != nil || p.Handle != "" {
+	if p, err = r.GetProfile(ctx, owner); err != nil {
 		return err
 	}
-	if as != "" {
-		handle, err := sharingdomain.HandleOf(as)
-		if err != nil {
-			return err
+	if p.Handle != "" {
+		return stillLive(&p, handle)
+	}
+	if handle != "" {
+		if handle == p.Taken {
+			return errHandleChanged(handle, p.Kept)
 		}
 		if err := s.claimHandle(ctx, r, &p, handle); err != nil {
 			return err
@@ -125,6 +148,23 @@ func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as s
 	}
 	p.GoLive(p.Kept, s.d.Clock.Now())
 	return r.SaveProfile(ctx, p)
+}
+
+// stillLive refuses when the app showed another handle than the live one.
+func stillLive(p *sharingdomain.Profile, shown string) error {
+	if shown == "" || shown == p.Handle {
+		return nil
+	}
+	return errHandleChanged(shown, p.Handle)
+}
+
+// errHandleChanged says that the owner isn't shown any more, but now.
+func errHandleChanged(shown, now string) error {
+	out := kernel.Conflict("you are not @%s here any more", shown).WithFix("look at your @name and try again").WithReason(kernel.ReasonHandleChanged)
+	if now != "" {
+		out.Free = []string{now}
+	}
+	return out
 }
 
 // claimHandle makes a handle the owner chose live, if it is free. The caller
@@ -165,12 +205,11 @@ func (s *Service) claimHandle(ctx context.Context, r Repo, p *sharingdomain.Prof
 // has it or one that looks like it, live or kept, and it isn't held since
 // somebody else had it or an admin took it away.
 func (s *Service) free(ctx context.Context, r Repo, owner kernel.OwnerID, handle string) (bool, error) {
-	if s.reserved.Has(handle) {
-		return false, nil
-	}
-	// Live ones first: a deletion turns a live handle into a held one, and
-	// must not fall between the two looks.
-	if used, err := r.HandleInUse(ctx, handle, owner); err != nil || used {
+	// Every look is taken whatever the ones before found, so the time it takes
+	// doesn't tell why a handle isn't free. Live ones first: a deletion turns a
+	// live handle into a held one, and must not fall between the two looks.
+	used, err := r.HandleInUse(ctx, handle, owner)
+	if err != nil {
 		return false, err
 	}
 	old, err := r.OldHandlesLike(ctx, handle)
@@ -178,12 +217,10 @@ func (s *Service) free(ctx context.Context, r Repo, owner kernel.OwnerID, handle
 		return false, err
 	}
 	now := s.d.Clock.Now()
-	for i := range old {
-		if o := &old[i]; o.Held(now) && (o.Owner != owner || o.Why != sharingdomain.HandleChanged) {
-			return false, nil
-		}
-	}
-	return true, nil
+	held := slices.ContainsFunc(old, func(o sharingdomain.OldHandle) bool {
+		return o.Held(now) && (o.Owner != owner || o.Why != sharingdomain.HandleChanged)
+	})
+	return !used && !held && !s.reserved.Has(handle), nil
 }
 
 // errNotFree says the same whether a handle is somebody's, held, reserved or
