@@ -111,11 +111,13 @@ func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdoma
 		if owners != nil || !c.Shows(req.Version, req.Sync) {
 			continue
 		}
-		if s.pageState(ctx, c) == LinkTakenDown {
+		switch s.pageState(ctx, c) {
+		case LinkTakenDown:
 			down = true
-			continue
+		case LinkGone:
+		default:
+			owners = c
 		}
-		owners = c
 	}
 	if owners == nil && down {
 		return nil, errTakenDown()

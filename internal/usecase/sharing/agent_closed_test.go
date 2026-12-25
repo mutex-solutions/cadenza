@@ -160,3 +160,40 @@ func TestARestoredLinkIsGivenAgain(t *testing.T) {
 		t.Fatalf("%+v, %d pages made", out, remote.count())
 	}
 }
+
+// A page its source says is gone is not given as published: the owner is
+// asked. One that is hidden, or can't be looked at, may be back: it stays.
+func TestAGoneLinkIsNotGiven(t *testing.T) {
+	for by, makeLink := range linkMakers {
+		t.Run(by, func(t *testing.T) {
+			f := setup(t)
+			host, svc, remote, check := f.checked(t, false)
+			makeLink(t, f, svc, host)
+			for _, may := range []links{{state: sharing.LinkUnknown}, {state: sharing.LinkHidden}, {state: sharing.LinkGone, err: kernel.Unavailable("no answer")}} {
+				*check = may
+				out, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+				must(t, err)
+				if out.Status != sharingdomain.SharePublished || out.Link == "" || waitingFor(t, svc, f.ana) != 0 {
+					t.Fatalf("%+v: %+v, want the link", may, out)
+				}
+			}
+			remote.gone, *check = true, links{state: sharing.LinkGone}
+			f.wantAsked(t, svc, remote)
+		})
+	}
+}
+
+// Where agents publish without asking, the owner's gone link is not given
+// either: the agent makes a new one.
+func TestAGoneLinkOfTheOwnerIsReplacedByAnAgents(t *testing.T) {
+	f := setup(t)
+	host, svc, remote, check := f.checked(t, true)
+	_, err := svc.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: host})
+	must(t, err)
+	check.state = sharing.LinkGone
+	out, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+	must(t, err)
+	if out.Status != sharingdomain.SharePublished || remote.count() != 2 {
+		t.Fatalf("%+v, %d pages made", out, remote.count())
+	}
+}

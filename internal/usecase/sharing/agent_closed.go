@@ -8,13 +8,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// An agent never hears "published" with the link of a page that an admin took
-// down.
+// An agent never hears "published" with a link nobody can open: a page that
+// an admin took down, or that its source says is gone.
 
 // pageCheck bounds how long an agent waits for a source to say so.
 const pageCheck = 10 * time.Second
 
-// closedPages are the copies nobody can open, by id, with why: LinkTakenDown.
+// closedPages are the copies nobody can open, by id, with why: LinkGone or
+// LinkTakenDown.
 type closedPages map[string]LinkState
 
 // closedPages looks at the public links that could answer req. It may ask
@@ -35,7 +36,7 @@ func (s *Service) closedPages(ctx context.Context, req *sharingdomain.PublishReq
 		if !c.PublicOn(req.HostID) || c.Unfinished() {
 			continue
 		}
-		if state := s.pageState(ctx, c); state == LinkTakenDown {
+		if state := s.pageState(ctx, c); state == LinkGone || state == LinkTakenDown {
 			closed[c.ID] = state
 		}
 	}
