@@ -95,8 +95,9 @@ async function dropFile(name: string): Promise<void> {
   await page.dispatchEvent("body", "dragenter", { dataTransfer: dt });
   await page.dispatchEvent("body", "drop", { dataTransfer: dt });
   await page.getByRole("dialog", { name: "Upload 1 file" }).getByRole("button", { name: "Done" }).click();
+  // A picture's title has no ending, a text file's has.
   await page
-    .getByRole("link", { name: new RegExp(name.replace(".", "\\.")) })
+    .getByRole("link", { name: new RegExp(name.replace(/\.\w+$/, "")) })
     .first()
     .click();
 }
