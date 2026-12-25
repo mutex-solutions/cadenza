@@ -9,7 +9,16 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/guide"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
+
+// The pages example is JSON with links in it: outside a code block the docs
+// would draw them.
+func TestMCPReferenceShowsPagesAsCode(t *testing.T) {
+	if !strings.Contains(MCPReference(), "```json\n"+template.LayoutExample+"\n```") {
+		t.Error("the pages example is not in a code block")
+	}
+}
 
 func TestTypeScriptCoversTheSpec(t *testing.T) {
 	ts := TypeScript()

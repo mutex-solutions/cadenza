@@ -2,6 +2,7 @@ package mcphttp_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -289,4 +291,58 @@ func TestErrorsNameToolsAndArguments(t *testing.T) {
 			t.Errorf("%s %v: %s", c.tool, c.args, out)
 		}
 	}
+}
+
+// A cloud agent posts pages as data with no template, with the example the
+// post tool's description gives.
+func TestCloudAgentPostsPages(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	out, isErr := call(t, cs, "post", map[string]any{"title": "Review", "data": pagesExample(t, cs)})
+	if isErr || !strings.Contains(out, `"thread":"t_`) {
+		t.Fatalf("post: %s", out)
+	}
+	owner, _ := e.Owner(t)
+	list, err := e.Library.Library(context.Background(), owner, library.Query{})
+	if err != nil || len(list.Items) != 1 {
+		t.Fatalf("library: %+v %v", list.Items, err)
+	}
+	tv, err := e.Library.ThreadView(context.Background(), owner, list.Items[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if att := tv.Posts[0].Attachments; len(att) != 1 || att[0].Template != template.LayoutName || !strings.Contains(string(att[0].Data), `"pages":[{"id":"start"`) {
+		t.Fatalf("attachments = %+v", att)
+	}
+}
+
+func TestCloudAgentPostsBrokenPages(t *testing.T) {
+	_, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	out, isErr := call(t, cs, "post", map[string]any{"title": "Broken", "data": map[string]any{"$pages": []any{
+		map[string]any{"id": "a", "title": "A", "blocks": []any{map[string]any{"block": "paragraph", "value": "x"}}}}}})
+	if !isErr || !strings.Contains(out, "unknown block") {
+		t.Fatalf("broken pages: %s", out)
+	}
+}
+
+// pagesExample is the pages example in the post tool's description.
+func pagesExample(t *testing.T, cs *mcp.ClientSession) map[string]any {
+	t.Helper()
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var example map[string]any
+	for _, tool := range tools.Tools {
+		if i := strings.Index(tool.Description, `{"$pages"`); tool.Name == "post" && i >= 0 {
+			if err := json.Unmarshal([]byte(tool.Description[i:]), &example); err != nil {
+				t.Fatalf("the example in the post tool's description is not JSON: %v", err)
+			}
+		}
+	}
+	if example == nil {
+		t.Fatal("the post tool's description has no pages example")
+	}
+	return example
 }

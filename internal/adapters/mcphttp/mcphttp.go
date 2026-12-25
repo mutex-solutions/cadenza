@@ -17,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -118,8 +119,12 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 	}
 	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
 		Review: in.Review, Questions: in.Questions}
-	if in.Template != "" {
-		show.Attachments = append(show.Attachments, spec.Attachment{Template: in.Template, Data: media.RedactJSON(in.DataJSON())})
+	name := in.Template
+	if in.Pages() {
+		name = template.LayoutName
+	}
+	if name != "" {
+		show.Attachments = append(show.Attachments, spec.Attachment{Template: name, Data: media.RedactJSON(in.DataJSON())})
 	}
 	for i := range in.FileRefs {
 		f := in.FileRefs[i]

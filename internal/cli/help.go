@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // helpCommand handles a help request before any command runs: general help,
@@ -84,6 +85,18 @@ func helpRequested(c spec.Command, args []string) bool {
 	return false
 }
 
+// moreHelp is what a command's help says beyond its one line.
+var moreHelp = map[string]string{
+	"post": "Pages: for long work, lay out pages with no template. Save this as pages.json and run\n" +
+		"  cadenza post --title \"Review\" --data @pages.json\n\n" + template.LayoutExample + "\n\n" +
+		"Each page has an id, a title and 1 to 30 blocks; optionally a group, a heading the list of pages shows.\n" +
+		"A block has block and value (the blocks and shapes of `cadenza templates <name>`), and optionally\n" +
+		"name, label and folded (only the label shows until it is opened; needs a label).\n" +
+		"Markdown links go to a page or to a named block on it: [plan](#plan), [risks](#plan/risks).\n" +
+		"A link to nothing is refused. Files work as in templates: {\"file\": \"<path>\"}.\n" +
+		"At most 64 pages, 96 blocks and 20 files in all; 256 KB of data.",
+}
+
 // commandHelp prints one command's usage, flags, examples and exit codes.
 func (a *App) commandHelp(c command) {
 	if summary := strings.TrimSpace(c.Summary()); summary != "" {
@@ -94,6 +107,9 @@ func (a *App) commandHelp(c command) {
 	fmt.Fprintf(a.Stdout, "Usage:\n  cadenza %s\n", c.Usage)
 	if c.Example != "" {
 		fmt.Fprintf(a.Stdout, "\nExample:\n  cadenza %s\n", c.Example)
+	}
+	if more := moreHelp[c.Name]; more != "" {
+		fmt.Fprintf(a.Stdout, "\n%s\n", more)
 	}
 	fmt.Fprintln(a.Stdout, "\nFlags:")
 	flags := c.CurrentFlags()

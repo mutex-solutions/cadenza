@@ -320,7 +320,11 @@ func writeAttachments(w io.Writer, indent string, list []any) {
 			fmt.Fprintf(w, "%s- %s (%s)\n", indent, orDefault(a.File.Name, a.File.SHA256), a.File.Type)
 			continue
 		}
-		fmt.Fprintf(w, "%s- %s\n", indent, a.Template)
+		name := a.Template
+		if name == template.LayoutName {
+			name = "pages"
+		}
+		fmt.Fprintf(w, "%s- %s\n", indent, name)
 		writeLines(w, indent+"  ", template.ViewText(a.Data))
 	}
 }

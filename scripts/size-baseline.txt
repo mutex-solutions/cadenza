@@ -9,6 +9,5 @@ args internal/cli/client.go App.do 8
 args internal/e2e/perf_test.go agentCall 7
 func-lines client/packages/viewer/src/viewer.ts renderPost 130
 func-lines internal/adapters/httpapi/api_test.go TestShowAskWaitAnswerFlow 88
-func-lines internal/cli/cmd_show.go App.buildShow 83
 func-lines internal/cli/prepare/faststart.go fastStart 85
 func-lines internal/e2e/e2e_test.go TestDoneWhenScenario 126

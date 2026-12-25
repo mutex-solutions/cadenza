@@ -3,7 +3,7 @@
   "commands": [
     {
       "name": "post",
-      "usage": "post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]",
+      "usage": "post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID]",
       "summary": "Post a filled template or files: a new artifact, or a new version with --artifact.",
       "agent": true,
       "flags": [
@@ -532,7 +532,7 @@
   "mcp_tools": [
     {
       "name": "post",
-      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.",
+      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters. For long work pass pages as data, with no template: each page has an id, a title and blocks (the blocks of templates, each with block and value, and optionally name, label and folded). Markdown links go to a page (#id) or a named block on it (#id/name), as in the example. At most 64 pages, 30 blocks on a page, 96 in all. Example: {\"$pages\": [\n  {\"id\": \"start\", \"title\": \"Review\", \"blocks\": [\n    {\"block\": \"text\", \"value\": \"Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks).\"}]},\n  {\"id\": \"plan\", \"title\": \"Plan\", \"blocks\": [\n    {\"name\": \"steps\", \"block\": \"list\", \"label\": \"Steps\", \"value\": [\"Move the promo field\", \"Check both apps\"]},\n    {\"name\": \"risks\", \"block\": \"text\", \"label\": \"Risks\", \"folded\": true, \"value\": \"Old links may break. Back to the [start](#start).\"}]}\n]}",
       "remote_only": false,
       "arguments": [
         {
@@ -545,7 +545,7 @@
           "name": "data",
           "type": "object",
           "required": false,
-          "description": "the template's slots as a JSON object"
+          "description": "the template's slots as a JSON object; or, with no template, pages: {\"$pages\": [...]}"
         },
         {
           "name": "file_refs",

@@ -15,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // MaxWait caps one wait call: Codex and Cursor end MCP tool calls after about
@@ -26,7 +27,7 @@ type ShowArgs struct {
 	Title       string          `json:"title" jsonschema:"the artifact's title when starting one; also the version's title"`
 	Summary     string          `json:"summary,omitempty" jsonschema:"one or two sentences, markdown"`
 	Template    string          `json:"template,omitempty" jsonschema:"built-in or custom template name, e.g. ui-change; see the templates tool"`
-	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object"`
+	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object; or, with no template, pages: {\"$pages\": [...]}"`
 	Files       []string        `json:"files,omitempty" jsonschema:"local file paths to show as attachments (local server only)"`
 	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"refs of files already uploaded, to show"`
 	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"add a version to this artifact"`
@@ -203,6 +204,12 @@ const Instructions = "Cadenza lets you post your work to your human and ask them
 	"Several questions about one piece of work go with its post (questions), not on a web page. " +
 	"list shows what you may read or ask for; open reads it, or asks your human."
 
+// pagesHelp tells an agent how to lay out pages with no template, with an
+// example that posts as it is.
+const pagesHelp = "For long work pass pages as data, with no template: each page has an id, a title and blocks (the blocks of templates, " +
+	"each with block and value, and optionally name, label and folded). Markdown links go to a page (#id) or a named block on it (#id/name), as in the example. " +
+	"At most 64 pages, 30 blocks on a page, 96 in all. Example: " + template.LayoutExample
+
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
 var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "done", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
@@ -240,7 +247,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	}
 	s.AddReceivingMiddleware(readableArgumentErrors)
 	post := strings.Replace(desc("post", ""), "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
-	add(s, "post", post+" Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.", func(ctx context.Context, in ShowArgs) (any, error) {
+	add(s, "post", post+" Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters. "+pagesHelp, func(ctx context.Context, in ShowArgs) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
@@ -343,11 +350,14 @@ func (a ShowArgs) check() error {
 	switch {
 	case strings.TrimSpace(a.Title) == "" && a.ThreadID == "":
 		return kernel.Invalid("title is required").WithFix(`pass "title": "what this is"`)
-	case a.Data != nil && a.Template == "":
-		return kernel.Invalid("data needs a template").WithFix(`pass "template": a name from the templates tool`)
+	case a.Data != nil && a.Template == "" && !a.Pages():
+		return kernel.Invalid("data needs a template, or pages").
+			WithFix(`pass "template": a name from the templates tool, or "data": {"$pages": [...]} as in this tool's description`)
+	case a.Template != "" && a.Pages():
+		return kernel.Invalid(`"$pages" can't be used with a template`).WithFix(`leave out "template", or fill the template's slots`)
 	case a.Template != "" && a.Data == nil:
 		return kernel.Invalid("template needs data").WithFix(`pass "data": {"slot": …}; see the templates tool with that name`)
-	case a.Template == "" && len(a.Files) == 0 && len(a.FileRefs) == 0:
+	case a.Template == "" && !a.Pages() && len(a.Files) == 0 && len(a.FileRefs) == 0:
 		return kernel.Invalid("nothing to post").WithFix(`pass "template" with "data", or files`)
 	}
 	return nil
@@ -391,6 +401,12 @@ func RetryID(v any) string {
 	b, _ := json.Marshal(v)
 	h := sha256.Sum256(b)
 	return "auto-" + hex.EncodeToString(h[:12])
+}
+
+// Pages reports whether the data is laid out as pages, with no template.
+func (a ShowArgs) Pages() bool {
+	_, ok := a.Data[template.PagesKey]
+	return ok
 }
 
 // DataJSON returns the template data as JSON, or nil when there is none.

@@ -57,6 +57,9 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 
 // Check validates filled template data and renders it for the apps.
 func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage) (library.Checked, error) {
+	if name == template.LayoutName {
+		return s.checkLayout(version, data)
+	}
 	d, _, err := s.Lookup(ctx, owner, name, version)
 	if err != nil {
 		return library.Checked{}, err
@@ -69,11 +72,31 @@ func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, 
 	if err != nil {
 		return library.Checked{}, err
 	}
-	out := library.Checked{Version: d.Version, Files: res.Refs, View: view, Review: d.Review}
+	out := library.Checked{Version: d.Version, Files: res.Refs, View: view, Review: d.Review, Pages: len(d.Pages) > 0}
 	if text, choices, ok := d.Question(data); ok {
 		out.Question = &library.TemplateQuestion{Text: text, Choices: choices}
 	}
 	return out, nil
+}
+
+// checkLayout validates and renders pages an agent laid out with no template.
+func (s *Service) checkLayout(version int, data json.RawMessage) (library.Checked, error) {
+	if version != 0 && version != template.LayoutVersion {
+		return library.Checked{}, kernel.Invalid("pages have no version %d", version).WithFix("leave the version out")
+	}
+	l, err := template.ParseLayout(data)
+	if err != nil {
+		return library.Checked{}, err
+	}
+	res, err := l.Validate(template.Remote)
+	if err != nil {
+		return library.Checked{}, err
+	}
+	view, err := l.Render(s.render)
+	if err != nil {
+		return library.Checked{}, err
+	}
+	return library.Checked{Version: template.LayoutVersion, Files: res.Refs, View: view, Pages: true}, nil
 }
 
 // List returns built-ins, then custom templates.

@@ -36,6 +36,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   what waits, only the open ones, and **Use recommended for the rest**.
 - Web: **Skip** a question, and approve, change or reject wording an agent proposes. A question an agent took back says so.
 - Web: collect comments on a version while you review it, and send them together with **Approve** or **Ask for changes**.
+- Agents: a post can have pages, with no template made first: `cadenza post --title T --data '{"$pages": [...]}'`
+  (`cadenza post --help` has an example; the MCP `post` tool takes the same data). Links go to a page or a part,
+  long parts can be folded, and a saved template can declare pages too. Copies, `.cadenza` files and a moved
+  account keep every page. Older apps show all parts on one page.
+
 
 ### Changed
 

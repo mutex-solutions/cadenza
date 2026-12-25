@@ -100,35 +100,16 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 	if in.Title == "" {
 		return in, nil, noop, kernel.Invalid("--title is required").WithFix(`pass --title "what this is"`)
 	}
-	var paths []string
-	var tmplData json.RawMessage
-	var def template.Definition
-	name := f.str("template")
-	if name != "" {
-		raw, err := a.readData(f.str("data"))
-		if err != nil {
-			return in, nil, noop, err
-		}
-		if def, err = c.definition(ctx, name); err != nil {
-			return in, nil, noop, err
-		}
-		res, err := def.Validate(raw, template.Local)
-		if err != nil {
-			return in, nil, noop, err
-		}
-		for _, lf := range res.Paths {
-			paths = append(paths, lf.Path)
-		}
-		tmplData = raw
-	} else if f.str("data") != "" {
-		return in, nil, noop, kernel.Invalid("--data needs --template").WithFix("pass --template <name>; see `cadenza templates`")
+	name, paths, tmplData, def, err := a.showData(ctx, c, f)
+	if err != nil {
+		return in, nil, noop, err
 	}
 	if err := checkSummary(in.Summary); err != nil {
 		return in, nil, noop, err
 	}
 	filePaths := f.pos
 	if name == "" && len(filePaths) == 0 && len(refs) == 0 {
-		return in, nil, noop, kernel.Invalid("nothing to show").WithFix("pass --template with --data, or one or more files")
+		return in, nil, noop, kernel.Invalid("nothing to show").WithFix("pass --template with --data, pages (see cadenza post --help), or one or more files")
 	}
 	files, warnings, cleanup, err := a.prepareFiles(ctx, append(append([]string{}, paths...), filePaths...))
 	if err != nil {
@@ -154,12 +135,16 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		for _, p := range paths {
 			slots[p] = byPath[p].ref()
 		}
-		data, err := def.ReplacePaths(tmplData, slots)
+		replace, version := def.ReplacePaths, def.Version
+		if name == template.LayoutName {
+			replace, version = template.ReplaceLayoutPaths, template.LayoutVersion
+		}
+		data, err := replace(tmplData, slots)
 		if err != nil {
 			return in, nil, cleanup, err
 		}
 		data, warnings = redactData(data, warnings)
-		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: def.Version, Data: data})
+		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: version, Data: data})
 	}
 	addPlainFiles(&in, filePaths, byPath)
 	if err := addText(&in, fileText); err != nil {
@@ -175,6 +160,83 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		in.RetryID = retryID(c.sess.ID, "post", in)
 	}
 	return in, warnings, cleanup, nil
+}
+
+// showData reads --data and checks it: a filled template when --template names
+// one, pages when the data holds them. It returns the attachment's template
+// name, the local files the data points at, the data and the definition.
+func (a *App) showData(ctx context.Context, c *client, f *flags) (string, []string, json.RawMessage, template.Definition, error) {
+	var def template.Definition
+	name := f.str("template")
+	if name == "" && f.str("data") == "" {
+		return "", nil, nil, def, nil
+	}
+	raw, err := a.readData(f.str("data"))
+	if err != nil {
+		return "", nil, nil, def, err
+	}
+	if name == "" {
+		if !template.IsLayout(raw) {
+			return "", nil, nil, def, kernel.Invalid("--data needs --template, or pages").
+				WithFix(`pass --template <name>, or data with "$pages"; see cadenza post --help`)
+		}
+		res, err := c.checkLayout(ctx, raw)
+		if err != nil {
+			return "", nil, nil, def, err
+		}
+		return template.LayoutName, localPaths(res), raw, def, nil
+	}
+	if template.IsLayout(raw) {
+		return "", nil, nil, def, kernel.Invalid("%q can't be used with --template", template.PagesKey).
+			WithFix("leave out --template, or fill the template's slots")
+	}
+	if def, err = c.definition(ctx, name); err != nil {
+		return "", nil, nil, def, err
+	}
+	res, err := def.Validate(raw, template.Local)
+	if err != nil {
+		return "", nil, nil, def, err
+	}
+	return name, localPaths(res), raw, def, nil
+}
+
+// localPaths are the local files filled data names, in order.
+func localPaths(res template.Result) []string {
+	paths := make([]string, 0, len(res.Paths))
+	for _, lf := range res.Paths {
+		paths = append(paths, lf.Path)
+	}
+	return paths
+}
+
+// pagesSince is the first server release that shows pages.
+const pagesSince = "0.3.4"
+
+// checkLayout checks pages laid out with no template, before anything is
+// uploaded. A server from before pages would refuse them only after the
+// upload, as an unknown template: it is asked for its version first.
+func (c *client) checkLayout(ctx context.Context, raw json.RawMessage) (template.Result, error) {
+	l, err := template.ParseLayout(raw)
+	if err != nil {
+		return template.Result{}, err
+	}
+	res, err := l.Validate(template.Local)
+	if err != nil {
+		return template.Result{}, err
+	}
+	var v spec.Version
+	if err := c.call(ctx, "version", nil, nil, nil, &v); err != nil {
+		return template.Result{}, err
+	}
+	if spec.VersionOlder(v.Server, pagesSince) && !spec.FromCommit(v.Server) {
+		server := v.Server
+		if !spec.ValidVersion(server) {
+			server = "an unknown version"
+		}
+		return template.Result{}, kernel.Invalid("this server (%s) can't show pages", server).
+			WithFix("ask whoever runs the server to upgrade it to %s or newer, or post a template or files", pagesSince)
+	}
+	return res, nil
 }
 
 // definition finds a template: built-ins locally, custom ones from the server.

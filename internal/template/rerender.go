@@ -11,6 +11,8 @@ import (
 // again here from its source, by r. A View made on another server carries
 // that server's HTML, which is never trusted: only its markdown is kept.
 // Slots of unknown blocks are dropped; data that is not a View is refused.
+// A page map is kept when it still fits the slots; one that does not is
+// dropped, and every slot stays.
 func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 	var v View
 	if err := json.Unmarshal(view, &v); err != nil {
@@ -25,6 +27,18 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		slots = append(slots, s)
 	}
 	v.Slots = slots
+	if v.Pages = keptPages(v.Pages, slots); v.Pages == nil {
+		for i := range v.Slots {
+			v.Slots[i].Heading, v.Slots[i].Folded = "", false
+		}
+	}
+	for i := range v.Slots {
+		s := &v.Slots[i]
+		if !plainLine(s.Heading, MaxShortChars) {
+			s.Heading = ""
+		}
+		s.Folded = s.Folded && s.Heading != ""
+	}
 	return encode(v)
 }
 

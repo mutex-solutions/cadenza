@@ -27,6 +27,12 @@ type Definition struct {
 	// Review, when true, makes a post with this template ask for the owner's
 	// OK, as `cadenza post --review` does.
 	Review bool `json:"review,omitempty"`
+	// Pages, when set, groups the slots into pages: together they list every
+	// slot once, in the slots' order.
+	Pages []Page `json:"pages,omitempty"`
+	// layout marks pages an agent laid out directly (ParseLayout), which
+	// errors don't call a template.
+	layout bool
 }
 
 // Slot is one named place in a template, filled with one block.
@@ -38,8 +44,22 @@ type Slot struct {
 	Hint     string `json:"hint,omitempty"`  // one line for the agent: what goes here
 	// Max lowers the block's limit: characters for text and callout, items
 	// for list-like blocks, rows for table. 0 keeps the block's default. A
-	// template's only slot, if text, may raise it to MaxDocumentChars.
+	// template's only slot, if text and on no page, may raise it to
+	// MaxDocumentChars.
 	Max int `json:"max,omitempty"`
+	// Folded shows only the slot's label until the owner opens it. Only a
+	// template with pages may fold.
+	Folded bool `json:"folded,omitempty"`
+	// where names the slot in messages when it is a block of a layout.
+	where string
+}
+
+// place names the slot in messages.
+func (s Slot) place() string {
+	if s.where != "" {
+		return s.where
+	}
+	return fmt.Sprintf("slot %q", s.Name)
 }
 
 // QuestionSpec turns a choices slot into a question.
@@ -56,6 +76,8 @@ const (
 	maxUseForChars = 200
 	maxGuideChars  = MaxTextChars
 	maxHintChars   = MaxShortChars
+
+	maxSlotNameChars = 40
 )
 
 var (
@@ -142,7 +164,7 @@ func (d Definition) checkFields(c *checker) {
 	required := 0
 	for i, s := range d.Slots {
 		where := fmt.Sprintf("slot %d (%q)", i+1, s.Name)
-		if len(s.Name) > 40 || !slotNameRE.MatchString(s.Name) {
+		if len(s.Name) > maxSlotNameChars || !slotNameRE.MatchString(s.Name) {
 			c.add(where+" has a name that is not allowed",
 				`use up to 40 lowercase letters, digits and underscores, starting with a letter, e.g. "files_changed"`)
 		}
@@ -178,6 +200,7 @@ func (d Definition) checkFields(c *checker) {
 			c.add(where+" has a hint that is too long", fmt.Sprintf("keep hints under %d characters", maxHintChars))
 		}
 	}
+	d.checkPages(c)
 	if len(d.Slots) > 0 && required == 0 {
 		c.add("template has no required slot", `mark the main slot "required": true so posts are never empty`)
 	}
@@ -198,9 +221,10 @@ func (d Definition) checkFields(c *checker) {
 	}
 }
 
-// document reports whether the template is one text and nothing else.
+// document reports whether the template is one text and nothing else. A
+// text on a page is a part, however few there are.
 func (d Definition) document() bool {
-	return len(d.Slots) == 1 && d.Slots[0].Block == BlockText
+	return len(d.Pages) == 0 && len(d.Slots) == 1 && d.Slots[0].Block == BlockText
 }
 
 // maxData is the largest filled data, as JSON.

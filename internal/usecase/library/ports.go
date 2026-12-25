@@ -226,6 +226,8 @@ type Checked struct {
 	Question *TemplateQuestion
 	// Review is the template's default: posts with it ask for the owner's OK.
 	Review bool
+	// Pages says the view has pages. A post takes one set of them.
+	Pages bool
 }
 
 // TemplateQuestion is the question a post asks: a template's, with its fixed

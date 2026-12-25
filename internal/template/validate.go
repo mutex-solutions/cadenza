@@ -58,7 +58,7 @@ func (d Definition) Validate(data json.RawMessage, mode Mode) (Result, error) {
 		return Result{}, kernel.Internal(errors.New("bad mode"), "template: unknown validation mode %d", mode)
 	}
 	c, _ := d.check(data, mode)
-	if err := c.err(fmt.Sprintf("data for template %q", d.Name)); err != nil {
+	if err := c.err(d.subject()); err != nil {
 		return Result{}, err
 	}
 	return c.res, nil
@@ -107,7 +107,18 @@ func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string
 			out[s.Name] = n
 		}
 	}
+	if n := len(c.res.Paths) + len(c.res.Refs); len(d.Pages) > 0 && n > MaxPagedFiles {
+		c.add(fmt.Sprintf("%d files; the limit is %d across all pages", n, MaxPagedFiles), "show fewer files, or post a second artifact")
+	}
 	return c, out
+}
+
+// subject names the checked data when an error lists several problems.
+func (d Definition) subject() string {
+	if d.layout {
+		return "the pages"
+	}
+	return fmt.Sprintf("data for template %q", d.Name)
 }
 
 // exampleOrShape is a short hint of what valid data looks like.

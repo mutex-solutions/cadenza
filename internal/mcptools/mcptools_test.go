@@ -360,6 +360,7 @@ func TestReadableArgumentErrors(t *testing.T) {
 		{"post", map[string]any{"summary": "x"}, "missing argument title"},
 		{"post", map[string]any{"title": " "}, "title is required"},
 		{"post", map[string]any{"title": "x", "data": map[string]any{"a": 1}}, "data needs a template"},
+		{"post", map[string]any{"title": "x", "template": "note", "data": map[string]any{"$pages": []any{}}}, `"$pages" can't be used with a template`},
 		{"post", map[string]any{"title": "x"}, "nothing to post"},
 		{"open", map[string]any{"id": "t_1"}, `unknown argument id`},
 		{"open", map[string]any{}, "missing argument artifact"},

@@ -39,7 +39,7 @@ Agents run these; the agent guide covers each one.
 ### post
 
 ```sh
-cadenza post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]
+cadenza post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID]
 ```
 
 Post a filled template or files: a new artifact, or a new version with --artifact.

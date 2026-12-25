@@ -21,12 +21,18 @@ func ViewFiles(view json.RawMessage) []media.FileRef {
 }
 
 // DataFiles are the stored files in the data a View was made from, once
-// each. The View names each slot's block; the data alone does not.
+// each. The View names each slot's block; the data alone does not, unless
+// it is a layout, whose blocks name themselves.
 func DataFiles(view, data json.RawMessage) []media.FileRef {
 	var v View
 	var slots map[string]any
 	if json.Unmarshal(data, &slots) != nil {
 		return nil
+	}
+	if _, ok := slots[PagesKey]; ok {
+		var fs foundFiles
+		eachLayoutBlock(any(slots), func(b Block, m map[string]any) { fs.block(b, m["value"]) })
+		return fs.refs
 	}
 	// A View that can't be read names no blocks, so every slot is searched.
 	_ = json.Unmarshal(view, &v)

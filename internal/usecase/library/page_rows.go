@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // Access modes (RowAccess.Mode).
@@ -23,6 +24,10 @@ const (
 // said only for your own artifacts; a copy shared with you has none.
 func rowExtras(r PageRow, f RowFacts) RowExtras {
 	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK}
+	if x.Template == template.LayoutName {
+		// A row is named by its template; pages laid out directly are "pages".
+		x.Template = "pages"
+	}
 	if f.Template != "" {
 		only := r.Posts > 0 && r.Posts == r.QuestionPosts
 		x.QuestionOnly = &only

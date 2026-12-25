@@ -116,7 +116,7 @@ func flags(groups ...[]Flag) []Flag {
 // the guide lists them.
 var Commands = []Command{
 	{Name: "post", Agent: true,
-		Usage:   "post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]",
+		Usage:   "post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID]",
 		Help:    "Post a filled template or files: a new artifact, or a new version with --artifact.",
 		Example: `post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`,
 		Flags: flags(valued("title", "summary", "template", "data", "artifact", "notify-title", "retry-id", "ask"), switches("new", "review"),

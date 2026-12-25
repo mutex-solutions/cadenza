@@ -111,6 +111,18 @@ func (c *checker) optStr(m, out map[string]any, where, key string) {
 	}
 }
 
+// texts checks that the named fields of m are strings where they are given.
+func (c *checker) texts(where string, m map[string]any, keys ...string) bool {
+	good := true
+	for _, k := range keys {
+		if _, ok := m[k].(string); !ok && m[k] != nil {
+			c.add(fmt.Sprintf("%s field %q must be a string", where, k), `pass a JSON string, e.g. "..."`)
+			good = false
+		}
+	}
+	return good
+}
+
 // numOrStr accepts a JSON number or a short non-empty string such as "1.2 s".
 func (c *checker) numOrStr(where string, v any) (any, bool) {
 	switch x := v.(type) {

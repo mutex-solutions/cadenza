@@ -117,6 +117,14 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 		return
 	}
 	data, _ := r["data"].(string)
+	if name == template.LayoutName && s.d.Renderer != nil && data != "" {
+		if l, err := template.ParseLayout(json.RawMessage(data)); err == nil {
+			if view, err := l.Render(s.d.Renderer); err == nil {
+				r["view"] = string(view)
+				return
+			}
+		}
+	}
 	d, ok := lookupImportedTemplate(defs, name, rowInt(r["version"]))
 	if ok && s.d.Renderer != nil && data != "" {
 		if view, err := d.Render(json.RawMessage(data), s.d.Renderer); err == nil {

@@ -164,10 +164,11 @@ func questionPosts(posts []Post, qs []Question) map[string]bool {
 
 // questionPost says whether a post with these attachments is only a
 // question: a decision, or a single block whose template asked one (asked).
+// Pages are work whatever is asked with them.
 func questionPost(atts []Attachment, asked bool) bool {
 	if len(atts) != 1 {
 		return false
 	}
 	name := atts[0].Template
-	return name == DecisionTemplate || name != "" && asked
+	return name == DecisionTemplate || name != "" && name != template.LayoutName && asked
 }

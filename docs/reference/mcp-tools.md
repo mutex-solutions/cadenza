@@ -13,14 +13,24 @@ Every tool returns JSON text. A failed call returns the error text with `isError
 
 ## post
 
-Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters.
+Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters. For long work pass pages as data, with no template: each page has an id, a title and blocks (the blocks of templates, each with block and value, and optionally name, label and folded). Markdown links go to a page (#id) or a named block on it (#id/name), as in the example. At most 64 pages, 30 blocks on a page, 96 in all. Example:
+
+```json
+{"$pages": [
+  {"id": "start", "title": "Review", "blocks": [
+    {"block": "text", "value": "Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks)."}]},
+  {"id": "plan", "title": "Plan", "blocks": [
+    {"name": "steps", "block": "list", "label": "Steps", "value": ["Move the promo field", "Check both apps"]},
+    {"name": "risks", "block": "text", "label": "Risks", "folded": true, "value": "Old links may break. Back to the [start](#start)."}]}
+]}
+```
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `title` | string | yes | the artifact's title when starting one; also the version's title |
-| `data` | object | no | the template's slots as a JSON object |
+| `data` | object | no | the template's slots as a JSON object; or, with no template, pages: {"$pages": [...]} |
 | `file_refs` | array of object | no | refs of files already uploaded, to show |
 | `files` | array of string | no | local file paths to show as attachments (local server only) |
 | `new_thread` | boolean | no | start a new artifact |

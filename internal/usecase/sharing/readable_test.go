@@ -31,3 +31,33 @@ func TestReadableRendersTemplateMarkdownHere(t *testing.T) {
 		t.Fatal("the stored copy changed")
 	}
 }
+
+// A copy carries every page, also folded parts; its HTML is made here and a
+// page map that does not fit is dropped without losing a part.
+func TestReadableKeepsPages(t *testing.T) {
+	s := &Service{d: Deps{Renderer: mark{}}}
+	view := func(pages string) json.RawMessage {
+		return json.RawMessage(`{"template":"@pages","version":1,"slots":[` +
+			`{"name":"intro","block":"text","label":"Start","value":{"md":"x","html":"<script>"}},` +
+			`{"name":"risks","block":"text","label":"Plan / Risks","heading":"Risks","folded":true,"value":{"md":"y","html":"<script>"}}],` +
+			`"pages":` + pages + `}`)
+	}
+	for _, pages := range []string{`"plan"`, `[{"id":"start","title":"Start","slots":"intro"}]`} {
+		odd := &Copy{Content: CopyContent{Post: library.PostView{Attachments: []library.AttachmentView{{Template: "@pages", Data: view(pages)}}}}}
+		if got := string(s.Readable(odd).Post.Attachments[0].Data); !strings.Contains(got, "<p>here: x</p>") || !strings.Contains(got, "<p>here: y</p>") {
+			t.Errorf("a map of the wrong type took the content with it: %s", got)
+		}
+	}
+	c := &Copy{KeyID: "k_remote", Content: CopyContent{Title: "T", Post: library.PostView{Attachments: []library.AttachmentView{
+		{Template: "@pages", Data: view(`[{"id":"start","title":"Start","slots":["intro"]},{"id":"plan","title":"Plan","slots":["risks"]}]`)},
+		{Template: "@pages", Data: view(`[{"id":"start","title":"Start","slots":["intro","nowhere"]},{"id":"plan","title":"<b>","slots":["intro"]}]`)}}}}}
+	a := s.Readable(c).Post.Attachments
+	good, bad := string(a[0].Data), string(a[1].Data)
+	if !strings.Contains(good, `"pages":[{"id":"start","title":"Start","slots":["intro"]},{"id":"plan","title":"Plan","slots":["risks"]}]`) ||
+		!strings.Contains(good, `"folded":true`) || !strings.Contains(good, "<p>here: y</p>") || strings.Contains(good, "<script") {
+		t.Errorf("a copy must keep its pages and folded parts: %s", good)
+	}
+	if strings.Contains(bad, `"pages"`) || strings.Contains(bad, `"folded"`) || !strings.Contains(bad, "<p>here: x</p>") || !strings.Contains(bad, "<p>here: y</p>") {
+		t.Errorf("a map that does not fit goes, every part stays: %s", bad)
+	}
+}

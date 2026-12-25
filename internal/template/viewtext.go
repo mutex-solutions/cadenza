@@ -1,7 +1,6 @@
 package template
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -9,16 +8,30 @@ import (
 // ViewText is a View as plain text, for reading where nothing renders it:
 // each slot's label, then the words in its value in order. Markdown stays
 // as written; rendered HTML and file references are left out. Table rows, key
-// numbers, checklist items and a chart's rows of data take one line each.
+// numbers, checklist items and a chart's rows of data take one line each. In a view
+// with pages each page starts with its title on a line of its own.
 func ViewText(view json.RawMessage) string {
 	var v View
-	dec := json.NewDecoder(bytes.NewReader(view))
-	dec.UseNumber() // figures stay as they were posted
-	if dec.Decode(&v) != nil {
+	if v.read(view, true) != nil { // figures stay as they were posted
 		return ""
 	}
 	var b strings.Builder
+	title := map[string]string{} // by the first slot of each page
+	for _, p := range v.Pages {
+		if len(p.Slots) > 0 {
+			title[p.Slots[0]] = p.Title
+		}
+	}
 	for _, s := range v.Slots {
+		if t, ok := title[s.Name]; ok {
+			if b.Len() > 0 {
+				b.WriteString("\n")
+			}
+			b.WriteString("# " + t + "\n")
+		}
+		if len(v.Pages) > 0 {
+			s.Label = s.Heading
+		}
 		lines := slotLines(s)
 		if len(lines) == 0 {
 			continue

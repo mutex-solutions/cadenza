@@ -28,6 +28,7 @@ func searchTests() map[string]func(*testing.T, Store) {
 		"SearchWithoutAccents": testSearchWithoutAccents,
 		"SearchPlaceNames":     testSearchPlaceNames,
 		"SearchAgentNames":     testSearchAgentNames,
+		"SearchPageTitles":     testSearchPageTitles,
 	}
 }
 

@@ -224,6 +224,7 @@ type checked struct {
 	refs     []media.FileRef
 	question *TemplateQuestion
 	review   bool
+	pages    bool // an attachment has pages
 }
 
 // withReview adds the review question a post asks for: with --review,
@@ -242,69 +243,6 @@ func (c *checked) withReview(asked bool) error {
 	}
 	c.question = &TemplateQuestion{Text: ReviewQuestion, Review: true, NameVersion: true}
 	return nil
-}
-
-// checkAttachments checks every attachment and collects its files, before
-// any transaction opens.
-func (s *Service) checkAttachments(ctx context.Context, a Actor, in []AttachmentInput) (checked, error) {
-	c := checked{atts: make([]Attachment, len(in))}
-	for i, at := range in {
-		switch {
-		case at.Template != "" && at.File != nil:
-			return c, kernel.Invalid("attachment %d has both a template and a file", i+1).WithFix("send one or the other")
-		case at.Template != "":
-			if err := s.checkTemplate(ctx, a, i, at, &c); err != nil {
-				return c, err
-			}
-		case at.File != nil:
-			if err := at.File.Validate(); err != nil {
-				return c, err
-			}
-			f := *at.File
-			c.atts[i] = Attachment{Index: i, File: &f}
-			c.addFile(f)
-		default:
-			return c, kernel.Invalid("attachment %d is empty", i+1).WithFix("give it a template or a file")
-		}
-	}
-	return c, nil
-}
-
-// checkTemplate checks attachment i, a filled template, into c.
-func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at AttachmentInput, c *checked) error {
-	tc, err := s.templates.Check(ctx, a.Owner, at.Template, at.Version, at.Data)
-	if err != nil {
-		return err
-	}
-	c.atts[i] = Attachment{Index: i, Template: at.Template, Version: tc.Version, Data: at.Data, View: tc.View}
-	for _, f := range tc.Files {
-		c.addFile(f)
-	}
-	c.review = c.review || tc.Review
-	if tc.Question == nil {
-		return nil
-	}
-	if c.question != nil {
-		return kernel.Invalid("a post can ask only one question").WithFix("use one options attachment per post")
-	}
-	c.question = tc.Question
-	return nil
-}
-
-// addFile adds a file and its preview, if it has one.
-func (c *checked) addFile(f media.FileRef) {
-	c.refs = append(c.refs, f)
-	if f.PreviewSHA256 != "" {
-		c.refs = append(c.refs, previewRef(f))
-	}
-}
-
-func hashes(refs []media.FileRef) []string {
-	out := make([]string, 0, len(refs))
-	for _, r := range refs {
-		out = append(out, r.SHA256)
-	}
-	return out
 }
 
 func (s *Service) showOutput(ctx context.Context, a Actor, p *Post) (ShowOutput, error) {
