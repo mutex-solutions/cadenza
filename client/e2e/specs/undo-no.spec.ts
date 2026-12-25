@@ -63,7 +63,12 @@ async function askToPublish({ page, app, cadenza }: Fixtures, key: string, title
   await client.call("grant-add", {
     body: { artifact_id: id, scope: "machine", subject_id: machines.find((m) => m.name === "macbook")!.id },
   });
+  // An agent asks only where agents may not publish: the switch is off just while it asks.
+  const { hosts } = await client.call("share-hosts");
+  const host = hosts.find((h) => h.name === "Mutex share")!;
+  await client.call("share-host-set", { params: { id: host.id }, body: { agents_may_publish: false } });
   const asked = await app.agent("s3").run(["share", id, "--to", "Mutex share"]);
+  await client.call("share-host-set", { params: { id: host.id }, body: { agents_may_publish: host.agents_may_publish } });
   expect(asked.code, asked.stderr).toBe(2);
   await page.goto("/shared");
   const { request_id: request } = JSON.parse(asked.stdout) as { request_id: string };

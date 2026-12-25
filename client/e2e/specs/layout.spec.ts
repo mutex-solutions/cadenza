@@ -132,12 +132,16 @@ for (const size of [
     await page.goto(`/a/${id}/edit`);
     const body = page.getByRole("textbox", { name: "Body" });
     await expect(body).toHaveValue(/long canvas/);
+    // The page hears of the version only after something was written: before, it would just show the new text.
+    await page.context().setOffline(true);
     await newVersion(client, id);
     await body.fill(line.repeat(61));
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await page.context().setOffline(false);
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.getByRole("button", { name: "Publish" }).click();
-    const why = page.getByText(/published, discarded or deleted somewhere else/);
+    // Publish waits for one of the three choices; why is said above the text.
+    await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
+    const why = page.getByText(/You published version 2 somewhere else/);
     await expect(why).toBeVisible();
     await expect(why).toBeInViewport({ ratio: 1, timeout: 1000 });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
