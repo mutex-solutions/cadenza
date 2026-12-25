@@ -275,49 +275,20 @@ const maxDecisions = 200
 // decisions are the owner's answers and comments in t that their agent has
 // picked up, oldest first: the latest maxDecisions.
 func (s *Service) decisions(ctx context.Context, a Actor, t *Thread, posts []Post) ([]Decision, error) {
-	reps, err := s.store.ListReplies(ctx, a.Owner, t.ID)
-	if err != nil {
+	picked, err := s.store.PickedUp(ctx, a.Owner, t.ID, maxDecisions)
+	if err != nil || len(picked) == 0 {
 		return nil, err
-	}
-	var picked []Reply
-	for i := range reps {
-		if reps[i].DeliveredAt != nil {
-			picked = append(picked, reps[i])
-		}
-	}
-	if len(picked) == 0 {
-		return nil, nil
-	}
-	if len(picked) > maxDecisions {
-		picked = picked[len(picked)-maxDecisions:]
-	}
-	qs, err := s.store.ListQuestions(ctx, a.Owner, t.ID)
-	if err != nil {
-		return nil, err
-	}
-	asked := map[string]string{}
-	for i := range qs {
-		asked[qs[i].ID] = qs[i].Text
 	}
 	version := map[string]int{}
 	for i := range posts {
 		version[posts[i].ID] = posts[i].Seq
 	}
-	who := s.refs(a.Owner)
 	out := make([]Decision, 0, len(picked))
 	for i := range picked {
 		r := &picked[i]
-		d := Decision{ID: r.ID, Kind: r.Kind, Question: asked[r.QuestionID], Choice: r.Choice, Text: r.Text, Verdict: r.Verdict,
-			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped,
-			PostID: r.PostID, Version: version[r.PostID], Mine: r.SessionID == a.SessionID, CreatedAt: kernel.Millis(r.CreatedAt)}
-		ref, err := who.of(ctx, r.SessionID)
-		if err != nil {
-			return nil, err
-		}
-		if ref != nil {
-			d.ForAgent, d.ForMachine = ref.Agent, ref.Machine
-		}
-		out = append(out, d)
+		out = append(out, Decision{ID: r.ID, Kind: r.Kind, Question: r.Question, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict,
+			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, PostID: r.PostID, Version: version[r.PostID],
+			ForAgent: r.ForAgent, ForMachine: r.ForMachine, Mine: r.SessionID == a.SessionID, CreatedAt: kernel.Millis(r.CreatedAt)})
 	}
 	return out, nil
 }

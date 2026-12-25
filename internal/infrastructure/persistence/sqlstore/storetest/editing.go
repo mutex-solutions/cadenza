@@ -3,6 +3,7 @@ package storetest
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ func editingTests() map[string]func(*testing.T, Store) {
 		"SessionPolicy":       testSessionPolicy,
 		"MadeBy":              testMadeBy,
 		"LeftUnread":          testLeftUnread,
+		"PickedUp":            testPickedUp,
 		"OpenQuestionsBefore": testOpenQuestionsBefore,
 		"ThreadSessions":      testThreadSessions,
 		"EditRemoveRaces":     testEditRemoveRaces,
@@ -436,6 +438,54 @@ func testLeftUnreadReplies(t *testing.T, s Store, w editWork, next library.Actor
 	}
 	if got := left(next, 100); len(got) != 1 || !got[0].Sent.IsZero() {
 		t.Fatalf("replies that were picked up count: %+v", got)
+	}
+}
+
+// PickedUp lists only what the agent picked up, the latest limit of them
+// oldest first, each with its question and whom it was for.
+func testPickedUp(t *testing.T, s Store) {
+	w := newEditWork(t, s, "Plan")
+	r := s.Library()
+	must(t, r.CreateQuestion(ctx, &library.Question{ID: "q_pick", Owner: owner, ThreadID: w.thread, PostID: w.post, SessionID: w.a.SessionID,
+		Text: "Ship?", Status: librarydomain.QuestionOpen, RetryID: "q_pick", CreatedAt: t0}))
+	for i, x := range []struct{ id, question, session string }{
+		{"r_1", "q_pick", w.a.SessionID}, {"r_2", "", w.a.SessionID}, {"r_3", "", "s_gone"}, {"r_unread", "", w.a.SessionID},
+	} {
+		must(t, r.CreateReply(ctx, &library.Reply{ID: x.id, Owner: owner, ThreadID: w.thread, PostID: w.post, QuestionID: x.question,
+			SessionID: x.session, Kind: librarydomain.ReplyNote, Text: x.id, Seq: int64(i + 1), CreatedAt: t0}))
+		if x.id != "r_unread" {
+			if ok, err := r.MarkReplyDelivered(ctx, owner, x.id, t0); err != nil || !ok {
+				t.Fatalf("pick up %s: %v %v", x.id, ok, err)
+			}
+		}
+	}
+	_, machine, err := s.Access().GetAgentSessionNamed(ctx, owner, w.a.SessionID)
+	must(t, err)
+	testPickedUpList(t, s, w, machine)
+}
+
+func testPickedUpList(t *testing.T, s Store, w editWork, machine string) {
+	r := s.Library()
+	for _, c := range []struct {
+		o     kernel.OwnerID
+		limit int
+		want  string
+	}{{owner, 10, "r_1 r_2 r_3"}, {owner, 2, "r_2 r_3"}, {"o_2", 10, ""}} {
+		got, err := r.PickedUp(ctx, c.o, w.thread, c.limit)
+		must(t, err)
+		var ids []string
+		for _, p := range got {
+			ids = append(ids, p.ID)
+		}
+		if strings.Join(ids, " ") != c.want {
+			t.Fatalf("picked up for %s with limit %d: %v, want %s", c.o, c.limit, ids, c.want)
+		}
+	}
+	got, err := r.PickedUp(ctx, owner, w.thread, 10)
+	must(t, err)
+	about := []string{got[0].Question, got[0].ForAgent, got[0].ForMachine, got[1].Question, got[2].ForAgent, got[2].ForMachine}
+	if want := []string{"Ship?", w.a.Agent, machine, "", "", ""}; !slices.Equal(about, want) || machine == "" {
+		t.Fatalf("the question, the agent and the computer it was for: %q, want %q", about, want)
 	}
 }
 

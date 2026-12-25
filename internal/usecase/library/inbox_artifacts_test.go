@@ -19,7 +19,7 @@ import (
 
 type perArtifactStore struct {
 	library.Store
-	threads, policies, lists, made, undelivered, left, askedSince int
+	threads, policies, lists, made, undelivered, left, askedSince, replies, questions, picked int
 }
 
 func (s *perArtifactStore) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
@@ -40,6 +40,21 @@ func (s *perArtifactStore) LeftUnread(ctx context.Context, a library.Actor, wind
 func (s *perArtifactStore) AskedSince(ctx context.Context, a library.Actor, since time.Time) ([]library.AskingSession, error) {
 	s.askedSince++
 	return s.Store.AskedSince(ctx, a, since)
+}
+
+func (s *perArtifactStore) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {
+	s.replies++
+	return s.Store.ListReplies(ctx, owner, threadID)
+}
+
+func (s *perArtifactStore) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
+	s.questions++
+	return s.Store.ListQuestions(ctx, owner, threadID)
+}
+
+func (s *perArtifactStore) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]library.PickedUp, error) {
+	s.picked++
+	return s.Store.PickedUp(ctx, owner, threadID, limit)
 }
 
 func (s *perArtifactStore) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, archived bool, limit int) ([]library.ThreadRow, error) {
@@ -163,4 +178,35 @@ func (n *namedOnce) Session(ctx context.Context, owner kernel.OwnerID, id string
 func (n *namedOnce) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
 	n.apart++
 	return n.Sessions.MachineName(ctx, owner, id)
+}
+
+// An agent that reads its artifact gets the owner's answers it picked up from
+// one read, with the question and whom each was for; the owner's access panel
+// names the maker without reading the artifact a second time.
+func TestAnArtifactsDecisionsAndItsAccessPanelReadOnce(t *testing.T) {
+	f := setup(t)
+	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{NewThread: true, Title: "Task", Text: "Go on?", Why: "It is ready", IfYes: "I go on", IfNo: "I stop", RetryID: "q"})
+	mustOK(t, err)
+	_, err = f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Text: "yes"})
+	mustOK(t, err)
+	resp, err := f.Library.Responses(ctx, f.a)
+	mustOK(t, err)
+	mustOK(t, f.Library.Ack(ctx, f.a, resp.Cursor))
+	store := &perArtifactStore{Store: f.Store.Library()}
+	named := namedOnce{Sessions: f.Access}
+	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock, Sessions: &named, Permissions: f.Permission})
+	c, err := s.ReadArtifact(ctx, f.a, ask.ThreadID)
+	mustOK(t, err)
+	if len(c.Decisions) != 1 || c.Decisions[0].Question != "Go on?" || c.Decisions[0].Text != "yes" || c.Decisions[0].ForMachine != "vm-03" || !c.Decisions[0].Mine {
+		t.Fatalf("decisions: %+v", c.Decisions)
+	}
+	if store.picked != 1 || store.replies != 0 || store.questions != 0 || named.apart != 0 {
+		t.Fatalf("the decisions cost %d reads of what was picked up, %d of all replies, %d of all questions and %d of single sessions; want 1, 0, 0, 0",
+			store.picked, store.replies, store.questions, named.apart)
+	}
+	acc, err := s.ArtifactAccess(ctx, f.owner, ask.ThreadID)
+	mustOK(t, err)
+	if acc.Maker == nil || acc.Maker.SessionID != f.a.SessionID || acc.Maker.Machine != "vm-03" || len(acc.Editors) != 1 || store.threads != 0 {
+		t.Fatalf("the access panel: maker %+v, %d editors, %d more reads of the artifact, want the maker, 1 and 0", acc.Maker, len(acc.Editors), store.threads)
+	}
 }
