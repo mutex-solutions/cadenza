@@ -44,6 +44,7 @@ func TestFor(t *testing.T) {
 		{"phone app", []string{"client/apps/mobile/app/index.tsx"}, Set{Web: true, UI: true, Android: true, E2E: true}},
 		{"phone e2e script", []string{"scripts/android-e2e.sh"}, Set{Go: true, Android: true, E2E: true}},
 		{"phone workflow", []string{".github/workflows/android-e2e.yml"}, Set{Android: true, E2E: true}},
+		{"vulnerability scan", []string{".github/workflows/security-scan.yml", ".trivyignore.yaml"}, Set{Go: true}},
 		{"image", []string{"Dockerfile"}, Set{Go: true, Web: true}},
 		{"web image", []string{"web.Dockerfile"}, Set{Go: true, Web: true}},
 		{"Makefile", []string{"Makefile"}, Set{Go: true, Web: true, UI: true}},

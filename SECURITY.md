@@ -153,8 +153,12 @@ What the operator of a Public server should know:
 
 ## Supply chain
 
-Dependencies are pinned and at least 14 days old when adopted; CI runs vulnerability and secret scans. Releases
-publish `checksums.txt`, which `cadenza upgrade` and the install scripts check. The release workflow signs the
+Dependencies are pinned and at least 14 days old when adopted. CI scans for secrets, and for known vulnerabilities in
+every lockfile, the pinned pnpm and the server and web images. A change does not merge while a high or critical one has
+a fix, except for the dated exceptions in [.trivyignore.yaml](.trivyignore.yaml). `main` and the newest release branch
+are scanned again every day ([how a finding is handled](CONTRIBUTING.md#vulnerability-scan)).
+
+Releases publish `checksums.txt`, which `cadenza upgrade` and the install scripts check. The release workflow signs the
 container images from v0.3.4 on, and that file and the Android APK from v0.3.5 on, with keyless
 [Cosign](https://docs.sigstore.dev/): the signature says which workflow of this repository made them, and there is no
 key to steal. `cadenza upgrade` and the

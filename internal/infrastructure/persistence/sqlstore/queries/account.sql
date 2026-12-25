@@ -51,6 +51,9 @@ SELECT COUNT(*) FROM threads WHERE owner_id = sqlc.arg(owner_id);
 -- name: SumFileBytes :one
 SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = sqlc.arg(owner_id);
 
+-- name: SumAllFileBytes :one
+SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files;
+
 -- name: CountMachines :one
 SELECT COUNT(*) FROM machines WHERE owner_id = sqlc.arg(owner_id) AND removed_at IS NULL;
 

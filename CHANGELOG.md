@@ -76,9 +76,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   long parts can be folded, and a saved template can declare pages too. Copies, `.cadenza` files and a moved
   account keep every page. Older apps show all parts on one page.
 
-- Server: `/metrics` has `cadenza_accounts`, `cadenza_stored_bytes` and `cadenza_emails_total` (sent and failed).
-  The hosted alert rules warn on a sudden rise in accounts, emails or stored files and when emails fail. The log says why
-  an invite email failed.
+- Server: `/metrics` shows signs of abuse: new accounts by how the person joined (`cadenza_accounts_created_total`),
+  emails sent and failed (`cadenza_emails_total`), the number of accounts (`cadenza_accounts`) and the bytes they store
+  together (`cadenza_stored_bytes`). An email counts as sent once the mail server took it. The hosted alert rules
+  (`deploy/hosted/monitoring/alerts.yml`) warn on a sudden rise in sign-ups, emails or stored files and at the sixth
+  failed email in half an hour, and the runbook says what to do. The log says why an invite email failed.
 - Server: a test runs every PostgreSQL migration as a database user that only owns its database, so an upgrade
   never needs a superuser.
 - Settings → Pictures, on the web and the phone: Smaller files (as before) or Keep sharp, which stores new PNG pictures
@@ -476,7 +478,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Security
 
-- Server and CLI: `golang.org/x/net` 0.64.0 fixes CVE-2026-97044 and CVE-2026-97047. Cadenza did not call the affected
+- Server: `golang.org/x/net` 0.64.0 fixes CVE-2026-97044 and CVE-2026-97047. Cadenza did not call the affected
   code, but scanners reported the server image.
 
 ## v0.3.3

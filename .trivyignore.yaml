@@ -1,0 +1,12 @@
+# Exceptions of the vulnerability scan (CONTRIBUTING.md "Vulnerability scan").
+# Fix first; an exception is the last resort. Each names one vulnerability, the
+# files and exact package versions it is for, why, and when it ends, at most 90
+# days ahead (TestScanExceptions).
+vulnerabilities:
+  - id: GHSA-fmhr-2h97-2qjq
+    paths:
+      - client/apps/mobile/Gemfile.lock
+    purls:
+      - pkg:gem/rubyzip@3.7.1
+    statement: rubyzip 3.9.0 has the fix but is not 14 days old yet. fastlane uses it on release runners, for our own builds only.
+    expired_at: 2027-01-05

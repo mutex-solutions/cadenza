@@ -1,53 +1,64 @@
-# Tests of the growth rules in alerts.yml, scraped every 30 seconds as on Hosted. In this folder:
+# Tests of the abuse rules in alerts.yml, scraped every 30 seconds as on Hosted. In this folder:
 #   promtool test rules alerts_test.yml
 rule_files: [alerts.yml]
 evaluation_interval: 30s
 tests:
-  - name: 20 accounts, 5 GB, 100 emails and 5 failures are quiet
+  - name: 50 sign-ups, 10 GB, 297 emails and 5 failures are quiet
     interval: 30s
     input_series:
-      - {series: cadenza_accounts, values: '100x200 120x200'}
-      - {series: cadenza_stored_bytes, values: '0x200 5368709120x200'}
-      - {series: 'cadenza_emails_total{result="sent"}', values: '7x200 102x200'}
-      - {series: 'cadenza_emails_total{result="failed"}', values: '2x200 7x200'}
+      - {series: 'cadenza_accounts_created_total{by="signup"}', values: '100x200 150x900'}
+      - {series: cadenza_stored_bytes, values: '0x200 10737418240x900'}
+      - {series: 'cadenza_emails_total{result="sent"}', values: '7x200 299x900'}
+      - {series: 'cadenza_emails_total{result="failed"}', values: '2x200 7x900'}
     promql_expr_test:
-      - {expr: 'count(count_over_time(ALERTS[3h]))', eval_time: 200m, exp_samples: []}
+      - {expr: 'count(count_over_time(ALERTS[9h]))', eval_time: 540m, exp_samples: []}
 
-  - name: one more of each warns at once, and stops an hour later
+  - name: one more of each warns at once, and stops when its time is over
     interval: 30s
     input_series:
-      - {series: cadenza_accounts, values: '100x200 121x200'}
-      - {series: cadenza_stored_bytes, values: '0x200 5368709121x200'}
-      - {series: 'cadenza_emails_total{result="sent"}', values: '7x200 102x200'}
-      - {series: 'cadenza_emails_total{result="failed"}', values: '2x200 8x200'}
+      - {series: 'cadenza_accounts_created_total{by="signup"}', values: '100x200 151x900'}
+      - {series: cadenza_stored_bytes, values: '0x200 10737418241x900'}
+      - {series: 'cadenza_emails_total{result="sent"}', values: '7x200 302x900'}
+      - {series: 'cadenza_emails_total{result="failed"}', values: '2x200 8x900'}
     promql_expr_test:
       - {expr: 'count(ALERTS{alertstate="firing"})', eval_time: 100m, exp_samples: []}
       - expr: count by (alertname) (ALERTS{alertstate="firing"})
         eval_time: 101m
         exp_samples:
-          - {labels: '{alertname="SignupsJump"}', value: 1}
-          - {labels: '{alertname="StorageJump"}', value: 1}
-          - {labels: '{alertname="EmailsJump"}', value: 1}
+          - {labels: '{alertname="SignupJump"}', value: 1}
+          - {labels: '{alertname="StorageGrowingFast"}', value: 1}
+          - {labels: '{alertname="EmailJump"}', value: 1}
           - {labels: '{alertname="EmailsFailing"}', value: 1}
-      - {expr: 'count(ALERTS{alertstate="firing"})', eval_time: 162m, exp_samples: []}
+      # Half an hour for failed emails, an hour for sign-ups and emails, six hours for stored bytes.
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 162m
+        exp_samples:
+          - {labels: '{alertname="StorageGrowingFast"}', value: 1}
+      - {expr: 'count(ALERTS{alertstate="firing"})', eval_time: 462m, exp_samples: []}
+
+  - name: accounts made by invite or SSO are not sign-ups
+    interval: 30s
+    input_series:
+      - {series: 'cadenza_accounts_created_total{by="signup"}', values: '0x200 5x200'}
+      - {series: 'cadenza_accounts_created_total{by="invite"}', values: '0x200 400x200'}
+      - {series: 'cadenza_accounts_created_total{by="sso"}', values: '0x200 400x200'}
+    promql_expr_test:
+      - {expr: 'count(count_over_time(ALERTS[3h]))', eval_time: 200m, exp_samples: []}
 
   - name: a delete before the rise does not hide it
     interval: 30s
     input_series:
-      # One account goes, then 21 come. 2 GiB go, then 6 GiB come.
-      - {series: cadenza_accounts, values: '100x200 99x10 120x100'}
-      - {series: cadenza_stored_bytes, values: '10737418240x200 8589934592x10 15032385536x100'}
+      # 2 GiB go, then 10 GiB and a byte come: 8 GiB more than six hours ago.
+      - {series: cadenza_stored_bytes, values: '10737418240x200 8589934592x10 19327352833x100'}
     promql_expr_test:
       - expr: count by (alertname) (ALERTS{alertstate="firing"})
         eval_time: 110m
         exp_samples:
-          - {labels: '{alertname="SignupsJump"}', value: 1}
-          - {labels: '{alertname="StorageJump"}', value: 1}
+          - {labels: '{alertname="StorageGrowingFast"}', value: 1}
 
   - name: deleting alone is quiet
     interval: 30s
     input_series:
-      - {series: cadenza_accounts, values: '500x200 100x200'}
       - {series: cadenza_stored_bytes, values: '53687091200x200 0x200'}
     promql_expr_test:
       - {expr: 'count(count_over_time(ALERTS[3h]))', eval_time: 200m, exp_samples: []}
@@ -55,10 +66,10 @@ tests:
   - name: a new pod with the same totals is quiet
     interval: 30s
     input_series:
-      - {series: 'cadenza_accounts{pod="a"}', values: '500x200 stale'}
-      - {series: 'cadenza_accounts{pod="b"}', values: '_x202 500x200'}
       - {series: 'cadenza_stored_bytes{pod="a"}', values: '53687091200x200 stale'}
       - {series: 'cadenza_stored_bytes{pod="b"}', values: '_x202 53687091200x200'}
+      - {series: 'cadenza_accounts_created_total{pod="a",by="signup"}', values: '900x200 stale'}
+      - {series: 'cadenza_accounts_created_total{pod="b",by="signup"}', values: '_x202 0x200'}
       - {series: 'cadenza_emails_total{pod="a",result="sent"}', values: '900x200 stale'}
       - {series: 'cadenza_emails_total{pod="b",result="sent"}', values: '_x202 0x200'}
     promql_expr_test:

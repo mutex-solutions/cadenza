@@ -100,26 +100,11 @@ func TestPlainSMTPToAnotherComputerFailsLoudly(t *testing.T) {
 	if err := local.Send(context.Background(), account.Mail{To: "a@example.com", Subject: "s", Text: "t"}); err != nil || !local.Enabled() {
 		t.Fatalf("local plain: %v", err)
 	}
-}
-
-// Every message the mail server took and every attempt that failed is
-// counted, for the operator's alert on a sudden rise.
-func TestSendsAreCounted(t *testing.T) {
-	addr, _ := plainServer(t)
-	mail := account.Mail{To: "a@example.com", Subject: "s", Text: "t"}
-	local := mailerTo(t, "smtp://localhost:25", addr)
-	for range 2 {
-		if err := local.Send(context.Background(), mail); err != nil {
-			t.Fatal(err)
-		}
+	if sent, failed := remote.Counts(); sent != 0 || failed != 1 {
+		t.Errorf("remote counts %d sent, %d failed", sent, failed)
 	}
-	if sent, failed := local.Sent(); sent != 2 || failed != 0 {
-		t.Fatalf("local: %d sent, %d failed", sent, failed)
-	}
-	remote := mailerTo(t, "smtp://relay.example.com:25", addr)
-	_ = remote.Send(context.Background(), mail)
-	if sent, failed := remote.Sent(); sent != 0 || failed != 1 {
-		t.Fatalf("remote: %d sent, %d failed", sent, failed)
+	if sent, failed := local.Counts(); sent != 1 || failed != 0 {
+		t.Errorf("local counts %d sent, %d failed", sent, failed)
 	}
 }
 
@@ -130,7 +115,7 @@ func TestAMessageTheServerTookIsSentHoweverItSaysGoodbye(t *testing.T) {
 		addr, _ := plainServerWithGoodbye(t, bye)
 		m := mailerTo(t, "smtp://localhost:25", addr)
 		err := m.Send(context.Background(), account.Mail{To: "a@example.com", Subject: "s", Text: "t"})
-		if sent, failed := m.Sent(); err != nil || sent != 1 || failed != 0 {
+		if sent, failed := m.Counts(); err != nil || sent != 1 || failed != 0 {
 			t.Fatalf("goodbye %q: err %v, %d sent, %d failed", bye, err, sent, failed)
 		}
 	}

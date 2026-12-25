@@ -45,7 +45,7 @@ type Mailer struct {
 	mu      sync.Mutex
 	problem error
 
-	sent, failed atomic.Uint64
+	sent, failed atomic.Int64
 }
 
 var _ account.Mailer = (*Mailer)(nil)
@@ -97,9 +97,9 @@ func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
 	return err
 }
 
-// Sent is how many messages the mail server took and how many attempts
-// failed since the start, for metrics.
-func (m *Mailer) Sent() (sent, failed uint64) { return m.sent.Load(), m.failed.Load() }
+// Counts are how many emails were sent and how many failed since the server
+// started (for metrics and alerts).
+func (m *Mailer) Counts() (sent, failed int64) { return m.sent.Load(), m.failed.Load() }
 
 func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)

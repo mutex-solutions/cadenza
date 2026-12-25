@@ -212,9 +212,8 @@ Any agent that can run a command can use the [CLI](docs/reference/cli.md); agent
 
 ## Get the mobile app
 
-- **Android:** [download the test build](https://github.com/mutex-solutions/cadenza/releases/latest/download/cadenza-android-arm64.apk)
-  (ARM64) and open the file to install it. For about half an hour after a new release the file is still being built:
-  take the one before from the [Releases page](https://github.com/mutex-solutions/cadenza/releases) then.
+- **Android:** on the [releases page](https://github.com/mutex-solutions/cadenza/releases), download
+  `cadenza-android-arm64.apk` (ARM64) from the newest release that has it, and open the file to install it.
 - **iPhone:** in testing on TestFlight, by invitation for now. Write to <admin@mutex.solutions> from the email address
   of your Apple account. <!-- TESTFLIGHT-LINK -->
 

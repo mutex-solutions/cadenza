@@ -117,6 +117,70 @@ An address that used its 5 gets the same answer and no code. `cadenza_app_signup
 those, and the log has one warning an hour. A shared office address can reach it. If it climbs for everybody, the
 ingress is missing from `CADENZA_TRUSTED_PROXIES`, so every phone has the proxy's address.
 
+### SignupJump
+
+More than 50 accounts were made by open sign-up in an hour (`cadenza_accounts_created_total{by="signup"}`; invited
+people and SSO are counted apart).
+
+1. Was there a launch, a post or a talk? Then it is good news. Watch [EmailJump](#emailjump) and
+   [StorageGrowingFast](#storagegrowingfast).
+2. Look at the new accounts in the web app, under **Admin → Users**. Many addresses at one unknown domain, or names
+   that look made up, are a script.
+3. To stop it, [close sign-up](#close-sign-up).
+4. Disable the bad accounts under **Admin → Users**. Check that Turnstile is on; Admin shows it.
+
+#### Close sign-up
+
+Set `CADENZA_SIGNUP=invite` in the API's environment and restart it. New addresses then get no account, and codes
+already sent to them stop working. Existing accounts keep working and can still sign in, and invites still make
+accounts. Set it back to `open` when it is over. `/api/v1/version` shows the mode in force as `signup`.
+
+### EmailJump
+
+The server gave the mail server more than 300 emails in an hour, sent or failed. All kinds count together: sign-in
+codes, invites, address checks, and the emails about reports and takedowns. Each new report is one email to every admin.
+
+1. With [SignupJump](#signupjump): somebody makes accounts in bulk. Follow that section.
+2. Without it: somebody may be asking for codes for addresses that are not theirs. The server's log has no client
+   addresses, so find who sends those requests at the edge (Cloudflare) and block them there.
+3. With open sign-up every address that asks gets an email. [Close sign-up](#close-sign-up) and only existing accounts
+   get codes.
+4. Many new reports under **Admin → Content reports**: the emails are about those, and closing sign-up doesn't stop
+   them, since the report form needs no account. Block the senders at the edge, and check that Turnstile is on.
+5. Check the mail provider's page for bounces and complaints. Too many of them can get the sender blocked.
+
+### EmailsFailing
+
+The mail server refused or did not answer more than 5 emails in half an hour (`cadenza_emails_total{result="failed"}`).
+People may not get their sign-in codes or invites; who signs in with a passkey or a password is not affected. An email
+the mail server took counts as sent, however the connection ended after it.
+
+1. Look in the log. `/healthz` also says when the settings stop every email.
+   - Sign-in codes: `sending a sign-in email failed`, with a reason and the mail server's code.
+   - Invites sent when sharing something: `sending an invite email failed`.
+   - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines, which
+     start with `emailing the reporter` and `emailing the account`.
+   - Account invites: `sending an invite email failed`. The person who invited also sees it in the app.
+   - Not logged: a failed address check. The person who asked sees it in the app. With no line in the log it is
+     this; ask for a sign-in code yourself, and if that fails too, the log says why.
+2. Every email fails: is the mail provider up, is its password still valid, is its sending limit used?
+3. Only some fail: the mail server refuses the addresses. With many new addresses it is a script; see
+   [EmailJump](#emailjump).
+
+### StorageGrowingFast
+
+All accounts together store over 10 GB more than at the lowest point of the last 6 hours (`cadenza_stored_bytes`; a
+file two accounts hold counts twice). Files deleted before the rise don't hide it.
+
+1. Find who: **Admin → Users** shows what each account stores.
+2. A few accounts that look like abuse: disable them. Disabling keeps their files; delete the account to remove them.
+3. Real use: give the account a limit there (**Storage limit**), or lower `CADENZA_QUOTA_MB` for all accounts without
+   their own.
+4. Many new accounts that each store a little: [close sign-up](#close-sign-up).
+
+`cadenza_stored_bytes` and `cadenza_accounts` are read once a minute. If the database can't answer in 2 seconds, both
+are missing from `/metrics` until it can, and the log says so once.
+
 ### ReportWaiting
 
 A takedown notice, an abuse report or a **Block and report** has waited a day for a decision. The owner and the
@@ -133,40 +197,6 @@ suspend the account. The actions below are for the reports from the public form.
 A takedown was answered with a counter-notice and the waiting period (10–14 business days) is over. Unless the
 person who sent the notice told us they filed a court action, restore the content (`restore`); if they did, keep
 it down for good with `uphold` and a note.
-
-### SignupsJump
-
-The server has over 20 accounts more than at the lowest point of the last hour (`cadenza_accounts`). Accounts made and
-deleted again in between are not counted. Look at the newest ones in the web app under **Admin → Users**, at the end of
-the list: many addresses of one made-up domain, or names that are random letters, are somebody's script. Open each and
-choose **Disable**.
-
-If it goes on, close sign-up: set `CADENZA_SIGNUP=invite` and restart. Everybody who has an account keeps it and signs
-in as before. Meanwhile only admins can invite people, and somebody new who is sent a copy by email can't sign up to see
-it. Set it back to `open` when it is over.
-
-### EmailsJump
-
-Cadenza sent or tried to send more than 100 emails in an hour (`cadenza_emails_total`). Every sign-in code, email check
-and invite is one, and one that failed counts too: with [EmailsFailing](#emailsfailing), look there first.
-With [SignupsJump](#signupsjump) it is the same event. Alone, somebody asks for sign-in codes for other people's
-addresses, or one account sends many invites. Each address and each account already has a limit, so the harm is to
-the sender's reputation: if the mail provider complains, close sign-up as above.
-
-### EmailsFailing
-
-The mail server refused or did not answer more than 5 emails in half an hour (`cadenza_emails_total{result="failed"}`).
-If it takes none, nobody gets a sign-in code or an invite meanwhile; people who use a passkey or a password are not
-affected. The log says why (`connecting to the mail server failed`, `the mail server refused the sign-in`). Check that the mail
-server is up, that the password in `CADENZA_SMTP_URL` still works and that the network lets the server reach it.
-
-### StorageJump
-
-Stored files grew by more than 5 GB since the lowest point of the last hour (`cadenza_stored_bytes`: what counts against
-the accounts' limits). **Admin → Users** shows how much each account stores, never what: open the newest ones. A new
-account that fills its limit at once and publishes pages is the usual abuse. You can read only what is public: a link
-somebody sent you, or the page kept with a report under **Admin → Content reports**. If it is abuse, choose **Disable**.
-Many new accounts doing so is [SignupsJump](#signupsjump).
 
 ## Takedown notices
 

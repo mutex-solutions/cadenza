@@ -176,9 +176,9 @@ are shown for reference and are not enforced as account quotas.
 - **Reports:** anyone reports a page or file at `https://cadenza.mutex.solutions/report`. Each report logs a
   `content reported` warning and raises `cadenza_reports_open`; the `ReportWaiting` alert opens a ticket if one
   waits a day. Decisions, counter-notices and the 10-business-day wait are in the runbook.
-- **Open sign-up:** `/metrics` has `cadenza_accounts`, `cadenza_emails_total` and `cadenza_stored_bytes`. The
-  alerts `SignupsJump`, `EmailsJump` and `StorageJump` open a ticket on a sudden rise; `CADENZA_SIGNUP=invite`
-  closes sign-up while accounts keep working (runbook).
+- **Open sign-up:** `/metrics` has `cadenza_accounts_created_total`, `cadenza_accounts`, `cadenza_emails_total` and
+  `cadenza_stored_bytes`. The alerts `SignupJump`, `EmailJump` and `StorageGrowingFast` tell of a sudden rise;
+  `CADENZA_SIGNUP=invite` closes sign-up while accounts keep working (runbook).
 - **Takedown:** disabling a report makes its address, and everything under it, answer `451`, with a link to the
   counter-notice form.
 - **Rate limits** on every call that needs no sign-in, and quotas per account (above).

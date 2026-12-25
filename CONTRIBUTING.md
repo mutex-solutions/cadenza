@@ -182,7 +182,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   and `docs` (link and drift checks of `docs/` and the README).
   Other prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
   templates and the workflows that are not part of CI run only the size and baseline checks and the release
-  workflow test. **A file no rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a
+  workflow test; the vulnerability scan's workflow and exceptions count as Go. **A file no rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a
   rule when that is too much. A change to CI itself runs everything, and so does every push to main. Files `make gen` writes
   (`docs/cadenza.md`, `internal/guide/`, `api.gen.ts`) count as Go, so hand edits meet the generated-files
   check.
@@ -212,11 +212,11 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   reporting without failing the build. The PR that fixes it removes the line. The nightly **CI health**
   workflow fails when an entry is older than 30 days or its issue is closed. Never retry a test until it
   passes.
-- **Which checks count.** GitHub doesn't block a merge on a check, so whoever merges looks first: **CI passed** and
-  **Secret scan** must be green. **CI passed** fails when any job that ran failed, was cancelled or never got a
-  runner, and passes when jobs were skipped because their part did not change. **Benchmark verdict** and
-  **Bundle size against main** only advise: they comment on the pull request and run only when their part changed;
-  review them like a failing test.
+- **Which checks count.** `main` requires two checks: **CI passed** and **Secret scan**. Whoever merges also looks
+  that **security-gate** ([Vulnerability scan](#vulnerability-scan)) is green. **CI passed** fails when any job that
+  ran failed, was cancelled or never got a runner, and passes when jobs were skipped because their part did not
+  change. **Benchmark verdict** and **Bundle size against main** only advise: they comment on the pull request and
+  run only when their part changed; review them like a failing test.
 - **Merging.** `main` takes changes through pull requests with one approval and every review thread resolved, and
   merges are squashed. There is no merge queue: when main moved since your last run and touches the same part,
   update the branch and let CI run again. (The workflows also know `merge_group`, for the day a queue is turned
@@ -224,6 +224,41 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 - **CI time.** Each run's **CI passed** job prints how long the attempt took and warns past 10 minutes; the
   nightly **CI health** workflow reports the median and slowest of the last 50 pull request runs
   (`cadenza-check ci-time`) and warns when the median is over.
+
+### Vulnerability scan
+
+The **Security scan** workflow looks for known vulnerabilities with [Trivy](https://trivy.dev), and its one job
+**security-gate** is a required check. It reads every lockfile, development dependencies included, and the pinned pnpm
+itself on every pull request, and the server and web images when Go or web code changed. Pushes to `main` and release
+branches scan everything, and so does a daily run, which also starts the scan of the newest release branch. When one of
+those fails, or the daily run cannot start the other, an issue opens, or the open one gets a comment.
+
+- **Blocks:** a high or critical vulnerability that has a fix, an operating system past its end of life, a scan that
+  could not run, and a vulnerability database older than a day.
+- **Only shown**, in the run's summary: medium and low ones, and those without a fix.
+- `govulncheck` in CI stays: it finds Go vulnerabilities that our code really calls, whatever their severity.
+
+It can fail on a pull request that did not touch the dependency, because the vulnerability became known today. Fix it
+in a pull request of its own; the others pass after they are updated from `main`. To see the same result locally
+(needs `trivy`, `jq` and, for an image, Docker):
+
+```sh
+scripts/security-scan.sh                    # the lockfiles
+docker build -t cadenza . && scripts/security-scan.sh lockfiles cadenza
+```
+
+Handle a finding in this order:
+
+1. **Upgrade** the package, or the one that brings it in (`go get`, `pnpm why -r <package>`). For an image, move the
+   base image's tag and digest. For pnpm itself, move `packageManager` in
+   [client/package.json](client/package.json); an exception for it has the path `package-lock.json`.
+2. **Override** an npm package that its parent holds back, in `overrides` of
+   [client/pnpm-workspace.yaml](client/pnpm-workspace.yaml), and test what uses it. Or remove it, if nothing here does.
+3. **Make an exception**, only when no fix can be used yet, for example because it is not 14 days old. Add it to
+   [.trivyignore.yaml](.trivyignore.yaml) with the exact id, files and package version, the reason, and a date at most
+   90 days ahead. From that date it blocks again. When the last one goes, leave `vulnerabilities: []`.
+
+A fix that ships goes to the live release branch too ([RELEASING.md](RELEASING.md)).
 
 ## Pull requests
 

@@ -1,6 +1,6 @@
 # Alerts for the hosted service. severity "page" wakes the on-call person;
 # "ticket" waits for working hours. Every alert links to its runbook section.
-# A Go test checks that every cadenza_* metric named here exists in /metrics; alerts_test.yml tests the growth rules.
+# A Go test checks that every cadenza_* metric named here exists in /metrics; alerts_test.yml tests the abuse rules.
 groups:
   - name: cadenza-availability
     rules:
@@ -81,6 +81,38 @@ groups:
           summary: "Sign-ups from the phone app are refused for an address that used its share of the hour"
           runbook: docs/maintainers/hosted-runbook.md#appsignupsfull
 
+  # Signs of abuse on a server with open sign-up. The thresholds are examples a
+  # small server does not reach on a normal day; raise them as it grows.
+  # increase() estimates a little high (under 1% at a scrape every 30 seconds), so floor() gives whole accounts and
+  # emails. Stored bytes are compared with their lowest value in the window: a delete before the rise hides nothing,
+  # and a new pod, which is a new series, changes nothing.
+  - name: cadenza-abuse
+    rules:
+      - alert: SignupJump
+        expr: floor(sum(increase(cadenza_accounts_created_total{by="signup"}[1h]))) > 50
+        labels: {severity: page}
+        annotations:
+          summary: "More than 50 people signed up in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#signupjump
+      - alert: EmailJump
+        expr: floor(sum(increase(cadenza_emails_total[1h]))) > 300
+        labels: {severity: page}
+        annotations:
+          summary: "The server sent, or tried to send, more than 300 emails in an hour"
+          runbook: docs/maintainers/hosted-runbook.md#emailjump
+      - alert: EmailsFailing
+        expr: floor(sum(increase(cadenza_emails_total{result="failed"}[30m]))) > 5
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than 5 emails failed in half an hour: sign-in codes and invites may not arrive"
+          runbook: docs/maintainers/hosted-runbook.md#emailsfailing
+      - alert: StorageGrowingFast
+        expr: max(cadenza_stored_bytes) - min(min_over_time(cadenza_stored_bytes[6h])) > 10 * 1024 ^ 3
+        labels: {severity: ticket}
+        annotations:
+          summary: "Accounts stored more than 10 GB of new files in 6 hours"
+          runbook: docs/maintainers/hosted-runbook.md#storagegrowingfast
+
   - name: cadenza-takedown
     rules:
       - alert: ReportWaiting
@@ -96,33 +128,3 @@ groups:
         annotations:
           summary: "A counter-noticed takedown's waiting period ended: restore it or record court action"
           runbook: docs/maintainers/hosted-runbook.md#restoredue
-
-  # Sign-up is open: a sudden rise in accounts, email or stored files is abuse until shown otherwise.
-  # Gauges are compared with the lowest value of the last hour: a delete before the rise hides nothing, and a new
-  # pod, which is a new series, changes nothing. increase() estimates a little high, so floor() gives whole emails.
-  - name: cadenza-growth
-    rules:
-      - alert: SignupsJump
-        expr: max(cadenza_accounts) - min(min_over_time(cadenza_accounts[1h])) > 20
-        labels: {severity: ticket}
-        annotations:
-          summary: "More than 20 new accounts in an hour"
-          runbook: docs/maintainers/hosted-runbook.md#signupsjump
-      - alert: EmailsJump
-        expr: floor(sum(increase(cadenza_emails_total[1h]))) > 100
-        labels: {severity: ticket}
-        annotations:
-          summary: "More than 100 emails sent or tried in an hour"
-          runbook: docs/maintainers/hosted-runbook.md#emailsjump
-      - alert: EmailsFailing
-        expr: floor(sum(increase(cadenza_emails_total{result="failed"}[30m]))) > 5
-        labels: {severity: ticket}
-        annotations:
-          summary: "More than 5 emails failed in half an hour: sign-in links and invites may not arrive"
-          runbook: docs/maintainers/hosted-runbook.md#emailsfailing
-      - alert: StorageJump
-        expr: max(cadenza_stored_bytes) - min(min_over_time(cadenza_stored_bytes[1h])) > 5 * 1024 * 1024 * 1024
-        labels: {severity: ticket}
-        annotations:
-          summary: "More than 5 GB of new files in an hour"
-          runbook: docs/maintainers/hosted-runbook.md#storagejump

@@ -64,6 +64,9 @@ type Service struct {
 	// onReport tells the admins about a stored report (OnReport).
 	onReport         func(ctx context.Context, id string, by kernel.OwnerID)
 	canAcceptInvites func(context.Context) (bool, error)
+	// signedUp and invited count the accounts made since the server started
+	// (SignedUp, Invited).
+	signedUp, invited atomic.Int64
 	// syncMu orders merges of synced settings (settings_sync.go).
 	syncMu sync.Mutex
 	// importing are the accounts with an import running (StartImport).

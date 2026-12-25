@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"runtime"
+	"slices"
 	"sort"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/observe"
@@ -21,10 +22,10 @@ type metrics struct {
 	token    string
 	requests *observe.Requests
 	streams  func() int64
-	// mails is how many emails were sent and how many attempts failed since
-	// the start; nil without a mail server.
-	mails   func() (sent, failed uint64)
-	version string
+	version  string
+	// emails counts the emails sent and failed; nil when email is not set up.
+	emails func() (sent, failed int64)
+	usage  usageCache
 }
 
 func (m *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -43,15 +44,10 @@ func (m *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.s.log.Debug("writing metrics", "error", err)
 		return
 	}
-	fams := append(m.families(), m.legalFamilies(r.Context())...)
-	if err := observe.WriteFamilies(w, append(fams, m.growthFamilies(r.Context())...)); err != nil {
+	fams := slices.Concat(m.families(), m.legalFamilies(r.Context()), m.usage.families(r.Context()))
+	if err := observe.WriteFamilies(w, fams); err != nil {
 		m.s.log.Debug("writing metrics", "error", err)
 	}
-}
-
-// mailCounter is a mailer that counts what it sent (the SMTP mailer).
-type mailCounter interface {
-	Sent() (sent, failed uint64)
 }
 
 // families are the values read at scrape time.
@@ -59,6 +55,10 @@ func (m *metrics) families() []observe.Family {
 	bus := m.s.bus.Stats()
 	g := func(name, help string, v float64) observe.Family {
 		return observe.Family{Name: name, Type: "gauge", Help: help, Samples: []observe.Sample{{Value: v}}}
+	}
+	var sent, failed int64
+	if m.emails != nil {
+		sent, failed = m.emails()
 	}
 	fams := append(m.poolFamilies(), m.walFamilies()...)
 	return append(fams,
@@ -78,6 +78,17 @@ func (m *metrics) families() []observe.Family {
 		observe.Family{Name: "cadenza_app_signups_refused_address_total", Type: "counter",
 			Help:    "Sign-ups from the phone app refused because their address used its own hourly limit.",
 			Samples: []observe.Sample{{Value: float64(m.s.signinSvc.AppSignupsRefusedForAddress())}}},
+		observe.Family{Name: "cadenza_accounts_created_total", Type: "counter",
+			Help: "Accounts made since the server started, by how the person joined; the owner's is not counted.",
+			Samples: []observe.Sample{
+				{Labels: []string{"by", "signup"}, Value: float64(m.s.accounts.SignedUp())},
+				{Labels: []string{"by", "invite"}, Value: float64(m.s.accounts.Invited())},
+				{Labels: []string{"by", "sso"}, Value: float64(m.s.signinSvc.SSOJoined())}}},
+		observe.Family{Name: "cadenza_emails_total", Type: "counter",
+			Help: "Emails given to the mail server since the server started, by result.",
+			Samples: []observe.Sample{
+				{Labels: []string{"result", "sent"}, Value: float64(sent)},
+				{Labels: []string{"result", "failed"}, Value: float64(failed)}}},
 		g("go_goroutines", "Goroutines that currently exist.", float64(runtime.NumGoroutine())),
 		observe.Family{Name: "cadenza_build_info", Type: "gauge", Help: "The running build; always 1.",
 			Samples: []observe.Sample{{Labels: []string{"version", m.version, "go_version", runtime.Version()}, Value: 1}}},
@@ -106,27 +117,6 @@ func (m *metrics) legalFamilies(ctx context.Context) []observe.Family {
 			Help:    "Counter-noticed takedowns whose waiting period ended: restore them or record the court case.",
 			Samples: []observe.Sample{{Value: float64(due)}}},
 	}
-}
-
-// growthFamilies are what open sign-up can be abused for: accounts, email
-// and storage. An alert on a sudden rise tells the operator before the mail
-// server's reputation or the disk is spent.
-func (m *metrics) growthFamilies(ctx context.Context) []observe.Family {
-	var sent, failed uint64
-	if m.mails != nil {
-		sent, failed = m.mails()
-	}
-	fams := []observe.Family{{Name: "cadenza_emails_total", Type: "counter", Help: "Emails since the start: taken by the mail server, or failed.",
-		Samples: []observe.Sample{{Labels: []string{"result", "sent"}, Value: float64(sent)}, {Labels: []string{"result", "failed"}, Value: float64(failed)}}}}
-	accounts, bytes, err := m.s.accounts.Totals(ctx)
-	if err != nil {
-		m.s.log.Warn("counting accounts for metrics", "error", err)
-		return fams
-	}
-	return append(fams,
-		observe.Family{Name: "cadenza_accounts", Type: "gauge", Help: "Accounts on this server.", Samples: []observe.Sample{{Value: float64(accounts)}}},
-		observe.Family{Name: "cadenza_stored_bytes", Type: "gauge", Help: "Bytes of files that count against the accounts' storage limits.",
-			Samples: []observe.Sample{{Value: float64(bytes)}}})
 }
 
 // walReporter is a store that checkpoints a write-ahead log (SQLite).
