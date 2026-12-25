@@ -201,7 +201,7 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 		}
 		switch {
 		case rest != nil:
-			// An app from before 0.3.5 doesn't list the draft of a canvas
+			// An app from before 0.3.7 doesn't list the draft of a canvas
 			// at rest, which holds the canvas's own text.
 			return draftSave{draft: rest}, rest.takeFromOlderApp(in, now)
 		case other != "" && in.Revision != nil:
@@ -297,7 +297,7 @@ func restingDraft(ctx context.Context, r Repo, d *Draft, in *DraftInput) (*Draft
 	return d, nil
 }
 
-// takeFromOlderApp puts the save of an app from before 0.3.5 into the draft
+// takeFromOlderApp puts the save of an app from before 0.3.7 into the draft
 // of a canvas at rest. The draft is private from then on.
 func (d *Draft) takeFromOlderApp(in DraftInput, now time.Time) error {
 	d.Live = false

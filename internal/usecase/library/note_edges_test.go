@@ -157,7 +157,7 @@ func TestTheAppsFrom032SaveIntoANoteAtRest(t *testing.T) {
 }
 
 // An older app's editor opened before the latest version was kept: its text
-// is saved, as before 0.3.5, and its Publish says that a newer one exists.
+// is saved, as before 0.3.7, and its Publish says that a newer one exists.
 func TestAnOlderAppSavesFromAnEarlierVersionOfANoteAtRest(t *testing.T) {
 	n := setupNotes(t)
 	for _, body := range []string{"one", "two"} {

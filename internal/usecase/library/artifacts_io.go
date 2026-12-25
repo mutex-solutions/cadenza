@@ -111,7 +111,7 @@ type PublishDraftInput struct {
 	// ClientID is the phone or browser that publishes, "" when not known.
 	ClientID string
 	// Keep: add the text as a version and leave the draft, for a canvas that
-	// saves itself. Without it the draft goes, as apps before 0.3.5 expect.
+	// saves itself. Without it the draft goes, as apps before 0.3.7 expect.
 	Keep bool
 }
 

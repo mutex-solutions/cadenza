@@ -1,4 +1,4 @@
-// A fake server for notes that save themselves, as the 0.3.5 server answers: saves by revision, versions it keeps by
+// A fake server for notes that save themselves, as the 0.3.7 server answers: saves by revision, versions it keeps by
 // itself, agents' versions, older apps' drafts. For tests of the hold and of the pages around it.
 import type { FileRef, MadeBy } from "@cadenza/app-transport/api";
 
@@ -254,7 +254,7 @@ class NoteServer {
     if (draft) return this.oneDraft(call, draft[1]!, draft[2]);
     const thread = /^\/api\/v1\/threads\/([^/]+)$/.exec(path);
     if (thread && method === "GET") return this.view(thread[1]!);
-    if (path === "/api/v1/version") return { body: { version: "0.3.5", features: ["editing", "notes"] } };
+    if (path === "/api/v1/version") return { body: { version: "0.3.7", features: ["editing", "notes"] } };
     return refuse(404, "not_found");
   }
 
@@ -302,7 +302,7 @@ class NoteServer {
     return true;
   }
 
-  /** An app from before 0.3.5 saves a private draft on a note. */
+  /** An app from before 0.3.7 saves a private draft on a note. */
   oldDraft(id: string, artifactId: string | undefined, body: string): void {
     this.drafts.set(id, {
       artifact_id: artifactId,

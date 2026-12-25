@@ -353,4 +353,11 @@ describe("SettingsSyncSection: how notes start", () => {
     expect(await screen.findByText(/just now/)).toBeTruthy();
     expect(f.calls.filter((c) => c.url.includes("settings-sync/notes"))).toEqual([]);
   });
+
+  it("names the version whose servers hold the choice", async () => {
+    const { services } = server();
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    turnOn();
+    expect(await screen.findByText(/Syncs through servers from 0\.3\.7\./)).toBeTruthy();
+  });
 });
