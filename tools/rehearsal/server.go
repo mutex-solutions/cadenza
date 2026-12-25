@@ -91,7 +91,7 @@ func (h host) spawn(bin string, s site) (*server, error) {
 // command runs one of the server program's own commands on a site, as the
 // operator does, and returns the JSON it prints.
 func (h host) command(ctx context.Context, bin string, s site, args ...string) (obj, error) {
-	cmd := exec.CommandContext(ctx, bin, args...) //nolint:gosec // our own program
+	cmd := exec.CommandContext(ctx, bin, args...)
 	var stdout, stderr strings.Builder
 	cmd.Env, cmd.Dir, cmd.Stdout, cmd.Stderr = h.env(s), s.dir, &stdout, &stderr
 	if err := cmd.Run(); err != nil {

@@ -13,16 +13,20 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/app"
 )
 
+func TestOpenLinksRefusesOtherWords(t *testing.T) {
+	t.Setenv("CADENZA_DATA_DIR", t.TempDir())
+	for _, args := range [][]string{{"open-links"}, {"open-links", "save"}, {"open-links", "list", "x"}, {"open-links", "check", "x", "--older"}} {
+		if err := run(args); err == nil || !strings.Contains(err.Error(), "usage: cadenza-server open-links") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
 // The steps of going back, with the commands an operator types.
 func TestOpenLinksCommand(t *testing.T) {
 	dir, files := t.TempDir(), t.TempDir()
 	t.Setenv("CADENZA_DATA_DIR", dir)
 	archive, saved := filepath.Join(files, "before.tar.gz"), filepath.Join(files, "open.json")
-	for _, args := range [][]string{{"open-links"}, {"open-links", "save"}, {"open-links", "list", saved}, {"open-links", "check", saved, "--older"}} {
-		if err := run(args); err == nil || !strings.Contains(err.Error(), "usage: cadenza-server open-links") {
-			t.Fatalf("%v: %v", args, err)
-		}
-	}
 	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
@@ -37,12 +41,7 @@ func TestOpenLinksCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	exec := func(q string) {
-		t.Helper()
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	exec := func(q string) { execute(t, db, q) }
 	exec(`INSERT INTO accounts (id, email, name, role, created_at) SELECT 'o', '', '', 'owner', 1 WHERE NOT EXISTS (SELECT 1 FROM accounts)`)
 	exec(`INSERT INTO copies (id, owner_id, slug, audience, content, origin, sent_by, key_id, created_at, updated_at)
 		VALUES ('c', 'o', 'page', 'public', '{}', '{}', '', '', 1, 1)`)
@@ -65,5 +64,12 @@ func TestOpenLinksCommand(t *testing.T) {
 	}
 	if links, _ := printed(t, "open-links", "check", saved)["links"].([]any); len(links) != 0 {
 		t.Fatalf("still open: %v", links)
+	}
+}
+
+func execute(t *testing.T, db *sql.DB, q string) {
+	t.Helper()
+	if _, err := db.Exec(q); err != nil {
+		t.Fatal(err)
 	}
 }

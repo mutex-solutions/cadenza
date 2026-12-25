@@ -43,7 +43,8 @@ const openLinksUsage = "usage: cadenza-server open-links save|check|close <file>
 func runOpenLinks(cfg app.Config, args []string) error {
 	older := slices.Contains(args, "--older")
 	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--older" })
-	if len(args) != 2 || strings.HasPrefix(args[1], "-") || older && args[0] != "close" {
+	if len(args) != 2 || strings.HasPrefix(args[1], "-") || older && args[0] != "close" ||
+		!slices.Contains([]string{"save", "check", "close"}, args[0]) {
 		return errors.New(openLinksUsage)
 	}
 	if err := checkDatabase(cfg); err != nil {

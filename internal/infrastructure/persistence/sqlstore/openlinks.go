@@ -116,13 +116,12 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, pick fu
 		return nil
 	}
 	for _, l := range picked.Links {
-		if err := run(l.ID, "UPDATE copies SET removed_at = "+now+" WHERE removed_at IS NULL AND id = "+id, //nolint:gosec // only placeholders are added
-			"UPDATE sent_copies SET removed_at = "+now+" WHERE removed_at IS NULL AND copy_id = "+id); err != nil { //nolint:gosec // only placeholders are added
+		if err := run(l.ID, "UPDATE copies SET removed_at = "+now+" WHERE removed_at IS NULL AND id = "+id,
+			"UPDATE sent_copies SET removed_at = "+now+" WHERE removed_at IS NULL AND copy_id = "+id); err != nil {
 			return err
 		}
 	}
 	for _, a := range picked.Accounts {
-		//nolint:gosec // only placeholders are added
 		if err := run(a.ID, "UPDATE accounts SET suspended_at = "+now+" WHERE suspended_at IS NULL AND role <> '"+account.RoleOwner+"' AND id = "+id); err != nil {
 			return err
 		}
