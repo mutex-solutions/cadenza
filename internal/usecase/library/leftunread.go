@@ -216,5 +216,5 @@ func withLeftUnread(step string, left []leftArtifact) string {
 	return "Nothing new for this session. Another session of yours has not read what your human sent in " + strings.Join(names, ", ") +
 		"; that goes only to that session. If it may still be working, or this is not the work you continue, carry on. " +
 		"If it ended (a new chat, /clear) and you continue its work, read the artifact (`cadenza open <id>`), then ask your human again in a new " +
-		"artifact: `cadenza ask \"…\" --why \"…\"`, and say in it that the earlier session ended before it read what they sent."
+		"artifact: `cadenza ask \"…\" --why \"…\" --if-yes \"…\" --if-no \"…\"`, and say in it that the earlier session ended before it read what they sent."
 }
