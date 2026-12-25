@@ -650,7 +650,7 @@ describe("pictures over time", () => {
     const { editor } = await open({ id: "t_1" }, { upload });
     await paste(editor, "one.png");
     await paste(editor, "two.png");
-    expect(waiting.length).toBe(2);
+    await waitFor(() => expect(waiting.length).toBe(2));
     for (const go of waiting) await act(async () => go());
     await pause();
     expect(
