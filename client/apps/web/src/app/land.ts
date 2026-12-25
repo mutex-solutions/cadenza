@@ -1,13 +1,16 @@
 /** Where focus lands after a jump to another screen. */
 
 const LAND_FOR = 2500;
+/** The library still says "Loading…": its rows come later. */
+const LOADING = ".lib-main > p.lib-msg";
 
 /** The library's row that Tab reaches, once the list is loaded. */
 export const LIBRARY_ROW = ".lib-main .lib-list:not([aria-busy='true']) [data-row][tabindex='0']";
 
 /**
  * Puts focus on the first of the selectors that is on the page, waiting for the screen a jump leads to. A better
- * match that shows up later takes over; it stops as soon as the reader presses a key, clicks or moves focus.
+ * match that shows up later takes over, and a library that still loads is waited for. It stops as soon as the reader
+ * presses a key, clicks or moves focus.
  */
 export function land(...selectors: string[]): void {
   const from = document.activeElement;
@@ -40,7 +43,11 @@ export function land(...selectors: string[]): void {
   seen.observe(document.body, { childList: true, subtree: true, attributes: true });
   // After the screen has taken in the change that led here, so a list about to reload doesn't count.
   const first = setTimeout(attempt, 0);
-  const timer = setTimeout(stop, LAND_FOR);
+  const expire = () => {
+    if (rank === 0 || !document.querySelector(LOADING)) return stop();
+    timer = setTimeout(expire, LAND_FOR);
+  };
+  let timer = setTimeout(expire, LAND_FOR);
   document.addEventListener("keydown", stop, true);
   document.addEventListener("pointerdown", stop, true);
 }

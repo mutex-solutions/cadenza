@@ -4,6 +4,7 @@ import { S } from "@cadenza/strings";
 import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
 import { useEnterList } from "../../app/rowKeys.ts";
+import { useServices } from "../../app/services.tsx";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { LibraryList } from "./LibraryList.tsx";
@@ -14,6 +15,7 @@ import { SearchBox } from "./SearchBox.tsx";
 import { useAllCounts } from "./allCounts.ts";
 import { useLibrary } from "./useLibrary.ts";
 import { useRecent } from "./useRecent.ts";
+import { useRequestsWait } from "../sharing/requestsWait.ts";
 import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
@@ -30,6 +32,8 @@ export default function LibraryPage() {
   const state = useLibrary();
   const counts = useAllCounts(state);
   const recent = useRecent();
+  const showsRequests = !recent.showing && !state.filters.q.trim();
+  const [waiting, answered] = useRequestsWait(useServices().client, showsRequests);
   useEnterList(ROW_FIRST, ROWS);
   return (
     <div className="lib-page">
@@ -57,14 +61,19 @@ export default function LibraryPage() {
           <RecentList compact={false} q={state.filters.q} />
         ) : (
           <>
-            {!state.filters.q.trim() && (
-              <Suspense fallback={null}>
-                <AgentPublishNotice />
-                <ShareRequests />
-              </Suspense>
+            {showsRequests && (
+              <>
+                <Suspense fallback={null}>
+                  <ShareRequests onAnswer={answered} />
+                </Suspense>
+                <Suspense fallback={null}>
+                  <AgentPublishNotice />
+                </Suspense>
+              </>
             )}
             <ResultLine state={state} />
             <NewPill state={state} />
+            {waiting && <p className="muted lib-msg lib-wait">{S.app.loading}</p>}
             <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />
             <SourceList />
             <SourceBands compact={false} homeState={state} home={(shut) => <LibraryList state={state} compact={false} shut={shut} />} />
