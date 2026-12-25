@@ -100,7 +100,7 @@ func Name(s string) string {
 }
 
 // Plain is s lowercased, with plain letters for accented Latin and Greek ones.
-func Plain(s string) string { return plain(lower(s)) }
+func Plain(s string) string { return plain(Lower(s)) }
 
 type list struct {
 	words []string
