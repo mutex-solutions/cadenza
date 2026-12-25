@@ -37,7 +37,7 @@ const ASK_AGAIN_MS = 5000;
  * Whether the server takes a queue of answers and skips (together); undefined until it has said so, and it is asked again
  * while it can't be reached. canQueue: answers can be collected here, also while the server can't be reached.
  */
-function useTogether(ask: boolean): { together: boolean | undefined; canQueue: boolean } {
+function useTogether(ask: boolean): { together: boolean | undefined; unreached: boolean; canQueue: boolean } {
   const { client } = useApp();
   const [together, setTogether] = useState<boolean>();
   const [unreached, setUnreached] = useState(false);
@@ -58,7 +58,7 @@ function useTogether(ask: boolean): { together: boolean | undefined; canQueue: b
       clearTimeout(later);
     };
   }, [client, ask]);
-  return { together, canQueue: together ?? unreached };
+  return { together, unreached, canQueue: together ?? unreached };
 }
 
 /** Runs one send at a time: which one is under way, and what went wrong with the last. */
@@ -138,7 +138,7 @@ export function useAnswering(at: ReturnType<typeof useAsked>, o: Answering) {
   const { client } = useApp();
   const { toast } = useShell();
   const { store, asked } = at;
-  const { together, canQueue } = useTogether(
+  const { together, unreached, canQueue } = useTogether(
     at.comments.length > 0 || !!o.view?.questions.some((q) => q.status === "open" || store.read(wordsKey.answer(q.id)).queued),
   );
   const { busy, errors, run } = useOneSend();
@@ -208,7 +208,7 @@ export function useAnswering(at: ReturnType<typeof useAsked>, o: Answering) {
     });
   };
 
-  return { together, canQueue, busy, errors, act, sendAll };
+  return { together, unreached, canQueue, busy, errors, act, sendAll };
 }
 
 /** The key of Send all among busy and errors. */

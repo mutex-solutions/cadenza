@@ -11,6 +11,7 @@ import {
   sendsLine,
   spotsOf,
   stepOpen,
+  togetherLine,
   tooMuchLine,
   type Asked,
   type Goes,
@@ -49,9 +50,18 @@ function useBar(bar: ReturnType<typeof barOf>, asked: readonly Asked[], postId: 
   return { show: done, text: bar.left };
 }
 
-function heldBy(waiting: number, together: boolean | undefined): string {
-  if (!waiting || together) return "";
-  return together === false ? questionWords.notTogether : questionWords.asking;
+/** Why what waits can't go: the server hasn't said it takes several things at once, or it doesn't, or nobody gets it. */
+function heldBy(
+  waiting: number,
+  { together, unreached }: Pick<ReturnType<typeof useAnswering>, "together" | "unreached">,
+  stuck: Goes["who"],
+): { held: string; heldQuietly: boolean } {
+  const untold = waiting ? togetherLine(together, unreached) : "";
+  return {
+    held: untold || (stuck ? (stuck.choices.length ? questionWords.chooseWho : stuck.line) : ""),
+    // Nothing you can change: the server hasn't answered yet, or can't be reached.
+    heldQuietly: !!untold && together === undefined,
+  };
 }
 
 /** Who gets each answer and comment, and the name each question shows. */
@@ -144,8 +154,7 @@ export function useQuestions(o: {
     goesOf,
     commentGoes,
     pickFor: (a: Asked, to: string) => store.keep(wordsKey.answer(a.q.id), { ...store.read(wordsKey.answer(a.q.id)), to }),
-    /** Why what waits can't go: the server hasn't said it takes several things at once, or it doesn't, or nobody gets it. */
-    held: heldBy(bar.waiting, answering.together) || (stuck ? (stuck.choices.length ? questionWords.chooseWho : stuck.line) : ""),
+    ...heldBy(bar.waiting, answering, stuck),
     waiting: bar.waiting,
     /** What goes with your decision, or why it can't go yet. */
     sends: tooMuchLine(waits.length, comments.length) || sendsLine(waits.length, comments.length),

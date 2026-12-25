@@ -387,6 +387,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone and web: a request that gets no answer ends after a while and says so, instead of staying on "Loading…",
   "Uploading" or "Checking…". A change that got no answer may have gone through, and the message says that too.
 - Phone and web: a canvas opened without a connection shows its text by itself once the connection is back.
+- Phone: canvas drafts stay in the library without a connection, and what is only on the phone says
+  **not saved yet**. On the web too, the drafts are listed again by themselves once the connection is back.
+- Phone: a filter hides canvas drafts, and a search shows only those whose title matches.
 - Phone: switching between light and dark no longer leaves an open artifact empty, and keeps your place.
 - Library: opening a page no longer reads the content of every copy you accepted.
 - Library: a search finds, and counts, copies you accepted behind more than 1,000 newer ones.

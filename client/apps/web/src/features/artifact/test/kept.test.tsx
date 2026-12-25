@@ -116,6 +116,15 @@ describe("a decision never goes without the comments that wait", () => {
     await waitFor(() => expect(f.of("POST", SEND)[0]?.body).toMatchObject({ comments: [{ text: "Fix the legend" }], review: {} }));
   });
 
+  it("without a connection: it says that they are kept", async () => {
+    keepComment();
+    openArtifact(view([review]), { "GET /api/v1/version": () => Promise.reject(new Error("offline")) });
+    // In the bar and under the review.
+    expect(await screen.findAllByText("No connection. Your answers are kept here.")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Send all").disabled).toBe(true);
+  });
+
   it("on a server that doesn't take both: it says so and keeps them", async () => {
     keepComment();
     const { f } = openArtifact(view([review]), { "GET /api/v1/version": () => ({ body: { features: [] } }) });

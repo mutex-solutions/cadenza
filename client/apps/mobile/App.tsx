@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -18,6 +18,7 @@ import { useKeptWords } from "./src/app/useKeptWords";
 import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
 import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
+import { useToast } from "./src/app/useToast";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
@@ -46,7 +47,6 @@ import { Toast } from "./src/ui/Toast";
 
 const sourceStore = createSourceStore(secureStore);
 
-const TOAST_MS = 5000;
 /** How long a tapped notification waits for sources to say which relay server they use. */
 const RELAY_ASK_MS = 4000;
 
@@ -87,15 +87,9 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const { toast, show: showToast, hide: hideToast } = useToast();
   const [updateHidden, setUpdateHidden] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSync = useSettingsSync({ ...props, sources });
-  const showToast = useCallback((text: string, undo?: () => void) => {
-    if (timer.current) clearTimeout(timer.current);
-    setToast({ text, undo });
-    timer.current = setTimeout(() => setToast(null), TOAST_MS);
-  }, []);
   useForgetPeople(sourceStore, sources.conns, recent);
   useSaveUnsaved(wordsBack, sources.conns, showToast);
   useOwedSignOuts(
@@ -150,7 +144,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
             toast.undo
               ? () => {
                   toast.undo?.();
-                  setToast(null);
+                  hideToast();
                 }
               : undefined
           }

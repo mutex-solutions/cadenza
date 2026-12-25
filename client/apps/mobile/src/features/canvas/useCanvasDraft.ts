@@ -19,6 +19,7 @@ import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
 import { unsavedCanvases } from "./unsavedCanvases";
+import { useDraftRow } from "./useDraftRow";
 import { useMoving } from "./useMoving";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
@@ -262,7 +263,7 @@ function useKeptText(hold: DraftHold, kept: Kept, saving: ReturnType<typeof useS
   }, [hold, kept, show, dirty, failed, chain, save]);
 }
 
-function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, open: MutableRefObject<boolean>) {
+function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, open: MutableRefObject<boolean>, onGone: () => void) {
   const { discarding, settled, show, setStopped, loaded, dirty, failed, shelve, done } = saving;
   async function discard() {
     if (discarding.current) return undefined;
@@ -276,6 +277,7 @@ function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, op
       done();
       timer = setTimeout(() => ctl.abort(), DRAFT_REQUEST_WAIT_MS);
       await hold.discard(ctl.signal);
+      onGone();
       if (!open.current) return undefined;
       show(EMPTY, false);
       setStopped(undefined);
@@ -471,10 +473,10 @@ export function useCanvasDraft(
     if (unsavedCanvases.keep(owner, key, { content: latest.current, error: e, hold }, slot)) onKept(e);
   });
 
-  const publish = usePublishing(hold, saving);
-  const discard = useDiscarding(hold, saving, open);
-  const move = useMoving(hold, owner, saving);
-
+  const row = useDraftRow(start.draftId);
+  const publish = row.published(usePublishing(hold, saving));
+  const discard = useDiscarding(hold, saving, open, row.drop);
+  const move = row.moved(useMoving(hold, owner, saving));
   const choose = useChoosing(hold, saving);
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;
   return {

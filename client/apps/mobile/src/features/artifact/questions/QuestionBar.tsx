@@ -22,6 +22,8 @@ export function QuestionBar(props: {
   /** Send all can't be used now. */
   held: boolean;
   error?: string;
+  /** Why it can't be used, when that is no fault. */
+  note?: string;
   onSendAll: () => void;
 }) {
   const { colors } = useTheme();
@@ -61,6 +63,11 @@ export function QuestionBar(props: {
       {props.error ? (
         <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
           {props.error}
+        </Text>
+      ) : null}
+      {props.note ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.error, { color: colors.muted }]}>
+          {props.note}
         </Text>
       ) : null}
     </View>

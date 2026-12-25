@@ -79,6 +79,8 @@ interface AppParts {
   shell?: Shell;
   files?: Partial<AppContextValue["files"]>;
   viewerJs?: string;
+  /** Hears of each draft that is none any more. */
+  draftGone?: (id: string) => Promise<void>;
 }
 
 /** ui inside a shell and one source (client, sync, files), to render or to render again. */
@@ -98,6 +100,7 @@ export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
       ...opts.files,
     },
     viewer: { get: async () => opts.viewerJs, part: async () => undefined },
+    drafts: { gone: opts.draftGone ?? (async () => undefined) },
     devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
     nav: jest.fn(),
   };

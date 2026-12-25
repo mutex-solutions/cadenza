@@ -1,6 +1,7 @@
 // This phone's unsaved canvas text (UnsavedDrafts), by source, kept until it is saved, also when the app closes. It
 // goes when the person leaves the source.
-import { UnsavedDrafts } from "@cadenza/app-state";
+import { draftKey, UnsavedDrafts } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 import { KeptMap } from "../../lib/keptMap";
 import type { SecureStoreLike } from "../../lib/session";
 import { unsavedCanvasKey } from "../../lib/storeKeys";
@@ -29,6 +30,34 @@ export const unsavedOnPhone = (source: string): string[] =>
 
 /** Brings back a source's text from before the app closed, and keeps it in store from now on. */
 export const loadUnsavedCanvases = (store: SecureStoreLike, source: string): Promise<void> => kept.load(store, source);
+
+/**
+ * Calls f after the text the phone keeps changed, not in the middle of it: whoever looks while a text is put away would
+ * have it there twice. Returns the unsubscribe.
+ */
+export const onUnsavedChange = (f: () => void): (() => void) => kept.subscribe(() => void Promise.resolve().then(f));
+
+/** Text of a canvas nobody published yet that is only on this phone. */
+export interface UnsavedCanvas {
+  /** The draft it belongs to; none when it was never saved. */
+  draft?: string;
+  title: string;
+  at: number;
+}
+
+/** What the key of a saved draft begins with. */
+const DRAFT = "d:";
+
+/** What waits on this phone for a source, one row for each canvas: opening it brings its newest text back. */
+export function unsavedNewCanvases(source: string, client: Client): UnsavedCanvas[] {
+  const byKey = new Map<string, UnsavedCanvas>();
+  for (const { key, draft, at } of unsavedCanvases.waiting(unsavedCanvases.owner(source), client)) {
+    const { title } = draft.content;
+    if (key === draftKey(undefined, undefined)) byKey.set(key, { title, at });
+    else if (key.startsWith(DRAFT)) byKey.set(key, { draft: key.slice(DRAFT.length), title, at });
+  }
+  return [...byKey.values()];
+}
 
 const listeners = new Set<() => void>();
 

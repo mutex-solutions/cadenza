@@ -6,7 +6,6 @@ import {
   postParts,
   sendsLine,
   sendWords,
-  questionWords,
   wordsKey,
   type PostPart,
   type Recipient,
@@ -85,7 +84,7 @@ export function Verdict({
       {collects && <ReviewComments questions={questions} post={post} />}
       {held && (
         <p className="cz-hint" role="status">
-          {questions.canQueue === false ? questionWords.notTogether : questionWords.asking}
+          {questions.held}
         </p>
       )}
       <GoesTo goes={goes} />

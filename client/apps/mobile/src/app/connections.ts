@@ -3,6 +3,7 @@ import { createClient, SyncEngine, withTimeLimit, type Client } from "@cadenza/a
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
+import { KeptDrafts } from "../lib/kept/drafts";
 import { KeptFiles } from "../lib/kept/files";
 import { KeptThumbs } from "../lib/kept/thumbs";
 import { KeptViewer } from "../lib/kept/viewer";
@@ -29,6 +30,8 @@ export interface SourceConn {
   viewer: KeptViewer;
   /** The library rows' thumbnails, kept for when the source can't be reached. */
   thumbs: KeptThumbs;
+  /** The drafts of new canvases, kept for when the source can't be reached. */
+  drafts: KeptDrafts;
   /** The server's id for this phone when it was approved in Local mode, if known. */
   trustedDeviceId?: string;
 }
@@ -82,7 +85,8 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const files = new KeptFiles({ url: (sha256, name) => urls.get(sha256, name), disk, offline });
   const thumbs = new KeptThumbs({ disk, offline, saw });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: scriptFetch });
+  const drafts = new KeptDrafts({ client, disk });
   const token = d.token(source.id);
   const trustedDeviceId = token?.kind === "password" ? token.deviceId : undefined;
-  return { source, signedIn: token !== null, client, sync, files, viewer, thumbs, trustedDeviceId };
+  return { source, signedIn: token !== null, client, sync, files, viewer, thumbs, drafts, trustedDeviceId };
 }

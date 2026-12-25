@@ -13,17 +13,15 @@ jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.f
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 
-function setup() {
-  const client = fakeClient({
-    drafts: () => ({ drafts: [], revisions: true }),
-    draft: () => ({ id: "d1", title: "Notes", body: "", files: [], revision: 1 }),
-    "draft-save": () => ({ id: "d1", updated_at: 1, revision: 1 }),
-    "draft-publish": () => ({ artifact_id: "t9", post_id: "p1", version: 1 }),
-    "draft-discard": () => undefined,
-    access: () => ({ level: 2, new_readers: 0 }),
-  });
-  return { client, shell: fakeShell() };
-}
+const answers = {
+  drafts: () => ({ drafts: [], revisions: true }),
+  draft: () => ({ id: "d1", title: "Notes", body: "", files: [], revision: 1 }),
+  "draft-save": () => ({ id: "d1", updated_at: 1, revision: 1 }),
+  "draft-publish": () => ({ artifact_id: "t9", post_id: "p1", version: 1 }),
+  "draft-discard": () => undefined,
+  access: () => ({ level: 2, new_readers: 0 }),
+};
+const setup = () => ({ client: fakeClient(answers), shell: fakeShell() });
 
 describe("CanvasScreen", () => {
   const appState = AppState.currentState;
@@ -64,6 +62,20 @@ describe("CanvasScreen", () => {
     expect(s.shell.sources.library.returned).toHaveBeenCalledWith("src1", "t9");
     expect(s.shell.toast).toHaveBeenCalledWith("Published. Only you can see it until you allow an agent");
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it.each([
+    ["Publish", (): Promise<void> => fireEvent.press(screen.getByTestId("canvas-publish"))],
+    ["Discard draft", (): Promise<void> => fireEvent.press(screen.getByText("Discard draft"))],
+  ])("%s takes the draft off the rows kept on the phone", async (_, press) => {
+    const draftGone = jest.fn(async (_id: string) => undefined);
+    const s = setup();
+    const draft = () => ({ id: "d1", title: "Notes", body: "Text", files: [], revision: 1 });
+    await renderInApp(<CanvasScreen draftId="d1" />, { ...s, client: fakeClient({ ...answers, draft }), draftGone });
+    await screen.findByDisplayValue("Text");
+    expect(draftGone).not.toHaveBeenCalled();
+    await press();
+    await waitFor(() => expect(draftGone).toHaveBeenCalledWith("d1"));
   });
 
   it("says how many agent sessions can read it, and nothing on a server that can't say", async () => {

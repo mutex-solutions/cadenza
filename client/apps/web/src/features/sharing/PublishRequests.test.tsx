@@ -67,6 +67,8 @@ describe("PublishRequests", () => {
     fireEvent.click(screen.getByRole("button", { name: "Don't allow" }));
     await waitFor(() => expect(screen.queryByText("<b>finance</b> asked")).toBeNull());
     await waitFor(() => expect(services.toaster.getState()?.text).toBe("Not sent. Codex is told no"));
+    // Undo stays as long as the agent hears nothing.
+    expect(services.toaster.getState()?.ms).toBe(10_000);
     services.toaster.undo();
     expect(await screen.findByText("<b>finance</b> asked")).toBeTruthy();
   });

@@ -1,5 +1,5 @@
 /** Agents' publish and send requests: reading never grants publishing, and what you allow goes out under your name. */
-import { agentReasonNote, publishAnswerLine, publishRequestLine, publishScope } from "@cadenza/app-state";
+import { NO_TOLD_AFTER_MS, agentReasonNote, publishAnswerLine, publishRequestLine, publishScope } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
@@ -13,7 +13,7 @@ export function PublishRequests() {
     const undo = await answer(r, decision);
     // The list may be empty by now, so a failed Undo says so in the message, to be tried again.
     const run = undo && (() => void undo().catch((e: unknown) => toaster.show(errorLine(e), run)));
-    toaster.show(publishAnswerLine(r, decision), run);
+    toaster.show(publishAnswerLine(r, decision), run, run && NO_TOLD_AFTER_MS);
   });
   if (requests.length === 0 && !loadError) return null;
   return (

@@ -119,6 +119,19 @@ describe("LibraryScreen", () => {
     await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
     expect(await screen.findByText("From the browser")).toBeTruthy();
   });
+  it("shows no drafts under a filter, and those that match a search", async () => {
+    const drafts = [{ id: "d1", title: "Checkout notes", updated_at: 1 }];
+    const { client } = fakeClient({ drafts: { drafts }, shared: { items: [] } });
+    const library = fakeLibrary({ libs: [sourceLib("home", items)] });
+    const { Wrapper } = shellWith(library, undefined, { home: { signedIn: true, client } });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    expect(await screen.findByText("Checkout notes")).toBeTruthy();
+    await act(async () => library.emit({ filter: { ...EMPTY_FILTER, q: "notes" } }));
+    expect(await screen.findByText("Checkout notes")).toBeTruthy();
+    await act(async () => library.emit({ filter: { ...EMPTY_FILTER, also: ["archived"] } }));
+    expect(screen.queryByText("Checkout notes")).toBeNull();
+  });
   it("loads more from every source at the end", async () => {
     const { library } = await setup({ libs: [sourceLib("home", items), sourceLib("work", [])] });
     await fireEvent(screen.getByTestId("library"), "endReached");

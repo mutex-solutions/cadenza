@@ -36,6 +36,7 @@ export const questionWords = {
   nothingOpen: "Nothing is open",
   addComment: "Add a comment",
   asking: "Checking with the server…",
+  noConnection: "No connection. Your answers are kept here.",
   /** A server before 0.3.5, with something in the queue. */
   notTogether: "This server can't take several things at once. Send your answers one by one, and take out the comments.",
   /** Something that waits is for an agent that can't get it. */
@@ -63,6 +64,13 @@ export function askedLine(q: QuestionView): string {
     .filter(Boolean)
     .map((html) => plainText(html ?? ""))
     .join(" · ");
+}
+
+/** Why what waits can't go yet: whether the server takes it together is not known, or it doesn't. Empty when it does. */
+export function togetherLine(together: boolean | undefined, unreached: boolean): string {
+  if (together) return "";
+  if (together === false) return questionWords.notTogether;
+  return unreached ? questionWords.noConnection : questionWords.asking;
 }
 
 /** "5 waiting": answers and comments you haven't sent. */

@@ -1,59 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { shortAgo, sourceHint } from "@cadenza/app-state";
-import type { DraftSummary } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
-import { onCanvasSaved } from "../canvas/unsavedCanvases";
+import { useNewDrafts } from "./useNewDrafts";
 
-/** A draft of a new canvas and the source it waits on. */
-interface SourceDraft {
-  sourceId: string;
-  draft: DraftSummary;
-}
+const UNTITLED = "Untitled canvas";
 
-/**
- * Drafts of new canvases on every signed-in source, newest first, loaded again when `again` changes; a draft of a
- * published canvas opens from the canvas. A source that can't be reached keeps the ones it had.
- */
-function useNewDrafts(again: number): SourceDraft[] {
-  const { sources } = useShell();
-  const conns = useMemo(() => sources.conns ?? {}, [sources.conns]);
-  const [list, setList] = useState<SourceDraft[]>([]);
-  const [saves, setSaves] = useState(0);
-  useEffect(() => onCanvasSaved(() => setSaves((n) => n + 1)), []);
-  useEffect(() => {
-    let live = true;
-    const ids = Object.keys(conns).filter((id) => conns[id]?.signedIn);
-    void Promise.all(
-      ids.map((id) =>
-        (conns[id]?.client.call("drafts") ?? Promise.resolve({ drafts: [] as DraftSummary[] })).then(
-          (r) => (r?.drafts ?? []).filter((d) => !d.artifact_id).map((draft) => ({ sourceId: id, draft })),
-          () => id,
-        ),
-      ),
-    ).then((all) => {
-      if (!live) return;
-      setList((had) =>
-        all
-          .flatMap((got) => (typeof got === "string" ? had.filter((d) => d.sourceId === got) : got))
-          .sort((a, b) => b.draft.updated_at - a.draft.updated_at),
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [conns, saves, again]);
-  return list;
-}
-
-/** A draft row at the top of the library: an unpublished new canvas; tap goes on writing. */
-export function DraftRows(props: { now: number; again?: number }) {
+/** A draft row at the top of the library: an unpublished new canvas whose name has the query; tap goes on writing. */
+export function DraftRows(props: { now: number; again?: number; query?: string }) {
   const { colors } = useTheme();
   const { nav, sources } = useShell();
-  const drafts = useNewDrafts(props.again ?? 0);
+  const query = (props.query ?? "").trim().toLowerCase();
+  const drafts = useNewDrafts(props.again ?? 0).filter((d) => (d.title.trim() || UNTITLED).toLowerCase().includes(query));
   const list = sources.list ?? [];
   /** With several sources, two drafts of the same name are told apart by where they are. */
   const place = (id: string) => {
@@ -65,13 +25,13 @@ export function DraftRows(props: { now: number; again?: number }) {
   if (!drafts.length) return null;
   return (
     <View style={[styles.group, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
-      {drafts.map(({ sourceId, draft }, i) => (
+      {drafts.map(({ sourceId, id, title, updatedAt, unsaved }, i) => (
         <Pressable
-          key={`${sourceId}/${draft.id}`}
-          testID={`draft-${draft.id}`}
+          key={`${sourceId}/${id ?? ""}`}
+          testID={`draft-${id ?? "unsaved"}`}
           accessibilityRole="button"
-          accessibilityLabel={`${draft.title.trim() || "Untitled canvas"}, draft${place(sourceId)}, not published`}
-          onPress={() => nav({ type: "push", screen: { name: "canvas", source: sourceId, draft: draft.id } })}
+          accessibilityLabel={`${title.trim() || UNTITLED}, draft${place(sourceId)}, not published${unsaved ? ", only on this phone, not saved yet" : ""}`}
+          onPress={() => nav({ type: "push", screen: { name: "canvas", source: sourceId, ...(id ? { draft: id } : {}) } })}
           style={({ pressed }) => [
             styles.row,
             i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
@@ -83,12 +43,14 @@ export function DraftRows(props: { now: number; again?: number }) {
           </View>
           <View style={styles.text}>
             <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
-              {draft.title.trim() || "Untitled canvas"}
+              {title.trim() || UNTITLED}
             </Text>
             <Text style={[styles.small, { color: colors.muted }]}>Draft{place(sourceId)} · not published</Text>
             <View style={styles.meta}>
               <Icon name="lock" size={14} color={colors.muted} />
-              <Text style={[styles.small, { color: colors.muted }]}>Only you · saved {shortAgo(draft.updated_at, props.now)}</Text>
+              <Text style={[styles.small, { color: colors.muted }]}>
+                {unsaved ? "Only on this phone · not saved yet" : `Only you · saved ${shortAgo(updatedAt, props.now)}`}
+              </Text>
             </View>
           </View>
         </Pressable>

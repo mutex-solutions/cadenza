@@ -406,6 +406,14 @@ describe("the queue", () => {
     expect(screen.queryByTestId("question-waiting")).toBeNull();
   });
 
+  it("says quietly that there is no connection and the answers are kept", async () => {
+    await openArtifact(three(), { version: () => Promise.reject(new Error("offline")) });
+    await queueFirst();
+    expect(bar().getByText("No connection. Your answers are kept here.")).toBeTruthy();
+    expect(bar().queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("question-send-all").props.accessibilityState.disabled).toBe(true);
+  });
+
   it("keeps everything when sending fails, and sends the same again", async () => {
     let fail = true;
     const s = await openArtifact(three(), {
@@ -537,7 +545,7 @@ describe("a review", () => {
   });
 
   it.each([
-    ["can't be asked", () => Promise.reject(new Error("offline")), "Checking with the server…"],
+    ["can't be asked", () => Promise.reject(new Error("offline")), "No connection. Your answers are kept here."],
     ["takes one thing at a time", () => ({ server: "0.3.3", features: [] }), /one by one/],
   ])("holds a decision back while comments wait and the server %s", async (_, version, says) => {
     unsent.keep("src1", "p1.comments", { list: JSON.stringify([{ id: "c1", text: "Shorter" }]) });

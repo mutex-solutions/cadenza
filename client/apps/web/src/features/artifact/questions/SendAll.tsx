@@ -12,13 +12,13 @@ export function SendAll({ questions: { sending, canQueue } }: { questions: Quest
 }
 
 /** Why what waits didn't go or can't. Nothing once nothing waits: a send whose answer got lost had arrived. */
-export function SendProblem({ questions: { bar, sending, canQueue } }: { questions: Questions }) {
+export function SendProblem({ questions: { bar, sending, held } }: { questions: Questions }) {
   if (bar.waiting === 0) return null;
   return (
     <>
-      {canQueue === false && (
+      {held && held !== questionWords.asking && (
         <p className="cz-hint" role="status">
-          {questionWords.notTogether}
+          {held}
         </p>
       )}
       <ErrorText error={sending.error} />

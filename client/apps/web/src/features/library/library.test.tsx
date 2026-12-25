@@ -218,6 +218,29 @@ describe("full-page library", () => {
     expect(f.of("GET", "/api/v1/drafts")).toHaveLength(2);
   });
 
+  it("asks for the drafts again when the server can be reached again", async () => {
+    let down = true;
+    const answer = (body: unknown) => () => {
+      if (down) throw new Error("down");
+      return { body };
+    };
+    const { services } = makeServices({
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/drafts": answer({ drafts: [{ id: "d1", title: "Plan", updated_at: Date.now() }] }),
+      "GET /api/v1/events": answer({ events: [], last: 1 }),
+      "GET /api/v1/threads": answer({ threads: [] }),
+    });
+    renderWith(<LibraryPage />, services);
+    services.sync.start();
+    await waitFor(() => expect(services.sync.getState().connection).toBe("offline"));
+    expect(screen.queryByRole("link", { name: /^Plan/ })).toBeNull();
+    down = false;
+    services.sync.stop();
+    services.sync.start();
+    expect(await screen.findByRole("link", { name: "Plan, Draft · not published" })).toBeTruthy();
+    services.sync.stop();
+  });
+
   it("opens a row's ⋯ menu on right-click", async () => {
     const { services } = makeServices(routes);
     renderWith(<LibraryPage />, services);

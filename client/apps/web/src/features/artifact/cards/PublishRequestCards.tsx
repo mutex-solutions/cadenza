@@ -1,5 +1,5 @@
 /** An agent asks to publish this artifact or send it to a person; Allow sends the version the card names, under your name. Only Don't allow has Undo: an allowed copy is out already. a allows, n doesn't. */
-import { agentLabel, agentReasonNote, publishAnswerLine, publishScope } from "@cadenza/app-state";
+import { NO_TOLD_AFTER_MS, agentLabel, agentReasonNote, publishAnswerLine, publishScope } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { usePublishRequests } from "../../sharing/usePublishRequests.ts";
@@ -8,7 +8,8 @@ import type { Notify } from "../notify.ts";
 export function PublishRequestCards({ artifactId, notify, above }: { artifactId: string; notify: Notify; above?: number }) {
   const { requests, answer, settled, refused } = usePublishRequests(artifactId, above);
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
-    notify.done(publishAnswerLine(r, decision), await answer(r, decision));
+    const undo = await answer(r, decision);
+    notify.done(publishAnswerLine(r, decision), undo, undo && NO_TOLD_AFTER_MS);
   });
   return (
     <>

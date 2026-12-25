@@ -309,6 +309,19 @@ describe("Toaster", () => {
     expect(t.getState()).toBeNull();
   });
 
+  it("stays as long as it is told to, also after the pointer left it", () => {
+    const t = new Toaster();
+    t.show("Not sent", () => {}, 10_000);
+    vi.advanceTimersByTime(9_999);
+    expect(t.getState()?.text).toBe("Not sent");
+    t.hold(true);
+    t.hold(false);
+    vi.advanceTimersByTime(9_999);
+    expect(t.getState()?.text).toBe("Not sent");
+    vi.advanceTimersByTime(1);
+    expect(t.getState()).toBeNull();
+  });
+
   it("waits while the pointer is on it", () => {
     const t = new Toaster();
     t.show("Renamed", () => {});

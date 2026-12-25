@@ -8,6 +8,7 @@ import {
   sentLine,
   settleSend,
   stepOpen,
+  togetherLine,
   type AnsweredCard,
   type Asked,
   type Place,
@@ -35,6 +36,8 @@ export interface Questions {
   bar: ReturnType<typeof barOf>;
   /** The server takes a queue, Skip and proposals; undefined until it has said so. */
   canQueue?: boolean;
+  /** Why what waits can't go. Empty when it can, or nothing waits. */
+  held: string;
   /** You used this question: its place keeps showing it, also once it is answered. */
   at: (id: string) => void;
   /** Goes to a question: it shows in its place, in view and with the focus. */
@@ -125,7 +128,9 @@ export function useQuestions({
   );
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
   const comments = useMemo(() => commentsOf(answers.read, postId), [postId, queue, answers]);
-  const canQueue = useCanQueue(view.questions.some((q) => q.status === "open" || answers.read(q.id).queued) || comments.length > 0);
+  const { canQueue, unreached } = useCanQueue(
+    view.questions.some((q) => q.status === "open" || answers.read(q.id).queued) || comments.length > 0,
+  );
   // Until you use one you are at the question on top; at none when the first is further down, so next goes to it.
   const first = asked.find((a) => a.state === "open");
   const current = asked.some((a) => a.q.id === picked) ? picked : first?.at ? undefined : first?.q.id;
@@ -158,13 +163,15 @@ export function useQuestions({
     [at],
   );
   const { send, sending } = useSending(view, postId, agent, notify);
+  const bar = barOf(asked, current, comments.length);
   return {
     asked,
     answers: artifactCards(view, postId).answered,
     comments,
     current,
     canQueue,
-    bar: barOf(asked, current, comments.length),
+    held: bar.waiting ? togetherLine(canQueue, unreached) : "",
+    bar,
     at,
     goTo,
     step: (dir) => {

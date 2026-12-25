@@ -72,8 +72,8 @@ export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny")
   return send ? `Allowed. Sent to ${r.to ?? "them"} as from you` : `Allowed. Published to ${r.host ?? "the other source"}`;
 }
 
-/** From when an agent that waits is told a no: the server's sharingdomain.UndoWindow. */
-const NO_TOLD_AFTER_MS = 10_000;
+/** From when an agent that waits is told a no: the server's sharingdomain.UndoWindow. The apps offer Undo for as long. */
+export const NO_TOLD_AFTER_MS = 10_000;
 
 /**
  * What a late Undo of a no says: the request waits again, but the agent may be gone. `pressed` is when Don't allow

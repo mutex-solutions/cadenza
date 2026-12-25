@@ -77,3 +77,26 @@ it("is back on a phone, which has no Web Crypto", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("lists new canvases, one row each with its newest text, and not those of published ones", async () => {
+  const app = await start(phone().store);
+  const { unsavedCanvases: u } = app;
+  const { DraftHold } = await import("@cadenza/app-state");
+  // The library looks each time the text changes.
+  const heard = vi.fn(() => void app.unsavedNewCanvases("home", client));
+  app.onUnsavedChange(heard);
+  const type = (slot: string, key: string, title: string) =>
+    u.keep(u.owner("home"), key, { content: { title, body: "", files: [] }, error: undefined, hold: new DraftHold(client) }, slot);
+  type("s1", "new", "First");
+  type("s2", "d:d1", "Plan");
+  type("s3", "a:t1", "Published");
+  await flush();
+  expect(heard).toHaveBeenCalled();
+  expect(u.waiting(u.owner("home"), client)).toHaveLength(3);
+  const at = expect.any(Number) as number;
+  expect(app.unsavedNewCanvases("home", client)).toEqual([
+    { title: "First", at },
+    { draft: "d1", title: "Plan", at },
+  ]);
+  expect(app.unsavedNewCanvases("work", client)).toEqual([]);
+});

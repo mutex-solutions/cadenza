@@ -161,7 +161,8 @@ export function ArtifactScreen(props: {
             waiting={qs.waiting}
             sending={qs.busy === ALL}
             held={!!qs.held}
-            error={qs.waiting ? qs.errors[ALL] || qs.held : ""}
+            error={qs.waiting ? qs.errors[ALL] || (qs.heldQuietly ? "" : qs.held) : ""}
+            note={qs.heldQuietly ? qs.held : ""}
             onSendAll={() => void qs.sendAll()}
           />
         </View>

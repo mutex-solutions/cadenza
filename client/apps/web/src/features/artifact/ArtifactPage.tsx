@@ -125,7 +125,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const listed = [...items, ...starred].find((it) => it.id === id);
   const access = useArtifactAccess(id);
   useRememberOpened(id, view?.thread.title);
-  const show = useCallback((text: string, undo?: (keyboard?: boolean) => void) => toaster.show(text, undo), [toaster]);
+  const show = useCallback((text: string, undo?: (keyboard?: boolean) => void, ms?: number) => toaster.show(text, undo, ms), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   useUnsentMark(id, view);
   const shown = useShownPost(view, dialog !== null, saved);
@@ -168,8 +168,8 @@ export default function ArtifactPage({ id }: { id: string }) {
     };
     return {
       changed,
-      done: (text, undo) => {
-        show(text, undo && undoThen(undo));
+      done: (text, undo, ms) => {
+        show(text, undo && undoThen(undo), ms);
         changed();
       },
     };

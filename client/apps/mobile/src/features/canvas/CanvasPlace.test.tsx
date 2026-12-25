@@ -124,6 +124,17 @@ describe("where a canvas lives", () => {
     expect(saves(s.home)).toHaveLength(1);
   });
 
+  it("moves a saved draft off the rows kept on the phone", async () => {
+    const draft = () => ({ id: "d1", title: "Plan", body: "Hello", files: [], revision: 1 });
+    const s = setup({ home: { draft } });
+    const gone = jest.fn(async (_id: string) => undefined);
+    Object.assign(s.shell.sources.conns[HOME.id]!, { drafts: { gone } });
+    await render(<CanvasPage source={HOME.id} draftId="d1" />, { wrapper: s.Wrapper });
+    await screen.findByDisplayValue("Hello");
+    await chooseWork();
+    await waitFor(() => expect(gone).toHaveBeenCalledWith("d1"));
+  });
+
   it("leaves no draft behind when the phone went to the background during the move", async () => {
     const arrive: Record<string, (v: object) => void> = {};
     const held = (where: string) => (o: unknown) => {

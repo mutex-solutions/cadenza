@@ -1,8 +1,11 @@
-import { describe, expect, it } from "@jest/globals";
+import { afterEach, describe, expect, it } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { aSource, shellOf } from "../../test/shellSources";
+import { DraftHold } from "@cadenza/app-state";
+import { fakeDisk } from "../../test/disk";
+import { fakeLibrary, shellWith, sourceLib } from "../../test/library";
+import { aSource, keptDrafts, shellOf } from "../../test/shellSources";
 import { fakeClient } from "../../test/source";
-import { canvasSaved } from "../canvas/unsavedCanvases";
+import { canvasSaved, forgetUnsavedCanvases, unsavedCanvases } from "../canvas/unsavedCanvases";
 import { DraftRows } from "./DraftRows";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -76,5 +79,80 @@ describe("DraftRows", () => {
     answers.drafts.drafts = [{ id: "d1", title: "Plan", updated_at: 1 }];
     await act(async () => canvasSaved());
     expect(await screen.findByText("Plan")).toBeTruthy();
+  });
+
+  const offline = () => Promise.reject(new Error("offline"));
+  const PLAN = { id: "d1", title: "Plan", updated_at: 1 };
+
+  it("shows the drafts it knew at once when the source can't be reached, for each source its own", async () => {
+    const work = aSource("http://work.local", "Work");
+    const { client } = fakeClient({ drafts: offline });
+    const { Wrapper } = shellOf([HOME, work], {
+      signedIn: [HOME.id, work.id],
+      client,
+      disks: { [HOME.id]: fakeDisk({ "drafts.json": JSON.stringify([PLAN]) }) },
+    });
+    await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    expect(await screen.findByText("Draft in Home · not published")).toBeTruthy();
+    expect(screen.queryByText("Draft in Work · not published")).toBeNull();
+  });
+
+  it("asks again when a source that couldn't be reached is back", async () => {
+    let drafts = [PLAN];
+    const { client, call } = fakeClient({ drafts: () => ({ drafts }) });
+    const library = fakeLibrary({ libs: [sourceLib("home", [], { reachable: false })] });
+    const { Wrapper } = shellWith(library, undefined, { home: { signedIn: true, client } });
+    await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    expect(await screen.findByText("Plan")).toBeTruthy();
+    drafts = [PLAN, { id: "d2", title: "Made offline", updated_at: 2 }];
+    await act(async () => library.emit({ libs: [sourceLib("home", [])] }));
+    expect(await screen.findByText("Made offline")).toBeTruthy();
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists only the drafts whose name has the words searched for", async () => {
+    const { client } = fakeClient({ drafts: { drafts: [PLAN, { id: "d2", title: "Notes", updated_at: 2 }] } });
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
+    await render(<DraftRows now={60_000} query=" plan" />, { wrapper: Wrapper });
+    expect(await screen.findByText("Plan")).toBeTruthy();
+    expect(screen.queryByText("Notes")).toBeNull();
+  });
+
+  describe("with text that is only on this phone", () => {
+    afterEach(() => forgetUnsavedCanvases(HOME.id));
+    const { client } = fakeClient({ drafts: offline });
+    const typed = (key: string, title: string) =>
+      unsavedCanvases.keep(unsavedCanvases.owner(HOME.id), key, {
+        error: undefined,
+        content: { title, body: "text", files: [] },
+        hold: new DraftHold(client, undefined, (n) => new Uint8Array(n)),
+      });
+
+    it("lists it, not saved yet, in place of what the source has of the same draft", async () => {
+      const { shell, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+      Object.assign(shell.sources.conns[HOME.id]!, {
+        client,
+        drafts: keptDrafts({ client, disks: { [HOME.id]: fakeDisk({ "drafts.json": JSON.stringify([PLAN]) }) } }, HOME.id),
+      });
+      typed("d:d1", "Plan, longer");
+      typed("new", "Never saved");
+      await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+      expect(await screen.findAllByText("Only on this phone · not saved yet")).toHaveLength(2);
+      expect(screen.queryByText("Plan")).toBeNull();
+      expect(screen.getByRole("button", { name: "Plan, longer, draft, not published, only on this phone, not saved yet" })).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("draft-unsaved"));
+      expect(shell.nav).toHaveBeenLastCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id } });
+      await fireEvent.press(screen.getByTestId("draft-d1"));
+      expect(shell.nav).toHaveBeenLastCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id, draft: "d1" } });
+      expect(screenReaderProblems()).toEqual([]);
+    });
+
+    it("doesn't list the text of a canvas that is published: its row is in the library", async () => {
+      const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
+      typed("a:t1", "A published canvas");
+      await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+      await act(async () => undefined);
+      expect(screen.queryByText("A published canvas")).toBeNull();
+    });
   });
 });

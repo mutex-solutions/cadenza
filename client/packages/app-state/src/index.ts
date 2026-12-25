@@ -115,6 +115,7 @@ export {
   recommendedNote,
   sendsLine,
   sentLine,
+  togetherLine,
   tooMuchLine,
   waitingLine,
   withdrawnLine,
@@ -319,6 +320,7 @@ export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
+  NO_TOLD_AFTER_MS,
   connectionLine,
   copyWhere,
   looksLikeWarning,

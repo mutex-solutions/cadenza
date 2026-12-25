@@ -228,7 +228,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
               </Text>
             ) : null}
-            {props.sidebar || showingRecent ? null : <DraftRows now={view.now} again={pulls} />}
+            {props.sidebar || showingRecent || isFiltering({ ...state.filter, q: "" }) ? null : (
+              <DraftRows now={view.now} again={pulls} query={view.query} />
+            )}
             {view.query.trim() || showingRecent ? null : <AgentPublishNotices />}
             {requests.length ? <ShareRequestsHead /> : null}
             {!view.query.trim() && shares.error && !offline.length ? (

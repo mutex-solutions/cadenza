@@ -3,6 +3,8 @@ export interface Toast {
   id: number;
   text: string;
   undo?: (keyboard?: boolean) => void;
+  /** How long it stays, when that is not the usual time. */
+  ms?: number;
 }
 
 /** @internal Exported for its tests. */
@@ -31,9 +33,9 @@ export class Toaster {
     for (const f of this.listeners) f();
   }
 
-  show(text: string, undo?: Toast["undo"]): void {
+  show(text: string, undo?: Toast["undo"], ms?: number): void {
     clearTimeout(this.timer);
-    this.current = { id: this.next++, text, undo };
+    this.current = { id: this.next++, text, undo, ms };
     this.emit();
     this.hold(false);
   }
@@ -41,7 +43,8 @@ export class Toaster {
   /** Keeps the message up while the pointer or focus is on it; `false` starts the clock again. */
   hold(on: boolean): void {
     clearTimeout(this.timer);
-    if (!on && this.current) this.timer = setTimeout(() => this.dismiss(), this.current.undo ? TOAST_UNDO_MS : TOAST_MS);
+    if (!on && this.current)
+      this.timer = setTimeout(() => this.dismiss(), this.current.ms ?? (this.current.undo ? TOAST_UNDO_MS : TOAST_MS));
   }
 
   dismiss(): void {

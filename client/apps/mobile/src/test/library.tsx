@@ -12,6 +12,7 @@ import {
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { SafeArea } from "./safeArea";
+import { keptDrafts } from "./shellSources";
 
 export { libItem, yourItem } from "@cadenza/app-state/test/library";
 
@@ -88,7 +89,8 @@ export function shellWith(
     listeners.add(f);
     return () => void listeners.delete(f);
   };
-  const shell = { sources: { library, list: sources, conns, onChange }, toast, recent } as unknown as Shell;
+  const all = Object.fromEntries(Object.entries(conns).map(([id, c]) => [id, { drafts: keptDrafts(c as object, id), ...(c as object) }]));
+  const shell = { sources: { library, list: sources, conns: all, onChange }, toast, recent } as unknown as Shell;
   /** Delivers a change event on a source, as its change feed would; no kind when changes may have been missed. */
   const change = (id: string, kind?: string) => listeners.forEach((f) => f(id, kind));
   function Wrapper(props: { children: ReactNode }) {

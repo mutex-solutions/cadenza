@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
+  NO_TOLD_AFTER_MS,
   agentLabel,
   agentReasonNote,
   agoText,
@@ -54,7 +55,11 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
       await client.call("publish-request-decide", { params: { id: req.id }, body: publishDecision(req, decision) });
       // Only a no has Undo: an allowed copy is out already. An older server can't take a no back.
       const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen(pressed) : undefined;
-      toast(decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed", undo);
+      toast(
+        decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed",
+        undo,
+        undo && NO_TOLD_AFTER_MS,
+      );
       props.onDone();
     } catch (err) {
       setError(errorText(err));
