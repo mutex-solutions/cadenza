@@ -1,6 +1,6 @@
 // The editor's page inside the phone's WebView. It holds the editor and nothing else: no network, no login
 // token, no content but the note's text and the pictures the app names. See bridge.ts for the messages.
-import { THEME_ATTRS } from "@cadenza/tokens";
+import { THEME_ATTRS } from "@cadenza/tokens/look";
 import { createNoteEditor } from "../editor.ts";
 import type { NoteEditor } from "../types.ts";
 import { changesBetween } from "../version.ts";
