@@ -347,7 +347,8 @@ jobs:
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
           FLAKY: ${{ needs.changes.outputs.flaky }}
-        run: go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
+        # Not sqlstore/sqlite: it never opens Postgres, and "Go test -race" runs it on the same change.
+        run: go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
@@ -700,6 +701,9 @@ jobs:
         env:
           CADENZA_E2E_PREBUILT: "1"
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          # Playwright splits by the number of tests, and the slow ones (offline, two tabs, WebKit) come last: the first
+          # shard takes more of them. One number per shard; without it the halves are equal and every test still runs.
+          PWTEST_SHARD_WEIGHTS: "59:41"
         run: pnpm exec playwright test --shard="$SHARD"
       - name: Traces and report of failed tests
         if: failure()

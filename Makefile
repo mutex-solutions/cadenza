@@ -33,7 +33,7 @@ test:
 # Runs the store tests against a real Postgres too, e.g.
 #   make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 test-postgres:
-	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
+	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
 # its first job. The web part needs `cd client && pnpm install` once.

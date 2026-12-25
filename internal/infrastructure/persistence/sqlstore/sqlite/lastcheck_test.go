@@ -5,13 +5,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 // The last check before a delete reads every table but SQLite's own, and every
 // spelling, however often it was quoted.
 func TestLastCheckFindsEveryUse(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "cadenza.db"))
+	path := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, path)
+	s, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

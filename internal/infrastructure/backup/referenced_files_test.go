@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -25,6 +26,7 @@ func blobTarget(t *testing.T) (Target, string, string, string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	db := filepath.Join(dir, "cadenza.db")
+	migrated.File(t, db)
 	st, err := sqlite.Open(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
@@ -80,6 +82,7 @@ func TestBackupFailsWhenRetentionDeletesAReferencedFileDuringBackup(t *testing.T
 	ctx := context.Background()
 	dir := t.TempDir()
 	db := filepath.Join(dir, "cadenza.db")
+	migrated.File(t, db)
 	st, err := sqlite.Open(ctx, db)
 	if err != nil {
 		t.Fatal(err)

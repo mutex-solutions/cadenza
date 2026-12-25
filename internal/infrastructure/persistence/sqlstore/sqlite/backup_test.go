@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 // snapshotOf makes a database in dir and snapshots it, returning the copy
@@ -15,6 +16,7 @@ import (
 func snapshotOf(t *testing.T, dir string) (string, int64) {
 	t.Helper()
 	path := filepath.Join(dir, "cadenza.db")
+	migrated.File(t, path)
 	st, err := Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
@@ -39,23 +41,25 @@ func TestSnapshotOfAPathWithURICharacters(t *testing.T) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Open does not escape (the server's paths have none of these), so make
-	// the source through the same URI builder the snapshot uses.
 	path := filepath.Join(dir, "cadenza.db")
+	migrated.File(t, path)
+	// Open does not escape (the server's paths have none of these), so look
+	// through the same URI builder the snapshot uses: at any other path it
+	// would find an empty database.
 	sdb, err := sqlstore.OpenDB("sqlite", fileURI(path, "_pragma=busy_timeout(5000)"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sqlstore.Migrate(context.Background(), sdb, "sqlite"); err != nil {
+	at, err := sqlstore.SchemaVersion(context.Background(), sdb)
+	if err != nil || at == 0 {
+		t.Fatalf("the database must be at the literal path: version %d, %v", at, err)
+	}
+	if err := sdb.Close(); err != nil {
 		t.Fatal(err)
 	}
-	sdb.Close()
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("the database must be at the literal path: %v", err)
-	}
 	v, _, err := Snapshot(context.Background(), path, filepath.Join(t.TempDir(), "copy.sqlite"))
-	if err != nil || v == 0 {
-		t.Fatalf("%d %v", v, err)
+	if err != nil || v != at {
+		t.Fatalf("%d %v, want version %d", v, err, at)
 	}
 }
 
@@ -82,6 +86,7 @@ func TestRestoreChecksTheCopy(t *testing.T) {
 func TestForcedRestoreKeepsTheOldDatabase(t *testing.T) {
 	cp, v := snapshotOf(t, t.TempDir())
 	target := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, target)
 	old, err := Open(context.Background(), target)
 	if err != nil {
 		t.Fatal(err)

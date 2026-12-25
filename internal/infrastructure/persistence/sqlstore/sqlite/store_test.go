@@ -14,6 +14,8 @@ import (
 
 func TestStoreSuite(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) storetest.Store {
+		// Each has a database of its own in memory. Not so on Postgres, where they take turns on one.
+		t.Parallel()
 		s, err := OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -202,7 +204,9 @@ func TestDeletedBeforeUndo(t *testing.T) {
 // An export is of one moment, on a file, where writes go on beside it.
 func TestExportSnapshot(t *testing.T) {
 	storetest.ExportSnapshot(t, func(t *testing.T) storetest.Store {
-		s, err := Open(t.Context(), t.TempDir()+"/server.db")
+		path := filepath.Join(t.TempDir(), "server.db")
+		migrated.File(t, path)
+		s, err := Open(t.Context(), path)
 		if err != nil {
 			t.Fatal(err)
 		}

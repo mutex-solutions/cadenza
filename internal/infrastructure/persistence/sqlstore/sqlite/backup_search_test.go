@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -16,6 +17,7 @@ import (
 func TestRestoreChecksTheSearchIndex(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, path)
 	st, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
