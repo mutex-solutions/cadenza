@@ -289,15 +289,18 @@ const (
 // ask can be switched.
 type UpdateCheck struct {
 	State string `json:"state"`
-	// Request is what this server sends, a line per part.
+	// Request is an example of what this server sends, a line per part.
 	Request []string `json:"request,omitempty"`
-	// FirstAt is when the first request is due, in Unix milliseconds, a day
-	// after the server made its id; 0 once it left, and while the check is not on.
+	// FirstAt is the earliest time of the first request, in Unix milliseconds:
+	// after a day of running since the check came on. It moves on while the
+	// server is not running; 0 once that request left, and while the check is
+	// not on.
 	FirstAt int64 `json:"first_at,omitempty"`
-	// LastAt is the last request in Unix milliseconds; 0 when it never asked.
+	// LastAt is the last try in Unix milliseconds, stored before the request
+	// leaves; 0 when it never asked.
 	LastAt int64 `json:"last_at,omitempty"`
-	// LastResult is ok, unreachable, bad_answer or http_<status>; empty while
-	// a request is on its way.
+	// LastResult is ok, unreachable, bad_answer or http_<status>; empty
+	// while no answer is stored.
 	LastResult string `json:"last_result,omitempty"`
 	// NewVersion is set when a newer version than this server's is out, and
 	// NewVersionURL is its release page.

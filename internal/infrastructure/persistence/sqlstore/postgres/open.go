@@ -33,7 +33,7 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 	}
 	pools := sqlstore.SharedPool(sdb)
 	fence := newOpenWriterFence()
-	s := &Store{p: pools, q: db.New(pools), writerFence: fence}
+	s := &Store{p: pools, q: db.New(pools), writerFence: fence, address: address(url)}
 	conn, err := s.takeWriterConn(ctx)
 	if err != nil {
 		return nil, errors.Join(err, pools.Close())

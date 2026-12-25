@@ -15,7 +15,7 @@ import (
 var ProviderSet = wire.NewSet(
 	OpenDatabase,
 	AccessStore, AccountStore, AccountArchive, LibraryStore, PermissionStore, FilesRepo, CatalogRepo, NotifyRepo,
-	EventReader, LegalRepo, SharingStore, SettingsStore, AccountSettings, FileShareSettings,
+	EventReader, LegalRepo, SharingStore, SettingsStore, AccountSettings, DatabasePlace, FileShareSettings,
 	NewBus,
 	Clock,
 	NewBlobs, BlobStore,

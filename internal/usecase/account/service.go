@@ -51,8 +51,10 @@ type Deps struct {
 	Renderer Renderer
 	// Updates is nil in a build that can't sign the update check's request.
 	Updates Updates
-	Clock   kernel.Clock
-	Config  Config
+	// Place names the database; nil when nothing can tell it from a copy.
+	Place  Place
+	Clock  kernel.Clock
+	Config Config
 	// Log is for what goes wrong after an action succeeded; nil drops it.
 	Log *slog.Logger
 }
@@ -78,10 +80,17 @@ type Service struct {
 	signedUp, invited atomic.Int64
 	// syncMu orders merges of synced settings (settings_sync.go).
 	syncMu sync.Mutex
-	// updateMu is held while an update check's request is on its way
-	// (updatecheck.go).
-	updateMu     sync.Mutex
-	updateFailed bool // the last look found no database
+	// The update check (updatecheck.go). updateMu guards the rest and is held
+	// while a request is on its way.
+	updateMu       sync.Locker
+	updateFailed   bool          // the last look found no database
+	updateCounting bool          // the running time since updateMark counts
+	updateMark     time.Duration // running at the last look
+	updateSender   string        // this process, in the database
+	// running is how long this process has been running, whatever the clock
+	// says; updatePause waits. Tests replace both.
+	running     func() time.Duration
+	updatePause func(context.Context, time.Duration) error
 	// importing are the accounts with an import running (StartImport).
 	importMu  sync.Mutex
 	importing map[kernel.OwnerID]bool
@@ -100,12 +109,29 @@ func NewService(d Deps) *Service {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
-	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
+	if d.Place == nil {
+		d.Place = func(context.Context) (string, error) { return "", nil }
+	}
+	started := time.Now()
+	s := &Service{d: d, updateMu: &sync.Mutex{}, updateSender: kernel.NewID("uc"), updatePause: pause,
+		running:   func() time.Duration { return time.Since(started) },
+		suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
 		exports:   map[kernel.OwnerID][]*lastExport{},
 		exporting: map[kernel.OwnerID]string{},
 		importing: map[kernel.OwnerID]bool{}}
 	s.mode.Store(s.defaultMode())
 	return s
+}
+
+func pause(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // Load reads the mode, the suspended accounts and the quotas, and gives every v0.1

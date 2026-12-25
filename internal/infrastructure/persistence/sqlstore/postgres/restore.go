@@ -227,6 +227,9 @@ func load(ctx context.Context, conn *pgx.Conn, in RestoreInput) error {
 	if err := resetIdentities(ctx, tx, in.Tables); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, sqlstore.ForgetUpdateSchedule); err != nil {
+		return fmt.Errorf("restart the update check's schedule: %w", err)
+	}
 	return tx.Commit(ctx)
 }
 

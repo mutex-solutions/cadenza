@@ -33,6 +33,8 @@ type Store struct {
 	// writerFence refuses write transactions on engines whose writer claim
 	// can be lost (Postgres); nil on SQLite.
 	writerFence sqlstore.WriterFence
+	// address is where the database server is (Postgres); "" on SQLite.
+	address string
 }
 
 // Close closes the database and releases any writer lock still held by the

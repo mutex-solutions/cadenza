@@ -153,7 +153,7 @@ func TestRunShutdownStopsStreamsAndDrainsRequests(t *testing.T) {
 	s := newServer(t)
 	l := newQueueListener()
 	serving := make(chan struct{})
-	s.serve = func(srv *http.Server) error {
+	s.serve = func(srv *http.Server, _ func()) error {
 		close(serving)
 		return srv.Serve(l)
 	}

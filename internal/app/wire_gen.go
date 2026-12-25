@@ -56,6 +56,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	sharingTakedowns := usecase.NewTakedowns(sharingStore, clock)
 	renderer := markdown.New()
 	updates := infrastructure.NewUpdates(settings)
+	place := infrastructure.DatabasePlace(database)
 	accountPorts := usecase.AccountPorts{
 		Store:    accountStore,
 		Settings: accountSettings,
@@ -66,6 +67,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Remover:  sharingTakedowns,
 		Renderer: renderer,
 		Updates:  updates,
+		Place:    place,
 		Clock:    clock,
 		Log:      log,
 	}

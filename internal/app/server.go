@@ -1,10 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -63,8 +65,8 @@ type Server struct {
 	banner io.Writer
 	// setupToken is the first-run token, shown in the banner until setup.
 	setupToken string
-	// serve replaces ListenAndServe in tests.
-	serve func(*http.Server) error
+	// serve replaces listenAndServe in tests.
+	serve func(srv *http.Server, listening func()) error
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -261,7 +263,8 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	start(s.sweep)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
-	start(func(ctx context.Context) { s.accounts.RunUpdateCheck(ctx, s.log) })
+	listening := make(chan struct{})
+	start(func(ctx context.Context) { s.checkForUpdates(ctx, listening) })
 	start(s.keepCanvases)
 	if s.discovery != nil {
 		start(s.discovery.Run)
@@ -269,9 +272,9 @@ func (s *Server) Run(ctx context.Context) error {
 	errc := make(chan error, 1)
 	serve := s.serve
 	if serve == nil {
-		serve = func(srv *http.Server) error { return srv.ListenAndServe() }
+		serve = listenAndServe
 	}
-	go func() { errc <- serve(srv) }()
+	go func() { errc <- serve(srv, func() { close(listening) }) }()
 	s.log.Info("cadenza server listening", s.listening()...)
 	s.saveSetupToken()
 	if s.banner != nil {
@@ -307,6 +310,26 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// checkForUpdates runs the daily update check once the server listens: nobody
+// can switch it off on a server that can't be reached.
+func (s *Server) checkForUpdates(ctx context.Context, listening <-chan struct{}) {
+	select {
+	case <-ctx.Done():
+	case <-listening:
+		s.accounts.RunUpdateCheck(ctx, s.log)
+	}
+}
+
+// listenAndServe calls listening once the address is taken.
+func listenAndServe(srv *http.Server, listening func()) error {
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cmp.Or(srv.Addr, ":http"))
+	if err != nil {
+		return err
+	}
+	listening()
+	return srv.Serve(ln)
 }
 
 // pruneEvents deletes events older than the retention window once a day.

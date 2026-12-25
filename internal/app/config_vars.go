@@ -214,9 +214,9 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_METRICS_TOKEN", Shown: "empty: `/metrics` off", Mode: InAnyMode, Group: GroupOps,
 		About: "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."},
 	{Name: "CADENZA_UPDATE_CHECK", Default: "on", Mode: InAnyMode, Group: GroupOps,
-		About: "`on`, `off` or `log`. Once a day, from a day after its first start, a release asks the Cadenza project for the newest version; " +
+		About: "`on`, `off` or `log`. Once a day, after its first whole day of running, a release built with a key asks the Cadenza project for the newest version; " +
 			"the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). " +
-			"`off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes the request to the log instead of sending it. " +
+			"`off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes an example of the request to the log at each start and sends nothing. " +
 			"Any other value is `off`."},
 	{Name: "DO_NOT_TRACK", Mode: InAnyMode, Group: GroupOps,
 		About: "`1` turns the update check off, whatever the other settings say."},

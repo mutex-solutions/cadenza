@@ -6,15 +6,20 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+)
+
+const (
+	day  = 24 * time.Hour
+	poll = 10 * time.Minute
 )
 
 // fakeUpdates records the requests; asked runs inside each one.
@@ -38,73 +43,202 @@ func (f *fakeUpdates) Request(id, mode string) []string {
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-// updateServer is a server process on e's database: a new one is a restart.
-func updateServer(e *testkit.Env, mode string, u account.Updates) *account.Service {
-	return account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock, Updates: u,
-		Config: account.Config{UpdateCheck: mode}})
+// process is a server process on e's database: a new one is a restart.
+type process struct {
+	*account.Service
+	e      *testkit.Env
+	ran    time.Duration
+	paused []time.Duration
 }
 
-// startOnce is the background job's first look after a start.
-func startOnce(s *account.Service) { account.LookForUpdate(s, ctx, quiet) }
-
-// aDayOn makes the id and lets the first request's day pass.
-func aDayOn(e *testkit.Env, s *account.Service) {
-	startOnce(s)
-	e.Clock.Advance(24 * time.Hour)
+func start(e *testkit.Env, mode string, u account.Updates, change ...func(*account.Deps)) *process {
+	d := account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock, Updates: u,
+		Config: account.Config{UpdateCheck: mode}}
+	for _, c := range change {
+		c(&d)
+	}
+	p := &process{Service: account.NewService(d), e: e}
+	account.UpdateTimes(p.Service, func() time.Duration { return p.ran }, func(_ context.Context, t time.Duration) error {
+		p.paused = append(p.paused, t)
+		return nil
+	})
+	return p
 }
 
-// Nothing leaves in the first day, whatever restarts, and Admin and the log
-// name the time. Off within that day means that nothing ever left.
+func asksFirst(d *account.Deps) { d.Config.UpdateCheckAsks = true }
+
+// look is what the background job does once after a start, then every poll.
+func (p *process) look() { account.LookForUpdate(p.Service, ctx, quiet) }
+
+// live lets the process run for t, looking at every poll.
+func (p *process) live(t time.Duration) {
+	for ; t > 0; t -= poll {
+		p.ran += poll
+		p.e.Clock.Advance(poll)
+		p.look()
+	}
+}
+
+func (p *process) check(t *testing.T) account.UpdateCheck {
+	t.Helper()
+	st, err := p.UpdateCheck(ctx)
+	must(t, err)
+	return st
+}
+
+func (p *process) turn(t *testing.T, owner kernel.OwnerID, on bool) account.UpdateCheck {
+	t.Helper()
+	st, err := p.SetUpdateCheck(ctx, owner, on)
+	must(t, err)
+	return st
+}
+
+func stored(t *testing.T, e *testkit.Env, key string) bool {
+	t.Helper()
+	_, err := e.Store.Settings().GetSetting(ctx, key)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// sent fails unless n requests left so far.
+func (f *fakeUpdates) sent(t *testing.T, n int, when string) {
+	t.Helper()
+	if len(f.ids) != n {
+		t.Fatalf("%s: %d requests, want %d", when, len(f.ids), n)
+	}
+}
+
+// Nothing leaves before the server ran for a day, at none of its looks. Admin
+// and the log name the time. Off within that day means nothing ever left.
 func TestUpdateCheckWaitsADayForItsFirstRequest(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
 	u := &fakeUpdates{result: "ok"}
 	var said strings.Builder
-	first := e.Clock.Now().Add(24 * time.Hour)
+	first := e.Clock.Now().Add(day)
+	p := start(e, account.UpdateCheckOn, u)
 	for range 3 {
-		account.LookForUpdate(updateServer(e, account.UpdateCheckOn, u), ctx, slog.New(slog.NewTextHandler(&said, nil)))
+		account.LookForUpdate(p.Service, ctx, slog.New(slog.NewTextHandler(&said, nil)))
 	}
 	if n := strings.Count(said.String(), "first_request="+first.UTC().Format("2006-01-02T15:04")); n != 1 || strings.Count(said.String(), "\n") != 1 {
 		t.Errorf("the log names the first request %d times:\n%s", n, said.String())
 	}
-	s := updateServer(e, account.UpdateCheckOn, u)
-	st, err := s.UpdateCheck(ctx)
-	must(t, err)
-	if st.State != account.UpdateCheckOn || st.FirstAt != first.UnixMilli() || st.LastAt != 0 || len(st.Request) == 0 {
+	if st := p.check(t); st.State != account.UpdateCheckOn || st.FirstAt != first.UnixMilli() || st.LastAt != 0 || len(st.Request) == 0 {
 		t.Errorf("status before the first request: %+v", st)
 	}
-	e.Clock.Advance(24*time.Hour - time.Second)
-	startOnce(s)
-	if len(u.ids) != 0 {
-		t.Fatal("a request left within the first day")
-	}
-	st, err = s.SetUpdateCheck(ctx, owner, false)
-	must(t, err)
-	if st.FirstAt != 0 {
+	p.live(day - poll)
+	u.sent(t, 0, "within the first day")
+	if st := p.turn(t, owner, false); st.FirstAt != 0 {
 		t.Errorf("off, but it names a first request: %+v", st)
 	}
-	e.Clock.Advance(72 * time.Hour)
-	startOnce(s)
-	if len(u.ids) != 0 {
-		t.Fatal("a request left after the switch was off")
+	p.live(3 * day)
+	u.sent(t, 0, "off")
+	p.turn(t, owner, true)
+	p.live(day - poll)
+	u.sent(t, 0, "within the day after on")
+	p.live(poll)
+	u.sent(t, 1, "a day after on")
+	if st := p.check(t); st.FirstAt != 0 || st.LastAt != e.Clock.Now().UnixMilli() {
+		t.Errorf("status after the first request: %+v", st)
 	}
 }
 
-// A clock that was years ahead when the id was made doesn't bring the first
-// request forward once it is right.
-func TestUpdateCheckWaitsADayAfterTheClockWentBack(t *testing.T) {
+// Time the server was not running is not part of the first day, and restarts
+// don't lose what was.
+func TestUpdateCheckCountsRunningTime(t *testing.T) {
 	e := testkit.New(t)
 	u := &fakeUpdates{result: "ok"}
-	s := updateServer(e, account.UpdateCheckOn, u)
-	startOnce(s)
-	e.Clock.Advance(-1000 * time.Hour)
-	aDayOn(e, s)
-	if len(u.ids) != 0 {
-		t.Fatal("a request left when the clock went back")
+	for range 3 { // starts that fail soon after: days pass, but hardly any with a switch
+		p := start(e, account.UpdateCheckOn, u)
+		p.look()
+		p.live(poll)
+		e.Clock.Advance(2 * day)
 	}
-	startOnce(s)
-	if len(u.ids) != 1 {
-		t.Fatalf("%d requests a day later, want 1", len(u.ids))
+	p := start(e, account.UpdateCheckOn, u)
+	p.look()
+	u.sent(t, 0, "six days after the first start")
+	if st := p.check(t); st.FirstAt != e.Clock.Now().Add(day-3*poll).UnixMilli() {
+		t.Errorf("first request at %v", time.UnixMilli(st.FirstAt).UTC())
+	}
+	p.live(day - 4*poll)
+	u.sent(t, 0, "a poll before the day is over")
+	p.live(poll)
+	u.sent(t, 1, "after a day of running")
+}
+
+// A clock that is set right shortens neither the first day nor a later one.
+func TestUpdateCheckAndAClockThatIsSet(t *testing.T) {
+	for name, set := range map[string][]time.Duration{
+		"forward":         {25 * time.Hour},
+		"back":            {-1000 * time.Hour},
+		"back and return": {-1000 * time.Hour, 1000 * time.Hour},
+		"forward, back":   {1000 * time.Hour, -1000 * time.Hour},
+	} {
+		e := testkit.New(t)
+		u := &fakeUpdates{result: "ok"}
+		p := start(e, account.UpdateCheckOn, u)
+		p.look()
+		p.live(poll)
+		for _, by := range set {
+			e.Clock.Advance(by)
+			p.live(poll)
+		}
+		u.sent(t, 0, name)
+		p.live(day - time.Duration(len(set)+2)*poll)
+		u.sent(t, 0, name+", still within the day")
+		p.live(3 * poll) // back: the clock's day began a poll or two later
+		u.sent(t, 1, name+", a day later")
+	}
+	e := testkit.New(t)
+	u := &fakeUpdates{result: "ok"}
+	p := start(e, account.UpdateCheckOn, u)
+	p.look()
+	p.live(day)
+	u.sent(t, 1, "the first")
+	e.Clock.Advance(-1000 * time.Hour)
+	p.look()
+	p.live(day - poll)
+	u.sent(t, 1, "a clock that went back")
+	p.live(poll)
+	u.sent(t, 2, "a day after the clock went back")
+}
+
+// In another database, or in a copy of this one, the day starts again, also
+// with a request that is long due. The id stays.
+func TestUpdateCheckWaitsADayInACopy(t *testing.T) {
+	e := testkit.New(t)
+	u := &fakeUpdates{result: "ok"}
+	place, broken := "a", error(nil)
+	in := func(d *account.Deps) { d.Place = func(context.Context) (string, error) { return place, broken } }
+	p := start(e, account.UpdateCheckOn, u, in)
+	p.look()
+	p.live(day)
+	u.sent(t, 1, "the original")
+	e.Clock.Advance(9 * day)
+
+	place = "b"
+	p = start(e, account.UpdateCheckOn, u, in)
+	p.look()
+	if st := p.check(t); st.FirstAt != e.Clock.Now().Add(day).UnixMilli() || st.LastAt == 0 {
+		t.Errorf("status of the copy: %+v", st)
+	}
+	p.live(day - poll)
+	u.sent(t, 1, "the copy's first day")
+	p.live(poll)
+	u.sent(t, 2, "a day later")
+	if u.ids[0] != u.ids[1] {
+		t.Errorf("the copy got another id: %q", u.ids)
+	}
+
+	broken = errors.New("no such file")
+	e.Clock.Advance(9 * day)
+	var said strings.Builder
+	account.LookForUpdate(p.Service, ctx, slog.New(slog.NewTextHandler(&said, nil)))
+	u.sent(t, 2, "a database that can't be named")
+	if !strings.Contains(said.String(), "no such file") {
+		t.Errorf("log %q", said.String())
 	}
 }
 
@@ -114,69 +248,166 @@ func TestUpdateCheckAsksAnAdminFirst(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
 	u := &fakeUpdates{result: "ok"}
-	s := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock, Updates: u,
-		Config: account.Config{UpdateCheck: account.UpdateCheckOn, UpdateCheckAsks: true}})
-	is := func(state string, first int64, asked int) {
-		t.Helper()
-		startOnce(s)
-		st, err := s.UpdateCheck(ctx)
-		must(t, err)
-		if st.State != state || st.FirstAt != first || len(u.ids) != asked {
-			t.Fatalf("%+v and %d requests, want %s, %d and %d", st, len(u.ids), state, first, asked)
-		}
+	p := start(e, account.UpdateCheckOn, u, asksFirst)
+	p.look()
+	p.live(2 * day)
+	if st := p.check(t); st.State != account.UpdateCheckAsk || st.FirstAt != 0 || len(st.Request) != 0 {
+		t.Fatalf("nobody answered: %+v", st)
 	}
-	aDayOn(e, s)
-	is(account.UpdateCheckAsk, 0, 0)
-	if _, err := e.Store.Settings().GetSetting(ctx, "update_check"); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("an id before anybody said yes: %v", err)
+	if stored(t, e, "update_check") {
+		t.Fatal("an id before anybody said yes")
 	}
-	_, err := s.SetUpdateCheck(ctx, owner, false)
-	must(t, err)
-	aDayOn(e, s)
-	is(account.UpdateCheckOff, 0, 0)
-	first := e.Clock.Now().Add(24 * time.Hour).UnixMilli()
-	st, err := s.SetUpdateCheck(ctx, owner, true)
-	must(t, err)
-	if st.State != account.UpdateCheckOn || st.FirstAt != first || len(st.Request) == 0 {
+	p.turn(t, owner, false)
+	p.live(2 * day)
+	if st := p.check(t); st.State != account.UpdateCheckOff || st.FirstAt != 0 {
+		t.Fatalf("no: %+v", st)
+	}
+	u.sent(t, 0, "no")
+	st := p.turn(t, owner, true)
+	if st.State != account.UpdateCheckOn || st.FirstAt != e.Clock.Now().Add(day).UnixMilli() || len(st.Request) == 0 {
 		t.Fatalf("the answer to yes: %+v", st)
 	}
-	is(account.UpdateCheckOn, first, 0)
-	e.Clock.Advance(24 * time.Hour)
-	is(account.UpdateCheckOn, 0, 1)
+	p.live(day - poll)
+	u.sent(t, 0, "the first day after yes")
+	p.live(poll)
+	u.sent(t, 1, "a day after yes")
 }
 
-// noDatabase fails while down.
-type noDatabase struct {
-	account.Settings
-	down bool
-}
-
-func (d *noDatabase) GetSetting(ctx context.Context, key string) (string, error) {
-	if d.down {
-		return "", errors.New("no database")
-	}
-	return d.Settings.GetSetting(ctx, key)
-}
-
-// A database that stays away is one line in the log, not one every 10 minutes.
-func TestUpdateCheckWarnsOnceAboutTheDatabase(t *testing.T) {
+// The preview shows the request at every log level that shows warnings, and
+// neither makes an id nor starts the first day.
+func TestUpdateCheckPreview(t *testing.T) {
 	e := testkit.New(t)
-	db := &noDatabase{Settings: e.Store.Settings()}
-	s := account.NewService(account.Deps{Store: e.Store.Account(), Settings: db, Clock: e.Clock, Updates: &fakeUpdates{},
-		Config: account.Config{UpdateCheck: account.UpdateCheckOn}})
+	owner, _ := e.Owner(t)
+	u := &fakeUpdates{result: "ok"}
 	var said strings.Builder
-	log := slog.New(slog.NewTextHandler(&said, nil))
-	for i, down := range []bool{true, true, true, false, true, true} {
-		db.down = down
-		account.LookForUpdate(s, ctx, log)
-		want := 1
-		if i > 3 {
-			want = 2
+	preview := start(e, account.UpdateCheckLog, u)
+	log := slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	if account.LookForUpdate(preview.Service, ctx, log) {
+		t.Error("the preview looks again")
+	}
+	if !strings.Contains(said.String(), "id: 00000000-0000-0000-0000-000000000000") {
+		t.Errorf("the preview: %q", said.String())
+	}
+	if st := preview.check(t); st.State != account.UpdateCheckLog || st.FirstAt != 0 || len(st.Request) != 0 {
+		t.Errorf("status %+v", st)
+	}
+	if stored(t, e, "update_check") || stored(t, e, "update_check_wait") {
+		t.Error("the preview stored something")
+	}
+	e.Clock.Advance(9 * day)
+	p := start(e, account.UpdateCheckOn, u, asksFirst)
+	p.look()
+	p.turn(t, owner, true)
+	p.live(day - poll)
+	u.sent(t, 0, "yes after a preview")
+	p.live(poll)
+	u.sent(t, 1, "a day later")
+}
+
+// Every start that is off by the environment, in log mode or without a key
+// ends the schedule: the next start with the check on waits a day.
+func TestUpdateCheckStartsAnewAfterOff(t *testing.T) {
+	for _, mode := range []string{account.UpdateCheckOff, account.UpdateCheckLog, "no key"} {
+		e := testkit.New(t)
+		u := &fakeUpdates{result: "ok"}
+		p := start(e, account.UpdateCheckOn, u)
+		p.look()
+		p.live(day)
+		off := start(e, mode, u)
+		if mode == "no key" {
+			off = start(e, account.UpdateCheckOn, nil)
 		}
-		if n := strings.Count(said.String(), "did not answer"); n != want {
-			t.Fatalf("look %d: %d warnings, want %d", i, n, want)
+		off.look()
+		e.Clock.Advance(9 * day)
+		p = start(e, account.UpdateCheckOn, u)
+		p.look()
+		p.live(day - poll)
+		u.sent(t, 1, "on after "+mode)
+		p.live(poll)
+		u.sent(t, 2, "a day after "+mode)
+	}
+}
+
+// brokenStore fails in one of its places.
+type brokenStore struct {
+	account.Store
+	begin, commit, action error
+	before                func() // runs before each transaction
+}
+
+func (b *brokenStore) InTx(ctx context.Context, fn func(account.Repo) error) error {
+	if b.before != nil {
+		b.before()
+	}
+	if b.begin != nil {
+		return b.begin
+	}
+	return b.Store.InTx(ctx, func(r account.Repo) error {
+		return errors.Join(fn(brokenRepo{r, b}), b.commit) // an error rolls back
+	})
+}
+
+type brokenRepo struct {
+	account.Repo
+	b *brokenStore
+}
+
+func (r brokenRepo) AddAction(ctx context.Context, a *account.Action) error {
+	if r.b.action != nil {
+		return r.b.action
+	}
+	return r.Repo.AddAction(ctx, a)
+}
+
+func broken(e *testkit.Env) (*brokenStore, func(*account.Deps)) {
+	b := &brokenStore{Store: e.Store.Account()}
+	return b, func(d *account.Deps) { d.Store = b }
+}
+
+// A database that stays away is one line in the log, not one every 10
+// minutes, also in log mode, which then tries again.
+func TestUpdateCheckWarnsOnceAboutTheDatabase(t *testing.T) {
+	for _, mode := range []string{account.UpdateCheckOn, account.UpdateCheckLog} {
+		e := testkit.New(t)
+		db, in := broken(e)
+		p := start(e, mode, &fakeUpdates{}, in)
+		var said strings.Builder
+		log := slog.New(slog.NewTextHandler(&said, nil))
+		for i, down := range []bool{true, true, true, false, true, true} {
+			db.begin = nil
+			if down {
+				db.begin = errors.New("no database")
+			}
+			again := account.LookForUpdate(p.Service, ctx, log)
+			want := 1
+			if i > 3 {
+				want = 2
+			}
+			if n := strings.Count(said.String(), "did not answer"); n != want || (down && !again) {
+				t.Fatalf("%s, look %d: %d warnings, want %d; looks again: %v", mode, i, n, want, again)
+			}
 		}
 	}
+}
+
+// A request leaves only after its claim is stored: not when the commit fails,
+// which is how a server learns that it lost its database. Time without a
+// database doesn't count for the first day, either.
+func TestUpdateCheckNeedsItsClaim(t *testing.T) {
+	e := testkit.New(t)
+	db, in := broken(e)
+	u := &fakeUpdates{result: "ok"}
+	p := start(e, account.UpdateCheckOn, u, in)
+	p.look()
+	p.live(day - poll)
+	db.commit = errors.New("lost the writer lock")
+	p.live(day)
+	u.sent(t, 0, "no claim could be stored")
+	db.commit = nil
+	p.live(poll) // this look only sees that the database is back
+	u.sent(t, 0, "the time without a database counted")
+	p.live(poll)
+	u.sent(t, 1, "the day is over")
 }
 
 // After its first day a server asks once a day, whatever restarts, and always
@@ -184,35 +415,48 @@ func TestUpdateCheckWarnsOnceAboutTheDatabase(t *testing.T) {
 func TestUpdateCheckAsksOnceADay(t *testing.T) {
 	e := testkit.New(t)
 	u := &fakeUpdates{result: "unreachable"}
-	aDayOn(e, updateServer(e, account.UpdateCheckOn, u))
+	p := start(e, account.UpdateCheckOn, u)
+	p.look()
+	p.live(day)
 	for range 3 {
-		startOnce(updateServer(e, account.UpdateCheckOn, u))
+		start(e, account.UpdateCheckOn, u).look()
 	}
-	if len(u.ids) != 1 || !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(u.ids[0]) {
-		t.Fatalf("after three starts: %q", u.ids)
+	u.sent(t, 1, "after three starts")
+	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(u.ids[0]) {
+		t.Fatalf("id %q", u.ids[0])
 	}
-	e.Clock.Advance(24*time.Hour - time.Second)
-	startOnce(updateServer(e, account.UpdateCheckOn, u))
-	if len(u.ids) != 1 {
-		t.Fatal("asked again within the day")
-	}
+	e.Clock.Advance(day - time.Second)
+	start(e, account.UpdateCheckOn, u).look()
+	u.sent(t, 1, "within the day")
 	u.result, u.latest = "ok", "0.4.1"
 	e.Clock.Advance(31 * time.Minute)
-	startOnce(updateServer(e, account.UpdateCheckOn, u))
-	if len(u.ids) != 2 || u.ids[0] != u.ids[1] {
-		t.Fatalf("the next day: %q", u.ids)
+	p = start(e, account.UpdateCheckOn, u)
+	p.look()
+	u.sent(t, 2, "the next day")
+	if u.ids[0] != u.ids[1] {
+		t.Fatalf("another id: %q", u.ids)
 	}
-	st, err := updateServer(e, account.UpdateCheckOn, u).UpdateCheck(ctx)
-	must(t, err)
-	if st.State != account.UpdateCheckOn || st.LastResult != "ok" || st.Latest != "0.4.1" || st.LastAt != e.Clock.Now().UnixMilli() ||
-		!slices.Contains(st.Request, "id: "+u.ids[0]) {
+	if st := p.check(t); st.State != account.UpdateCheckOn || st.LastResult != "ok" || st.Latest != "0.4.1" ||
+		st.LastAt != e.Clock.Now().UnixMilli() || !slices.Contains(st.Request, "id: "+u.ids[0]) {
 		t.Fatalf("status %+v", st)
 	}
-	// A clock that was years ahead at one check doesn't end the checks.
-	e.Clock.Advance(-1000 * time.Hour)
-	startOnce(updateServer(e, account.UpdateCheckOn, u))
-	if len(u.ids) != 3 {
-		t.Fatal("no request after the clock went back")
+}
+
+// A good answer without a version takes the last one back; no answer doesn't.
+func TestUpdateCheckForgetsAVersionTakenBack(t *testing.T) {
+	e := testkit.New(t)
+	u := &fakeUpdates{}
+	p := start(e, account.UpdateCheckOn, u)
+	p.look()
+	for i, c := range []struct{ result, latest, want string }{
+		{"ok", "1.2.3", "1.2.3"}, {"unreachable", "", "1.2.3"}, {"ok", "", ""},
+	} {
+		u.result, u.latest = c.result, c.latest
+		p.live(day + 40*time.Minute)
+		u.sent(t, i+1, "day")
+		if st := p.check(t); st.Latest != c.want || st.LastResult != c.result {
+			t.Errorf("after %+v: %+v", c, st)
+		}
 	}
 }
 
@@ -220,16 +464,15 @@ func TestUpdateCheckAsksOnceADay(t *testing.T) {
 func TestUpdateCheckIsClaimedBeforeItLeaves(t *testing.T) {
 	e := testkit.New(t)
 	other := &fakeUpdates{result: "ok"}
-	u := &fakeUpdates{result: "ok", asked: func() { startOnce(updateServer(e, account.UpdateCheckOn, other)) }}
-	aDayOn(e, updateServer(e, account.UpdateCheckOn, u))
-	startOnce(updateServer(e, account.UpdateCheckOn, u))
-	if len(u.ids) != 1 || len(other.ids) != 0 {
-		t.Fatalf("%d and %d requests, want 1 and 0", len(u.ids), len(other.ids))
-	}
+	u := &fakeUpdates{result: "ok", asked: func() { start(e, account.UpdateCheckOn, other).look() }}
+	p := start(e, account.UpdateCheckOn, u)
+	p.look()
+	p.live(day)
+	u.sent(t, 1, "the first server")
+	other.sent(t, 0, "the second")
 }
 
-// Off by the environment, in log mode or without a key, nothing is sent;
-// off or without a key, there is not even an id.
+// Off by the environment or without a key, nothing is sent or stored.
 func TestUpdateCheckNeverAsks(t *testing.T) {
 	for _, c := range []struct {
 		mode, state string
@@ -244,56 +487,28 @@ func TestUpdateCheckNeverAsks(t *testing.T) {
 		e := testkit.New(t)
 		owner, _ := e.Owner(t)
 		u := &fakeUpdates{result: "ok"}
-		s := updateServer(e, c.mode, nil)
+		p := start(e, c.mode, nil)
 		if c.key {
-			s = updateServer(e, c.mode, u)
+			p = start(e, c.mode, u)
 		}
-		aDayOn(e, s)
-		startOnce(s)
-		st, err := s.UpdateCheck(ctx)
-		must(t, err)
-		if len(u.ids) != 0 || st.FirstAt != 0 || st.State != c.state || (len(st.Request) > 0) != (c.state == account.UpdateCheckLog) {
-			t.Errorf("%+v: %d requests, %+v", c, len(u.ids), st)
+		p.look()
+		p.live(2 * day)
+		if st := p.check(t); st.FirstAt != 0 || st.State != c.state || len(st.Request) > 0 {
+			t.Errorf("%+v: %+v", c, st)
 		}
-		if _, err := e.Store.Settings().GetSetting(ctx, "update_check"); (err == nil) != (c.state == account.UpdateCheckLog) {
-			t.Errorf("%+v: stored state: %v", c, err)
+		u.sent(t, 0, c.state)
+		if stored(t, e, "update_check") || stored(t, e, "update_check_wait") {
+			t.Errorf("%+v stored something", c)
 		}
-		_, err = s.SetUpdateCheck(ctx, owner, true)
+		_, err := p.SetUpdateCheck(ctx, owner, true)
 		wantKind(t, err, kernel.KindConflict, "switching a fixed check")
 	}
 }
 
-// Off in the web app holds across restarts and keeps the id; the admins' log
-// says who switched it, once.
-func TestUpdateCheckSwitch(t *testing.T) {
-	e := testkit.New(t)
-	owner, _ := e.Owner(t)
-	u := &fakeUpdates{result: "ok"}
-	s := updateServer(e, account.UpdateCheckOn, u)
-	aDayOn(e, s)
-	startOnce(s)
-	for range 2 {
-		st, err := s.SetUpdateCheck(ctx, owner, false)
-		must(t, err)
-		if st.State != account.UpdateCheckOff {
-			t.Fatalf("state %q", st.State)
-		}
-	}
-	e.Clock.Advance(48 * time.Hour)
-	startOnce(updateServer(e, account.UpdateCheckOn, u))
-	if len(u.ids) != 1 {
-		t.Fatal("asked while off")
-	}
-	st, err := s.SetUpdateCheck(ctx, owner, true)
-	must(t, err)
-	if st.State != account.UpdateCheckOn {
-		t.Fatalf("state %q", st.State)
-	}
-	startOnce(updateServer(e, account.UpdateCheckOn, u))
-	if len(u.ids) != 2 || u.ids[0] != u.ids[1] {
-		t.Fatalf("after on again: %q", u.ids)
-	}
-	log, err := s.AdminLog(ctx)
+// switches is what the admins' log says of the switch, sorted.
+func switches(t *testing.T, p *process) string {
+	t.Helper()
+	log, err := p.AdminLog(ctx)
 	must(t, err)
 	var said []string
 	for _, a := range log.Items {
@@ -302,21 +517,87 @@ func TestUpdateCheckSwitch(t *testing.T) {
 		}
 	}
 	slices.Sort(said)
-	if strings.Join(said, " ") != "off on" {
+	return strings.Join(said, " ")
+}
+
+// Off in the web app holds across restarts and keeps the id; the admins' log
+// says who switched it, once. On again waits a day, whatever was due.
+func TestUpdateCheckSwitch(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	u := &fakeUpdates{result: "ok"}
+	p := start(e, account.UpdateCheckOn, u)
+	p.look()
+	p.live(day)
+	for range 2 {
+		if st := p.turn(t, owner, false); st.State != account.UpdateCheckOff {
+			t.Fatalf("state %q", st.State)
+		}
+	}
+	e.Clock.Advance(2 * day)
+	p = start(e, account.UpdateCheckOn, u)
+	p.look()
+	u.sent(t, 1, "off")
+	if st := p.turn(t, owner, true); st.State != account.UpdateCheckOn || st.FirstAt != e.Clock.Now().Add(day).UnixMilli() {
+		t.Fatalf("on again: %+v", st)
+	}
+	p.live(day - poll)
+	u.sent(t, 1, "the day after on")
+	p.live(poll)
+	u.sent(t, 2, "a day after on")
+	if u.ids[0] != u.ids[1] {
+		t.Fatalf("another id: %q", u.ids)
+	}
+	if said := switches(t, p); said != "off on" {
 		t.Fatalf("log %q", said)
 	}
 }
 
-// waitsInSwitch reports whether a goroutine waits for the lock in
-// switchUpdateCheck. Only then has the switch come as far as it can.
-func waitsInSwitch() bool {
-	stacks := make([]byte, 1<<20)
-	for _, g := range strings.Split(string(stacks[:runtime.Stack(stacks, true)]), "\n\n") {
-		if strings.Contains(g, "[sync.Mutex.Lock") && strings.Contains(g, ".switchUpdateCheck(") {
-			return true
+// The switch, its schedule and the log entry are stored together or not at
+// all, and a second try does all of it.
+func TestUpdateCheckSwitchIsAllOrNothing(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		for name, fail := range map[string]func(*brokenStore, error){
+			"action": func(b *brokenStore, err error) { b.action = err },
+			"commit": func(b *brokenStore, err error) { b.commit = err },
+		} {
+			e := testkit.New(t)
+			owner, _ := e.Owner(t)
+			db, in := broken(e)
+			u := &fakeUpdates{result: "ok"}
+			p := start(e, account.UpdateCheckOn, u, in)
+			p.look()
+			if on {
+				p.turn(t, owner, false)
+			}
+			before, said := p.check(t), switches(t, p)
+			fail(db, errors.New("disk full"))
+			if _, err := p.SetUpdateCheck(ctx, owner, on); err == nil {
+				t.Fatalf("%s, %v: no error", name, on)
+			}
+			fail(db, nil)
+			if st := p.check(t); st.State != before.State || st.FirstAt != before.FirstAt || switches(t, p) != said {
+				t.Errorf("%s, %v: half stored: %+v, log %q", name, on, st, switches(t, p))
+			}
+			want := map[bool]string{true: "off on", false: "off"}[on]
+			if st := p.turn(t, owner, on); (st.State == account.UpdateCheckOn) != on || (st.FirstAt > 0) != on || switches(t, p) != want {
+				t.Errorf("%s, %v: the second try: %+v, log %q", name, on, st, switches(t, p))
+			}
 		}
 	}
-	return false
+}
+
+// signalLock tells when somebody has to wait for it.
+type signalLock struct {
+	sync.Mutex
+	waits chan struct{}
+}
+
+func (l *signalLock) Lock() {
+	if !l.TryLock() {
+		l.waits <- struct{}{}
+		l.Mutex.Lock()
+	}
 }
 
 // The switch waits for a request on its way, so that none leaves once it
@@ -326,22 +607,95 @@ func TestUpdateCheckSwitchWaitsForTheRequest(t *testing.T) {
 	owner, _ := e.Owner(t)
 	leaving, answer, switched := make(chan struct{}), make(chan struct{}), make(chan account.UpdateCheck, 1)
 	u := &fakeUpdates{result: "ok", latest: "0.4.1", asked: func() { close(leaving); <-answer }}
-	s := updateServer(e, account.UpdateCheckOn, u)
-	aDayOn(e, s)
-	go startOnce(s)
+	p := start(e, account.UpdateCheckOn, u)
+	lock := &signalLock{waits: make(chan struct{})}
+	account.UpdateLock(p.Service, lock)
+	p.look()
+	p.live(day - poll)
+	go p.live(poll)
 	<-leaving
 	go func() {
-		st, _ := s.SetUpdateCheck(ctx, owner, false)
+		st, _ := p.SetUpdateCheck(ctx, owner, false)
 		switched <- st
 	}()
-	for !waitsInSwitch() {
-		if len(switched) > 0 {
-			t.Fatal("the switch did not wait")
-		}
-		runtime.Gosched()
+	select {
+	case <-lock.waits:
+	case st := <-switched:
+		t.Fatalf("the switch did not wait: %+v", st)
 	}
 	close(answer)
 	if st := <-switched; st.State != account.UpdateCheckOff || st.LastResult != "ok" || st.Latest != "0.4.1" {
 		t.Errorf("%+v", st)
+	}
+	if len(p.paused) != 0 {
+		t.Errorf("it waited for another server, too: %v", p.paused)
+	}
+}
+
+// Two servers on one database, while Postgres moves from one to the other:
+// an off in the new one is seen by the old one's claim.
+func TestUpdateCheckOffBeforeTheOldServersClaim(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	db, in := broken(e)
+	u := &fakeUpdates{result: "ok"}
+	old, next := start(e, account.UpdateCheckOn, u, in), start(e, account.UpdateCheckOn, u)
+	old.look()
+	old.live(day - poll)
+	db.before = func() { // the old server is about to claim
+		db.before = nil
+		if st := next.turn(t, owner, false); st.State != account.UpdateCheckOff {
+			t.Errorf("%+v", st)
+		}
+	}
+	old.live(poll)
+	u.sent(t, 0, "off before the claim")
+}
+
+// An off while the old server's request is on its way waits until it must be
+// over, also when it is asked again, and the late answer changes neither the
+// switch nor the schedule.
+func TestUpdateCheckOffDuringTheOldServersRequest(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	u := &fakeUpdates{result: "ok"}
+	old, next := start(e, account.UpdateCheckOn, u), start(e, account.UpdateCheckOn, u)
+	u.asked = func() {
+		next.ran = 4 * time.Second
+		account.UpdateTimes(next.Service, func() time.Duration { return next.ran }, func(_ context.Context, d time.Duration) error {
+			next.paused = append(next.paused, d)
+			if len(next.paused) == 1 {
+				return context.Canceled // the admin's browser went away
+			}
+			return nil
+		})
+		if _, err := next.SetUpdateCheck(ctx, owner, false); err == nil {
+			t.Error("off was confirmed while the request is on its way")
+		}
+		if st := next.turn(t, owner, false); st.State != account.UpdateCheckOff {
+			t.Errorf("%+v", st)
+		}
+	}
+	old.look()
+	old.live(day)
+	u.sent(t, 1, "before off")
+	if want := []time.Duration{7 * time.Second, 7 * time.Second}; !slices.Equal(next.paused, want) {
+		t.Errorf("off waited %v, want %v", next.paused, want)
+	}
+	if st := next.check(t); st.State != account.UpdateCheckOff || st.FirstAt != 0 || st.LastResult != "ok" {
+		t.Errorf("after the late answer: %+v", st)
+	}
+	old.live(2 * day)
+	u.sent(t, 1, "after off")
+
+	// A server that started long after the request knows that it is over.
+	u.asked = nil
+	late := start(e, account.UpdateCheckOn, u)
+	must(t, e.Store.Settings().SetSetting(ctx, "update_check_off", ""))
+	must(t, e.Store.Settings().SetSetting(ctx, "update_check_wait", `{"armed_at":1,"next_at":2,"sender":"a server that died"}`))
+	late.ran = time.Minute
+	late.turn(t, owner, false)
+	if len(late.paused) != 0 {
+		t.Errorf("waited %v for a request that is over", late.paused)
 	}
 }

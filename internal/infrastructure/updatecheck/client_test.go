@@ -79,7 +79,13 @@ func TestTheRequestIsWhatTheDocsList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	section, _, _ := strings.Cut(string(doc), "**Never sent:**")
+	_, table, _ := strings.Cut(string(doc), "\n## What is sent\n")
+	table, always, _ := strings.Cut(table, "\n\nHTTP itself adds ")
+	always, _, found := strings.Cut(always, "\n\n**Never in the request:**")
+	if !found {
+		t.Fatal("docs/update-check.md has no table of what is sent, with what HTTP adds after it")
+	}
+	section := table + always
 	for _, http2 := range []bool{false, true} {
 		var got *http.Request
 		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

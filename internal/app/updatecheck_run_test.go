@@ -1,0 +1,67 @@
+package app
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+)
+
+// previewed tells when the update check looked, in log mode.
+type previewed chan struct{}
+
+func (p previewed) Ask(context.Context, string, string) (string, string) { return "ok", "" }
+
+func (p previewed) Request(string, string) []string {
+	p <- struct{}{}
+	return nil
+}
+
+// withPreview replaces the accounts of s by ones whose update check tells
+// when it looked: test builds have no key, so theirs never does.
+func withPreview(s *Server) previewed {
+	looked := make(previewed, 1)
+	s.accounts = account.NewService(account.Deps{Store: s.store.Account(), Settings: s.store.Settings(), Clock: kernel.SystemClock{},
+		Updates: looked, Config: account.Config{UpdateCheck: account.UpdateCheckLog}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	return looked
+}
+
+// A server that listens runs the update check.
+func TestRunStartsTheUpdateCheck(t *testing.T) {
+	s := newServer(t)
+	s.cfg.Addr = "127.0.0.1:0"
+	looked := withPreview(s)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	await(t, looked, "the update check did not start")
+	cancel()
+	awaitRun(t, done)
+}
+
+// A server that can't take its address, however often it is started, never
+// gets to the update check: nobody could have switched it off.
+func TestAServerThatCannotListenHasNoUpdateCheck(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	if err := listenAndServe(&http.Server{Addr: taken.Addr().String()}, func() { t.Error("it says that it listens") }); err == nil { //nolint:gosec // it never serves
+		t.Error("the address was free")
+	}
+	s := newServer(t)
+	s.cfg.Addr = taken.Addr().String()
+	looked := withPreview(s)
+	if err := s.Run(context.Background()); err == nil {
+		t.Error("Run ended without an error")
+	}
+	if len(looked) > 0 {
+		t.Error("the update check looked")
+	}
+}

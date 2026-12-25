@@ -56,12 +56,12 @@ func TestUpdateCheckNamesANewerVersion(t *testing.T) {
 func TestUpdateCheckNamesItsFirstRequest(t *testing.T) {
 	e := testkit.New(t)
 	h, tok := updateCheckServer(t, e, false)
-	must(t, e.Store.Settings().SetSetting(context.Background(), "update_check", `{"id":"x","next_at":7}`))
+	must(t, e.Store.Settings().SetSetting(context.Background(), "update_check_wait", `{"armed_at":7,"seen_at":7}`))
 	var out spec.UpdateCheck
 	if code, body := h.call(t, "GET", "/api/v1/admin/update-check", tok, nil, &out); code != http.StatusOK {
 		t.Fatalf("%d %+v", code, body)
 	}
-	if out.State != spec.UpdateCheckOn || out.FirstAt != 7 || out.LastAt != 0 {
+	if out.State != spec.UpdateCheckOn || out.FirstAt != 7+24*60*60*1000 || out.LastAt != 0 {
 		t.Errorf("%+v", out)
 	}
 }
@@ -78,6 +78,21 @@ func TestUpdateCheckNeedsAnAnswer(t *testing.T) {
 		if code, body := h.call(t, c.method, "/api/v1/admin/update-check", tok, c.in, &out); code != http.StatusOK || out.State != c.state ||
 			(out.FirstAt > 0) != (c.state == spec.UpdateCheckOn) {
 			t.Errorf("%s: %d %+v %+v, want %s", c.method, code, body, out, c.state)
+		}
+	}
+}
+
+// A body that doesn't say on or off changes nothing.
+func TestUpdateCheckNeedsOnOrOff(t *testing.T) {
+	e := testkit.New(t)
+	h, tok := updateCheckServer(t, e, false)
+	for _, in := range []any{map[string]any{}, map[string]any{"on": nil}, map[string]any{"off": true}, map[string]any{"on": "yes"}} {
+		if code, body := h.call(t, "POST", "/api/v1/admin/update-check", tok, in, nil); code != http.StatusBadRequest && code != http.StatusUnprocessableEntity {
+			t.Errorf("%v: %d %+v", in, code, body)
+		}
+		var out spec.UpdateCheck
+		if code, body := h.call(t, "GET", "/api/v1/admin/update-check", tok, nil, &out); code != http.StatusOK || out.State != spec.UpdateCheckOn {
+			t.Fatalf("after %v: %d %+v %+v", in, code, body, out)
 		}
 	}
 }
