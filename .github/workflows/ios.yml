@@ -16,7 +16,9 @@ permissions:
 jobs:
   simulator:
     name: Build for the iOS simulator
-    runs-on: xcode-27  # iOS 27 SDK: App Store Connect requires it from April 2027 (90725)
+    # Our own Macs (a new VM for each job) while the variable CI_OWN_MACS is "on", else GitHub's.
+    # iOS 27 SDK: App Store Connect requires it from April 2027 (90725).
+    runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"xcode-27"') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

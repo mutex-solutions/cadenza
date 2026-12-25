@@ -34,7 +34,7 @@ func TestEmptyInboxNamesWhatAnotherSessionLeftUnread(t *testing.T) {
 		f.Clock.Advance(wait)
 		resp, err := f.Library.Responses(ctx, next)
 		mustOK(t, err)
-		for _, want := range []string{asked.ThreadID, `"Ship on Monday?"`, "goes only to that session", "carry on", "in a new artifact: `cadenza ask \"…\" --why \"…\"`"} {
+		for _, want := range []string{asked.ThreadID, `"Ship on Monday?"`, "goes only to that session", "carry on", "in a new artifact: `cadenza ask \"…\" --why \"…\" --if-yes \"…\" --if-no \"…\"`"} {
 			if !strings.Contains(resp.NextStep, want) {
 				t.Fatalf("after %v next step lacks %q: %q", wait, want, resp.NextStep)
 			}

@@ -106,6 +106,12 @@ SELECT * FROM agent_sessions WHERE key_hash = sqlc.arg(key_hash);
 -- name: GetAgentSession :one
 SELECT * FROM agent_sessions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: GetAgentSessionNamed :one
+-- A session with the name of its machine, '' when the machine is gone.
+SELECT sqlc.embed(s), CAST(COALESCE(m.name, '') AS TEXT) AS machine_name
+FROM agent_sessions s LEFT JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.id = sqlc.arg(id);
+
 -- name: CreateAgentSession :exec
 INSERT INTO agent_sessions (id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(machine_id), sqlc.arg(agent), sqlc.arg(external_id), sqlc.arg(cwd),

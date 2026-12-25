@@ -30,6 +30,8 @@ type ArtifactAccess struct {
 	Readers int `json:"readers"`
 	// Editors are the live sessions that can edit it without having made it.
 	Editors []EditorSession `json:"-"`
+	// MadeBy is the agent session that made it; "" for the owner's own work.
+	MadeBy string `json:"-"`
 }
 
 // ArtifactAccessInput sets who can read one artifact and whether agents see

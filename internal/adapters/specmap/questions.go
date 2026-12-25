@@ -32,7 +32,7 @@ func SendAnswersInputFromSpec(v spec.SendAnswersInput) library.SendAnswersInput 
 	out := library.SendAnswersInput{SendID: v.SendID,
 		Answers: mapSlice(v.Answers, func(a spec.QueuedAnswer) library.QueuedAnswer { return library.QueuedAnswer(a) }),
 		Comments: mapSlice(v.Comments, func(c spec.QueuedComment) library.QueuedComment {
-			return library.QueuedComment{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: mapPtr(c.Spot, SpotFromSpec), SessionID: c.SessionID}
+			return library.QueuedComment{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: mapPtr(c.Spot, SpotFromSpec), SessionID: c.SessionID, SendID: c.SendID}
 		})}
 	if r := v.Review; r != nil {
 		out.Review = &library.QueuedReview{QuestionID: r.QuestionID, Verdict: r.Verdict, Text: r.Text, PostID: r.PostID,
