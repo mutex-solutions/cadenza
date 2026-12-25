@@ -8,6 +8,8 @@ import {
   quietLine,
   quietTimeError,
   settingsToast,
+  timesLeft,
+  type TypedTimes,
   withQuietHours,
 } from "@cadenza/app-state";
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
@@ -27,7 +29,7 @@ type Change = (now: NotificationSettings) => NotificationSettings;
 export function NotificationPrefs() {
   const { client } = useApp();
   const { toast } = useShell();
-  const [times, setTimes] = useState<Pick<NotificationSettings["quiet"], "start" | "end"> | null>(null);
+  const [times, setTimes] = useState<TypedTimes | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
   const [push, setPush] = useState<PushConfig | null>();
   const [busy, setBusy] = useState(false);
@@ -53,7 +55,7 @@ export function NotificationPrefs() {
     try {
       const { before, after } = await changeNotificationSettings(client, change);
       toast(settingsToast(before, after));
-      if (!after.quiet.on || (times?.start === after.quiet.start && times.end === after.quiet.end)) setTimes(null);
+      setTimes(timesLeft(times, after));
       setPrefs(after);
     } catch (e) {
       setError(errorText(e));
@@ -63,7 +65,7 @@ export function NotificationPrefs() {
   }
 
   if (!prefs) return ownError ? <Note tone="error">{ownError}</Note> : null;
-  const { start, end } = times ?? prefs.quiet;
+  const { start, end } = { ...prefs.quiet, ...times };
   const issue = quietTimeError(start, end);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Each switch reads with its line under it ("Quiet hours, Off").
@@ -107,14 +109,14 @@ export function NotificationPrefs() {
             value={start}
             maxLength={5}
             editable={!busy}
-            onChangeText={(value) => setTimes({ start: value, end })}
+            onChangeText={(value) => setTimes({ ...times, start: value })}
           />
-          <Field label="End time" value={end} maxLength={5} editable={!busy} onChangeText={(value) => setTimes({ start, end: value })} />
+          <Field label="End time" value={end} maxLength={5} editable={!busy} onChangeText={(value) => setTimes({ ...times, end: value })} />
           {issue ? <Note tone="error">{issue}</Note> : null}
           <Button
             title="Save times"
             disabled={busy || !!issue || !times}
-            onPress={() => void save((now) => ({ ...now, quiet: { ...now.quiet, start, end } }))}
+            onPress={() => void save((now) => ({ ...now, quiet: { ...now.quiet, ...times } }))}
           />
         </View>
       )}

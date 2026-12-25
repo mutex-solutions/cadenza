@@ -56,3 +56,12 @@ func NotificationSettingsFromSpec(v spec.NotificationSettings) notifydomain.Pref
 	return notifydomain.Preferences{Question: v.Question, Review: v.Review, Request: v.Request, Publish: v.Publish,
 		PrivateTitles: v.PrivateTitles, Quiet: notifydomain.QuietHours(v.Quiet)}
 }
+
+// NotificationSettingsChangeFromSpec converts the contract's change of notification choices to the domain's.
+func NotificationSettingsChangeFromSpec(v spec.NotificationSettingsChange) notifydomain.PreferencesChange {
+	c := notifydomain.PreferencesChange{Question: v.Question, Review: v.Review, Request: v.Request, Publish: v.Publish, PrivateTitles: v.PrivateTitles}
+	if v.Quiet != nil {
+		c.Quiet = notifydomain.QuietHoursChange(*v.Quiet)
+	}
+	return c
+}

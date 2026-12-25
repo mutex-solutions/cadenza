@@ -22,6 +22,7 @@ const OWN_RELAY = { providers: ["relay"], relay_url: "https://push.example.com" 
 function setup(start: NotificationSettings | Error = DEFAULTS, pushConfig: () => unknown = () => OWN_RELAY) {
   let kept = start;
   const { client, call } = fakeClient({
+    version: { server: "0.3.3" },
     "push-config": pushConfig,
     "notification-settings": () => {
       if (kept instanceof Error) throw kept;
@@ -105,6 +106,18 @@ describe("NotificationPrefs", () => {
     await fireEvent.changeText(screen.getByLabelText("End time"), "09:00");
     await fireEvent.press(screen.getByRole("button", { name: "Save times" }));
     expect(s.kept()).toMatchObject({ quiet: { start: "21:15", end: "09:00", on: true } });
+  });
+
+  it("saving one quiet time keeps the other one that another device changed meanwhile", async () => {
+    const quiet = { ...DEFAULTS.quiet, on: true };
+    const s = setup({ ...DEFAULTS, quiet });
+    await render(<NotificationPrefs />, { wrapper: s.wrapper });
+    const end = await screen.findByLabelText("End time");
+    s.elsewhere({ ...DEFAULTS, quiet: { ...quiet, start: "23:30" } });
+    await fireEvent.changeText(end, "06:15");
+    await fireEvent.press(screen.getByRole("button", { name: "Save times" }));
+    await waitFor(() => expect(s.kept()).toMatchObject({ quiet: { end: "06:15" } }));
+    expect(s.kept()).toMatchObject({ quiet: { start: "23:30" } });
   });
 
   it("turns Quiet hours on, 22:00 to 07:00 with a summary", async () => {

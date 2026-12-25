@@ -139,19 +139,31 @@ func (s *Signin) view(ctx context.Context, st Settings) (SigninSettings, error) 
 	return v, err
 }
 
-// SetSettings changes the sign-in settings and logs who did it. They are the
+// SetSettings replaces the sign-in settings and logs who did it. They are the
 // whole server's, so only the owner or an admin changes them.
 func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in SigninSettings) (SigninSettings, error) {
+	return s.saveSettings(ctx, p, func(Settings) SigninSettings { return in })
+}
+
+// ChangeSettings changes only the settings c names, so an admin's old page
+// never undoes what another admin changed since.
+func (s *Signin) ChangeSettings(ctx context.Context, p *accessdomain.Principal, c SigninSettingsChange) (SigninSettings, error) {
+	return s.saveSettings(ctx, p, func(now Settings) SigninSettings { return now.with(c) })
+}
+
+func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, change func(now Settings) SigninSettings) (SigninSettings, error) {
 	if !p.Admin() {
 		return SigninSettings{}, kernel.Forbidden("only admins change how people sign in").WithFix("ask the server's owner or an admin")
 	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	var next Settings
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		cur, err := s.settings(ctx, r)
 		if err != nil {
 			return err
 		}
-		if next, err = cur.Apply(in, s.d.AllowHTTPIssuer); err != nil {
+		if next, err = cur.Apply(change(cur), s.d.AllowHTTPIssuer); err != nil {
 			return err
 		}
 		raw, err := jsonBytes(next)

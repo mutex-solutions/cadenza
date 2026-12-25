@@ -10,6 +10,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web, Phone: an exported file is named after its title in every language: "Kế hoạch thanh toán" is saved as `kế-hoạch-thanh-toán.cadenza`.
 - Server: on the page inside a `.cadenza` file, long words wrap everywhere instead of running off the screen.
 - Server: on public pages without scripts, a wide table scrolls in its own box and long words in a checklist wrap.
+- Web, Phone: two devices changing different notification settings at the same moment both keep their change.
 
 ### For admins and self-hosters
 
@@ -19,6 +20,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   install it, not only its checksum. The shell scripts need `openssl`. Releases before v0.3.5 have no signature and
   install only when you name one. [SECURITY.md](SECURITY.md#supply-chain) has the details.
 - For contributors: the Android and iPhone apps are built, signed and uploaded in separate jobs, `firebase-tools` and Wrangler come from lock files, and the push relay is tested apart from its deployment.
+- Server: `cadenza-server owner remove-passkeys` lets the owner back in after losing every passkey. It says how the owner signs in now, and it never leaves them without a way in.
+- Web: Admin → Sign-in saves only the switch you change, so a page opened long ago no longer turns a sign-in method back on that another admin turned off.
 
 ### Agents and the CLI
 

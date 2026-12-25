@@ -33,6 +33,8 @@ Usage:
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
   cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
+  cadenza-server owner remove-passkeys   remove the owner's passkeys when they are lost, and say how the owner
+                                         signs in now; stop the server first
   cadenza-server device list | approve <code> | deny <code>
                                          Local mode: list, approve or deny phones and browsers
                                          asking to connect (run on the server, while it serves, with
@@ -154,7 +156,7 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 	case "address":
 		return runAddress(context.Background(), cfg, args, os.Stdout, httpVersion)
 	case "owner":
-		return resetPassword(cfg, args, os.Stdin)
+		return runOwner(cfg, args, os.Stdin, os.Stdout)
 	case "backup":
 		return runBackup(cfg, args)
 	case "restore":
@@ -198,11 +200,7 @@ on its own.
 Replaces this server's database (and files on disk) with a backup. Stop the
 server first. --force restores over a database that already has data.
 `,
-	"owner": `usage: cadenza-server owner reset-password
-
-Sets the owner's password, read from standard input. Stop the server first, and
-run this on its computer with the same settings as the server.
-`,
+	"owner": ownerHelp,
 	"export": `usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
 
 Writes one artifact as a .cadenza file, named as sent by <sender>.

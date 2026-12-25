@@ -16,6 +16,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk); safe while the server runs. |
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
+| `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |
 | `cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]` | Saves an artifact as a signed `.cadenza` file. If it fails, a file already at that path stays as it was. |
 | `cadenza-server open <file.cadenza> [--accept] [--again]` | Opens a `.cadenza` file read-only. One you already have is named instead of added; `--again` adds another copy. |
@@ -54,10 +55,21 @@ let the person join again. Before you delete it:
   they need no invite if your rules for who may join allow them.
 - An admin can delete a member's account. Only the server's owner can delete an admin's.
 
-**The server's owner** can use the same ways. `cadenza-server owner reset-password` (stop the server first) doesn't
-replace a lost passkey: on a Public server, an owner with a passkey can't sign in with the password alone. So keep the
-recovery codes, or confirm an email address on a server that can send email. On a Local server,
-`cadenza-server device approve <code>` lets a browser or phone in again.
+**The server's owner** can use the same ways, and has one more. Stop the server and run
+`cadenza-server owner remove-passkeys` on its computer. It removes the owner's passkeys, signs the owner out on
+every browser and phone, and says how the owner signs in now. Agents keep working, and so do phones and browsers
+approved on a Local server.
+
+- **An owner who set the server up with a password** signs in with that password alone, until they add a passkey again.
+  If the password is lost too, `cadenza-server owner reset-password` sets a new one. By itself it doesn't replace a lost
+  passkey.
+- **An owner who set the server up by email** signs in with a code sent to their address. If **Email code** is off, the
+  command turns it on for the whole server. If the server can't send email, it removes nothing: set `CADENZA_SMTP_URL`
+  and `CADENZA_SMTP_FROM` first.
+
+With company sign-in only, press **Owner sign-in** on the sign-in page first.
+
+On a Local server, `cadenza-server device approve <code>` also lets a browser or phone in again.
 
 ## Update the server
 

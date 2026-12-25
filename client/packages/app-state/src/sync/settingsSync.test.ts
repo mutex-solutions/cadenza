@@ -122,6 +122,7 @@ describe("notification sync", () => {
 
   it("stamps a choice changed since the last sync and saves what's newer on the sync source", async () => {
     const call = vi.fn(async (name: string, opts?: { body?: unknown }) => {
+      if (name === "version") return { server: "0.3.3" };
       if (name === "notification-settings") return { ...prefs, publish: false };
       if (name === "synced-settings-merge") return { settings: { review: { v: false, t: 50 } } };
       return opts?.body;
@@ -141,13 +142,42 @@ describe("notification sync", () => {
   });
 
   it("keeps the choices on the client's own server and the synced copy on the source synced through", async () => {
-    const home = vi.fn(async (name: string, opts?: { body?: unknown }) => (name === "notification-settings" ? prefs : opts?.body));
+    const home = vi.fn(async (name: string, opts?: { body?: unknown }) =>
+      name === "version" ? { server: "0.3.3" } : name === "notification-settings" ? prefs : opts?.body,
+    );
     const through = vi.fn(async () => ({ settings: { review: { v: false, t: 50 } } }));
     await syncNotifications({ call: home } as unknown as Client, { stamps: {} }, "browser", 1, { call: through } as unknown as Client);
     expect(through).toHaveBeenCalledTimes(1);
     expect(through).toHaveBeenCalledWith("synced-settings-merge", expect.objectContaining({ params: { category: "notifications" } }));
     expect(home).toHaveBeenCalledWith("notification-settings-set", { body: { ...prefs, review: false } });
     expect(home).not.toHaveBeenCalledWith("synced-settings-merge", expect.anything());
+  });
+
+  it("saves only the newer choices on a server that takes one at a time", async () => {
+    const call = vi.fn(async (name: string) => {
+      if (name === "version") return { features: ["one-setting"] };
+      return name === "synced-settings-merge" ? { settings: { review: { v: false, t: 50 } } } : prefs;
+    });
+    await syncNotifications({ call } as unknown as Client, { stamps: {} }, "phone", 1);
+    expect(call).toHaveBeenLastCalledWith("notification-settings-change", { body: { review: false } });
+  });
+
+  it("passes on a choice another device changed while a synced one was being saved", async () => {
+    let home = prefs;
+    const doc: Record<string, { v: unknown; t: number }> = { publish: { v: true, t: 10 }, review: { v: false, t: 50 } };
+    const call = async (name: string, opts?: { body: object }) => {
+      if (name === "version") return { features: ["one-setting"] };
+      if (name === "notification-settings") return home;
+      if (name === "notification-settings-change") return (home = { ...home, publish: false, ...opts!.body }); // publish: another device
+      for (const [k, sent] of Object.entries((opts!.body as { settings: typeof doc }).settings))
+        if (sent.t > (doc[k]?.t ?? -1)) doc[k] = sent;
+      return { settings: doc };
+    };
+    const client = { call } as unknown as Client;
+    const first = await syncNotifications(client, { stamps: { publish: 10 }, seen: notificationValues(prefs) }, "phone", 60);
+    expect(home).toMatchObject({ publish: false, review: false });
+    await syncNotifications(client, first, "phone", 70);
+    expect(doc.publish).toMatchObject({ v: false, t: 70 });
   });
 
   it("saves nothing when the sync source has nothing newer", async () => {

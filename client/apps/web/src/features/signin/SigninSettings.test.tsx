@@ -26,10 +26,13 @@ const settings = {
   sso: { on: false, name: "", issuer: "", client_id: "" },
 };
 
+const olderServer = { "GET /api/v1/version": () => ({ body: { server: "0.3.3" } }) };
+
 describe("Settings → Sign-in", () => {
   it("switches a method and sets up company SSO", async () => {
     let saved: Record<string, unknown> = {};
     const { services } = makeServices({
+      ...olderServer,
       "GET /api/v1/auth/settings": () => ({ body: settings }),
       "POST /api/v1/auth/settings": (c) => {
         saved = c.body as Record<string, unknown>;
@@ -61,9 +64,92 @@ describe("Settings → Sign-in", () => {
     expect(screen.getByRole("switch", { name: "Email code" }).getAttribute("aria-checked")).toBe("false");
   });
 
+  it.each([
+    ["a newer server", ["one-setting"], "/api/v1/auth/settings/change"],
+    ["an older server", [], "/api/v1/auth/settings"],
+  ])("a page opened long ago doesn't undo another admin's change, on %s", async (_name, features, path) => {
+    let current = settings;
+    const save = (c: { body?: unknown }) => {
+      current = { ...current, ...(c.body as object) };
+      return { body: current };
+    };
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features } }),
+      "GET /api/v1/auth/settings": () => ({ body: current }),
+      "POST /api/v1/auth/settings": save,
+      "POST /api/v1/auth/settings/change": save,
+    });
+    renderWith(<SigninMethodsPanel />, services);
+    const password = await screen.findByRole("switch", { name: "Password" });
+    current = { ...current, email_link: false }; // another admin, meanwhile
+    fireEvent.click(password);
+    await waitFor(() => expect(current.password).toBe(true));
+    expect(current.email_link).toBe(false);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Email code" }).getAttribute("aria-checked")).toBe("false"));
+    const sent = f.calls.filter((c) => c.method === "POST");
+    expect(sent.map((c) => c.url)).toEqual([path]);
+    if (features.length) expect(sent[0]?.body).toEqual({ password: true });
+  });
+
+  it("the company SSO form keeps a switch another admin changed while it was open", async () => {
+    let current: typeof settings = settings;
+    const save = (c: { body?: unknown }) => ({ body: (current = { ...current, ...(c.body as object) }) });
+    const { services } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features: ["one-setting"] } }),
+      "GET /api/v1/auth/settings": () => ({ body: current }),
+      "POST /api/v1/auth/settings": save,
+      "POST /api/v1/auth/settings/change": save,
+    });
+    renderWith(<SigninMethodsPanel />, services);
+    fireEvent.click(await screen.findByRole("button", { name: /Company SSO/ }));
+    const sheet = screen.getByRole("dialog", { name: "Company SSO" });
+    current = { ...current, password: true }; // another admin, meanwhile
+    fireEvent.change(within(sheet).getByLabelText("Name on the button"), { target: { value: "Acme SSO" } });
+    fireEvent.change(within(sheet).getByLabelText("Issuer URL"), { target: { value: "https://id.acme.dev" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Acme SSO")).toBeTruthy();
+    expect(current.password).toBe(true);
+  });
+
+  it("saves nothing and says so when the server can't say whether it takes one setting alone", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => ({ status: 400, body: { error: { kind: "invalid", message: "version unavailable" } } }),
+      "GET /api/v1/auth/settings": () => ({ body: settings }),
+      "POST /api/v1/auth/settings": () => ({ body: settings }),
+    });
+    renderWith(<SigninMethodsPanel />, services);
+    fireEvent.click(await screen.findByRole("switch", { name: "Password" }));
+    expect(await screen.findByText("Version unavailable.")).toBeTruthy();
+    expect(f.calls.filter((c) => c.method === "POST")).toEqual([]);
+  });
+
+  it("shows what the server has after two switches in a row, also when the first answer comes last", async () => {
+    let current = settings;
+    const slow = Promise.withResolvers<void>();
+    let calls = 0;
+    const { services } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features: ["one-setting"] } }),
+      "GET /api/v1/auth/settings": () => ({ body: current }),
+      "POST /api/v1/auth/settings/change": (c) => {
+        current = { ...current, ...(c.body as object) };
+        const answer = { body: current };
+        return ++calls === 1 ? slow.promise.then(() => answer) : answer;
+      },
+    });
+    renderWith(<SigninMethodsPanel />, services);
+    fireEvent.click(await screen.findByRole("switch", { name: "Email code" }));
+    await waitFor(() => expect(calls).toBe(1));
+    fireEvent.click(screen.getByRole("switch", { name: "Password" }));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    await act(async () => slow.resolve());
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Email code" }).getAttribute("aria-checked")).toBe("false"));
+    expect(screen.getByRole("switch", { name: "Password" }).getAttribute("aria-checked")).toBe(String(current.password));
+  });
+
   it("says an owner set up by email has no password, and how to set one when passwords are on", async () => {
     let current = { ...settings, owner_password: false };
     const { services } = makeServices({
+      ...olderServer,
       "GET /api/v1/auth/settings": () => ({ body: current }),
       "POST /api/v1/auth/settings": (c) => {
         current = { ...current, ...(c.body as object) };

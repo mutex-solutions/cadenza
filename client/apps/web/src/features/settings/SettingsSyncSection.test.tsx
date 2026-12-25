@@ -33,6 +33,7 @@ function server(held: { appearance?: Doc; notifications?: Doc } = {}, merged: { 
     "GET /api/v1/settings-sync/notifications": () => ({ body: { settings: held.notifications ?? {} } }),
     "POST /api/v1/settings-sync/appearance": () => ({ body: { settings: merged.appearance ?? {} } }),
     "POST /api/v1/settings-sync/notifications": () => ({ body: { settings: merged.notifications ?? {} } }),
+    "GET /api/v1/version": () => ({ body: { server: "0.3.3" } }),
     "GET /api/v1/notifications/settings": () => ({ body: prefs }),
     "POST /api/v1/notifications/settings": (r) => {
       prefs = r.body as typeof prefs;

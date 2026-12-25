@@ -56,5 +56,7 @@ var signinEndpoints = []Endpoint{
 	{Name: "signin-settings", Method: "GET", Path: "/api/v1/auth/settings", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "This server's sign-in methods and company SSO.", Output: SigninSettings{}},
 	{Name: "signin-settings-set", Method: "POST", Path: "/api/v1/auth/settings", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "Change the sign-in methods and company SSO.", Input: SigninSettings{}, Output: SigninSettings{}},
+		Summary: "Change the sign-in methods and company SSO, all at once.", Input: SigninSettings{}, Output: SigninSettings{}},
+	{Name: "signin-settings-change", Method: "POST", Path: "/api/v1/auth/settings/change", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Change only the sign-in settings named; the others stay as they are.", Input: SigninSettingsChange{}, Output: SigninSettings{}},
 }

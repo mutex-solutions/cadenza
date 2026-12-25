@@ -55,7 +55,7 @@ export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
-export { askServer, serverHas } from "./serverFeatures.ts";
+export { askServer, askServerHas, serverHas } from "./serverFeatures.ts";
 export { pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
@@ -166,8 +166,10 @@ export {
   quietLine,
   quietTimeError,
   settingsToast,
+  timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
+export type { TypedTimes } from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
   RELAY_HANDLE_TTL_MS,
