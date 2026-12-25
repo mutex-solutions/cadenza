@@ -26,12 +26,16 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 `scripts/release-line.sh` decides what is newest, from the releases that are out. While `v0.4.0-rc.1` is with testers, a
 `v0.3.6` still becomes Latest and reaches the hosted server, but sends testers no builds.
 
-**A patch release** holds no new features and, once the line's first release is out, two things CI refuses in a pull
-request to its branch (`cadenza-check patch`):
+**A patch release** before 1.0 may hold new features and database migrations as well as fixes. Migrations stay
+numbered in one row: a server refuses to start with two of one number, so a migration reaches a release branch with the
+number it has on `main`. Once the line's first release is out, CI refuses one thing in a pull request to its branch
+(`cadenza-check patch`):
 
-- **no change to the phone app's native side.** All releases of a minor share one `expo.runtimeVersion`
-  (`client/apps/mobile/app.json`), so their fixes reach phones over the air, which can replace only JavaScript;
-- **no database migration.** Migrations are numbered in one row, and a server refuses to start with two of one number.
+- **no change to the phone app's native side under the old `expo.runtimeVersion`**
+  (`client/apps/mobile/app.json`). Releases that share a runtime version send their fixes to phones over the air,
+  which can replace only JavaScript. A patch that changes the native side sets `expo.runtimeVersion` to its own
+  version: it is a new build, phones get it from the stores or as an APK, and phones with the older build take none
+  of its updates.
 
 ## Start a new minor
 

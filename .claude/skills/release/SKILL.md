@@ -57,9 +57,10 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 
 1. **Fix it on `main`** with a normal pull request and wait until it is merged. Only when the bug is no longer on
    `main` does the fix go straight to the release branch.
-2. **Does it belong in a patch?** Yes: something broken for users, lost data, security. No: a feature, a change to
-   the phone app's native side, a database migration. CI refuses the last two (`cadenza-check patch`). If a fix
-   needs one of them, tell your human: it waits for the next minor.
+2. **Does it belong in a patch?** Before 1.0 a patch may hold fixes, features and database migrations
+   (a migration keeps the number it has on `main`). A change to the phone app's native side needs a build of its
+   own: `expo.runtimeVersion` in `app.json` set to the patch's version, or CI refuses it (`cadenza-check patch`).
+   Tell your human before you do that: phones then need the new build from the stores.
 3. **Pick it**, through a pull request so CI runs. `-x` keeps the link to the commit on `main`:
 
    ```sh
@@ -147,7 +148,7 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 | Release: a later job failed (images, signing, archives, publish, Homebrew, image tags) | `gh run rerun <id> --failed`. Until **Publish the release** passes, nobody sees anything. Never publish the draft by hand and never create a release for the tag: its files would have no signature |
 | Release: "already has a public release" | Somebody made a release for the tag by hand. Ask your human, delete that release, keep the tag, then `gh run rerun <id> --failed` |
 | Release passed, but no test builds or APK | They start only when the whole Release run is green, and only for the newest line. Look at the runs of `android-release.yml`, `android-firebase.yml`, `android-play.yml`, `ios-testflight.yml` on `main` |
-| CI: `cadenza-check patch` fails | The change is not for a patch. Take that part out |
+| CI: `cadenza-check patch` fails | The native side changed under the old `runtimeVersion`. Take that part out, or set `runtimeVersion` to the patch's version (a new build) |
 | An update broke the app | See below |
 | The hosted server is bad | `docs/maintainers/deploying-hosted.md` |
 

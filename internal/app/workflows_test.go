@@ -164,6 +164,7 @@ func TestReleaseNamesItsTag(t *testing.T) {
 func TestUpdateTagRuntime(t *testing.T) {
 	for _, c := range []struct{ ref, version, runtime, want string }{
 		{"v0.3.5", "0.3.5", `"0.3.3"`, "0.3.3"},
+		{"v0.3.5", "0.3.5", `"0.3.5"`, "0.3.5"}, // a patch with a build of its own
 		{"v0.4.0-rc.1", "0.4.0", `"0.4.0"`, "0.4.0"},
 		{"v0.3.3", "0.3.3", `{"policy": "appVersion"}`, "0.3.3"}, // a tag from before
 		{"v0.3.5", "0.3.4", `"0.3.3"`, ""},                       // the version was not raised

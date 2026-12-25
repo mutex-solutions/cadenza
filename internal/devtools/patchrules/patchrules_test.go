@@ -28,7 +28,6 @@ func TestBroken(t *testing.T) {
 		},
 		"a migration": {
 			files: []string{"internal/infrastructure/persistence/sqlstore/schema/sqlite/0039_x.sql", "internal/infrastructure/persistence/sqlstore/queries/x.sql"},
-			want:  []string{"0039_x.sql: a database migration"},
 		},
 		"native files": {
 			files: []string{"client/apps/mobile/modules/cadenza-share/index.ts", "client/apps/mobile/app.config.js", "client/apps/mobile/modules/cadenza-share/README.md"},
@@ -39,7 +38,26 @@ func TestBroken(t *testing.T) {
 			after: func(v Version) {
 				v[AppJSON] = `{"expo": {"version": "0.3.5", "runtimeVersion": "0.3.5", "ios": {"supportsTablet": false}}}`
 			},
-			want: []string{"expo.ios", "expo.runtimeVersion"},
+		},
+		"native files in a build of its own": {
+			files: []string{"client/apps/mobile/modules/cadenza-share/index.ts", AppJSON},
+			after: func(v Version) {
+				v[AppJSON] = strings.Replace(strings.Replace(v[AppJSON], "0.3.4", "0.3.5", 1), `"runtimeVersion": "0.3.3"`, `"runtimeVersion": "0.3.5"`, 1)
+			},
+		},
+		"a runtime version that is not the release's": {
+			files: []string{AppJSON},
+			after: func(v Version) {
+				v[AppJSON] = `{"expo": {"version": "0.3.5", "runtimeVersion": "0.3.4"}}`
+			},
+			want: []string{"expo.runtimeVersion changes to 0.3.4"},
+		},
+		"a permission under the old runtime version": {
+			files: []string{AppJSON},
+			after: func(v Version) {
+				v[AppJSON] = `{"expo": {"version": "0.3.5", "runtimeVersion": "0.3.3", "ios": {"supportsTablet": false}}}`
+			},
+			want: []string{"expo.ios"},
 		},
 		"a dependency of the app": {
 			after: func(v Version) {

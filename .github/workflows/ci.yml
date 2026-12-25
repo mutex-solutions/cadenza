@@ -115,7 +115,7 @@ jobs:
         run: go test ./internal/app/workflows_*test.go
       # On a push it looks at everything since the branch was made or its first release came out,
       # for what got there without this check on its pull request.
-      - name: A patch release changes nothing native and has no migration
+      - name: A patch release changes nothing native without a build of its own
         if: startsWith(github.base_ref || github.ref_name, 'release/v')
         run: go run ./cmd/cadenza-check patch -against "origin/${GITHUB_BASE_REF:-main}"
       # shellcheck comes with the ubuntu runner.
