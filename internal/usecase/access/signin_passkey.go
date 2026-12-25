@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -123,7 +122,7 @@ func (s *Signin) AddPasskeyStart(ctx context.Context, p *accessdomain.Principal,
 	if err != nil {
 		return CeremonyOutput{}, err
 	}
-	id, err := s.newStep(ctx, StepPasskeyAdd, p.Owner, "", passkeyAdd{State: state, Name: clip(strings.TrimSpace(name), 64)}, stepLifetimeShort)
+	id, err := s.newStep(ctx, StepPasskeyAdd, p.Owner, "", passkeyAdd{State: state, Name: clipName(name)}, stepLifetimeShort)
 	return CeremonyOutput{CeremonyID: id, Options: opts}, err
 }
 

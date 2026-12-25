@@ -133,6 +133,28 @@ func TestOpenWaitsForTheOwner(t *testing.T) {
 	}
 }
 
+// What open and wait say while a request waits names a command that works.
+func TestAWaitingOpenNamesTheWayToWait(t *testing.T) {
+	f := newFakeAPI(t)
+	askOnly(f)
+	r := f.run("", "open", openID, "--json")
+	if !strings.Contains(r.out.String(), "open "+openID+" again later, with --wait for the answer") {
+		t.Errorf("hint: %s", r.out.String())
+	}
+	r = f.run("", "wait", "ar_"+strings.Repeat("a", 26))
+	if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), "--wait`: it waits for your human") {
+		t.Errorf("wait on an access request: exit %d: %s", r.code, r.errOut.String())
+	}
+}
+
+func TestAFlagBeforeTheCommandSaysWhereItGoes(t *testing.T) {
+	// A flag every command takes may come first; any other flag may not.
+	r := newFakeAPI(t).run("", "--title=Plan", "status")
+	if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), "flags go after the command") {
+		t.Errorf("exit %d: %s", r.code, r.errOut.String())
+	}
+}
+
 func TestOpenNotFoundAndRefusalsExit3(t *testing.T) {
 	f := newFakeAPI(t)
 	f.refuse("GET "+openPath, http.StatusNotFound, "not_found", "thread "+openID+" not found", "run `cadenza list`")

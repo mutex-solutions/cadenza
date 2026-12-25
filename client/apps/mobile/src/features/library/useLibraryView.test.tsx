@@ -12,6 +12,8 @@ const stateWith = (q: string): SourcesLibraryState => ({
   filter: { ...EMPTY_FILTER, q },
 });
 
+const CLIENT = { groupBy: "client", folded: new Set<string>() } as const;
+
 describe("useLibraryView search", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -22,7 +24,7 @@ describe("useLibraryView search", () => {
 
   it("keeps what was typed while the filter catches up with an older search", async () => {
     const setFilter = jest.fn<(f: LibraryFilter) => void>();
-    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), "client", setFilter), {
+    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), CLIENT, setFilter), {
       initialProps: { q: "" },
     });
     await act(() => view.result.current.setQuery("Che"));
@@ -38,7 +40,7 @@ describe("useLibraryView search", () => {
 
   it("follows a search changed from outside the box, as Clear does", async () => {
     const setFilter = jest.fn<(f: LibraryFilter) => void>();
-    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), "client", setFilter), {
+    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), CLIENT, setFilter), {
       initialProps: { q: "" },
     });
     await act(() => view.result.current.setQuery("queue"));
@@ -59,7 +61,7 @@ describe("useLibraryView rows", () => {
 
   it("keeps the rows between renders, and moves their times on once a minute", async () => {
     const state = stateWith("");
-    const view = await renderHook(() => useLibraryView(state, "client", jest.fn()));
+    const view = await renderHook(() => useLibraryView(state, CLIENT, jest.fn()));
     const { rows, now } = view.result.current;
     await act(() => jest.advanceTimersByTime(5_000));
     await view.rerender(undefined);

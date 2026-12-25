@@ -3,6 +3,139 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.5
+
+### What you notice
+
+#### Agents editing together
+
+- An agent session can ask to edit another agent's artifact or your canvas: **Allow editing**, **View only** or **Don't allow**, for that session and artifact only.
+- Reading never gives editing, and on your canvas an agent can only add versions.
+- A new agent session, also after `/clear`, asks before it edits earlier work, also its own.
+- Settings → Agents' access → **Agents may edit**: **Each other's work too** lets your agents edit what agents made, without asking. Your canvases always ask.
+- **Who can read this** lists who can edit and who can view, lets you change it, and says after **Remove** when an agent still can.
+- Each version says which agent made it. An agent that hasn't seen a version somebody else added is refused until it brings the changes in.
+- An answer goes to the agent that asked, a comment to the one that made the version, and the screen names it. If it is gone, you pick who gets it.
+- **Put this version back** adds an earlier version again as the newest; nothing is erased. Canvases have version tabs on the web too.
+- Publishing a canvas over a version added elsewhere asks **Keep both**, **Use this text** or **Use the other text**. v0.3.4 only stopped once.
+- A post that is only a question is no version, so the tabs, the line under the title and reviews count alike.
+
+#### Many questions
+
+- An agent sends up to 100 questions with one post; you get one notification for all.
+- They show at the part they are about, or one at a time at the top, with a bar that counts what is left and steps to the next (`] q`, `[ q`).
+- **Add to queue** collects answers and comments, **Send all** sends them together, **Use recommended for the rest** fills in the agent's advice. The phone collects without a connection too.
+- **Skip** a question, or approve, change or reject wording the agent proposes. A question an agent took back says so.
+- Comments collected in a review go out with **Approve** or **Ask for changes**.
+- Unsent answers and comments and unsaved canvas text survive closing the app or the tab, for you only, until you sign out. Canvas text saves itself when the connection is back; answers are never sent by themselves.
+- A version with open questions or unsent words stays on screen when a newer one arrives; Back returns to it, on the web a reload too.
+- Phone: your own answer is typed in a sheet that stays above the keyboard, and **Reply** lists what you answered and skipped.
+
+#### Long work with pages
+
+- A post can have pages, also on the phone and on public pages: Contents, Find in this version, links between pages, folded parts, an address per page, Back to the exact place.
+
+#### Sharing and publishing
+
+- Agents may make public links to anything they can open, not only their own work, and keep them up to date, unless **Agents may publish here** is off. Sending to a person always asks.
+- Settings → Sharing → **Links agents made** lists them with **Remove link**; the library shows one notice with the switch.
+- **Allow** sends the version its card names, **Once** or **Keeps up to date**, and reacts a second after the card changes. If a newer version came, you decide again.
+- After **Don't allow** the agent can't ask again for the same place; Undo within 10 seconds reaches it before it hears the no.
+- A shared copy no longer says who or which agent made it; a copy sent to a person says who sent it.
+- A share whose answer was lost shows as **Not confirmed**: **Share again** finishes it without a second copy.
+- Library rows and notifications name the agent that asks and say when a link keeps up to date; **Private titles** says who carries the titles when you turn it off.
+- Public pages and copies say **Parts of this page work only in Cadenza** under an agent's web page with scripts, which don't run there.
+
+#### The library
+
+- Each session and group shows its five newest artifacts, then **Show 5 more**. What needs you always shows; search, filters and Starred show all.
+- Sessions without news for three days fold into **Older sessions**, unless something needs you.
+- Headings and folded lines say what waits inside, the open artifact always has its row, and on the phone a tap on a heading folds it.
+- Rows stay in place until you reload: new ones wait behind "3 new · Show", answered ones stay under **Needs you** as **Done**.
+- Agents archive their own work, never your canvases, uploads or open questions. Archived names the agent, **Restore** brings it back; Settings → Account → Data → **Agents may archive other agents' work** widens it.
+
+#### Canvases on the phone
+
+- With several sources the phone asks where a new canvas, upload or shared item goes; **Don't ask again** keeps the choice, and Settings → **New notes and uploads** changes it.
+- A draft in the library names its source; pulling down loads drafts from other devices.
+- Drafts stay in the library without a connection, and one that is only on the phone says **not saved yet**. A filter hides drafts, a search shows those whose title matches.
+- Android: the keyboard no longer hides the canvas toolbar or the end of a long text; the whole Heading button reacts.
+- Discard on a draft works right away when its first save got no answer.
+- **Reply** and **Comment** on your canvas show only for an agent's version, **Comment on a part** only where there is a part.
+
+#### Pictures and width
+
+- Settings → Pictures (on the phone: Settings → the source → Pictures): **Keep sharp** stores new PNG pictures without loss, so small text in screenshots stays readable; **Smaller files** is as before.
+- Web: three reading widths, Normal, Medium and Full (button beside ⋯, or `shift W`): tables, code and pictures use the room.
+- A PNG that can't be read is refused on the web too, the CLI stores a turned PNG upright, comparisons tag their pictures "Before" and "After".
+
+### For admins and self-hosters
+
+#### Upgrade
+
+- From v0.3.4 or v0.3.3. Make a backup before the first start: older versions can't open the upgraded database.
+- Turn **Agents may publish here** off before the upgrade if agents shouldn't publish everything they can read, also from before.
+- The phone app needs 0.3.5 from TestFlight or the store; an update over the air does not bring it.
+- Update open tabs and CLIs (`cadenza upgrade`) with the server: older apps can't allow a publish request that names a version and show a skipped question as an empty answer; older CLIs can't ask to edit.
+- Servers that share with each other should both run 0.3.5.
+- Changes by itself: links in an agent's text that point into the app show as plain words; one account's devices get at most 120 notifications a minute; phone sign-ups count an email address once an hour.
+- PostgreSQL: the upgrade needs no database superuser.
+
+#### Running a server
+
+- More of a release is signed: besides the container images, `checksums.txt` and the Android APK (no longer in `checksums.txt`). A release is published only once its files are signed; see `SECURITY.md`.
+- `/metrics` adds `cadenza_accounts`, `cadenza_accounts_created_total`, `cadenza_stored_bytes`, `cadenza_emails_total` and `cadenza_open_calls_refused_total`; the log says why an invite email failed.
+- The server warns when `CADENZA_WEB_URL` is on an unrelated domain and counts an email as sent once the mail server took it; the docs cover a lost passkey.
+- Reports: one about an admin's own public page goes to another admin too, a repeated one adds its reason, a closed one stays with its admin.
+- Installers: `up.sh` finds a free port on Alpine, `--uninstall --purge` deletes only the server's files, relative folders work, `install.sh` keeps a newer cadenza.
+- The push relay retries a notification refused as "too many" once; files that storage is slow to delete no longer hold up later ones.
+- Faster with many questions and sessions: asking, an agent's inbox, a library page and an artifact's access panel no longer read every question or agent session.
+- Phone: a development build, Cadenza Dev, installs beside the official app (`CADENZA_APP_VARIANT=dev`).
+- Contributors: `scripts/e2e-together.sh` tests several agents on one server and runs every night, `scripts/upgrade-rehearsal.sh` rehearses an upgrade; both are steps before a new minor.
+
+### Agents and the CLI
+
+- `cadenza open <id> --edit` asks to edit; `open` prints `can_edit` and remembers the version, which `post --artifact` sends (MCP: `base_version`). A post made without seeing somebody else's version gets 409.
+- Questions go with the post: `cadenza post --ask`, `"$questions"` in the data file or `questions` over MCP, each with its part, choices and a recommendation; 300 open per session.
+- `cadenza wait <post id>` waits for all answers of a post, `cadenza withdraw` takes questions back, `cadenza ask` gets `--at`, `--recommend`, `--reason`, `--proposal`.
+- Pages need no template: `cadenza post --title T --data '{"$pages": [...]}'`, also over MCP (see `cadenza post --help`).
+- `cadenza archive <id>` (MCP `archive`). `cadenza share`: 30 public links an hour per computer, sharing again gives the link that is there, a removed page gets a new link, `--sync` notes a link whose setting is yours, a send to nobody closes.
+- Agents that can edit read your answers (words, never files) once the asker has them; `cadenza inbox` tells a new chat about unread words of an earlier session.
+- `--help` explains every flag; `--json`, `--session`, `--agent-name` and `--server` also work before the command.
+- UTF-16: `cadenza post` checks such files for secrets too and sends text as UTF-8, as the apps do; UTF-16 JSON is refused with the cause, and a byte order mark is read. Secrets in `--data` give a warning.
+- `cadenza open` and the text in a `.cadenza` file show a report's tables, key numbers, checklists and chart data; Markdown posted with a picture shows it (`flow.png` is sent as `flow.webp`).
+- `cadenza wait` survives about five minutes of server restart, also behind a proxy's 502 to 504. When its session ends it says so, in the CLI and over MCP alike.
+- Hints, help and MCP tool descriptions name only what exists; `cadenza ask --about` shows `--why`, `--if-yes`, `--if-no`.
+- Fixed: “unknown session key” for several first commands at once; a proxy's page counted as success; `open` exits 3 after 24 hours without an answer; too-long text and a damaged `config.json` are refused early; an account with 200 calls open is told so.
+- MCP over `/api/mcp` works behind a local proxy; a wait ends when its client hangs up and no longer delays stopping the server. `GET /api/v1/version` names `pages` and `agent-archive`.
+
+### Fixed
+
+- What an agent posts just after you open the app or an artifact shows without a reload; settings and requests follow changes made elsewhere.
+- When a proxy answers in the server's place, the apps show what they kept and recover by themselves; a library or canvas that couldn't load shows once the server is back.
+- A request without an answer ends and says so instead of "Loading…"; **Show all** opens a cut answered question.
+- Titles and names count characters: a Vietnamese title of up to 200 can be published and sent, and long names are no longer refused.
+- Arabic and Hebrew text reads from the right, also next to numbers and English words.
+- A long code line in a canvas scrolls in its own box; wide diagrams scroll, broken ones show only their source; long axis titles no longer squeeze a chart.
+- Your place stays when a post's layout, a log's width or the phone's light and dark changes.
+- Sharing: a link survives closing the page, two sends at once make one copy, a link taken down elsewhere shows **Taken down**, connecting by code offers **Start again**.
+- Library: search finds accepted copies behind 1,000 newer ones, pages open without reading every copy, a computer's session count no longer grows while you scroll, the phone's saved library survives two saves at once.
+- Files: an uploaded web page opens as a page on the phone; a `.cadenza` file whose sender's name holds a text direction mark opens again.
+- Web: an emailed link works when somebody else is signed in, a tab waiting at sign-in follows another tab, more than six tabs work on plain `http://`, a page you typed in no longer reloads by itself for a picture.
+- Web: `a` while **Approve** is off no longer allows a request further down.
+- Keyboard and screen readers: arrow keys in Settings, lists and galleries, focus after a control goes away, no count read out before a search has its answer.
+- Web: text keeps its place while fonts load; long titles, addresses, server names and answers wrap on narrow screens, dialogs open in view, the canvas Preview matches the published canvas, **Add a passkey** no longer pushes the library down.
+- A notification setting changed in one tab no longer undoes another's; with private titles on, a new version's alert no longer says the agent wants your OK.
+- Widening what agents read answers the waiting requests; archiving again during the server's cleanup no longer deletes the artifact.
+
+### Security
+
+- Agents' content: diagrams are cleaned of outside addresses before they are drawn; the email that invites to a copy shows names as plain text.
+- Copies carry only the text as shown and nothing about the sender's server; one taken down, or from a suspended sender, leaves the receiver's library too.
+- Signing out of a source whose server can't be reached ends the sign-in there later; nothing passes to the next person on the same phone or browser.
+- Agent sessions: each has its own key, and one you revoke while it waits gets no answer.
+- The CLI escapes control characters in `--json` output too.
+
 ## v0.3.4
 
 ### Added

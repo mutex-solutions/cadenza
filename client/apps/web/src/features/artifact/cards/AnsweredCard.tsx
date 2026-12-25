@@ -1,25 +1,65 @@
-import { useEffect, useRef, useState } from "react";
-import { answerSummary, type AnsweredCard as Answered, answerWords, correctionArrived, notPickedUp, wordsKey } from "@cadenza/app-state";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  answerSummary,
+  type AnsweredCard as Answered,
+  answerWords,
+  askedText,
+  correctionArrived,
+  notPickedUp,
+  questionWords,
+  type Recipient,
+  wordsKey,
+} from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
-import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
-import { readAnswer } from "./answers.ts";
-import { AnswerForm } from "./AskCard.tsx";
+import { useAnswers } from "./answers.ts";
+import { AnswerForm } from "./AnswerForm.tsx";
+import { AskedText } from "./AskedText.tsx";
 import { Verdict } from "./ReviewCard.tsx";
+
+/** Whether the question's text is cut off by its two lines; it follows the card's width. */
+function useCut(box: RefObject<HTMLElement | null>, html: string): boolean {
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current?.querySelector(".cz-asked");
+    if (!el) return;
+    const measure = () => setCut(el.scrollHeight - el.clientHeight > 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [box, html]);
+  return cut;
+}
 
 /**
  * An answer you sent. Until the agent has it, Change takes it back: the question opens again, or the answer it
  * corrected stands again. Once the agent has it, Answer again sends a correction; one half written is open again.
  * When that session has ended, it says so instead.
  */
-export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; agent: string; posts: PostView[]; notify: Notify }) {
+export function AnsweredCard({
+  card,
+  agent,
+  goes,
+  posts,
+  notify,
+}: {
+  card: Answered;
+  agent: string;
+  /** Who gets a correction. */
+  goes?: Recipient;
+  posts: PostView[];
+  notify: Notify;
+}) {
   const { client } = useServices();
   const { question: q, reply } = card;
   const box = useRef<HTMLElement>(null);
+  const answers = useAnswers();
   const [opened, setOpened] = useState(() => {
-    const { sending, ...words } = readAnswer(wordsKey.again(q.id));
+    const { sending, ...words } = answers.read(wordsKey.again(q.id));
     return (
       !sending &&
       Object.keys(words).length > 0 &&
@@ -31,6 +71,9 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
     );
   });
   const pressed = useRef(false);
+  const asked = askedText(q) || (reply.question_text ?? "");
+  const [whole, setWhole] = useState(false);
+  const cut = useCut(box, asked);
   const again = opened && card.canAnswerAgain;
   const ended = !!reply.session_ended;
   useEffect(() => {
@@ -44,13 +87,18 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
   const picked = reply.delivered ? `${agent} has it` : notPickedUp(reply);
   return (
     <section
-      className={again ? "cz-ask answered again" : "cz-ask answered"}
+      className={`cz-ask answered${again ? " again" : ""}${whole ? " whole" : ""}`}
       id={`answered-${q.id}`}
       aria-label="Your answer"
       aria-labelledby={`answered-${q.id} asked-${q.id}`}
       ref={box}
     >
-      <Html className="cz-asked" id={`asked-${q.id}`} html={q.text_html || (reply.question_text ?? "")} />
+      <AskedText q={q} id={`asked-${q.id}`} instead={reply.question_text} whole={whole} />
+      {!again && (cut || whole) && (
+        <button type="button" className="cz-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? answerWords.showLess : answerWords.showAll}
+        </button>
+      )}
       <span className="cz-ans-ck" aria-hidden="true">
         ✓
       </span>
@@ -63,7 +111,7 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
       </span>
       {card.canTakeBack && (
         <button type="button" className="cz-link" onClick={() => void takeBack.run()} disabled={takeBack.busy}>
-          Change
+          {reply.skipped ? questionWords.answerAfterAll : "Change"}
         </button>
       )}
       {card.canAnswerAgain && (
@@ -72,10 +120,16 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
           className="cz-link"
           onClick={() => {
             pressed.current = true;
+            const left = answers.read(wordsKey.answer(q.id));
+            if (reply.skipped && !again && Object.keys(left).length > 0) {
+              // What you had written before you skipped.
+              answers.keep(wordsKey.again(q.id), left);
+              answers.keep(wordsKey.answer(q.id), {});
+            }
             setOpened(!again);
           }}
         >
-          {again ? "Cancel" : answerWords.again}
+          {again ? "Cancel" : reply.skipped ? questionWords.answerAfterAll : answerWords.again}
         </button>
       )}
       <ErrorText error={takeBack.error} />
@@ -87,9 +141,9 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
       {again &&
         !ended &&
         (q.review ? (
-          <Verdict q={q} agent={agent} notify={notify} post={posts.find((p) => p.id === reply.post)} postId={reply.post} again />
+          <Verdict q={q} agent={agent} notify={notify} post={posts.find((p) => p.id === reply.post)} postId={reply.post} to={goes} again />
         ) : (
-          <AnswerForm q={q} agent={agent} notify={notify} labelledBy={`asked-${q.id}`} again />
+          <AnswerForm q={q} agent={agent} notify={notify} labelledBy={`asked-${q.id}`} to={goes} again />
         ))}
     </section>
   );

@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import type { CliResult } from "./agent.ts";
+import type { CliResult, Machine } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
 import { sessionCookie } from "./owner.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
-import { fileFromSomeoneElse } from "./seed-share.ts";
+import { fileFromSomeoneElse, whileAgentsAsk } from "./seed-share.ts";
 
 /** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
 const paths = {
@@ -91,6 +91,11 @@ export class App {
     return { run: (args) => m.run(s, args), json: (args) => m.json(s, args) };
   }
 
+  /** The machine a scenario session runs on, for posts with files. */
+  agentMachine(key: SessionKey): Machine {
+    return this.cadenza.seed.machines[sessions[key].machine];
+  }
+
   /** Lets every agent on a machine read an artifact (a permission beyond the level); returns a function that takes it back. */
   async grant(key: string, machine: MachineName): Promise<() => Promise<void>> {
     const { client } = this.cadenza.owner;
@@ -112,7 +117,9 @@ export class App {
    */
   async asksToShare(key: string, session: SessionKey, to: string[], reason: string): Promise<void> {
     const revoke = await this.grant(key, sessions[session].machine);
-    const r = await this.agent(session).run(["share", this.id(key), ...to, "--reason", reason]);
+    const host = this.cadenza.seed.host;
+    const ask = () => this.agent(session).run(["share", this.id(key), ...to, "--reason", reason]);
+    const r = host ? await whileAgentsAsk(this.cadenza.owner, host, ask) : await ask();
     await revoke();
     if (r.code !== 2) throw new Error(`cadenza share ${key} should wait for the owner (exit 2), got ${r.code}: ${r.stderr}`);
   }
@@ -153,6 +160,14 @@ export class App {
   }
   row(title: string | RegExp, within: Page | Locator = this.page): Locator {
     return within.getByRole("link", { name: title });
+  }
+  /** The button new artifacts wait behind, so the rows stay where they are. */
+  get newArtifacts(): Locator {
+    return this.page.getByRole("button", { name: /new artifacts?\. Show/ });
+  }
+  async showNew(): Promise<void> {
+    await expect(this.newArtifacts).toBeVisible({ timeout: 15_000 });
+    await this.newArtifacts.click();
   }
   heading(name: string | RegExp): Locator {
     return this.page.getByRole("heading", { name });

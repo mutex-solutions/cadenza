@@ -12,7 +12,9 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
 - `src/sandbox.ts`: the sandboxed frame and CSP for agent webpages.
 - `src/spots.ts`: pinned-comment spots.
 - `src/lazy.ts`, `src/lazy/`: charts (Vega-Lite) and diagrams (Mermaid),
-  loaded only when scrolled into view.
+  loaded only when scrolled into view; pages (`pages*.ts`: Contents, Find,
+  links, folds, Back), loaded only when a post has a page map and the host
+  passes `pages`. `src/paged.ts` is the core's small side of it.
 - `src/core.ts`: the public API. `src/iife.ts` exposes it as the
   `CadenzaViewer` global for the phone; `src/index.ts` is the web entry.
 
@@ -20,7 +22,7 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
 
 ```sh
 pnpm --filter @cadenza/viewer test
-pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ chart, diagram); fails if the core file grows past its cap
+pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ pages, chart, diagram); fails if the core file grows past its cap
 ```
 
 ## Traps

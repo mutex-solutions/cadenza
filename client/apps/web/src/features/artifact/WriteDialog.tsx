@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { answerWords, type PostPart } from "@cadenza/app-state";
+import { answerWords, sendWords, type PostPart } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { keepAnswer, readAnswer } from "./cards/answers.ts";
+import { useAnswers } from "./cards/answers.ts";
 import { Dialog } from "./ui/Dialog.tsx";
 
 /**
@@ -17,6 +17,7 @@ export function WriteDialog({
   about,
   warning,
   disabled = false,
+  optional = false,
   parts = [],
   onClose,
   onSend,
@@ -25,30 +26,33 @@ export function WriteDialog({
   keepAs: string;
   title: string;
   placeholder: string;
-  hint: string;
+  hint: ReactNode;
   action: string;
   /** What the words are about: the question, or the version. */
   about?: ReactNode;
   /** What changed since it opened. */
   warning?: string;
   disabled?: boolean;
+  /** Sends without words too: something else goes with it. */
+  optional?: boolean;
   /** The parts of the version the text can point at; a second press on the picked one lets go of it. */
   parts?: PostPart[];
   onClose: () => void;
   onSend: (text: string, part?: PostPart) => Promise<void>;
 }) {
-  const [text, setText] = useState(() => readAnswer(keepAs).text ?? "");
-  const [part, setPart] = useState(() => parts.find((p) => p.key === readAnswer(keepAs).part));
+  const answers = useAnswers();
+  const [text, setText] = useState(() => answers.read(keepAs).text ?? "");
+  const [part, setPart] = useState(() => parts.find((p) => p.key === answers.read(keepAs).part));
   const change = (t: string, p: PostPart | undefined) => {
     setText(t);
     setPart(p);
-    keepAnswer(keepAs, { text: t, part: p?.key });
+    answers.keep(keepAs, { text: t, part: p?.key });
   };
   const send = useAction(async () => {
-    await onSend(text.trim(), part);
-    keepAnswer(keepAs, {});
+    const words = { text, part: part?.key };
+    await sendWords(answers.whileSending(keepAs, words), words, () => onSend(text.trim(), part));
   });
-  const ok = !!text.trim() && !send.busy && !disabled;
+  const ok = (optional || !!text.trim()) && !send.busy && !disabled;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ok) void send.run();
@@ -85,13 +89,18 @@ export function WriteDialog({
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ok) void send.run();
           }}
         />
-        <p className="cz-hint">{hint}</p>
+        {typeof hint === "string" ? <p className="cz-hint">{hint}</p> : hint}
         {warning && (
           <p className="cz-hint" role="status">
             {warning}
           </p>
         )}
         <ErrorText error={send.error} />
+        {!send.busy && !send.error && !!answers.read(keepAs).failed && (
+          <p className="cz-hint" role="status">
+            {answerWords.notSentYet}
+          </p>
+        )}
         <button type="submit" className="cz-btn primary wide" disabled={!ok}>
           {action}
         </button>

@@ -17,8 +17,8 @@ export interface Shell {
   /** Style, and Colours under Terminal (Settings, and ⋯ → Theme). */
   look: LookPrefs;
   setLook: (l: Partial<LookPrefs>) => void;
-  /** A short message at the bottom; with undo, an Undo button. */
-  toast: (text: string, undo?: () => void) => void;
+  /** A short message at the bottom; with undo, an Undo button. It stays for ms when that is not the usual time. */
+  toast: (text: string, undo?: () => void, ms?: number) => void;
   /** Hides the notice that a source needs a newer app until the app starts again; absent once hidden. */
   dismissUpdate: (() => void) | undefined;
   /** Settings sync for this phone; absent in tests that don't need it. */
@@ -64,6 +64,7 @@ export function SourceScope(props: { sourceId: string; children: ReactNode; fall
       serverUrl: conn.source.url,
       files: conn.files,
       viewer: conn.viewer,
+      drafts: conn.drafts,
       trustedDeviceId: conn.trustedDeviceId,
       nav,
       devices: { get: () => store.getDevice(id), set: (d) => store.setDevice(id, d), clear: () => store.clearDevice(id) },

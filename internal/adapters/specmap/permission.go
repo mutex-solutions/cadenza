@@ -2,6 +2,7 @@ package specmap
 
 import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -31,8 +32,10 @@ func AccessSettingsToSpec(v permission.AccessSettings) spec.AccessSettings {
 }
 
 // ArtifactAccessToSpec converts the use case's ArtifactAccess to the contract's.
-func ArtifactAccessToSpec(v permission.ArtifactAccess) spec.ArtifactAccess {
+func ArtifactAccessToSpec(v library.ArtifactAccess) spec.ArtifactAccess {
 	return spec.ArtifactAccess{
+		Maker:      mapPtr(v.Maker, AgentRefToSpec),
+		Editors:    mapSlice(v.Editors, editorToSpec),
 		ArtifactID: v.ArtifactID,
 		Rule:       v.Rule,
 		MachineID:  v.MachineID,
@@ -55,6 +58,11 @@ func GrantToSpec(v permission.GrantView) spec.Grant {
 // GrantInputFromSpec converts the contract's GrantInput to the use case's.
 func GrantInputFromSpec(v spec.GrantInput) permission.GrantInput {
 	return permission.GrantInput(v)
+}
+
+// GrantEditInputFromSpec converts the contract's GrantEditInput to the use case's.
+func GrantEditInputFromSpec(v spec.GrantEditInput) permission.GrantEditInput {
+	return permission.GrantEditInput(v)
 }
 
 // GrantListToSpec converts the use case's GrantList to the contract's.
@@ -89,4 +97,8 @@ func MuteListToSpec(v permission.MuteList) spec.MuteList {
 // OpenRequestOutputToSpec converts the use case's OpenRequestOutput to the contract's.
 func OpenRequestOutputToSpec(v permission.OpenRequestOutput) spec.OpenRequestOutput {
 	return spec.OpenRequestOutput(v)
+}
+
+func editorToSpec(v library.Editor) spec.Editor {
+	return spec.Editor{SessionID: v.SessionID, Agent: v.Agent, Machine: v.Machine, Ended: v.Ended, By: v.By}
 }

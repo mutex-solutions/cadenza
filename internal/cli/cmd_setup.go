@@ -25,6 +25,9 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if len(f.pos) > 0 {
+		return kernel.Invalid("setup takes no arguments, got %q", f.pos[0]).WithFix("name an agent with --agent; see `cadenza help setup`")
+	}
 	if n := countTrue(f.bool("print"), f.bool("check"), f.bool("remove")); n > 1 {
 		return kernel.Invalid("--print, --check and --remove each do something else").WithFix("pass one of them")
 	}

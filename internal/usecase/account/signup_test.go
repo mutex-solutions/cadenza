@@ -63,6 +63,9 @@ func TestSignUpRacesEndInOneAccount(t *testing.T) {
 			t.Fatalf("sign-up %d: %s, %v (first %s)", i, ids[i], errs[i], ids[0])
 		}
 	}
+	if n := e.Accounts.SignedUp(); n != 1 {
+		t.Fatalf("%d sign-ups counted for one new account", n)
+	}
 	list, err := e.Accounts.Accounts(ctx)
 	must(t, err)
 	if len(list.Accounts) != 3 {

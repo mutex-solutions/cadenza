@@ -1,0 +1,140 @@
+// What the apps say about questions that come together: the same on the web and the phone.
+import type { QuestionView } from "@cadenza/app-transport/api";
+import { agentOn, type AgentRef } from "../artifact/editing.ts";
+import { decisionNames } from "../artifact/wording.ts";
+import { agentLabel } from "../format.ts";
+import { askedText } from "./order.ts";
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export const questionWords = {
+  recommended: "Recommended",
+  writeYourOwn: "Write your own…",
+  addNote: "Add a note…",
+  newWording: "The new wording",
+  addReason: "Add a reason…",
+  send: "Send",
+  addToQueue: "Add to queue",
+  skip: "Skip",
+  approve: decisionNames.approve,
+  change: decisionNames.change,
+  reject: decisionNames.reject,
+  waiting: "Waiting to be sent",
+  takeOut: "Take out",
+  sendAll: "Send all",
+  useRecommended: "Use recommended for the rest",
+  all: "All",
+  open: "Open",
+  questions: "Questions",
+  previous: "Previous open question",
+  next: "Next open question",
+  skipped: "Skipped",
+  answerAfterAll: "Answer after all",
+  withdrawn: "Withdrawn",
+  /** In the list, beside a question without an answer. */
+  notAnswered: "Not answered",
+  nothingOpen: "Nothing is open",
+  addComment: "Add a comment",
+  asking: "Checking with the server…",
+  noConnection: "No connection. Your answers are kept here.",
+  /** A server before 0.3.5, with something in the queue. */
+  notTogether: "This server can't take several things at once. Send your answers one by one, and take out the comments.",
+  /** Something that waits is for an agent that can't get it. */
+  chooseWho: "Choose who gets what waits, or take it out. The agent it was for can't get it any more.",
+  noRoom: "There is no room on this device to keep track of what is sent, so nothing was sent. Free some space and try again.",
+};
+
+/**
+ * The words of HTML the server made from Markdown, in one line: for a list. The page never gets this as HTML.
+ * @internal Exported for its tests.
+ */
+export function plainText(html: string): string {
+  const names: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#34": '"', "#39": "'", nbsp: " ", amp: "&" };
+  return html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(lt|gt|quot|#34|#39|nbsp|amp);/g, (_, name: string) => names[name] ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/ ([.,;:!?)])/g, "$1")
+    .trim();
+}
+
+/** A question in one line, with the proposal when it has one: two proposals can ask the same. */
+export function askedLine(q: QuestionView): string {
+  return [askedText(q), q.proposal_html]
+    .filter(Boolean)
+    .map((html) => plainText(html ?? ""))
+    .join(" · ");
+}
+
+/** Why what waits can't go yet: whether the server takes it together is not known, or it doesn't. Empty when it does. */
+export function togetherLine(together: boolean | undefined, unreached: boolean): string {
+  if (together) return "";
+  if (together === false) return questionWords.notTogether;
+  return unreached ? questionWords.noConnection : questionWords.asking;
+}
+
+/** "5 waiting": answers and comments you haven't sent. */
+export function waitingLine(n: number): string {
+  return `${n} waiting`;
+}
+
+export function withdrawnLine(agent: string): string {
+  return `${agent} took this question back`;
+}
+
+/** Who got what was sent together: "Claude Code", or "Claude Code on laptop and Codex on vm-03". */
+export function namesOf(to: readonly AgentRef[], agent: string): string {
+  if (to.length < 2) return to[0]?.agent ? agentLabel(to[0].agent) : agent;
+  const names = [...new Set(to.map((a) => (a.agent ? agentOn(a) : "another agent")))];
+  return names.length < 2 ? (names[0] ?? agent) : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** After sending: "Sent to Claude Code · 3 still open". */
+export function sentLine(agent: string, open: number): string {
+  return `Sent to ${agent}${open ? ` · ${open} still open` : ""}`;
+}
+
+/** Under Approve and Ask for changes: "Sends 3 answers and 4 comments". Empty when nothing waits. */
+export function sendsLine(answers: number, comments: number): string {
+  const parts = [answers && count(answers, "answer"), comments && count(comments, "comment")].filter(Boolean);
+  return parts.length ? `Sends ${parts.join(" and ")}` : "";
+}
+
+/** At most this many answers and comments go at once. */
+export const MAX_ANSWERS = 200;
+export const MAX_COMMENTS = 100;
+
+/** Why your decision can't go yet: it never goes with only part of what waits. Empty when all of it fits. */
+export function tooMuchLine(answers: number, comments: number): string {
+  const over = [
+    answers > MAX_ANSWERS && count(answers - MAX_ANSWERS, "answer"),
+    comments > MAX_COMMENTS && count(comments - MAX_COMMENTS, "comment"),
+  ].filter(Boolean);
+  return over.length ? `Too much for one send. Take out ${over.join(" and ")} first` : "";
+}
+
+/** On a version, about another one: "2 questions still wait on version 2", "A review waits in its own tab". */
+export function elsewhereLine(
+  { count: n, reviews }: { count: number; reviews: number },
+  version: number | undefined,
+  known: boolean,
+): string {
+  const where = version ? `on version ${version}` : known ? "in its own tab" : "on another version";
+  if (n === 1) return `${reviews ? "A review" : "A question"} waits ${where}`;
+  return `${n} questions still wait ${where}`;
+}
+
+/** On a version, about another one: "Comments you didn't send still wait on version 2". */
+export function commentsElsewhereLine(version: number | undefined): string {
+  return `Comments you didn't send still wait ${version ? `on version ${version}` : "in another tab"}`;
+}
+
+/** Questions that are done and folded away: "12 answered · 4 withdrawn". */
+export function doneLine(answered: number, withdrawn: number): string {
+  return [answered && `${answered} answered`, withdrawn && `${withdrawn} withdrawn`].filter(Boolean).join(" · ");
+}
+
+/** Beside the answer the agent recommends: "Recommended · Later edits stay private." */
+export function recommendedNote(reason?: string): string {
+  return reason ? `${questionWords.recommended} · ${reason}` : questionWords.recommended;
+}

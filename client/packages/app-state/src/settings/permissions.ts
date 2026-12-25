@@ -1,5 +1,6 @@
 import type { AccessRequest, Grant, Machine, Mute, Session } from "@cadenza/app-transport/api";
 import { sessionName } from "../artifact/access.ts";
+import { editWords, wantsEdit } from "../artifact/editing.ts";
 
 /**
  * Who a grant, mute or request is for, by name: "Agents on vm0" or "Claude Code · 3f2a on vm0",
@@ -19,7 +20,7 @@ export function subjectName(scope: string, id: string, machines: Machine[], sess
 interface PermissionRow {
   grant: Grant;
   title: string;
-  /** "Allowed once" for a request you allowed, "Given by you" otherwise. */
+  /** "Allowed once" for a request you allowed, "Given by you" otherwise; "Can edit" first when it can. */
   how: string;
 }
 
@@ -42,7 +43,7 @@ function titleOf(id: string, titles: ReadonlyMap<string, string>): string {
 }
 
 /** Groups grants by machine or session for the review list, newest first inside each. */
-export function groupGrants(grants: readonly Grant[], names: PermissionNames): PermissionGroup[] {
+export function groupGrants(grants: readonly (Grant & { can_edit?: boolean })[], names: PermissionNames): PermissionGroup[] {
   const groups = new Map<string, PermissionGroup>();
   const sorted = [...grants].sort((a, b) => b.created_at - a.created_at);
   for (const g of sorted) {
@@ -55,7 +56,7 @@ export function groupGrants(grants: readonly Grant[], names: PermissionNames): P
     group.rows.push({
       grant: g,
       title: titleOf(g.artifact_id, names.titles),
-      how: g.origin === "request" ? "Allowed once" : "Given by you",
+      how: `${g.can_edit ? `${editWords.canEdit} · ` : ""}${g.origin === "request" ? "Allowed once" : "Given by you"}`,
     });
   }
   return [...groups.values()];
@@ -66,15 +67,15 @@ export function grantedArtifacts(grants: readonly Grant[]): number {
   return new Set(grants.map((g) => g.artifact_id)).size;
 }
 
-/** The message after removing a grant. */
-export function grantRemovedMessage(title: string): string {
-  return `Removed. “${title}” follows the level again`;
+/** The message after removing a grant; still: what that agent can do all the same, from SettingsStore.removeGrant. */
+export function grantRemovedMessage(title: string, still?: string): string {
+  return `Removed the permission for “${title}”${still ? `. ${still}` : ""}`;
 }
 
 /** The line describing a waiting access request: "Claude Code · 3f2a on vm0 wants to read “Plan”". */
-export function requestLine(r: AccessRequest, names: PermissionNames): string {
+export function requestLine(r: AccessRequest & { wants?: string }, names: PermissionNames): string {
   const who = subjectName("session", r.session_id, names.machines, names.sessions);
-  return `${who} wants to read “${titleOf(r.artifact_id, names.titles)}”`;
+  return `${who} wants to ${wantsEdit(r) ? "edit" : "read"} “${titleOf(r.artifact_id, names.titles)}”`;
 }
 
 /** A mute's line in the list: who it silences. */

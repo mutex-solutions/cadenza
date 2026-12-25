@@ -146,3 +146,28 @@ describe("a with nothing to approve, and 1 to 9", () => {
     expect(pickAnswer(1)).toBe(false);
   });
 });
+
+it("a key pressed in a card that is done never presses a button of another card", () => {
+  page(ANSWERED + REVIEW);
+  const approve = clicked('#review [aria-keyshortcuts="a"]');
+  el("#done button").focus();
+  expect(pressRequest("a")).toBe(false);
+  expect(approve).not.toHaveBeenCalled();
+});
+
+describe("the keys of a paged post", () => {
+  it("press the bar's buttons, and leave the key alone when no post has pages", async () => {
+    const { pressPageButton } = await import("./keys.ts");
+    expect(pressPageButton("Next page")).toBe(false);
+    document.body.innerHTML = `<nav class="cz-pagebar"><button>Contents</button>
+      <button aria-label="Previous page" disabled>‹</button><button aria-label="Next page">›</button></nav>`;
+    const pressed = vi.fn();
+    for (const b of document.querySelectorAll("button"))
+      b.addEventListener("click", () => pressed(b.getAttribute("aria-label") ?? b.textContent));
+    expect(pressPageButton("Next page")).toBe(true);
+    expect(pressPageButton("Contents")).toBe(true);
+    expect(pressPageButton("Previous page")).toBe(true);
+    expect(pressed.mock.calls.flat()).toEqual(["Next page", "Contents"]);
+    document.body.innerHTML = "";
+  });
+});

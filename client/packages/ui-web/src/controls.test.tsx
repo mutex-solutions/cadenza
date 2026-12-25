@@ -116,6 +116,24 @@ describe("Segmented", () => {
   });
 });
 
+it("keeps the focus while a choice is saved, and takes no other until then", () => {
+  const change = vi.fn();
+  const options = [
+    { value: "s", label: "Small" },
+    { value: "l", label: "Large" },
+  ];
+  render(<Segmented label="Size" value="s" onChange={change} options={options} busy />);
+  const small = screen.getByRole("radio", { name: "Small" }) as HTMLButtonElement;
+  const large = screen.getByRole("radio", { name: "Large" }) as HTMLButtonElement;
+  expect([small.disabled, large.disabled]).toEqual([false, false]);
+  expect(screen.getByRole("radiogroup").getAttribute("aria-busy")).toBe("true");
+  small.focus();
+  fireEvent.keyDown(small, { key: "ArrowRight" });
+  fireEvent.click(large);
+  expect(change).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(small);
+});
+
 describe("SwitchRow", () => {
   it("names its switch by the setting and shows what it means", () => {
     const toggle = vi.fn();

@@ -19,7 +19,8 @@ export function useArtifactRequests(id: string, changed: unknown) {
         client.call("publish-requests").catch(() => ({ requests: [] as PublishRequest[] })),
       ]);
       setRequests(r.requests.filter((x) => x.artifact_id === id && x.status === "open"));
-      setPublishes((p?.requests ?? []).filter((x) => x.artifact_id === id && x.status === "open"));
+      // One an interrupted allow left under way is listed too: Allow tries it again.
+      setPublishes((p?.requests ?? []).filter((x) => x.artifact_id === id));
       setSessions(s.sessions);
       setError("");
     } catch (err) {

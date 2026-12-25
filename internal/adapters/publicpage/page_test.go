@@ -14,11 +14,7 @@ const hostile = `</script></title><script>alert(1)</script>"' onload='x`
 
 func draw(t *testing.T, v view) string {
 	t.Helper()
-	var b strings.Builder
-	if err := page.Execute(&b, v); err != nil {
-		t.Fatal(err)
-	}
-	return b.String()
+	return pageHTML(v)
 }
 
 // hostileCopy has the hostile text in every field a copy's page shows.

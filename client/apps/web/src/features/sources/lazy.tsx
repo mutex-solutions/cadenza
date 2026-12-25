@@ -11,9 +11,9 @@ const Add = lazy(() => import("./AddSourceDialog.tsx").then((m) => ({ default: m
 
 export function LazySourceBands(props: ComponentProps<typeof Bands>) {
   const st = useSources();
-  if (!st.enabled || st.sources.length === 0) return <>{props.home}</>;
+  if (!st.enabled || st.sources.length === 0) return <>{props.home(false)}</>;
   return (
-    <Suspense fallback={props.home}>
+    <Suspense fallback={props.home(false)}>
       <Bands {...props} />
     </Suspense>
   );

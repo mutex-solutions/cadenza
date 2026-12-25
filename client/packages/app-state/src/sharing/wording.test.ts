@@ -12,6 +12,7 @@ import {
   removeCopyAsk,
   removeHostAsk,
   sharedLine,
+  undoneLateLine,
 } from "./wording.ts";
 
 const sent = (x: Partial<SentCopy> = {}): SentCopy => ({
@@ -58,6 +59,10 @@ describe("sent copies", () => {
     expect(copyWhere(sent({ to: "@bao" }))).toBe("@bao");
     expect(copyWhere(sent({ to: "@bao", host: "Mutex" }))).toBe("@bao via Mutex");
   });
+  it("say where they went that their source never confirmed them", () => {
+    expect(copyWhere(sent({ audience: "public", host: "Mutex", state: "unconfirmed" }))).toBe("Public link on Mutex · not confirmed");
+    expect(copyWhere(sent({ to: "@bao", host: "Mutex", state: "unconfirmed" }))).toBe("@bao via Mutex · not confirmed");
+  });
 });
 
 describe("people and requests", () => {
@@ -69,7 +74,12 @@ describe("people and requests", () => {
   it("hide a request's title until asked", () => {
     expect(sharedLine(item())).toBe("Mai wants to share a post");
     expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
-    expect(sharedLine(item({ state: "accepted", title: "Plan", sent_by: "Codex" }))).toBe("Plan · from Mai, sent by Codex");
+    expect(sharedLine(item({ state: "accepted", title: "Plan" }))).toBe("Plan · from Mai");
+  });
+  it("say when Undo came so late that the agent may have heard the no", () => {
+    const r = { agent: "codex" } as PublishRequest;
+    expect(undoneLateLine(r, 1000, 10_999)).toBeUndefined();
+    expect(undoneLateLine(r, 1000, 11_000)).toBe("It waits for you again. Codex may have heard no already, so tell it to ask again");
   });
   it("word an agent's request", () => {
     const r: PublishRequest = {
@@ -88,7 +98,7 @@ describe("people and requests", () => {
     expect(publishRequestLine({ ...r, agent: "gemini" })).toBe("Gemini asks to publish an artifact to Mutex");
     expect(publishRequestLine(r)).toBe("Codex asks to publish an artifact to Mutex");
     expect(publishAnswerLine(r, "allow")).toBe("Allowed. Published to Mutex");
-    expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "allow")).toBe("Allowed. Sent to @bao as from you, sent by Codex");
+    expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "allow")).toBe("Allowed. Sent to @bao as from you");
     expect(publishAnswerLine(r, "deny")).toBe("Not published. Codex is told no");
     expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "deny")).toBe("Not sent. Codex is told no");
   });

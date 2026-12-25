@@ -14,16 +14,21 @@ import (
 // toolPhrases are fixes that read differently with tools, longest first.
 var toolPhrases = strings.NewReplacer(
 	"post without --artifact, which starts a new artifact", `call post with "new_thread": true to start a new artifact`,
-	"post without --artifact to start a new one", `call post with "new_thread": true to start a new one`,
 	"ask --about <post id>", `pass "post_id": the post's id,`,
 	"--to <host>", `"to": a name from hosts`,
 	"--to-person <email|@handle>", `"to_person": an email or @handle`,
+	"upload it first: cadenza does this for you; retry the command", "send its bytes to storage, then make this call again",
+	"`cadenza reply <id> <text>`", "the reply tool",
+	"`cadenza ask \"…\" --why \"…\"`", `call ask with "text" and "why"`,
 	"add --", "pass --",
 )
 
 var (
-	// openCommand is `cadenza open <id>`, with a reason or without.
-	openCommand = regexp.MustCompile("run `cadenza open ([^` ]+)( --reason \"…\")?`")
+	// openCommand is `cadenza open <id>` with its flags, and which CLI it needs.
+	openCommand = regexp.MustCompile("(?:run )?`cadenza open ([^` ]+)( --edit)?( --reason \"…\")?`(?: \\(CLI [^)]*\\))?")
+	// nextVersion is a post that has to name the version it builds on: the
+	// CLI remembers that, an agent over MCP says it.
+	nextVersion = regexp.MustCompile(`bring the changes of version (\d+) into yours, then post again`)
 	// toolCommand is a command that is a tool of the same name.
 	toolCommand = regexp.MustCompile("(run )?`cadenza (" + strings.Join(localTools, "|") + ")`")
 	flagName    = regexp.MustCompile(`--[a-z][a-z-]*`)
@@ -46,10 +51,14 @@ func toolFix(fix string) string {
 		m := openCommand.FindStringSubmatch(s)
 		out := `call open with "artifact": "` + m[1] + `"`
 		if m[2] != "" {
-			out += ` and "reason": "…"`
+			out += `, "edit": true`
+		}
+		if m[3] != "" {
+			out += `, "reason": "…"`
 		}
 		return out
 	})
+	fix = nextVersion.ReplaceAllString(fix, `bring the changes of version $1 into yours, then call post again with "base_version": $1`)
 	fix = toolCommand.ReplaceAllStringFunc(fix, func(s string) string {
 		m := toolCommand.FindStringSubmatch(s)
 		if m[1] != "" {

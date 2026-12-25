@@ -6,7 +6,7 @@ package notifydomain
 const (
 	KindQuestion = "question" // an agent asks a question
 	KindReview   = "review"   // an agent wants your OK, posted work or finished
-	KindRequest  = "request"  // an agent wants to read or publish something of yours
+	KindRequest  = "request"  // an agent wants to read, edit or publish something of yours
 	KindPublish  = "publish"  // an agent published something
 	KindShared   = "shared"   // an accepted contact shared something with you
 	KindTakedown = "takedown" // an admin took a public link of yours down after a report

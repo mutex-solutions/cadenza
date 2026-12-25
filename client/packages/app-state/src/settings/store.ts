@@ -1,5 +1,8 @@
 import type { AccessRequest, Grant, Machine, Mute, PairApproveOutput, PendingPairing, Session } from "@cadenza/app-transport/api";
 import type { Client } from "@cadenza/app-transport";
+import { grantAgain, type GrantAgain } from "../artifact/access.ts";
+import { agentsEditOf } from "./agentsEdit.ts";
+import { stillEditsLine, stillReadsLine } from "../artifact/editing.ts";
 import { DEFAULT_LEVEL } from "./levels.ts";
 import { normalizeCode } from "./machines.ts";
 
@@ -8,6 +11,8 @@ export interface SettingsState {
   loaded: boolean;
   error: unknown;
   level: number;
+  /** "Agents may edit": own or each_other; nothing on a server that doesn't know it. */
+  agentsEdit?: string;
   machines: Machine[];
   sessions: Session[];
   grants: Grant[];
@@ -41,6 +46,7 @@ export class SettingsStore {
   private state: SettingsState = empty;
   private readonly listeners = new Set<() => void>();
   private loading: Promise<void> | null = null;
+  private next: Promise<void> | null = null;
 
   constructor(private readonly client: Client) {}
 
@@ -59,6 +65,16 @@ export class SettingsStore {
     return this.loading;
   }
 
+  /** Loads again after something changed: a load already running may have read before that, so one more follows it. */
+  reload(): Promise<void> {
+    if (!this.loading) return this.load();
+    this.next ??= this.loading.then(() => {
+      this.next = null;
+      return this.load();
+    });
+    return this.next;
+  }
+
   /** Sets the access level; returns the level it had before, for Undo. */
   async setLevel(level: number): Promise<number> {
     const was = this.state.level;
@@ -67,10 +83,18 @@ export class SettingsStore {
     return was;
   }
 
+  /** Sets "Agents may edit"; returns the choice it had before, for Undo. */
+  async setAgentsEdit(agents_edit: string): Promise<string | undefined> {
+    const was = this.state.agentsEdit;
+    const out = await this.client.call("access-agents-edit", { body: { agents_edit } });
+    this.set({ agentsEdit: agentsEditOf(out) });
+    return was;
+  }
+
   /** Approves a pairing code and names the machine. */
   async pair(code: string, name: string): Promise<PairApproveOutput> {
     const out = await this.client.call("pair-approve", { body: { code: normalizeCode(code), name: name.trim() } });
-    await this.load();
+    await this.reload();
     return out;
   }
 
@@ -82,45 +106,50 @@ export class SettingsStore {
 
   async renameMachine(id: string, name: string): Promise<void> {
     await this.client.call("machine-rename", { params: { id }, body: { name: name.trim() } });
-    await this.load();
+    await this.reload();
   }
 
   async removeMachine(id: string): Promise<void> {
     await this.client.call("machine-remove", { params: { id } });
-    await this.load();
+    await this.reload();
   }
 
   async revokeSession(id: string): Promise<void> {
     await this.client.call("session-revoke", { params: { id } });
-    await this.load();
+    await this.reload();
   }
 
-  async removeGrant(id: string): Promise<void> {
+  async removeGrant(id: string): Promise<string | undefined> {
+    const g = this.state.grants.find((x) => x.id === id);
     await this.client.call("grant-remove", { params: { id } });
-    await this.load();
+    await this.reload();
+    if (g?.scope !== "session") return undefined;
+    // The permission is gone either way: without an answer nothing more is said.
+    const access = await this.client.call("artifact-access", { params: { id: g.artifact_id } }).catch(() => undefined);
+    return access && (stillEditsLine(g.subject_id, access) ?? stillReadsLine(g.subject_id, access, this.state.level, this.state));
   }
 
-  /** Undo for Remove: gives the same reading permission again. */
-  async restoreGrant(g: Pick<Grant, "artifact_id" | "scope" | "subject_id">): Promise<void> {
-    await this.client.call("grant-add", { body: { artifact_id: g.artifact_id, scope: g.scope, subject_id: g.subject_id } });
-    await this.load();
+  /** Undo for Remove: gives the same permission again. */
+  async restoreGrant(g: GrantAgain): Promise<void> {
+    await this.client.call("grant-add", { body: grantAgain(g) });
+    await this.reload();
   }
 
   /** Refuses access requests from every session on a machine. */
   async muteMachine(machineId: string): Promise<void> {
     await this.client.call("mute-add", { body: { scope: "machine", subject_id: machineId } });
-    await this.load();
+    await this.reload();
   }
 
   async unmute(id: string): Promise<void> {
     await this.client.call("mute-remove", { params: { id } });
-    await this.load();
+    await this.reload();
   }
 
-  /** Answers an access request: allow, allow-session, deny, deny-mute-session or deny-mute-machine. */
+  /** Answers an access request: allow, allow-edit, allow-session, deny, deny-mute-session or deny-mute-machine. */
   async decide(id: string, decision: string): Promise<void> {
     await this.client.call("access-request-decide", { params: { id }, body: { decision } });
-    await this.load();
+    await this.reload();
   }
 
   private async fetchAll(): Promise<void> {
@@ -138,6 +167,7 @@ export class SettingsStore {
         loaded: true,
         error: null,
         level: access.level,
+        agentsEdit: agentsEditOf(access),
         machines: machines.machines,
         sessions: sessions.sessions,
         grants: grants.grants,

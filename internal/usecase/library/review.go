@@ -20,6 +20,18 @@ import (
 // answerQuestion closes q with the owner's answer: a verdict for a review, a
 // choice or text otherwise.
 func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
+	if in.Skip {
+		return q.Skip(in, now)
+	}
+	if in.Decision != "" && !q.Review && in.Verdict == "" {
+		return q.Resolve(in, now)
+	}
+	if in.Decision != "" {
+		return kernel.Invalid("a review takes a verdict, not a decision on a proposal")
+	}
+	if in.Note != "" {
+		return kernel.Invalid("a note goes with a decision on a proposal").WithFix("send the words as the text")
+	}
 	if q.Review && in.Choice != "" {
 		return kernel.Invalid("question %s asks for your OK, not a choice", q.ID).
 			WithFix("answer it with verdict %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)
@@ -84,7 +96,7 @@ func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string
 	if err != nil {
 		return nil, held{}, err
 	}
-	w, err := hold(ctx, r, owner, rep.ThreadID, nil)
+	w, err := hold(ctx, r, owner, holding{id: rep.ThreadID})
 	if err != nil {
 		return nil, held{}, err
 	}
@@ -109,7 +121,7 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, w held, rep
 	if err := q.Reopen(); err != nil {
 		return err
 	}
-	if !w.live {
+	if !w.makerLive() {
 		if err := q.Dismiss(now); err != nil {
 			return err
 		}
@@ -309,4 +321,17 @@ func (s *Service) isLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID
 		return false, err
 	}
 	return p.Seq == t.NextSeq-1, nil
+}
+
+// closeReview closes an open review because the post by is a newer version; ev
+// tells the apps and the agent that waits.
+func closeReview(ctx context.Context, r Repo, rec *recorder, q *Question, by string, ev eventlogdomain.Event) error {
+	if err := q.ReplaceWith(by, ev.At); err != nil {
+		return err
+	}
+	if err := r.CloseQuestion(ctx, q); err != nil {
+		return err
+	}
+	_, err := rec.add(ctx, ev)
+	return err
 }

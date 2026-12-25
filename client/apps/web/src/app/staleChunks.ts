@@ -59,6 +59,12 @@ export function needsReload(): Promise<never> {
   return new Promise(() => {});
 }
 
+/** Reloads the page, or leaves that to a person who typed something. */
+export function reloadUnlessTyped(): void {
+  if (typed) void needsReload();
+  else location.reload();
+}
+
 /** For a file picked for upload: such a field isn't on the page, so its input event isn't seen here. */
 export function keepPage(): void {
   typed = true;

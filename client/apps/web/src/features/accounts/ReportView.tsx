@@ -10,6 +10,12 @@ const DONE: Record<string, string> = {
   suspended: "Account suspended",
 };
 
+/** What became of the reported copy after the report; the snapshot is from before. */
+const SINCE: Record<string, string> = {
+  changed: "The sender changed this copy after the report. Below is what was reported.",
+  gone: "This copy is no longer shared. Below is what was reported.",
+};
+
 /** One report, opened by the admin handling it: the snapshot and the three ways to close it. */
 export function ReportView({ id, onClosed }: { id: string; onClosed: (message: string) => void }) {
   const { client } = useServices();
@@ -35,6 +41,7 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
         other content.
       </small>
       {report.reason && <small>“{report.reason}”</small>}
+      {report.since && SINCE[report.since] && <small role="status">{SINCE[report.since]}</small>}
       <pre className="set-box snapshot">{report.snapshot}</pre>
       {report.status === "open" && (
         <div className="btn-row">

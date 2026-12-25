@@ -2,6 +2,8 @@
  * The Style picker's six whole-app looks. Terminal also takes a colour scheme (schemes.ts) and a font pair
  * (fonts.ts); the others carry their own colours and fonts.
  */
+import { fallbackFamilies } from "./fallbacks.ts";
+import { DEFAULT_STYLE, type StyleId } from "./ids.ts";
 
 /** The base colours a style sets, in #RRGGBB (rgba for glass). */
 interface StyleColors {
@@ -30,8 +32,6 @@ interface StyleFonts {
   mono: string;
 }
 
-export type StyleId = "graphite" | "redpencil" | "slate" | "studio" | "terminal" | "soft";
-
 export interface Style {
   id: StyleId;
   /** The name in the picker. */
@@ -46,8 +46,6 @@ export interface Style {
   /** True when the colour scheme and font pair pickers apply (Terminal only). */
   takesScheme: boolean;
 }
-
-export const DEFAULT_STYLE: StyleId = "terminal";
 
 const SANS = "system-ui, -apple-system, sans-serif";
 // The web app serves every face (Fontsource variable WOFF2, named "<face> Variable"); the plain name comes first for
@@ -92,9 +90,9 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(15,15,15,.78)",
     },
     fonts: {
-      sans: `"Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Variable", ${SANS}`,
-      ital: `"Literata", "Literata Variable", Georgia, serif`,
-      mono: `"Spline Sans Mono", "Spline Sans Mono Variable", ${MONO}`,
+      sans: `"Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Variable", ${fallbackFamilies("Atkinson Hyperlegible Next")}, ${SANS}`,
+      ital: `"Literata", "Literata Variable", ${fallbackFamilies("Literata")}, Georgia, serif`,
+      mono: `"Spline Sans Mono", "Spline Sans Mono Variable", ${fallbackFamilies("Spline Sans Mono")}, ${MONO}`,
     },
     groupRadius: 1,
     takesScheme: false,
@@ -136,9 +134,9 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(18,18,17,.8)",
     },
     fonts: {
-      sans: `"Instrument Sans", "Instrument Sans Variable", ${SANS}`,
-      ital: `"Instrument Serif", Georgia, serif`,
-      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
+      sans: `"Instrument Sans", "Instrument Sans Variable", ${fallbackFamilies("Instrument Sans")}, ${SANS}`,
+      ital: `"Instrument Serif", ${fallbackFamilies("Instrument Serif")}, Georgia, serif`,
+      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${fallbackFamilies("JetBrains Mono")}, ${MONO}`,
     },
     groupRadius: 0,
     takesScheme: false,
@@ -180,9 +178,9 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(13,19,26,.8)",
     },
     fonts: {
-      sans: `"IBM Plex Sans", "IBM Plex Sans Variable", ${SANS}`,
-      ital: `"IBM Plex Sans", "IBM Plex Sans Variable", ${SANS}`,
-      mono: `"IBM Plex Mono", ${MONO}`,
+      sans: `"IBM Plex Sans", "IBM Plex Sans Variable", ${fallbackFamilies("IBM Plex Sans")}, ${SANS}`,
+      ital: `"IBM Plex Sans", "IBM Plex Sans Variable", ${fallbackFamilies("IBM Plex Sans")}, ${SANS}`,
+      mono: `"IBM Plex Mono", ${fallbackFamilies("IBM Plex Mono")}, ${MONO}`,
     },
     groupRadius: 0.625,
     takesScheme: false,
@@ -224,9 +222,9 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(19,17,15,.8)",
     },
     fonts: {
-      sans: `"Manrope", "Manrope Variable", ${SANS}`,
-      ital: `"Manrope", "Manrope Variable", ${SANS}`,
-      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
+      sans: `"Manrope", "Manrope Variable", ${fallbackFamilies("Manrope")}, ${SANS}`,
+      ital: `"Manrope", "Manrope Variable", ${fallbackFamilies("Manrope")}, ${SANS}`,
+      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${fallbackFamilies("JetBrains Mono")}, ${MONO}`,
     },
     groupRadius: 1.125,
     takesScheme: false,
@@ -268,9 +266,9 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(9,9,11,.82)",
     },
     fonts: {
-      sans: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
-      ital: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
-      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
+      sans: `"JetBrains Mono", "JetBrains Mono Variable", ${fallbackFamilies("JetBrains Mono")}, ${MONO}`,
+      ital: `"JetBrains Mono", "JetBrains Mono Variable", ${fallbackFamilies("JetBrains Mono")}, ${MONO}`,
+      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${fallbackFamilies("JetBrains Mono")}, ${MONO}`,
     },
     groupRadius: 0.25,
     takesScheme: true,
@@ -312,9 +310,9 @@ export const STYLES: readonly Style[] = [
       glass: "rgba(16,15,24,.8)",
     },
     fonts: {
-      sans: `"Plus Jakarta Sans", "Plus Jakarta Sans Variable", ${SANS}`,
-      ital: `"Plus Jakarta Sans", "Plus Jakarta Sans Variable", ${SANS}`,
-      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${MONO}`,
+      sans: `"Plus Jakarta Sans", "Plus Jakarta Sans Variable", ${fallbackFamilies("Plus Jakarta Sans")}, ${SANS}`,
+      ital: `"Plus Jakarta Sans", "Plus Jakarta Sans Variable", ${fallbackFamilies("Plus Jakarta Sans")}, ${SANS}`,
+      mono: `"JetBrains Mono", "JetBrains Mono Variable", ${fallbackFamilies("JetBrains Mono")}, ${MONO}`,
     },
     groupRadius: 1.375,
     takesScheme: false,

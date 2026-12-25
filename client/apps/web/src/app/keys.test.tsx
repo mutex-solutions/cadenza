@@ -34,6 +34,23 @@ describe("the app key registry", () => {
     expect(e.defaultPrevented).toBe(true);
   });
 
+  it("leaves the arrows to a group of radio buttons", () => {
+    const next = vi.fn();
+    function List() {
+      useKeys({ "list-next": next });
+      return <input type="radio" aria-label="Own work" />;
+    }
+    render(
+      <KeyProvider>
+        <List />
+      </KeyProvider>,
+    );
+    expect(fireEvent.keyDown(screen.getByRole("radio"), { key: "ArrowDown" })).toBe(true);
+    expect(next).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores keys the setting turns off, already-handled keys, and composition", () => {
     const approve = vi.fn();
     render(

@@ -15,6 +15,7 @@ import (
 )
 
 type memRepo struct {
+	sharp   map[kernel.OwnerID]bool
 	mu      sync.Mutex
 	recs    map[string]Record
 	uploads map[string]bool // owner+sha+session

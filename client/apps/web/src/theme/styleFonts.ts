@@ -14,12 +14,19 @@ const LOADERS: Partial<Record<Look["style"], () => Promise<unknown>>> = {
   soft: () => import("./styles/soft.css"),
 };
 
-const loaded = new Set<string>();
+const loading = new Map<string, Promise<void>>();
 
-/** Loads a style's faces once; a failure leaves the system fallbacks in place. */
-export function loadStyleFonts(style: Look["style"]): void {
+/** Loads a style's faces once; resolves when they can be used. A failure leaves the system fallbacks in place. */
+export function loadStyleFonts(style: Look["style"]): Promise<void> {
   const load = LOADERS[style];
-  if (!load || loaded.has(style)) return;
-  loaded.add(style);
-  untilLoaded(load).catch(() => loaded.delete(style));
+  if (!load) return Promise.resolve();
+  let faces = loading.get(style);
+  if (!faces) {
+    faces = untilLoaded(load).then(
+      () => undefined,
+      () => void loading.delete(style),
+    );
+    loading.set(style, faces);
+  }
+  return faces;
 }

@@ -155,7 +155,7 @@ func endAccessFixture(t *testing.T, s Store, artifactID string) {
 	must(t, p.CreateGrant(ctx, g))
 	rule, _ := permissiondomain.NewRule(permissiondomain.RuleAllAgents, "")
 	must(t, p.SaveArtifactSetting(ctx, owner, permissiondomain.Setting{ArtifactID: artifactID, Rule: rule, UpdatedAt: t0}))
-	req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, artifactID, "", t0)
+	req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, artifactID, "", false, t0)
 	must(t, err)
 	must(t, p.CreateRequest(ctx, req))
 	gs, err := p.ListGrants(ctx, owner, artifactID)
@@ -296,9 +296,9 @@ func replyGrantRows(t *testing.T, s Store, artifact string) []permissiondomain.G
 
 func replyPolicyGrants(t *testing.T, s Store, v permissiondomain.Viewer, artifact string) int {
 	t.Helper()
-	_, _, grants, err := s.Permission().PolicyFor(ctx, v, artifact)
+	d, err := s.Permission().PolicyFor(ctx, v, artifact)
 	must(t, err)
-	return len(grants)
+	return len(d.Grants)
 }
 
 func replyGrantIDs(grants []permissiondomain.Grant) []string {

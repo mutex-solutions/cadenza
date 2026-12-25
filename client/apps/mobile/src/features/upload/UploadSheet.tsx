@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { uploadProblem } from "@cadenza/app-state";
+import { retryDelay, sharpChoice, uploadProblem } from "@cadenza/app-state";
 import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
-import { retryDelay } from "../../lib/retry";
 import { readFiles } from "../../native/files";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
@@ -17,7 +16,10 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
-import { SourcePicker } from "../sources/SourcePicker";
+import { placesOf, startPlace } from "../../lib/newPlace";
+import { placeAnswered, useSavedPlace } from "../../native/newPlace";
+import { PlaceChoice } from "../place/PlaceChoice";
+import { AlsoLinks } from "../sharing/AlsoLinks";
 import {
   fileLine,
   publishUpload,
@@ -86,13 +88,15 @@ type Choice = "owner" | "agents" | { machine: string };
 export function UploadSheet(props: { pending: PendingUpload | null; onClose: () => void; onDone: (source: string, id: string) => void }) {
   const { colors } = useTheme();
   const { sources, toast } = useShell();
-  const targets = (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn);
-  const [to, setTo] = useState<string | undefined>(targets[0]?.id);
-  // Sources can sign in after the sheet is set up (a file shared into a cold app): pick one once there is one.
-  const targetIds = targets.map((s) => s.id).join("\n");
-  useEffect(() => {
-    if (!to || !targetIds.split("\n").includes(to)) setTo(targetIds ? targetIds.split("\n")[0] : undefined);
-  }, [to, targetIds]);
+  const targets = placesOf(sources);
+  const saved = useSavedPlace(props.pending);
+  /** Where it goes without asking; none until the choice is read. */
+  const start = saved === undefined ? undefined : startPlace(sources, saved);
+  /** Picked for these files; when that source signs out, the sheet asks again rather than taking another. */
+  const [picked, setPicked] = useState<string>();
+  const [keep, setKeep] = useState(false);
+  const to = picked === undefined ? start : targets.find((s) => s.id === picked)?.id;
+  const asks = saved !== undefined && start === undefined;
   const [rows, setRows] = useState<Row[]>(() => rowsOf(props.pending));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,6 +118,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     setRows(rowsOf(props.pending));
     setTyped(null);
     setChoice("owner");
+    setPicked(undefined);
+    setKeep(false);
     setError("");
     retryId.current = uploadRetryId();
   }, [props.pending]);
@@ -167,11 +173,12 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       setRows(next);
     };
     setRows(next);
+    const sharp = sharpChoice(c);
     for (const r of next) {
       if (r.problem || r.sent) continue;
       put(r.key, { state: "uploading" });
       try {
-        const items = r.photo ? [r.photo] : await readFiles([r.file]);
+        const items = r.photo ? [r.photo] : await readFiles([r.file], sharp);
         put(r.key, { state: "done", sent: { to: id, refs: await uploadFiles(c, items) } });
       } catch (err) {
         // The source refused this file itself (its name, type or size): say so on its row and go on with the rest.
@@ -210,6 +217,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
           throw new Error("Uploaded, but who can read it was not applied. Try again.");
         }
       }
+      if (asks) void placeAnswered(to, keep);
       toast(
         addedText(
           went.length,
@@ -280,7 +288,11 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       </View>
       {ok.length ? <Field label="Name" value={title} onChangeText={setTyped} testID="upload-title" /> : null}
       {ok.length > 1 ? <Note>These files become one upload, so they stay together.</Note> : null}
-      <SourcePicker label="To" sources={targets} value={to} onChange={setTo} />
+      {saved === undefined || !targets.length ? null : targets.length === 1 && to && !asks ? (
+        <Note testID="upload-to">{`To ${targets[0]?.name}`}</Note>
+      ) : (
+        <PlaceChoice label="To" places={targets} value={to} onChange={setPicked} asks={asks} keep={keep} onKeep={setKeep} />
+      )}
       {ok.length ? (
         <>
           <SectionLabel inSheet>{`Who can read ${n > 1 ? "them" : "it"}`}</SectionLabel>
@@ -297,6 +309,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
             ))}
             <SheetItem kind="radio" label="All my agents" checked={who === "agents"} onPress={() => setChoice("agents")} />
           </CellGroup>
+          <AlsoLinks about="artifact" client={client} />
           {noMachines ? <Note testID="upload-no-machines">Couldn&apos;t list your computers. Trying again…</Note> : null}
         </>
       ) : (
@@ -307,7 +320,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
           {error}
         </Note>
       ) : null}
-      {!to ? <Note tone="error">Sign in to a source first (⋯ → Sources).</Note> : null}
+      {targets.length && saved !== undefined && !to ? <Note testID="upload-choose">Choose where it goes first.</Note> : null}
+      {!targets.length ? <Note tone="error">Sign in to a source first (⋯ → Sources).</Note> : null}
       {ok.length ? (
         <Button testID="upload-done" title="Done" kind="primary" busy={busy} disabled={!to} onPress={() => void done()} />
       ) : (

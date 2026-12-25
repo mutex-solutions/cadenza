@@ -9,16 +9,47 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Settings returns the access level, and how many agent sessions it lets read
-// a new canvas.
+// Settings returns the access level, how many agent sessions it lets read a
+// new canvas, and what agents may edit without asking.
 func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSettings, error) {
 	l, err := s.store.GetLevel(ctx, owner)
 	if err != nil {
 		return AccessSettings{}, err
 	}
+	edit, err := s.store.GetAgentsEdit(ctx, owner)
+	if err != nil {
+		return AccessSettings{}, err
+	}
 	canvas := permissiondomain.Artifact{ID: "new", Owner: owner, Author: permissiondomain.AuthorOwner}
 	n, err := s.readers(ctx, canvas, l, permissiondomain.Setting{}, nil)
-	return AccessSettings{Level: int(l), NewReaders: n}, err
+	return AccessSettings{Level: int(l), NewReaders: n, AgentsEdit: string(edit)}, err
+}
+
+// SetAgentsEdit changes at once what the owner's agents may edit without
+// asking: only what each session made, or each other's work too. Grants,
+// and the owner's no to a request to edit, stay as they are.
+func (s *Service) SetAgentsEdit(ctx context.Context, owner kernel.OwnerID, choice string) (AccessSettings, error) {
+	v, err := permissiondomain.ParseAgentsEdit(choice)
+	if err != nil {
+		return AccessSettings{}, err
+	}
+	now := s.clock.Now()
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		if err := r.SetAgentsEdit(ctx, owner, v, now); err != nil {
+			return err
+		}
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessLevel, "", "", now))
+	})
+	if err == nil {
+		err = s.answerCovered(ctx, owner, "")
+	}
+	if err != nil {
+		return AccessSettings{}, err
+	}
+	return s.Settings(ctx, owner)
 }
 
 // SetLevel changes the access level at once. Grants and per-artifact rules
@@ -42,6 +73,9 @@ func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (Ac
 		}
 		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessLevel, "", "", now))
 	})
+	if err == nil {
+		err = s.answerCovered(ctx, owner, "")
+	}
 	if err != nil {
 		return AccessLevelOutput{}, err
 	}
@@ -71,12 +105,16 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
+	editors, err := s.editors(ctx, art, permissiondomain.PolicyData{Level: level, Settings: []permissiondomain.Setting{set}, Grants: grants})
+	if err != nil {
+		return ArtifactAccess{}, err
+	}
 	return ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
-		Grants: wireGrants(grants), Readers: readers}, nil
+		Grants: wireGrants(grants), Readers: readers, Editors: editors}, nil
 }
 
 // SetArtifactAccess sets one artifact's rule and Hidden flag. The agents
-// told no for it may ask again.
+// told no for it may ask to read it again; a no to editing stays.
 func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string, in ArtifactAccessInput) error {
 	rule, err := permissiondomain.NewRule(in.Rule, in.MachineID)
 	if err != nil {
@@ -94,7 +132,7 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 		now = time.UnixMilli(art.CreatedAt.UnixMilli() + 1)
 	}
 	set := permissiondomain.Setting{ArtifactID: artifactID, Rule: rule, Hidden: in.Hidden, UpdatedAt: now}
-	return s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if m := rule.MachineID(); m != "" {
 			if err := checkSubject(ctx, r, owner, permissiondomain.ScopeMachine, m); err != nil {
 				return err
@@ -111,6 +149,10 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 		}
 		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, artifactID, artifactID, now))
 	})
+	if err != nil {
+		return err
+	}
+	return s.answerCovered(ctx, owner, artifactID)
 }
 
 // Grants is every explicit permission, for the review list.
@@ -122,13 +164,18 @@ func (s *Service) Grants(ctx context.Context, owner kernel.OwnerID) (GrantList, 
 // AddGrant lets a session or a machine read an artifact without a request.
 func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in GrantInput) (GrantOutput, error) {
 	g, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: in.ArtifactID, Scope: in.Scope, SubjectID: in.SubjectID,
-		Origin: permissiondomain.OriginDirect}, s.clock.Now())
+		Origin: permissiondomain.OriginDirect, CanEdit: in.CanEdit}, s.clock.Now())
 	if err != nil {
 		return GrantOutput{}, err
 	}
-	if _, err := s.artifacts.Artifact(ctx, owner, in.ArtifactID); err != nil {
+	art, err := s.artifacts.Artifact(ctx, owner, in.ArtifactID)
+	if err != nil {
 		return GrantOutput{}, err
 	}
+	if g.CanEdit && !art.Editable {
+		return GrantOutput{}, ownerNotEditable()
+	}
+	id := g.ID
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := checkSubject(ctx, r, owner, g.Scope, g.SubjectID); err != nil {
 			return err
@@ -136,12 +183,100 @@ func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in GrantIn
 		if err := checkArtifact(ctx, r, owner, g.ArtifactID); err != nil {
 			return err
 		}
-		if err := r.CreateGrant(ctx, g); err != nil {
+		err := r.CreateGrant(ctx, g)
+		if kernel.Is(err, kernel.KindConflict) && g.CanEdit {
+			// It can read already: the grant it has now also gives editing.
+			id, err = s.raise(ctx, r, rec, g)
+			return err
+		}
+		if err != nil {
 			return err
 		}
 		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
 	})
-	return GrantOutput{GrantID: g.ID}, err
+	if err == nil {
+		err = s.answerCovered(ctx, owner, g.ArtifactID)
+	}
+	return GrantOutput{GrantID: id}, err
+}
+
+// raise gives editing to the grant the session of g already has, and
+// returns its id.
+func (s *Service) raise(ctx context.Context, r Repo, rec *recorder, g *permissiondomain.Grant) (string, error) {
+	has, err := r.GrantFor(ctx, g.Owner, g.ArtifactID, g.Scope, g.SubjectID)
+	if err != nil {
+		return "", err
+	}
+	if has.CanEdit {
+		return has.ID, nil
+	}
+	if err := r.SetGrantEdit(ctx, g.Owner, has.ID, true); err != nil {
+		return "", err
+	}
+	return has.ID, rec.add(ctx, s.event(g.Owner, eventlogdomain.EventAccessChanged, g.ArtifactID, has.ID, g.CreatedAt))
+}
+
+// SetGrantEdit switches a session's grant between Can edit and Can view.
+// Taking editing away stops the session's next post: it takes the artifact's
+// lock, which a post holds while it checks the grant.
+func (s *Service) SetGrantEdit(ctx context.Context, owner kernel.OwnerID, id string, in GrantEditInput) error {
+	g, err := s.store.GetGrant(ctx, owner, id)
+	if err != nil {
+		return ownerNotFound(err, "grant", id)
+	}
+	if in.CanEdit {
+		if g.Scope != permissiondomain.ScopeSession {
+			return kernel.Invalid("only one agent session can be allowed to edit, not a whole computer").
+				WithFix("give that session access of its own, with can_edit")
+		}
+		art, err := s.artifacts.Artifact(ctx, owner, g.ArtifactID)
+		if err != nil {
+			return err
+		}
+		if !art.Editable {
+			return ownerNotEditable()
+		}
+	}
+	now := s.clock.Now()
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if in.CanEdit {
+			if err := checkSubject(ctx, r, owner, g.Scope, g.SubjectID); err != nil {
+				return err
+			}
+		}
+		if err := checkArtifact(ctx, r, owner, g.ArtifactID); err != nil {
+			return err
+		}
+		if err := r.SetGrantEdit(ctx, owner, id, in.CanEdit); err != nil {
+			return ownerNotFound(err, "grant", id)
+		}
+		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, g.ArtifactID, id, now))
+	})
+	if err != nil {
+		return err
+	}
+	return s.answerCovered(ctx, owner, g.ArtifactID)
+}
+
+// lower takes editing from the grant req's session has for its artifact.
+func (s *Service) lower(ctx context.Context, r Repo, rec *recorder, req *Request, now time.Time) error {
+	has, err := r.GrantFor(ctx, req.Owner, req.ArtifactID, permissiondomain.ScopeSession, req.SessionID)
+	if kernel.Is(err, kernel.KindNotFound) || err == nil && !has.CanEdit {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := r.SetGrantEdit(ctx, req.Owner, has.ID, false); err != nil {
+		return err
+	}
+	return rec.add(ctx, s.event(req.Owner, eventlogdomain.EventAccessChanged, req.ArtifactID, has.ID, now))
+}
+
+// ownerNotEditable is the owner trying to let an agent edit an upload or a copy.
+func ownerNotEditable() error {
+	return kernel.Invalid("agents can't edit a file you added or a copy somebody sent you").
+		WithFix("they can read it; ask the agent for a new artifact")
 }
 
 // RemoveGrant takes a permission away; the agent's next read is checked
@@ -152,6 +287,11 @@ func (s *Service) RemoveGrant(ctx context.Context, owner kernel.OwnerID, id stri
 		g, err := r.GetGrant(ctx, owner, id)
 		if err != nil {
 			return ownerNotFound(err, "grant", id)
+		}
+		// The artifact's lock, which a post by that session holds while it
+		// checks the grant: the post is in before the removal, or refused.
+		if _, err := r.LockArtifact(ctx, owner, g.ArtifactID); err != nil {
+			return err
 		}
 		if err := r.DeleteGrant(ctx, owner, id); err != nil {
 			return err
@@ -227,22 +367,9 @@ func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id str
 		if err != nil {
 			return err
 		}
-		grants, err := r.ListGrants(ctx, owner, req.ArtifactID)
+		taken, err := s.takeBack(ctx, r, rec, req, was, now)
 		if err != nil {
 			return err
-		}
-		taken := false
-		for _, g := range grants {
-			if g.RequestID != req.ID {
-				continue
-			}
-			taken = true
-			if err := r.DeleteGrant(ctx, owner, g.ID); err != nil {
-				return err
-			}
-			if err := rec.add(ctx, s.event(owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now)); err != nil {
-				return err
-			}
 		}
 		if !live {
 			if taken {
@@ -257,6 +384,33 @@ func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id str
 		e.SessionID = req.SessionID
 		return rec.add(ctx, e)
 	})
+}
+
+// takeBack removes what the answer to req gave, and reports whether there
+// was anything: the grants the request made, or the editing it added to a
+// grant the session already had.
+func (s *Service) takeBack(ctx context.Context, r Repo, rec *recorder, req *Request, was string, now time.Time) (bool, error) {
+	grants, err := r.ListGrants(ctx, req.Owner, req.ArtifactID)
+	if err != nil {
+		return false, err
+	}
+	taken := false
+	for _, g := range grants {
+		if g.RequestID != req.ID {
+			continue
+		}
+		taken = true
+		if err := r.DeleteGrant(ctx, req.Owner, g.ID); err != nil {
+			return false, err
+		}
+		if err := rec.add(ctx, s.event(req.Owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now)); err != nil {
+			return false, err
+		}
+	}
+	if req.WantsEdit && was == permissiondomain.RequestAllowed && !taken {
+		return true, s.lower(ctx, r, rec, req, now)
+	}
+	return taken, nil
 }
 
 // applyOutcome stores the grant or mute a decision made. A grant the agent
@@ -274,6 +428,10 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 	}
 	err := r.CreateGrant(ctx, out.Grant)
 	if kernel.Is(err, kernel.KindConflict) {
+		if out.Grant.CanEdit {
+			_, err := s.raise(ctx, r, rec, out.Grant)
+			return err
+		}
 		return nil
 	}
 	if err != nil {
@@ -315,30 +473,6 @@ func checkSubject(ctx context.Context, r Repo, owner kernel.OwnerID, scope, id s
 	default:
 		return kernel.NotFound("machine %s not found", id).WithFix("pick a machine from the machines list")
 	}
-}
-
-// Mutes lists the muted sessions and machines.
-func (s *Service) Mutes(ctx context.Context, owner kernel.OwnerID) (MuteList, error) {
-	ms, err := s.store.ListMutes(ctx, owner)
-	out := MuteList{Mutes: make([]MuteView, 0, len(ms))}
-	for _, m := range ms {
-		out.Mutes = append(out.Mutes, m.Wire())
-	}
-	return out, err
-}
-
-// RemoveMute takes requests from a muted session or machine again.
-func (s *Service) RemoveMute(ctx context.Context, owner kernel.OwnerID, id string) error {
-	now := s.clock.Now()
-	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		if _, err := r.GetMute(ctx, owner, id); err != nil {
-			return ownerNotFound(err, "mute", id)
-		}
-		if err := r.DeleteMute(ctx, owner, id); err != nil {
-			return err
-		}
-		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, "", id, now))
-	})
 }
 
 func wireGrants(gs []permissiondomain.Grant) []GrantView {

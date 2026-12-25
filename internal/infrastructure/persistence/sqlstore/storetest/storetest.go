@@ -43,41 +43,17 @@ type Store interface {
 // Run runs every test against stores made by open. Each call to open must
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
-	for name, fn := range storeTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	groups := []func() map[string]func(*testing.T, Store){
+		storeTests, jointEditTests, filePurgeTests, copyPurgeTests,
+		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
+		draftTests, fileKeepingTests, undeleteTests, editingTests,
+		permissionTests, archiveTests, sharingTests, clientTests,
+		unconfirmedSentTests,
 	}
-	for name, fn := range filePurgeTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range copyPurgeTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range fileLossTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range exportFileTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range askEndTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range draftTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range fileKeepingTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range undeleteTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range permissionTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range archiveTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range clientTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	for _, tests := range groups {
+		for name, fn := range tests() {
+			t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+		}
 	}
 	Search(t, open)
 }
@@ -91,6 +67,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Questions":              testQuestions,
 		"Replies":                testReplies,
 		"Corrections":            testCorrections,
+		"QuestionSets":           testQuestionSets,
 		"Transactions":           testTransactions,
 		"Events":                 testEvents,
 		"MaxSeq":                 testMaxSeq,
@@ -120,10 +97,12 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ThreadPages":            testThreadPages,
 		"LibraryFilters":         testLibraryFilters,
 		"LibrarySharedShares":    testLibrarySharedShares,
+		"HiddenShares":           testHiddenShares,
 		"OneRowPerOriginal":      testOneRowPerOriginal,
 		"LibraryTieOrder":        testLibraryTieOrder,
 		"ReplyTieOrder":          testReplyTieOrder,
 		"LibraryRows":            testLibraryRows,
+		"LibrarySessionCounts":   testLibrarySessionCounts,
 		"LibraryPagesStable":     testLibraryPagesStable,
 		"Stars":                  testStars,
 		"OwnerArtifacts":         testOwnerArtifacts,
@@ -146,6 +125,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Accounts":               testAccounts,
 		"Invites":                testInvites,
 		"ReportsAndLog":          testReportsAndLog,
+		"ReportReason":           testReportReason,
 		"OwnersWithout":          testOwnersWithoutAccount,
 		"Devices":                testDevices,
 		"NotifySettings":         testNotifySettings,
@@ -153,12 +133,19 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ReportList":             testReportList,
 		"Terms":                  testTerms,
 		"Retention":              testRetention,
-		"ShareHosts":             testShareHosts,
-		"Copies":                 testCopies,
-		"People":                 testPeople,
-		"ShareInvites":           testShareInvites,
-		"ShareInviteClaimRace":   testShareInviteClaimRace,
-		"PublishRequests":        testPublishRequests,
+		"KeepSharp":              testKeepSharp,
+	}
+}
+
+func sharingTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"ShareHosts":           testShareHosts,
+		"AgentLinks":           testAgentLinks,
+		"Copies":               testCopies,
+		"People":               testPeople,
+		"ShareInvites":         testShareInvites,
+		"ShareInviteClaimRace": testShareInviteClaimRace,
+		"PublishRequests":      testPublishRequests,
 	}
 }
 
@@ -400,11 +387,6 @@ func testReplies(t *testing.T, s Store) {
 	und, _ = r.Undelivered(ctx, owner, sID, 0, 10)
 	if len(und) != 1 || und[0].ID != "r_3" {
 		t.Fatalf("Undelivered after marking: %+v", und)
-	}
-	must(t, r.MoveUndelivered(ctx, owner, th.ID, "s_new"))
-	und, _ = r.Undelivered(ctx, owner, "s_new", 0, 10)
-	if len(und) != 1 || und[0].Seq < 1 {
-		t.Fatalf("MoveUndelivered did not move the undelivered reply with a fresh sequence: %+v", und)
 	}
 	must(t, r.SetAgentReply(ctx, owner, gc.ID, "fixed", t0.Add(time.Hour)))
 	reps, err := r.ListReplies(ctx, owner, th.ID)

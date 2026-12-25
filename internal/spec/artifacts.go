@@ -115,7 +115,9 @@ type PublishDraftQuery struct {
 	Revision int64 `json:"revision,omitempty"`
 	// BaseVersion is the published version the person's text was made from:
 	// when the canvas has another one by now, nothing is published, and the
-	// conflict names the canvas. Without it that is not checked.
+	// conflict names the canvas. Without it the draft's own counts; when that
+	// is unknown too, nothing is published if a version was added since the
+	// draft was begun.
 	BaseVersion int `json:"base_version,omitempty"`
 }
 
@@ -164,6 +166,16 @@ type DraftList struct {
 	// Revisions says that this server checks the revision a save names;
 	// servers before 0.3.2 don't, and leave it out.
 	Revisions bool `json:"revisions"`
+}
+
+// PutBackInput names an earlier version of an artifact to put back.
+type PutBackInput struct {
+	// Version is the earlier version's number (the seq of its post).
+	Version int `json:"version"`
+	// BaseVersion is the newest number the person has seen: when the
+	// artifact has another one by now, nothing is put back, and the conflict
+	// names the artifact.
+	BaseVersion int `json:"base_version"`
 }
 
 // RenameArtifactInput renames one of the owner's artifacts.

@@ -28,10 +28,11 @@ type Repo interface {
 	CreatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error)
 	UpdatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
-	// ClaimPublishRequest moves an open request to publishing; false if it
-	// was answered or claimed first.
-	ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
-	// FinishPublishRequest stores the answer of a claimed request.
+	// ClaimPublishRequest moves an open request to publishing version, the
+	// one the owner allowed; false if it was answered or claimed first.
+	ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time, version int) (bool, error)
+	// FinishPublishRequest stores the answer of a claimed request, and the
+	// version that went out.
 	FinishPublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	// ReleasePublishRequest returns a claimed request to open for a
 	// retry, or closes it when its machine or artifact is gone. The caller
@@ -43,6 +44,9 @@ type Repo interface {
 	// SetPublishRequestReason changes an open request's reason; false if it
 	// was answered first.
 	SetPublishRequestReason(ctx context.Context, owner kernel.OwnerID, id, reason string) (bool, error)
+	// ExpirePublishRequest closes an open request unanswered; false if it
+	// was answered first.
+	ExpirePublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
 	ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error)
 	// ListArtifactPublishRequests lists every request about one artifact,
 	// answered ones too, newest first.
@@ -58,6 +62,8 @@ type HostRepo interface {
 	UpdateShareHost(ctx context.Context, h *sharingdomain.Host) error
 	DeleteShareHost(ctx context.Context, owner kernel.OwnerID, id string) error
 	ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error)
+	// ClearPublishNotice records that the owner was told what agents may publish.
+	ClearPublishNotice(ctx context.Context, owner kernel.OwnerID) error
 
 	CreateHostKey(ctx context.Context, k *sharingdomain.HostKey) error
 	// HostKeyByHash finds a key by the hash of its secret, of any owner.
@@ -81,10 +87,27 @@ type CopyRepo interface {
 	// changes sync, which SetSentSync owns. A NotFound error if the copy was
 	// removed since it was read: removal is final.
 	UpdateSent(ctx context.Context, s *sharingdomain.Sent) error
+	// FinishSent records where a copy lives on its source, once the source
+	// answered; a copy removed meanwhile is "not found".
+	FinishSent(ctx context.Context, s *sharingdomain.Sent) error
+	// DropUnfinishedSent forgets a copy its source refused.
+	DropUnfinishedSent(ctx context.Context, owner kernel.OwnerID, id string) error
+	// SetSentTakenDown records what the source said: an admin took the copy down, or not.
+	SetSentTakenDown(ctx context.Context, owner kernel.OwnerID, id string, down bool) error
 	// RemoveSent marks a sent copy removed; the first removal's time stays.
 	RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
-	// SetSentSync changes only the copy's sync setting and update time.
+	// SetSentSync changes only the copy's sync setting and update time, as
+	// the owner's own choice (SyncSet).
 	SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync string, at time.Time) error
+	// SyncAgentLink turns Keep up to date on for a link an agent made; false
+	// if the owner chose its setting or removed it.
+	SyncAgentLink(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+	// ListAgentLinks lists every public link agents made that is still
+	// there, newest first.
+	ListAgentLinks(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Sent, error)
+	// CountAgentLinksSince counts the public links the agents of one
+	// computer made since a time, removed ones too.
+	CountAgentLinksSince(ctx context.Context, owner kernel.OwnerID, machineID string, since time.Time) (int, error)
 	// ListSent lists the copies of one artifact an owner sent out, newest
 	// first, removed ones too.
 	ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)

@@ -125,6 +125,25 @@ describe("Settings page", () => {
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);
   });
 
+  it("takes a device that is already gone off the list, without an error", async () => {
+    stubPush();
+    let devices = [{ id: "d_9", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/devices": () => ({ body: { devices } }),
+        "DELETE /api/v1/devices/d_9": () => {
+          devices = [];
+          return { status: 404, body: { error: { kind: "not_found", message: "no device d_9" } } };
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Pixel 6a" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Pixel 6a no longer gets notifications")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Pixel 6a" })).toBeNull());
+  });
+
   it("removes another device", async () => {
     stubPush();
     let devices = [{ id: "d_9", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];

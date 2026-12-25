@@ -50,6 +50,11 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 	if out.Items, err = s.items(ctx, owner, rows, out.Items); err != nil {
 		return Page{}, err
 	}
+	if ids := sessionIDs(rows); in.Sessions && len(ids) > 0 {
+		if out.Sessions, err = s.store.LibrarySessionCounts(ctx, owner, ids, f); err != nil {
+			return Page{}, err
+		}
+	}
 	if after == nil {
 		// A second statement, not one snapshot with the rows (see Pages).
 		counts, err := s.store.LibraryCounts(ctx, owner, f)
@@ -60,6 +65,20 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		out.Counts = &c
 	}
 	return out, nil
+}
+
+// sessionIDs are the agent sessions with a row on the page, each once.
+func sessionIDs(rows []PageRow) []string {
+	var ids []string
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if r.SessionID == "" || seen[r.SessionID] {
+			continue
+		}
+		seen[r.SessionID] = true
+		ids = append(ids, r.SessionID)
+	}
+	return ids
 }
 
 // items turns a page's rows into its items, with what each row says.

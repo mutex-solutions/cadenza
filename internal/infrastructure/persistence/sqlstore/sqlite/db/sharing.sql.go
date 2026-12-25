@@ -57,24 +57,59 @@ func (q *Queries) CancelShareInvites(ctx context.Context, arg CancelShareInvites
 }
 
 const claimPublishRequest = `-- name: ClaimPublishRequest :execrows
-UPDATE publish_requests SET status = 'publishing', decided_at = ?1
-WHERE owner_id = ?2 AND id = ?3 AND status = 'open'
+UPDATE publish_requests SET status = 'publishing', decided_at = ?1, version = ?2
+WHERE owner_id = ?3 AND id = ?4 AND status = 'open'
 `
 
 type ClaimPublishRequestParams struct {
 	DecidedAt int64
+	Version   int64
 	OwnerID   string
 	ID        string
 }
 
 // An allow claims the open request before its copy goes out, so a concurrent
-// deny or allow loses the claim.
+// deny or allow loses the claim. It keeps the version the owner allowed.
 func (q *Queries) ClaimPublishRequest(ctx context.Context, arg ClaimPublishRequestParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, claimPublishRequest, arg.DecidedAt, arg.OwnerID, arg.ID)
+	result, err := q.db.ExecContext(ctx, claimPublishRequest,
+		arg.DecidedAt,
+		arg.Version,
+		arg.OwnerID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const clearPublishNotice = `-- name: ClearPublishNotice :exec
+UPDATE share_hosts SET publish_notice = 0 WHERE owner_id = ?1 AND publish_notice <> 0
+`
+
+func (q *Queries) ClearPublishNotice(ctx context.Context, ownerID string) error {
+	_, err := q.db.ExecContext(ctx, clearPublishNotice, ownerID)
+	return err
+}
+
+const countAgentLinksSince = `-- name: CountAgentLinksSince :one
+SELECT COUNT(*) FROM sent_copies
+WHERE owner_id = ?1 AND audience = 'public' AND sent_by <> '' AND machine_id = ?2
+  AND created_at >= ?3
+`
+
+type CountAgentLinksSinceParams struct {
+	OwnerID   string
+	MachineID string
+	Since     int64
+}
+
+// The public links one computer's agents made, removed ones too.
+func (q *Queries) CountAgentLinksSince(ctx context.Context, arg CountAgentLinksSinceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAgentLinksSince, arg.OwnerID, arg.MachineID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countPersonCopiesSince = `-- name: CountPersonCopiesSince :one
@@ -174,10 +209,10 @@ func (q *Queries) CreateHostKey(ctx context.Context, arg CreateHostKeyParams) er
 
 const createPublishRequest = `-- name: CreatePublishRequest :exec
 INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status,
-  created_at, decided_at, reason)
+  created_at, decided_at, reason, version)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-  ?14)
+  ?14, ?15)
 `
 
 type CreatePublishRequestParams struct {
@@ -195,6 +230,7 @@ type CreatePublishRequestParams struct {
 	CreatedAt  int64
 	DecidedAt  int64
 	Reason     string
+	Version    int64
 }
 
 func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishRequestParams) error {
@@ -213,6 +249,7 @@ func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishReq
 		arg.CreatedAt,
 		arg.DecidedAt,
 		arg.Reason,
+		arg.Version,
 	)
 	return err
 }
@@ -250,10 +287,11 @@ func (q *Queries) CreateRecipient(ctx context.Context, arg CreateRecipientParams
 
 const createSent = `-- name: CreateSent :exec
 INSERT INTO sent_copies (id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id,
-  version, sync, sent_by, created_at, updated_at, removed_at)
+  version, sync, sync_set, sent_by, machine_id, created_at, updated_at, removed_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11, ?12,
-  ?13, ?14, ?15, ?16, ?17)
+  ?13, ?14, ?15, ?16, ?17, ?18,
+  ?19)
 `
 
 type CreateSentParams struct {
@@ -270,7 +308,9 @@ type CreateSentParams struct {
 	RecipientID string
 	Version     int64
 	Sync        string
+	SyncSet     int64
 	SentBy      string
+	MachineID   string
 	CreatedAt   int64
 	UpdatedAt   int64
 	RemovedAt   sql.NullInt64
@@ -291,7 +331,9 @@ func (q *Queries) CreateSent(ctx context.Context, arg CreateSentParams) error {
 		arg.RecipientID,
 		arg.Version,
 		arg.Sync,
+		arg.SyncSet,
 		arg.SentBy,
+		arg.MachineID,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.RemovedAt,
@@ -389,6 +431,21 @@ func (q *Queries) DeleteShareHost(ctx context.Context, arg DeleteShareHostParams
 	return err
 }
 
+const dropUnfinishedSent = `-- name: DropUnfinishedSent :exec
+DELETE FROM sent_copies WHERE owner_id = ?1 AND id = ?2 AND host_id <> '' AND remote_id = ''
+`
+
+type DropUnfinishedSentParams struct {
+	OwnerID string
+	ID      string
+}
+
+// A copy its source refused: it was never there.
+func (q *Queries) DropUnfinishedSent(ctx context.Context, arg DropUnfinishedSentParams) error {
+	_, err := q.db.ExecContext(ctx, dropUnfinishedSent, arg.OwnerID, arg.ID)
+	return err
+}
+
 const emptyCopy = `-- name: EmptyCopy :exec
 UPDATE copies SET content = '{}' WHERE id = ?1 AND removed_at IS NOT NULL
 `
@@ -398,14 +455,35 @@ func (q *Queries) EmptyCopy(ctx context.Context, id string) error {
 	return err
 }
 
+const expirePublishRequest = `-- name: ExpirePublishRequest :execrows
+UPDATE publish_requests SET status = 'expired', decided_at = ?1
+WHERE owner_id = ?2 AND id = ?3 AND status = 'open'
+`
+
+type ExpirePublishRequestParams struct {
+	DecidedAt int64
+	OwnerID   string
+	ID        string
+}
+
+// Closes a waiting request nothing can be allowed from any more.
+func (q *Queries) ExpirePublishRequest(ctx context.Context, arg ExpirePublishRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, expirePublishRequest, arg.DecidedAt, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const finishPublishRequest = `-- name: FinishPublishRequest :execrows
-UPDATE publish_requests SET status = ?1, decided_at = ?2
-WHERE owner_id = ?3 AND id = ?4 AND status = 'publishing'
+UPDATE publish_requests SET status = ?1, decided_at = ?2, version = ?3
+WHERE owner_id = ?4 AND id = ?5 AND status = 'publishing'
 `
 
 type FinishPublishRequestParams struct {
 	Status    string
 	DecidedAt int64
+	Version   int64
 	OwnerID   string
 	ID        string
 }
@@ -415,6 +493,47 @@ func (q *Queries) FinishPublishRequest(ctx context.Context, arg FinishPublishReq
 	result, err := q.db.ExecContext(ctx, finishPublishRequest,
 		arg.Status,
 		arg.DecidedAt,
+		arg.Version,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const finishSent = `-- name: FinishSent :execrows
+UPDATE sent_copies SET remote_id = ?1, link = ?2, title = ?3, version = ?4,
+  sync = ?5, sent_by = ?6, taken_down = ?7, updated_at = ?8
+WHERE owner_id = ?9 AND id = ?10 AND removed_at IS NULL
+`
+
+type FinishSentParams struct {
+	RemoteID  string
+	Link      string
+	Title     string
+	Version   int64
+	Sync      string
+	SentBy    string
+	TakenDown int64
+	UpdatedAt int64
+	OwnerID   string
+	ID        string
+}
+
+// The source answered: where the copy lives there. 0 rows means the copy was
+// removed meanwhile, which is final.
+func (q *Queries) FinishSent(ctx context.Context, arg FinishSentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishSent,
+		arg.RemoteID,
+		arg.Link,
+		arg.Title,
+		arg.Version,
+		arg.Sync,
+		arg.SentBy,
+		arg.TakenDown,
+		arg.UpdatedAt,
 		arg.OwnerID,
 		arg.ID,
 	)
@@ -488,7 +607,7 @@ func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile,
 }
 
 const getPublishRequest = `-- name: GetPublishRequest :one
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetPublishRequestParams struct {
@@ -514,6 +633,7 @@ func (q *Queries) GetPublishRequest(ctx context.Context, arg GetPublishRequestPa
 		&i.CreatedAt,
 		&i.DecidedAt,
 		&i.Reason,
+		&i.Version,
 	)
 	return i, err
 }
@@ -544,7 +664,7 @@ func (q *Queries) GetRecipient(ctx context.Context, arg GetRecipientParams) (Cop
 }
 
 const getSent = `-- name: GetSent :one
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, machine_id, sync_set, taken_down FROM sent_copies WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetSentParams struct {
@@ -573,12 +693,15 @@ func (q *Queries) GetSent(ctx context.Context, arg GetSentParams) (SentCopy, err
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.RemovedAt,
+		&i.MachineID,
+		&i.SyncSet,
+		&i.TakenDown,
 	)
 	return i, err
 }
 
 const getShareHost = `-- name: GetShareHost :one
-SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at FROM share_hosts WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at, publish_notice FROM share_hosts WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetShareHostParams struct {
@@ -598,6 +721,7 @@ func (q *Queries) GetShareHost(ctx context.Context, arg GetShareHostParams) (Sha
 		&i.AgentsMayPublish,
 		&i.Publishes,
 		&i.CreatedAt,
+		&i.PublishNotice,
 	)
 	return i, err
 }
@@ -653,7 +777,7 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 }
 
 const listActiveSent = `-- name: ListActiveSent :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, machine_id, sync_set, taken_down FROM sent_copies
 WHERE owner_id = ?1 AND removed_at IS NULL
   AND (CAST(?2 AS TEXT) = '' OR artifact_id = ?2)
 ORDER BY created_at DESC, id DESC
@@ -693,6 +817,61 @@ func (q *Queries) ListActiveSent(ctx context.Context, arg ListActiveSentParams) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.MachineID,
+			&i.SyncSet,
+			&i.TakenDown,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentLinks = `-- name: ListAgentLinks :many
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, machine_id, sync_set, taken_down FROM sent_copies
+WHERE owner_id = ?1 AND audience = 'public' AND sent_by <> '' AND removed_at IS NULL
+ORDER BY created_at DESC, id DESC
+`
+
+// Every public link agents made that is still there: no limit, so none that
+// can still be removed is left out.
+func (q *Queries) ListAgentLinks(ctx context.Context, ownerID string) ([]SentCopy, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentLinks, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SentCopy{}
+	for rows.Next() {
+		var i SentCopy
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ArtifactID,
+			&i.Title,
+			&i.Audience,
+			&i.HostID,
+			&i.RemoteID,
+			&i.CopyID,
+			&i.Link,
+			&i.ToPerson,
+			&i.RecipientID,
+			&i.Version,
+			&i.Sync,
+			&i.SentBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RemovedAt,
+			&i.MachineID,
+			&i.SyncSet,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -708,7 +887,7 @@ func (q *Queries) ListActiveSent(ctx context.Context, arg ListActiveSentParams) 
 }
 
 const listArtifactPublishRequests = `-- name: ListArtifactPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = ?1 AND artifact_id = ?2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = ?1 AND artifact_id = ?2
 ORDER BY created_at DESC, id DESC
 `
 
@@ -742,6 +921,7 @@ func (q *Queries) ListArtifactPublishRequests(ctx context.Context, arg ListArtif
 			&i.CreatedAt,
 			&i.DecidedAt,
 			&i.Reason,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -758,7 +938,8 @@ func (q *Queries) ListArtifactPublishRequests(ctx context.Context, arg ListArtif
 
 const listAutoSync = `-- name: ListAutoSync :many
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
-  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at
+  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at,
+  sc.machine_id, sc.sync_set, sc.taken_down
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
@@ -803,6 +984,9 @@ func (q *Queries) ListAutoSync(ctx context.Context, arg ListAutoSyncParams) ([]S
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.MachineID,
+			&i.SyncSet,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -940,7 +1124,7 @@ func (q *Queries) ListHostKeys(ctx context.Context, ownerID string) ([]HostKey, 
 }
 
 const listOpenPublishRequests = `-- name: ListOpenPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = ?1 AND status IN ('open', 'publishing')
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = ?1 AND status IN ('open', 'publishing')
 ORDER BY created_at, id
 `
 
@@ -970,6 +1154,7 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 			&i.CreatedAt,
 			&i.DecidedAt,
 			&i.Reason,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -1082,7 +1267,7 @@ func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyReci
 }
 
 const listSent = `-- name: ListSent :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE owner_id = ?1 AND artifact_id = ?2
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, machine_id, sync_set, taken_down FROM sent_copies WHERE owner_id = ?1 AND artifact_id = ?2
 ORDER BY created_at DESC, id DESC
 LIMIT 1000
 `
@@ -1120,6 +1305,9 @@ func (q *Queries) ListSent(ctx context.Context, arg ListSentParams) ([]SentCopy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.MachineID,
+			&i.SyncSet,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -1135,7 +1323,7 @@ func (q *Queries) ListSent(ctx context.Context, arg ListSentParams) ([]SentCopy,
 }
 
 const listSentTo = `-- name: ListSentTo :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE owner_id = ?1 AND recipient_id = ?2
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, machine_id, sync_set, taken_down FROM sent_copies WHERE owner_id = ?1 AND recipient_id = ?2
 ORDER BY created_at DESC, id DESC
 `
 
@@ -1171,6 +1359,9 @@ func (q *Queries) ListSentTo(ctx context.Context, arg ListSentToParams) ([]SentC
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.MachineID,
+			&i.SyncSet,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -1186,7 +1377,7 @@ func (q *Queries) ListSentTo(ctx context.Context, arg ListSentToParams) ([]SentC
 }
 
 const listShareHosts = `-- name: ListShareHosts :many
-SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at FROM share_hosts WHERE owner_id = ?1 ORDER BY created_at, id
+SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at, publish_notice FROM share_hosts WHERE owner_id = ?1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListShareHosts(ctx context.Context, ownerID string) ([]ShareHost, error) {
@@ -1207,6 +1398,7 @@ func (q *Queries) ListShareHosts(ctx context.Context, ownerID string) ([]ShareHo
 			&i.AgentsMayPublish,
 			&i.Publishes,
 			&i.CreatedAt,
+			&i.PublishNotice,
 		); err != nil {
 			return nil, err
 		}
@@ -1475,7 +1667,7 @@ func (q *Queries) SetPublishRequestReason(ctx context.Context, arg SetPublishReq
 }
 
 const setSentSync = `-- name: SetSentSync :execrows
-UPDATE sent_copies SET sync = ?1, updated_at = ?2
+UPDATE sent_copies SET sync = ?1, sync_set = 1, updated_at = ?2
 WHERE owner_id = ?3 AND id = ?4
 `
 
@@ -1486,6 +1678,7 @@ type SetSentSyncParams struct {
 	ID        string
 }
 
+// The owner's choice, which no agent changes afterwards (sync_set).
 func (q *Queries) SetSentSync(ctx context.Context, arg SetSentSyncParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setSentSync,
 		arg.Sync,
@@ -1497,6 +1690,21 @@ func (q *Queries) SetSentSync(ctx context.Context, arg SetSentSyncParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setSentTakenDown = `-- name: SetSentTakenDown :exec
+UPDATE sent_copies SET taken_down = ?1 WHERE owner_id = ?2 AND id = ?3
+`
+
+type SetSentTakenDownParams struct {
+	TakenDown int64
+	OwnerID   string
+	ID        string
+}
+
+func (q *Queries) SetSentTakenDown(ctx context.Context, arg SetSentTakenDownParams) error {
+	_, err := q.db.ExecContext(ctx, setSentTakenDown, arg.TakenDown, arg.OwnerID, arg.ID)
+	return err
 }
 
 const shareInviteByHash = `-- name: ShareInviteByHash :one
@@ -1517,6 +1725,27 @@ func (q *Queries) ShareInviteByHash(ctx context.Context, tokenHash string) (Shar
 		&i.ClaimedAt,
 	)
 	return i, err
+}
+
+const syncAgentLink = `-- name: SyncAgentLink :execrows
+UPDATE sent_copies SET sync = 'auto', updated_at = ?1
+WHERE owner_id = ?2 AND id = ?3 AND sync_set = 0 AND sent_by <> '' AND removed_at IS NULL
+`
+
+type SyncAgentLinkParams struct {
+	UpdatedAt int64
+	OwnerID   string
+	ID        string
+}
+
+// An agent turns Keep up to date on. 0 rows: the owner chose this link's
+// setting, or it was removed.
+func (q *Queries) SyncAgentLink(ctx context.Context, arg SyncAgentLinkParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, syncAgentLink, arg.UpdatedAt, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const touchHostKey = `-- name: TouchHostKey :exec

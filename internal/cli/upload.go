@@ -23,6 +23,15 @@ type prepared struct {
 	path string // as the agent wrote it
 }
 
+// ref names the uploaded file, with its preview.
+func (p prepared) ref() media.FileRef {
+	ref := p.File
+	if p.Preview != nil {
+		ref.PreviewSHA256 = p.Preview.File.SHA256
+	}
+	return ref
+}
+
 // abs resolves an agent-given path against the working directory.
 func (a *App) abs(p string) string {
 	if filepath.IsAbs(p) {
@@ -31,23 +40,45 @@ func (a *App) abs(p string) string {
 	return filepath.Join(a.Cwd, p)
 }
 
-// prepareFiles converts each file. The caller must call
-// cleanup when done.
-func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
+// keepSharp asks the server, at most once, whether the account keeps PNG
+// pictures without loss. A server from before that choice makes them smaller.
+func (c *client) keepSharp() func(context.Context) (bool, error) {
+	var asked, sharp bool
+	return func(ctx context.Context) (bool, error) {
+		if asked {
+			return sharp, nil
+		}
+		var out spec.Pictures
+		if err := c.call(ctx, "pictures", nil, nil, nil, &out); err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return false, err
+		}
+		asked, sharp = true, out.KeepSharp
+		return sharp, nil
+	}
+}
+
+// prepareFiles converts each file as the client's account wants it. The
+// caller must call cleanup when done.
+func (a *App) prepareFiles(ctx context.Context, c *client, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
 	cleanup = func() {
 		for _, p := range out {
 			removeTemp(a.errText(), p)
 		}
 	}
+	opts := prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true, KeepSharp: c.keepSharp()}
 	for _, p := range paths {
-		pp, err := prepare.File(ctx, a.abs(p), prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true})
+		pp, err := prepare.File(ctx, a.abs(p), opts)
 		if err != nil {
 			cleanup()
 			return nil, nil, func() {}, err
 		}
 		out = append(out, prepared{Prepared: pp, path: p})
 		for _, w := range pp.Warnings {
-			warnings = append(warnings, p+": "+w)
+			// Each starts with the file's name; two files may share one.
+			if rest, ok := strings.CutPrefix(w, filepath.Base(a.abs(p))); ok {
+				w = p + rest
+			}
+			warnings = append(warnings, w)
 		}
 	}
 	return out, warnings, cleanup, nil
@@ -373,10 +404,11 @@ func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
 	var local, transient []error
 	for i := range r.Files {
 		f := &r.Files[i]
+		name := uniqueName(f.Name, used) // also for one saved before, which keeps its name
 		if f.URL == "" {
 			continue
 		}
-		p, err := a.download(ctx, f.URL, dir, uniqueName(f.Name, used))
+		p, err := a.download(ctx, f.URL, dir, name)
 		if err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				transient = append(transient, err)

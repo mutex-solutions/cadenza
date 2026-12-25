@@ -2,15 +2,11 @@ package postgres
 
 import (
 	"context"
-	"net/url"
 	"os"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 )
-
-// cLocaleDB is made next to the database CADENZA_TEST_POSTGRES names.
-const cLocaleDB = "cadenza_c_locale_test"
 
 // openCLocale makes a database with the C locale, where Postgres takes only
 // ASCII for letters. Several managed services create databases this way.
@@ -20,23 +16,7 @@ func openCLocale(t *testing.T) (dsn string) {
 	if admin == "" {
 		t.Skip("CADENZA_TEST_POSTGRES not set")
 	}
-	db, err := openDB(admin, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	for _, q := range []string{"DROP DATABASE IF EXISTS " + cLocaleDB + " WITH (FORCE)",
-		"CREATE DATABASE " + cLocaleDB + " TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'"} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	u, err := url.Parse(admin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u.Path = "/" + cLocaleDB
-	return u.String()
+	return storetest.PostgresDB(t, admin, "TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").String()
 }
 
 // Search finds the same on a database with the C locale (issue #347).

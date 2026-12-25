@@ -8,7 +8,20 @@ import { Note } from "../../ui/Note";
 import { ShareDest } from "./ShareDest";
 import { useAct } from "./useAct";
 
-export function CreateLink({ id, row, onDone }: { id: string; row: Extract<ShareRow, { kind: "create" }>; onDone: () => void }) {
+export function CreateLink({
+  id,
+  version,
+  latest,
+  row,
+  onDone,
+}: {
+  id: string;
+  /** The version to share; omitted means the latest. */
+  version?: number;
+  latest?: number;
+  row: Extract<ShareRow, { kind: "create" }>;
+  onDone: () => void;
+}) {
   const { client, sourceId } = useApp();
   const [syncNew] = useSyncNewCopies(sourceId);
   const act = useAct(onDone);
@@ -16,7 +29,10 @@ export function CreateLink({ id, row, onDone }: { id: string; row: Extract<Share
     act.run(async () => {
       // A Public source that has made no public link yet sets itself up as a destination first.
       const hostId = row.hostId || (await client.call("share-host-here")).id;
-      await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync: newCopySync(syncNew) } });
+      await client.call("copy-publish", {
+        params: { id },
+        body: { host_id: hostId, sync: newCopySync(syncNew, version, latest), version },
+      });
     });
   return (
     <ShareDest icon="globe" title={row.title} address={row.address} line={row.line} last={row.last}>

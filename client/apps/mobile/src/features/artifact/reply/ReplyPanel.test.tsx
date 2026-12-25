@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Pressable } from "react-native";
 import { Text } from "../../../ui/Text";
@@ -8,10 +8,27 @@ import { uploadFiles } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { pickPhotos } from "../../../native/photos";
 import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../../../test/artifact";
-import { ReplyPanel } from "./ReplyPanel";
+import { useQuestions } from "../questions/useQuestions";
+import { EditorsContext, useEditors } from "../Recipient";
+import { ReplyPanel as Panel } from "./ReplyPanel";
 
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../../native/photos", () => ({ pickPhotos: jest.fn() }));
+
+/** The panel with the questions of the version, as the artifact screen gives them. */
+function ReplyPanel(props: Omit<ComponentProps<typeof Panel>, "questions">) {
+  const editors = useEditors(props.view);
+  const questions = useQuestions({
+    ...props,
+    agent: "Claude Code",
+    editors,
+    place: {},
+    setSheet: () => undefined,
+    toTop: () => undefined,
+    seek: () => undefined,
+  });
+  return <Panel {...props} questions={questions} />;
+}
 
 const upload = jest.mocked(uploadFiles);
 const pick = jest.mocked(pickPhotos);
@@ -165,7 +182,9 @@ describe("ReplyPanel", () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await fireEvent.press(btn("Add photo"));
-    expect(pick).toHaveBeenCalledWith("library");
+    expect(pick).toHaveBeenCalledWith("library", expect.any(Function));
+    await pick.mock.calls[0]![1]!();
+    expect(s.client.call).toHaveBeenCalledWith("pictures", expect.anything());
     expect(await screen.findByText("1 attached")).toBeTruthy();
     expect(btn("Send note").props.accessibilityState.disabled).toBe(false);
     await fireEvent.press(btn("Send note"));
@@ -177,7 +196,7 @@ describe("ReplyPanel", () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await fireEvent.press(btn("Take photo"));
-    expect(pick).toHaveBeenCalledWith("camera");
+    expect(pick).toHaveBeenCalledWith("camera", expect.any(Function));
     expect(await screen.findByText("Camera access is off.")).toBeTruthy();
   });
   it("answers an ordinary open question with a choice, or dismisses it", async () => {
@@ -195,6 +214,38 @@ describe("ReplyPanel", () => {
     await fireEvent.press(btn("Dismiss"));
     expect(s.client.call).toHaveBeenCalledWith("dismiss", { params: { id: "q1" } });
     expect(s.props.onSent).toHaveBeenCalledTimes(2);
+  });
+  it("asks only the question you are at when there are many, and leaves a proposal to its card", async () => {
+    const proposal = aQuestion({ id: "q3", choices: undefined, proposal_html: "<p>Do it</p>", text_html: "<p>OK?</p>" });
+    const s = setup(aView({ questions: [aQuestion(), aQuestion({ id: "q2", text_html: "<p>Which size?</p>", created_at: 9e12 })] }));
+    const out = await renderInApp(s.ui, s);
+    expect(screen.getByText("Which colour?")).toBeTruthy();
+    expect(screen.queryByText("Which size?")).toBeNull();
+    await out.unmount();
+    const t = setup(aView({ questions: [proposal] }));
+    await renderInApp(t.ui, t);
+    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
+  });
+  it("sends an answer with a photo to the agent you picked when the asker is gone", async () => {
+    const codex = { session_id: "s_c0de11", agent: "codex", machine: "vm-03", by: "grant" };
+    const access = { artifact_id: "t1", rule: "follow", hidden: false, readers: 1, grants: [], editors: [codex] };
+    const file = { sha256: "s1", size: 3, type: "image/webp", name: "shot.webp" };
+    pick.mockResolvedValue([{ data: new Blob(["img"]), name: "shot.webp", type: "image/webp" }]);
+    upload.mockResolvedValue([file]);
+    const s = setup(
+      aView({ questions: [aQuestion({ asked_by: { session_id: "s_90ne", agent: "gemini", machine: "desk", ended: true } })] }),
+    );
+    await renderInApp(<EditorsContext.Provider value={{ access, reload: () => undefined }}>{s.ui}</EditorsContext.Provider>, s);
+    await fireEvent.press(screen.getByRole("radio", { name: "Blue" }));
+    await fireEvent.press(screen.getAllByRole("button", { name: "Add photo" })[0]!);
+    expect(await screen.findByText("1 attached")).toBeTruthy();
+    expect(btn("Send answer")).toBeDisabled();
+    await fireEvent.press(btn("Send to Codex on vm-03"));
+    await fireEvent.press(btn("Send answer"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { choice: "Blue", text: undefined, files: [file], session_id: codex.session_id },
+    });
   });
   it("shows a failed send", async () => {
     const s = setup(aView());
@@ -216,7 +267,7 @@ describe("ReplyPanel", () => {
     const s = setup(view);
     await renderInApp(s.ui, s);
     expect(screen.getByText("Your replies")).toBeTruthy();
-    expect(screen.getByText("Answer: Red")).toBeTruthy();
+    expect(screen.getByText(/^You answered Red/)).toBeTruthy();
     expect(screen.getByText("Agent: On it")).toBeTruthy();
     expect(screen.getByText("Delivered to the agent")).toBeTruthy();
     expect(screen.getByText("Approved")).toBeTruthy();

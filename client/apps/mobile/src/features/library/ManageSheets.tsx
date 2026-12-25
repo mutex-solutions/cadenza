@@ -45,7 +45,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     };
   }, [deleting, client]);
 
-  /** Runs what a sheet does, then says so, closes and reloads the library. */
+  /** Runs what a sheet does, then says so and closes; `done` brings the library up to date. */
   async function run<T>(f: () => Promise<T>, done: (out: T) => void) {
     if (!t) return;
     setBusy(true);
@@ -53,7 +53,6 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     try {
       done(await f());
       props.onClose();
-      void sources.library.reload(t.source);
     } catch (e) {
       setError(errorText(e));
       if (t.action === "delete" && withCopies) void sources.library.reload(t.source);
@@ -76,7 +75,10 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
       : undefined;
     void run(
       () => put(title.trim()),
-      () => toast("Renamed", undo),
+      () => {
+        void sources.library.reload(source);
+        toast("Renamed", undo);
+      },
     );
   }
   function remove() {
@@ -84,7 +86,10 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     const { source, item } = t;
     void run(
       () => deleteArtifact(client, item.id, item.title, withCopies),
-      (deleted) => showDeleted(deleted, toast, () => void sources.library.reload(source)),
+      (deleted) => {
+        sources.library.removed(source, item.id);
+        showDeleted(deleted, toast, () => sources.library.returned(source, item.id));
+      },
     );
   }
   return (

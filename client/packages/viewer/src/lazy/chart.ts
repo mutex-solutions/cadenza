@@ -33,6 +33,9 @@ const COMPOSED = ["facet", "repeat", "concat", "hconcat", "vconcat"];
 
 const DEFAULT_HEIGHT = 180;
 
+/** In px: a longer axis title is cut off, or it takes the room of the chart itself. */
+const AXIS_TITLE_LIMIT = 240;
+
 /**
  * A single-view Vega-Lite spec with no width fills the post's width and gets a moderate height: Vega-Lite's own
  * defaults draw a few ordinal points about 60 px wide and 300 px tall.
@@ -72,6 +75,7 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
     labelFontSize: 11,
     titleFontSize: 11,
     titleFontWeight: 500,
+    titleLimit: AXIS_TITLE_LIMIT,
   };
   return {
     background: "transparent",

@@ -60,7 +60,7 @@ func (a *API) peopleHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := sh.DecidePublish(r.Context(), p.Owner, r.PathValue("id"), in.Decision)
+			out, err := sh.DecidePublish(r.Context(), p.Owner, r.PathValue("id"), in.Decision, in.Version)
 			return respond(w)(specmap.AgentShareOutputToSpec(out), err)
 		},
 		"publish-request-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {

@@ -13,11 +13,20 @@ import (
 // Repo is the storage the permission context needs. Get* methods return a
 // kernel NotFound error when nothing matches.
 type Repo interface {
-	// PolicyFor loads, in one query, the level, the owner's settings and the
-	// grants naming v's session or machine; with an artifactID, only those for
+	// PolicyFor loads, in one query, the level, what agents may edit, the
+	// owner's settings, the grants naming v's session or machine and the
+	// owner's no to v's requests to edit; with an artifactID, only those for
 	// that artifact (a single check), else all of them (a list). The level is
-	// DefaultLevel when none was set.
-	PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.Level, []permissiondomain.Setting, []permissiondomain.Grant, error)
+	// DefaultLevel and agents edit their own work when none was set.
+	PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error)
+	// GetAgentsEdit is what the owner's agents may edit without asking.
+	GetAgentsEdit(ctx context.Context, owner kernel.OwnerID) (permissiondomain.AgentsEdit, error)
+	SetAgentsEdit(ctx context.Context, owner kernel.OwnerID, v permissiondomain.AgentsEdit, at time.Time) error
+	// EditRefusals are the sessions the owner refused to edit the artifact.
+	EditRefusals(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Refusal, error)
+	// LiveSessions are all the sessions used since a moment that are not
+	// revoked and whose machine is not removed, the latest first.
+	LiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time) ([]LiveSession, error)
 
 	// LockOwner is the account's lock, held until the transaction ends.
 	// Undoing a delete takes it too: whichever is second sees the other's
@@ -33,6 +42,11 @@ type Repo interface {
 	CreateGrant(ctx context.Context, g *permissiondomain.Grant) error // a Conflict error if the same grant exists
 	GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*permissiondomain.Grant, error)
 	DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error
+	// GrantFor is the grant naming exactly this session or machine for the artifact.
+	GrantFor(ctx context.Context, owner kernel.OwnerID, artifactID, scope, subjectID string) (*permissiondomain.Grant, error)
+	// SetGrantEdit switches a session's grant between editing and reading; a
+	// NotFound error for a machine's grant or none.
+	SetGrantEdit(ctx context.Context, owner kernel.OwnerID, id string, canEdit bool) error
 	ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Grant, error) // "" for all
 
 	// CreateRequest stores a new request; a Conflict error if the session
@@ -66,13 +80,14 @@ type Repo interface {
 	// OpenRequest is the session's request for the artifact with status open
 	// (it may have expired since).
 	OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*Request, error)
-	// SetRequestReason stores the reason of r, an open request.
+	// SetRequestReason stores the reason of r, an open request, and what it asks for.
 	SetRequestReason(ctx context.Context, r *Request) error
 	// DeniedRequest is the session's latest request for the artifact that
-	// the owner said no to.
-	DeniedRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*Request, error)
-	// ForgetDenials closes the denied requests for the artifact, or for every
-	// artifact when artifactID is "", so their sessions may ask again.
+	// the owner said no to. A no to editing answers a request to read (edit
+	// false) only until ForgetDenials.
+	DeniedRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, edit bool) (*Request, error)
+	// ForgetDenials lets the sessions told no for the artifact, or with "" for
+	// any, ask to read again. A no to editing still refuses editing.
 	ForgetDenials(ctx context.Context, owner kernel.OwnerID, artifactID string) error
 	// CountOpenRequests counts the open, unexpired requests of a session and
 	// of a machine.
@@ -88,6 +103,12 @@ type Repo interface {
 	Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string) (bool, error)
 
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+}
+
+// LiveSession is a session whose key works, with the names it goes by.
+type LiveSession struct {
+	permissiondomain.Viewer
+	Agent, Machine string
 }
 
 // RequestRow is an open request with when its machine was last told no for

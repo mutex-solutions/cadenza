@@ -148,14 +148,15 @@ func assemble(p parts) *Server {
 	s.handleLinks(mux)
 	s.handlePublicPages(mux, svc)
 	hc := &health{s: s, storage: blobs.Check}
-	if m, ok := p.Mailer.(interface{ Problem() error }); ok {
-		hc.mail = m.Problem
+	mt := &metrics{s: s, token: cfg.MetricsToken, requests: observe.NewRequests(), streams: api.Streams, version: string(p.Version),
+		usage: usageCache{read: svc.Accounts.Totals, log: log}}
+	if m, ok := p.Mailer.(*smtpmail.Mailer); ok {
+		hc.mail, mt.emails = m.Problem, m.Counts
 	}
 	mux.Handle("GET /healthz", hc)
 	mux.HandleFunc("GET /api/v1/server/qr.svg", s.serveQR)
 	api.SetChecks(hc)
-	requests := observe.NewRequests()
-	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
+	mux.Handle("GET /metrics", mt)
 	if cfg.Split() {
 		mux.Handle("/", toWebApp(cfg.Hosted.WebURL))
 		// The /p/ and /s/ pages draw with the viewer from this server.
@@ -166,7 +167,7 @@ func assemble(p parts) *Server {
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
 	h := checkHost(cfg.Hosts(), localOnly(s.secure(site, func() bool { return !local() }), local))
 	s.announceSetup(svc.Access, svc.Signin)
-	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
+	s.handler = observe.Handler(h, log, mt.requests, "GET /healthz", "GET /metrics")
 	return s
 }
 
@@ -211,11 +212,17 @@ func (s *Server) stopStreams() {
 	}
 }
 
-// warnAboutSettings logs settings that start but leave the server open.
+// warnAboutSettings logs settings that start but leave the server open or
+// its web app unusable.
 func (s *Server) warnAboutSettings() {
 	if s.cfg.plainHTTP() {
 		s.log.Warn("passwords and sign-ins reach this server unencrypted; put HTTPS in front and set CADENZA_PUBLIC_URL to the https address",
 			"public_url", s.cfg.PublicURL)
+	}
+	if s.cfg.webAppUnrelated() {
+		s.log.Warn("nobody can sign in to the web app: it is on another domain than the server, and browsers don't send the sign-in there; "+
+			"put both under one parent domain, such as cadenza.example.com and cadenza-api.example.com, or leave CADENZA_WEB_URL unset",
+			"web_url", s.cfg.Hosted.WebURL, "public_url", s.cfg.PublicURL)
 	}
 	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
 		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")

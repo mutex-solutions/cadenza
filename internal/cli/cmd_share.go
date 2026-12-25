@@ -47,10 +47,28 @@ func cmdShare(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return a.openFailed(err)
 	}
+	res := shared{AgentShareOutput: out, Next: shareNext(out)}
 	if out.Status == spec.ShareWaiting {
-		return a.exit(out, spec.ExitWaiting)
+		return a.exit(res, spec.ExitWaiting)
 	}
-	return a.print(out)
+	return a.print(res)
+}
+
+// shared is what `cadenza share` prints: where the share stands and, when
+// that is not the end of it, what comes next.
+type shared struct {
+	spec.AgentShareOutput
+	Next string `json:"next,omitempty"`
+}
+
+func shareNext(out spec.AgentShareOutput) string {
+	switch out.Status {
+	case spec.ShareWaiting:
+		return "your human must OK it; keep working and run `cadenza wait " + out.RequestID + "` in the background"
+	case spec.CopyPending:
+		return "sent; the person sees it once they accept copies from your human, and nothing tells you whether they did: carry on"
+	}
+	return ""
 }
 
 // waitShared is `cadenza wait pr_…`: 0 allowed (a public link is printed),

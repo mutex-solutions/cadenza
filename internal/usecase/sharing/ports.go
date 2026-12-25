@@ -91,8 +91,9 @@ func (e *KeyRefused) Unwrap() error { return e.Err }
 
 // Remote talks to share hosts over their API (incoming-*).
 type Remote interface {
-	// Upload stores the files the host doesn't have yet.
-	Upload(ctx context.Context, c Conn, files []FileSource) error
+	// Upload stores the files the host doesn't have yet, and reports whether
+	// the host keeps the ids of the copies it is sent (IncomingCopy.ID).
+	Upload(ctx context.Context, c Conn, files []FileSource) (keepsIDs bool, err error)
 	Create(ctx context.Context, c Conn, in IncomingCopy) (IncomingCopyOutput, error)
 	Update(ctx context.Context, c Conn, id string, in IncomingCopy) (IncomingCopyOutput, error)
 	Remove(ctx context.Context, c Conn, id string) error
@@ -106,12 +107,15 @@ const (
 	LinkUnknown   LinkState = iota // the page is up, or a proxy answered for its source
 	LinkGone                       // the source says nothing is there
 	LinkTakenDown                  // an admin took the page down after a report; it may be restored
+	LinkHidden                     // the page's account is suspended; it comes back when that ends
 )
 
 // LinkChecker reads a copy's link the way anyone with it would. Only the
-// source's own answer says a page is gone or taken down.
+// source's own answer says a page is gone or taken down. copyID is the
+// copy's id on its source, which only its sender knows: the source tells
+// who names it that a page is hidden, not gone.
 type LinkChecker interface {
-	CheckLink(ctx context.Context, link string) (LinkState, error)
+	CheckLink(ctx context.Context, link, copyID string) (LinkState, error)
 }
 
 // Connector is what connecting to a Public source by code needs from the

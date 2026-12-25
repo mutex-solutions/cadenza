@@ -87,7 +87,7 @@ func (b *builder) finish(ctx context.Context, a library.Actor, threadID, postID 
 		err = b.s.library.SetThreadStatus(ctx, b.owner, threadID, library.ThreadStatusInput{
 			Status: librarydomain.ThreadApproved, PostID: postID})
 	case r < 0.60:
-		err = b.s.library.Done(ctx, a, threadID, "All done.")
+		_, err = b.s.library.Done(ctx, a, threadID, "All done.")
 	}
 	if err != nil || !b.c.chance(0.5) {
 		return err

@@ -2,10 +2,11 @@ package httpapi_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // writes are the calls that continue vm0's thread, as the intruder.
@@ -55,59 +56,69 @@ func TestAReadGrantNeverWrites(t *testing.T) {
 	}
 }
 
-// At level 2 another session on vm0 reads the live session's thread but
-// can't write to it; after /clear (the holder idle for AdoptAfterIdle) the
-// same agent's new session continues it and takes its undelivered replies.
-func TestSameMachineCantTakeOverALiveThread(t *testing.T) {
+// At level 2 another session on vm0 reads the first session's thread but
+// can't write to it, however long the first one is idle: after /clear the
+// same agent's new session is told how to ask, and gets nothing that waited.
+func TestANewSessionOnTheMachineCantContinueAThread(t *testing.T) {
 	g := newGuarded(t)
 	neighbourKey, _ := g.Session(t, g.vm0, "neighbour")
 	g.mustCall(t, "GET", "/api/v1/artifacts/"+g.thread, neighbourKey, nil, nil)
 	g.intruder = neighbourKey
-	for name, call := range writes(g) {
-		if code := call(t); code != http.StatusForbidden && code != http.StatusNotFound {
-			t.Errorf("%s into a live session's thread: %d", name, code)
+	for _, idle := range []time.Duration{0, 24 * time.Hour} {
+		g.Clock.Advance(idle)
+		for name, call := range writes(g) {
+			if code := call(t); code != http.StatusForbidden && code != http.StatusNotFound {
+				t.Errorf("%s into another session's thread, %s idle: %d", name, idle, code)
+			}
 		}
-	}
-	var mine spec.ResponsesOutput
-	g.mustCall(t, "GET", "/api/v1/responses", g.author, nil, &mine)
-	if len(mine.Items) != 1 {
-		t.Fatalf("the note stays with the live session: %+v", mine.Items)
-	}
-	g.Clock.Advance(library.AdoptAfterIdle)
-	var out spec.ShowOutput
-	g.mustCall(t, "POST", "/api/v1/posts", neighbourKey, postBody(g), &out)
-	if out.ThreadID != g.thread {
-		t.Fatalf("after /clear the post continues the thread: %+v", out)
-	}
-	var moved spec.ResponsesOutput
-	g.mustCall(t, "GET", "/api/v1/responses", neighbourKey, nil, &moved)
-	if len(moved.Items) != 1 {
-		t.Fatalf("the adopting session receives the undelivered note: %+v", moved.Items)
+		code, e := g.call(t, "POST", "/api/v1/posts", neighbourKey, postBody(g), nil)
+		if code != http.StatusForbidden || !strings.Contains(e.Fix, "cadenza open "+g.thread+" --edit") {
+			t.Fatalf("a post, %s idle: %d %+v", idle, code, e)
+		}
+		var mine, theirs spec.ResponsesOutput
+		g.mustCall(t, "GET", "/api/v1/responses", neighbourKey, nil, &theirs)
+		g.mustCall(t, "GET", "/api/v1/responses", g.author, nil, &mine)
+		if len(mine.Items) != 1 || len(theirs.Items) != 0 {
+			t.Fatalf("the note stays with the session it was for: %+v, the new session got %+v", mine.Items, theirs.Items)
+		}
 	}
 }
 
-// A session that could take a thread over (the same agent after /clear) may
-// not just wait on its question: the answer would go to it while the thread
-// stays with the old session. It posts or asks first, which moves the thread.
-func TestWaitDoesNotSkipAdoption(t *testing.T) {
+// A new session can't wait on the first session's question either.
+func TestANewSessionCantWaitOnAnothersQuestion(t *testing.T) {
 	g := newGuarded(t)
-	g.Clock.Advance(library.AdoptAfterIdle)
+	g.Clock.Advance(24 * time.Hour)
 	successor := g.sessionOnVM0(t)
 	wait := "/api/v1/questions/" + g.question + "/wait?timeout=0"
 	if code, e := g.call(t, "GET", wait, successor, nil, nil); code != http.StatusForbidden {
-		t.Fatalf("wait before taking the thread over: %d %+v", code, e)
+		t.Fatalf("wait on another session's question: %d %+v", code, e)
 	}
-	g.mustCall(t, "POST", "/api/v1/posts", successor, postBody(g), nil)
-	g.mustCall(t, "GET", wait, successor, nil, nil)
-	if code, _ := g.call(t, "GET", wait, g.author, nil, nil); code != http.StatusForbidden {
-		t.Fatalf("the old session no longer holds the thread: %d", code)
+	g.mustCall(t, "GET", wait, g.author, nil, nil)
+	// Allowed to edit, it posts a version; the question stays with the session
+	// that asked it.
+	var all spec.SessionList
+	g.mustCall(t, "GET", "/api/v1/sessions", g.owner, nil, &all)
+	var id string
+	for _, s := range all.Sessions {
+		if s.ID != g.authorID && s.Machine == "vm0" {
+			id = s.ID
+		}
 	}
+	g.mustCall(t, "POST", "/api/v1/grants", g.owner, spec.GrantInput{ArtifactID: g.thread, Scope: spec.ScopeSession, SubjectID: id, CanEdit: true}, nil)
+	body := postBody(g).(spec.ShowInput)
+	body.BaseVersion = 2 // the question the first session asked is a version of its own
+	g.mustCall(t, "POST", "/api/v1/posts", successor, body, nil)
+	if code, e := g.call(t, "GET", wait, successor, nil, nil); code != http.StatusForbidden || !strings.Contains(e.Fix, "cadenza open "+g.thread) {
+		t.Fatalf("an editor's wait on another session's question: %d %+v", code, e)
+	}
+	g.mustCall(t, "GET", wait, g.author, nil, nil)
 }
 
-// The owner hides vm0's thread (or sets it to Only you) and
-// revokes its session; a new session of the same agent on vm0 can't take
-// it over, and doesn't see it listed. The owner has to lift the setting.
-func TestAdoptionNeedsThePolicy(t *testing.T) {
+// The owner hides vm0's thread (or sets it to Only you) and revokes its
+// session; a new session of the same agent on vm0 can't post in it and
+// doesn't see it listed. With the setting lifted it still can't post: it is
+// told to ask.
+func TestANewSessionNeverContinuesAThread(t *testing.T) {
 	for _, set := range []spec.ArtifactAccessInput{{Hidden: true}, {Rule: spec.RuleOwnerOnly}} {
 		g := newGuarded(t)
 		g.mustCall(t, "POST", "/api/v1/artifacts/"+g.thread+"/access", g.owner, set, nil)
@@ -126,6 +137,9 @@ func TestAdoptionNeedsThePolicy(t *testing.T) {
 			t.Fatalf("%+v: listed to a successor: %+v", set, list.Threads)
 		}
 		g.mustCall(t, "POST", "/api/v1/artifacts/"+g.thread+"/access", g.owner, spec.ArtifactAccessInput{Rule: spec.RuleFollow}, nil)
-		g.mustCall(t, "POST", "/api/v1/posts", successor, postBody(g), nil) // lifted: the successor continues
+		code, e := g.call(t, "POST", "/api/v1/posts", successor, postBody(g), nil)
+		if code != http.StatusForbidden || !strings.Contains(e.Fix, "--edit") {
+			t.Fatalf("%+v lifted: post by a successor %d %+v, want 403 and how to ask", set, code, e)
+		}
 	}
 }

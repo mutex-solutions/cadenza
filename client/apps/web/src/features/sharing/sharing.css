@@ -121,6 +121,7 @@
 }
 .connect-page {
   max-width: 560px;
+  overflow-wrap: anywhere;
   margin: 0 auto;
   padding: 48px 20px;
   display: flex;
@@ -245,7 +246,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 1.25rem;
+  gap: 0.5rem 1.25rem;
 }
 .share-ask {
   display: grid;

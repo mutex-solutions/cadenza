@@ -16,7 +16,7 @@ type Artifact struct {
 	Owner  kernel.OwnerID
 	Author Author
 	// MachineID and SessionID are the machine and the session whose work it
-	// is: the session that made the artifact, or continued it after /clear.
+	// is: the session that made the artifact.
 	MachineID string
 	SessionID string
 	// CreatedAt is when the artifact was made: an owner change to its access
@@ -25,6 +25,9 @@ type Artifact struct {
 	// Unpublished: the owner took it back (or never published it). No
 	// agent sees it, whatever the level, rules and grants say.
 	Unpublished bool
+	// Editable: an agent's work or the owner's canvas, which the owner can
+	// let an agent edit; never an upload or a copy from somebody else.
+	Editable bool
 }
 
 func (a Artifact) ownSession() string {

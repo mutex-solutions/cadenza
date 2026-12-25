@@ -93,9 +93,12 @@ describe("ManageSheets", () => {
     await waitFor(() => expect(s.onClose).toHaveBeenCalled());
     expect(s.call.mock.calls.map((c) => c[0])).toEqual(["version", "artifact-delete"]);
     expect(s.shell.toast).toHaveBeenCalledWith("Deleted “Receipts”. Copies elsewhere stay.", expect.any(Function));
-    s.sources.library.reload.mockClear();
+    expect(s.sources.library.removed).toHaveBeenCalledWith(HOME.id, "u1");
+    // The store reloads by itself: once is enough.
+    expect(s.sources.library.reload).not.toHaveBeenCalled();
+    expect(s.sources.library.returned).not.toHaveBeenCalled();
     undoOf(s.shell.toast)();
-    await waitFor(() => expect(s.sources.library.reload).toHaveBeenCalledWith(HOME.id));
+    await waitFor(() => expect(s.sources.library.returned).toHaveBeenCalledWith(HOME.id, "u1"));
     expect(s.call).toHaveBeenLastCalledWith("artifact-restore", { params: { id: "u1" } });
     expect(s.shell.toast).toHaveBeenLastCalledWith("“Receipts” is back");
   });

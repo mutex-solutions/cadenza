@@ -3,6 +3,7 @@ package library_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 		t.Fatalf("events %v", kinds)
 	}
 	again, err := f.Library.Show(ctx, f.a, in)
-	if err != nil || again != out {
+	if err != nil || !reflect.DeepEqual(again, out) {
 		t.Fatalf("retry must return the same result: %+v %v", again, err)
 	}
 	v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
@@ -270,7 +271,7 @@ func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine read the question")
 	}
-	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine finished the thread")
 	}
 	list, _ := f.Library.AgentThreads(ctx, other)
@@ -298,25 +299,21 @@ func TestAdoptionMovesUndeliveredReplies(t *testing.T) {
 	if r, _ := f.Library.Responses(ctx, f.a); len(r.Items) != 1 {
 		t.Fatal("undelivered replies stay with a live session")
 	}
-	// After /clear: the old session has been idle for AdoptAfterIdle, and
-	// the same agent's new session continues the thread.
-	f.Clock.Advance(library.AdoptAfterIdle)
-	list, _ := f.Library.AgentThreads(ctx, next)
-	if len(list.Threads) != 1 {
-		t.Fatal("after /clear the agent's new session must see its open threads")
+	// After /clear, however long the first session is idle: the same
+	// agent's new session is another session. Nothing is its to continue,
+	// and nothing that waited moves to it.
+	f.Clock.Advance(24 * time.Hour)
+	if list, _ := f.Library.AgentThreads(ctx, next); len(list.Threads) != 0 {
+		t.Fatal("a new session lists the first one's thread as its own")
+	}
+	if _, err := f.Library.Show(ctx, next, round2); !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "--edit") {
+		t.Fatalf("posting into the first session's thread: %v", err)
 	}
 	if r, _ := f.Library.Responses(ctx, next); len(r.Items) != 0 {
-		t.Fatal("not adopted yet")
+		t.Fatalf("the new session received what waited for the first: %+v", r)
 	}
-	if _, err := f.Library.Show(ctx, next, round2); err != nil {
-		t.Fatal(err)
-	}
-	r, _ := f.Library.Responses(ctx, next)
-	if len(r.Items) != 1 || r.Items[0].Text != "looks good" {
-		t.Fatalf("adopting session must receive the undelivered note: %+v", r)
-	}
-	if old, _ := f.Library.Responses(ctx, f.a); len(old.Items) != 0 {
-		t.Fatal("old session still receives the note")
+	if old, _ := f.Library.Responses(ctx, f.a); len(old.Items) != 1 || old.Items[0].Text != "looks good" {
+		t.Fatalf("the note stays with the session it was for: %+v", old)
 	}
 }
 
@@ -364,7 +361,7 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 	if v.Thread.Status != librarydomain.ThreadActive || v.Replies[0].AgentReply != "fixed in round 2" {
 		t.Fatalf("after round 2: %s %+v", v.Thread.Status, v.Replies[0])
 	}
-	if err := f.Library.Done(ctx, f.a, "", "all fixed"); err != nil { // the session's latest thread
+	if _, err := f.Library.Done(ctx, f.a, "", "all fixed"); err != nil { // the session's latest thread
 		t.Fatal(err)
 	}
 	if err := f.Library.SetThreadStatus(ctx, f.owner, show.ThreadID, library.ThreadStatusInput{Status: librarydomain.ThreadArchived}); err != nil {

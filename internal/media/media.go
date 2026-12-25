@@ -24,10 +24,12 @@ const (
 // Content types Cadenza stores. Anything else is stored as OctetStream.
 const (
 	TypeWebP = "image/webp"
-	// TypeJPEG and TypePNG are accepted for the owner's photos from browsers
-	// that cannot make WebP (older Safari). Agents always send WebP, and
-	// template image slots require it.
-	TypeJPEG        = "image/jpeg"
+	// TypeJPEG is accepted for the owner's photos from browsers that cannot
+	// make WebP (older Safari). Agents never send it, and template image slots
+	// refuse it.
+	TypeJPEG = "image/jpeg"
+	// TypePNG is a picture kept without loss, for accounts that keep theirs
+	// sharp (spec.Pictures).
 	TypePNG         = "image/png"
 	TypeMP4         = "video/mp4"
 	TypeHTML        = "text/html"

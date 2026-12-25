@@ -1,7 +1,19 @@
 /** Settings' sections and their groups: what the rail lists, which /settings/<key> opens which, and old links. */
+import { pictureWords } from "@cadenza/app-state";
 
 export type SectionKey =
-  "appearance" | "keyboard" | "sync" | "web-sources" | "clients" | "access" | "sharing" | "people" | "notifications" | "server" | "account";
+  | "appearance"
+  | "keyboard"
+  | "sync"
+  | "web-sources"
+  | "clients"
+  | "access"
+  | "sharing"
+  | "pictures"
+  | "people"
+  | "notifications"
+  | "server"
+  | "account";
 
 export interface SettingsSection {
   key: SectionKey;
@@ -27,6 +39,8 @@ export interface SettingsContext {
   /** The server's mode: "local" or "public". */
   mode: string;
   notifications: boolean;
+  /** The server keeps a choice for pictures. */
+  pictures: boolean;
   /** This browser can show other sources. */
   sources: boolean;
 }
@@ -45,6 +59,7 @@ export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
     { key: "access", label: "Agents' access", hint: "What agents read without asking" },
     { key: "sharing", label: "Sharing", hint: "Where public copies go" },
   ];
+  if (ctx.pictures) source.push({ key: "pictures", label: pictureWords.title, hint: pictureWords.hint });
   if (pub) source.push({ key: "people", label: "People", hint: "Who can send to you" });
   if (ctx.notifications) source.push({ key: "notifications", label: "Notifications", hint: "What reaches you, quiet hours" });
   source.push(

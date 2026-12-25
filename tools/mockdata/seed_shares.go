@@ -33,13 +33,36 @@ func (s *seeder) shares(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if err := s.asksFirst(ctx, a, true); err != nil {
+			return err
+		}
 		sess := s.sessions[a.Session]
 		stdout, code := s.machines[sess.Machine].run(ctx, &sess, nil, agentShareArgs(a, id)...)
 		if code != 0 && code != 2 { // 2: waiting for the owner's OK
 			s.skip("agent share of %s: exit %d %s", a.Artifact, code, lastLines(stdout, 1))
 		}
+		if err := s.asksFirst(ctx, a, false); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// asksFirst has agents ask on the host of a share that asks first, or puts the host's own setting back.
+func (s *seeder) asksFirst(ctx context.Context, a AgentShare, on bool) error {
+	if !a.AsksFirst {
+		return nil
+	}
+	for _, h := range s.world.ShareHosts {
+		if id := s.hosts[h.Key]; h.Name == a.Host && id != "" {
+			return s.owner.do(ctx, agentsPublishRequest(id, h.AgentsPublish && !on), nil)
+		}
+	}
+	return nil
+}
+
+func agentsPublishRequest(hostID string, may bool) request {
+	return request{"POST", "/share-hosts/" + hostID, spec.ShareHostSettings{AgentsMayPublish: &may}}
 }
 
 func (s *seeder) shareHost(ctx context.Context, h ShareHost) error {
@@ -52,11 +75,7 @@ func (s *seeder) shareHost(ctx context.Context, h ShareHost) error {
 		return err
 	}
 	s.hosts[h.Key] = host.ID
-	if h.AgentsPublish {
-		yes := true
-		return s.owner.do(ctx, request{"POST", "/share-hosts/" + host.ID, spec.ShareHostSettings{AgentsMayPublish: &yes}}, nil)
-	}
-	return nil
+	return s.owner.do(ctx, agentsPublishRequest(host.ID, h.AgentsPublish), nil)
 }
 
 // copyRequest is the call for one copy the owner sends: publish to a host or send to a person.

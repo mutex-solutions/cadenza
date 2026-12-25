@@ -42,7 +42,7 @@ const guide: Record<string, string[]> = {
   ],
   "settings.spec.ts": [
     ...["v6-device", "v6-level-review", "v6-follow", "v6-notify", "v6-data", "v6-roles", "v6-mute", "v6-send"],
-    ...["v6-delete-copies", "set-mach", "set-keys", "set-about"],
+    ...["v6-delete-copies", "set-mach", "set-keys", "set-about", "set-pictures"],
   ],
   "keyboard.spec.ts": ["kb-tab", "kb-keys", "kb-scroll", "kb-sr", "kb-motion"],
   "look.spec.ts": ["look-schemes", "look-text", "look-fonts"],

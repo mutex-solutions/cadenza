@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"crypto/subtle"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -12,6 +13,18 @@ import (
 // PublicCopy is the copy at /p/<slug>: public and not removed.
 func (s *Service) PublicCopy(ctx context.Context, slug string) (*Copy, error) {
 	return s.bySlug(ctx, slug, sharingdomain.AudiencePublic)
+}
+
+// HiddenPublic reports whether the public copy at slug is only hidden: not
+// removed, but its account is suspended, so it comes back when that ends.
+// Only who names the copy's id is told: its sender, never a visitor.
+func (s *Service) HiddenPublic(ctx context.Context, slug, id string) bool {
+	if slug == "" || len(slug) > kernel.MaxIDBytes || id == "" || !s.publicMode() {
+		return false
+	}
+	c, err := s.d.Store.GetCopyBySlug(ctx, slug)
+	return err == nil && c.Audience == sharingdomain.AudiencePublic && !c.Removed() && s.suspended(c.Owner) &&
+		subtle.ConstantTimeCompare([]byte(c.ID), []byte(id)) == 1
 }
 
 // MayRemovePublic reports whether viewer may take a public page down: the

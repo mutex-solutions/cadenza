@@ -82,6 +82,20 @@ func TestAskHelpIsPerCommand(t *testing.T) {
 	}
 }
 
+// The guide has no room for how to name a place, so the help says it.
+func TestPostHelpSaysWhereAQuestionShows(t *testing.T) {
+	a, stdout, _, _ := newHelpApp(t)
+	if code := a.Run([]string{"post", "--help"}); code != 0 {
+		t.Fatalf("post --help: exit %d", code)
+	}
+	out := strings.Join(strings.Fields(stdout.String()), " ")
+	for _, want := range []string{`its place with "at"`, "2:part", "file:2", "shows at the top"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("post help lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestHelpSubcommandPrintsCommandHelp(t *testing.T) {
 	a, stdout, stderr, _ := newHelpApp(t)
 	if code := a.Run([]string{"help", "share"}); code != 0 {
@@ -89,7 +103,7 @@ func TestHelpSubcommandPrintsCommandHelp(t *testing.T) {
 	}
 	out := stdout.String()
 	for _, want := range []string{
-		"cadenza share", "Usage:", "--to-person VALUE", "Example:", `share t_123 --to "Cadenza Hosted"`, "Exit codes:", "--sync",
+		"cadenza share", "Usage:", "--to-person VALUE", "Example:", `share t_123 --to <host>`, "Exit codes:", "--sync",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help share lacks %q:\n%s", want, out)

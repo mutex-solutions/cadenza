@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,6 +24,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -55,12 +55,12 @@ type engine struct {
 	name  string
 	open  func(t *testing.T, target backup.Target) stores
 	raw   func(t *testing.T, target backup.Target) *sql.DB
-	fresh func(t *testing.T, name string) backup.Target
+	fresh func(t *testing.T) backup.Target
 }
 
 func sqliteEngine() engine {
 	return engine{name: "sqlite",
-		fresh: func(t *testing.T, _ string) backup.Target {
+		fresh: func(t *testing.T) backup.Target {
 			dir := t.TempDir()
 			if err := os.Mkdir(filepath.Join(dir, "db"), 0o700); err != nil {
 				t.Fatal(err)
@@ -90,20 +90,8 @@ func sqliteEngine() engine {
 // suites on that database never collide with the drill).
 func postgresEngine(admin string) engine {
 	return engine{name: "postgres",
-		fresh: func(t *testing.T, name string) backup.Target {
-			db, err := sql.Open("pgx", admin)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			dbName := "cadenza_drill_" + name
-			for _, q := range []string{"DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)", "CREATE DATABASE " + dbName} {
-				if _, err := db.Exec(q); err != nil {
-					t.Fatal(err)
-				}
-			}
-			u, _ := url.Parse(admin)
-			u.Path = "/" + dbName
+		fresh: func(t *testing.T) backup.Target {
+			u := storetest.PostgresDB(t, admin, "")
 			dir := t.TempDir()
 			return backup.Target{Database: u.String(), BlobDir: filepath.Join(dir, "blobs"), WorkDir: dir}
 		},
@@ -252,7 +240,7 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Pr
 	}
 	v := permissiondomain.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: other.SessionID}
 	canvas := permissiondomain.Artifact{ID: thread + "-canvas", Owner: a.Owner, Author: permissiondomain.AuthorOwner}
-	out, err := perms.Request(ctx, v, canvas, "to check")
+	out, err := perms.Request(ctx, v, canvas, "to check", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +358,7 @@ func listFiles(t *testing.T, dir string) []string {
 func TestRestoreDrill(t *testing.T) {
 	for _, eng := range engines() {
 		t.Run(eng.name, func(t *testing.T) {
-			src, dst := eng.fresh(t, "src"), eng.fresh(t, "dst")
+			src, dst := eng.fresh(t), eng.fresh(t)
 			st := eng.open(t, src)
 			release, err := st.ClaimWriter(ctx) // a live server holds the claim
 			if err != nil {
@@ -453,7 +441,7 @@ func same(t *testing.T, eng engine, src, dst backup.Target) {
 
 func TestRestoreRefusals(t *testing.T) {
 	eng := sqliteEngine()
-	src := eng.fresh(t, "")
+	src := eng.fresh(t)
 	st := eng.open(t, src)
 	seed(t, st, src.BlobDir, "only")
 	st.Close()
@@ -478,19 +466,19 @@ func TestRestoreRefusals(t *testing.T) {
 		if err := os.WriteFile(bad, b[:len(b)/2], 0o600); err != nil { //nolint:gosec // a test file in a temp folder
 			t.Fatal(err)
 		}
-		if _, err := backup.Restore(ctx, eng.fresh(t, ""), bad, false); err == nil {
+		if _, err := backup.Restore(ctx, eng.fresh(t), bad, false); err == nil {
 			t.Fatal("a cut-off backup must fail")
 		}
 	})
 	t.Run("files into s3", func(t *testing.T) {
-		tg := eng.fresh(t, "")
+		tg := eng.fresh(t)
 		tg.BlobDir = ""
 		if _, err := backup.Restore(ctx, tg, out, false); !kernel.Is(err, kernel.KindInvalid) {
 			t.Fatalf("%v", err)
 		}
 	})
 	t.Run("other engine", func(t *testing.T) {
-		tg := eng.fresh(t, "")
+		tg := eng.fresh(t)
 		tg.Database = "postgres://nowhere/x"
 		if _, err := backup.Restore(ctx, tg, out, false); !kernel.Is(err, kernel.KindInvalid) {
 			t.Fatalf("%v", err)
@@ -506,7 +494,7 @@ func TestPostgresRestoreKeepsTheCounts(t *testing.T) {
 		t.Skip("CADENZA_TEST_POSTGRES not set")
 	}
 	eng := postgresEngine(admin)
-	src, dst := eng.fresh(t, "counts_src"), eng.fresh(t, "counts_dst")
+	src, dst := eng.fresh(t), eng.fresh(t)
 	st := eng.open(t, src)
 	seed(t, st, src.BlobDir, "counted")
 	if err := st.Close(); err != nil {

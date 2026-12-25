@@ -2,20 +2,31 @@
 // and the account's notifications). App loads it once someone is signed in, so signing out offline has it at hand.
 // It takes the transport as types only: a value import would split the transport out of the first bundle's chunk.
 import type { ApiError, Client } from "@cadenza/app-transport";
-import { forgetAnswers } from "../features/artifact/cards/answers.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { dropOldAnswers } from "./unsentWords.ts";
 
-const offline = (e: unknown) => (e as Partial<ApiError>).offline;
+/** True when the server's answer settles nothing: out of reach, failing, or asking to try again later. */
+const unheard = (e: unknown) => {
+  const status = (e as Partial<ApiError>).status ?? -1;
+  return status === 0 || status === 429 || status >= 500;
+};
 
 /**
  * Follows what another tab did. Tabs share one session, and each holds things in memory: when another signs out this one
- * does too, and when it lets someone else in, this one starts over.
+ * does too, when it lets someone else in, this one starts over, and when it signs in, one that waits at sign-in (the
+ * only one with a check) follows.
  */
-export function changedElsewhere(e: StorageEvent, sync: { clear(): Promise<void> }, resetSession: () => Promise<void>): void {
+export function changedElsewhere(
+  e: StorageEvent,
+  sync: { clear(): Promise<void> },
+  resetSession: () => Promise<void>,
+  check?: () => Promise<void>,
+): void {
   if (e.key === ACCOUNT_KEY && e.oldValue && e.newValue !== e.oldValue) {
-    forgetAnswers();
+    dropOldAnswers();
     void sync.clear().finally(() => location.reload());
   } else if (e.key === SIGNED_IN && e.oldValue && !e.newValue) void resetSession();
+  else if (e.key === SIGNED_IN && e.newValue) void check?.();
 }
 
 export function dropTraces(): Promise<void> {
@@ -62,7 +73,7 @@ export async function signOut(client: Client, csrf: string | undefined): Promise
   try {
     await client.call("logout");
   } catch (e) {
-    if (offline(e)) write(OWED_KEY, csrf ?? null);
+    if (unheard(e)) write(OWED_KEY, csrf ?? null);
   }
 }
 
@@ -76,7 +87,7 @@ export async function endOwedSession(client: Client, csrf: string | undefined): 
     try {
       await client.call("logout");
     } catch (e) {
-      if (offline(e)) return false;
+      if (unheard(e)) return false;
     }
   }
   write(OWED_KEY, null);

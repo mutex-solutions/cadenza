@@ -48,6 +48,9 @@ export function link(ctx: Ctx, url: unknown, text: string): HTMLElement {
   return a;
 }
 
+/** Marks a link that names a page or part of the same post, with its target ("plan/checks"). */
+export const INNER_LINK = "data-inner";
+
 export function isMarkdown(v: unknown): v is { md: string; html: string } {
   return typeof v === "object" && v !== null && typeof (v as { html?: unknown }).html === "string";
 }
@@ -63,7 +66,10 @@ export function markdown(ctx: Ctx, v: unknown, cls = "cz-md"): HTMLElement {
     for (const a of Array.from(el.querySelectorAll("a"))) {
       const href: string | null = a.getAttribute("href");
       if (!isWebUrl(href)) {
-        if (!(href ?? "").startsWith("mailto:")) a.removeAttribute("href");
+        // A link to a page of this post: it leads somewhere only once the post shows as pages.
+        const raw = a.getAttribute("href") ?? "";
+        if (raw.startsWith("#")) a.setAttribute(INNER_LINK, raw.slice(1));
+        if (!raw.startsWith("mailto:")) a.removeAttribute("href");
         continue;
       }
       a.setAttribute("target", "_blank");

@@ -82,3 +82,13 @@ describe("forgetEarlierInstall", () => {
     expect(m.present).toBe(false);
   });
 });
+
+it("a fresh install has none of what the last person wrote", async () => {
+  const words = SOURCES.flatMap((s) => [`cadenza.unsent.${s.id}`, `cadenza.unsaved-canvas.${s.id}`]);
+  const { store, data } = memStore({
+    [STORE_KEYS.sources]: JSON.stringify(SOURCES),
+    ...Object.fromEntries(words.map((k) => [k, "old words"])),
+  });
+  await forgetEarlierInstall(store, memMarker(false).marker);
+  expect(words.filter((k) => data.has(k))).toEqual([]);
+});

@@ -2,7 +2,8 @@
 import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { isQuestion } from "../sharing/questions.ts";
 
-type VersionPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "summary" | "attachments" | "question_only">>;
+type VersionPost = Pick<PostView, "id"> &
+  Partial<Pick<PostView, "seq" | "title" | "summary" | "attachments" | "question_only" | "restored_from">>;
 
 interface VersionTab {
   id: string;
@@ -84,7 +85,8 @@ function versionTitle(p: VersionPost, taken: ReadonlySet<string>): string {
 
 /**
  * One tab per post, in order: "Version 2 · Layout options" (just "Version 2" when it has no title of its own), or
- * "? Purple sign" for an open decision and "✓ Purple sign" once answered.
+ * "? Purple sign" for an open decision and "✓ Purple sign" once answered. One that was put back says which it repeats:
+ * "Version 4 · restored from version 1".
  */
 export function versionTabs(
   posts: readonly VersionPost[],
@@ -94,15 +96,18 @@ export function versionTabs(
   const seen = new Set<string>();
   const taken = new Set([artifactTitle.trim().toLowerCase()]);
   for (const p of posts) {
-    if (isDecisionPost(p)) continue;
+    if (isDecisionPost(p) || p.restored_from) continue;
     const own = ownTitle(p).toLowerCase();
     if (seen.has(own)) taken.add(own);
     seen.add(own);
   }
   let n = 0;
+  const numbers = new Map<number | undefined, number>();
   return posts.map((p) => {
     if (!isDecisionPost(p)) {
-      const title = versionTitle(p, taken);
+      const from = p.restored_from && numbers.get(p.restored_from);
+      const title = from ? `restored from version ${from}` : versionTitle(p, taken);
+      numbers.set(p.seq, n + 1);
       return { id: p.id, label: title ? `Version ${++n} · ${title}` : `Version ${++n}`, n };
     }
     const asked = questions.filter((q) => q.post_id === p.id);
@@ -120,4 +125,20 @@ export function exportTitle(current: string, posts: readonly (VersionPost & { se
 /** The work version a post is, counted without the questions between; a question has none. */
 export function workVersion(posts: readonly VersionPost[], id: string | undefined): number | undefined {
   return versionTabs(posts).find((t) => t.id === id)?.n;
+}
+
+/** Says that a newer version arrived while you stay on the one with your questions. */
+export function newerLine(posts: readonly VersionPost[], id: string): string {
+  const n = workVersion(posts, id);
+  return n ? `Version ${n} is here` : "A new question is here";
+}
+
+/** The work version a post is, or for a decision the one before it (0 when none); without an id, the latest. */
+export function versionOnScreen(posts: readonly VersionPost[], id?: string): number {
+  let n = 0;
+  for (const t of versionTabs(posts)) {
+    if (t.n) n = t.n;
+    if (t.id === id) break;
+  }
+  return n;
 }

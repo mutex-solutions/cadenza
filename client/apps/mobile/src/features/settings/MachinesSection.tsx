@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { repoName, sessionLine, sessionName, shortPath } from "@cadenza/app-state";
+import { newestOnly, repoName, sessionLine, sessionName, settingsEvent, shortPath } from "@cadenza/app-state";
 import type { Machine, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -13,6 +13,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
+import { useSourceChanges } from "../sources/useSourceChanges";
 import { PairSheet } from "./PairSheet";
 import { useLoadError } from "./settingsErrors";
 
@@ -54,20 +55,24 @@ export function MachinesSection(props: { source: string }) {
   const [removeError, setRemoveError] = useState("");
   const ownError = useLoadError("machines", loadError);
 
+  const [ask] = useState(newestOnly);
   const load = useCallback(() => {
+    const newest = ask();
     client.call("machines").then(
       (r) => {
+        if (!newest()) return;
         setMachines(r.machines);
         setLoadError("");
       },
-      (e: unknown) => setLoadError(errorText(e)),
+      (e: unknown) => newest() && setLoadError(errorText(e)),
     );
     client.call("sessions").then(
-      (r) => setSessions(r?.sessions ?? []),
+      (r) => newest() && setSessions(r?.sessions ?? []),
       () => undefined,
     );
-  }, [client]);
+  }, [client, ask]);
   useEffect(load, [load]);
+  useSourceChanges(settingsEvent, load);
 
   const nameOf = (x: Session) => sessionName({ machines: [], sessions }, x.id);
 

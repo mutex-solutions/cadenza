@@ -33,7 +33,7 @@ type replyText struct {
 
 func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in replyText) error {
 	rep, err := r.GetReply(ctx, a.Owner, in.replyID)
-	if err := s.inThread(ctx, r, a, g, named{what: "reply", id: in.replyID, threadID: rep.threadOf(), loadErr: err}); err != nil {
+	if err := s.inThread(ctx, r, a, g, named{what: "reply", id: in.replyID, threadID: rep.threadOf(), loadErr: err, action: "a reply"}); err != nil {
 		return err
 	}
 	if rep.Kind == librarydomain.ReplyAnswer {
@@ -48,12 +48,14 @@ func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Act
 
 // Done marks a thread ready for review. An empty id or LatestThread means
 // the session's most recent open thread.
-func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) error {
+// It returns which one it marked: without an id the agent can't know.
+func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) (DoneOutput, error) {
 	if err := checkText("summary", summary, false, MaxSummary); err != nil {
-		return err
+		return DoneOutput{}, err
 	}
 	now := s.clock.Now()
-	return s.checked(ctx, a, threadID, func(g *gate) error {
+	var out DoneOutput
+	err := s.checked(ctx, a, threadID, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			t, err := s.doneThread(ctx, r, a, g, threadID)
 			if err != nil {
@@ -66,10 +68,12 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) e
 			if err := r.UpdateThread(ctx, t); err != nil {
 				return err
 			}
+			out = DoneOutput{OK: true, ThreadID: t.ID, Title: t.Title}
 			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadReady, t.ID, t.ID, now))
 			return err
 		})
 	})
+	return out, err
 }
 
 // doneThread is the thread `cadenza done` names: the session's latest open
@@ -87,14 +91,20 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 	if err != nil {
 		return nil, err
 	}
-	return t, continuable(g, a, t, threadID)
+	h, err := mayWrite(g, a, t, threadID)
+	if err != nil {
+		return nil, err
+	}
+	if err := onlyVersions(h, t, "finished work"); err != nil {
+		return nil, err
+	}
+	return t, stillEditable(ctx, r, a, h, t)
 }
 
-// AgentThreads lists the open threads the agent may continue: its own, and
-// its agent's threads on the machine whose session ended or went idle (to
-// pick up after /clear). Threads it can only read are in `artifacts`.
-// It always makes the same two reads, the list and the policy, so its cost
-// doesn't depend on how many of the rows are other sessions'.
+// AgentThreads lists the open threads the agent may continue: its session's
+// own, and those a grant lets it edit. Threads it can only read are in
+// `artifacts`. It always makes the same two reads, the list and the policy,
+// so its cost doesn't depend on how many of the rows are other sessions'.
 func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error) {
 	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
 	if err != nil {
@@ -104,12 +114,23 @@ func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error)
 	if err != nil {
 		return ThreadList{}, err
 	}
-	now := s.clock.Now()
-	kept := rows[:0]
+	kept, listed := rows[:0], map[string]bool{}
 	for i := range rows {
-		t := &rows[i].Thread
-		if t.ContinuableBy(a, rows[i].Holder, now) && (t.owns(a) || p.Adoptable(t.Artifact())) {
-			kept = append(kept, rows[i])
+		if t := &rows[i].Thread; t.owns(a) {
+			kept, listed[t.ID] = append(kept, rows[i]), true
+		}
+	}
+	// What the owner lets this session edit, on any machine.
+	for _, id := range p.Editable() {
+		row, err := s.store.GetThreadRow(ctx, a.Owner, id)
+		if kernel.Is(err, kernel.KindNotFound) {
+			continue
+		}
+		if err != nil {
+			return ThreadList{}, err
+		}
+		if row.Open() && !listed[id] && p.MayEdit(row.Artifact()) {
+			kept = append(kept, *row)
 		}
 	}
 	return toList(kept), nil

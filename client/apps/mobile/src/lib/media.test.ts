@@ -3,8 +3,10 @@ import { mediaTitle, readPending, splitMedia } from "./media";
 
 const deps = {
   toWebP: vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}.webp`, width, height })),
+  sharpPNG: vi.fn(async () => new Blob(["x"])),
   readBlob: vi.fn(async () => new Blob(["x"])),
 };
+const small = async () => false;
 
 describe("splitMedia", () => {
   it("keeps videos as files and converts photos to WebP", async () => {
@@ -23,6 +25,19 @@ describe("splitMedia", () => {
       // A camera video in a QuickTime file is stored as plain bytes.
       { uri: "file:///c.MOV", name: "video-42-3.mov", type: "application/octet-stream", size: undefined },
     ]);
+  });
+
+  it("leaves PNGs for later: the account they go to says how they are kept", async () => {
+    const picked = { uri: "file:///c/1.png", type: "image", width: 9, height: 9 };
+    const out = await splitMedia([{ ...picked, fileName: "Screenshot 1.png", mimeType: "image/png", fileSize: 7 }, picked], deps, 42);
+    expect(out.photos).toEqual([]);
+    expect(out.files).toEqual([
+      { uri: "file:///c/1.png", name: "Screenshot 1.png", type: "image/png", size: 7, photo: true },
+      { uri: "file:///c/1.png", name: "photo-42-2.png", type: "image/png", size: undefined, photo: true },
+    ]);
+    expect(mediaTitle("camera", [picked], { files: out.files.slice(0, 1), photos: [] }, new Date(2026, 11, 20, 14, 5))).toBe(
+      "Photo, 20 Dec 14:05",
+    );
   });
 
   const at = new Date(2026, 11, 20, 14, 5);
@@ -54,9 +69,9 @@ describe("readPending", () => {
   const reading = (text: string) => ({ ...deps, readBlob: async () => new Blob([text]) });
 
   it("gives the whole file under its own name", async () => {
-    const out = await readPending({ ...file, size: 3 }, reading("abc"));
+    const out = await readPending({ ...file, size: 3 }, reading("abc"), small);
     expect({ name: out.name, size: out.data.size }).toEqual({ name: "Kế hoạch.md", size: 3 });
-    expect((await readPending(file, reading("abc"))).data.size).toBe(3);
+    expect((await readPending(file, reading("abc"), small)).data.size).toBe(3);
   });
 
   it.each([
@@ -64,6 +79,6 @@ describe("readPending", () => {
     ["empty", {}, reading("")],
     ["unreadable", {}, { ...deps, readBlob: () => Promise.reject(new Error("gone")) }],
   ])("refuses a file that is %s, by name", async (_why, extra, d) => {
-    await expect(readPending({ ...file, ...extra }, d)).rejects.toThrow(/^Kế hoạch\.md couldn't be read, so it wasn't uploaded/);
+    await expect(readPending({ ...file, ...extra }, d, small)).rejects.toThrow(/^Kế hoạch\.md couldn't be read, so it wasn't uploaded/);
   });
 });

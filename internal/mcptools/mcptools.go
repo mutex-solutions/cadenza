@@ -1,6 +1,7 @@
 package mcptools
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // MaxWait caps one wait call: Codex and Cursor end MCP tool calls after about
@@ -25,13 +27,16 @@ type ShowArgs struct {
 	Title       string          `json:"title" jsonschema:"the artifact's title when starting one; also the version's title"`
 	Summary     string          `json:"summary,omitempty" jsonschema:"one or two sentences, markdown"`
 	Template    string          `json:"template,omitempty" jsonschema:"built-in or custom template name, e.g. ui-change; see the templates tool"`
-	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object"`
+	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object; or, with no template, pages: {\"$pages\": [...]}"`
 	Files       []string        `json:"files,omitempty" jsonschema:"local file paths to show as attachments (local server only)"`
 	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"refs of files already uploaded, to show"`
 	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"add a version to this artifact"`
 	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new artifact"`
 	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`
 	Review      bool            `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
+	// Questions go with the post: one notification, answered together.
+	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers"`
+	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"with thread_id: the version open returned, which yours builds on"`
 }
 
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
@@ -50,6 +55,11 @@ type AskArgs struct {
 	Why         string   `json:"why,omitempty" jsonschema:"required without post_id: why you ask, the reason and the facts that matter"`
 	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on yes"`
 	IfNo        string   `json:"if_no,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on no"`
+	At          string   `json:"at,omitempty" jsonschema:"the part of the post the question shows after; needs post_id"`
+	Recommend   string   `json:"recommend,omitempty" jsonschema:"the choice you recommend; it is marked, never picked for your human"`
+	Reason      string   `json:"reason,omitempty" jsonschema:"one line on why you recommend it"`
+	Proposal    string   `json:"proposal,omitempty" jsonschema:"what you propose, markdown; your human approves, changes or rejects it"`
+	Key         string   `json:"key,omitempty" jsonschema:"your own id for this item; it comes back with the answer"`
 }
 
 // Input converts the arguments to the API input with a derived retry id and
@@ -58,7 +68,47 @@ func (a AskArgs) Input() spec.AskInput {
 	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: media.Redact(a.Text), Choices: media.RedactAll(a.Choices),
 		Waiting: a.Waiting, Replaces: a.Replaces, Notify: media.Redact(a.NotifyTitle), NewThread: a.NewThread,
 		Title: media.Redact(a.Title), Review: a.Review, RetryID: RetryID(a),
-		Why: media.Redact(a.Why), IfYes: media.Redact(a.IfYes), IfNo: media.Redact(a.IfNo)}
+		Why: media.Redact(a.Why), IfYes: media.Redact(a.IfYes), IfNo: media.Redact(a.IfNo),
+		At: a.At, Recommend: media.Redact(a.Recommend), Reason: media.Redact(a.Reason), Proposal: media.Redact(a.Proposal), Key: a.Key}
+}
+
+// WithdrawArgs is the withdraw tool's input.
+type WithdrawArgs struct {
+	IDs []string `json:"ids" jsonschema:"your own open questions to take back: question ids, or a post id for every open question you asked on that post"`
+}
+
+// takeQuestions moves questions written into the data, under "$questions" as
+// a data file has them, to Questions, so the rest is the post's content.
+func (a *ShowArgs) takeQuestions() error {
+	raw, ok := a.Data["$questions"]
+	if !ok {
+		return nil
+	}
+	if len(a.Questions) > 0 {
+		return kernel.Invalid(`questions come from "questions" or from "$questions" in data, not both`).WithFix("keep one of the two")
+	}
+	b, err := json.Marshal(raw)
+	if err == nil {
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		err = dec.Decode(&a.Questions)
+	}
+	if err != nil {
+		return kernel.Invalid(`"$questions" is not a list of questions: %v`, err).WithFix(`pass "questions": [{"text": "…"}]`)
+	}
+	delete(a.Data, "$questions")
+	return nil
+}
+
+// RedactQuestions hides secret-looking text in questions sent with a post.
+func RedactQuestions(qs []spec.PostQuestion) []spec.PostQuestion {
+	out := make([]spec.PostQuestion, len(qs))
+	for i, q := range qs {
+		q.Text, q.Reason, q.Proposal, q.Group = media.Redact(q.Text), media.Redact(q.Reason), media.Redact(q.Proposal), media.Redact(q.Group)
+		q.Choices, q.Recommend = media.RedactAll(q.Choices), media.Redact(q.Recommend)
+		out[i] = q
+	}
+	return out
 }
 
 // MakeTemplateArgs is the make-template tool's input.
@@ -68,13 +118,13 @@ type MakeTemplateArgs struct {
 
 // WaitArgs is the wait tool's input.
 type WaitArgs struct {
-	QuestionID string `json:"question_id" jsonschema:"the id returned by ask, or the request id returned by share"`
+	QuestionID string `json:"question_id" jsonschema:"the question id returned by ask, the post id of a post sent with questions (all its answers), or the request id returned by share"`
 	Seconds    int    `json:"seconds,omitempty" jsonschema:"how long to wait in this call, at most 45; call again to keep waiting"`
 }
 
 // ReplyArgs is the reply tool's input.
 type ReplyArgs struct {
-	ReplyID string `json:"reply_id" jsonschema:"the comment's id from responses"`
+	ReplyID string `json:"reply_id" jsonschema:"the comment's id from inbox"`
 	Text    string `json:"text" jsonschema:"your answer, e.g. fixed in round 2"`
 }
 
@@ -84,12 +134,23 @@ type DoneArgs struct {
 	Summary  string `json:"summary,omitempty"`
 }
 
+// ArchiveArgs is the archive tool's input.
+type ArchiveArgs struct {
+	Artifact string `json:"artifact" jsonschema:"the artifact's id"`
+}
+
 // OpenArgs is the open tool's input.
 type OpenArgs struct {
 	HTML     bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
 	Artifact string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
+	Edit     bool   `json:"edit,omitempty" jsonschema:"ask your human to let you add versions to it, not only read it"`
 	Seconds  int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
+}
+
+// Ask is what the tool's input asks Open for.
+func (a OpenArgs) Ask() Ask {
+	return Ask{Ref: a.Artifact, Reason: a.Reason, Edit: a.Edit, Wait: a.Wait()}
 }
 
 // Wait is how long this call may wait for an answer to an access request.
@@ -126,11 +187,14 @@ type Backend interface {
 	Show(ctx context.Context, in ShowArgs) (any, error)
 	Ask(ctx context.Context, in spec.AskInput) (any, error)
 	Wait(ctx context.Context, questionID string, d time.Duration) (any, error)
+	// Withdraw takes back the session's own open questions.
+	Withdraw(ctx context.Context, ids []string) (any, error)
 	// Responses returns new replies and acknowledges them once they are
 	// safely delivered (files saved, for the local server).
 	Responses(ctx context.Context) (any, error)
 	Reply(ctx context.Context, replyID, text string) (any, error)
 	Done(ctx context.Context, threadID, summary string) (any, error)
+	Archive(ctx context.Context, id string) (any, error)
 	Threads(ctx context.Context) (any, error)
 	// List is what exists at the session's level, marked read or ask.
 	List(ctx context.Context) (any, error)
@@ -150,11 +214,18 @@ type Backend interface {
 // Instructions is sent to MCP clients on connect.
 const Instructions = "Cadenza lets you post your work to your human and ask them questions; they answer from their phone. " +
 	"Prefer templates (see the templates tool). ask returns at once: keep working, then call wait or inbox later. " +
+	"Several questions about one piece of work go with its post (questions), not on a web page. " +
 	"list shows what you may read or ask for; open reads it, or asks your human."
+
+// pagesHelp tells an agent how to lay out pages with no template, with an
+// example that posts as it is.
+const pagesHelp = "For long work pass pages as data, with no template: each page has an id, a title and blocks (the blocks of templates, " +
+	"each with block and value, and optionally name, label and folded). Markdown links go to a page (#id) or a named block on it (#id/name), as in the example. " +
+	"At most 64 pages, 30 blocks on a page, 96 in all. Example: " + template.LayoutExample
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "done", "archive", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -165,7 +236,7 @@ var Calls = map[string][]string{
 	"list":      {"artifacts"},
 	"artifacts": {"threads"},
 	"open":      {"artifacts", "artifact", "artifact-request", "access-request-wait"},
-	"wait":      {"wait", "share-wait"},
+	"wait":      {"wait", "share-wait", "post-answers"},
 }
 
 // ToolNames are the tools Register adds, so the agent guide can cover them.
@@ -188,29 +259,45 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return e.Summary + extra
 	}
 	s.AddReceivingMiddleware(readableArgumentErrors)
-	add(s, "post", desc("post", " Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters."), func(ctx context.Context, in ShowArgs) (any, error) {
+	post := strings.Replace(desc("post", ""), "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
+	add(s, "post", post+" Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters. "+pagesHelp, func(ctx context.Context, in ShowArgs) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
 		in.Title, in.Summary, in.NotifyTitle = media.Redact(in.Title), media.Redact(in.Summary), media.Redact(in.NotifyTitle)
+		if err := in.takeQuestions(); err != nil {
+			return nil, err
+		}
+		in.Questions = RedactQuestions(in.Questions)
 		return b.Show(ctx, in)
 	})
 	add(s, "ask", desc("ask", ""), func(ctx context.Context, in AskArgs) (any, error) {
 		return b.Ask(ctx, in.Input())
 	})
-	add(s, "wait", desc("wait", " Each call waits at most 45 s."), func(ctx context.Context, in WaitArgs) (any, error) {
-		d := time.Duration(in.Seconds) * time.Second
-		if d <= 0 || d > MaxWait {
-			d = MaxWait
-		}
-		return b.Wait(ctx, in.QuestionID, d)
+	add(s, "withdraw", desc("withdraw", ""), func(ctx context.Context, in WithdrawArgs) (any, error) {
+		return b.Withdraw(ctx, in.IDs)
 	})
-	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Responses(ctx) })
+	waits := strings.Replace(desc("wait", ""), "The server holds the request up to 30 s;", "Each call waits at most 45 s;", 1)
+	add(s, "wait", waits, func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
+	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) {
+		out, err := b.Responses(ctx)
+		if r, ok := out.(spec.ResponsesOutput); ok {
+			r.NextStep = toolFix(r.NextStep)
+			out = r
+		}
+		return out, err
+	})
 	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) {
 		return b.Reply(ctx, in.ReplyID, media.Redact(in.Text))
 	})
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
 		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
+	})
+	add(s, "archive", desc("archive", ""), func(ctx context.Context, in ArchiveArgs) (any, error) {
+		if strings.TrimSpace(in.Artifact) == "" {
+			return nil, kernel.Invalid("artifact is required").WithFix(`pass "artifact": the id of what you made`)
+		}
+		return b.Archive(ctx, in.Artifact)
 	})
 	add(s, "artifacts", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
 	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })
@@ -242,6 +329,22 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	}
 }
 
+// wait is the wait tool: for a question, a post's questions or a share request.
+func wait(ctx context.Context, b Backend, in WaitArgs) (any, error) {
+	d := time.Duration(in.Seconds) * time.Second
+	if d <= 0 || d > MaxWait {
+		d = MaxWait
+	}
+	if strings.TrimSpace(in.QuestionID) == "" {
+		return nil, kernel.Invalid("question_id is required").WithFix(`pass "question_id": the id from ask, or a request id from share`)
+	}
+	if kernel.HasPrefix(in.QuestionID, "ar") {
+		return nil, kernel.Invalid("%s is a request to open an artifact, not a question", in.QuestionID).
+			WithFix("call open with the same artifact again, " + WaitWithSeconds)
+	}
+	return b.Wait(ctx, in.QuestionID, d)
+}
+
 func add[In any](s *mcp.Server, name, description string, fn func(context.Context, In) (any, error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		out, err := fn(ctx, in)
@@ -267,11 +370,14 @@ func (a ShowArgs) check() error {
 	switch {
 	case strings.TrimSpace(a.Title) == "" && a.ThreadID == "":
 		return kernel.Invalid("title is required").WithFix(`pass "title": "what this is"`)
-	case a.Data != nil && a.Template == "":
-		return kernel.Invalid("data needs a template").WithFix(`pass "template": a name from the templates tool`)
+	case a.Data != nil && a.Template == "" && !a.Pages():
+		return kernel.Invalid("data needs a template, or pages").
+			WithFix(`pass "template": a name from the templates tool, or "data": {"$pages": [...]} as in this tool's description`)
+	case a.Template != "" && a.Pages():
+		return kernel.Invalid(`"$pages" can't be used with a template`).WithFix(`leave out "template", or fill the template's slots`)
 	case a.Template != "" && a.Data == nil:
 		return kernel.Invalid("template needs data").WithFix(`pass "data": {"slot": …}; see the templates tool with that name`)
-	case a.Template == "" && len(a.Files) == 0 && len(a.FileRefs) == 0:
+	case a.Template == "" && !a.Pages() && len(a.Files) == 0 && len(a.FileRefs) == 0:
 		return kernel.Invalid("nothing to post").WithFix(`pass "template" with "data", or files`)
 	}
 	return nil
@@ -315,6 +421,12 @@ func RetryID(v any) string {
 	b, _ := json.Marshal(v)
 	h := sha256.Sum256(b)
 	return "auto-" + hex.EncodeToString(h[:12])
+}
+
+// Pages reports whether the data is laid out as pages, with no template.
+func (a ShowArgs) Pages() bool {
+	_, ok := a.Data[template.PagesKey]
+	return ok
 }
 
 // DataJSON returns the template data as JSON, or nil when there is none.

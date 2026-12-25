@@ -39,7 +39,7 @@ func TestHiddenRowsDontTakeListSlots(t *testing.T) {
 		}
 	}
 	s := &Service{store: storeOf{Repo: repo}}
-	p := permissiondomain.NewPolicy(v, permissiondomain.LevelSameMachine, hidden, nil)
+	p := permissiondomain.NewPolicy(v, permissiondomain.PolicyData{Level: permissiondomain.LevelSameMachine, Settings: hidden})
 	out, err := s.listVisible(context.Background(), Actor{Owner: "o_1", MachineID: "m_1", SessionID: "s_1"}, p, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +86,8 @@ func (c *countingPerms) Policy(context.Context, permissiondomain.Viewer, string)
 }
 
 // agentThreadReads is how many reads AgentThreads makes on a machine with
-// mine of the session's own threads and idle of a finished session's.
+// mine of the session's own threads and idle of a finished session's, which
+// it does not list: they are not its own.
 func agentThreadReads(t *testing.T, mine, idle int) int {
 	t.Helper()
 	a := Actor{Owner: "o_1", MachineID: "m_1", SessionID: "s_1", Agent: "claude"}
@@ -94,21 +95,19 @@ func agentThreadReads(t *testing.T, mine, idle int) int {
 	repo := &machineRepo{}
 	for i := range mine + idle {
 		th := Thread{ID: fmt.Sprintf("t_%d", i), Owner: "o_1", Author: permissiondomain.AuthorAgent, MachineID: "m_1", SessionID: "s_1"}
-		var h Holder
 		if i >= mine {
 			th.SessionID = "s_old"
-			h = Holder{Found: true, Agent: "claude", LastUsed: now.Add(-AdoptAfterIdle)}
 		}
-		repo.rows = append(repo.rows, ThreadRow{Thread: th, Holder: h})
+		repo.rows = append(repo.rows, ThreadRow{Thread: th})
 	}
-	perms := &countingPerms{policy: permissiondomain.NewPolicy(a.viewer(), permissiondomain.LevelSameMachine, nil, nil)}
+	perms := &countingPerms{policy: permissiondomain.NewPolicy(a.viewer(), permissiondomain.PolicyData{Level: permissiondomain.LevelSameMachine})}
 	s := &Service{store: storeOf{Repo: repo}, perms: perms, clock: kernel.NewFakeClock(now)}
 	out, err := s.AgentThreads(context.Background(), a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Threads) != mine+idle {
-		t.Fatalf("listed %d threads, want %d", len(out.Threads), mine+idle)
+	if len(out.Threads) != mine {
+		t.Fatalf("listed %d threads, want its own %d", len(out.Threads), mine)
 	}
 	return repo.reads + perms.loads
 }

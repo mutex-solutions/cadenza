@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strings"
+	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -44,7 +46,8 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	}
 	m := f.Manifest
 	// Refused before the owner is asked about the sender and before any of the file's bytes are stored.
-	if err := checkManifest(m); err != nil {
+	sender, err := checkManifest(m)
+	if err != nil {
 		return OpenFileOutput{}, err
 	}
 	known, err := s.known(ctx, owner, m.Sender.Key)
@@ -52,7 +55,7 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 		return OpenFileOutput{}, err
 	}
 	out := OpenFileOutput{Status: OpenFileNeedsOK, Title: m.Artifact.Title, Version: m.Artifact.Version,
-		Files: len(f.Files()), Sender: FileSender{Name: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), New: !known}}
+		Files: len(f.Files()), Sender: FileSender{Name: sender, Fingerprint: m.Sender.Fingerprint(), New: !known}}
 	if !known && !in.Accept {
 		return out, nil
 	}
@@ -72,20 +75,24 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	if known {
 		return out, nil
 	}
-	return out, s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), m.Sender.Name)
+	return out, s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), sender)
 }
 
-// checkManifest refuses a sender name that could pose as other text and files named like a secrets file.
-func checkManifest(m cadenzafile.Manifest) error {
-	if err := checkName(m.Sender.Name); err != nil {
-		return kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
+// checkManifest refuses files named like a secrets file and a sender name
+// with control characters, and returns the name as it may be shown. Text
+// direction marks are taken out, not refused: earlier versions wrote them, and
+// Arabic and Hebrew keyboards type them.
+func checkManifest(m cadenzafile.Manifest) (string, error) {
+	name := kernel.CleanName(m.Sender.Name)
+	if strings.IndexFunc(m.Sender.Name, unicode.IsControl) >= 0 || checkName(name) != nil {
+		return "", kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
 	}
 	for _, ref := range m.Artifact.Files {
 		if err := media.RefuseSecretFile(ref.Name); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return name, nil
 }
 
 // fetch copies the stored file to a temporary file, which ZIP reading needs.
@@ -158,7 +165,7 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	if err != nil {
 		return "", err
 	}
-	from := library.FileOrigin{Sender: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
+	from := library.FileOrigin{Sender: kernel.CleanName(m.Sender.Name), Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
 		Version: m.Artifact.Version, OpenedAt: kernel.Millis(s.d.Clock.Now())}
 	if source != "" {
 		from.Source, from.ArtifactID = source, m.Artifact.ID

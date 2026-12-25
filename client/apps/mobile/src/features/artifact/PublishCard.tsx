@@ -1,7 +1,18 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, agentReasonNote, agoText, repoName, serverHas } from "@cadenza/app-state";
+import {
+  NO_TOLD_AFTER_MS,
+  agentLabel,
+  agentReasonNote,
+  agoText,
+  publishDecision,
+  publishScope,
+  repoName,
+  serverHas,
+  undoneLateLine,
+} from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { PublishRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -9,6 +20,7 @@ import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { CardButton } from "./CardButton";
 import { req as reqStyle } from "./requestCard";
+import { useSettled } from "./useSettled";
 
 /**
  * Where an agent wants to publish or send this: a share host, or a person.
@@ -19,14 +31,18 @@ export function publishWhere(r: PublishRequest): string {
   return `publish this to ${r.host || "a public server"}`;
 }
 
-/** An agent asks to publish one of your artifacts to a share host, or send it to a person, with its own unverified reason. */
-export function PublishCard(props: { req: PublishRequest; session?: Session; onDone: () => void }) {
+/**
+ * An agent asks to publish one of your artifacts to a share host, or send it to a person, with its own unverified reason.
+ * Allow sends the version the card names.
+ */
+export function PublishCard(props: { req: PublishRequest; session?: Session; above?: number; onDone: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { req, session } = props;
+  const settled = useSettled(JSON.stringify([req.id, req.version, props.above]));
   const agent = session ? agentLabel(session.agent) : agentLabel(req.agent) || "An agent";
   const machine = session?.machine ?? req.machine_id;
   const person = req.dest === "person" || (!!req.to && !req.host);
@@ -34,23 +50,32 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
   async function decide(decision: "allow" | "deny") {
     setBusy(true);
     setError("");
+    const pressed = Date.now();
     try {
-      await client.call("publish-request-decide", { params: { id: req.id }, body: { decision } });
+      await client.call("publish-request-decide", { params: { id: req.id }, body: publishDecision(req, decision) });
       // Only a no has Undo: an allowed copy is out already. An older server can't take a no back.
-      const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen() : undefined;
-      toast(decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed", undo);
+      const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen(pressed) : undefined;
+      toast(
+        decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed",
+        undo,
+        undo && NO_TOLD_AFTER_MS,
+      );
       props.onDone();
     } catch (err) {
       setError(errorText(err));
+      // Refused because the work has a newer version: read the request again, to decide about that one.
+      if (err instanceof ApiError && err.status === 409) props.onDone();
     } finally {
       setBusy(false);
     }
   }
 
-  // Undo takes the no back and the request waits here again.
-  async function reopen() {
+  // Undo takes the no back and the request waits here again. So late that the agent may have heard the no, it says so.
+  async function reopen(pressed: number) {
     try {
       await client.call("publish-request-undo", { params: { id: req.id } });
+      const late = undoneLateLine(req, pressed);
+      if (late) toast(late);
       props.onDone();
     } catch (err) {
       toast(errorText(err));
@@ -78,9 +103,10 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
           <Text style={[reqStyle.small, { color: colors.muted }]}>{agentReasonNote}</Text>
         </View>
       ) : null}
+      <Text style={[reqStyle.body, { color: colors.text, fontWeight: "700" }]}>{publishScope(req)}</Text>
       <Text style={[reqStyle.small, { color: colors.muted }]}>
         {person
-          ? "They get a read-only copy of this version."
+          ? "They get a read-only copy."
           : "Anyone with the link could read it. A public copy can't be taken back from people who already saw it."}
       </Text>
       {error ? <Text style={[reqStyle.small, { color: colors.danger }]}>{error}</Text> : null}
@@ -92,6 +118,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
             label={person ? "Allow sending" : "Allow publishing"}
             primary
             onPress={() => void decide("allow")}
+            disabled={!settled}
             busy={busy}
           />
         </View>

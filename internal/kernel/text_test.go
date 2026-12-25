@@ -23,6 +23,34 @@ func TestCheckText(t *testing.T) {
 	}
 }
 
+func TestCheckCharsCountsCharacters(t *testing.T) {
+	for v, ok := range map[string]bool{
+		"":                     true,
+		strings.Repeat("ế", 8): true, // 24 bytes
+		strings.Repeat("🎹", 8): true,
+		strings.Repeat("ế", 9): false,
+		"\xff":                 false,
+		"a\x00b":               false,
+	} {
+		err := CheckChars("title", v, 8)
+		if ok != (err == nil) || (err != nil && !Is(err, KindInvalid)) {
+			t.Errorf("CheckChars(%q) = %v, want ok %v", v, err, ok)
+		}
+	}
+}
+
+func TestClipCharsCutsBetweenCharacters(t *testing.T) {
+	for _, c := range []struct {
+		v     string
+		limit int
+		want  string
+	}{{"ab", 5, "ab"}, {"ab", 2, "ab"}, {"héllo", 2, "hé"}, {"🎹🎹", 1, "🎹"}, {"a", 0, ""}} {
+		if got := ClipChars(c.v, c.limit); got != c.want {
+			t.Errorf("ClipChars(%q, %d) = %q, want %q", c.v, c.limit, got, c.want)
+		}
+	}
+}
+
 func TestNamesAreOneLineOfPlainText(t *testing.T) {
 	for name, clean := range map[string]string{
 		"":                       "",

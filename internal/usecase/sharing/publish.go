@@ -45,20 +45,21 @@ func (s *Service) checkSyncVersion(ctx context.Context, owner kernel.OwnerID, ar
 }
 
 // outgoing is a copy about to leave: whose artifact, the version frozen,
-// whether it follows the original, and the agent it is sent by ("" for
-// the owner).
+// whether it follows the original, and the agent it is sent by on which
+// computer ("" for the owner).
 type outgoing struct {
 	owner      kernel.OwnerID
 	artifactID string
 	snap       library.Snapshot
 	sync       bool
 	sentBy     string
+	machineID  string
 	// sentID is the stable id of the sent copy for an owner-approved request
 	// that may be retried; empty for other copies.
 	sentID string
-	// ownWork: an agent published its own work without asking, which
-	// notifies the owner (copy.published).
-	ownWork bool
+	// unasked: an agent published it without asking, which notifies the
+	// owner (copy.published).
+	unasked bool
 }
 
 func original(owner kernel.OwnerID, artifactID string, snap library.Snapshot) sharingdomain.Original {
@@ -66,7 +67,7 @@ func original(owner kernel.OwnerID, artifactID string, snap library.Snapshot) sh
 }
 
 func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing) (SentCopy, error) {
-	owner, artifactID, snap, sync, sentBy := o.owner, o.artifactID, o.snap, o.sync, o.sentBy
+	owner, artifactID, snap := o.owner, o.artifactID, o.snap
 	if !h.Publishes {
 		return SentCopy{}, kernel.Forbidden("publishing to %s is turned off", h.Name).
 			WithFix("turn it on in Settings → Sharing → %s", h.Name)
@@ -74,48 +75,53 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err
 	}
+	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePublic, o.sync, s.d.Clock.Now())
+	if o.sentID != "" {
+		sent.ID = o.sentID
+	}
+	sent.HostID = h.ID
+	sent.SentBy, sent.MachineID, sent.SyncSet = o.sentBy, o.machineID, !o.unasked
+	release, err := s.claimCopy(sent)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	defer release()
 	latest, err := s.latestVersion(ctx, owner, artifactID, snap.Version)
 	if err != nil {
 		return SentCopy{}, err
 	}
-	conn := Conn{URL: h.URL, Key: h.Key}
-	if err := s.pushFiles(ctx, owner, conn, snap.Files); err != nil {
-		return SentCopy{}, err
-	}
-	out, err := s.remote(conn).Create(ctx, conn, s.incoming(sharingdomain.AudiencePublic, "", sentBy, artifactID, snap))
+	keepsIDs, err := s.pushFiles(ctx, owner, Conn{URL: h.URL, Key: h.Key}, snap.Files)
 	if err != nil {
 		return SentCopy{}, err
 	}
-	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePublic, sync, s.d.Clock.Now())
-	if o.sentID != "" {
-		sent.ID = o.sentID
-	}
-	sent.HostID, sent.RemoteID, sent.Link, sent.SentBy = h.ID, out.ID, out.Link, sentBy
-	if err := s.keepSent(ctx, sent, h.Name, o.ownWork); err != nil {
+	in := s.incoming(sharingdomain.AudiencePublic, "", artifactID, snap)
+	if _, err := s.createOn(ctx, h, sent, in, keepsIDs, o.unasked); err != nil {
 		return SentCopy{}, err
 	}
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{}), nil
 }
 
-func (s *Service) incoming(audience, to, sentBy, artifactID string, snap library.Snapshot) IncomingCopy {
-	c := contentOf(snap)
-	return IncomingCopy{Audience: audience, To: to, SentBy: sentBy, Content: c,
-		Origin: CopyOrigin{Source: s.d.BaseURL, ArtifactID: artifactID, Version: c.Version, Author: c.Author, At: kernel.Millis(s.d.Clock.Now())}}
+func (s *Service) incoming(audience, to, artifactID string, snap library.Snapshot) IncomingCopy {
+	return IncomingCopy{Audience: audience, To: to, Content: contentOf(snap),
+		Origin: CopyOrigin{Source: s.d.BaseURL, ArtifactID: artifactID, Version: snap.Version, At: kernel.Millis(s.d.Clock.Now())}}
 }
 
 // pushFiles copies the version's files to the host, reading them here
-// through short-lived signed links.
-func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, refs []media.FileRef) error {
-	if len(refs) == 0 {
-		return nil
-	}
+// through short-lived signed links, and reports whether the host keeps the
+// ids of the copies it is sent. It asks with no files too, to learn that:
+// a host that keeps no ids refuses an empty list.
+func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, refs []media.FileRef) (keepsIDs bool, err error) {
 	srcs := make([]FileSource, 0, len(refs))
 	for _, ref := range refs {
 		u, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)
 		if err != nil {
-			return err
+			return false, err
 		}
 		srcs = append(srcs, FileSource{Ref: ref, URL: u.URL})
 	}
-	return s.remote(c).Upload(ctx, c, srcs)
+	keepsIDs, err = s.remote(c).Upload(ctx, c, srcs)
+	if len(refs) == 0 && kernel.Is(err, kernel.KindInvalid) {
+		return false, nil
+	}
+	return keepsIDs, err
 }

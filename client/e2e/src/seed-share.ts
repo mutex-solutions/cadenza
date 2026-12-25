@@ -1,7 +1,7 @@
 import { makeCanvas, newVersion } from "./canvas.ts";
 import type { Owner } from "./owner.ts";
 import { signInOwner } from "./owner.ts";
-import { startShareHost, type RunningServer } from "./server.ts";
+import { startShareHost, type OwnServer } from "./server.ts";
 
 /** The share host: where public copies of your artifacts live. */
 const shareHostName = "Mutex share";
@@ -9,7 +9,7 @@ const shareHostName = "Mutex share";
 /** A share host the scenario uses, with its server (stopped with the worker's). */
 export interface SeededHost {
   readonly id: string;
-  readonly server: RunningServer;
+  readonly server: OwnServer;
   /** The host's own owner: someone else, who can send you a .cadenza file. */
   readonly owner: Owner;
 }
@@ -33,6 +33,18 @@ export async function seedShareHost(owner: Owner, canvasId: string | undefined):
   } catch (e) {
     await server.stop();
     throw e;
+  }
+}
+
+/** Runs run while agents have to ask before they publish to the host, then lets them publish again. */
+export async function whileAgentsAsk<T>(owner: Owner, host: Pick<SeededHost, "id">, run: () => Promise<T>): Promise<T> {
+  const allow = (agents_may_publish: boolean) =>
+    owner.client.call("share-host-set", { params: { id: host.id }, body: { agents_may_publish } });
+  await allow(false);
+  try {
+    return await run();
+  } finally {
+    await allow(true);
   }
 }
 

@@ -1,8 +1,11 @@
 package cadenzafile
 
 import (
+	"html/template"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
@@ -34,4 +37,82 @@ func TestPageEscapesEveryField(t *testing.T) {
 	if n := strings.Count(page, "&lt;script&gt;alert(1)"); n < 7 {
 		t.Errorf("%d of the 7 fields shown as text: %s", n, page)
 	}
+}
+
+// testdata/page.html is the page as an html/template, which picks the
+// escaping of every value by itself. Page must give the same bytes for any
+// file. To change the page, change both.
+var reference = template.Must(template.New("page").Parse(func() string {
+	b, err := os.ReadFile("testdata/page.html")
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}()))
+
+func referencePage(t testing.TB, m Manifest, c Content) string {
+	t.Helper()
+	type file struct{ SHA256, Name, Size string }
+	var files []file
+	for _, f := range m.Artifact.kept() {
+		files = append(files, file{f.SHA256, f.Name, media.HumanSize(f.Size)})
+	}
+	var b strings.Builder
+	err := reference.Execute(&b, map[string]any{
+		"Title": m.Artifact.Title, "Version": m.Artifact.Version, "Sender": m.Sender.Name, "Fingerprint": m.Sender.Fingerprint(),
+		"When": time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006"), "Body": c.Body, "Text": c.Text, "Files": files,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func comparePages(t *testing.T, s string, when int64) {
+	t.Helper()
+	files := []media.FileRef{{SHA256: s, Name: s, Size: when}, {SHA256: "0f" + s, Name: s + ".png", Size: 1 << 20}}
+	sender := Sender{Name: s, Key: s}
+	cases := map[string]struct {
+		m Manifest
+		c Content
+	}{
+		"empty":       {},
+		"text only":   {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: 1}}, Content{Body: s}},
+		"filled only": {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: -3}}, Content{Text: s}},
+		"files only":  {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: 40, Files: files[:1]}}, Content{}},
+		"everything":  {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: 2, Files: files}}, Content{Body: s, Text: s + s}},
+	}
+	for name, c := range cases {
+		got, err := Page(c.m, c.c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := referencePage(t, c.m, c.c); string(got) != want {
+			t.Errorf("%s page with %q differs from the template.\n got: %s\nwant: %s", name, s, got, want)
+		}
+	}
+}
+
+// nasty are texts that each escaping rule treats differently.
+var nasty = []string{
+	"", "Plan", `"'><script>alert(1)</script>`, "a+b & c < d > e", "nul\x00byte", "bad utf8 \xff\xfe end", "línea ‑ 日本語 🎼",
+	"javascript:alert(1)", "../../etc/passwd", "a b(c)'d\"", "%41%zz%", "100%", "back\\slash", "tab\there\r\n", "\u2028",
+	"<!-- c -->", "</pre></style>", "{{.Title}}", "?q=1&r=2#f", "0f3a",
+}
+
+func TestPageMatchesTheTemplate(t *testing.T) {
+	for _, s := range nasty {
+		comparePages(t, s, 1766620800000)
+	}
+	for c := range 256 {
+		comparePages(t, "a"+string([]byte{byte(c)})+"1", int64(c)<<40)
+		comparePages(t, "%"+string([]byte{byte(c)}), -int64(c)<<44)
+	}
+}
+
+func FuzzPageMatchesTheTemplate(f *testing.F) {
+	for _, s := range nasty {
+		f.Add(s, int64(0))
+	}
+	f.Fuzz(func(t *testing.T, s string, when int64) { comparePages(t, s, when) })
 }

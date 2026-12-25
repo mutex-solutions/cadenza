@@ -73,6 +73,9 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 		{"posts", func() error { return r.q.PurgePosts(ctx, db.PurgePostsParams{OwnerID: o, ThreadID: id}) }},
 		{"questions", func() error { return r.q.PurgeQuestions(ctx, db.PurgeQuestionsParams{OwnerID: o, ThreadID: id}) }},
 		{"replies", func() error { return r.q.PurgeReplies(ctx, db.PurgeRepliesParams{OwnerID: o, ThreadID: id}) }},
+		{"receipts", func() error {
+			return r.q.PurgeAnswerReceipts(ctx, db.PurgeAnswerReceiptsParams{OwnerID: o, ThreadID: id})
+		}},
 		{"reads", func() error {
 			return r.q.PurgeArtifactReads(ctx, db.PurgeArtifactReadsParams{OwnerID: o, ArtifactID: id})
 		}},
@@ -81,6 +84,12 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 		}},
 		{"file uses", func() error {
 			return r.q.PurgeArtifactFiles(ctx, db.PurgeArtifactFilesParams{OwnerID: o, ThreadID: id})
+		}},
+		{"agent's archive", func() error {
+			return r.q.EndAgentArchive(ctx, db.EndAgentArchiveParams{OwnerID: o, ArtifactID: id})
+		}},
+		{"unsent marks", func() error {
+			return r.q.PurgeUnsentMarks(ctx, db.PurgeUnsentMarksParams{OwnerID: o, ArtifactID: id})
 		}},
 		{"notifications", func() error {
 			return r.q.PurgeNotifications(ctx, db.PurgeNotificationsParams{OwnerID: o, ThreadID: id})
@@ -219,8 +228,9 @@ func (r *repo) forgetFiles(ctx context.Context, owner string, shas []string) err
 	return nil
 }
 
-// PendingFiles lists the files whose bytes still need deleting.
-func (r *repo) PendingFiles(ctx context.Context, limit int) ([]string, error) {
-	shas, err := r.q.ListPendingFiles(ctx, int64(limit))
+// PendingFiles lists the files whose bytes still need deleting, after the
+// hash after.
+func (r *repo) PendingFiles(ctx context.Context, after string, limit int) ([]string, error) {
+	shas, err := r.q.ListPendingFiles(ctx, db.ListPendingFilesParams{AfterSha256: after, RowLimit: int64(limit)})
 	return shas, wrap(err, "list pending file deletions")
 }

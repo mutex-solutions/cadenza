@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -170,5 +172,50 @@ func TestRetentionDeletesOldArchived(t *testing.T) {
 		if gone, _ := f.Store.Library().WasDeleted(ctx, f.owner, id); gone != want {
 			t.Errorf("%s deleted = %v, want %v", id, gone, want)
 		}
+	}
+}
+
+// rearchiveStore unarchives and archives an artifact again right after the
+// sweep listed it.
+type rearchiveStore struct {
+	library.Store
+	after func()
+}
+
+func (s *rearchiveStore) ArchivedBefore(ctx context.Context, owner kernel.OwnerID, before time.Time, limit int) ([]string, error) {
+	ids, err := s.Store.ArchivedBefore(ctx, owner, before, limit)
+	s.after()
+	return ids, err
+}
+
+// Archiving an artifact again starts its days anew, also while a sweep runs.
+func TestRetentionKeepsAnArtifactArchivedAgainDuringTheSweep(t *testing.T) {
+	f := setup(t)
+	id := f.post(t, "plan")
+	status := func(to string) {
+		t.Helper()
+		if err := f.Library.SetThreadStatus(ctx, f.owner, id, library.ThreadStatusInput{Status: to}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status(librarydomain.ThreadArchived)
+	if _, err := f.Library.SetRetention(ctx, f.owner, 30); err != nil {
+		t.Fatal(err)
+	}
+	f.Clock.Advance(30 * 24 * time.Hour)
+	lib := library.NewService(library.Deps{
+		Store: &rearchiveStore{Store: f.Store.Library(), after: func() {
+			status(librarydomain.ThreadActive)
+			status(librarydomain.ThreadArchived)
+		}},
+		Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{}, Clock: f.Clock, Publisher: f.Bus,
+		Permissions: f.Permission, Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL,
+	})
+	res, err := lib.Sweep(ctx)
+	if err != nil || res.Expired != 0 {
+		t.Fatalf("sweep: %+v %v, want nothing expired", res, err)
+	}
+	if gone, err := f.Store.Library().WasDeleted(ctx, f.owner, id); err != nil || gone {
+		t.Fatalf("deleted = %v (%v), though it was archived just now", gone, err)
 	}
 }

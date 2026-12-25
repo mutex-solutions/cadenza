@@ -78,9 +78,9 @@ test("] ] and J go to the next section, [ [ and K back, with focus on the headin
 });
 
 test("v goes to the versions; h l and the arrows change the version", async ({ app, page }) => {
-  const id = await app.arrive("kb-versions", { session: "s1", title: "Keyboard versions", template: "note" });
+  const id = await app.arrive("kb-versions", { session: "extra", title: "Keyboard versions", template: "note" });
   const data = JSON.stringify(await exampleData("note"));
-  await app.agent("s1").json(["post", "--artifact", id, "--title", "Keyboard versions, again", "--template", "note", "--data", data]);
+  await app.agent("extra").json(["post", "--artifact", id, "--title", "Keyboard versions, again", "--template", "note", "--data", data]);
   await app.open("kb-versions");
   const tab = (n: number) => page.getByRole("tablist", { name: "Versions" }).getByRole("tab", { name: new RegExp(`^Version ${n}\\b`) });
   await expect(tab(2)).toHaveAttribute("aria-selected", "true");
@@ -116,7 +116,7 @@ test("v says so when there is only one version", async ({ app, page }) => {
 });
 
 test("c writes a comment where letters are letters, and s and * star", async ({ app, page }) => {
-  const id = await app.arrive("kb-comment", { session: "s1", title: "Keyboard comment", template: "note" });
+  const id = await app.arrive("kb-comment", { session: "extra", title: "Keyboard comment", template: "note" });
   await app.open("kb-comment");
   await press(page, "c");
   const dialog = app.dialog("Comment");
@@ -267,7 +267,7 @@ test("g n and g p open the next and the previous artifact; H goes to the sidebar
 });
 
 test("r goes to what an agent asks, a approves, ctrl Z takes it back and c asks for changes", async ({ app, page }) => {
-  await app.arrive("kb-approve", { session: "s1", title: "Keyboard approve", template: "note", review: true });
+  await app.arrive("kb-approve", { session: "extra", title: "Keyboard approve", template: "note", review: true });
   await app.open("kb-approve");
   const card = app.card(/wants your OK/);
   await expect(card.getByRole("button", { name: /^Approve/ })).toHaveAttribute("aria-keyshortcuts", "a");
@@ -331,7 +331,7 @@ test("a goes to the answers, 1 to 9 pick one, the arrows change it and enter sen
 });
 
 test("n says no and a says yes to an agent that wants to read it", async ({ app, page }) => {
-  const id = await app.arrive("kb-read", { session: "s1", title: "Keyboard read request", template: "note" });
+  const id = await app.arrive("kb-read", { session: "extra", title: "Keyboard read request", template: "note" });
   await app.agent("s3").run(["open", id, "--reason", "I need the dates"]);
   await app.open("kb-read");
   const card = app.card(/wants to read/);
@@ -351,7 +351,7 @@ test("n says no and a says yes to an agent that wants to read it", async ({ app,
 
   await app.agent("s4").run(["open", id, "--reason", "I need the dates too"]);
   await page.reload();
-  // The row in the sidebar says "wants to read" too: wait for the card's own button.
+  // The row in the sidebar says that it asks, too: wait for the card's own button.
   await expect(card.getByRole("button", { name: /^Allow on/ })).toBeVisible();
   await expect(card).toContainText("I need the dates too");
   await press(page, "a");

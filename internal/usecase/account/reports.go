@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -23,23 +24,25 @@ type NewReport struct {
 // OnReport sets what tells the admins about a report once it is stored.
 func (s *Service) OnReport(f func(ctx context.Context, id string, by kernel.OwnerID)) { s.onReport = f }
 
+// maxReasons is how long an open report's reason grows as the same person
+// reports the same copy again with other reasons.
+const maxReasons = 3 * maxReason
+
 // FileReport records a report for the admins (the hook for blocking and
 // Report this page). It returns the report's id. Reporting the same copy
 // again while the first report is open returns that one and tells nobody,
-// unless the copy holds something else by now.
+// unless the copy holds something else by now; a reason the open report
+// doesn't have yet is added to it.
 func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) {
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
 	}
-	if len(in.Snapshot) > MaxSnapshot {
-		in.Snapshot = clip(in.Snapshot, MaxSnapshot)
-	}
-	reporter := clip(in.Reporter, maxName)
+	reporter := kernel.ClipChars(strings.TrimSpace(in.Reporter), maxName)
 	if reporter == "" {
 		reporter = "a visitor"
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
-		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: in.Snapshot,
+		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: stored(in.Snapshot),
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now()}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {
@@ -50,9 +53,18 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 			// A copy sent to a person has that one recipient, so an open
 			// report about it is by the same person.
 			id, err := repo.OpenAccountReportOn(ctx, r.Kind, r.TargetRef, r.Snapshot)
-			if !kernel.Is(err, kernel.KindNotFound) {
-				first = id
+			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 				return err
+			}
+			if err == nil {
+				open, err := addReason(ctx, repo, id, r.Reason)
+				if err != nil {
+					return err
+				}
+				if open {
+					first = id
+					return nil
+				}
 			}
 		}
 		return repo.CreateAccountReport(ctx, r)
@@ -67,6 +79,31 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 		s.onReport(ctx, r.ID, in.By)
 	}
 	return r.ID, nil
+}
+
+// stored is a snapshot as a report keeps it.
+func stored(snapshot string) string {
+	if len(snapshot) > MaxSnapshot {
+		return clip(snapshot, MaxSnapshot)
+	}
+	return snapshot
+}
+
+// addReason adds reason to the open report id unless it has it, up to
+// maxReasons. It answers false when an admin closed the report meanwhile.
+func addReason(ctx context.Context, repo Repo, id, reason string) (bool, error) {
+	rep, err := repo.GetAccountReport(ctx, id)
+	if err != nil || rep.Status != ReportOpen {
+		return false, err
+	}
+	// Reasons can hold empty lines themselves, so whole ones are compared.
+	if strings.Contains("\n\n"+rep.Reason+"\n\n", "\n\n"+reason+"\n\n") {
+		return true, nil
+	}
+	if reason == "" || len(rep.Reason)+len(reason)+2 > maxReasons {
+		return true, nil
+	}
+	return repo.SetAccountReportReason(ctx, id, rep.Reason+"\n\n"+reason)
 }
 
 // CountOpenReports is how many reports wait for an admin (for metrics and
@@ -104,16 +141,30 @@ func mayHandle(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report) e
 	if rep.AccountID != admin {
 		return nil
 	}
+	other, err := otherAdmin(ctx, r, admin)
+	if err == nil && other {
+		err = kernel.Forbidden("this report is about your own account").WithFix("another admin of this server handles it")
+	}
+	return err
+}
+
+// OtherAdmin reports whether the server has an admin besides this one who
+// can act.
+func (s *Service) OtherAdmin(ctx context.Context, admin kernel.OwnerID) (bool, error) {
+	return otherAdmin(ctx, s.d.Store, admin)
+}
+
+func otherAdmin(ctx context.Context, r Repo, admin kernel.OwnerID) (bool, error) {
 	all, err := r.ListAccounts(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, a := range all {
 		if a.ID != admin && a.Admin() && !a.Suspended() {
-			return kernel.Forbidden("this report is about your own account").WithFix("another admin of this server handles it")
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 // OpenReport shows one report with its snapshot. The first admin to open a
@@ -135,6 +186,9 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 		if rep, err = r.GetAccountReport(ctx, id); err != nil {
 			return err
 		}
+		if rep.HandledBy != admin && rep.Status != ReportOpen {
+			return kernel.Forbidden("another admin closed this report").WithFix("reload the list; only the admin who handled a report sees its snapshot")
+		}
 		if rep.HandledBy != admin {
 			return kernel.Forbidden("another admin is handling this report").WithFix("only the admin handling a report sees its snapshot")
 		}
@@ -147,7 +201,29 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 	if err != nil {
 		return ReportView{}, err
 	}
-	return ReportView{ReportSummary: summary(rep, names), Snapshot: rep.Snapshot}, nil
+	since, err := s.since(ctx, rep)
+	if err != nil {
+		return ReportView{}, err
+	}
+	return ReportView{ReportSummary: summary(rep, names), Snapshot: rep.Snapshot, Since: since}, nil
+}
+
+// since says what became of an open report's copy after the report, so the
+// admin knows that the snapshot is not what its recipient sees today.
+func (s *Service) since(ctx context.Context, rep *Report) (string, error) {
+	if s.d.Remover == nil || rep.Status != ReportOpen || rep.TargetRef == "" {
+		return "", nil
+	}
+	now, err := s.d.Remover.ReportedNow(ctx, *rep)
+	switch {
+	case kernel.Is(err, kernel.KindNotFound):
+		return ReportedGone, nil
+	case err != nil:
+		return "", err
+	case stored(now) != rep.Snapshot:
+		return ReportedChanged, nil
+	}
+	return "", nil
 }
 
 // ResolveReport closes a report the admin handles: dismiss it, remove the

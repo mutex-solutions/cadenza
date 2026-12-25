@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -46,6 +47,32 @@ func TestBuildMakesARealisticLibrary(t *testing.T) {
 	}
 	if _, err := st.Files().GetFile(ctx, owner, m.Files[0].SHA256); err != nil {
 		t.Fatalf("sampled file not stored: %v", err)
+	}
+}
+
+// The standard library covers months: a session goes on in the same session
+// after weeks without use, and still gets the owner's answers.
+func TestALibraryOfManyWeeksBuilds(t *testing.T) {
+	st, m := buildMem(t, Shape{Artifacts: 700, Machines: 1, SessionsPerMachine: 2, Seed: 1})
+	rows, err := st.Library().ListThreads(context.Background(), ownerOf(t, st), "", true, 1000)
+	if err != nil || len(rows) != 700 || m.Counts.Answers == 0 {
+		t.Fatalf("%d threads, %d answers, %v", len(rows), m.Counts.Answers, err)
+	}
+	first, last, sessions := rows[0].CreatedAt, rows[0].CreatedAt, map[string]bool{}
+	for _, r := range rows {
+		sessions[r.SessionID] = true
+		if r.CreatedAt.Before(first) {
+			first = r.CreatedAt
+		}
+		if r.CreatedAt.After(last) {
+			last = r.CreatedAt
+		}
+	}
+	if last.Sub(first) < accessdomain.SessionKeyIdleTTL {
+		t.Fatalf("the library covers only %s", last.Sub(first))
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("%d sessions made the artifacts, want 2", len(sessions))
 	}
 }
 

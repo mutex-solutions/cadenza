@@ -1,9 +1,12 @@
 import { renderBlock } from "./blocks/renderBlock.ts";
 import { h } from "./dom.ts";
+import { keepFile } from "./keep-file.ts";
 import { plainFile } from "./media.ts";
+import { isPaged, PagedSection, pageMoves } from "./paged.ts";
+import { placeAfter } from "./place.ts";
 import { MarkerLayer, spotFor } from "./spots.ts";
 import { injectStyles } from "./styles.ts";
-import { prepareMarkdownTables } from "./table-scroll.ts";
+import { prepareMarkdownTables, watchTableScroll } from "./table-scroll.ts";
 import type { AttachmentView, Ctx, Marker, PostViewer, Spot, View, ViewerOptions, ViewSlot } from "./types.ts";
 
 export const VERSION = "0.1.0";
@@ -12,7 +15,7 @@ function isView(v: unknown): v is View {
   return typeof v === "object" && v !== null && Array.isArray((v as View).slots);
 }
 
-function drawAttachment(ctx: Ctx, att: AttachmentView): HTMLElement {
+function drawAttachment(ctx: Ctx, att: AttachmentView, paged?: PagedSection[]): HTMLElement {
   const d = ctx.doc;
   const section = h(d, "section", { class: "cz-attachment", attrs: { "data-index": String(att.index ?? ctx.index) } });
   if (att.file) {
@@ -34,6 +37,7 @@ function drawAttachment(ctx: Ctx, att: AttachmentView): HTMLElement {
     if (cleanup) ctx.cleanups.push(cleanup);
     section.append(el);
   }
+  if (paged && isPaged(ctx, view)) paged.push(new PagedSection(ctx, section, view));
   return section;
 }
 
@@ -46,6 +50,30 @@ export function renderAttachment(att: AttachmentView, opts: ViewerOptions): HTML
   return el;
 }
 
+/** What shows while you pick a spot: what to do, and Cancel. */
+function pickBar(doc: Document, cancelBtn: HTMLElement): HTMLElement {
+  return h(
+    doc,
+    "div",
+    { class: "cz-pickbar", attrs: { role: "status" } },
+    h(doc, "span", { text: "Tap the spot you want to comment on · Esc to cancel" }),
+    cancelBtn,
+  );
+}
+
+/** Draws every attachment into the track, and says which of them show as pages. */
+function drawSections(track: HTMLElement, attachments: AttachmentView[], base: Omit<Ctx, "index">) {
+  const paged: PagedSection[] = [];
+  const sections = attachments.map((att, i) => {
+    const s = drawAttachment({ ...base, index: att.index ?? i }, att, paged);
+    s.setAttribute("aria-label", `Attachment ${i + 1} of ${attachments.length}`);
+    track.append(s);
+    return s;
+  });
+  if (sections.length > 1) base.cleanups.push(watchTableScroll(track, "Attachments"));
+  return { sections, paged };
+}
+
 /** Draws a post's attachments into `container`, with spot picking and pinned-comment markers. */
 export function renderPost(container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions): PostViewer {
   const doc = opts.document ?? container.ownerDocument;
@@ -54,13 +82,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   const root = h(doc, "div", { class: "cz-root cz-post", attrs: { "data-count": String(attachments.length) } });
 
   const cancelBtn = h(doc, "button", { text: "Cancel", attrs: { type: "button" } });
-  const pickbar = h(
-    doc,
-    "div",
-    { class: "cz-pickbar", attrs: { role: "status" } },
-    h(doc, "span", { text: "Tap the spot you want to comment on · Esc to cancel" }),
-    cancelBtn,
-  );
+  const pickbar = pickBar(doc, cancelBtn);
 
   // Shown on narrow screens only, by CSS.
   const prev = h(doc, "button", { text: "‹", attrs: { type: "button", "aria-label": "Previous attachment" } });
@@ -70,13 +92,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   const track = h(doc, "div", { class: "cz-track" });
   root.append(pickbar, nav, track);
 
-  const sections = attachments.map((att, i) => {
-    const ctx: Ctx = { opts, doc, index: att.index ?? i, cleanups };
-    const s = drawAttachment(ctx, att);
-    s.setAttribute("aria-label", `Attachment ${i + 1} of ${attachments.length}`);
-    track.append(s);
-    return s;
-  });
+  const { sections, paged } = drawSections(track, attachments, { opts, doc, cleanups });
 
   let current = 0;
   const setCurrent = (i: number) => {
@@ -98,6 +114,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     if (w > 0 && track.scrollWidth > w) setCurrent(Math.round(track.scrollLeft / w));
   };
   track.addEventListener("scroll", onScroll, { passive: true });
+  cleanups.push(() => track.removeEventListener("scroll", onScroll), keepFile(track, sections, { get: () => current, set: setCurrent }));
 
   container.replaceChildren(root);
 
@@ -157,6 +174,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
 
   return {
     element: root,
+    placeAfter: (attachment, block) => placeAfter(doc, sections, attachment, block),
     pickSpot() {
       if (pending) finish(null);
       root.classList.add("cz-picking");
@@ -169,11 +187,11 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     },
     setMarkers,
     show,
+    ...pageMoves(paged, sections, show),
     destroy() {
       if (pending) finish(null);
       for (const c of cleanups) c();
       cleanups.length = 0;
-      track.removeEventListener("scroll", onScroll);
       root.removeEventListener("pointerdown", onDown, true);
       root.removeEventListener("pointerup", onUp, true);
       root.removeEventListener("click", swallow, true);

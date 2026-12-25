@@ -99,11 +99,20 @@ func withUpdates(step string, ups []ArtifactUpdate) string {
 	return step + " New versions of what you read: " + strings.Join(texts, "; ") + " (`cadenza open <id>` reads one)."
 }
 
+// version is the version p is, 0 when it is only a question: it has a number
+// of its own but replaces nothing, so no work is made from it.
+func (p *Post) version() int {
+	if p.Question {
+		return 0
+	}
+	return p.Seq
+}
+
 // latestVersion is the highest version among posts, 0 for none.
 func latestVersion(posts []Post) int {
 	v := 0
-	for _, p := range posts {
-		v = max(v, p.Seq)
+	for i := range posts {
+		v = max(v, posts[i].version())
 	}
 	return v
 }

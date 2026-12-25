@@ -18,11 +18,7 @@ func (s *Service) UseTakedowns(down func(link string) bool) { s.down = down }
 // /s/<slug> or one of its files) and returns the account it belongs to: the
 // event notifies that account's apps.
 func (s *Service) TellTakenDown(ctx context.Context, path string) (kernel.OwnerID, error) {
-	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	if len(parts) < 2 {
-		return "", kernel.NotFound("no such page")
-	}
-	c, err := s.d.Store.GetCopyBySlug(ctx, parts[1])
+	c, err := s.copyAt(ctx, path)
 	if err != nil {
 		return "", err
 	}
@@ -30,6 +26,24 @@ func (s *Service) TellTakenDown(ctx context.Context, path string) (kernel.OwnerI
 	return c.Owner, s.tx(ctx, func(_ Repo, rec *recorder) error {
 		return rec.add(ctx, c.Owner, eventlogdomain.EventCopyTakenDown, s.artifactHere(c), c.ID, now)
 	})
+}
+
+// PageOwner is the account the copy at path belongs to.
+func (s *Service) PageOwner(ctx context.Context, path string) (kernel.OwnerID, error) {
+	c, err := s.copyAt(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	return c.Owner, nil
+}
+
+// copyAt is the copy at /p/<slug>, /s/<slug> or one of its files.
+func (s *Service) copyAt(ctx context.Context, path string) (*Copy, error) {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) < 2 {
+		return nil, kernel.NotFound("no such page")
+	}
+	return s.d.Store.GetCopyBySlug(ctx, parts[1])
 }
 
 // DescribeTakenDown explains a taken-down copy to the account it belongs to.
@@ -54,8 +68,35 @@ func (s *Service) artifactHere(c *Copy) string {
 }
 
 // TakenDown reports whether an admin took down c's page after a report.
-func (s *Service) TakenDown(c *Copy) bool {
-	return s.down != nil && s.down(s.d.BaseURL+c.path())
+func (s *Service) TakenDown(c *Copy) bool { return s.isDown(c.path()) }
+
+// isDown reports whether an admin took down path, an address on this server.
+func (s *Service) isDown(path string) bool { return s.down != nil && s.down(s.d.BaseURL+path) }
+
+// TellReaders tells the people the copy at path was sent to that an admin took
+// it, or one of its files, down or restored it, so what they have open is
+// read again. It never notifies.
+func (s *Service) TellReaders(ctx context.Context, path string) error {
+	c, err := s.copyAt(ctx, path)
+	if err != nil {
+		return err
+	}
+	now := s.d.Clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		rcs, err := r.ListRecipients(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		for i := range rcs {
+			if !rcs[i].Visible() {
+				continue
+			}
+			if err := rec.add(ctx, rcs[i].Person, sharingdomain.EventSharedChanged, "", c.ID, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // takenDown marks a public copy on this server an admin took down.

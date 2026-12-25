@@ -36,7 +36,6 @@ type judge struct {
 // checks the server recovers at half of it.
 func loadTest(ctx context.Context, w *World, engine string, actions []Action, o Options) *result.Load {
 	m := mix(actions)
-	out := &result.Load{ExpectedRPS: ExpectedRPS(m)}
 	j := judge{minSamples: o.MinSamplesP99, limit: func(action string) (time.Duration, bool) { return o.P99Limit(engine, action) }}
 	step := func(rate float64, d time.Duration) result.Step {
 		time.Sleep(o.StepPause)
@@ -45,6 +44,13 @@ func loadTest(ctx context.Context, w *World, engine string, actions []Action, o 
 			rate, s.AchievedRPS, s.P99Ms, s.Errors, s.Dropped, s.Worst, s.WorstRatio, stallNote(s.Stalls))
 		return s
 	}
+	return findLoad(ExpectedRPS(m), step, func() bool { return alive(ctx, w) }, o)
+}
+
+// findLoad is the search of loadTest: step holds a rate for a time and
+// judges it, alive says whether the server still answers.
+func findLoad(expected float64, step func(rate float64, d time.Duration) result.Step, alive func() bool, o Options) *result.Load {
+	out := &result.Load{ExpectedRPS: expected}
 	good, bad := 0.0, 0.0
 	for rate := max(minStepRPS, 2*out.ExpectedRPS); rate <= maxStepRPS; rate *= 2 {
 		s := step(rate, o.StepDuration)
@@ -70,7 +76,7 @@ func loadTest(ctx context.Context, w *World, engine string, actions []Action, o 
 		return out
 	}
 	out.Overload = step(2*good, o.OverloadDuration)
-	out.Graceful = graceful(out.Overload, good) && alive(ctx, w)
+	out.Graceful = graceful(out.Overload, good) && alive()
 	for !out.Recovered && out.RecoveryWindows < recoveryWindows {
 		out.Recovery = step(good/2, o.RecoveryDuration)
 		out.Recovered = out.Recovery.OK

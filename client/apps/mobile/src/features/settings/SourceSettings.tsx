@@ -1,3 +1,4 @@
+import { pictureWords } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useApp } from "../../context";
 import { AccessSection } from "./AccessSection";
@@ -9,6 +10,7 @@ import { MutedRequestsSection } from "./MutedRequestsSection";
 import { NotificationPrefs } from "./NotificationPrefs";
 import { NotificationsSection } from "./NotificationsSection";
 import { PeopleSection } from "./PeopleSection";
+import { PicturesSection } from "./PicturesSection";
 import { PublicCopiesSection } from "./PublicCopiesSection";
 import { ServerSection } from "./ServerSection";
 import { SettingsErrors } from "./settingsErrors";
@@ -44,6 +46,7 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
       <AccessSection title={named("Access")} />
       {info?.caps.mode === "public" ? <PeopleSection title={named("People")} /> : null}
       <MutedRequestsSection title={named(S.settings.mutedRequests)} />
+      <PicturesSection title={named(pictureWords.title)} />
       <DataSection title={named("Data")} webUrl={serverUrl} role={info?.role} />
       <ServerSection title={named("Server")} info={info} />
     </SettingsErrors>

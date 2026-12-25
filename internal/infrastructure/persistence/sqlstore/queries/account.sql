@@ -51,6 +51,9 @@ SELECT COUNT(*) FROM threads WHERE owner_id = sqlc.arg(owner_id);
 -- name: SumFileBytes :one
 SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = sqlc.arg(owner_id);
 
+-- name: SumAllFileBytes :one
+SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files;
+
 -- name: CountMachines :one
 SELECT COUNT(*) FROM machines WHERE owner_id = sqlc.arg(owner_id) AND removed_at IS NULL;
 
@@ -113,8 +116,12 @@ SELECT id FROM account_reports WHERE status = 'open' AND kind = sqlc.arg(kind) A
 AND snapshot = sqlc.arg(snapshot)
 ORDER BY created_at, id LIMIT 1;
 
+-- name: SetAccountReportReason :execrows
+UPDATE account_reports SET reason = sqlc.arg(reason) WHERE id = sqlc.arg(id) AND status = 'open';
+
 -- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by IN ('', account_id);
+UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND status = 'open'
+AND handled_by IN ('', account_id);
 
 -- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = sqlc.arg(status), note = sqlc.arg(note), closed_at = sqlc.arg(closed_at)

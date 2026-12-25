@@ -45,7 +45,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
 	`\.claude-plugin/.*|` +
 	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|` +
-	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-testflight|macos|ota)\.yml` +
+	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-dev|ios-testflight|macos|ota|e2e-together)\.yml` +
 	`)$`)
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
@@ -71,6 +71,9 @@ var rules = []rule{
 	{generated, []Area{Go}},
 	{docs, []Area{Docs}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
+	// The vulnerability scan: Go tests hold its rules, and Go or Web makes it
+	// scan the images too.
+	{regexp.MustCompile(`^\.github/workflows/security-scan\.yml$|^\.trivyignore\.yaml$`), []Area{Go}},
 	{regexp.MustCompile(`^(web\.)?Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
 	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web, UI}},
 	{regexp.MustCompile(`^tools/mockdata/`), []Area{Go, UI}},

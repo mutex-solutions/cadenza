@@ -1,6 +1,6 @@
 import type { Client } from "@cadenza/app-transport";
 import { describe, expect, it, vi } from "vitest";
-import { serverHas } from "./serverFeatures.ts";
+import { askServerHas, serverHas } from "./serverFeatures.ts";
 
 const server = (version: () => Promise<unknown>) => ({ call: vi.fn(version) }) as unknown as Pick<Client, "call">;
 
@@ -23,5 +23,10 @@ describe("what a server can do", () => {
     expect(await serverHas(c, "undo-deny")).toBe(false);
     expect(await serverHas(c, "undo-deny")).toBe(false);
     expect(await serverHas(c, "undo-deny")).toBe(true);
+  });
+
+  it("is not a no when the server can't be reached and the answer matters", async () => {
+    const c = server(() => Promise.reject(new Error("offline")));
+    await expect(askServerHas(c, "editing")).rejects.toThrow("offline");
   });
 });

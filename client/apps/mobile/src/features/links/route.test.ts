@@ -24,6 +24,26 @@ describe("routeLink", () => {
     }
   });
 
+  it("keeps the version and page a link names", () => {
+    const source = sources[0]?.id;
+    expect(routeLink("https://home.example.com/a/abcd1234?post=p_1&page=plan&part=checks", sources, signedIn)).toEqual({
+      kind: "open",
+      source,
+      id: "abcd1234",
+      at: { post: "p_1", place: { page: "plan", part: "checks" } },
+    });
+    expect(routeLink("https://home.example.com/s/trip1234#plan", sources, signedIn)).toEqual({
+      kind: "shared",
+      source,
+      slug: "trip1234",
+      place: { page: "plan" },
+    });
+    expect(routeLink("https://cadenza.mutex.solutions/p/pub12345#plan", sources, signedIn)).toEqual({
+      kind: "web",
+      url: "https://cadenza.mutex.solutions/p/pub12345#plan",
+    });
+  });
+
   it("asks you to sign in where you're signed out or have no source", () => {
     expect(routeLink("https://cadenza.mutex.solutions/a/abcd1234", sources, signedIn)).toEqual({
       kind: "sign-in",

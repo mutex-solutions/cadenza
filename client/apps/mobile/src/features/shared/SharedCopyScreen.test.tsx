@@ -106,4 +106,34 @@ describe("SharedCopyScreen", () => {
     await fireEvent.press(screen.getByTestId("back"));
     expect(onBack).toHaveBeenCalled();
   });
+
+  it("opens a copy with pages on its link's page, scrolls it and steps Back inside it before leaving", async () => {
+    const pages = [
+      { id: "start", title: "Review", slots: [] },
+      { id: "plan", title: "Plan", slots: [] },
+    ];
+    const post = { ...copy.content.post, attachments: [{ index: 0, data: { slots: [], pages } }] };
+    const client = fakeClient({
+      shared: () => ({ items: [item] }),
+      "shared-copy": () => ({ ...copy, content: { ...copy.content, post } }),
+    });
+    const onBack = jest.fn();
+    mockInject.mockReset();
+    await renderInApp(<SharedCopyScreen slug="trip1234" place={{ page: "plan" }} onBack={onBack} />, { client });
+    await screen.findByRole("header", { name: "Đà Nẵng team trip" });
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await says({ type: "ready" });
+    expect(mockInject.mock.calls.some(([js]) => String(js).includes('{"p1":{"page":"plan"}}'))).toBe(true);
+
+    await fireEvent.scroll(screen.getByTestId("shared-copy"), { nativeEvent: { contentOffset: { y: 4000 } } });
+    expect(mockInject).toHaveBeenLastCalledWith("window.__cz&&window.__cz.scrolled(4000);true;");
+    await says({ type: "page", postId: "p1", page: "plan", depth: 1 });
+    expect(screen.getByLabelText("Page 2 of 2")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("back"));
+    expect(mockInject).toHaveBeenLastCalledWith('window.__cz&&window.__cz.pageBack("p1");true;');
+    expect(onBack).not.toHaveBeenCalled();
+    await says({ type: "page", postId: "p1", page: "start", depth: 0 });
+    await fireEvent.press(screen.getByTestId("back"));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
 });

@@ -5,17 +5,24 @@ import { Keyboard, type KeyboardEvent } from "react-native";
 
 /** Call before rendering; restore() gives the real keyboard events back. */
 export function fakeKeyboard() {
-  const on: Record<string, (e: KeyboardEvent) => void> = {};
-  const spy = jest.spyOn(Keyboard, "addListener").mockImplementation(((name: string, f: (e: KeyboardEvent) => void) => {
-    on[name] = f;
-    return { remove: () => undefined };
+  type Listener = (e: KeyboardEvent) => void;
+  const on: { name: string; f: Listener }[] = [];
+  const spy = jest.spyOn(Keyboard, "addListener").mockImplementation(((name: string, f: Listener) => {
+    const entry = { name, f };
+    on.push(entry);
+    return { remove: () => void on.splice(on.indexOf(entry), 1) };
   }) as never);
+  /** Tells every listener; a test's platform says it before (iOS) or after (Android) the keyboard moves. */
+  const tell = (names: string[], e: KeyboardEvent) =>
+    act(() => {
+      const heard = on.filter((l) => names.includes(l.name));
+      if (!heard.length) throw new Error(`nothing listens for ${names.join(" or ")}`);
+      for (const l of heard) l.f(e);
+    });
   return {
     show: (height: number) =>
-      act(() =>
-        (on.keyboardWillShow ?? on.keyboardDidShow)!({ endCoordinates: { height, screenX: 0, screenY: 0, width: 390 } } as KeyboardEvent),
-      ),
-    hide: () => act(() => (on.keyboardWillHide ?? on.keyboardDidHide)!({} as KeyboardEvent)),
+      tell(["keyboardWillShow", "keyboardDidShow"], { endCoordinates: { height, screenX: 0, screenY: 0, width: 390 } } as KeyboardEvent),
+    hide: () => tell(["keyboardWillHide", "keyboardDidHide"], {} as KeyboardEvent),
     restore: () => spy.mockRestore(),
   };
 }

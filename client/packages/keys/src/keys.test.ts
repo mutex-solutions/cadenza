@@ -97,6 +97,8 @@ describe("actionsFor", () => {
     ["s", {}, "star"],
     ["*", { shiftKey: true }, "star"],
     ["S", { shiftKey: true }, "share"],
+    ["w", {}, "who-can-read"],
+    ["W", { shiftKey: true }, "width"],
     ["c", {}, "comment"],
     ["a", {}, "approve"],
     ["n", {}, "deny"],

@@ -101,10 +101,33 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	id := orDefault(threadID, spec.LatestThread)
-	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(f.str("summary"))}, nil); err != nil {
+	out := spec.DoneOutput{OK: true} // a server before 0.3.5 answers nothing
+	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(f.str("summary"))}, &out); err != nil {
+		return err
+	}
+	return a.print(out)
+}
+
+func cmdArchive(ctx context.Context, a *App, args []string) error {
+	f, err := parseCommandFlags("archive", args)
+	if err != nil {
+		return err
+	}
+	if len(f.pos) != 1 || strings.TrimSpace(f.pos[0]) == "" {
+		return kernel.Invalid("archive needs one artifact id").WithFix("cadenza archive <artifact-id>; see `cadenza artifacts`")
+	}
+	c, err := a.agentClient(ctx, f)
+	if err != nil {
+		return err
+	}
+	if err := c.archive(ctx, f.pos[0]); err != nil {
 		return err
 	}
 	return a.print(map[string]bool{"ok": true})
+}
+
+func (c *client) archive(ctx context.Context, id string) error {
+	return c.call(ctx, "archive", map[string]string{"id": id}, nil, nil, nil)
 }
 
 func cmdThreads(ctx context.Context, a *App, args []string) error {
@@ -137,6 +160,10 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 		if err := c.call(ctx, "template", map[string]string{"name": f.pos[0]}, nil, nil, &out); err != nil {
 			return err
 		}
+		if a.JSON {
+			// The definition holds the guide and the example: once is enough.
+			return a.print(map[string]any{"name": out.Name, "version": out.Version, "source": out.Source, "definition": out.Definition})
+		}
 		return a.print(out)
 	}
 	var out spec.TemplateList
@@ -152,7 +179,7 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	if len(f.pos) != 1 {
-		return kernel.Invalid("make-template needs a JSON file, or - for stdin").WithFix("cadenza make-template ./template.json")
+		return kernel.Invalid("add-template needs a JSON file, or - for stdin").WithFix("cadenza add-template ./template.json")
 	}
 	var b []byte
 	if f.pos[0] == "-" {
@@ -162,6 +189,9 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	}
 	if err != nil {
 		return kernel.Invalid("reading the template: %v", err)
+	}
+	if b, err = utf8JSON("the template", b); err != nil {
+		return err
 	}
 	if !json.Valid(b) {
 		return kernel.Invalid("the template is not valid JSON")
@@ -205,7 +235,7 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 		out["agent"], out["agent_session"] = sess.Agent, sess.ID
 		sessionKey = a.loadSessionKey(cfg.Server, sess.Agent, sess.ID)
 	} else {
-		out["agent_session"] = "none: agents have one, you need none"
+		out["agent_session"] = "none: an agent gives --session <id> and --agent-name <name> with every command; a person needs none"
 		if a.Getenv(opencodeEnv) != "" {
 			out["agent_session"] = "none: run `" + opencodeSetup + "`, then quit OpenCode and start it again"
 		}

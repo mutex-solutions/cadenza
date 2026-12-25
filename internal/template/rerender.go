@@ -11,6 +11,8 @@ import (
 // again here from its source, by r. A View made on another server carries
 // that server's HTML, which is never trusted: only its markdown is kept.
 // Slots of unknown blocks are dropped; data that is not a View is refused.
+// A page map is kept when it still fits the slots; one that does not is
+// dropped, and every slot stays.
 func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 	var v View
 	if err := json.Unmarshal(view, &v); err != nil {
@@ -25,11 +27,35 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		slots = append(slots, s)
 	}
 	v.Slots = slots
+	if v.Pages = keptPages(v.Pages, slots); v.Pages == nil {
+		for i := range v.Slots {
+			v.Slots[i].Heading, v.Slots[i].Folded = "", false
+		}
+	}
+	for i := range v.Slots {
+		s := &v.Slots[i]
+		if !plainLine(s.Heading, MaxShortChars) {
+			s.Heading = ""
+		}
+		s.Folded = s.Folded && s.Heading != ""
+	}
 	return encode(v)
 }
 
 // WithoutHTML leaves the Markdown source in each slot, without its rendered copy.
 func WithoutHTML(view json.RawMessage) (json.RawMessage, error) {
+	return withoutHalf(view, "md", "html")
+}
+
+// WithoutSource leaves the rendered copy in each slot, without the Markdown
+// it was made from: a reader is given what the page shows and no more. A
+// field that was never rendered keeps its text, which is shown as it is.
+func WithoutSource(view json.RawMessage) (json.RawMessage, error) {
+	return withoutHalf(view, "html", "md")
+}
+
+// withoutHalf drops one half of every Markdown field that has the other.
+func withoutHalf(view json.RawMessage, keep, drop string) (json.RawMessage, error) {
 	var v map[string]any
 	dec := json.NewDecoder(bytes.NewReader(view))
 	dec.UseNumber() // Chart data can contain integers larger than float64 represents exactly.
@@ -39,8 +65,8 @@ func WithoutHTML(view json.RawMessage) (json.RawMessage, error) {
 	changed := false
 	strip := func(value any) any {
 		m, _ := value.(map[string]any)
-		if _, ok := m["md"].(string); ok {
-			delete(m, "html")
+		if _, ok := m[keep].(string); ok {
+			delete(m, drop)
 			changed = true
 		}
 		return value

@@ -6,6 +6,8 @@ const (
 	QuestionAnswered  = "answered"
 	QuestionReplaced  = "replaced"
 	QuestionDismissed = "dismissed"
+	// QuestionWithdrawn: the agent that asked took the question back.
+	QuestionWithdrawn = "withdrawn"
 )
 
 // Reply kinds.
@@ -15,6 +17,13 @@ const (
 	ReplyVerdict = "verdict"
 	ReplyComment = "comment"
 	ReplySketch  = "sketch"
+)
+
+// Decisions on a proposal.
+const (
+	DecisionApprove = "approve"
+	DecisionChange  = "change"
+	DecisionReject  = "reject"
 )
 
 // Verdicts.

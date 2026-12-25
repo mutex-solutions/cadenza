@@ -1,15 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@cadenza/app-transport";
 import { fileLine, publishUpload, storedType, uploadAudienceApplied, uploadRetryId, uploadTitle } from "./uploads";
 
 describe("storedType", () => {
   it.each([
-    ["image/png", "image/png"],
-    ["application/pdf; charset=binary", "application/pdf"],
-    ["IMAGE/JPEG", "image/jpeg"],
-    ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"],
-    [null, "application/octet-stream"],
-  ])("%s → %s", (mime, want) => expect(storedType(mime)).toBe(want));
+    ["image/png", "a.png", "image/png"],
+    ["application/pdf; charset=binary", "a.pdf", "application/pdf"],
+    ["IMAGE/JPEG", "a.jpg", "image/jpeg"],
+    ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "a.docx", "application/octet-stream"],
+    [null, "a", "application/octet-stream"],
+    [null, "page.html", "text/html"],
+    ["application/octet-stream", "Page.HTM", "text/html"],
+    ["text/plain", "page.html.txt", "application/octet-stream"],
+  ])("%s, %s → %s", (mime, name, want) => expect(storedType(mime, name)).toBe(want));
 });
 
 describe("upload sheet lines", () => {
@@ -33,14 +36,13 @@ describe("publishUpload", () => {
       async () =>
         new Response(JSON.stringify({ artifact_id: "a1", post_id: "p1", version: 1, rule: "owner", hidden: false }), { status: 200 }),
     );
-    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
+    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok", fetch: fetchFn as typeof fetch });
     const out = await publishUpload(
       client,
       [{ sha256: "ab", size: 1, type: "image/png", name: "a.png" }],
       "a.png",
       { rule: "owner", hidden: false },
       "phone-attempt-1",
-      fetchFn as typeof fetch,
     );
     expect(out.artifact_id).toBe("a1");
     expect(uploadAudienceApplied(out, { rule: "owner", hidden: false })).toBe(true);
@@ -67,16 +69,38 @@ describe("publishUpload", () => {
   });
   it("sends the machine for Agents on one CLI", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ artifact_id: "a1" }), { status: 200 }));
-    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
-    await publishUpload(client, [], "x", { rule: "machine", machine_id: "m1", hidden: false }, "r", fetchFn as typeof fetch);
+    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok", fetch: fetchFn as typeof fetch });
+    await publishUpload(client, [], "x", { rule: "machine", machine_id: "m1", hidden: false }, "r");
     const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({ rule: "machine", machine_id: "m1" });
   });
   it("turns an error answer into the server's message", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ error: { kind: "invalid", message: "No files" } }), { status: 400 }));
+    const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok", fetch: fetchFn as typeof fetch });
+    await expect(publishUpload(client, [], "x", { rule: "owner", hidden: false }, "phone-attempt-1")).rejects.toThrow("No files");
+  });
+});
+
+describe("a server that never answers", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("ends the last step of an upload after a minute; Done again sends the same retry id", async () => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn((_url: unknown, _init?: RequestInit) => new Promise<Response>(() => undefined));
+    vi.stubGlobal("fetch", fetchFn);
     const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
-    await expect(
-      publishUpload(client, [], "x", { rule: "owner", hidden: false }, "phone-attempt-1", fetchFn as typeof fetch),
-    ).rejects.toThrow("No files");
+    const failed = vi.fn();
+    const send = () => publishUpload(client, [], "a.png", { rule: "owner", hidden: false }, "phone-1").catch(failed);
+    void send();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    void send();
+    await vi.advanceTimersByTimeAsync(0);
+    const ids = fetchFn.mock.calls.map(([, init]) => (JSON.parse(String(init?.body)) as { retry_id: string }).retry_id);
+    expect(ids).toEqual(["phone-1", "phone-1"]);
   });
 });

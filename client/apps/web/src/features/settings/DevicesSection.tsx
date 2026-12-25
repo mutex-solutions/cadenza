@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { byClientKind, timeAgo } from "@cadenza/app-state";
+import { byClientKind, newestOnly, timeAgo } from "@cadenza/app-state";
+import { goneIsDone } from "@cadenza/app-transport";
 import type { TrustedDevice } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Confirm, ErrorText, Icon } from "@cadenza/ui-web";
@@ -16,22 +17,31 @@ const APPROVED_WAIT_MS = 60_000;
 
 /** Settings → Clients (Local mode; Public mode signs people in): waiting devices, then approved Phones and Browsers. */
 export function DevicesSection({ say }: { say: Say }) {
-  const { client } = useServices();
+  const { client, onChange } = useServices();
   const mine = trustedDevicePref.use();
   const [devices, setDevices] = useState<TrustedDevice[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [connecting, setConnecting] = useState(false);
+  const [ask] = useState(newestOnly);
   const load = useCallback(() => {
+    const newest = ask();
     setError(null);
     client.call("trusted-devices").then(
-      (r) => setDevices(r.devices),
+      (r) => newest() && setDevices(r.devices),
       (e: unknown) => {
+        if (!newest()) return;
         setDevices(null);
         setError(e);
       },
     );
-  }, [client]);
-  useEffect(load, [load]);
+  }, [client, ask]);
+  useEffect(() => {
+    load();
+    // Another tab or phone may approve or remove one too.
+    return onChange((e) => {
+      if (!e || e.kind === "device.changed") load();
+    });
+  }, [load, onChange]);
   // An approved device joins the list when it collects its approval, a moment later: ask again until it is there.
   const [awaited, setAwaited] = useState<string | null>(null);
   const arrived = !awaited || !!devices?.some((d) => d.id === awaited);
@@ -117,7 +127,7 @@ function TrustedRow({ device: d, mine, onRemoved, say }: { device: TrustedDevice
   const { client } = useServices();
   const [confirm, setConfirm] = useState(false);
   const remove = async () => {
-    await client.call("trusted-device-remove", { params: { id: d.id } });
+    await goneIsDone(client.call("trusted-device-remove", { params: { id: d.id } }));
     say(`Removed ${d.name}. It's signed out`);
     onRemoved();
   };

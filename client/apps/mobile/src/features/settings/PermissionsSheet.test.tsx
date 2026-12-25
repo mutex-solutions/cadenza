@@ -32,10 +32,46 @@ describe("PermissionsSheet", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("grant-remove", { params: { id: "g1" } }));
     expect(screenReaderProblems()).toEqual([]);
     // Undo is in the sheet, not in a toast hidden behind it.
-    expect(await screen.findByText("Removed. “Plan” follows the level again")).toBeTruthy();
+    expect(await screen.findByText("Removed the permission for “Plan”")).toBeTruthy();
     expect(shell.toast).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Undo removing Plan" }));
     await waitFor(() => expect(screen.queryByTestId("permission-removed")).toBeNull());
     expect(call).toHaveBeenCalledWith("grant-add", { body: { artifact_id: "t1", scope: "machine", subject_id: "m1" } });
+  });
+
+  it("says after Remove that the session can still edit, by the setting", async () => {
+    const grant = { id: "g1", artifact_id: "t1", scope: "session", subject_id: "s_1", origin: "owner", created_at: 1, can_edit: true };
+    const session = { id: "s_1", agent: "codex", machine_id: "m1", machine: "vm0", created_at: 0, last_used_at: 0 };
+    const { client } = fakeClient({
+      access: { level: 2, agents_edit: "each_other" },
+      machines: { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] },
+      sessions: { sessions: [session] },
+      grants: { grants: [grant] },
+      mutes: { mutes: [] },
+      "access-requests": { requests: [] },
+      library: { items: [{ id: "t1", title: "Plan" }], as_of: 0 },
+      "grant-remove": undefined,
+      "artifact-access": {
+        artifact_id: "t1",
+        rule: "follow",
+        hidden: false,
+        grants: [],
+        editors: [{ session_id: "s_1", agent: "codex", machine: "vm0", by: "setting" }],
+      },
+    });
+    const { Wrapper } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <PermissionsSheet visible onClose={() => undefined} />
+        </InSource>
+      </Wrapper>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: /^Remove / }));
+    expect(
+      await screen.findByText(
+        "Removed the permission for “Plan”. Codex can still edit this: Settings lets your agents edit each other's work. Give it access as Can view to stop that.",
+      ),
+    ).toBeTruthy();
   });
 });

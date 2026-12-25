@@ -7,6 +7,7 @@ import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
+import { AlsoLinks } from "../../sharing/AlsoLinks.tsx";
 import { Radio } from "../ui/Radio.tsx";
 // The file list is styled here; the dialog also opens from the library, before any artifact page loaded it.
 import "../artifact.css";
@@ -32,7 +33,7 @@ export function uploadDialogTitle(picked: number, ok: number, sending: boolean, 
  * Nothing is sent until Done, so closing the dialog uploads nothing.
  */
 export default function UploadDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
-  const { client, upload } = useServices();
+  const { client, library, upload } = useServices();
   const checked = useMemo(() => files.map((f) => ({ file: f, problem: uploadProblem(f) })), [files]);
   const ok = checked.filter((c) => !c.problem).map((c) => c.file);
   const [title, setTitle] = useState(uploadTitle(ok.map((f) => f.name)));
@@ -67,12 +68,14 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
       const out = await client.call("artifact-upload", {
         body: { title: title.trim() || undefined, files: sent, retry_id: retryId, ...audience },
       });
+      library.returned(out.artifact_id);
       onClose();
       navigate(artifactPath(out.artifact_id));
     } catch (err) {
       if (err instanceof ApiError && err.kind === "conflict" && err.artifactId) {
         // The first attempt made the upload but its answer was lost, and the retry asked for another audience.
         await client.call("artifact-access-set", { params: { id: err.artifactId }, body: audience });
+        library.returned(err.artifactId);
         onClose();
         navigate(artifactPath(err.artifactId));
         return;
@@ -113,6 +116,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
             ))}
             <Radio checked={who === "agents"} onPick={() => setWho("agents")} label="All my agents" />
           </div>
+          <AlsoLinks about="artifact" className="cz-hint" />
         </>
       ) : (
         <p className="cz-hint">Nothing here can be uploaded.</p>

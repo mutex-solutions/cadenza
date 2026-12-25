@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { KIND_SWITCHES, privateTitlesLine, quietLine, quietTimeError, settingsToast, withQuietHours } from "@cadenza/app-state";
-import type { NotificationSettings } from "@cadenza/app-transport/api";
+import {
+  changeNotificationSettings,
+  KIND_SWITCHES,
+  privateTitlesLine,
+  privateTitlesWait,
+  quietLine,
+  quietTimeError,
+  settingsToast,
+  withQuietHours,
+} from "@cadenza/app-state";
+import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Field } from "../../ui/Field";
@@ -12,12 +21,15 @@ import { Note } from "../../ui/Note";
 import { Switch } from "../../ui/Switch";
 import { useLoadError } from "./settingsErrors";
 
+type Change = (now: NotificationSettings) => NotificationSettings;
+
 /** Settings → Notifications on one source. The server keeps them, so every device of the owner follows them. */
 export function NotificationPrefs() {
   const { client } = useApp();
   const { toast } = useShell();
   const [times, setTimes] = useState<Pick<NotificationSettings["quiet"], "start" | "end"> | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
+  const [push, setPush] = useState<PushConfig | null>();
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -31,17 +43,18 @@ export function NotificationPrefs() {
       },
       (e: unknown) => setLoadError(errorText(e)),
     );
+    // A server that can't say gets the words for the usual route.
+    client.call("push-config").then(setPush, () => setPush(null));
   }, [client]);
 
-  async function save(next: NotificationSettings) {
-    if (!prefs) return;
+  async function save(change: Change) {
     setBusy(true);
     setError("");
     try {
-      const saved = await client.call("notification-settings-set", { body: next });
-      toast(settingsToast(prefs, saved));
-      if (!saved.quiet.on || next.quiet.start !== prefs.quiet.start || next.quiet.end !== prefs.quiet.end) setTimes(null);
-      setPrefs(saved);
+      const { before, after } = await changeNotificationSettings(client, change);
+      toast(settingsToast(before, after));
+      if (!after.quiet.on || (times?.start === after.quiet.start && times.end === after.quiet.end)) setTimes(null);
+      setPrefs(after);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -54,8 +67,8 @@ export function NotificationPrefs() {
   const issue = quietTimeError(start, end);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Each switch reads with its line under it ("Quiet hours, Off").
-  const sw = (label: string, value: boolean, next: () => NotificationSettings, sub?: string) => (
-    <Switch label={sub ? `${label}, ${sub}` : label} value={value} disabled={busy} onChange={() => void save(next())} />
+  const sw = (label: string, value: boolean, change: Change, sub?: string, wait = false) => (
+    <Switch label={sub ? `${label}, ${sub}` : label} value={value} disabled={busy || wait} onChange={() => void save(change)} />
   );
   return (
     <View>
@@ -65,25 +78,26 @@ export function NotificationPrefs() {
             key={k.key}
             title={k.label}
             sub={"note" in k ? k.note : undefined}
-            right={sw(k.label, prefs[k.key], () => ({ ...prefs, [k.key]: !prefs[k.key] }), "note" in k ? k.note : undefined)}
+            right={sw(k.label, prefs[k.key], (now) => ({ ...now, [k.key]: !prefs[k.key] }), "note" in k ? k.note : undefined)}
           />
         ))}
       </CellGroup>
       <CellGroup style={{ marginTop: 12 }}>
         <Cell
           title="Private titles"
-          sub={privateTitlesLine(prefs)}
+          sub={privateTitlesLine(prefs, push)}
           right={sw(
             "Private titles",
             prefs.private_titles,
-            () => ({ ...prefs, private_titles: !prefs.private_titles }),
-            privateTitlesLine(prefs),
+            (now) => ({ ...now, private_titles: !prefs.private_titles }),
+            privateTitlesLine(prefs, push),
+            privateTitlesWait(prefs, push),
           )}
         />
         <Cell
           title="Quiet hours"
           sub={quietLine(prefs)}
-          right={sw("Quiet hours", prefs.quiet.on, () => withQuietHours(prefs, !prefs.quiet.on, zone), quietLine(prefs))}
+          right={sw("Quiet hours", prefs.quiet.on, (now) => withQuietHours(now, !prefs.quiet.on, zone), quietLine(prefs))}
         />
       </CellGroup>
       {prefs.quiet.on && (
@@ -100,7 +114,7 @@ export function NotificationPrefs() {
           <Button
             title="Save times"
             disabled={busy || !!issue || !times}
-            onPress={() => void save({ ...prefs, quiet: { ...prefs.quiet, start, end } })}
+            onPress={() => void save((now) => ({ ...now, quiet: { ...now.quiet, start, end } }))}
           />
         </View>
       )}

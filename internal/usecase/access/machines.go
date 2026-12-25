@@ -30,7 +30,7 @@ func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (MachineLi
 // RenameMachine changes a machine's display name. Two computers with one
 // name cannot be told apart in the list, so a name another one has is refused.
 func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error {
-	name = clip(strings.TrimSpace(name), 64)
+	name = clipName(name)
 	if name == "" {
 		return kernel.Invalid("the name is empty")
 	}

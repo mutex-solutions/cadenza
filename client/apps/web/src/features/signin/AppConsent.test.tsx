@@ -17,6 +17,13 @@ describe("AppConsent", () => {
     expect(f.of("POST", "/api/v1/auth/app/code")[0]!.body).toEqual({ challenge: "ch", redirect: "cadenza://signin" });
   });
 
+  it("says so when the development app asked", () => {
+    history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza-dev%3A%2F%2Fsignin%3Fstate%3Ds");
+    const { services } = makeServices({});
+    renderWith(<AppConsent go={() => {}} onCancel={() => {}} />, services);
+    expect(screen.getByText("the Cadenza Dev app on this device")).toBeTruthy();
+  });
+
   it("names the web app's origin when a web app on another origin asked", async () => {
     history.replaceState(
       null,

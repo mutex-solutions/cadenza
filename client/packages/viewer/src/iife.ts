@@ -1,10 +1,10 @@
-// Entry for dist/viewer.js (global CadenzaViewer) in the Android WebView. Charts and diagrams load from
-// viewer-chart.js and viewer-diagram.js next to it, only when needed.
+// Entry for dist/viewer.js (global CadenzaViewer) in the Android WebView. Charts, diagrams and pages load from
+// viewer-chart.js, viewer-diagram.js and viewer-pages.js next to it, only when needed.
 import * as api from "./core.ts";
 import { prepareMarkdownTables } from "./table-scroll.ts";
-import type { ChartModule, DiagramModule } from "./types.ts";
+import type { ChartModule, DiagramModule, PagesModule } from "./types.ts";
 
-type Lazy = { chart?: ChartModule; diagram?: DiagramModule };
+type Lazy = { chart?: ChartModule; diagram?: DiagramModule; pages?: PagesModule };
 const w = window as unknown as { CadenzaViewer?: unknown; CadenzaViewerLazy?: Lazy };
 
 const script = document.currentScript as HTMLScriptElement | null;
@@ -31,7 +31,7 @@ function load<K extends keyof Lazy>(name: K): Promise<NonNullable<Lazy[K]>> {
   });
 }
 
-api.setLazyLoaders({ chart: () => load("chart"), diagram: () => load("diagram") });
+api.setLazyLoaders({ chart: () => load("chart"), diagram: () => load("diagram"), pages: () => load("pages") });
 
 w.CadenzaViewer = {
   renderPost: api.renderPost,

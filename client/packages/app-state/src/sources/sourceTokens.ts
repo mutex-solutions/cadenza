@@ -64,7 +64,8 @@ export class SourceTokens {
     for (const f of this.listeners) f(id);
   }
 
-  private refreshToken(id: string): string | null {
+  /** The source's refresh token, or null when signed out. */
+  refreshToken(id: string): string | null {
     try {
       return this.shelf.getItem(KEY_PREFIX + id);
     } catch {

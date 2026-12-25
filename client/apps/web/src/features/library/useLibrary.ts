@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { buildSections, rowOrder, type LibraryState, type Section } from "@cadenza/app-state";
+import { buildSections, hasBoxes, isFiltered, rowOrder, type LibraryState, type Section } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
+import { useSources } from "../sources/useSources.ts";
 
 /** The library's state; re-renders on every change. Fetches the first page once. */
 export function useLibrary(): LibraryState {
@@ -14,13 +15,36 @@ export function useLibrary(): LibraryState {
   return state;
 }
 
-/** The headings and rows to show, and the rows in on-screen order (for keys); `also` names groups that show with no rows. */
-export function useSections(state: LibraryState, also = ""): { sections: Section[]; rows: LibraryItem[] } {
+interface Sections {
+  sections: Section[];
+  /** The rows in on-screen order, for keys. */
+  rows: LibraryItem[];
+  /** Five rows per session, and groups you can fold: not while anything narrows the list. */
+  limited: boolean;
+  /** The rows that show whatever is folded or not loaded: the open artifact, and the one Show went to. */
+  always: LibraryItem[];
+}
+
+/** The headings and rows to show; `also` names groups that show with no rows. */
+export function useSections(state: LibraryState, also = "", currentId?: string): Sections {
+  const { items, groupBy, counts, filters, starred, view, brought } = state;
+  // One source alone is a filter too.
+  const oneSource = useSources().only !== null;
   return useMemo(() => {
-    const keys = also ? also.split("\n") : [];
-    const sections = buildSections(state.items, state.groupBy, state.counts, state.filters.q.trim() !== "", keys, state.starred);
-    return { sections, rows: rowOrder(sections) };
-  }, [state.items, state.groupBy, state.counts, state.filters.q, state.starred, also]);
+    const boxes = hasBoxes(filters, groupBy) && !oneSource;
+    const known = isFiltered(filters) ? items : [...items, ...view.waiting, ...starred, ...(view.open ? [view.open] : [])];
+    const always = [...new Set([currentId, brought])].flatMap((id) => known.find((i) => i.id === id) ?? []);
+    const sections = buildSections(items, groupBy, {
+      counts,
+      searching: filters.q.trim() !== "",
+      also: also ? also.split("\n") : [],
+      beyond: starred,
+      view,
+      boxes,
+      always,
+    });
+    return { sections, rows: rowOrder(sections), limited: boxes, always };
+  }, [items, groupBy, counts, filters, starred, view, brought, also, oneSource, currentId]);
 }
 
 /** A CLI's name for filter tags, from the counts the server sent. */

@@ -8,9 +8,17 @@ import type { Client } from "@cadenza/app-transport";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
 import type { DeviceRegistration, DeviceRegistrations } from "../lib/pushRegistration";
+import type { Disk } from "../lib/kept/disk";
+import { KeptDrafts } from "../lib/kept/drafts";
+import { fakeDisk } from "./disk";
 import { SafeArea } from "./safeArea";
+import { fakeClient } from "./source";
 
 const EMPTY_LIBRARY = { loading: false, refreshing: false, error: null, filter: EMPTY_FILTER };
+
+/** What the source id keeps of its drafts: on a disk of its own, unless given. */
+export const keptDrafts = (o: { client?: Client; disks?: Record<string, Disk> }, id: string) =>
+  new KeptDrafts({ client: o.client ?? fakeClient({ drafts: { drafts: [] } }).client, disk: o.disks?.[id] ?? fakeDisk() });
 
 /** A source at url, named after its host unless named. */
 export function aSource(url: string, name?: string): Source {
@@ -42,6 +50,8 @@ export function shellOf(
   opts: {
     signedIn?: string[];
     client?: Client;
+    /** What each source keeps on the phone, by id; nothing when not given. */
+    disks?: Record<string, Disk>;
     libs?: Partial<SourceLibrary>[];
     hostedOffBy?: Source;
     updateFor?: Source;
@@ -50,14 +60,30 @@ export function shellOf(
 ) {
   const libState = { ...EMPTY_LIBRARY, libs: opts.libs ?? [], allLibs: opts.libs ?? [] };
   const conns = Object.fromEntries(
-    list.map((s) => [s.id, { source: s, signedIn: (opts.signedIn ?? []).includes(s.id), client: opts.client, sync: {}, files: {} }]),
+    list.map((s) => [
+      s.id,
+      {
+        source: s,
+        signedIn: (opts.signedIn ?? []).includes(s.id),
+        client: opts.client,
+        drafts: keptDrafts(opts, s.id),
+        sync: {},
+        files: {},
+      },
+    ]),
   );
   const sources = {
     list,
     conns,
     hostedOffBy: opts.hostedOffBy,
     updateFor: opts.updateFor,
-    library: { subscribe: () => () => undefined, getState: () => libState, reload: jest.fn(async (_id?: string) => undefined) },
+    library: {
+      subscribe: () => () => undefined,
+      getState: () => libState,
+      reload: jest.fn(async (_id?: string) => undefined),
+      removed: jest.fn((_id: string, _artifact: string) => undefined),
+      returned: jest.fn((_id: string, _artifact: string) => undefined),
+    },
     add: jest.fn(async () => list[0]),
     rename: jest.fn(async (_id: string, _name: string) => undefined),
     remove: jest.fn(async (_id: string) => undefined),

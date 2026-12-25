@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { Dimensions, Linking } from "react-native";
 import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
+import type { HostQuestion } from "../../lib/hostQuestions";
 import { PostWebView } from "./PostWebView";
+import { AppearanceContext } from "../../theme";
 import { screenReaderProblems } from "../../test/a11y";
 import { SafeArea } from "../../test/safeArea";
 
@@ -217,6 +219,20 @@ describe("PostWebView", () => {
     await frames();
     expect(html()).toContain("https://files.test;");
   });
+  it("keeps a running pick when the page loads again for a picture from elsewhere", async () => {
+    const image = { index: 0, file: { sha256: SHA, size: 1, name: "a.png", type: "image/png" } };
+    const p = { ...setup(), serverUrl: "https://elsewhere.test", posts: [{ id: "p1", title: "", attachments: [image] }] };
+    await render(<PostWebView {...p} pickFor="p1" />);
+    await frames();
+    await send({ type: "ready" });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("pick", "p1"));
+    mockInject.mockReset();
+    await send({ type: "resolve", id: 1, sha256: SHA });
+    expect(mockInject).not.toHaveBeenCalled();
+    await send({ type: "ready" });
+    const sent = mockInject.mock.calls.map(([js]) => js);
+    expect(sent.indexOf(jsCall("pick", "p1"))).toBeGreaterThan(sent.indexOf(jsCall("render", p.posts)));
+  });
   it("passes spots and markers up, opens links outside and drops bad messages", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const p = setup();
@@ -250,5 +266,131 @@ describe("PostWebView", () => {
     expect(should({ url: "file:///etc/passwd", isTopFrame: true })).toBe(false);
     expect(open).toHaveBeenCalledTimes(1);
     open.mockRestore();
+  });
+  it("draws the artifact again when light and dark switch, with its markers and the pick going on", async () => {
+    const p = { ...setup(), pickFor: "p1" };
+    const at = (look: "light" | "dark") => (
+      <AppearanceContext.Provider value={look}>
+        <PostWebView {...p} />
+      </AppearanceContext.Provider>
+    );
+    const { rerender } = await render(at("light"));
+    await frames();
+    const page = webPage();
+    await send({ type: "ready" });
+    await send({ type: "height", px: 900 });
+    mockInject.mockReset();
+    await rerender(at("dark"));
+    expect(webPage()).not.toBe(page);
+    expect(mockInject).not.toHaveBeenCalled();
+    // The new page is empty until it gets the posts again.
+    await send({ type: "ready" });
+    const calls = mockInject.mock.calls.map(([js]) => js);
+    expect(calls).toContain(jsCall("render", POSTS));
+    expect(calls).toContain(jsCall("markers", "p1", MARKERS.p1));
+    expect(calls.indexOf(jsCall("pick", "p1"))).toBeGreaterThan(calls.indexOf(jsCall("render", POSTS)));
+    expect(screen.getByTestId("post-view")).toHaveStyle({ height: 900 });
+  });
+
+  describe("a post with pages", () => {
+    const PAGED: HostPost[] = [{ id: "p1", title: "Plan", attachments: [{ index: 0, data: { slots: [], pages: [] } }] }];
+    const again = (): HostPost[] => JSON.parse(JSON.stringify(PAGED)) as HostPost[];
+    const drawnWith = () => mockInject.mock.calls.map(([js]) => String(js)).filter((js) => js.includes(".render("));
+    async function shown() {
+      const p = { ...setup(), posts: PAGED, onDraw: jest.fn() };
+      const view = await render(<PostWebView {...p} />);
+      await frames();
+      await send({ type: "ready" });
+      await send({ type: "page", postId: "p1", page: "plan", part: "checks", depth: 1 });
+      return { p, ...view };
+    }
+
+    it("only changes the pins when a comment comes in, so the reader stays where they are", async () => {
+      const { p, rerender } = await shown();
+      const two = { p1: [...MARKERS.p1!, { id: "r2", spot: { attachment: 0 }, label: "2" }] };
+      await rerender(<PostWebView {...p} posts={again()} markers={two} />);
+      expect(drawnWith()).toHaveLength(1);
+      expect(mockInject).toHaveBeenLastCalledWith(jsCall("markers", "p1", two.p1));
+      await rerender(<PostWebView {...p} posts={again()} markers={{}} />);
+      expect(mockInject).toHaveBeenLastCalledWith(jsCall("markers", "p1", []));
+      expect(p.onDraw).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws again after a file failed, on the page the reader was on", async () => {
+      const { p, rerender } = await shown();
+      p.resolveFile.mockRejectedValueOnce(new Error("offline"));
+      await send({ type: "resolve", id: 1, sha256: SHA });
+      await rerender(<PostWebView {...p} posts={again()} />);
+      expect(drawnWith()).toEqual([jsCall("render", PAGED), jsCall("render", PAGED, { p1: { page: "plan" } })]);
+      expect(p.onDraw).toHaveBeenCalledTimes(2);
+    });
+
+    it("draws again on that page when the viewer's page itself loaded anew", async () => {
+      await shown();
+      await send({ type: "ready" });
+      expect(drawnWith()).toHaveLength(2);
+      expect(drawnWith()[1]).toBe(jsCall("render", PAGED, { p1: { page: "plan" } }));
+    });
+
+    it("opens the page asked for once, with the post when that isn't drawn yet", async () => {
+      const go = { postId: "p1", place: { page: "sharing", part: "rules" }, how: "push" as const };
+      const { p, rerender, unmount } = await shown();
+      await rerender(<PostWebView {...p} go={go} />);
+      expect(mockInject).toHaveBeenLastCalledWith(jsCall("openPage", "p1", go.place, "push"));
+      const calls = mockInject.mock.calls.length;
+      await rerender(<PostWebView {...p} posts={again()} go={go} />);
+      expect(mockInject.mock.calls).toHaveLength(calls);
+      await unmount();
+      mockInject.mockReset();
+      await render(<PostWebView {...p} go={go} />);
+      await frames();
+      await send({ type: "ready" });
+      expect(drawnWith()).toEqual([jsCall("render", PAGED, { p1: go.place })]);
+    });
+  });
+
+  const question: HostQuestion = {
+    id: "q1",
+    at: { attachment: 0, block: "goal" },
+    head: "Claude Code asks",
+    html: "<p>Which?</p>",
+    open: true,
+    choices: [],
+    buttons: [],
+  };
+  it("gives the page the questions after the post they belong to, and again only when they change", async () => {
+    const props = { ...setup(), questions: [question], onUnplaced: jest.fn(), onQuestion: jest.fn() };
+    const { rerender } = await render(<PostWebView {...props} />);
+    await frames();
+    await send({ type: "ready" });
+    const calls = () => mockInject.mock.calls.map((c) => c[0]);
+    const drawn = calls().indexOf(jsCall("render", POSTS));
+    expect(drawn).toBeGreaterThanOrEqual(0);
+    expect(calls().indexOf(jsCall("questions", "p1", [question]))).toBeGreaterThan(drawn);
+    await rerender(<PostWebView {...props} />);
+    expect(calls().filter((c) => String(c).includes(".questions("))).toHaveLength(1);
+    await rerender(<PostWebView {...props} questions={[]} />);
+    expect(mockInject).toHaveBeenLastCalledWith(jsCall("questions", "p1", []));
+    await send({ type: "unplaced", postId: "p1", ids: ["q1"] });
+    await send({ type: "unplaced", postId: "p0", ids: [] });
+    expect(props.onUnplaced.mock.calls).toEqual([[["q1"]]]);
+    await send({ type: "question", id: "q1", act: "choose", choice: 1 });
+    expect(props.onQuestion).toHaveBeenCalledWith("q1", "choose", 1);
+  });
+  it("asks the page where a question is, each time it is looked for", async () => {
+    const props = { ...setup(), questions: [question], onWhere: jest.fn() };
+    const { rerender } = await render(<PostWebView {...props} find={{ id: "q1" }} />);
+    await frames();
+    await send({ type: "ready" });
+    await rerender(<PostWebView {...props} find={{ id: "q1" }} />);
+    expect(mockInject.mock.calls.filter((c) => c[0] === jsCall("where", "q1"))).toHaveLength(2);
+    await send({ type: "where", id: "q1", px: 420 });
+    expect(props.onWhere).toHaveBeenCalledWith("q1", 420);
+  });
+  it("sends no questions to a page that never had any", async () => {
+    await render(<PostWebView {...setup()} questions={[]} />);
+    await frames();
+    await send({ type: "ready" });
+    expect(mockInject.mock.calls.some((c) => String(c[0]).includes(".questions("))).toBe(false);
   });
 });

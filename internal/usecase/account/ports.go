@@ -34,6 +34,9 @@ type Repo interface {
 	// or of every account by id.
 	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
 	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
+	// StoredBytes is the stored bytes of all accounts together, each
+	// account's as Usage counts them.
+	StoredBytes(ctx context.Context) (int64, error)
 	// LastActive is when each account last used a browser, phone, machine
 	// or agent session; accounts that never did are missing.
 	LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, error)
@@ -59,7 +62,10 @@ type Repo interface {
 	// OpenAccountReportOn is the id of the first open report of that kind
 	// about targetRef with that snapshot.
 	OpenAccountReportOn(ctx context.Context, kind, targetRef, snapshot string) (string, error)
-	// ClaimAccountReport makes admin the report's handler unless it has one
+	// SetAccountReportReason replaces an open report's reason; false if it is
+	// closed.
+	SetAccountReportReason(ctx context.Context, id, reason string) (bool, error)
+	// ClaimAccountReport makes admin the open report's handler unless it has one
 	// other than the account the report is about.
 	ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error
 	// CloseAccountReport closes an open report; false if it was closed already.
@@ -162,4 +168,7 @@ type BlobSweeper interface {
 // share hosts provide it. Nil until they do.
 type Remover interface {
 	RemoveReported(ctx context.Context, r Report) error
+	// ReportedNow is the snapshot a report about the same copy would hold
+	// now, and KindNotFound when the copy is no longer shared.
+	ReportedNow(ctx context.Context, r Report) (string, error)
 }

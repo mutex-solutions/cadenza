@@ -1,21 +1,12 @@
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DraftConflict, DraftHold, canTakeTitle } from "./drafts.ts";
+import { addsVersion, DraftHold } from "./drafts.ts";
+import { draftServer, error, gone, type Sent } from "../test/draftServer.ts";
+import { canTakeTitle, DraftConflict } from "./draftTexts.ts";
 
 const text = { title: "T", body: "typed", files: [] };
-const error = (status: number, kind: string) => ({ status, body: { error: { kind, message: kind } } });
-const gone = error(404, "not_found");
 const madeUp: unknown = expect.stringMatching(/^d_[a-z2-7]{26}$/);
-
-interface Sent {
-  id?: string;
-  new_id?: string;
-  artifact_id?: string;
-  body: string;
-  revision?: number;
-  base_version?: number;
-}
 
 /** A hold opened on d_1 (revision 1, of canvas t_1 when asked), whose saves the test answers. */
 async function hold(answer: (b: Sent) => object, opts: { artifact?: boolean; discard?: object } = {}) {
@@ -84,7 +75,7 @@ describe("a draft changed in two places", () => {
     );
     Object.assign(c.on, { title: "Renamed", revision: 2 });
     await expect(c.h.saveEditor(latest, vi.fn())).rejects.toBeInstanceOf(DraftConflict);
-    expect(c.h.settle("mine", latest.current)).toMatchObject({ title: "typing", body: "more" });
+    expect(await c.h.settle("mine", latest.current)).toMatchObject({ title: "typing", body: "more" });
   });
 
   it("leaves a conflict already shown for the person to settle", async () => {
@@ -109,21 +100,21 @@ describe("a draft changed in two places", () => {
 
   it("keeps mine over theirs only when told to", async () => {
     const { h, saved } = await conflicted();
-    expect(h.settle("mine", text)).toBe(text);
+    expect(await h.settle("mine", text)).toBe(text);
     await h.save(text);
     expect(saved.at(-1)).toMatchObject({ id: "d_1", body: "typed", revision: 2 });
   });
 
   it("keeps both, mine as a new draft", async () => {
     const { h, saved } = await conflicted();
-    await h.save(h.settle("both", text));
+    await h.save(await h.settle("both", text));
     expect(saved.at(-1)).toEqual({ new_id: madeUp, ...text, revision: 0 });
     expect(h.id).toBe("d_2");
   });
 
   it("goes on from theirs", async () => {
     const { h, saved } = await conflicted();
-    expect(h.settle("theirs", text).body).toBe("theirs");
+    expect((await h.settle("theirs", text)).body).toBe("theirs");
     await h.save({ ...text, body: "theirs, and more" });
     expect(saved.at(-1)).toMatchObject({ id: "d_1", revision: 2 });
   });
@@ -169,104 +160,6 @@ it("discards a draft that is already gone, and reports other failures", async ()
   await (await hold(() => gone, { discard: gone })).h.discard();
   await expect((await hold(() => gone, { discard: error(500, "internal") })).h.discard()).rejects.toThrow();
 });
-
-type Routes = Parameters<typeof fakeFetch>[0];
-
-const readerCounts: Routes = {
-  "GET /api/v1/access": () => ({ body: { level: 4, new_readers: 5 } }),
-  "GET /api/v1/artifacts/t_1/access": () => ({ body: { readers: 1 } }),
-};
-
-/** Why a server that compares versions doesn't publish: the draft was saved again, or the canvas has another version by now. */
-function publishRefusal(url: string, d: Sent, version: number) {
-  const query = new URL(url, "http://x").searchParams;
-  const [from, base] = [query.get("revision"), query.get("base_version")];
-  if (from && Number(from) !== d.revision) return error(409, "conflict");
-  if (!base || !d.artifact_id || Number(base) === version) return undefined;
-  return { status: 409, body: { error: { kind: "conflict", message: "newer version", artifact_id: d.artifact_id } } };
-}
-
-/** A server's drafts, checking revisions as 0.3.2 does or, when old, replacing whatever a save meets as 0.3.1 did. */
-function draftServer(old: boolean) {
-  const drafts = new Map<string, Sent & { title: string; revision: number }>();
-  const state = {
-    drafts,
-    down: false,
-    loseAnswers: false,
-    canvas: true,
-    published: [] as { canvas?: string; body: string }[],
-    versions: ["v1"],
-    saves: 0,
-    /** What happens elsewhere just before the next discard or publish arrives. */
-    before: undefined as (() => void) | undefined,
-  };
-  const elsewhere = () => {
-    const act = state.before;
-    state.before = undefined;
-    act?.();
-  };
-  const seen = <T extends { revision: number }>({ revision, ...d }: T) => (old ? d : { ...d, revision });
-  const ofCanvas = (id?: string) => (id ? [...drafts].find(([, d]) => d.artifact_id === id)?.[0] : undefined);
-  const answers = (id: string): Routes => ({
-    [`GET /api/v1/drafts/${id}`]: () => {
-      const d = drafts.get(id);
-      return d ? { body: { files: [], ...seen(d), id } } : gone;
-    },
-    [`DELETE /api/v1/drafts/${id}`]: (c) => {
-      elsewhere();
-      if (!old && Number(new URL(c.url, "http://x").searchParams.get("revision")) !== drafts.get(id)?.revision)
-        return error(409, "conflict");
-      return drafts.delete(id) ? { body: {} } : gone;
-    },
-    [`POST /api/v1/drafts/${id}/publish`]: (c) => {
-      elsewhere();
-      const d = drafts.get(id);
-      if (!d) return gone;
-      const refused = old ? undefined : publishRefusal(c.url, d, state.versions.length);
-      if (refused) return refused;
-      drafts.delete(id);
-      state.published.push({ canvas: d.artifact_id, body: d.body });
-      if (d.artifact_id) state.versions.push(d.body);
-      return { body: { artifact_id: "t_1", post_id: "p", version: state.versions.length } };
-    },
-  });
-  const routes: Routes = {
-    "GET /api/v1/drafts": () => ({
-      body: {
-        drafts: [...drafts].map(([id, d]) => ({ id, artifact_id: d.artifact_id, title: d.title })),
-        ...(old ? {} : { revisions: true }),
-      },
-    }),
-    ...readerCounts,
-    "GET /api/v1/threads/t_1": () => ({
-      body: { thread: { title: "T" }, posts: state.versions.map((summary, i) => ({ seq: i + 1, summary })) },
-    }),
-    "POST /api/v1/drafts": (c) => {
-      if (state.down) throw new TypeError("network");
-      const b = c.body as Sent & { title: string };
-      if (b.id ? !drafts.has(b.id) : b.artifact_id && !state.canvas) return gone;
-      if (!old && !b.id && b.new_id && drafts.has(b.new_id)) return error(409, "conflict");
-      const at = b.id ?? ofCanvas(b.artifact_id);
-      const was = at ? drafts.get(at) : undefined;
-      if (!old && b.revision !== undefined && b.revision !== (was?.revision ?? 0)) return error(409, "conflict");
-      state.saves += 1;
-      const id = at ?? ((!old && b.new_id) || `d_${state.saves}`);
-      Object.assign(routes, answers(id));
-      const revision = (was?.revision ?? 0) + 1;
-      const base_version = old ? undefined : (b.base_version ?? was?.base_version);
-      drafts.set(id, { ...b, artifact_id: was ? was.artifact_id : b.artifact_id, revision, base_version });
-      if (state.loseAnswers) throw new TypeError("network");
-      return { body: seen({ id, updated_at: 1, revision }) };
-    },
-  };
-  const f = fakeFetch(routes);
-  const editor = async (artifactId?: string, draftId?: string) => {
-    const h = new DraftHold(createClient({ fetch: f.fetch }), artifactId);
-    await h.open(draftId);
-    return h;
-  };
-  return { state, editor, bodies: () => [...drafts.values()].map((d) => d.body), fetch: f.fetch };
-}
 
 const say = (body: string) => ({ ...text, body });
 
@@ -329,6 +222,17 @@ describe("taking another title", () => {
     expect(s.bodies()).toEqual([]);
   });
 
+  it("discards a draft whose first save lost its answer and that was renamed elsewhere", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    s.state.loseAnswers = true;
+    await expect(a.save(text)).rejects.toMatchObject({ offline: true });
+    s.state.loseAnswers = false;
+    Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
+    await a.discard();
+    expect(s.bodies()).toEqual([]);
+  });
+
   it.each(["before", "after"])("recognizes a rename %s a first save whose answer was lost", async (when) => {
     const s = draftServer(false);
     const a = await s.editor("t_1");
@@ -376,7 +280,7 @@ describe.each([false, true])("two editors (server before 0.3.2: %s)", (old) => {
     await a.save(say("from A"));
     await expect(b.save(say("from B"))).rejects.toBeInstanceOf(DraftConflict);
     expect(s.bodies()).toEqual(["from A"]);
-    await b.save(b.settle("mine", say("from B")));
+    await b.save(await b.settle("mine", say("from B")));
     expect(s.bodies()).toEqual(["from B"]);
   });
 
@@ -388,7 +292,7 @@ describe.each([false, true])("two editors (server before 0.3.2: %s)", (old) => {
     await (await s.editor("t_1")).save(say("brand new work"));
     await expect(b.save(say("old tab"))).rejects.toBeInstanceOf(DraftConflict);
     expect(s.bodies()).toEqual(["brand new work"]);
-    await b.save(b.settle("both", say("old tab")));
+    await b.save(await b.settle("both", say("old tab")));
     await b.save(say("old tab, more"));
     expect(s.bodies()).toEqual(["brand new work", "old tab, more"]);
   });
@@ -408,7 +312,7 @@ describe.each([false, true])("two editors (server before 0.3.2: %s)", (old) => {
     await expect(a.publish(say("from A"))).rejects.toBeInstanceOf(DraftConflict);
     await expect(a.publish(say("from A"))).rejects.toBeInstanceOf(DraftConflict);
     expect(s.state.published).toEqual([]);
-    await a.save(a.settle("mine", say("from A")));
+    await a.save(await a.settle("mine", say("from A")));
     await a.publish(say("from A"));
     expect(s.state.published).toEqual([{ canvas: "t_1", body: "from A" }]);
   });
@@ -531,6 +435,13 @@ describe.each([false, true])("a draft that is gone (server before 0.3.2: %s)", (
   });
 });
 
+it("hears of a version from an agent and of one you published or put back, on this canvas only", () => {
+  const heard = (kind: string, thread = "t_1") => addsVersion({ seq: 1, kind, thread, at: 1 }, "t_1");
+  expect([heard("post.added"), heard("artifact.published"), addsVersion(undefined, "t_1")]).toEqual([true, true, true]);
+  expect([heard("draft.changed"), heard("artifact.published", "t_2")]).toEqual([false, false]);
+  expect(addsVersion({ seq: 1, kind: "post.added", at: 1 }, undefined)).toBe(false);
+});
+
 describe("a version published elsewhere since the editor opened", () => {
   let s: ReturnType<typeof draftServer>;
   let a: DraftHold;
@@ -544,105 +455,314 @@ describe("a version published elsewhere since the editor opened", () => {
     await b.save(say(body));
     await b.publish(say(body));
   };
+  /** An agent's version: it goes past the drafts. */
+  const elsewhereAs = (body: string) => s.state.versions.push(body);
   /** What pressing Publish does: save, then publish. */
   const press = async (h: DraftHold, body: string) => {
     await h.save(say(body));
     return h.publish(say(body));
   };
 
-  /** The message is on the screen: what both apps do then. */
-  const shown = async (h: DraftHold, body: string) => {
-    if (h.told()) await h.save(say(body));
+  /** What the apps do with a choice: the text it leaves is saved unless it is the other one. */
+  const choose = async (h: DraftHold, choice: "both" | "mine" | "theirs", body: string) => {
+    const text = await h.settle(choice, say(body));
+    if (choice !== "theirs") await h.save(text);
+    return text.body;
   };
+  const wrote = (body: string) => () => ({ text: say(body), written: true });
 
-  it("stops once, and publishes the text as the next version when asked again", async () => {
+  it("asks at Publish and publishes nothing, while the draft stays saved", async () => {
     await elsewhere("PHONE");
-    await a.save(say("WEB"));
-    await expect(press(a, "WEB")).rejects.toThrow(/published.*somewhere else.*latest version.*Readable by 1 agent session /);
-    await shown(a, "WEB");
-    expect(s.state.versions).toEqual(["v1", "PHONE"]);
-    expect([a.conflict, a.has(say("WEB"))]).toEqual([false, true]);
+    await expect(press(a, "WEB")).rejects.toThrow("Version 2 was published somewhere else. Your text is still here.");
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    await a.save(say("WEB, more"));
+    expect([a.conflict, s.bodies(), s.state.versions]).toEqual([true, ["WEB, more"], ["v1", "PHONE"]]);
+  });
+
+  it("names who added the version", async () => {
+    s.state.versions.push("CODEX");
+    s.state.by = { kind: "agent", agent: "codex", machine: "vm-03" };
+    await a.look(wrote("WEB"));
+    expect(a.question).toBe("Codex on vm-03 added version 2. Your text is still here.");
+    s.state.by = { kind: "owner" };
+    await a.look(wrote("WEB"));
+    expect(a.question).toBe("You published version 2 somewhere else. Your text is still here.");
+  });
+
+  it("publishes this text as the next version once it is chosen", async () => {
+    await elsewhere("PHONE");
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    await choose(a, "mine", "WEB");
+    expect(a.conflict).toBe(false);
     await press(a, "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
   });
 
-  it("stops also when the first save was lost and came late", async () => {
-    s.state.down = true;
-    await expect(a.save(say("WEB"))).rejects.toMatchObject({ offline: true });
-    s.state.down = false;
+  it("goes on with the other text, and this one's draft is gone", async () => {
     await elsewhere("PHONE");
-    await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
-    await shown(a, "WEB");
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    expect(await choose(a, "theirs", "WEB")).toBe("PHONE");
+    expect(s.bodies()).toEqual([]);
+    await press(a, "PHONE, more");
+    expect(s.state.versions).toEqual(["v1", "PHONE", "PHONE, more"]);
+  });
+
+  it("keeps both: this text is a new canvas's draft, and the canvas has none left", async () => {
+    await elsewhere("PHONE");
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    await choose(a, "both", "WEB");
+    expect([...s.state.drafts.values()]).toMatchObject([{ artifact_id: undefined, body: "WEB" }]);
     expect(s.state.versions).toEqual(["v1", "PHONE"]);
   });
 
-  it("stops on another device that opens the late draft, once", async () => {
+  it("keeps the canvas's draft until this text is safe in the new one", async () => {
     await elsewhere("PHONE");
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    s.state.down = true;
+    await expect(choose(a, "both", "WEB")).rejects.toMatchObject({ offline: true });
+    expect(s.bodies()).toEqual(["WEB"]);
+    s.state.down = false;
     await a.save(say("WEB"));
-    const c = await s.editor("t_1");
-    await expect(press(c, "WEB")).rejects.toThrow(/somewhere else/);
-    await shown(c, "WEB");
-    await press(c, "WEB");
-    expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
+    expect([...s.state.drafts.values()]).toMatchObject([{ artifact_id: undefined, body: "WEB" }]);
   });
 
-  it("is told once when its draft was published elsewhere", async () => {
+  it("does not throw away what another tab saved when the other text is chosen", async () => {
+    await a.save(say("WEB"));
+    elsewhereAs("CODEX");
+    await a.look(wrote("WEB"));
+    for (const d of s.state.drafts.values()) Object.assign(d, { body: "TAB", revision: d.revision + 1 });
+    await expect(a.settle("theirs", say("WEB"))).rejects.toBeInstanceOf(DraftConflict);
+    expect([a.conflict, s.bodies()]).toEqual([true, ["TAB"]]);
+    expect(a.question).toMatch(/another tab/);
+  });
+
+  it("keeps asking, with this text still saved, when its draft can't be discarded", async () => {
+    await a.save(say("WEB"));
+    elsewhereAs("CODEX");
+    await a.look(wrote("WEB"));
+    s.state.refuseDiscard = true;
+    await expect(a.settle("theirs", say("WEB"))).rejects.toThrow();
+    expect([a.conflict, a.has(say("WEB")), s.bodies()]).toEqual([true, true, ["WEB"]]);
+  });
+
+  it("does not stop again after this text was chosen over the version its own draft became", async () => {
     await a.save(say("mine"));
     await (await s.editor("t_1")).publish(say("mine"));
-    await expect(press(a, "mine, more")).rejects.toThrow(/somewhere else/);
-    await shown(a, "mine, more");
+    await a.look(wrote("mine, more"));
+    await choose(a, "mine", "mine, more");
     await press(a, "mine, more");
     expect(s.state.versions).toEqual(["v1", "mine", "mine, more"]);
   });
 
-  it("stops when this text replaces a draft begun on the newer version", async () => {
-    await elsewhere("PHONE");
-    await (await s.editor("t_1")).save(say("PHONE, more"));
-    await expect(a.save(say("WEB"))).rejects.toBeInstanceOf(DraftConflict);
-    await expect(press(a, a.settle("mine", say("WEB")).body)).rejects.toThrow(/somewhere else/);
-    await shown(a, "WEB");
-    await press(a, "WEB");
-    expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
+  it("asks as soon as the version arrives, before Publish", async () => {
+    await a.save(say("WEB"));
+    elsewhereAs("CODEX");
+    expect(await a.look(wrote("WEB"))).toBeUndefined();
+    expect(a.conflict).toBe(true);
+    await a.look(wrote("WEB"));
+    elsewhereAs("CODEX 2");
+    await a.look(wrote("WEB"));
+    expect(await choose(a, "theirs", "WEB")).toBe("CODEX 2");
   });
 
-  it("stops when only the same text was saved in a draft begun on the newer version", async () => {
+  it("goes on saving from the editor while the question waits", async () => {
+    elsewhereAs("CODEX");
+    await a.look(wrote("WEB"));
+    await a.saveEditor({ current: say("WEB, more") }, vi.fn());
+    expect([a.conflict, s.bodies()]).toEqual([true, ["WEB, more"]]);
+  });
+
+  it.each([
+    ["takes the canvas's new name when the person left the old one", "T", "Renamed"],
+    ["keeps a name the person wrote", "Mine", "Mine"],
+  ])("%s, once this text is chosen", async (_, title, want) => {
+    elsewhereAs("CODEX");
+    s.state.title = "Renamed";
+    const mine = { ...say("WEB"), title };
+    await a.look(() => ({ text: mine, written: true }));
+    expect(a.question).toMatch(/^Version 2 /);
+    const kept = await a.settle("mine", mine);
+    await a.save(kept);
+    expect(kept).toEqual({ ...mine, title: want });
+    expect([...s.state.drafts.values()]).toMatchObject([{ title: want, base_version: 2 }]);
+  });
+
+  it("keeps the name of a draft from before, which the person may have written", async () => {
+    const mine = { ...say("WEB"), title: "Mine" };
+    await a.save(mine);
+    const again = await s.editor("t_1");
+    elsewhereAs("CODEX");
+    await again.look(() => ({ text: mine, written: false }));
+    expect(again.question).toMatch(/^Version 2 /);
+    const kept = await again.settle("mine", mine);
+    await again.save(kept);
+    expect(kept.title).toBe("Mine");
+    expect([...s.state.drafts.values()]).toMatchObject([{ title: "Mine", base_version: 2 }]);
+  });
+
+  it("shows the new version when nothing was written, and goes on from it", async () => {
+    elsewhereAs("CODEX");
+    const got = await a.look(() => ({ text: say("v1"), written: false }));
+    expect(got).toEqual({ text: say("CODEX"), said: "Version 2 was published somewhere else. You see it now." });
+    expect(a.conflict).toBe(false);
+    await press(a, "CODEX, more");
+    expect(s.state.versions).toEqual(["v1", "CODEX", "CODEX, more"]);
+  });
+
+  it("counts words typed while it looked", async () => {
+    elsewhereAs("CODEX");
+    let written = false;
+    const looked = a.look(() => ({ text: say("typed"), written }));
+    written = true;
+    expect(await looked).toBeUndefined();
+    expect(a.conflict).toBe(true);
+  });
+
+  describe("when the answer about a version comes late", () => {
+    /** Holds every read of the canvas; the returned function lets the nth go, with what the canvas had when it was asked. */
+    async function held() {
+      const go: (() => void)[] = [];
+      const client = createClient({
+        fetch: async (url, init) => {
+          const answer = await s.fetch(url, init);
+          if (go.length < 9 && holding && String(url).includes("/threads/")) await new Promise<void>((r) => go.push(r));
+          return answer;
+        },
+      });
+      let holding = false;
+      a = new DraftHold(client, "t_1");
+      await a.open();
+      await a.save(say("WEB"));
+      holding = true;
+      const ask = async (n: number) => {
+        const looked = a.look(wrote("WEB"));
+        await vi.waitFor(() => expect(go).toHaveLength(n));
+        return () => (go[n - 1]!(), looked);
+      };
+      return ask;
+    }
+
+    it("keeps asking about the newest version when an older answer comes last", async () => {
+      const ask = await held();
+      elsewhereAs("CODEX");
+      const second = await ask(1);
+      elsewhereAs("CODEX 2");
+      const third = await ask(2);
+      await third();
+      await second();
+      expect(a.question).toMatch(/^Version 3 /);
+      expect((await a.settle("theirs", say("WEB"))).body).toBe("CODEX 2");
+    });
+
+    it("asks nothing about the canvas this text was taken off with Keep both", async () => {
+      const ask = await held();
+      elsewhereAs("CODEX");
+      await (
+        await ask(1)
+      )();
+      elsewhereAs("CODEX 2");
+      const late = await ask(2);
+      await choose(a, "both", "WEB");
+      await late();
+      expect([a.conflict, a.question]).toEqual([false, undefined]);
+    });
+
+    it("asks nothing about the version this editor is publishing itself", async () => {
+      await a.save(say("WEB"));
+      let looked: Promise<unknown> | undefined;
+      const client = createClient({
+        fetch: async (url, init) => {
+          const answer = await s.fetch(url, init);
+          // Published, and the news is here before the answer.
+          if (String(url).includes("/publish")) await (looked = a.look(wrote("WEB, typed on")));
+          return answer;
+        },
+      });
+      a = new DraftHold(client, "t_1");
+      await a.open();
+      await a.publish(say("WEB"));
+      expect([!!looked, a.conflict]).toEqual([true, false]);
+    });
+  });
+
+  it("asks nothing when the new version has the same text, or is this editor's own", async () => {
+    elsewhereAs("WEB");
+    await a.look(wrote("WEB"));
+    expect(a.conflict).toBe(false);
+    await press(a, "WEB, more");
+    await a.look(wrote("WEB, more"));
+    expect([a.conflict, s.state.versions]).toEqual([false, ["v1", "WEB", "WEB, more"]]);
+  });
+
+  it("asks also when the first save was lost and came late", async () => {
+    s.state.down = true;
+    await expect(a.save(say("WEB"))).rejects.toMatchObject({ offline: true });
+    s.state.down = false;
     await elsewhere("PHONE");
-    await (await s.editor("t_1")).save(say("v1"));
-    await a.save(say("v1"));
-    await expect(press(a, "v1 WEB")).rejects.toThrow(/somewhere else/);
-    await shown(a, "v1 WEB");
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
     expect(s.state.versions).toEqual(["v1", "PHONE"]);
-    await press(a, "v1 WEB");
-    expect(s.state.versions).toEqual(["v1", "PHONE", "v1 WEB"]);
   });
 
-  it("stops each of two editors that had the late draft open, once", async () => {
+  it("asks on another device that opens the late draft, and not after this one chose", async () => {
     await elsewhere("PHONE");
     await a.save(say("WEB"));
-    const c = await s.editor("t_1");
-    await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
-    await shown(a, "WEB");
-    await a.save(say("WEB"));
-    await expect(press(c, "WEB")).rejects.toThrow(/somewhere else/);
-    await shown(c, "WEB");
-    expect(s.state.versions).toEqual(["v1", "PHONE"]);
-    await press(c, "WEB");
-    expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
-  });
-
-  it("does not stop again after leaving to look at the latest version", async () => {
-    await elsewhere("PHONE");
-    await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
-    await shown(a, "WEB");
+    await expect(press(await s.editor("t_1"), "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    await choose(a, "mine", "WEB");
     await press(await s.editor("t_1"), "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
   });
 
-  it("stops again when the editor was left before the message was on the screen", async () => {
+  it("asks when its draft was published elsewhere and more was written since", async () => {
+    await a.save(say("mine"));
+    await (await s.editor("t_1")).publish(say("mine"));
+    await expect(press(a, "mine, more")).rejects.toThrow(/Version 2/);
+    await choose(a, "mine", "mine, more");
+    await press(a, "mine, more");
+    expect(s.state.versions).toEqual(["v1", "mine", "mine, more"]);
+  });
+
+  it("asks when this text replaces a draft begun on the newer version", async () => {
     await elsewhere("PHONE");
-    await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
-    await expect(press(await s.editor("t_1"), "WEB")).rejects.toThrow(/somewhere else/);
+    await (await s.editor("t_1")).save(say("PHONE, more"));
+    await expect(a.save(say("WEB"))).rejects.toThrow(/another tab/);
+    await choose(a, "mine", "WEB");
+    await expect(press(a, "WEB")).rejects.toThrow(/Version 2/);
     expect(s.state.versions).toEqual(["v1", "PHONE"]);
+  });
+
+  it("asks when only the same text was saved in a draft begun on the newer version", async () => {
+    await elsewhere("PHONE");
+    await (await s.editor("t_1")).save(say("v1"));
+    await a.save(say("v1"));
+    await expect(press(a, "v1 WEB")).rejects.toThrow(/Version 2/);
+    expect(s.state.versions).toEqual(["v1", "PHONE"]);
+  });
+
+  it("asks again for a version published after the choice", async () => {
+    await elsewhere("PHONE");
+    await expect(press(a, "WEB")).rejects.toBeInstanceOf(DraftConflict);
+    await choose(a, "mine", "WEB");
+    elsewhereAs("CODEX");
+    await expect(press(a, "WEB")).rejects.toThrow(/Version 3/);
+  });
+
+  it("goes on from the version the other text was made from when that text is chosen", async () => {
+    await elsewhere("PHONE");
+    await (await s.editor("t_1")).save(say("PHONE, more"));
+    await expect(a.save(say("WEB"))).rejects.toBeInstanceOf(DraftConflict);
+    await press(a, await choose(a, "theirs", "WEB"));
+    expect(s.state.versions).toEqual(["v1", "PHONE", "PHONE, more"]);
+  });
+
+  it("keeps words typed and saved while Publish was being refused", async () => {
+    await elsewhere("PHONE");
+    await a.save(say("WEB"));
+    let typed: Promise<void> | undefined;
+    s.state.before = () => (typed = a.save(say("WEB, typed on")));
+    await expect(a.publish(say("WEB"))).rejects.toBeInstanceOf(DraftConflict);
+    await typed;
+    expect(s.bodies()).toEqual(["WEB, typed on"]);
   });
 
   it("keeps words saved while a publish got through in a draft of the same canvas", async () => {
@@ -665,46 +785,57 @@ describe("a version published elsewhere since the editor opened", () => {
     expect([...s.state.drafts.values()]).toMatchObject([{ artifact_id: "t_1", body: "one two" }]);
   });
 
-  it("stops again for a version published after the message", async () => {
-    await elsewhere("PHONE");
-    await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
-    await shown(a, "WEB");
-    const b = await s.editor("t_1");
-    await press(b, "WEB");
-    await expect(press(a, "WEB, more")).rejects.toThrow(/somewhere else/);
-    await shown(a, "WEB, more");
-    await press(a, "WEB, more");
-    expect(s.state.versions).toEqual(["v1", "PHONE", "WEB", "WEB, more"]);
-  });
+  describe("with a draft that doesn't say which version it was made from", () => {
+    const reopened = async (...versions: string[]) => {
+      s.state.drafts.clear();
+      await a.save(say("OLD"));
+      for (const d of s.state.drafts.values()) d.base_version = undefined;
+      s.state.versions = versions;
+      return s.editor("t_1");
+    };
 
-  it("says so and keeps the text when the draft can't be saved with the new number", async () => {
-    await elsewhere("PHONE");
-    await a.save(say("WEB"));
-    await expect(a.publish(say("WEB"))).rejects.toThrow(/somewhere else/);
-    s.state.down = true;
-    await expect(shown(a, "WEB")).rejects.toMatchObject({ offline: true });
-    expect([s.bodies(), a.has(say("WEB"))]).toEqual([["WEB"], true]);
-    s.state.down = false;
-    await press(a, "WEB");
-    expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
-  });
+    it("asks before it publishes over any version, and keeps both when told to", async () => {
+      const b = await reopened("v1", "PHONE");
+      await expect(press(b, "OLD")).rejects.toThrow("This draft may be from before version 2. Your text is still here.");
+      expect(s.state.versions).toEqual(["v1", "PHONE"]);
+      await choose(b, "both", "OLD");
+      expect([...s.state.drafts.values()]).toMatchObject([{ artifact_id: undefined, body: "OLD" }]);
+    });
 
-  it("goes on from the version the other text was made from when that text is chosen", async () => {
-    await elsewhere("PHONE");
-    await (await s.editor("t_1")).save(say("PHONE, more"));
-    await expect(a.save(say("WEB"))).rejects.toBeInstanceOf(DraftConflict);
-    await press(a, a.settle("theirs", say("WEB")).body);
-    expect(s.state.versions).toEqual(["v1", "PHONE", "PHONE, more"]);
-  });
+    it("asks when it is opened, and not again after this text was chosen", async () => {
+      const b = await reopened("v1", "PHONE");
+      await b.look(() => ({ text: say("OLD"), written: false }));
+      expect(b.conflict).toBe(true);
+      await choose(b, "mine", "OLD");
+      await press(b, "OLD");
+      expect(s.state.versions).toEqual(["v1", "PHONE", "OLD"]);
+    });
 
-  it("keeps words typed and saved while Publish was being refused", async () => {
-    await elsewhere("PHONE");
-    await a.save(say("WEB"));
-    let typed: Promise<void> | undefined;
-    s.state.before = () => (typed = a.save(say("WEB, typed on")));
-    await expect(a.publish(say("WEB"))).rejects.toThrow(/somewhere else/);
-    await typed;
-    expect(s.bodies()).toEqual(["WEB, typed on"]);
+    it("publishes nothing while the server can't say whether drafts name their version, and asks once it can", async () => {
+      await reopened("v1", "PHONE");
+      const real = s.fetch;
+      let down = true;
+      const client = createClient({
+        fetch: async (url, init) =>
+          down && String(url).endsWith("/api/v1/version") ? new Response("{}", { status: 503 }) : real(url, init),
+      });
+      const c = new DraftHold(client, "t_1");
+      await c.open();
+      await expect(c.publish(say("OLD"))).rejects.not.toBeInstanceOf(DraftConflict);
+      expect(s.state.versions).toEqual(["v1", "PHONE"]);
+      down = false;
+      await expect(c.publish(say("OLD"))).rejects.toBeInstanceOf(DraftConflict);
+      expect(s.state.versions).toEqual(["v1", "PHONE"]);
+    });
+
+    it("asks nothing when the canvas has one version, the draft has the same text, or the server is older", async () => {
+      await press(await reopened("v1"), "OLD");
+      await press(await reopened("v1", "OLD"), "OLD");
+      const b = await reopened("v1", "PHONE");
+      s.state.features = [];
+      await press(b, "OLD");
+      expect(s.state.versions).toEqual(["v1", "PHONE", "OLD"]);
+    });
   });
 
   it("does not stop for the version this editor published itself", async () => {
@@ -712,17 +843,6 @@ describe("a version published elsewhere since the editor opened", () => {
     await press(a, "two");
     expect(s.state.versions).toEqual(["v1", "one", "two"]);
   });
-});
-
-it("discards nothing saved between its look and the discard", async () => {
-  const s = draftServer(false);
-  const a = await s.editor("t_1");
-  await a.save(say("mine"));
-  s.state.before = () => {
-    for (const d of s.state.drafts.values()) Object.assign(d, { body: "theirs", revision: d.revision + 1 });
-  };
-  await expect(a.discard()).rejects.toBeInstanceOf(DraftConflict);
-  expect(s.bodies()).toEqual(["theirs"]);
 });
 
 it.each([true, false])("ends a publish that gets no answer, and asks once more only if it had arrived (arrived: %s)", async (arrived) => {

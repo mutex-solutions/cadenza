@@ -66,8 +66,8 @@ func (s *Service) PublishHere(ctx context.Context, owner kernel.OwnerID) (ShareH
 
 type here struct{ s *Service }
 
-func (h here) Upload(context.Context, Conn, []FileSource) error {
-	return nil // the files are this owner's, already here
+func (h here) Upload(context.Context, Conn, []FileSource) (bool, error) {
+	return true, nil // the files are this owner's, already here
 }
 
 func (h here) Create(ctx context.Context, c Conn, in IncomingCopy) (IncomingCopyOutput, error) {

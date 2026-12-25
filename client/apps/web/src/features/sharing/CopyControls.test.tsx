@@ -36,6 +36,20 @@ describe("CopyControls", () => {
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Remove link"]);
     expect(screen.queryByRole("switch")).toBeNull();
   });
+  it("offers to share again, or remove, a copy that was not confirmed", async () => {
+    const { services, f } = makeServices({ "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }) });
+    const changed = vi.fn();
+    const copy = sent({ behind: 2, link: "", state: "unconfirmed" });
+    const shown = renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true }} onChanged={changed} />, services);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Share again", "Remove link"]);
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Share again/ }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    shown.unmount();
+    renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true, disconnected: true }} onChanged={changed} />, services);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Remove link"]);
+  });
   it("cancels turning sync on for a behind copy without calling the server", () => {
     const { services, f } = makeServices({});
     renderWith(<CopyControls copy={sent({ behind: 1 })} words={words} onChanged={() => {}} />, services);

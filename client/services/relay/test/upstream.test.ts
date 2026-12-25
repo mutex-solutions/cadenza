@@ -93,7 +93,8 @@ describe("fcm", () => {
 
   it.each([
     ["question", "An agent asks a question", "Open Cadenza to see it."],
-    ["review", "An agent wants your OK", "Open Cadenza to see it."],
+    ["review", "An agent posted work or wants your OK", "Open Cadenza to see it."],
+    ["request", "An agent wants to read, edit or publish something of yours", "Open the request to answer."],
     ["shared", "Someone shared something with you", "Open Cadenza to see it."],
     ["device", "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings."],
     ["test", "Test notification from Cadenza", "Notifications are working."],

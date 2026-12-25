@@ -201,6 +201,10 @@ type AccountReportList struct {
 type ReportView struct {
 	ReportSummary
 	Snapshot string `json:"snapshot"` // text of the reported copy as it was
+	// Since is what happened to the copy after the report: "changed" when
+	// its sender put something else in it, "gone" when it is no longer
+	// shared, and absent when it is as it was reported.
+	Since string `json:"since,omitempty"`
 }
 
 // ReportResolveInput closes a report: dismiss, remove or suspend.

@@ -34,7 +34,8 @@ const (
 // What the owner answers to an access request.
 const (
 	DecisionAllow           = "allow"             // agents on that machine
-	DecisionAllowSession    = "allow-session"     // that session only
+	DecisionAllowSession    = "allow-session"     // that session only; View only for a request to edit
+	DecisionAllowEdit       = "allow-edit"        // that session may edit
 	DecisionDeny            = "deny"              // no
 	DecisionDenyMuteSession = "deny-mute-session" // no, and no more requests from that session
 	DecisionDenyMuteMachine = "deny-mute-machine" // no, and no more requests from that machine
@@ -58,6 +59,7 @@ const (
 // What an access request answers an agent.
 const (
 	OpenReadable = "readable" // readable now: no request was needed, or the owner allowed it
+	OpenEditable = "editable" // it may add versions: it made the artifact, or the owner allowed it
 	OpenWaiting  = "waiting"  // the request waits for the owner
 	OpenDenied   = "denied"   // the owner said no
 	OpenExpired  = "expired"  // nobody answered within 24 hours, or the session ended

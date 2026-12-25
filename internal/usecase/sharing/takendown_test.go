@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -111,5 +112,82 @@ func TestTellTakenDownNeedsACopy(t *testing.T) {
 		if _, err := f.Sharing.TellTakenDown(ctx, path); !kernel.Is(err, kernel.KindNotFound) {
 			t.Errorf("%q: %v", path, err)
 		}
+	}
+}
+
+// An admin doesn't decide a report about their own public page while another
+// admin can. A server with one admin has nobody else, so they still do.
+func TestAnAdminDoesNotDecideAboutTheirOwnPage(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	sent, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	rep, err := f.Legal.Report(ctx, legal.ReportInput{URL: sent.Link, Reason: legal.ReasonPhishing, Name: "Mallory",
+		Email: "m@example.com", Details: "asks for passwords"})
+	must(t, err)
+	reject := legal.DecideReportInput{Action: legal.ActionReject}
+
+	other, _ := f.Member(t, "second-admin@acme.dev", account.RoleAdmin)
+	_, err = f.Legal.DecideAs(ctx, f.ana, rep.ID, reject)
+	wantKind(t, err, kernel.KindForbidden, "a report about the admin's own page, with another admin there")
+	if list, err := f.Legal.List(ctx); err != nil || list.Reports[0].Status != legal.ReportReceived {
+		t.Fatalf("the refused decision changed the report: %+v, %v", list, err)
+	}
+	must(t, f.Accounts.Suspend(ctx, f.ana, other, account.SuspendInput{Suspended: true, Reason: "test"}))
+	if _, err = f.Legal.DecideAs(ctx, f.ana, rep.ID, reject); err != nil {
+		t.Fatalf("the only admin who can act: %v", err)
+	}
+}
+
+// Somebody else's page is any admin's to decide.
+func TestAnAdminDecidesAboutAnotherAccountsPage(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	sent, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	rep, err := f.Legal.Report(ctx, legal.ReportInput{URL: sent.Link, Reason: legal.ReasonPhishing, Name: "Mallory",
+		Email: "m@example.com", Details: "asks for passwords"})
+	must(t, err)
+	other, _ := f.Member(t, "second-admin@acme.dev", account.RoleAdmin)
+	if _, err = f.Legal.DecideAs(ctx, other, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A copy sent to a person and taken down by an admin is gone for that
+// person too: from Shared with you, as a copy to open and as files, until
+// the admin restores it.
+func TestATakenDownCopyIsGoneForThePersonItWasSentTo(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@bao")
+	id := f.shared(t, f.bao)[0].ID
+	_, err := f.Sharing.Decide(ctx, f.bao, id, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	link := f.shared(t, f.bao)[0].Link
+	if _, err := f.Sharing.SharedCopy(ctx, f.bao, id); err != nil || link == "" {
+		t.Fatalf("before: %v, link %q", err, link)
+	}
+	rep, err := f.Legal.Report(ctx, legal.ReportInput{URL: link, Reason: legal.ReasonPhishing, Name: "Bao",
+		Email: "bao@example.com", Details: "asks for passwords"})
+	must(t, err)
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable})
+	must(t, err)
+
+	_, err = f.Sharing.SharedCopy(ctx, f.bao, id)
+	wantKind(t, err, kernel.KindNotFound, "opening the copy")
+	_, err = f.Sharing.SharedFile(ctx, f.bao, id, f.file.SHA256)
+	wantKind(t, err, kernel.KindNotFound, "a file of the copy")
+	_, err = f.Sharing.SharedTitle(ctx, f.bao, id)
+	wantKind(t, err, kernel.KindNotFound, "the copy's title")
+	if items := f.shared(t, f.bao); len(items) != 0 {
+		t.Fatalf("Shared with you still lists %+v", items)
+	}
+
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionRestore})
+	must(t, err)
+	if _, err := f.Sharing.SharedCopy(ctx, f.bao, id); err != nil || len(f.shared(t, f.bao)) != 1 {
+		t.Fatalf("restored: %v, %+v", err, f.shared(t, f.bao))
 	}
 }

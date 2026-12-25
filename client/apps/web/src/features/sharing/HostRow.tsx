@@ -1,6 +1,6 @@
 /** One place this source publishes copies to, in Settings → Sharing: rename it, its two switches, the copies on it, and Remove. This source itself is named, not renamed or removed. */
 import { useState } from "react";
-import { removeHostAsk } from "@cadenza/app-state";
+import { agentPublishWords, removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -10,10 +10,12 @@ import { NameField } from "./NameField.tsx";
 export function HostRow({
   host,
   here,
+  anything,
   onChanged,
 }: {
   host: ShareHost;
   /** This source, by its name. */ here: string;
+  /** Agents publish whatever they can open, not only their own work. */ anything?: boolean;
   onChanged: () => void;
 }) {
   const { client } = useServices();
@@ -73,7 +75,7 @@ export function HostRow({
           <SwitchRow
             label="Agents may publish here"
             switchLabel={`Agents may publish to ${name}`}
-            hint="Agents can publish what they made. Publishing yours always needs your OK first."
+            hint={anything ? agentPublishWords.switchHint : agentPublishWords.switchHintOwn}
             on={host.agents_may_publish}
             disabled={set.busy}
             onToggle={() => void set.run({ agents_may_publish: !host.agents_may_publish })}

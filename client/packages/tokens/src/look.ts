@@ -1,6 +1,8 @@
-import { DEFAULT_FONT_PAIR, fontPairById, type FontPairId } from "./fonts.ts";
-import { DEFAULT_SCHEME, schemeById, type SchemeId } from "./schemes.ts";
-import { DEFAULT_STYLE, styleById, type StyleId } from "./styles.ts";
+import { DEFAULT_FONT_PAIR, DEFAULT_SCHEME, DEFAULT_STYLE, FONT_PAIR_IDS, SCHEME_IDS, STYLE_IDS } from "./ids.ts";
+import type { FontPairId, SchemeId, StyleId } from "./ids.ts";
+
+/** The attributes on <html> that pick the look; the stylesheet from themeCss() follows them. */
+export const THEME_ATTRS = { scheme: "data-scheme", mode: "data-mode", font: "data-font", style: "data-style" } as const;
 
 /** Auto follows the device; Light and Dark stay put. */
 export type Appearance = "auto" | "light" | "dark";
@@ -23,20 +25,21 @@ export interface Look {
 /** @internal Exported for its tests. */
 export const DEFAULT_LOOK: Look = { style: DEFAULT_STYLE, scheme: DEFAULT_SCHEME, font: DEFAULT_FONT_PAIR, appearance: "auto" };
 
+const known = <T extends string>(ids: readonly T[], saved: unknown, fallback: T): T => ids.find((id) => id === saved) ?? fallback;
+
 /** Reads a saved look (JSON), keeping only known values so an old or broken save falls back to the defaults. */
 export function readLook(saved: string | null | undefined): Look {
   let raw: Partial<Record<keyof Look, unknown>> = {};
   try {
-    raw = saved ? (JSON.parse(saved) as typeof raw) : {};
+    raw = saved ? ((JSON.parse(saved) as typeof raw | null) ?? {}) : {};
   } catch {
     return DEFAULT_LOOK;
   }
-  const appearance = APPEARANCES.some((a) => a.id === raw.appearance) ? (raw.appearance as Appearance) : DEFAULT_LOOK.appearance;
   return {
-    style: styleById(typeof raw.style === "string" ? raw.style : null).id,
-    scheme: schemeById(typeof raw.scheme === "string" ? raw.scheme : null).id,
-    font: fontPairById(typeof raw.font === "string" ? raw.font : null).id,
-    appearance,
+    style: known(STYLE_IDS, raw.style, DEFAULT_LOOK.style),
+    scheme: known(SCHEME_IDS, raw.scheme, DEFAULT_LOOK.scheme),
+    font: known(FONT_PAIR_IDS, raw.font, DEFAULT_LOOK.font),
+    appearance: APPEARANCES.some((a) => a.id === raw.appearance) ? (raw.appearance as Appearance) : DEFAULT_LOOK.appearance,
   };
 }
 

@@ -153,14 +153,46 @@ What the operator of a Public server should know:
 
 ## Supply chain
 
-Dependencies are pinned and at least 14 days old when adopted; CI runs vulnerability and secret scans. Releases
-publish `checksums.txt`, which `cadenza upgrade` checks. The archives and checksum file are not signed yet.
+Dependencies are pinned and at least 14 days old when adopted. CI scans for secrets, and for known vulnerabilities in
+every lockfile, the pinned pnpm and the server and web images. A change does not merge while a high or critical one has
+a fix, except for the dated exceptions in [.trivyignore.yaml](.trivyignore.yaml). `main` and the newest release branch
+are scanned again every day ([how a finding is handled](CONTRIBUTING.md#vulnerability-scan)).
+
+Releases publish `checksums.txt`, which `cadenza upgrade` and the install scripts check. The release workflow signs the
+container images from v0.3.4 on, and that file and the Android APK from v0.3.5 on, with keyless
+[Cosign](https://docs.sigstore.dev/): the signature says which workflow of this repository made them, and there is no
+key to steal. `cadenza upgrade` and the
+install scripts don't check signatures yet (issue #43), so check them yourself with
+[Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/). If a check fails, don't use the file or image.
+
+### Verify a download
+
+Download the archive, `checksums.txt` and `checksums.txt.sigstore.json` from the release into one folder. The signature
+covers `checksums.txt`, and that names every archive of the release:
+
+```sh
+tag=v0.3.5
+cosign verify-blob \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/mutex-solutions/cadenza/.github/workflows/release.yml@refs/tags/$tag" \
+  checksums.txt &&
+sha256sum --check --ignore-missing checksums.txt
+```
+
+On a Mac, use `shasum -a 256` instead of `sha256sum`. The APK is built after the release and has its own signature:
+
+```sh
+cosign verify-blob \
+  --bundle cadenza-android-arm64.apk.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/mutex-solutions/cadenza/.github/workflows/android-release.yml@refs/heads/main \
+  cadenza-android-arm64.apk
+```
 
 ### Verify a container image
 
-Starting with v0.3.4, the release workflow signs the server and web images with keyless Cosign. To check an
-image before running it, install [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/)
-and Docker with Buildx. Set `tag` to the exact release you want. For the standalone web app, use
+This needs Docker with Buildx too. Set `tag` to the exact release you want. For the standalone web app, use
 `ghcr.io/mutex-solutions/cadenza-web` instead.
 
 ```sh
@@ -174,8 +206,8 @@ cosign verify \
 printf 'Verified: %s\n' "$image@$digest"
 ```
 
-If verification fails, don't run the image. Use the `image@sha256:…` reference printed after `Verified:` in
-`docker run` or as your Compose `image:` so a later tag change can't replace what you checked.
+Use the `image@sha256:…` reference printed after `Verified:` in `docker run` or as your Compose `image:`, so a later
+tag change can't replace what you checked.
 
 ## Reporting a vulnerability
 

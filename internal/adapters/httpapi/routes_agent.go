@@ -39,7 +39,7 @@ func (a *API) agentRoutes() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, specmap.ResponsesOutputToSpec(out))
+			return ok(w, inboxFor(r, specmap.ResponsesOutputToSpec(out)))
 		},
 		"responses-ack": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AckInput
@@ -60,7 +60,10 @@ func (a *API) agentRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Library.Done(r.Context(), actor(p), r.PathValue("id"), in.Summary))
+			return respond(w)(specmap.Result(specmap.DoneOutputToSpec)(a.d.Library.Done(r.Context(), actor(p), r.PathValue("id"), in.Summary)))
+		},
+		"archive": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, a.d.Library.Archive(r.Context(), actor(p), r.PathValue("id")))
 		},
 		"threads": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var out spec.ThreadList
@@ -77,5 +80,9 @@ func (a *API) agentRoutes() map[string]handler {
 		},
 		"upload":   a.upload,
 		"file-url": a.fileURL,
+		"pictures": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			sharp, err := a.d.Files.KeepSharp(r.Context(), p.Owner)
+			return respond(w)(spec.Pictures{KeepSharp: sharp}, err)
+		},
 	}
 }

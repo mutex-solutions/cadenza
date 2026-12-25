@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportTitle, versionTabs, workVersion } from "./versions.ts";
+import { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./versions.ts";
 
 const work = (id: string, title = "Checkout", summary?: string) => ({ id, title, summary, attachments: [] });
 const decision = (id: string, title: string) => ({ id, title, attachments: [{ template: "decision" }] as never });
@@ -55,6 +55,28 @@ describe("versionTabs", () => {
       "Version 6",
     ]);
     expect(tabs.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("says which version one repeats, by the numbers in the list, and leaves that one its title", () => {
+    const at = (seq: number, title: string, restored_from?: number) => ({ ...work(`p${seq}`, title), seq, restored_from });
+    const tabs = versionTabs(
+      [
+        { ...decision("d", "Which?"), seq: 1 },
+        at(2, "Layout options"),
+        at(3, "Colours"),
+        at(4, "Layout options", 2),
+        at(5, "Layout options", 4),
+      ],
+      [],
+      "Checkout",
+    );
+    expect(tabs.map((t) => t.label)).toEqual([
+      "? Which?",
+      "Version 1 · Layout options",
+      "Version 2 · Colours",
+      "Version 3 · restored from version 1",
+      "Version 4 · restored from version 3",
+    ]);
   });
 
   it("falls back to what the version's template opens with: its summary, verdict or headline", () => {
@@ -116,6 +138,7 @@ describe("versionTabs", () => {
     expect(workVersion(posts, "b")).toBe(2);
     expect(workVersion(posts, "q")).toBeUndefined();
     expect(workVersion(posts, undefined)).toBeUndefined();
+    expect(["a", "q", "b", undefined].map((id) => versionOnScreen(posts, id))).toEqual([1, 1, 2, 2]);
   });
 
   it("marks a decision answered and shortens a long question", () => {
@@ -127,5 +150,13 @@ describe("versionTabs", () => {
       ],
     );
     expect(tabs.map((t) => t.label)).toEqual(["✓ Should the checkout k…", "? Question"]);
+  });
+});
+
+describe("the line about a newer version", () => {
+  it("names a work version by its number, and a decision as a question", () => {
+    const posts = [{ id: "a" }, { id: "d", question_only: true }, { id: "b" }];
+    expect(newerLine(posts, "b")).toBe("Version 2 is here");
+    expect(newerLine(posts, "d")).toBe("A new question is here");
   });
 });

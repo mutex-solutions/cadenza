@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ref } from "../test/fixtures.ts";
 import { ctx } from "../test/setup.ts";
 import { gallery } from "./gallery.ts";
+
+afterEach(() => void vi.unstubAllGlobals());
 
 describe("gallery", () => {
   it("numbers items, captions them and names uncaptioned images after the slot", () => {
@@ -16,5 +18,12 @@ describe("gallery", () => {
     expect(items[0]?.querySelector("figcaption")?.textContent).toBe("First");
     expect(items[1]?.querySelector("img")?.getAttribute("alt")).toBe("Shots 2");
     expect(items[2]?.querySelector("img")).toBeNull();
+  });
+
+  it("has a Tab stop with a name, so the arrows can scroll it", () => {
+    vi.stubGlobal("ResizeObserver", undefined); // without it the box counts as one that scrolls
+    const el = gallery(ctx(), { name: "g", block: "gallery", label: "Shots", value: [{ caption: "One" }, { caption: "Two" }] });
+    expect(el.tabIndex).toBe(0);
+    expect(el.getAttribute("aria-label")).toBe("Shots");
   });
 });

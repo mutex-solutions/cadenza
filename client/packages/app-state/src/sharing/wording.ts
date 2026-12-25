@@ -9,6 +9,7 @@ const COPY_STATES: Record<string, string> = {
   invited: "Invited",
   removed: "Removed",
   taken_down: "Taken down",
+  unconfirmed: "Not confirmed",
 };
 
 /**
@@ -26,10 +27,11 @@ export function behindLabel(c: SentCopy): string {
   return c.behind === 1 ? "1 version behind" : `${c.behind} versions behind`;
 }
 
-/** Where a copy went: its host for a public link, the person for a send. */
+/** Where a copy went: its host for a public link, the person for a send; and that its source never confirmed it. */
 export function copyWhere(c: SentCopy): string {
-  if (c.audience === "public") return c.host ? `Public link on ${c.host}` : "Public link";
-  return c.host ? `${c.to ?? ""} via ${c.host}` : (c.to ?? "");
+  const via = c.host ? ` via ${c.host}` : "";
+  const where = c.audience !== "public" ? `${c.to ?? ""}${via}` : c.host ? `Public link on ${c.host}` : "Public link";
+  return c.state === "unconfirmed" ? `${where} · not confirmed` : where;
 }
 
 /** A person as others see them: their name, or @handle on its server. */
@@ -49,8 +51,7 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
     return shownTitle
       ? `${who} wants to share “${shownTitle}”`
       : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
-  const by = it.sent_by ? `, sent by ${it.sent_by}` : "";
-  return `${it.title ?? "Untitled"} · from ${who}${by}`;
+  return `${it.title ?? "Untitled"} · from ${who}`;
 }
 
 /** What the owner is asked about an agent's publish or send request, naming the artifact. */
@@ -68,7 +69,19 @@ export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny")
   const who = agentLabel(r.agent);
   const send = r.dest !== "host";
   if (decision === "deny") return `Not ${send ? "sent" : "published"}. ${who} is told no`;
-  return send ? `Allowed. Sent to ${r.to ?? "them"} as from you, sent by ${who}` : `Allowed. Published to ${r.host ?? "the other source"}`;
+  return send ? `Allowed. Sent to ${r.to ?? "them"} as from you` : `Allowed. Published to ${r.host ?? "the other source"}`;
+}
+
+/** From when an agent that waits is told a no: the server's sharingdomain.UndoWindow. The apps offer Undo for as long. */
+export const NO_TOLD_AFTER_MS = 10_000;
+
+/**
+ * What a late Undo of a no says: the request waits again, but the agent may be gone. `pressed` is when Don't allow
+ * was. Undefined while the agent has heard nothing.
+ */
+export function undoneLateLine(r: PublishRequest, pressed: number, now: number = Date.now()): string | undefined {
+  if (now - pressed < NO_TOLD_AFTER_MS) return undefined;
+  return `It waits for you again. ${agentLabel(r.agent)} may have heard no already, so tell it to ask again`;
 }
 
 /** Name the source that gets permission, not the host that holds the copies. */

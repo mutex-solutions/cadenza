@@ -192,3 +192,20 @@ func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 		t.Fatal(err)
 	}
 }
+
+func TestTraceListsTheStatementsBetweenStartAndEnd(t *testing.T) {
+	c := New(time.Hour)
+	db := openCounted(t, c)
+	mustExec(t, db, `CREATE TABLE tr (id INTEGER PRIMARY KEY, v TEXT)`)
+	c.StartTrace()
+	mustExec(t, db, `INSERT INTO tr (v) VALUES (?)`, "a")
+	mustExec(t, db, "INSERT INTO tr (v)\n  VALUES (?)", "b")
+	got := c.EndTrace()
+	mustExec(t, db, `DELETE FROM tr`)
+	if len(got) != 1 || got[0].SQL != "INSERT INTO tr (v) VALUES (?)" || got[0].Count != 2 {
+		t.Fatalf("trace %+v", got)
+	}
+	if again := c.EndTrace(); len(again) != 0 {
+		t.Fatalf("a statement after the end was traced: %+v", again)
+	}
+}

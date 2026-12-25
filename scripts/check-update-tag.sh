@@ -4,7 +4,7 @@
 #   REF=v0.3.5 scripts/check-update-tag.sh name            an update may be made from it: a stable release's tag
 #   REF=v0.3.5 scripts/check-update-tag.sh runtime <dir>   prints the runtime version of the app checked out in <dir>
 # The app's version must be the tag's. The runtime version names the native side: phones take only an update made
-# for their own. All of one minor share it, so it is a version of the tag's minor, up to the tag's own.
+# for their own. Releases with the same native side share it, so it is a version of the tag's minor, up to the tag's own.
 set -eu
 fail() { echo "::error::$1" >&2; exit 1; }
 if [ "$1" = name ]; then

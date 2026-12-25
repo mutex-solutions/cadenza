@@ -2,9 +2,12 @@ import { useSyncExternalStore } from "react";
 
 /** Small settings kept on this device; each re-renders its readers when it changes. */
 export interface Pref<T> {
+  key: string;
   get(): T;
   set(v: T): void;
   use(): T;
+  /** Reads it again, for one another tab may have changed. */
+  reload(): void;
   /** Calls f after each change; returns a function that stops it. */
   subscribe(f: () => void): () => void;
 }
@@ -32,7 +35,14 @@ export function makePref<T extends string | boolean>(key: string, fallback: T, v
     };
   };
   return {
+    key,
     get: () => value,
+    reload() {
+      const raw = read(key);
+      if (raw === null || parse(raw) === value) return;
+      value = parse(raw);
+      for (const f of listeners) f();
+    },
     set(v) {
       value = v;
       try {

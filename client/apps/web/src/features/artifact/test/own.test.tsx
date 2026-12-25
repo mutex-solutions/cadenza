@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { navigate } from "../../../app/router.tsx";
-import { makeServices, renderWith, thread } from "../../../app/test/helpers.tsx";
+import type { Services } from "../../../app/services.tsx";
+import { libItem, libPage, makeServices, renderWith, thread } from "../../../app/test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
 import { artifactMenu } from "../menuItems.ts";
 import { matchRoute, redirectFor } from "../../../app/registry.ts";
@@ -14,6 +15,21 @@ vi.mock("@cadenza/viewer", () => ({
 }));
 
 const ok = () => ({ body: {} });
+
+// A library that has the artifact again and again: only what the page tells its list makes the row go and come back.
+const asking = [libItem("t1", { needs_you: true, updated_at: 2 }), libItem("t2", { needs_you: true, updated_at: 1 })];
+const listed = { "GET /api/v1/library": () => libPage(asking) };
+
+/** Loads the list under Needs you; answers with a check of its rows, none of them Done or behind the New button. */
+async function needsYouList({ library }: Services) {
+  library.setFilters((f) => ({ ...f, need: true }));
+  await waitFor(() => expect(library.getState().items).toHaveLength(2));
+  return (ids: string[]) =>
+    waitFor(() => {
+      const { items, view } = library.getState();
+      expect({ shown: items.map((i) => i.id), done: view.done, waiting: view.waiting }).toEqual({ shown: ids, done: [], waiting: [] });
+    });
+}
 
 describe("your own artifacts", () => {
   it("reads as yours, with Edit, Rename, Unpublish and Delete in the menu and no Comment", async () => {
@@ -66,14 +82,17 @@ describe("your own artifacts", () => {
   });
 
   it("archives from the menu with Undo, and restores an archived one", async () => {
-    const { f } = openArtifact(threadView("t1"), { "POST /api/v1/threads/t1/status": ok });
+    const { f, services } = openArtifact(threadView("t1"), { "POST /api/v1/threads/t1/status": ok, ...listed });
+    const inLibrary = await needsYouList(services);
     await screen.findByRole("heading", { level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Archive/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "archived" }));
     expect(await screen.findByText("Archived")).toBeTruthy();
+    await inLibrary(["t2"]);
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[1]?.body).toEqual({ status: "active" }));
+    await inLibrary(["t1", "t2"]);
   });
 
   it("offers Restore on an archived artifact", async () => {
@@ -96,6 +115,28 @@ describe("your own artifacts", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
   });
 
+  it("says which agent archived it and when", async () => {
+    const at = Date.now() - 3 * 3_600_000;
+    openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }), archived_by: { agent: "codex", at } }));
+    expect((await screen.findByRole("note")).textContent).toContain("Archived by Codex · 3h. It's out of the library");
+  });
+
+  it("doesn't count as seen in Archived when its page is open, on screen or in a hidden tab", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const seen = "/api/v1/artifacts/archived-seen";
+      const { f } = openArtifact(
+        threadView("t1", { thread: thread("t1", { status: "archived" }), archived_by: { agent: "codex", at: Date.now() } }),
+        { [`POST ${seen}`]: ok },
+      );
+      await screen.findByRole("note");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(f.of("POST", seen)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows no archived mark on an artifact in the library, and its Archive hint names Library ⋯ → Archived", async () => {
     openArtifact(threadView("t1"), {});
     await screen.findByRole("heading", { level: 1 });
@@ -107,10 +148,12 @@ describe("your own artifacts", () => {
 
   it("deletes after asking, then goes to the library, with Undo", async () => {
     navigate("/a/t1");
-    const { f } = openArtifact(ownView("upload"), {
+    const { f, services } = openArtifact(ownView("upload"), {
       "DELETE /api/v1/artifacts/t1": () => ({ body: { restore_days: 7 } }),
       "POST /api/v1/artifacts/t1/restore": ok,
+      ...listed,
     });
+    const inLibrary = await needsYouList(services);
     await screen.findByRole("heading", { level: 1 });
     key("d");
     const dialog = screen.getByRole("dialog", { name: "Delete “Copy rules”?" });
@@ -119,9 +162,11 @@ describe("your own artifacts", () => {
     await waitFor(() => expect(f.of("DELETE", "/api/v1/artifacts/t1")).toHaveLength(1));
     await waitFor(() => expect(location.pathname).toBe("/"));
     expect(screen.getByText("Deleted “Copy rules”. Copies elsewhere stay.")).toBeTruthy();
+    await inLibrary(["t2"]);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByText("“Copy rules” is back")).toBeTruthy();
     expect(f.of("POST", "/api/v1/artifacts/t1/restore")).toHaveLength(1);
+    await inLibrary(["t1", "t2"]);
   });
 });
 

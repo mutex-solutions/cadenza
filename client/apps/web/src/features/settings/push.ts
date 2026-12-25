@@ -1,4 +1,4 @@
-import type { Client } from "@cadenza/app-transport";
+import { goneIsDone, type Client } from "@cadenza/app-transport";
 
 const DEVICE_KEY = "cadenza.device";
 
@@ -112,7 +112,7 @@ export async function enablePush(client: Client, nav: Navigator = navigator): Pr
 
 export async function disablePush(client: Client, nav: Navigator = navigator): Promise<void> {
   const id = savedDeviceId();
-  if (id) await client.call("device-remove", { params: { id } });
+  if (id) await goneIsDone(client.call("device-remove", { params: { id } }));
   forgetDeviceId();
   const reg = await nav.serviceWorker?.getRegistration("/sw.js");
   const sub = await reg?.pushManager.getSubscription();

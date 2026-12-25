@@ -42,6 +42,30 @@ describe("Reports", () => {
     expect(await screen.findByText("None open")).toBeTruthy();
   });
 
+  it("says when the copy changed or is gone since the report, and nothing when an older server doesn't say", async () => {
+    let since: string | undefined = "changed";
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap", since } }),
+    });
+    const first = renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("The sender changed this copy after the report. Below is what was reported.")).toBeTruthy();
+    first.unmount();
+
+    since = "gone";
+    const second = renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("This copy is no longer shared. Below is what was reported.")).toBeTruthy();
+    second.unmount();
+
+    since = undefined;
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("snap")).toBeTruthy();
+    expect(screen.queryByText(/Below is what was reported/)).toBeNull();
+  });
+
   it("asks before removing the page, and keeps the error if it fails", async () => {
     let calls = 0;
     const { services, f } = makeServices({

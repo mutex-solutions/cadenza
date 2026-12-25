@@ -118,6 +118,7 @@ func ReportViewToSpec(v account.ReportView) spec.ReportView {
 	return spec.ReportView{
 		ReportSummary: ReportSummaryToSpec(v.ReportSummary),
 		Snapshot:      v.Snapshot,
+		Since:         v.Since,
 	}
 }
 

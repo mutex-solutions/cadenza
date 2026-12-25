@@ -46,7 +46,7 @@ async function expectKeyboardScroll(page: Page, table: Locator, name: string) {
 
 test("a wide template table can be read with the keyboard", async ({ cadenza, page }) => {
   const id = await cadenza.seed.post("wide-table", {
-    session: "s1",
+    session: "extra",
     title: "Wide failures",
     template: "test-report",
     data: { verdict: { tone: "danger", text: "1 failed" }, counts: [{ label: "Failed", value: 1 }], failures: { columns, rows: [row] } },
@@ -67,7 +67,7 @@ test("a wide template table can be read with the keyboard", async ({ cadenza, pa
 
 test("a wide Markdown table inside a template post can be read with the keyboard", async ({ cadenza, page }) => {
   const id = await cadenza.seed.post("wide-template-markdown", {
-    session: "s1",
+    session: "extra",
     title: "Wide summary",
     template: "progress",
     data: { summary: markdownTable },
@@ -116,7 +116,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     const key = `wide-question-${width}`;
     const id = await cadenza.seed.post(key, {
-      session: "s1",
+      session: "extra",
       title: `Wide question at ${width}px`,
       template: "progress",
       ask: { text: `Consider the results.\n\nEach row is a run.\n\nThe last columns have details.\n\n${wideMarkdown}`, choices: [] },
@@ -146,7 +146,7 @@ for (const width of [390, 1280]) {
     const tallTable = ["| A | B | C |", "| --- | --- | --- |", ...Array.from({ length: 40 }, () => "| 1 | 2 | 3 |")].join("\n");
     const key = `tall-question-${width}`;
     const id = await cadenza.seed.post(key, {
-      session: "s1",
+      session: "extra",
       title: `Tall question at ${width}px`,
       template: "progress",
       ask: { text: `Consider the results.\n\nEach row is a run.\n\nThe last column has details.\n\n${tallTable}`, choices: [] },

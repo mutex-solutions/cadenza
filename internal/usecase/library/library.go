@@ -42,8 +42,19 @@ type Post struct {
 	RetryID     string
 	CreatedAt   time.Time
 	// Question: the post is only a question (questionPost); its thread counts them.
-	Question    bool
+	Question bool
+	// BaseSeq is the version the post was made from, 0 when it didn't say.
+	BaseSeq int
+	// ByGrant: made by a session the owner let edit, not by the one that
+	// held the artifact. ByAgent and ByMachine are the names of who made it,
+	// as they were then; empty for the owner's and for posts from before.
+	ByGrant     bool
+	ByAgent     string
+	ByMachine   string
 	Attachments []Attachment
+	// RestoredFrom is the number of the version this one puts back, 0 when
+	// it is a new one.
+	RestoredFrom int
 	// Files are the hashes of every file the post refers to, previews
 	// included; storage records them so the file check can find the thread.
 	Files []string
@@ -71,9 +82,17 @@ type Reply struct {
 	Choice     string
 	Text       string
 	Verdict    string
-	Spot       *Spot
-	Files      []media.FileRef
-	Extra      json.RawMessage
+	// Decision is the owner's word on a proposal: approve, change or reject.
+	Decision string
+	// Note is the owner's remark on that decision.
+	Note string
+	// Skipped: the owner left the question out; the agent stops waiting.
+	Skipped bool
+	// SendID names the send this reply was part of, when sent with others.
+	SendID string
+	Spot   *Spot
+	Files  []media.FileRef
+	Extra  json.RawMessage
 	// Artifacts are the owner's artifacts attached to the reply; the
 	// agents on the thread's machine were given access to each.
 	Artifacts []string
@@ -92,8 +111,6 @@ type ThreadRow struct {
 	MachineName string
 	Agent       string
 	Posts       int
-	// Holder is the session holding the thread, for who may continue it.
-	Holder Holder
 }
 
 // Summary converts a row to its wire form.

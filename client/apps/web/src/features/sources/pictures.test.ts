@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getTrouble, keepPage } from "../../app/staleChunks.ts";
 import { followSources, sawFile, watchBlockedPictures } from "./pictures.ts";
 
 const A = "https://a.example";
@@ -82,5 +83,19 @@ describe("pictures of added servers", () => {
     expect(reload).not.toHaveBeenCalled();
     blocked(`${FILES}/x?sig=1`);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the reload for a blocked picture to a person who typed something", () => {
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
+    followSources(registry([A]));
+    watchBlockedPictures();
+    sawFile(A, `${FILES}/x`);
+    blocked(`${FILES}/x`);
+    expect(reload).toHaveBeenCalledTimes(1);
+    keepPage();
+    blocked(`${FILES}/x`);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(getTrouble()).toBe("reload");
+    reload.mockRestore();
   });
 });

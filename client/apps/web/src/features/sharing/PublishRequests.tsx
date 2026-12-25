@@ -1,5 +1,5 @@
 /** Agents' publish and send requests: reading never grants publishing, and what you allow goes out under your name. */
-import { agentReasonNote, publishAnswerLine, publishRequestLine } from "@cadenza/app-state";
+import { NO_TOLD_AFTER_MS, agentReasonNote, publishAnswerLine, publishRequestLine, publishScope } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
@@ -8,12 +8,12 @@ import { usePublishRequests } from "./usePublishRequests.ts";
 
 export function PublishRequests() {
   const { toaster } = useServices();
-  const { requests, error: loadError, load, answer } = usePublishRequests();
+  const { requests, error: loadError, load, answer, settled, refused } = usePublishRequests();
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
     const undo = await answer(r, decision);
     // The list may be empty by now, so a failed Undo says so in the message, to be tried again.
     const run = undo && (() => void undo().catch((e: unknown) => toaster.show(errorLine(e), run)));
-    toaster.show(publishAnswerLine(r, decision), run);
+    toaster.show(publishAnswerLine(r, decision), run, run && NO_TOLD_AFTER_MS);
   });
   if (requests.length === 0 && !loadError) return null;
   return (
@@ -27,25 +27,27 @@ export function PublishRequests() {
           <li key={r.id} className="set-cell set-request">
             <span className="set-tx">
               {publishRequestLine(r)}
+              <small>{publishScope(r)}</small>
               {r.reason && (
                 <>
                   <q className="pub-why">{r.reason}</q>
                   <small>{agentReasonNote}</small>
                 </>
               )}
+              {refused === r.id && <ErrorText error={decide.error} />}
             </span>
             <span className="pub-acts">
               <Button small disabled={decide.busy} onClick={() => void decide.run(r, "deny")}>
                 Don't allow
               </Button>
-              <Button small variant="pri" disabled={decide.busy} onClick={() => void decide.run(r, "allow")}>
+              <Button small variant="pri" disabled={decide.busy || !settled} onClick={() => void decide.run(r, "allow")}>
                 {r.dest === "host" ? "Allow publishing" : "Allow sending"}
               </Button>
             </span>
           </li>
         ))}
       </ul>
-      <ErrorText error={decide.error} />
+      {!refused && <ErrorText error={decide.error} />}
     </section>
   );
 }

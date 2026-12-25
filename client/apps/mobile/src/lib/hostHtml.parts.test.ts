@@ -114,3 +114,19 @@ describe("the host page's text of a kept file", () => {
     expect(sent.filter((m) => m.type === "read")).toEqual([]);
   });
 });
+
+describe("the page's height", () => {
+  it("is not told before the posts are here, so a page loaded again keeps the reader's place", () => {
+    const { cz, sent } = boot();
+    const heights = () => sent.filter((m) => m.type === "height");
+    // An empty page is as tall as its padding.
+    let height = 34;
+    document.getElementById("posts")!.getBoundingClientRect = () => ({ height }) as DOMRect;
+    window.dispatchEvent(new Event("load"));
+    expect(heights()).toEqual([]);
+    height = 640;
+    cz.render([]);
+    window.dispatchEvent(new Event("load"));
+    expect(heights()).toEqual([{ type: "height", px: 640, k: "k" }]);
+  });
+});

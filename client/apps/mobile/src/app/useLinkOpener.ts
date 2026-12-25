@@ -27,7 +27,7 @@ export function useLinkOpener() {
       switch (r.kind) {
         case "open":
           setMessage("");
-          nav({ type: "open", source: r.source, id: r.id });
+          nav({ type: "open", source: r.source, id: r.id, at: r.at });
           return true;
         case "sign-in":
           setMessage(`Sign in to ${r.host} to open this`);
@@ -36,7 +36,7 @@ export function useLinkOpener() {
         case "shared":
           setMessage("");
           remember();
-          nav({ type: "push", screen: { name: "shared-copy", source: r.source, slug: r.slug } });
+          nav({ type: "push", screen: { name: "shared-copy", source: r.source, slug: r.slug, place: r.place } });
           return true;
         case "web":
           remember();

@@ -182,6 +182,27 @@ func TestDeviceApprovedByCodeEndsWithItsApprover(t *testing.T) {
 	}
 }
 
+// A member who lost their passkey gets in with a code from a device that is still signed in, also where only company
+// sign-in is allowed, but can't add a passkey from there.
+func TestLostPasskeyCodeFromASignedInDevice(t *testing.T) {
+	e := newSigninEnv(t)
+	mai := ssoMember(t, e)
+	s, err := e.sg.Settings(ctx)
+	must(t, err)
+	s.SSO.Only = true
+	_, err = e.sg.SetSettings(ctx, e.owner, s)
+	must(t, err)
+	req, err := e.Access.RequestDevice(ctx, access.DeviceAsk{Name: "Firefox", Kind: access.DeviceKindBrowser, InstallID: installB})
+	must(t, err)
+	_, err = e.Access.ApproveDevice(ctx, mai, req.Code)
+	must(t, err)
+	in := e.auth(t, collect(t, e, req).Out.Token)
+	if in.Owner != mai.Owner {
+		t.Fatalf("signed in as %s, want %s", in.Owner, mai.Owner)
+	}
+	wantKind(t, e.sg.SecurityChange(ctx, in), kernel.KindForbidden)
+}
+
 // approvePhone is the owner's browser letting a phone in by code.
 func approvePhone(t *testing.T, e *signinEnv) access.DevicePollOutput {
 	t.Helper()

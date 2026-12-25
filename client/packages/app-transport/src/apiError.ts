@@ -1,0 +1,44 @@
+// How a call to a server fails.
+
+/** An error from the server ({error: {kind, message, fix}}) or from the network. */
+export class ApiError extends Error {
+  readonly kind: string;
+  readonly fix: string | undefined;
+  /** HTTP status; 0 when the server could not be reached, also when a proxy says so. */
+  readonly status: number;
+  /** Existing artifact a conflict is about, when the server names one. */
+  readonly artifactId: string | undefined;
+  /** Seconds to wait before trying again, after a rate limit (429). */
+  readonly retryAfter: number | undefined;
+
+  constructor(kind: string, message: string, status: number, fix?: string, artifactId?: string, retryAfter?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.kind = kind;
+    this.status = status;
+    this.fix = fix;
+    this.artifactId = artifactId;
+    this.retryAfter = retryAfter;
+  }
+
+  /** True when too many tries were made for now; retryAfter says how long to wait. */
+  get rateLimited(): boolean {
+    return this.status === 429 || this.kind === "rate_limited";
+  }
+
+  /** True when the caller is not logged in, or the login has expired. */
+  get unauthorized(): boolean {
+    return this.status === 401 || this.kind === "unauthorized";
+  }
+
+  get offline(): boolean {
+    return this.status === 0;
+  }
+}
+
+/** The error of a change whose answer never came: the server may have made it. */
+export const unanswered = () =>
+  new ApiError("offline", "The server didn't answer, so this may have gone through. Check before you try again.", 0);
+
+/** The error of a call that got no answer: the connection failed, or took too long. */
+export const unreachable = () => new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);

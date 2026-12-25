@@ -36,6 +36,19 @@ export function relayProbeUrl(cfg: PushConfig): string | null {
   return cfg.relay_url.replace(/\/+$/, "") === OFFICIAL_RELAY ? OFFICIAL_RELAY + "/" : null;
 }
 
+/**
+ * Who can read a notification's title on its way to a phone, or "" when nobody can: only browsers are notified,
+ * and their pushes are encrypted. When the server can't say how it sends (null), it is the official relay, as on most
+ * servers; before it answers (undefined), nobody is named, as it could be the wrong one.
+ */
+export function titleCarriers(cfg: PushConfig | null | undefined): string {
+  if (cfg === undefined) return "";
+  if (!cfg) return "our relay and Apple or Google";
+  if (cfg.providers.includes("relay")) return `${relayProbeUrl(cfg) ? "our" : "this server's"} relay and Apple or Google`;
+  if (cfg.providers.includes("expo")) return "Expo and Apple or Google";
+  return cfg.providers.includes("fcm") ? "Google" : "";
+}
+
 /** The relay's answer to the handle request, checked; what the app registers with the server as the "relay" token. */
 export function relayDeviceToken(answer: unknown): { handle: string } {
   const handle = (answer as { handle?: unknown } | null)?.handle;
@@ -45,8 +58,8 @@ export function relayDeviceToken(answer: unknown): { handle: string } {
 
 const WORDING: Record<string, { title: string; body: string }> = {
   question: { title: "An agent asks a question", body: "Open Cadenza to see it." },
-  review: { title: "An agent wants your OK", body: "Open Cadenza to see it." },
-  request: { title: "An agent wants to read or publish something of yours", body: "Open the request to answer." },
+  review: { title: "An agent posted work or wants your OK", body: "Open Cadenza to see it." },
+  request: { title: "An agent wants to read, edit or publish something of yours", body: "Open the request to answer." },
   publish: { title: "An agent published something", body: "Open Cadenza to see it." },
   shared: { title: "Someone shared something with you", body: "Open Cadenza to see it." },
   takedown: { title: "A public link of yours was taken down", body: "Open the link to see why and to send a counter-notice." },

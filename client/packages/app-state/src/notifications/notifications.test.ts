@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { PushConfig } from "@cadenza/app-transport/api";
+import type { Client } from "@cadenza/app-transport";
+import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
 import {
+  changeNotificationSettings,
   DEFAULT_NOTIFICATION_SETTINGS as D,
   KIND_SWITCHES,
   privateTitlesLine,
+  privateTitlesWait,
   quietLine,
   quietTimeError,
   settingsToast,
@@ -14,17 +17,57 @@ import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl 
 describe("notification settings", () => {
   it("says that the OK switch also covers work an agent posts", () => {
     const review = KIND_SWITCHES.find((k) => k.key === "review");
-    expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at.");
+    expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at, or changes your canvas.");
+  });
+
+  it("says that the request switch also covers an agent that wants to edit", () => {
+    const words = "wants to read, edit or publish something of yours";
+    expect(KIND_SWITCHES.find((k) => k.key === "request")?.label).toBe(`When an agent ${words}`);
+    expect(relayNotification({ kind: "request" }).title).toBe(`An agent ${words}`);
   });
 
   it("default to every kind with private titles on and quiet hours off", () => {
     expect(KIND_SWITCHES.every((k) => D[k.key])).toBe(true);
     expect(D.private_titles).toBe(true);
     expect(quietLine(D)).toBe("Off");
-    expect(privateTitlesLine(D)).toBe("Lock screens show “An agent asks a question”, never what it wrote.");
-    expect(privateTitlesLine({ ...D, private_titles: false })).toBe(
-      "Titles show on the lock screen: the agent's short title, never its work.",
-    );
+  });
+
+  it("say what shows with private titles, and who carries the titles without them", () => {
+    const off = { ...D, private_titles: false };
+    const shows = "Titles show on the lock screen: the agent's short title, never its work.";
+    const hides = "Lock screens show “An agent asks a question”, never what it wrote.";
+    const official: PushConfig = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions/" };
+    for (const push of [null, official]) {
+      expect(privateTitlesLine(D, push)).toBe(`${hides} If you turn this off, titles pass through our relay and Apple or Google.`);
+      expect(privateTitlesLine(off, push)).toBe(`${shows} They pass through our relay and Apple or Google.`);
+    }
+    // Before the server has answered, no carrier is named, as it could be the wrong one.
+    expect(privateTitlesLine(D, undefined)).toBe(hides);
+    expect(privateTitlesLine(off, undefined)).toBe(shows);
+    const own = { ...official, relay_url: "https://push.example.com" };
+    expect(privateTitlesLine(off, own)).toBe(`${shows} They pass through this server's relay and Apple or Google.`);
+    expect(privateTitlesLine(off, { providers: ["expo", "fcm"] })).toBe(`${shows} They pass through Expo and Apple or Google.`);
+    expect(privateTitlesLine(off, { providers: ["fcm", "webpush"] })).toBe(`${shows} They pass through Google.`);
+    expect(privateTitlesLine(off, { providers: ["webpush"] })).toBe(shows);
+    expect(privateTitlesLine(D, { providers: ["webpush"] })).toBe(hides);
+  });
+
+  it("can't show titles before the app knows who carries them, but can always hide them", () => {
+    const off = { ...D, private_titles: false };
+    expect(privateTitlesWait(D, undefined)).toBe(true);
+    for (const push of [null, { providers: ["webpush"] }]) expect(privateTitlesWait(D, push)).toBe(false);
+    for (const push of [undefined, null]) expect(privateTitlesWait(off, push)).toBe(false);
+  });
+
+  it("change on top of what the server holds now, not what a screen read earlier", async () => {
+    let kept: NotificationSettings = { ...D, publish: false };
+    const call = async (name: string, o?: { body: NotificationSettings }) =>
+      name === "notification-settings-set" ? (kept = o!.body) : kept;
+    const change = (now: NotificationSettings) => ({ ...now, private_titles: false });
+    const { before, after } = await changeNotificationSettings({ call } as unknown as Client, change);
+    expect(before).toEqual({ ...D, publish: false });
+    expect(after).toEqual({ ...D, publish: false, private_titles: false });
+    expect(kept).toEqual(after);
   });
 
   it("allows overnight quiet hours but not invalid or identical times", () => {
@@ -101,7 +144,13 @@ describe("the push relay", () => {
       url: "/shared",
       badge: 0,
     });
-    expect(relayNotification({ kind: "review", id: "t_2", badge: "4" }).badge).toBe(4);
+    // A new version, also of your canvas, comes as a review: it must not claim that you have to approve it.
+    expect(relayNotification({ kind: "review", id: "t_2", badge: "4" })).toEqual({
+      title: "An agent posted work or wants your OK",
+      body: "Open Cadenza to see it.",
+      url: "/a/t_2",
+      badge: 4,
+    });
     expect(relayNotification({ kind: "x", id: "../evil", badge: -1 })).toEqual({
       title: "Cadenza",
       body: "Open Cadenza to see it.",

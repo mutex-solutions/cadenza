@@ -1,14 +1,15 @@
-/** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. Only Don't allow has Undo: an allowed copy is out already. a allows, n doesn't. */
-import { agentLabel, agentReasonNote, publishAnswerLine } from "@cadenza/app-state";
+/** An agent asks to publish this artifact or send it to a person; Allow sends the version the card names, under your name. Only Don't allow has Undo: an allowed copy is out already. a allows, n doesn't. */
+import { NO_TOLD_AFTER_MS, agentLabel, agentReasonNote, publishAnswerLine, publishScope } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { usePublishRequests } from "../../sharing/usePublishRequests.ts";
 import type { Notify } from "../notify.ts";
 
-export function PublishRequestCards({ artifactId, notify }: { artifactId: string; notify: Notify }) {
-  const { requests, answer } = usePublishRequests(artifactId);
+export function PublishRequestCards({ artifactId, notify, above }: { artifactId: string; notify: Notify; above?: number }) {
+  const { requests, answer, settled, refused } = usePublishRequests(artifactId, above);
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
-    notify.done(publishAnswerLine(r, decision), await answer(r, decision));
+    const undo = await answer(r, decision);
+    notify.done(publishAnswerLine(r, decision), undo, undo && NO_TOLD_AFTER_MS);
   });
   return (
     <>
@@ -32,17 +33,21 @@ export function PublishRequestCards({ artifactId, notify }: { artifactId: string
                 </>
               )}
             </p>
+            <p className="cz-ask-q">
+              <b>{publishScope(r)}</b>
+            </p>
             {r.reason && (
               <blockquote className="cz-why">
                 “{r.reason}”<small>{agentReasonNote}</small>
               </blockquote>
             )}
+            {refused === r.id && <ErrorText error={decide.error} />}
             <div className="cz-send two">
               <Button disabled={decide.busy} onClick={() => void decide.run(r, "deny")} aria-keyshortcuts="n">
                 Don't allow
                 <kbd aria-hidden="true">n</kbd>
               </Button>
-              <Button variant="pri" disabled={decide.busy} onClick={() => void decide.run(r, "allow")} aria-keyshortcuts="a">
+              <Button variant="pri" disabled={decide.busy || !settled} onClick={() => void decide.run(r, "allow")} aria-keyshortcuts="a">
                 {send ? "Allow sending" : "Allow publishing"}
                 <kbd aria-hidden="true">a</kbd>
               </Button>
@@ -50,7 +55,7 @@ export function PublishRequestCards({ artifactId, notify }: { artifactId: string
           </section>
         );
       })}
-      <ErrorText error={decide.error} />
+      {!refused && <ErrorText error={decide.error} />}
     </>
   );
 }

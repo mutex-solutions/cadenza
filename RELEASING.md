@@ -26,12 +26,16 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 `scripts/release-line.sh` decides what is newest, from the releases that are out. While `v0.4.0-rc.1` is with testers, a
 `v0.3.6` still becomes Latest and reaches the hosted server, but sends testers no builds.
 
-**A patch release** holds no new features and, once the line's first release is out, two things CI refuses in a pull
-request to its branch (`cadenza-check patch`):
+**A patch release** before 1.0 may hold new features and database migrations as well as fixes. Migrations stay
+numbered in one row: a server refuses to start with two of one number, so a migration reaches a release branch with the
+number it has on `main`. Once the line's first release is out, CI refuses one thing in a pull request to its branch
+(`cadenza-check patch`):
 
-- **no change to the phone app's native side.** All releases of a minor share one `expo.runtimeVersion`
-  (`client/apps/mobile/app.json`), so their fixes reach phones over the air, which can replace only JavaScript;
-- **no database migration.** Migrations are numbered in one row, and a server refuses to start with two of one number.
+- **no change to the phone app's native side under the old `expo.runtimeVersion`**
+  (`client/apps/mobile/app.json`). Releases that share a runtime version send their fixes to phones over the air,
+  which can replace only JavaScript. A patch that changes the native side sets `expo.runtimeVersion` to its own
+  version: it is a new build, phones get it from the stores or as an APK, and phones with the older build take none
+  of its updates.
 
 ## Start a new minor
 
@@ -39,8 +43,17 @@ request to its branch (`cadenza-check patch`):
    `X.Y.0`. If not, merge that first. A new `runtimeVersion` means new store builds; the Release workflow refuses a new minor without one.
 2. Make the branch: `git push origin origin/main:refs/heads/release/vX.Y`.
 3. Move `main` on at once, with a pull request that sets both versions to the next minor and starts its changelog section.
-4. Release candidates (`vX.Y.0-rc.1`) and then `vX.Y.0` from the branch, as below.
-5. Submit the store builds by hand (App Store Connect, Google Play Console).
+4. Before the first candidate, and again on the commit that becomes `vX.Y.0`, run these two on Linux with Docker, with the
+   release branch checked out. Both must end without an error; a tag waits until they do:
+
+   ```sh
+   scripts/e2e-together.sh        # several agents, browsers and CLIs on one server, also nightly on main
+   scripts/upgrade-rehearsal.sh   # a used server of the last release, upgraded to this commit
+   ```
+
+   Set the last release at the top of the second script first ([tools/rehearsal](tools/rehearsal/README.md#for-the-next-release)).
+5. Release candidates (`vX.Y.0-rc.1`) and then `vX.Y.0` from the branch, as below.
+6. Submit the store builds by hand (App Store Connect, Google Play Console).
 
 ## Cut a release
 
@@ -53,8 +66,9 @@ request to its branch (`cadenza-check patch`):
    make check
    (cd client && pnpm -r typecheck && pnpm -r test)
    make web
-   goreleaser check
-   goreleaser release --snapshot --clean --skip=publish
+   # The version release.yml uses.
+   go run github.com/goreleaser/goreleaser/v2@v2.20.5 check
+   go run github.com/goreleaser/goreleaser/v2@v2.20.5 release --snapshot --clean --skip=publish
    ```
 
 3. Wait until **CI passed** is green for the merged commit on the release branch. macOS and iOS don't run on pushes, and
@@ -82,29 +96,39 @@ request to its branch (`cadenza-check patch`):
   - `ghcr.io/mutex-solutions/cadenza`, the server for `linux/amd64` and `linux/arm64` (`Dockerfile`);
   - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment, `linux/amd64` (`web.Dockerfile`;
     its settings are in [deploy/hosted](deploy/hosted/README.md)),
-- builds the web app and embeds it in the server,
+- builds the web app in a job without secrets; the next job embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `nodynamic` (never load a system libwebp). The server also uses `nopgxregisterdefaulttypes`:
   the Postgres store registers only the parameter types it uses,
 - combines the two darwin architectures of each program into one universal (fat) binary,
   signs it with the Developer ID Application certificate and notarizes it with
   Apple when the signing secrets are set,
-- publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
+- puts `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
   `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz`, `cadenza-compose.tar.gz` (the
   Docker Compose stacks, `up.sh` and their README from `deploy/compose`, which `install-docker.sh` downloads) and
-  `checksums.txt` as a GitHub release; the newest stable `vX.Y.Z` is marked **Latest**, a tag with a suffix
+  `checksums.txt` into a **draft** GitHub release,
+- signs `checksums.txt` in a job that runs nothing else and verifies the signature,
+- publishes the draft if its files are the ones in the signed checksums (`scripts/publish-release.sh`), and adds
+  `checksums.txt.sigstore.json`; the newest stable `vX.Y.Z` is marked **Latest**, a tag with a suffix
   (`v1.2.3-rc.1`) is a pre-release,
-- tags the two signed digests with the release tag; `latest` moves only for the newest stable `vX.Y.Z`, prereleases and
-  patches of an older line stay pinned to their tag
+- tags the two signed digests with the release tag, last of all; `latest` moves only for the newest stable `vX.Y.Z`,
+  prereleases and patches of an older line stay pinned to their tag
   ([how to check a signature](SECURITY.md#verify-a-container-image)),
-- regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set
-  and this is the newest stable release.
+- regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap`, from the signed
+  checksums, when the tap deploy key secret is set and this is the newest stable release.
 
 Images are published only for release tags, never for pushes to `main`.
 
-The hosted server then updates through Argo CD: the infrastructure repository's Image Updater follows the image's
-semver tags and rolls it out ([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md),
-including rollback).
+If a job fails, run the failed jobs again (`gh run rerun <run> --failed`). Until the job **Publish the release**, people
+see nothing of a release that failed: its images have no tag yet. Never publish the draft by
+hand: its files would have no signature.
+
+Never create a release for the tag by hand either: the workflow refuses a tag that already has a public release, so that
+no unsigned file gets into it. If there is one, delete that release but keep the tag, then run the failed jobs again.
+
+The hosted server then updates through Argo CD: the infrastructure repository names the versions it may take, and a new
+stable tag that fits rolls out by itself. Make a database dump before you push the tag
+([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md), including rollback).
 
 `install.sh`, `install.ps1`, `install-server.sh`, `install-docker.sh` and `brew install mutex-solutions/tap/cadenza`
 read from that release.
@@ -160,21 +184,24 @@ and after swapping it in, and keeps the old binary until then. The checksum file
 HTTPS. The darwin build is additionally signed with a Developer ID Application certificate and notarized by Apple
 (see [docs/maintainers/macos-notarization-setup.md](docs/maintainers/macos-notarization-setup.md)); the checksum flow is unchanged.
 macOS installs older than the universal archive must reinstall once with `install.sh` (or `brew upgrade`) because
-their old self-updater looks for the removed per-architecture archive names. Tarball signatures (cosign or
-minisign) are not in place yet; when they are, `internal/selfupdate` verifies them before the checksum, and
-this section says how. Don't rename the other archives or `checksums.txt`: older CLIs look for these names.
+their old self-updater looks for the removed per-architecture archive names. Don't rename the other archives or
+`checksums.txt`: older CLIs look for these names.
+
+`checksums.txt.sigstore.json` is the signature of `checksums.txt`, made by `release.yml` with keyless Cosign; how to
+check it is in [SECURITY.md](SECURITY.md#verify-a-download). `cadenza upgrade` and the install scripts don't check it
+yet (issue #43). Nothing may change `checksums.txt` after the release is published, or its signature is void.
 
 ## Android app
 
 After the Release workflow succeeds for a version tag, `.github/workflows/android-release.yml` builds (with
 `android.yml`) `cadenza-android-arm64.apk` and attaches it to that release, for installing on a phone with
-`adb install`. It only runs for a successful Release workflow on a `v*` tag pushed to this repository, and it
-refuses to create a release: if the release does not exist it fails with an error, so a rejected tag (for example,
+`adb install`, with its own signature (`cadenza-android-arm64.apk.sigstore.json`). It only runs for a successful Release workflow on a `v*` tag pushed to this repository, and it
+refuses to create a release: if the release does not exist or is still a draft it fails with an error, so a rejected tag (for example,
 one whose commit is not on its release branch or has no green CI run) never gets a release or APK. That APK is signed with
 the same upload key as the test distributions, so a phone can move between them without uninstalling. In a fork
 without the `ANDROID_UPLOAD_*` secrets it is signed with the public debug key: fine for your own devices only. To
 attach an APK to an existing release, run
-the workflow by hand with the tag; a missing release still fails instead of creating one.
+the workflow by hand with the tag; a missing or draft release still fails instead of creating one.
 
 The same Release-success gate applies to the test distributions, which send a build signed with your own upload
 key when the secrets are set: `.github/workflows/android-firebase.yml` through Firebase App Distribution (testers

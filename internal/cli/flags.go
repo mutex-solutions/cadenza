@@ -45,7 +45,11 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 		name, value, hasValue := splitFlag(arg)
 		switch {
 		case isBool[name]:
-			f.bools[name] = !hasValue || value == "true" || value == "1"
+			on, err := switchValue(name, value, hasValue)
+			if err != nil {
+				return nil, err
+			}
+			f.bools[name] = on
 		case isValued[name]:
 			if !hasValue {
 				if i+1 >= len(args) {
@@ -61,6 +65,17 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 		}
 	}
 	return f, nil
+}
+
+// switchValue is whether a boolean flag is on: alone, or with a yes/no value.
+func switchValue(name, value string, hasValue bool) (bool, error) {
+	switch {
+	case !hasValue || value == "true" || value == "1":
+		return true, nil
+	case value == "false" || value == "0":
+		return false, nil
+	}
+	return false, kernel.Invalid("--%s is a switch, got %q", name, value).WithFix("pass --%s alone, or leave it out", name)
 }
 
 func isHelpToken(arg string) bool { return arg == "-h" || arg == "--help" }

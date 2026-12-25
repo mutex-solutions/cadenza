@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 func openTest(t *testing.T) *Store {
@@ -22,7 +23,7 @@ func openTest(t *testing.T) *Store {
 // Local to Hosted.
 func TestArchiveFromSQLite(t *testing.T) {
 	to := openTest(t)
-	from, err := sqlite.Open(context.Background(), ":memory:")
+	from, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +35,7 @@ func TestArchiveFromSQLite(t *testing.T) {
 // imports into Postgres.
 func TestArchiveAfterDeleteFromSQLite(t *testing.T) {
 	to := openTest(t)
-	from, err := sqlite.Open(context.Background(), ":memory:")
+	from, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestArchiveAfterDeleteFromSQLite(t *testing.T) {
 // Search finds an imported account's artifacts.
 func TestSearchAfterImport(t *testing.T) {
 	to := openTest(t)
-	from, err := sqlite.Open(context.Background(), ":memory:")
+	from, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

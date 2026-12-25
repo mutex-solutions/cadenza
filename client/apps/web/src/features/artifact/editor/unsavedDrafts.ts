@@ -1,8 +1,54 @@
-// This page's unsaved canvas text (UnsavedDrafts), and the browser's question before the page goes while there is some.
+// This browser's unsaved canvas text (UnsavedDrafts), shared by its tabs, and the browser's question before the page
+// goes while there is some. A lock per open editor tells the other tabs whose text is still being typed.
 import { UnsavedDrafts } from "@cadenza/app-state";
-import type { Services } from "../../../app/services.tsx";
+import { words } from "../../../app/unsentStore.ts";
+import { forgetWords, HOME, markOf, unsavedKept } from "../../../app/unsentWords.ts";
 
-const drafts = new UnsavedDrafts();
+const lockOf = (slot: string) => `cadenza.draft/${slot}`;
+/** The locks this page holds, and how to let go of them. */
+const held = new Map<string, () => void>();
+/** The texts other pages have open, as of the last look. */
+let elsewhere = new Set<string>();
+
+const drafts = new UnsavedDrafts({
+  all: (source) => words.all(source, "draft"),
+  put: (source, slot, text) => words.keep(source, "draft", slot, text),
+  remove: (source, slot) => words.drop(source, "draft", slot),
+  busy: (_, slot) => elsewhere.has(lockOf(slot)) && !held.has(slot),
+});
+
+/** Only a page opened over https or on localhost has locks. Without them two tabs may ask once too often. */
+const locks = (): LockManager | undefined => (navigator as Partial<Navigator>).locks;
+
+function hold(slot: string): void {
+  if (held.has(slot)) return;
+  held.set(slot, () => undefined);
+  void locks()
+    ?.request(lockOf(slot), () => (held.has(slot) ? new Promise<void>((done) => held.set(slot, done)) : undefined))
+    .catch(() => undefined);
+}
+
+function release(slot: string): void {
+  held.get(slot)?.();
+  held.delete(slot);
+}
+
+/** Learns which texts other pages have open; run it before takeUnsaved. */
+export async function lookElsewhere(): Promise<void> {
+  const now = await locks()
+    ?.query()
+    .catch(() => undefined);
+  elsewhere = new Set((now?.held ?? []).flatMap((l) => l.name ?? []));
+}
+
+/** Runs f while no other page runs one. */
+export async function aloneInBrowser(f: () => Promise<void>): Promise<void> {
+  const run = async () => {
+    await lookElsewhere();
+    await f();
+  };
+  await (locks()?.request("cadenza.save-drafts", run) ?? run());
+}
 
 /** Asks before the page is left: for a `beforeunload` listener. */
 export function askBeforeLeaving(e: BeforeUnloadEvent): void {
@@ -10,31 +56,71 @@ export function askBeforeLeaving(e: BeforeUnloadEvent): void {
   e.returnValue = "";
 }
 
-function watch(): void {
+export function watchUnsaved(): void {
   if (drafts.size) window.addEventListener("beforeunload", askBeforeLeaving);
   else window.removeEventListener("beforeunload", askBeforeLeaving);
 }
 
-/** Who is typing at home, or in another source: there every sign-in, maybe someone else's, has a new client. */
-export function draftOwner({ source, client }: Pick<Services, "source" | "client">): object {
-  return drafts.owner(source ? client : "home");
+const marks = new Map<string, string>();
+
+/** This browser's drafts, without those of anyone who left since, here or in another tab. */
+export function unsavedDrafts(): UnsavedDrafts {
+  for (const [source, mark] of marks) {
+    if (mark === markOf(source)) continue;
+    marks.delete(source);
+    drafts.forget(source);
+    watchUnsaved();
+  }
+  return drafts;
 }
 
-export const isHere: UnsavedDrafts["isHere"] = (owner) => drafts.isHere(owner);
+type Owner = ReturnType<UnsavedDrafts["owner"]>;
 
-export const keepUnsaved: UnsavedDrafts["keep"] = (owner, key, draft) => {
-  const kept = drafts.keep(owner, key, draft);
-  watch();
+/** Who is typing in this source now. */
+export function draftOwner(source = HOME): Owner {
+  const all = unsavedDrafts();
+  marks.set(source, markOf(source));
+  return all.owner(source);
+}
+
+export const isHere = (owner: Owner): boolean => unsavedDrafts().isHere(owner);
+
+/** Puts the text of an open editor in the browser's storage. */
+export const shelveUnsaved: UnsavedDrafts["shelve"] = (owner, slot, key, draft) => {
+  const shelved = unsavedDrafts().shelve(owner, slot, key, draft);
+  if (shelved) hold(slot);
+  return shelved;
+};
+
+/** Keeps text as its editor closes. */
+export const keepUnsaved: UnsavedDrafts["keep"] = (owner, key, draft, slot) => {
+  const kept = unsavedDrafts().keep(owner, key, draft, slot);
+  if (slot) release(slot);
+  watchUnsaved();
+  if (kept) unsavedKept();
   return kept;
 };
 
-export const takeUnsaved: UnsavedDrafts["take"] = (owner, key) => {
-  const draft = drafts.take(owner, key);
-  watch();
+export const takeUnsaved: UnsavedDrafts["take"] = (owner, key, client) => {
+  const draft = unsavedDrafts().take(owner, key, client);
+  if (draft) hold(draft.slot);
+  watchUnsaved();
   return draft;
 };
 
-export function forgetUnsavedDrafts(): void {
-  drafts.forget();
-  watch();
+export function doneWithUnsaved(owner: Owner, slot: string): void {
+  unsavedDrafts().done(owner, slot);
+  release(slot);
 }
+
+export const newSlot = (): string => drafts.slot();
+
+/** Everyone's text goes, in every source. */
+export function forgetUnsavedDrafts(): void {
+  forgetWords();
+  marks.clear();
+  drafts.forget();
+  watchUnsaved();
+}
+
+export type { Owner as DraftOwner };

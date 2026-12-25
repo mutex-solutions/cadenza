@@ -46,13 +46,25 @@ func TestToolsAreGuarded(t *testing.T) {
 	}
 	ask, _ := e.Library.Ask(ctx, author, library.AskInput{Text: "Keep it?", RetryID: "q1"})
 	note, _ := e.Library.AddReply(ctx, owner, library.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
+	asking, err := e.Library.Show(ctx, author, library.ShowInput{Title: "Round 2", ThreadID: show.ThreadID, RetryID: "r2",
+		Attachments: []library.AttachmentInput{{File: &ref}}, Questions: []library.PostQuestion{{Text: "And this?"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cs := connect(t, srv.URL, intruderKey)
+	for _, args := range []map[string]any{{"question_id": asking.PostID, "seconds": 0}} {
+		if out, isErr := call(t, cs, "wait", args); !isErr {
+			t.Errorf("wait reached the answers of vm0's post: %s", out)
+		}
+	}
 	for name, args := range map[string]any{
-		"post":  map[string]any{"title": "x", "thread_id": show.ThreadID, "file_refs": []media.FileRef{ref}},
-		"ask":   map[string]any{"text": "x", "thread_id": show.ThreadID},
-		"wait":  map[string]any{"question_id": ask.QuestionID, "seconds": 0},
-		"reply": map[string]any{"reply_id": note.ReplyID, "text": "mine"},
-		"done":  map[string]any{"thread_id": show.ThreadID},
+		"withdraw": map[string]any{"ids": []string{ask.QuestionID, asking.PostID}},
+		"post":     map[string]any{"title": "x", "thread_id": show.ThreadID, "file_refs": []media.FileRef{ref}},
+		"ask":      map[string]any{"text": "x", "thread_id": show.ThreadID},
+		"wait":     map[string]any{"question_id": ask.QuestionID, "seconds": 0},
+		"reply":    map[string]any{"reply_id": note.ReplyID, "text": "mine"},
+		"done":     map[string]any{"thread_id": show.ThreadID},
+		"archive":  map[string]any{"artifact": show.ThreadID},
 	} {
 		if out, isErr := call(t, cs, name, args); !isErr {
 			t.Errorf("%s reached vm0's thread: %s", name, out)
@@ -65,10 +77,10 @@ func TestToolsAreGuarded(t *testing.T) {
 		t.Errorf("inbox delivered vm0's reply: %s", out)
 	}
 	// Another live session on vm0 can read the thread but waiting on its
-	// question is a clean "not yours", at once.
+	// question is a clean "not yours", at once, and says what to do.
 	neighbourKey, _ := e.Session(t, vm0, "neighbour")
 	out, isErr := call(t, connect(t, srv.URL, neighbourKey), "wait", map[string]any{"question_id": ask.QuestionID, "seconds": 5})
-	if !isErr || !strings.Contains(out, "another agent session") {
+	if !isErr || !strings.Contains(out, "only that session gets its answer") || !strings.Contains(out, "ask your own question") {
 		t.Errorf("waiting on another session's question: %s", out)
 	}
 }

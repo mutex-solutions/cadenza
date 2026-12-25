@@ -27,6 +27,7 @@ function setup(c: SentCopy, fail = false, words: CopyWords = WORDS) {
   const client = fakeClient({
     "copy-sync": () => ({}),
     "copy-update": () => ({}),
+    "copy-publish": () => ({}),
     "copy-remove": () => {
       if (fail) throw new Error("The source is unreachable");
       return {};
@@ -87,6 +88,22 @@ describe("CopyActions", () => {
     expect(screen.getByText("Remove link")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByText(/^Update to version/)).toBeNull();
+  });
+
+  it("offers to share again, or remove, a copy that was not confirmed", async () => {
+    const s = setup(copy({ behind: 2, host_id: "h1", state: "unconfirmed" }), false, { ...WORDS, unconfirmed: true });
+    await renderInApp(s.ui, s);
+    expect(screen.getByText("Remove link")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/^Update to version/)).toBeNull();
+    await fireEvent.press(screen.getByText("Share again"));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("copy-publish", {
+        params: { id: "t1" },
+        body: { host_id: "h1", sync: false, version: 1 },
+      }),
+    );
+    await waitFor(() => expect(s.onChanged).toHaveBeenCalledTimes(1));
   });
 
   it("says why when it can't", async () => {

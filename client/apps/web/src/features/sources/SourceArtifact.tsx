@@ -17,7 +17,12 @@ export default function SourceArtifact({ params }: RouteProps) {
   const id = params.source ?? "";
   const view = st.sources.find((v) => v.source.id === id);
   const scope = sources.scope(id);
-  if (!st.enabled || !view) return <p className="lib-msg">{S.app.notFound(location.pathname)}</p>;
+  if (!st.enabled || !view)
+    return (
+      <p className="lib-msg" role="heading" aria-level={1}>
+        {S.app.notFound(location.pathname)}
+      </p>
+    );
   if (!scope || view.status === "signed-out")
     return (
       <div className="lib-msg">

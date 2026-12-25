@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -62,6 +63,32 @@ func TestDeviceApprovalFlow(t *testing.T) {
 		t.Fatalf("device sign-in: %+v %v", p, err)
 	}
 	removeSignsOut(t, e, owner, dev.ID, token)
+}
+
+// The owner's open apps hear of a device when it signs in too, not only when
+// it is approved: the list has it from then on.
+func TestCollectingAnApprovalTellsTheOwnersApps(t *testing.T) {
+	e, owner, _ := localEnv(t)
+	req, err := e.Access.RequestDevice(ctx, ask("Pixel 9"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, err := e.Access.ApproveDevice(ctx, asOwner(owner), req.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := e.Store.Events().ListEvents(ctx, owner, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimOnce(t, e, req, dev.ID)
+	after, err := e.Store.Events().ListEvents(ctx, owner, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before)+1 || after[len(after)-1].Kind != eventlogdomain.EventDeviceChanged || after[len(after)-1].RefID != dev.ID {
+		t.Fatalf("events after signing in: %+v, before: %+v", after, before)
+	}
 }
 
 // The kind a device says it is (phone or browser) reaches the waiting list,

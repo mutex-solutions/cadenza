@@ -60,9 +60,43 @@ jobs:
       environment: distribution
     secrets: inherit  # lets android.yml read that environment's secrets
 
+  # The only job that can sign as this workflow, so it runs no code of the
+  # repository. The signature is apart from checksums.txt, which the Release
+  # workflow signed and which must not change after that.
+  sign:
+    name: Sign the APK
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6  # 2026-11-25
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cadenza-android-arm64
+      - name: Sign it and verify it the way SECURITY.md says
+        run: |
+          cosign sign-blob --yes --bundle cadenza-android-arm64.apk.sigstore.json cadenza-android-arm64.apk
+          cosign verify-blob --bundle cadenza-android-arm64.apk.sigstore.json \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity https://github.com/mutex-solutions/cadenza/.github/workflows/android-release.yml@refs/heads/main \
+            cadenza-android-arm64.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-apk
+          path: |
+            cadenza-android-arm64.apk
+            cadenza-android-arm64.apk.sigstore.json
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
   release:
     name: Attach the APK to the release
-    needs: build
+    needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -70,7 +104,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: cadenza-android-arm64
+          name: signed-apk
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,25 +118,20 @@ jobs:
             echo "::error::Refusing a tag with unexpected characters: $TAG"
             exit 1
           fi
-          # GoReleaser publishes the release in the Release workflow. Never
-          # create one here: a rejected tag must not get a release attached.
+          # The Release workflow publishes the release. Never create one here: a
+          # rejected tag must not get a release attached. A draft is a release that
+          # failed; an APK in it would stop the next attempt.
           found=false
           for attempt in $(seq 1 12); do
-            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
               found=true
               break
             fi
             sleep 5
           done
           if [ "$found" != true ]; then
-            echo "::error::Release $TAG does not exist. The Release workflow did not succeed for this tag (or the tag was rejected); refusing to publish the APK." >&2
+            echo "::error::Release $TAG does not exist or is still a draft. The Release workflow did not succeed for this tag (or the tag was rejected); refusing to publish the APK." >&2
             exit 1
           fi
-          gh release upload "$TAG" cadenza-android-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"
-          # Add the APK to the release's checksums.txt (GoReleaser made it
-          # without the APK), replacing a line from an earlier upload.
-          gh release download "$TAG" --pattern checksums.txt --dir sums --clobber --repo "$GITHUB_REPOSITORY"
-          grep -v '  cadenza-android-arm64.apk$' sums/checksums.txt > sums/next.txt || true
-          sha256sum cadenza-android-arm64.apk >> sums/next.txt
-          mv sums/next.txt sums/checksums.txt
-          gh release upload "$TAG" sums/checksums.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" cadenza-android-arm64.apk cadenza-android-arm64.apk.sigstore.json \
+            --clobber --repo "$GITHUB_REPOSITORY"

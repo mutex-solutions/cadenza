@@ -23,7 +23,14 @@ export function SignedInDevices() {
   const { colors } = useTheme();
   const { client } = useApp();
   const fetchDevices = useCallback(async () => (await client.call("signin-devices")).devices, [client]);
-  const { data: devices, ownError, busy, error, setError, act } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices);
+  const {
+    data: devices,
+    ownError,
+    busy,
+    error,
+    setError,
+    act,
+  } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices, "device.signed_in");
   const [confirm, setConfirm] = useState<SigninDevice | "others">();
   const [approving, setApproving] = useState(false);
 

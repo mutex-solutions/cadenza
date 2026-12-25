@@ -59,9 +59,77 @@ describe("the library after the server restarts", () => {
     down = false;
     items = [libItem("t2"), libItem("t1")];
     await vi.advanceTimersByTimeAsync(2000);
-    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t2", "t1"]);
+    // It waits behind the New button; the counts are up to date at once.
+    expect(services.library.getState().view.waiting.map((i) => i.id)).toEqual(["t2"]);
+    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t1"]);
     expect(services.library.getState().counts?.needs_you).toBe(2);
     services.sync.stop();
     services.library.stop();
+  });
+
+  it("loads by itself when the server was away only for the first moment", async () => {
+    let down = true;
+    const up = (body: unknown) => () => {
+      if (down) throw new TypeError("connection refused");
+      return { body };
+    };
+    const stream = new Stream();
+    const { services } = makeServices(
+      { "GET /api/v1/threads": up({ threads: [] }), "GET /api/v1/library": up(libPage([libItem("t1")]).body) },
+      { eventSource: () => stream as unknown as EventSource, pollMs: 1000 },
+    );
+    await services.sync.start();
+    await services.library.reload();
+    expect(services.library.getState().error?.offline).toBe(true);
+    stream.onerror?.();
+    down = false;
+    // The browser asks again by itself.
+    stream.emit("open");
+    stream.emit("ready");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t1"]);
+    services.sync.stop();
+    services.library.stop();
+  });
+});
+
+describe("the library when this device opens", () => {
+  it("lists what was posted after its first read and before the live stream opened, without a reload", async () => {
+    let items: ReturnType<typeof libItem>[] = [];
+    const stream = new Stream();
+    const { services } = makeServices(
+      {
+        "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+        "GET /api/v1/library": () => libPage(items, { needs_you: items.length }),
+      },
+      { eventSource: () => stream as unknown as EventSource },
+    );
+    // The page reads the library, and the stream is asked for but not open yet.
+    await services.sync.start();
+    await services.library.reload();
+    expect(services.library.getState().items).toEqual([]);
+
+    // Two agents post now: the stream was not open, so no change is sent for them.
+    items = [libItem("t2"), libItem("t1")];
+    stream.emit("ready");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t2", "t1"]);
+    services.sync.stop();
+    services.library.stop();
+  });
+
+  it("tells the screens that follow changes, with no change named", async () => {
+    const stream = new Stream();
+    const { services } = makeServices(
+      { "GET /api/v1/threads": () => ({ body: { threads: [] } }) },
+      { eventSource: () => stream as unknown as EventSource },
+    );
+    const told: (string | undefined)[] = [];
+    services.onChange((e) => told.push(e?.kind));
+    await services.sync.start();
+    stream.emit("ready");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(told).toEqual([undefined]);
+    services.sync.stop();
   });
 });

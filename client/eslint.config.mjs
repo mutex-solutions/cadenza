@@ -19,6 +19,10 @@ export default tseslint.config(
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
       "**/*.gen.ts",
+      // Servers of a browser run come and go here while lint walks the tree.
+      "e2e/.tmp/**",
+      // What a browser run leaves: traces hold the scripts of the pages it opened.
+      "e2e/test-results/**",
     ],
   },
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
@@ -69,7 +73,14 @@ export default tseslint.config(
     // http) and the flow's env (API_URL, OWNER_TOKEN).
     files: ["apps/mobile/e2e/**/*.js"],
     languageOptions: {
-      globals: { maestro: "readonly", http: "readonly", API_URL: "readonly", OWNER_TOKEN: "readonly" },
+      globals: {
+        maestro: "readonly",
+        http: "readonly",
+        json: "readonly",
+        output: "readonly",
+        API_URL: "readonly",
+        OWNER_TOKEN: "readonly",
+      },
     },
   },
   {

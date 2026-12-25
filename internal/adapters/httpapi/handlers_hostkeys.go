@@ -41,7 +41,7 @@ func (a *API) hostKeyHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return respond(w)(specmap.Result(specmap.UploadResponseToSpec)(sh.IncomingUpload(r.Context(), hostKeyOf(p), in.Files)))
+			return respond(w)(specmap.Result(specmap.IncomingUploadToSpec)(sh.IncomingUpload(r.Context(), hostKeyOf(p), in.Files)))
 		},
 		"incoming-copy": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.IncomingCopy

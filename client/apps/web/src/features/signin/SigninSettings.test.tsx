@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { navigate } from "../../app/router.tsx";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { AccountEmailPanel } from "./AccountEmailPanel.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
@@ -315,7 +316,20 @@ describe("passkeys", () => {
     expect(await screen.findByRole("region", { name: "Add a passkey" })).toBeTruthy();
   });
 
-  it("lists a passkey added from the banner in Settings below it", async () => {
+  it("asks for a passkey only on the library, where it covers nothing you read or write", async () => {
+    stubPasskeys();
+    const { services, f } = makeServices({ "GET /api/v1/me": () => ({ body: { owner_id: "reads", needs_passkey: true } }) });
+    history.replaceState(null, "", "/a/t_1");
+    renderWith(<PasskeyBanner />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/me")).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "Add a passkey" })).toBeNull();
+    act(() => navigate("/"));
+    expect(screen.getByRole("region", { name: "Add a passkey" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("lists a passkey added from the library's notice in a list that is open", async () => {
     stubPasskeys({ id: "new" });
     let list: unknown[] = [];
     const { services } = makeServices({

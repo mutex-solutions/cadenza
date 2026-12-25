@@ -1,4 +1,5 @@
 import { timeAgo } from "@cadenza/app-state";
+import { goneIsDone } from "@cadenza/app-transport";
 import type { Device } from "@cadenza/app-transport/api";
 import { useState } from "react";
 import { Confirm } from "@cadenza/ui-web";
@@ -15,7 +16,7 @@ export function DeviceRow({ device: d, mine, onRemoved, say }: { device: Device;
   const [confirm, setConfirm] = useState(false);
   const remove = async () => {
     if (mine) await disablePush(client);
-    else await client.call("device-remove", { params: { id: d.id } });
+    else await goneIsDone(client.call("device-remove", { params: { id: d.id } }));
     say(`${name} no longer gets notifications`);
     onRemoved();
   };

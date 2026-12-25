@@ -83,7 +83,7 @@ test("o and enter open the row; u, backspace and esc go back to it", async ({ ap
 });
 
 test("s and * star the row, and focus stays on it", async ({ app, page }) => {
-  const id = await app.arrive("kb-star-row", { session: "s1", title: "Keyboard star in the list", template: "note" });
+  const id = await app.arrive("kb-star-row", { session: "extra", title: "Keyboard star in the list", template: "note" });
   await app.gotoLibrary();
   await find(page, "Keyboard star in the list", id);
   await press(page, "s");

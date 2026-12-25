@@ -13,15 +13,18 @@ export interface SegmentedProps<T extends string> {
   onChange: (value: T) => void;
   small?: boolean;
   disabled?: boolean;
+  /** A choice is being saved: another is taken after it. Unlike disabled, the focus stays where it is. */
+  busy?: boolean;
 }
 
 /** One choice of a few, side by side: a radio group where arrow keys move and choose, Tab enters on the chosen one. */
-export function Segmented<T extends string>({ label, options, value, onChange, small, disabled }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange, small, disabled, busy }: SegmentedProps<T>) {
   const box = useRef<HTMLDivElement>(null);
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step || disabled) return;
     e.preventDefault();
+    if (busy) return;
     const i = Math.max(
       0,
       options.findIndex((o) => o.value === value),
@@ -32,7 +35,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
     box.current?.querySelectorAll<HTMLButtonElement>("button")[options.indexOf(next)]?.focus();
   };
   return (
-    <div ref={box} className={`seg${small ? " sm" : ""}`} role="radiogroup" aria-label={label}>
+    <div ref={box} className={`seg${small ? " sm" : ""}`} role="radiogroup" aria-label={label} aria-busy={busy || undefined}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -42,7 +45,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
           tabIndex={o.value === value ? 0 : -1}
           disabled={disabled}
           onKeyDown={onKey}
-          onClick={() => o.value !== value && onChange(o.value)}
+          onClick={() => !busy && o.value !== value && onChange(o.value)}
         >
           {o.label}
         </button>

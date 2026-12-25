@@ -1,8 +1,9 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
+import { EMPTY_FILTER } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { aThread, aView, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { aThread, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
 import { fakeLibrary, libItem, sourceLib } from "../../test/library";
 import { ArtifactBar } from "./ArtifactBar";
 
@@ -42,6 +43,16 @@ describe("ArtifactBar", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Back to the library" }));
     expect(s.props.onBack).toHaveBeenCalledTimes(1);
   });
+  it("says Back while there is a step to go back in the pages, and Library when it leaves", async () => {
+    const s = setup(aView());
+    const bar = (backInPages: boolean) => inApp(<ArtifactBar view={aView()} {...s.props} backInPages={backInPages} />, s);
+    const { rerender } = await renderInApp(<ArtifactBar view={aView()} {...s.props} backInPages />, s);
+    expect(screen.getByRole("button", { name: "Back to where you were in this artifact" })).toBeTruthy();
+    expect(screen.getByText("Back")).toBeTruthy();
+    expect(screen.queryByText("Library")).toBeNull();
+    await rerender(bar(false));
+    expect(screen.getByText("Library")).toBeTruthy();
+  });
   it("shows the sidebar toggle with the needs-you count on large screens", async () => {
     const toggle = jest.fn();
     const s = setup(aView(), { shown: false, toggle, needsYou: 2 });
@@ -70,7 +81,7 @@ describe("ArtifactBar", () => {
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
   });
-  it("Archive sets the status, refreshes and offers Reopen as undo", async () => {
+  it("Archive sets the status, refreshes and offers Restore as undo", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await openMenu();
@@ -79,16 +90,30 @@ describe("ArtifactBar", () => {
     expect(s.props.onChanged).toHaveBeenCalledTimes(1);
     const [msg, undo] = s.shell.toast.mock.calls[0]!;
     expect(msg).toBe("Archived");
+    const { library } = s.shell.sources;
+    expect(library.removed).toHaveBeenCalledWith("src1", "t1");
+    expect(library.returned).not.toHaveBeenCalled();
     undo?.();
+    await waitFor(() => expect(library.returned).toHaveBeenCalledWith("src1", "t1"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } }));
   });
-  it("an archived artifact offers Reopen", async () => {
+  it("an archived artifact offers Restore", async () => {
     const s = setup(aView({ thread: aThread({ status: "archived" }) }));
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Reopen" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Restore" }));
     expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } });
-    expect(s.shell.toast.mock.calls[0]![0]).toBe("Reopened");
+    expect(s.shell.toast.mock.calls[0]![0]).toBe("Restored");
+  });
+  it("Restore takes it out of the Archived list", async () => {
+    const s = setup(aView({ thread: aThread({ status: "archived" }) }));
+    const library = fakeLibrary({ filter: { ...EMPTY_FILTER, also: ["archived"] } });
+    s.shell.sources = { ...s.shell.sources, library } as never;
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Restore" }));
+    await waitFor(() => expect(library.removed).toHaveBeenCalledWith("src1", "t1"));
+    expect(library.returned).not.toHaveBeenCalled();
   });
   it("Star stars it in the library", async () => {
     const s = setup(aView());
@@ -205,5 +230,33 @@ describe("ArtifactBar", () => {
     await renderInApp(s.ui, s);
     await openMenu();
     expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
+  });
+
+  it("shares the version Share was opened on, with its own count of pages, also when a new one arrives meanwhile", async () => {
+    const paged = (seq: number, n: number) => {
+      const pages = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: "", slots: [] }));
+      return { id: `v${seq}`, seq, title: "", attachments: [{ index: 0, data: { slots: [], pages } }], created_at: 0 };
+    };
+    const s = setup(undefined);
+    const client = fakeClient({
+      "share-hosts": () => ({ hosts: [{ id: "h1", name: "Mutex", url: "https://c.example", publishes: true, copies: [], created_at: 0 }] }),
+      "artifact-copies": () => ({ copies: [] }),
+      version: () => ({ mode: "local" }),
+      "copy-publish": () => ({}),
+    });
+    const bar = (posts: object[]) => <ArtifactBar view={aView({ posts } as Partial<ThreadView>)} version={1} {...s.props} />;
+    const { rerender } = await renderInApp(bar([paged(1, 2)]), { ...s, client });
+    await openMenu();
+    await fireEvent.press(screen.getByTestId("menu-share"));
+    await rerender(inApp(bar([paged(1, 2), paged(2, 9)]), { ...s, client }));
+    expect(screen.getByText("All 2 pages are shared, also folded parts.")).toBeTruthy();
+    expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: /^Create link on/ }));
+    await waitFor(() =>
+      expect(client.call).toHaveBeenCalledWith("copy-publish", {
+        params: { id: "t1" },
+        body: { host_id: "h1", version: 1, sync: false },
+      }),
+    );
   });
 });

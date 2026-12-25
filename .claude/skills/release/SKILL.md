@@ -57,9 +57,10 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 
 1. **Fix it on `main`** with a normal pull request and wait until it is merged. Only when the bug is no longer on
    `main` does the fix go straight to the release branch.
-2. **Does it belong in a patch?** Yes: something broken for users, lost data, security. No: a feature, a change to
-   the phone app's native side, a database migration. CI refuses the last two (`cadenza-check patch`). If a fix
-   needs one of them, tell your human: it waits for the next minor.
+2. **Does it belong in a patch?** Before 1.0 a patch may hold fixes, features and database migrations
+   (a migration keeps the number it has on `main`). A change to the phone app's native side needs a build of its
+   own: `expo.runtimeVersion` in `app.json` set to the patch's version, or CI refuses it (`cadenza-check patch`).
+   Tell your human before you do that: phones then need the new build from the stores.
 3. **Pick it**, through a pull request so CI runs. `-x` keeps the link to the commit on `main`:
 
    ```sh
@@ -117,14 +118,23 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 2. Make the branch, after the yes: `git push origin origin/main:refs/heads/release/v0.4`
 3. Right away, move `main` on with a pull request: `version` and `runtimeVersion` both `0.5.0`, and a new section in
    `CHANGELOG.md`. `main` never waits for the release.
-4. Tag a candidate, `v0.4.0-rc.1`, from the branch: steps 5 and 6 above. It goes to testers only. Fixes go to `main`
+4. Rehearse it on Linux with Docker, with the release branch checked out: before the first candidate, and again on the
+   commit that becomes `v0.4.0`. Both must end without an error. If one doesn't, tell your human and don't tag:
+
+   ```sh
+   scripts/e2e-together.sh        # several agents, browsers and CLIs on one server
+   scripts/upgrade-rehearsal.sh   # a used server of the last release, upgraded to this commit
+   ```
+
+   The second one upgrades from the release named at its top: set the last one first (`tools/rehearsal/README.md`).
+5. Tag a candidate, `v0.4.0-rc.1`, from the branch: steps 5 and 6 above. It goes to testers only. Fixes go to `main`
    and are picked, then `-rc.2`. Until `v0.4.0` is out, native changes and migrations may still be picked; pick
    migrations in the order they have on `main`.
-5. Tag `v0.4.0` the same way. The hosted server migrates its database as it updates and can't go back: make sure
+6. Tag `v0.4.0` the same way. The hosted server migrates its database as it updates and can't go back: make sure
    there is a fresh backup first.
-6. Your human submits the store builds (TestFlight build to App Review, Play track to production).
-7. While the stores review, phones are still on v0.3: keep fixing `release/v0.3` for serious bugs only.
-8. When the stores have released v0.4, run the OTA for its newest patch, if there is one, and **end v0.3**: no more
+7. Your human submits the store builds (TestFlight build to App Review, Play track to production).
+8. While the stores review, phones are still on v0.3: keep fixing `release/v0.3` for serious bugs only.
+9. When the stores have released v0.4, run the OTA for its newest patch, if there is one, and **end v0.3**: no more
    picks or tags. The branch stays as history.
 
 ## When something is wrong
@@ -135,7 +145,10 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 | Release: no successful CI run | Re-run what failed in the CI run of that commit (`gh run rerun <id> --failed`), then re-run the Release run |
 | Release: no successful macOS and iOS run | `gh workflow run macos.yml --ref release/v0.3`, then re-run the Release run. It tests the branch's newest commit: if that is no longer the tagged one, tag the next patch |
 | Release: `expo.version` or `runtimeVersion` does not fit | Fix `app.json` on the branch, tag the next patch |
-| CI: `cadenza-check patch` fails | The change is not for a patch. Take that part out |
+| Release: a later job failed (images, signing, archives, publish, Homebrew, image tags) | `gh run rerun <id> --failed`. Until **Publish the release** passes, nobody sees anything. Never publish the draft by hand and never create a release for the tag: its files would have no signature |
+| Release: "already has a public release" | Somebody made a release for the tag by hand. Ask your human, delete that release, keep the tag, then `gh run rerun <id> --failed` |
+| Release passed, but no test builds or APK | They start only when the whole Release run is green, and only for the newest line. Look at the runs of `android-release.yml`, `android-firebase.yml`, `android-play.yml`, `ios-testflight.yml` on `main` |
+| CI: `cadenza-check patch` fails | The native side changed under the old `runtimeVersion`. Take that part out, or set `runtimeVersion` to the patch's version (a new build) |
 | An update broke the app | See below |
 | The hosted server is bad | `docs/maintainers/deploying-hosted.md` |
 

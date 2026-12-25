@@ -1,4 +1,5 @@
 /** The ten Terminal colour schemes, each in light and dark; mixes.ts derives the rest from their base colours. */
+import type { SchemeId } from "./ids.ts";
 
 /** The base colours every scheme sets, in #RRGGBB. */
 export interface BaseColors {
@@ -36,11 +37,6 @@ export interface Scheme {
   light: SchemeMode;
   dark: SchemeMode;
 }
-
-export type SchemeId =
-  "cadenza" | "dracula" | "catppuccin" | "tokyonight" | "gruvbox" | "solarized" | "nord" | "onedark" | "github" | "rosepine";
-
-export const DEFAULT_SCHEME: SchemeId = "cadenza";
 
 // A few accents are a shade darker or lighter than the upstream palette so text passes 4.5:1.
 export const SCHEMES: readonly Scheme[] = [
@@ -435,8 +431,3 @@ export const SCHEMES: readonly Scheme[] = [
     },
   },
 ];
-
-/** The scheme with this id, or the default for an unknown one. */
-export function schemeById(id: string | null | undefined): Scheme {
-  return SCHEMES.find((s) => s.id === id) ?? (SCHEMES[0] as Scheme);
-}

@@ -33,7 +33,7 @@ export const ALSO_OPTIONS: readonly { id: Also; label: string; hint: string }[] 
   { id: "public", label: "Public", hint: "Has a public copy" },
   { id: "readable", label: "Agents can read", hint: "Other agents or CLIs can read it" },
   { id: "approved", label: "Approved", hint: "You approved it" },
-  { id: "archived", label: "Archived", hint: "Only what you archived" },
+  { id: "archived", label: "Archived", hint: "What you or an agent archived" },
 ];
 
 export const GROUP_OPTIONS: readonly { id: GroupBy; label: string; hint: string }[] = [
@@ -66,6 +66,11 @@ export function menuFilterCount(f: LibraryFilters): number {
 /** True when anything narrows the list: search, a chip or the Filter menu. */
 export function isFiltered(f: LibraryFilters): boolean {
   return f.q.trim() !== "" || f.need || f.star || !!f.session || menuFilterCount(f) > 0;
+}
+
+/** Whether the list shows boxes of five rows; a search, a filter and Group by None show every match. */
+export function hasBoxes(f: LibraryFilters, by: GroupBy): boolean {
+  return by !== "none" && !isFiltered(f);
 }
 
 /** Turns one Also choice on or off. */

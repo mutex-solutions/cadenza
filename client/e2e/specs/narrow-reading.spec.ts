@@ -6,7 +6,7 @@ test.use({ viewport: { width: 390, height: 900 } });
 
 test("a long title fits and ordinary words stay whole", async ({ app, cadenza, page }) => {
   const title = "A".repeat(145);
-  const id = await cadenza.seed.post("long-title", { session: "s1", title, template: "note", data: { body: "Hi" } });
+  const id = await cadenza.seed.post("long-title", { session: "extra", title, template: "note", data: { body: "Hi" } });
   await page.goto(`/a/${id}`);
   const heading = page.getByRole("heading", { level: 1, name: title });
   await expect(heading).toBeVisible();
@@ -14,7 +14,7 @@ test("a long title fits and ordinary words stay whole", async ({ app, cadenza, p
   await app.gotoLibrary();
   await expect(app.row(title).first()).toBeVisible();
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  const canvas = await makeCanvas(cadenza.owner.client, `Checkout redesign payments ${title}`, "Hi");
+  const canvas = await makeCanvas(cadenza.owner.client, `Invoice wording payments ${title}`, "Hi");
   await page.goto(`/a/${canvas}`);
   expect(
     await page.getByRole("heading", { level: 1 }).evaluate((el) => {
@@ -31,11 +31,23 @@ test("a long title fits and ordinary words stay whole", async ({ app, cadenza, p
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
+test.describe(() => {
+  // In WebKit the service worker answers before the route below can.
+  test.use({ serviceWorkers: "block" });
+  test("the Connect page fits a server's long name", async ({ page }) => {
+    const name = "ế".repeat(120);
+    await page.route("**/api/v1/connections/pending/*", (r) => r.fulfill({ json: { name, from: "192.0.2.1", created: 1, expires: 2 } }));
+    await page.goto("/connect?code=ABCD-2345");
+    await expect(page.getByText(name)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+});
+
 const lines = "Some text to read.\n\n".repeat(50);
 const longBody = `${lines}[Middle](https://example.org/)\n\n${lines}`;
 
 test("undoing a comment keeps focus and position on a link in the post", async ({ app, page }) => {
-  await app.arrive("comment-place", { session: "s1", title: "Long post", template: "note", data: { body: longBody } });
+  await app.arrive("comment-place", { session: "extra", title: "Long post", template: "note", data: { body: longBody } });
   await app.open("comment-place");
   const link = page.getByRole("link", { name: "Middle" });
   await link.focus();
@@ -236,4 +248,17 @@ test("Settings choices fit at default and large font sizes", async ({ app, page 
       }
     }
   }
+});
+
+test("Settings shows a whole access request: who asks, for what and for which artifact", async ({ app, page }) => {
+  const title = "Request line in full, with a title that is longer than the screen is wide";
+  const id = await app.arrive("narrow-request", { session: "s1", title, template: "note" });
+  await app.agent("s3").run(["open", id, "--reason", "I need the dates"]);
+  await app.settings("access");
+  const line = page.getByText(new RegExp(`wants to read “${title}”`));
+  await expect(line).toBeVisible();
+  expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const row = page.getByRole("listitem").filter({ has: line });
+  await row.getByRole("button", { name: "Don't allow" }).click();
+  await expect(line).toHaveCount(0);
 });

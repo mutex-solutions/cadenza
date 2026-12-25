@@ -72,6 +72,9 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	if acct, _ = e.Store.Access().Account(ctx, acct.ID); acct.Role != access.AccountMember {
 		t.Fatal("leaving the admin group takes admin away at the next sign-in")
 	}
+	if n := e.sg.SSOJoined(); n != 1 {
+		t.Fatalf("%d SSO accounts counted, want only the first sign-in's", n)
+	}
 }
 
 func TestSSOExplainsUnverifiedEmailOnAnAllowedDomain(t *testing.T) {
@@ -133,6 +136,9 @@ func TestSSORefusals(t *testing.T) {
 	g, _, err := ssoRound(t, e, browser(), e.owner.Owner, "good-code")
 	if err != nil || g.Device.Account != e.owner.Owner {
 		t.Fatalf("signed in, the owner connects their SSO account: %+v %v", g, err)
+	}
+	if n := e.sg.SSOJoined(); n != 0 {
+		t.Fatalf("%d SSO accounts counted; refusals and a connected account make none", n)
 	}
 }
 
@@ -230,6 +236,8 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"https:///cb",
 		"cadenza://elsewhere",
 		"cadenza://signin/extra",
+		"cadenza-dev://elsewhere",
+		"cadenza-other://signin",
 		// This server's own origin spelled another way.
 		"https://cadenza.test:443/blob/x",
 		"https://cadenza.test:/blob/x",
@@ -243,6 +251,7 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 	for _, redirect := range []string{
 		"cadenza://signin",
 		"cadenza://signin?state=s",
+		"cadenza-dev://signin?state=s",
 		"https://cadenza.test/app/signin",
 		"https://cadenza.test/app/signin?state=s",
 		// A web app with several servers, on its own origin.

@@ -15,6 +15,7 @@ import {
 } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
+import { oweSignOut, unreached } from "../lib/owedSignOuts";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { versionOlder } from "../lib/versionOlder";
 import { runningVersion } from "../native/appVersion";
@@ -41,8 +42,8 @@ export interface Sources {
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
   signOut(id: string): Promise<void>;
-  /** Calls f with each change on a source and the event's kind; returns the unsubscribe. */
-  onChange(f: (id: string, kind: string) => void): () => void;
+  /** Calls f with each change on a source and the event's kind, or no kind when changes may have been missed; returns the unsubscribe. */
+  onChange(f: (id: string, kind?: string) => void): () => void;
 }
 
 /**
@@ -73,6 +74,8 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
     },
     [store, setSaved, tokens],
   );
+
+  const endSignIn = (id: string) => endOnServer(store, conns[id], () => tokens.current[id]);
 
   return {
     list,
@@ -106,8 +109,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
     },
     rename: (id, name) => persist(renameSource(saved?.sources ?? [], id, name)),
     async remove(id) {
-      // Sign out on the server too, so the app's sign-in and its push stop there.
-      await conns[id]?.client.call("logout").catch(() => undefined);
+      await endSignIn(id);
       await store.signOut(id);
       delete tokens.current[id];
       await forget(conns[id], diskOf(id));
@@ -115,12 +117,23 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
       onRemoved?.(id);
     },
     async signOut(id) {
-      await conns[id]?.client.call("logout").catch(() => undefined);
-      signedOut(id);
+      await endSignIn(id);
+      const gone = signedOut(id, false);
       await forget(conns[id], diskOf(id));
+      await gone;
     },
     onChange: changes.onChange,
   };
+}
+
+/** Signs out on the server too, so the app's sign-in and its push stop there. Out of reach, the sign-out is owed. */
+async function endOnServer(store: SourceStore, conn: SourceConn | undefined, tokenNow: () => SourceToken | undefined): Promise<void> {
+  try {
+    await conn?.client.call("logout");
+  } catch (e) {
+    const token = tokenNow();
+    if (token && conn && unreached(e)) await oweSignOut(store, conn.source.url, token, Date.now()).catch(() => undefined);
+  }
 }
 
 /** The account a new sign-in is for, or "" when the server doesn't say. */
@@ -154,14 +167,17 @@ function useConnections(
           await store.setToken(id, t);
         },
         onSignedOut: (id) => {
-          signedOut(id);
+          void signedOut(id, true);
           void forget(out[id], diskOf(id));
         },
         onChange: (id, kind) => {
           void libraryRef.current?.reload(id);
           changes.notify(id, kind);
         },
-        onResync: (id) => void libraryRef.current?.reload(id),
+        onResync: (id) => {
+          void libraryRef.current?.reload(id);
+          changes.notify(id);
+        },
         disk: diskOf,
       });
     }
@@ -198,11 +214,11 @@ function useLibraryStore(
 }
 
 function useChangeListeners() {
-  const [listeners] = useState(() => new Set<(id: string, kind: string) => void>());
+  const [listeners] = useState(() => new Set<(id: string, kind?: string) => void>());
   return useMemo(
     () => ({
-      notify: (id: string, kind: string) => listeners.forEach((f) => f(id, kind)),
-      onChange: (f: (id: string, kind: string) => void) => {
+      notify: (id: string, kind?: string) => listeners.forEach((f) => f(id, kind)),
+      onChange: (f: (id: string, kind?: string) => void) => {
         listeners.add(f);
         return () => void listeners.delete(f);
       },
@@ -228,11 +244,14 @@ function useSavedSources(store: SourceStore) {
   }, [store]);
 
   const signedOut = useCallback(
-    (id: string) => {
-      if (!tokens.current[id]) return;
+    async (id: string, ended: boolean) => {
+      // The person signing out counts, also when the server had ended the sign-in just before.
+      if (ended && !tokens.current[id]) return;
       delete tokens.current[id];
-      void store.signOut(id);
+      const gone = store.signOut(id, ended);
       setSaved((s) => s && { ...s, tokens: { ...tokens.current } });
+      // A phone that can't delete them now does so before someone else signs in here.
+      await gone.catch(() => undefined);
     },
     [store],
   );

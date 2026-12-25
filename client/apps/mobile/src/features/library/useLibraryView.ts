@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  isFiltering,
   libraryRows,
   type FilterNames,
   type GroupBy,
   type LibraryFilter,
   type LibraryRow,
+  type LibraryRowOptions,
   type SourcesLibraryState,
 } from "@cadenza/app-state";
 
@@ -54,7 +56,11 @@ function useMinuteClock(): number {
 }
 
 /** The rows to show, the totals, and a search box that filters as you type. */
-export function useLibraryView(state: SourcesLibraryState, groupBy: GroupBy, setFilter: (f: LibraryFilter) => void) {
+export function useLibraryView(
+  state: SourcesLibraryState,
+  { groupBy, folded, always }: { groupBy: GroupBy; folded: ReadonlySet<string>; always?: LibraryRowOptions["always"] },
+  setFilter: (f: LibraryFilter) => void,
+) {
   const [query, setQuery] = useState(state.filter.q);
   const latest = useRef(state.filter);
   latest.current = state.filter;
@@ -76,6 +82,13 @@ export function useLibraryView(state: SourcesLibraryState, groupBy: GroupBy, set
   }, [state.filter.q]);
 
   const now = useMinuteClock();
-  const rows: LibraryRow[] = useMemo(() => libraryRows(state.libs, groupBy, { now }), [state.libs, groupBy, now]);
-  return { rows, query, setQuery, totals: totals(state), names: filterNames(state), now };
+  // A search or a filter shows every match, whatever is folded.
+  const limited = !isFiltering(state.filter);
+  const rows: LibraryRow[] = useMemo(
+    () => libraryRows(state.libs, groupBy, { now, limited, folded: (key) => folded.has(key), always }),
+    [state.libs, groupBy, now, limited, folded, always],
+  );
+  // New artifacts on every source shown, waiting behind one button.
+  const waiting = state.libs.reduce((n, l) => n + (l.view?.waiting.length ?? 0), 0);
+  return { rows, waiting, query, setQuery, totals: totals(state), names: filterNames(state), now };
 }

@@ -575,23 +575,6 @@ func (q *Queries) LatestTemplate(ctx context.Context, arg LatestTemplateParams) 
 	return i, err
 }
 
-const latestThreadEventSeq = `-- name: LatestThreadEventSeq :one
-SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events
-WHERE owner_id = $1 AND thread_id = $2
-`
-
-type LatestThreadEventSeqParams struct {
-	OwnerID  string
-	ThreadID string
-}
-
-func (q *Queries) LatestThreadEventSeq(ctx context.Context, arg LatestThreadEventSeqParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, latestThreadEventSeq, arg.OwnerID, arg.ThreadID)
-	var latest int64
-	err := row.Scan(&latest)
-	return latest, err
-}
-
 const listActiveDevices = `-- name: ListActiveDevices :many
 SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = $1 AND disabled_at IS NULL ORDER BY created_at
 `

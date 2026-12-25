@@ -36,8 +36,8 @@ func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string)
 // maxShared is the most rows Shared with you lists.
 const maxShared = 1000
 
-// inbox reads up to maxShared rows, on past those of suspended senders, so
-// they never take the place of one that shows.
+// inbox reads up to maxShared rows, on past those of suspended senders and
+// those an admin took down, so they never take the place of one that shows.
 func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID) ([]Shared, error) {
 	var out []Shared
 	var after *SharedCursor
@@ -47,7 +47,7 @@ func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID) ([]Shar
 			return nil, err
 		}
 		for i := range rows {
-			if s.suspended(rows[i].Copy.Owner) {
+			if s.suspended(rows[i].Copy.Owner) || s.TakenDown(&rows[i].Copy) {
 				continue
 			}
 			if out = append(out, rows[i]); len(out) == maxShared {
@@ -68,7 +68,7 @@ func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomai
 		return SharedItem{}, err
 	}
 	c, rc := &row.Copy, &row.Recipient
-	it := SharedItem{ID: c.ID, From: from, State: rc.State, Kind: c.Content.Kind, SentBy: c.SentBy,
+	it := SharedItem{ID: c.ID, From: from, State: rc.State, Kind: c.Content.Kind,
 		CreatedAt: kernel.Millis(rc.CreatedAt), UpdatedAt: kernel.Millis(c.UpdatedAt)}
 	if rc.State == sharingdomain.ShareAccepted {
 		it.Title, it.Version, it.Link = c.Content.Title, c.Content.Version, s.link(ctx, c)
@@ -107,8 +107,13 @@ func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SharedCopy{}, err
 	}
-	return SharedCopy{Item: item, Content: viewable(&row.Copy), Origin: row.Copy.Origin}, nil
+	return SharedCopy{Item: item, Content: viewable(&row.Copy), Origin: forRecipient(row.Copy.Origin)}, nil
 }
+
+// forRecipient is what a copy's recipient learns of its origin: the version
+// and its time. The sender's server and the original's id there stay with the
+// sender and the server that holds the copy, and a copy never says who made it.
+func forRecipient(o CopyOrigin) CopyOrigin { return CopyOrigin{Version: o.Version, At: o.At} }
 
 // open records the opening on the row as it is under the sender's lock, so
 // an answer or Always accept that landed since it was read is kept.
@@ -128,11 +133,15 @@ func (s *Service) open(ctx context.Context, owner kernel.OwnerID, id string) (*S
 	return row, err
 }
 
-// SharedFile signs a link to a file of an accepted copy.
+// SharedFile signs a link to a file of an accepted copy, unless an admin took
+// that file down.
 func (s *Service) SharedFile(ctx context.Context, owner kernel.OwnerID, id, sha256 string) (files.FileURL, error) {
 	row, err := s.accepted(ctx, s.d.Store, owner, id)
 	if err != nil {
 		return files.FileURL{}, err
+	}
+	if s.isDown(row.Copy.path() + "/files/" + sha256) {
+		return files.FileURL{}, kernel.NotFound("file not found")
 	}
 	return s.copyFile(ctx, &row.Copy, sha256)
 }
@@ -173,7 +182,7 @@ func missingShare(id string) error {
 }
 
 // shared is the copy sent to owner with its recipient row, unless the copy
-// was removed or is not theirs.
+// was removed, was taken down by an admin or is not theirs.
 func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
 	c, err := r.GetCopy(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -189,7 +198,7 @@ func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id s
 	if err != nil {
 		return nil, err
 	}
-	if c.Removed() || s.suspended(c.Owner) {
+	if c.Removed() || s.suspended(c.Owner) || s.TakenDown(c) {
 		return nil, missingShare(id)
 	}
 	return &Shared{Copy: *c, Recipient: *rc}, nil

@@ -10,9 +10,12 @@ ON CONFLICT (owner_id) DO UPDATE SET archived_days = excluded.archived_days, upd
 SELECT owner_id, archived_days FROM retention_settings WHERE archived_days > 0 ORDER BY owner_id;
 
 -- name: ArchivedBefore :many
-SELECT id FROM threads
-WHERE owner_id = sqlc.arg(owner_id) AND status = 'archived' AND updated_at <= sqlc.arg(before)
-ORDER BY updated_at, id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
+-- What an agent archived counts from when the owner saw it in Archived.
+SELECT t.id FROM threads t
+WHERE t.owner_id = sqlc.arg(owner_id) AND t.status = 'archived' AND t.updated_at <= sqlc.arg(before)
+  AND NOT EXISTS (SELECT 1 FROM agent_archives a WHERE a.owner_id = t.owner_id AND a.artifact_id = t.id
+    AND (a.seen_at = 0 OR a.seen_at > sqlc.arg(before)))
+ORDER BY t.updated_at, t.id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
 
 -- name: DueDeletions :many
 SELECT owner_id, artifact_id FROM deleted_artifacts WHERE deleted_at <= sqlc.arg(before)
@@ -78,8 +81,9 @@ INSERT INTO pending_file_deletions (sha256) VALUES (sqlc.arg(sha256)) ON CONFLIC
 -- name: ListPendingFiles :many
 -- A file somebody has again is not to be deleted; its mark says that an
 -- earlier delete may still be carried out.
-SELECT sha256 FROM pending_file_deletions WHERE sha256 NOT IN (SELECT f.sha256 FROM files f)
-ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+SELECT p.sha256 FROM pending_file_deletions p WHERE p.sha256 NOT IN (SELECT f.sha256 FROM files f)
+AND p.sha256 > sqlc.arg(after_sha256)
+ORDER BY p.sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: FilePending :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM pending_file_deletions WHERE sha256 = sqlc.arg(sha256);

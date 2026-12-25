@@ -6,11 +6,9 @@ import { Link } from "../../app/router.tsx";
 import { useEnterList } from "../../app/rowKeys.ts";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
-import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
-import { NewPill } from "./NewPill.tsx";
-import { RecentList } from "./RecentList.tsx";
+import { GroupByMenu, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useAllCounts } from "./allCounts.ts";
@@ -19,8 +17,9 @@ import { useRecent } from "./useRecent.ts";
 import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
-// Share requests are rare: they load after the first screen, not with it.
+// Share requests and the notice after an update are rare: they load after the first screen, not with it.
 const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
+const AgentPublishNotice = lazy(() => import("../sharing/AgentPublishNotice.tsx").then((m) => ({ default: m.AgentPublishNotice })));
 
 // The rows j and k step into from anywhere on the page: the library's, or Recently viewed.
 const ROWS = ".lib-main [data-keylist] [data-row], .lib-main .recent a.row";
@@ -60,14 +59,15 @@ export default function LibraryPage() {
           <>
             {!state.filters.q.trim() && (
               <Suspense fallback={null}>
+                <AgentPublishNotice />
                 <ShareRequests />
               </Suspense>
             )}
             <ResultLine state={state} />
-            <NewPill items={state.items} />
+            <NewPill state={state} />
             <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />
             <SourceList />
-            <SourceBands compact={false} homeState={state} home={<LibraryList state={state} compact={false} />} />
+            <SourceBands compact={false} homeState={state} home={(shut) => <LibraryList state={state} compact={false} shut={shut} />} />
           </>
         )}
       </main>

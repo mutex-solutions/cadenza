@@ -21,6 +21,7 @@ function conn(id: string, signedIn: boolean): SourceConn {
     files: {} as SourceConn["files"],
     viewer: {} as SourceConn["viewer"],
     thumbs: {} as SourceConn["thumbs"],
+    drafts: {} as SourceConn["drafts"],
   };
 }
 

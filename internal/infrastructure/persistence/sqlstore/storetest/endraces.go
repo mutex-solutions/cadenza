@@ -123,7 +123,7 @@ func endRaces() []endRace {
 	}
 	request := func(svc raceServices, p racePair) (bool, error) {
 		v := permissiondomain.Viewer{Owner: owner, MachineID: p.machineID, SessionID: p.sessionID}
-		_, err := svc.perms.Request(ctx, v, permissiondomain.Artifact{ID: p.artifactID + "_2", Owner: owner, Author: permissiondomain.AuthorOwner}, "")
+		_, err := svc.perms.Request(ctx, v, permissiondomain.Artifact{ID: p.artifactID + "_2", Owner: owner, Author: permissiondomain.AuthorOwner}, "", false)
 		return refusedBy(err, kernel.KindUnauthorized)
 	}
 	return []endRace{
@@ -236,7 +236,7 @@ func newRacePairs(t *testing.T, s Store) []racePair {
 	for i := range out {
 		mID, mKey, sID, sKey := keyed(t, s)
 		p := racePair{machineID: mID, machineKey: mKey, sessionID: sID, sessionKey: sKey, artifactID: "t_" + sID}
-		req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, p.artifactID, "", t0)
+		req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, p.artifactID, "", false, t0)
 		must(t, err)
 		must(t, s.Permission().CreateRequest(ctx, req))
 		p.requestID = req.ID

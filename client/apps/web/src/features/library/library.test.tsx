@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
 import LibraryPage from "./LibraryPage.tsx";
+import { loadLate } from "./lazy.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
 const routes = {
@@ -14,6 +15,8 @@ function queries(f: ReturnType<typeof makeServices>["f"]) {
   return f.of("GET", "/api/v1/library").map((c) => new URL(c.url, "http://x").searchParams);
 }
 
+// A test here presses the menus at once.
+beforeAll(async () => void (await loadLate()));
 beforeEach(() => history.replaceState(null, "", "/"));
 
 describe("full-page library", () => {
@@ -89,6 +92,40 @@ describe("full-page library", () => {
     await waitFor(() => expect(line.textContent).toMatch(/Needs you/));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find an artifact" }));
+  });
+
+  it("keeps the last count until the answer to a search is in", async () => {
+    let answer: (() => void) | undefined;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        const q = new URL(c.url, "http://x").searchParams.get("q");
+        const page = libPage([libItem("t1", { title: "Checkout redesign" })], { matching: q ? 1 : 2, total: 2 });
+        return q ? new Promise((ok) => (answer = () => ok(page))) : page;
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "check" } });
+    await waitFor(() => expect(answer).toBeTruthy());
+    expect(screen.getByRole("status").textContent).not.toMatch(/of 2/);
+    act(() => answer!());
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/1 of 2 match “check”/));
+  });
+
+  it("reads out no count for a search that failed", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        if (new URL(c.url, "http://x").searchParams.get("q")) throw new TypeError("offline");
+        return routes["GET /api/v1/library"]();
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "missing" } });
+    await waitFor(() => expect(services.library.getState().error).toBeTruthy());
+    expect(document.querySelector(".lt-sub[role=status]")!.textContent).not.toMatch(/match “missing”/);
   });
 
   it("folds a machine group from its heading, and keeps it folded", async () => {
@@ -181,6 +218,29 @@ describe("full-page library", () => {
     expect(f.of("GET", "/api/v1/drafts")).toHaveLength(2);
   });
 
+  it("asks for the drafts again when the server can be reached again", async () => {
+    let down = true;
+    const answer = (body: unknown) => () => {
+      if (down) throw new Error("down");
+      return { body };
+    };
+    const { services } = makeServices({
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/drafts": answer({ drafts: [{ id: "d1", title: "Plan", updated_at: Date.now() }] }),
+      "GET /api/v1/events": answer({ events: [], last: 1 }),
+      "GET /api/v1/threads": answer({ threads: [] }),
+    });
+    renderWith(<LibraryPage />, services);
+    services.sync.start();
+    await waitFor(() => expect(services.sync.getState().connection).toBe("offline"));
+    expect(screen.queryByRole("link", { name: /^Plan/ })).toBeNull();
+    down = false;
+    services.sync.stop();
+    services.sync.start();
+    expect(await screen.findByRole("link", { name: "Plan, Draft · not published" })).toBeTruthy();
+    services.sync.stop();
+  });
+
   it("opens a row's ⋯ menu on right-click", async () => {
     const { services } = makeServices(routes);
     renderWith(<LibraryPage />, services);
@@ -236,8 +296,8 @@ describe("full-page library", () => {
     const row = await screen.findByRole("link", { name: /^Onboarding flow/ });
     expect(row.getAttribute("href")).toBe("https://home.example/s/slug-1");
     fireEvent.click(screen.getByRole("button", { name: "More for Onboarding flow" }));
-    expect(screen.queryByRole("menuitem", { name: /Star/ })).toBeNull();
     expect(await screen.findByRole("menuitem", { name: "Copy id for agents" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /Star/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
   });
 });

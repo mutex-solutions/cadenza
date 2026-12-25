@@ -39,6 +39,21 @@ func TestLibraryPagesOverHTTP(t *testing.T) {
 	}
 }
 
+// sessions=1 adds the counts of the sessions on the page; without it the
+// answer is as it was.
+func TestLibrarySessionCountsOverHTTP(t *testing.T) {
+	h, owner, _, _ := libraryHarness(t)
+	var with, without spec.LibraryPage
+	h.mustCall(t, "GET", "/api/v1/library?limit=1&sessions=1", owner, nil, &with)
+	if len(with.Sessions) != 1 || with.Sessions[0] != (spec.LibrarySessionCount{ID: with.Items[0].SessionID, Total: 3, Unread: 3}) {
+		t.Fatalf("session counts %+v", with.Sessions)
+	}
+	h.mustCall(t, "GET", "/api/v1/library?limit=1", owner, nil, &without)
+	if without.Sessions != nil {
+		t.Fatalf("counts nobody asked for: %+v", without.Sessions)
+	}
+}
+
 // The query string reaches the service, and stars round-trip.
 func TestLibraryFiltersAndStarsOverHTTP(t *testing.T) {
 	h, owner, _, made := libraryHarness(t)
@@ -59,7 +74,7 @@ func TestLibraryFiltersAndStarsOverHTTP(t *testing.T) {
 // call any of it.
 func TestLibraryRefusalsOverHTTP(t *testing.T) {
 	h, owner, agent, made := libraryHarness(t)
-	for _, q := range []string{"limit=x", "need=maybe", "who=mine", "also=secret", "cursor=%25%25"} {
+	for _, q := range []string{"limit=x", "need=maybe", "sessions=x", "who=mine", "also=secret", "cursor=%25%25"} {
 		if code, e := h.call(t, "GET", "/api/v1/library?"+q, owner, nil, nil); code != http.StatusBadRequest || e.Kind != "invalid" {
 			t.Errorf("%s: %d %+v", q, code, e)
 		}

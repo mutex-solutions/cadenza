@@ -14,16 +14,15 @@ export async function newestChange(client: Client): Promise<number> {
   }
 }
 
-/** Reads every change after the cursor, page by page; "reset" when the server no longer has them. */
+/** Reads every change after the cursor, page by page, until onPage returns false; "reset" when the server no longer has them. */
 export async function readChanges(
   client: Client,
   cursor: () => number,
-  onPage: (events: ChangeEvent[], last: number) => void,
+  onPage: (events: ChangeEvent[], last: number) => unknown,
 ): Promise<"done" | "reset"> {
   for (;;) {
     const page = await client.call("events", { query: { after: cursor() } });
     if (page.reset) return "reset";
-    onPage(page.events, page.last);
-    if (page.events.length < PAGE) return "done";
+    if (onPage(page.events, page.last) === false || page.events.length < PAGE) return "done";
   }
 }
