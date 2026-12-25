@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { cadenzaFileName } from "@cadenza/app-state";
 import type { ExportFileOutput } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { downloadToShare, shareFile } from "../../native/shareFile";
@@ -8,20 +9,6 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
-
-/**
- * The exported file's name: the title as a slug, ".cadenza".
- * @internal Exported for its tests.
- */
-export function cadenzaFileName(title: string): string {
-  const slug =
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 40) || "artifact";
-  return `${slug}.cadenza`;
-}
 
 /** ⋯ → Export as a file: one signed, read-only .cadenza file of the version shown (the latest when none is given), through the share sheet. */
 export function ExportSheet(props: { id: string | null; title: string; version?: number; onClose: () => void }) {

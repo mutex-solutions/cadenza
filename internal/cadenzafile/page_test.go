@@ -3,6 +3,7 @@ package cadenzafile
 import (
 	"html/template"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,17 @@ func TestPageWrapsLongTitles(t *testing.T) {
 	}
 	if !strings.Contains(string(b), "<h1>"+title+"</h1>") || !strings.Contains(string(b), "overflow-wrap:anywhere") {
 		t.Fatal("readable page must wrap the complete title")
+	}
+}
+
+// A long word in the text, a file's name or the sender's wraps as the title does.
+func TestPageWrapsLongWordsEverywhere(t *testing.T) {
+	b, err := Page(Manifest{}, Content{Body: strings.Repeat("A", 145)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`body\{[^}]*overflow-wrap:anywhere`).Match(b) {
+		t.Fatalf("the whole page must wrap long words: %s", b)
 	}
 }
 

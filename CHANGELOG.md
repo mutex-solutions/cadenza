@@ -5,6 +5,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.6 (unreleased)
 
+### What you notice
+
+- Server, Web, Phone: an exported file is named after its title in every language: "Kế hoạch thanh toán" is saved as `kế-hoạch-thanh-toán.cadenza`.
+- Server: on the page inside a `.cadenza` file, long words wrap everywhere instead of running off the screen.
+- Server: on public pages without scripts, a wide table scrolls in its own box and long words in a checklist wrap.
+
 ### For admins and self-hosters
 
 - An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed

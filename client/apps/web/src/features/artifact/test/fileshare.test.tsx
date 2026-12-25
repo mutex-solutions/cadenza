@@ -2,7 +2,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
-import { cadenzaFileName } from "../fileshare/ExportDialog.tsx";
 import { key, openArtifact, ownView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
@@ -22,11 +21,6 @@ const preview = {
 };
 
 describe(".cadenza files", () => {
-  it("names a file like the server", () => {
-    expect(cadenzaFileName("Launch plan, Q1!")).toBe("launch-plan-q1.cadenza");
-    expect(cadenzaFileName("???")).toBe("artifact.cadenza");
-  });
-
   it("⋯ → Export as a file saves a signed file", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const { f } = openArtifact(ownView("upload"), {
@@ -58,14 +52,14 @@ describe(".cadenza files", () => {
 
   it("previews the name of the older version being exported", async () => {
     const view = ownView("canvas", { posts: 2 });
-    const first = { ...view.posts[0]!, title: "Early plan" };
+    const first = { ...view.posts[0]!, title: "Kế hoạch sớm" };
     openArtifact({ ...view, posts: [first, { ...first, id: "p_2", seq: 2, title: "Final plan" }] });
     await screen.findByRole("heading", { level: 1 });
     key("h");
     expect(screen.getByText("Version 1 of 2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Export as a file/ }));
-    expect(screen.getByRole("dialog", { name: "Export as a file" }).textContent).toContain("early-plan.cadenza");
+    expect(screen.getByRole("dialog", { name: "Export as a file" }).textContent).toContain("kế-hoạch-sớm.cadenza");
   });
 
   it("an artifact opened from a file says where it came from", async () => {
