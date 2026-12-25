@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -63,11 +62,14 @@ func liveSince(now time.Time) time.Time { return now.Add(-accessdomain.SessionKe
 // writes reports whether the session can take a reply in t: it is live, and
 // it made t or the owner lets it edit t.
 func writes(ctx context.Context, r Repo, t *Thread, now time.Time, sessionID string) (bool, error) {
+	if !t.OwnerMade() && sessionID == t.SessionID {
+		return r.SessionLiveSince(ctx, t.Owner, sessionID, liveSince(now))
+	}
 	p, err := r.SessionPolicy(ctx, t.Owner, sessionID, t.ID, liveSince(now))
 	if err != nil || p == nil {
 		return false, err
 	}
-	return !t.OwnerMade() && sessionID == t.SessionID || p.MayEdit(t.Artifact()), nil
+	return p.MayEdit(t.Artifact()), nil
 }
 
 // refs looks agent sessions up once each, for one view.
@@ -93,16 +95,13 @@ func (x *refs) of(ctx context.Context, sessionID string) (*AgentRef, error) {
 		return &AgentRef{SessionID: sessionID}, nil
 	}
 	ref := &AgentRef{SessionID: sessionID, Ended: true}
-	as, err := x.s.sessions.Session(ctx, x.owner, sessionID)
+	as, machine, err := x.s.sessions.SessionNamed(ctx, x.owner, sessionID)
 	switch {
 	case kernel.Is(err, kernel.KindNotFound):
 	case err != nil:
 		return nil, err
 	default:
-		ref.Agent, ref.Ended = as.Agent, !as.Usable(x.s.clock.Now())
-		if ref.Machine, err = x.s.sessions.MachineName(ctx, x.owner, as.MachineID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return nil, err
-		}
+		ref.Agent, ref.Machine, ref.Ended = as.Agent, machine, !as.Usable(x.s.clock.Now())
 	}
 	x.seen[sessionID] = ref
 	return ref, nil
@@ -173,12 +172,8 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, id s
 		return ArtifactAccess{}, err
 	}
 	out := ArtifactAccess{ArtifactAccess: acc, Editors: []Editor{}}
-	t, err := s.store.GetThread(ctx, owner, id)
-	if err != nil {
-		return ArtifactAccess{}, err
-	}
-	if t.Author == permissiondomain.AuthorAgent {
-		if out.Maker, err = s.refs(owner).of(ctx, t.SessionID); err != nil {
+	if acc.MadeBy != "" {
+		if out.Maker, err = s.refs(owner).of(ctx, acc.MadeBy); err != nil {
 			return ArtifactAccess{}, err
 		}
 		out.Editors = append(out.Editors, Editor{AgentRef: *out.Maker, By: EditorMaker})

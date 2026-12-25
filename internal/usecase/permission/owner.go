@@ -109,8 +109,12 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
-	return ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
-		Grants: wireGrants(grants), Readers: readers, Editors: editors}, nil
+	out := ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
+		Grants: wireGrants(grants), Readers: readers, Editors: editors}
+	if art.Author == permissiondomain.AuthorAgent {
+		out.MadeBy = art.SessionID
+	}
+	return out, nil
 }
 
 // SetArtifactAccess sets one artifact's rule and Hidden flag. The agents

@@ -44,12 +44,12 @@ func TestQuestionReadsUseTheirNarrowIndex(t *testing.T) {
 		facts = append(facts, id)
 	}
 	facts = append(facts, time.Now().UnixMilli())
-	made, madeArgs := sqlstore.MadeBySQL(dialect, "o", "s", ids)
+	made, madeArgs := sqlstore.MadeBySQL(dialect, "o", "s", 5, ids)
 	for _, c := range []struct {
 		name, plan, want string
 	}{
 		{"the open questions of a session, counted on every ask",
-			planOf(t, s, storetest.NamedQuery(t, "library.sql", "CountOpenQuestionsOfSession", "'x'")), "questions_open_session (session_id=?)"},
+			planOf(t, s, storetest.NamedQuery(t, "library.sql", "CountOpenQuestionsOfSession", "'x'")), "USING INDEX questions_session (session_id=? AND status=?)"},
 		{"the questions an inbox page answers", planOf(t, s, inbox, inboxArgs...), "SEARCH q USING INDEX sqlite_autoindex_questions_1 (id=?)"},
 		{"the open questions of a library page's rows", planOf(t, s, rowFactsSQL(len(ids)), facts...), "SEARCH q USING INDEX questions_thread (thread_id=?)"},
 		{"the artifacts of an inbox page", planOf(t, s, made, madeArgs...), "SEARCH t USING INDEX sqlite_autoindex_threads_1 (id=?)"},

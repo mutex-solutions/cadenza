@@ -225,6 +225,14 @@ func (r *repo) GetAgentSession(ctx context.Context, owner kernel.OwnerID, id str
 	return toSession(s), nil
 }
 
+func (r *repo) GetAgentSessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error) {
+	row, err := r.q.GetAgentSessionNamed(ctx, db.GetAgentSessionNamedParams{OwnerID: string(owner), ID: id})
+	if err := notFound(err, "agent session"); err != nil {
+		return nil, "", err
+	}
+	return toSession(row.AgentSession), row.MachineName, nil
+}
+
 func (r *repo) CreateAgentSession(ctx context.Context, s *accessdomain.AgentSession) error {
 	err := r.q.CreateAgentSession(ctx, db.CreateAgentSessionParams{ID: s.ID, OwnerID: string(s.Owner), MachineID: s.MachineID,
 		Agent: s.Agent, ExternalID: s.ExternalID, Cwd: s.Cwd, Repo: s.Repo, KeyHash: s.KeyHash, CreatedAt: ms(s.CreatedAt),

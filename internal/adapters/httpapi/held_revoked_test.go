@@ -72,6 +72,14 @@ func (s revokedAfterRead) SessionPolicy(ctx context.Context, owner kernel.OwnerI
 	return p, err
 }
 
+func (s revokedAfterRead) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
+	made, live, err := s.Store.MadeBy(ctx, owner, sessionID, ids, used)
+	if err == nil {
+		err = s.revoke(ctx, owner, sessionID)
+	}
+	return made, live, err
+}
+
 // The answer was there before the session ended, which happens while the held
 // call is about to give it.
 func TestASessionRevokedAsItsHeldCallAnswersGetsNothing(t *testing.T) {
