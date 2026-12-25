@@ -9,6 +9,8 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
 - `src/viewer.ts`: `renderPost`, `renderAttachment`; `src/blocks/` draws
   template blocks (`renderBlock.ts` picks the block; one file per larger
   block), `src/media.ts` files, `src/diff.ts` diffs.
+- `src/strip.ts`: the attachments side by side on a narrow screen: which one
+  is on screen, moving to another, the strip's height.
 - `src/sandbox.ts`: the sandboxed frame and CSP for agent webpages, and the
   one script of ours that runs in it; `src/page-port.ts` is the closed port to
   it. `src/lazy/inpage.ts` (loaded with the first webpage) follows the height

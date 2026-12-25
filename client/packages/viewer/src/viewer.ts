@@ -1,6 +1,6 @@
 import { renderBlock } from "./blocks/renderBlock.ts";
 import { h } from "./dom.ts";
-import { keepFile } from "./keep-file.ts";
+import { strip } from "./strip.ts";
 import { plainFile } from "./media.ts";
 import { isPaged, PagedSection, pageMoves } from "./paged.ts";
 import { placeAfter } from "./place.ts";
@@ -94,27 +94,15 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
 
   const { sections, paged } = drawSections(track, attachments, { opts, doc, cleanups });
 
-  let current = 0;
-  const setCurrent = (i: number) => {
-    current = Math.max(0, Math.min(sections.length - 1, i));
-    counter.textContent = sections.length ? `${current + 1} / ${sections.length}` : "";
-    prev.disabled = current === 0;
-    next.disabled = current >= sections.length - 1;
-  };
-  setCurrent(0);
-  const show = (i: number) => {
-    setCurrent(i);
-    const s = sections[current];
-    if (s && typeof s.scrollIntoView === "function") s.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
-  };
-  prev.addEventListener("click", () => show(current - 1));
-  next.addEventListener("click", () => show(current + 1));
-  const onScroll = () => {
-    const w = track.clientWidth;
-    if (w > 0 && track.scrollWidth > w) setCurrent(Math.round(track.scrollLeft / w));
-  };
-  track.addEventListener("scroll", onScroll, { passive: true });
-  cleanups.push(() => track.removeEventListener("scroll", onScroll), keepFile(track, sections, { get: () => current, set: setCurrent }));
+  const files = strip(track, sections, (i) => {
+    counter.textContent = sections.length ? `${i + 1} / ${sections.length}` : "";
+    prev.disabled = i === 0;
+    next.disabled = i >= sections.length - 1;
+  });
+  const show = files.show;
+  prev.addEventListener("click", () => show(files.at() - 1));
+  next.addEventListener("click", () => show(files.at() + 1));
+  cleanups.push(files.stop);
 
   container.replaceChildren(root);
 

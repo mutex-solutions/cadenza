@@ -307,13 +307,12 @@ function follow(a: InPageArgs, is: State, quiet: () => void) {
 }
 
 /**
- * A page that names no colors is black on white, as in a browser. On a light screen the white is ours; on a dark one
- * the frame is dark like the screen, and the browser paints white behind a page that is not made for dark, while one
- * that is made for dark lies on the screen's own background.
+ * The frame is light or dark like the screen and has no background of ours. So a page that names no background lets
+ * the artifact's show through on a light screen, with its black text on it. On a dark screen the browser paints white
+ * behind a page that is not made for dark, and one that is made for dark lies on the screen's own background.
  */
 function tint(frame: HTMLIFrameElement, dark: boolean) {
   frame.style.colorScheme = dark ? "dark" : "light";
-  frame.style.background = dark ? "" : "#fff";
 }
 
 /** The reader tapped a link to a place in the page: the post scrolls so that the place, this far down the frame, is at the top. */

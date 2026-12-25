@@ -79,11 +79,13 @@ test.afterAll(async () => {
   await sink?.stop();
 });
 
-/** The example data with files the CLI can attach: a PNG for images, no videos. */
+/** The example data with files the CLI can attach: a PNG for images, a small web page, no videos. */
 async function postData(def: Definition): Promise<Record<string, unknown>> {
   const data: Record<string, unknown> = { ...(await exampleData(def.name)) };
   const image = await machine.file(session, "shot.png", png);
+  const webPage = await machine.file(session, "page.html", "<!doctype html><title>Page</title><h1>Shipped on time</h1>");
   for (const s of def.slots) {
+    if (s.block === "webpage") data[s.name] = { file: webPage };
     if (s.block === "image") data[s.name] = { file: image };
     if (s.block === "gallery") data[s.name] = [{ file: image, caption: "Shot" }];
   }
@@ -185,6 +187,9 @@ async function expectSlot(page: Page, def: Definition, slot: Slot): Promise<void
       await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       break;
     }
+    case "webpage":
+      await expect(box.locator("iframe").contentFrame().getByRole("heading", { name: "Shipped on time" })).toBeVisible();
+      break;
     case "text": {
       // The first word as the reader sees it, without Markdown marks.
       const words = String((value as string) ?? "")

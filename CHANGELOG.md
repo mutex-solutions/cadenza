@@ -37,7 +37,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Arabic and Hebrew lines in a canvas are written from the right.
 - A source whose server is older than 0.3.7 keeps the page with drafts and Publish. Apps from 0.3.2 to 0.3.6 keep working with a new server: what they save stays a private draft until they publish it. When such an app and a new one changed the same line of a canvas that has no version yet, both lines stay.
 - Web, Phone, public pages: a web page an agent posted is drawn in the artifact like the rest of it: no box, no bar, as tall as what it shows. It grows and shrinks with its content (#496).
-- Web, Phone, public pages: a web page is shown as its author made it: nothing in it is changed. One that names no colors is black on white as in a browser, on a dark screen too.
+- Web, Phone, public pages: a web page is shown as its author made it: nothing in it is changed. One that names no background lies on the artifact's own on a light screen, with its black text; on a dark screen it is white with black text.
+- Phone width: with several attachments side by side, the strip is as tall as the one on screen, also while it loads, not as the tallest; **Next** moves only sideways and the arrows stay in view.
+- Leaving **Full screen** returns to the place where you were.
+- **Full screen** and **Exit full screen** are 36 px high, grow with the text size and show their whole focus ring; a summary keeps 12 px above a web page.
 - **Full screen** shows only where it helps: under a page that is wider than the column, that fills its window like a mock, or that is very long.
 - A page as tall as its window (a mock with `100vh`) gets 70% of the screen's height and scrolls inside. A page taller than 50,000 px scrolls inside for the rest.
 - Diagrams follow your light or dark theme, not the device's.
