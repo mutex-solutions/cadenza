@@ -403,7 +403,8 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string,
 }
 
 // AgentFileURL signs a download link for an agent, only for a file of a
-// thread it can read. Anything else is "not found", as for a file
+// thread it can read, except those your human sent to another session with a
+// reply. Anything else is "not found", as for a file
 // that isn't stored. It downloads as name, the caller's own word for it: the
 // name on record may come from an artifact the agent can't read.
 func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256, name string) (files.FileURL, error) {
@@ -411,7 +412,7 @@ func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256, name string
 	if err != nil {
 		return files.FileURL{}, err
 	}
-	ok, err := s.fileReadable(ctx, p, a.Owner, sha256)
+	ok, err := s.fileReadable(ctx, p, a, sha256)
 	if err != nil {
 		return files.FileURL{}, err
 	}

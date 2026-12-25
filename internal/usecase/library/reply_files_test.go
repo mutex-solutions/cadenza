@@ -192,3 +192,56 @@ func TestAnAnswersFileCountsAgainstItsSender(t *testing.T) {
 		t.Errorf("%d bytes became %d: %v", before.Bytes, after.Bytes, err)
 	}
 }
+
+// A send id that was used is known before any file is looked at: what is
+// refused costs no storage, and what came before needs no file again.
+func TestAUsedSendIDCostsNoStorage(t *testing.T) {
+	f := setup(t)
+	out := f.postAsking(t, "r1", manyQuestions(1))
+	send := library.SendAnswersInput{SendID: "send-0001", Answers: []library.QueuedAnswer{{QuestionID: out.QuestionIDs[0], Text: "yes"}}}
+	f.send(t, out.ThreadID, send)
+	before, err := f.Accounts.Usage(ctx, f.owner)
+	mustOK(t, err)
+	missing := media.FileRef{SHA256: strings.Repeat("d", 64), Size: 4, Type: media.TypeWebP, Name: "missing.webp"}
+	for _, file := range []media.FileRef{missing, f.sentFile("added.txt", "new content")} {
+		send.Answers[0].Files = []media.FileRef{file}
+		if _, err := f.Library.SendAnswers(ctx, f.owner, out.ThreadID, send); !kernel.Is(err, kernel.KindConflict) {
+			t.Errorf("%s: %v", file.Name, err)
+		}
+	}
+	after, err := f.Accounts.Usage(ctx, f.owner)
+	if err != nil || after.Bytes != before.Bytes {
+		t.Errorf("%d bytes became %d: %v", before.Bytes, after.Bytes, err)
+	}
+}
+
+// A file sent to one session is not another's, though it reads the artifact:
+// it can't download it nor post it. One a version shows is everybody's.
+func TestAReplysFilesAreNotTheArtifacts(t *testing.T) {
+	f, _, theirs, _ := twoAskers(t)
+	file := f.sentFile("shot.webp", "one")
+	file.PreviewSHA256 = f.sentFile("small.webp", "preview").SHA256
+	_, err := f.Library.SendAnswers(ctx, f.owner, f.art, library.SendAnswersInput{SendID: "send-0001",
+		Answers: []library.QueuedAnswer{{QuestionID: theirs, Text: "blue", Files: []media.FileRef{file}}}})
+	mustOK(t, err)
+	repost := func(a library.Actor, retry string) error {
+		_, err := f.Library.Show(ctx, a, library.ShowInput{Title: "Mine", NewThread: true, RetryID: retry, Attachments: []library.AttachmentInput{{File: &file}}})
+		return err
+	}
+	for _, sha := range []string{file.SHA256, file.PreviewSHA256} {
+		if _, err := f.Library.AgentFileURL(ctx, f.ed, sha, "x"); err != nil {
+			t.Errorf("the session it was sent to: %v", err)
+		}
+		if _, err := f.Library.AgentFileURL(ctx, f.a, sha, "x"); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("another session: %v", err)
+		}
+	}
+	if err := repost(f.a, "a1"); !kernel.Is(err, kernel.KindInvalid) {
+		t.Errorf("another session posts it: %v", err)
+	}
+	_, err = f.Library.Show(ctx, f.ed, library.ShowInput{Title: "Plan", ThreadID: f.art, RetryID: "v3", BaseVersion: 2, Attachments: []library.AttachmentInput{{File: &file}}})
+	mustOK(t, err)
+	if _, err := f.Library.AgentFileURL(ctx, f.a, file.SHA256, "x"); err != nil {
+		t.Errorf("once a version shows it: %v", err)
+	}
+}

@@ -431,6 +431,11 @@ func (r *repo) VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID,
 	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq), Others: int(x.OthersSeq)}, wrap(err, "read the artifact's versions")
 }
 
+// SentToOthers is whether only replies to other sessions have the file.
+func (r *repo) SentToOthers(ctx context.Context, owner kernel.OwnerID, f library.FileFor) (bool, error) {
+	return sqlstore.SentToOthers(ctx, r.read, dialect, owner, f)
+}
+
 func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {
 	v, err := r.q.GetCursor(ctx, sessionID)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -50,8 +50,14 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
-	if err := s.confirmSendFiles(ctx, owner, in); err != nil {
-		return SendAnswersOutput{}, nothingSent(err)
+	// Before its files are recorded and counted: a send that came before needs
+	// none, and one that is refused must not cost the owner storage.
+	if _, before, err := sentEarlier(ctx, s.store, owner, threadID, in.SendID, mark); err != nil {
+		return SendAnswersOutput{}, err
+	} else if !before {
+		if err := s.confirmSendFiles(ctx, owner, in); err != nil {
+			return SendAnswersOutput{}, nothingSent(err)
+		}
 	}
 	now := s.clock.Now()
 	out := SendAnswersOutput{SendID: in.SendID}
