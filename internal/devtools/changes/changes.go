@@ -71,6 +71,9 @@ var rules = []rule{
 	{generated, []Area{Go}},
 	{docs, []Area{Docs}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
+	// The vulnerability scan: Go tests hold its rules, and Go or Web makes it
+	// scan the images too.
+	{regexp.MustCompile(`^\.github/workflows/security-scan\.yml$|^\.trivyignore\.yaml$`), []Area{Go}},
 	{regexp.MustCompile(`^(web\.)?Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
 	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web, UI}},
 	{regexp.MustCompile(`^tools/mockdata/`), []Area{Go, UI}},

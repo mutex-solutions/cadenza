@@ -109,8 +109,9 @@ jobs:
   # The two jobs below hold a write token, so they check out no code.
   report:
     name: Report a failed scan of a branch
-    needs: security-gate
-    if: ${{ always() && needs.security-gate.result != 'success' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
+    needs: [security-gate, release-branch]
+    # release-branch is skipped on every event but the schedule.
+    if: ${{ always() && (needs.security-gate.result != 'success' || !contains('success skipped', needs.release-branch.result)) && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -121,10 +122,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: Security scan of ${{ github.ref_name }} failed
-          RESULT: ${{ needs.security-gate.result }}
+          SCAN: ${{ needs.security-gate.result }}
+          RELEASE_BRANCH: ${{ needs.release-branch.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          body="[Run]($RUN_URL) on $GITHUB_SHA: $RESULT. What to do: CONTRIBUTING.md, \"Vulnerability scan\". Close this when a scan of the branch passes."
+          body="[Run]($RUN_URL) on $GITHUB_SHA. Scan: $SCAN. Start of the release branch's scan: $RELEASE_BRANCH. What to do: CONTRIBUTING.md, \"Vulnerability scan\". Close this when a run on the branch passes."
           issue=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
           if [ -n "$issue" ]; then
             gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body "$body"

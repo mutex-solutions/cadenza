@@ -154,9 +154,9 @@ What the operator of a Public server should know:
 ## Supply chain
 
 Dependencies are pinned and at least 14 days old when adopted. CI scans for secrets, and for known vulnerabilities in
-every lockfile and in the server and web images. A change does not merge while a high or critical one has a fix, except
-for the dated exceptions in [.trivyignore.yaml](.trivyignore.yaml). `main` and the newest release branch are scanned
-again every day ([how a finding is handled](CONTRIBUTING.md#vulnerability-scan)).
+every lockfile, the pinned pnpm and the server and web images. A change does not merge while a high or critical one has
+a fix, except for the dated exceptions in [.trivyignore.yaml](.trivyignore.yaml). `main` and the newest release branch
+are scanned again every day ([how a finding is handled](CONTRIBUTING.md#vulnerability-scan)).
 
 Releases publish `checksums.txt`, which `cadenza upgrade` checks. The archives and checksum file are not signed yet.
 

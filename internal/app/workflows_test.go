@@ -179,8 +179,16 @@ func TestSecurityGate(t *testing.T) {
 	if !ok || strings.Contains(head, "paths") {
 		t.Fatal("security-scan.yml: want no path filter, and the job report after security-gate")
 	}
+	// The whole step, from its name to the empty line after it, so that a
+	// condition fits nowhere.
 	requireAll(t, "security-gate", gate, "  security-gate:\n    name: security-gate\n",
-		"run: |\n          read -ra images <<< \"$IMAGES\"\n          scripts/security-scan.sh lockfiles \"${images[@]}\"\n")
+		"- name: Scan\n        env:\n          IMAGES: ${{ steps.images.outputs.names }}\n        run: |\n"+
+			"          read -ra images <<< \"$IMAGES\"\n          scripts/security-scan.sh lockfiles \"${images[@]}\"\n\n",
+		"- name: Images to scan\n        id: images\n        env:\n",
+		"changes -base \"$BASE\" > \"$RUNNER_TEMP/areas.txt\" ;;\n            *) go run ./cmd/cadenza-check changes -all > \"$RUNNER_TEMP/areas.txt\" ;;\n          esac\n"+
+			"          if grep -qE '^(go|web)=true$' \"$RUNNER_TEMP/areas.txt\"; then\n            echo 'names=cadenza:scan cadenza-web:scan' >> \"$GITHUB_OUTPUT\"\n")
+	requireAll(t, "report", writers, "    needs: [security-gate, release-branch]\n",
+		"always() && (needs.security-gate.result != 'success' || !contains('success skipped', needs.release-branch.result)) &&")
 	for _, never := range []string{"\n    if:", "\n    needs:", "continue-on-error", "permissions:"} {
 		if strings.Contains(gate, never) {
 			t.Errorf("security-gate has %q", never)
@@ -195,33 +203,65 @@ func TestSecurityScan(t *testing.T) {
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("needs jq")
 	}
+	pkg, err := os.ReadFile("../../client/package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := regexp.MustCompile(`"packageManager": "pnpm@([\d.]+)`).FindSubmatch(pkg)
+	if pin == nil {
+		t.Fatal("client/package.json pins no pnpm")
+	}
 	fresh := time.Now().UTC().Format(time.RFC3339Nano)
 	const all = "client/apps/mobile/Gemfile.lock client/pnpm-lock.yaml go.mod"
 	for _, c := range []struct {
-		name, updated, read, blocks string
-		ok                          bool
+		name, updated, read, pnpm, blocks string
+		ok                                bool
 	}{
-		{"nothing to fix", fresh, all, "0", true},
-		{"a finding with a fix", fresh, all, "1", false},
-		{"a lockfile not read", fresh, "client/pnpm-lock.yaml go.mod", "0", false},
-		{"an old database", "2026-01-01T00:00:00.5Z", all, "0", false},
-		{"no database", "", all, "0", false},
+		{"nothing to fix", fresh, all, "pnpm", "none", true},
+		{"a lockfile finding with a fix", fresh, all, "pnpm", "lockfiles", false},
+		{"a pnpm finding with a fix", fresh, all, "pnpm", "pnpm", false},
+		{"an image finding with a fix", fresh, all, "pnpm", "image", false},
+		{"a lockfile not read", fresh, "client/pnpm-lock.yaml go.mod", "pnpm", "none", false},
+		{"pnpm not read", fresh, all, "other", "none", false},
+		{"an old database", "2026-01-01T00:00:00.5Z", all, "pnpm", "none", false},
+		{"no database", "", all, "pnpm", "none", false},
 	} {
-		// Stands in for trivy: writes the report, and fails when it is asked to block.
+		// Stands in for trivy: writes the report, and fails when it is asked to
+		// block, or called with other arguments or settings than these. Every
+		// flag here is part of what the scan blocks.
 		fake := `#!/bin/sh
-case "$*" in
-version*) echo '{"VulnerabilityDB": {"UpdatedAt": "` + c.updated + `"}}' ;;
-*--output*) for last; do :; done
-	printf '%s\n' ` + c.read + ` | jq -R '{Target: ., Packages: [{}]}' | jq -s '{Results: .}' >"$last" ;;
-*--exit-code*) exit ` + c.blocks + ` ;;
+args=$*
+target=${args%% --config *}
+flags=${args#"$target"}
+case $target in
+version) echo '{"VulnerabilityDB": {"UpdatedAt": "` + c.updated + `"}}'; exit ;;
+convert) exit ;;
+image) [ "$flags" = " --config  --download-db-only" ]; exit ;;
+"fs --include-dev-deps --skip-dirs **/node_modules .") name=lockfiles ;;
+"fs /"*/pnpm) name=pnpm; grep -qF '"version": "` + string(pin[1]) + `"' "${target#fs }/package-lock.json" || exit 2 ;;
+"image --image-src docker cadenza:scan") name=image ;;
+*) exit 2 ;;
 esac
+settings="TRIVY_DISABLE_TELEMETRY=true TRIVY_IGNOREFILE=.trivyignore.yaml TRIVY_QUIET=true TRIVY_SCANNERS=vuln TRIVY_SKIP_VERSION_CHECK=true "
+case $flags in
+" --config  --skip-db-update --show-suppressed --format json --output /"*)
+	for file; do :; done
+	printf '%s\n' ` + c.read + ` | jq -R '{Target: ., Class: "lang-pkgs", Packages: [{Name: "` + c.pnpm + `"}]}' |
+		jq -s '{Metadata: {OS: {Family: "debian"}}, Results: (. + [{Class: "os-pkgs", Packages: [{}]}])}' >"$file" ;;
+" --config  --skip-db-update --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1")
+	settings="TRIVY_DISABLE_TELEMETRY=true TRIVY_EXIT_ON_EOL=1 ${settings#* }"
+	[ "$name" != ` + c.blocks + ` ] || exit 1 ;;
+*) exit 2 ;;
+esac
+[ "$(env | grep '^TRIVY_' | LC_ALL=C sort | tr '\n' ' ')" = "$settings" ]
 `
 		bin := t.TempDir()
 		if err := os.WriteFile(filepath.Join(bin, "trivy"), []byte(fake), 0o755); err != nil { //nolint:gosec // a program for this test
 			t.Fatal(err)
 		}
-		cmd := exec.Command("sh", "../../scripts/security-scan.sh")
-		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_STEP_SUMMARY=")
+		cmd := exec.Command("sh", "../../scripts/security-scan.sh", "lockfiles", "cadenza:scan")
+		// Not the caller's whole environment: it may have Trivy settings.
+		cmd.Env = []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
 		if out, err := cmd.CombinedOutput(); (err == nil) != c.ok {
 			t.Errorf("%s: %v\n%s", c.name, err, out)
 		}
