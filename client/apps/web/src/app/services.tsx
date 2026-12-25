@@ -58,6 +58,12 @@ export interface ServiceOptions {
 /** Loaded once someone is signed in, so a picked file is sent at once. */
 export const sendingFiles = () => import("./uploads.ts");
 
+/** How changes on the server arrive: what a test gives, or the browser's own stream; null where there is none. */
+function liveStream(given: ServiceOptions["eventSource"]): ServiceOptions["eventSource"] {
+  if (given !== undefined) return given;
+  return typeof EventSource === "function" ? (url: string) => new EventSource(url, { withCredentials: true }) : null;
+}
+
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
   const direct = createClient({
@@ -76,16 +82,10 @@ export function createServices(o: ServiceOptions = {}): Services {
       () => undefined,
     );
   };
-  const es =
-    o.eventSource !== undefined
-      ? o.eventSource
-      : typeof EventSource === "function"
-        ? (url: string) => new EventSource(url, { withCredentials: true })
-        : null;
   const sync = new SyncEngine({
     client,
     storage: o.storage ?? indexedDBStorage("cadenza"),
-    eventSource: es,
+    eventSource: liveStream(o.eventSource),
     pollMs: o.pollMs,
     onEvent: (e) => {
       library.changed(own(e));

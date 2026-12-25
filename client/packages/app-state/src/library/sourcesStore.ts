@@ -10,7 +10,7 @@ import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from ".
 import { OwnChanges } from "./ownChanges.ts";
 import { whilePulling } from "./pullWait.ts";
 import type { SourceLibrary } from "./rows.ts";
-import { sourceLibrary, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
+import { errorText, sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { diskRows, savedRows } from "./savedRows.ts";
 import type { SourcesLibraryState, SourcesLibraryStoreOptions } from "./sourcesState.ts";
 import { StarTaps, type StarEnd } from "./starTaps.ts";
@@ -36,10 +36,6 @@ const DEFAULT_PAGE = 50;
 
 /** The query of the library with no filter: the one view that is kept. */
 const PLAIN = JSON.stringify(toLibraryQuery(EMPTY_FILTER, ""));
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export class SourcesLibraryStore {
   private readonly conns: SourceConnection[];
@@ -467,17 +463,10 @@ export class SourcesLibraryStore {
   }
 
   private failed(id: string, had: Loaded | undefined, err: unknown): void {
-    const base: Loaded = had ?? { view: EMPTY_VIEW, machines: [], signedIn: true, reachable: true, query: "" };
-    if (err instanceof ApiError && err.unauthorized) {
-      this.whole.delete(id);
-      this.loaded.set(id, { view: EMPTY_VIEW, machines: [], signedIn: false, reachable: base.reachable, query: base.query });
-    } else if (err instanceof ApiError && err.offline) {
-      this.loaded.set(id, { ...base, reachable: false });
-    } else {
-      // Rows kept from an earlier run are not today's: they show as saved until the server gives the library.
-      if (base.fromKept) this.loaded.set(id, { ...base, reachable: false });
-      this.state = { ...this.state, error: errorText(err) };
-    }
+    if (err instanceof ApiError && err.unauthorized) this.whole.delete(id);
+    const { loaded, error } = whenFailed(had, err);
+    if (loaded) this.loaded.set(id, loaded);
+    if (error !== undefined) this.state = { ...this.state, error };
     this.publish();
   }
 
