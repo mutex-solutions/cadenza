@@ -87,7 +87,8 @@ func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdoma
 	var owners *sharingdomain.Sent
 	for i := range sent {
 		c := &sent[i]
-		if !c.PublicOn(hostID) {
+		// One that was not confirmed has no link yet: publishing takes it up again.
+		if !c.PublicOn(hostID) || c.Unfinished() {
 			continue
 		}
 		if c.ByAgent() {

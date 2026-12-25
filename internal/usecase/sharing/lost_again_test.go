@@ -325,3 +325,29 @@ func TestALongVietnameseTitleCanBeShared(t *testing.T) {
 	_, err = home.Publish(ctx, f.ana, out.ThreadID, sharing.PublishInput{HostID: host.ID})
 	must(t, err)
 }
+
+// An agent that publishes where a copy was not confirmed finishes that copy
+// and gets its link, whoever asked for it first and whatever version it held.
+func TestAgentGetsTheLinkOfACopyThatWasNotConfirmed(t *testing.T) {
+	for name, first := range map[string]func(*testing.T, *fixture, *sharing.Service, *across, sharing.ShareHost){
+		"the owner's": func(t *testing.T, f *fixture, home *sharing.Service, w *across, host sharing.ShareHost) {
+			lostPublish(t, f, home, w, host)
+		},
+		"its own": func(t *testing.T, f *fixture, home *sharing.Service, w *across, host sharing.ShareHost) {
+			w.lose = 1
+			_, err := home.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: host.Name})
+			wantKind(t, err, kernel.KindUnavailable, "an agent's publish whose answer was lost")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, home, w, host := twoServers(t)
+			first(t, f, home, w, host)
+			out, err := home.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: host.Name})
+			must(t, err)
+			list := copiesOf(t, home, f)
+			if out.Link == "" || !f.pageUp(out.Link) || len(list) != 1 || len(w.made) != 1 || list[0].State == sharingdomain.CopyUnconfirmed {
+				t.Fatalf("the agent was told %+v, %d pages there, listed %+v", out, len(w.made), list)
+			}
+		})
+	}
+}
