@@ -2,7 +2,8 @@ name: macOS and iOS
 
 # The Go tests on macOS and the iOS simulator build. macOS runners are scarce
 # (jobs have waited 15+ minutes for one and been cancelled), so these don't run
-# on pull requests or pushes to main (CONTRIBUTING.md "CI"):
+# on pull requests or pushes to main (CONTRIBUTING.md "CI"). That also keeps the
+# code of a stranger's pull request off our own Macs:
 #   nightly:   on main; a failure opens an issue, or comments on the open one,
 #              and the next night that passes closes it. A night without a
 #              free runner says nothing about the code: it starts again, up to
@@ -32,7 +33,8 @@ concurrency:
 jobs:
   go:
     name: Go test -race (macOS)
-    runs-on: macos-latest
+    # Our own Macs (a new VM for each job) while the variable CI_OWN_MACS is "on", else GitHub's.
+    runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"macos-latest"') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
