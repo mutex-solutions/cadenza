@@ -86,6 +86,19 @@ func (s *Service) fixedUpdateCheck() string {
 	return ""
 }
 
+// PrepareUpdateCheck ends the schedule when the environment or the build
+// keeps the check from asking, so that a later start with it on waits a whole
+// day. Call it before the server listens: a server that can't store this must
+// not start, because the next one could not know that the check was off.
+func (s *Service) PrepareUpdateCheck(ctx context.Context) error {
+	if s.fixedUpdateCheck() == "" {
+		return nil
+	}
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
+	return s.d.Store.InTx(ctx, func(r Repo) error { return s.endUpdateSchedule(ctx, r) })
+}
+
 // RunUpdateCheck asks once a day until ctx ends. Start it once the server
 // listens: the first day counts from there.
 func (s *Service) RunUpdateCheck(ctx context.Context, log *slog.Logger) {
@@ -102,21 +115,20 @@ func (s *Service) RunUpdateCheck(ctx context.Context, log *slog.Logger) {
 
 // lookForUpdate counts the first day and sends the request if it is due. It
 // is false when there is nothing to look for again: turned off by the
-// environment, without a key or in log mode, all of which end the schedule.
+// environment, without a key or in log mode.
 func (s *Service) lookForUpdate(ctx context.Context, log *slog.Logger) bool {
 	s.updateMu.Lock()
 	defer s.updateMu.Unlock()
-	fixed := s.fixedUpdateCheck()
-	if fixed == "" {
+	switch s.fixedUpdateCheck() {
+	case "":
 		s.updateFailure(ctx, log, s.askWhenDue(ctx, log))
 		return true
+	case UpdateCheckLog:
+		err := s.previewUpdateCheck(ctx, log)
+		s.updateFailure(ctx, log, err)
+		return err != nil
 	}
-	err := s.d.Store.InTx(ctx, func(r Repo) error { return dropUpdateWait(ctx, r) })
-	if err == nil && fixed == UpdateCheckLog {
-		err = s.previewUpdateCheck(ctx, log)
-	}
-	s.updateFailure(ctx, log, err)
-	return err != nil
+	return false
 }
 
 // updateFailure logs a database that does not answer once, not at every look.
@@ -150,12 +162,14 @@ func (s *Service) previewUpdateCheck(ctx context.Context, log *slog.Logger) erro
 func (s *Service) askWhenDue(ctx context.Context, log *slog.Logger) error {
 	within, cancel := context.WithTimeout(ctx, updateAskWithin)
 	defer cancel()
+	defer s.updateAsking.Store(false)
 	var c updateClaim
 	place, err := s.d.Place(within)
 	if err == nil {
 		ran := s.updateRan()
 		err = s.d.Store.InTx(within, func(r Repo) (err error) {
 			c, err = s.claimUpdateCheck(within, r, place, ran)
+			s.updateAsking.Store(c.due) // from before anybody can read the claim
 			return err
 		})
 	}
@@ -175,7 +189,7 @@ func (s *Service) askWhenDue(ctx context.Context, log *slog.Logger) error {
 		return nil // the server is stopping
 	}
 	if result != "ok" && result != c.before {
-		log.Info("update check: no answer, the next try is in a day", "result", result)
+		log.Info("update check: no version, the next try is in a day", "result", result)
 	}
 	return s.d.Store.InTx(ctx, func(r Repo) error { return s.storeUpdateAnswer(ctx, r, c.st, result, latest) })
 }
@@ -196,11 +210,14 @@ func (s *Service) UpdateCheck(ctx context.Context) (UpdateCheck, error) {
 				return err
 			}
 		}
+		w, err := readUpdateWait(ctx, r)
+		if err != nil {
+			return err
+		}
+		if out.State == UpdateCheckOff && s.updateUnderWay(w) {
+			out.State = UpdateCheckOn // it is off once that request is over
+		}
 		if out.State == UpdateCheckOn {
-			w, err := readUpdateWait(ctx, r)
-			if err != nil {
-				return err
-			}
 			out.FirstAt = w.first()
 		}
 		if st.ID != "" {
@@ -258,5 +275,5 @@ func (s *Service) switchUpdateCheck(ctx context.Context, actor kernel.OwnerID, o
 			return err
 		}
 	}
-	return s.d.Store.InTx(ctx, func(r Repo) error { return dropUpdateWait(ctx, r) })
+	return s.d.Store.InTx(ctx, func(r Repo) error { return s.endUpdateSchedule(ctx, r) })
 }

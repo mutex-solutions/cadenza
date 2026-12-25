@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -85,4 +87,22 @@ func TestTheUpdateCheckWaitsUntilTheServerListens(t *testing.T) {
 			t.Error("it did not look once the server listens")
 		}
 	})
+}
+
+// fullDisk stores nothing.
+type fullDisk struct{ account.Store }
+
+func (d fullDisk) InTx(ctx context.Context, fn func(account.Repo) error) error {
+	return d.Store.InTx(ctx, func(r account.Repo) error { return errors.Join(fn(r), errors.New("disk full")) })
+}
+
+// A server with the check off that can't store so does not start.
+func TestAServerThatCannotEndTheUpdateCheckDoesNotListen(t *testing.T) {
+	s := newServer(t)
+	s.serve = func(*http.Server, func()) error { t.Error("it listens"); return http.ErrServerClosed }
+	s.accounts = account.NewService(account.Deps{Store: fullDisk{s.store.Account()}, Settings: s.store.Settings(), Clock: kernel.SystemClock{},
+		Config: account.Config{UpdateCheck: account.UpdateCheckOff}})
+	if err := s.Run(t.Context()); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Errorf("Run ended with %v", err)
+	}
 }

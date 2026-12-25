@@ -60,6 +60,7 @@ func start(e *testkit.Env, mode string, u account.Updates, change ...func(*accou
 	p := &process{Service: account.NewService(d), e: e}
 	account.UpdateTimes(p.Service, func() time.Duration { return p.ran }, func(_ context.Context, t time.Duration) error {
 		p.paused = append(p.paused, t)
+		p.ran += t
 		return nil
 	})
 	return p
@@ -69,6 +70,12 @@ func asksFirst(d *account.Deps) { d.Config.UpdateCheckAsks = true }
 
 // look is what the background job does once after a start, then every poll.
 func (p *process) look() { account.LookForUpdate(p.Service, ctx, quiet) }
+
+// prepare is what every start does before the server listens.
+func (p *process) prepare(t *testing.T) {
+	t.Helper()
+	must(t, p.PrepareUpdateCheck(ctx))
+}
 
 // live lets the process run for t, looking at every poll.
 func (p *process) live(t time.Duration) {
@@ -293,6 +300,7 @@ func TestUpdateCheckPreview(t *testing.T) {
 	u := &fakeUpdates{result: "ok"}
 	var said strings.Builder
 	preview := start(e, account.UpdateCheckLog, u)
+	preview.prepare(t)
 	log := slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	if account.LookForUpdate(preview.Service, ctx, log) {
 		t.Error("the preview looks again")
@@ -329,6 +337,7 @@ func TestUpdateCheckStartsAnewAfterOff(t *testing.T) {
 		if mode == "no key" {
 			off = start(e, account.UpdateCheckOn, nil)
 		}
+		off.prepare(t)
 		off.look()
 		e.Clock.Advance(9 * day)
 		p = start(e, account.UpdateCheckOn, u)
@@ -338,6 +347,36 @@ func TestUpdateCheckStartsAnewAfterOff(t *testing.T) {
 		p.live(poll)
 		u.sent(t, 2, "a day after "+mode)
 	}
+}
+
+// A start with the check off that can't end the schedule fails, so it is
+// tried again: a later start with the check on would send at once.
+func TestUpdateCheckOffMustBeStoredAtTheStart(t *testing.T) {
+	for _, mode := range []string{account.UpdateCheckOff, account.UpdateCheckLog} {
+		e := testkit.New(t)
+		db, in := broken(e)
+		u := &fakeUpdates{result: "ok"}
+		p := start(e, account.UpdateCheckOn, u)
+		p.look()
+		p.live(day)
+		e.Clock.Advance(9 * day)
+		db.commit = errors.New("disk full")
+		if err := start(e, mode, u, in).PrepareUpdateCheck(ctx); err == nil {
+			t.Fatalf("%s: the start says that the schedule ended", mode)
+		}
+		db.commit = nil
+		start(e, mode, u, in).prepare(t)
+		p = start(e, account.UpdateCheckOn, u)
+		p.prepare(t)
+		p.look()
+		p.live(day - poll)
+		u.sent(t, 1, "on after "+mode)
+	}
+	// On needs nothing stored, so a full disk is no reason not to start.
+	e := testkit.New(t)
+	db, in := broken(e)
+	db.commit = errors.New("disk full")
+	start(e, account.UpdateCheckOn, &fakeUpdates{}, in).prepare(t)
 }
 
 // brokenStore fails in one of its places.
@@ -357,6 +396,13 @@ func (b *brokenStore) InTx(ctx context.Context, fn func(account.Repo) error) err
 	return b.Store.InTx(ctx, func(r account.Repo) error {
 		return errors.Join(fn(brokenRepo{r, b}), b.commit) // an error rolls back
 	})
+}
+
+func (b *brokenStore) GetSetting(ctx context.Context, key string) (string, error) {
+	if b.begin != nil {
+		return "", b.begin
+	}
+	return b.Store.GetSetting(ctx, key)
 }
 
 type brokenRepo struct {
@@ -427,7 +473,7 @@ func TestUpdateCheckChangesUnderItsLock(t *testing.T) {
 	p.turn(t, owner, false)
 	p.turn(t, owner, true)
 	before := l.writes
-	start(e, "off", u, in).look()
+	start(e, "off", u, in).prepare(t)
 	if l.writes != before+1 {
 		t.Errorf("a start with the check off ended the schedule in %d writes, want 1", l.writes-before)
 	}
@@ -529,6 +575,22 @@ func TestUpdateCheckForgetsAVersionTakenBack(t *testing.T) {
 	}
 }
 
+// Whatever came back that is no version is called that, also in the log: the
+// receiver may well have answered.
+func TestUpdateCheckLogsWhatCameBack(t *testing.T) {
+	e := testkit.New(t)
+	p := start(e, account.UpdateCheckOn, &fakeUpdates{result: "http_500"})
+	p.look()
+	p.live(day - poll)
+	p.ran += poll
+	e.Clock.Advance(poll)
+	var said strings.Builder
+	account.LookForUpdate(p.Service, ctx, slog.New(slog.NewTextHandler(&said, nil)))
+	if s := said.String(); !strings.Contains(s, "no version") || !strings.Contains(s, "result=http_500") || strings.Contains(s, "no answer") {
+		t.Errorf("log %q", s)
+	}
+}
+
 // A server that dies during a request has used up its day.
 func TestUpdateCheckIsClaimedBeforeItLeaves(t *testing.T) {
 	e := testkit.New(t)
@@ -560,6 +622,7 @@ func TestUpdateCheckNeverAsks(t *testing.T) {
 		if c.key {
 			p = start(e, c.mode, u)
 		}
+		p.prepare(t)
 		p.look()
 		p.live(2 * day)
 		if st := p.check(t); st.FirstAt != 0 || st.State != c.state || len(st.Request) > 0 {
@@ -733,14 +796,28 @@ func TestUpdateCheckOffDuringTheOldServersRequest(t *testing.T) {
 		next.ran = 4 * time.Second
 		account.UpdateTimes(next.Service, func() time.Duration { return next.ran }, func(_ context.Context, d time.Duration) error {
 			next.paused = append(next.paused, d)
-			if len(next.paused) == 1 {
+			if len(next.paused) < 3 {
 				return context.Canceled // the admin's browser went away
 			}
+			next.ran += d
 			return nil
 		})
-		if _, err := next.SetUpdateCheck(ctx, owner, false); err == nil {
-			t.Error("off was confirmed while the request is on its way")
+		// Neither server says off, whatever else is asked for in between.
+		underWay := func(when string) {
+			t.Helper()
+			if _, err := next.SetUpdateCheck(ctx, owner, false); err == nil {
+				t.Errorf("%s: off was confirmed while the request is on its way", when)
+			}
+			for name, p := range map[string]*process{"new": next, "old": old} {
+				if st := p.check(t); st.State != account.UpdateCheckOn {
+					t.Errorf("%s: the %s server says %q while the request is on its way", when, name, st.State)
+				}
+			}
 		}
+		underWay("off")
+		next.turn(t, owner, true)
+		start(e, account.UpdateCheckOff, u).prepare(t)
+		underWay("off, on, a start that is off, off")
 		if st := next.turn(t, owner, false); st.State != account.UpdateCheckOff {
 			t.Errorf("%+v", st)
 		}
@@ -748,7 +825,7 @@ func TestUpdateCheckOffDuringTheOldServersRequest(t *testing.T) {
 	old.look()
 	old.live(day)
 	u.sent(t, 1, "before off")
-	if want := []time.Duration{7 * time.Second, 7 * time.Second}; !slices.Equal(next.paused, want) {
+	if want := []time.Duration{7 * time.Second, 7 * time.Second, 7 * time.Second}; !slices.Equal(next.paused, want) {
 		t.Errorf("off waited %v, want %v", next.paused, want)
 	}
 	if st := next.check(t); st.State != account.UpdateCheckOff || st.FirstAt != 0 || st.LastResult != "ok" {
@@ -757,8 +834,18 @@ func TestUpdateCheckOffDuringTheOldServersRequest(t *testing.T) {
 	old.live(2 * day)
 	u.sent(t, 1, "after off")
 
-	// A server that started long after the request knows that it is over.
+	// Another request leaves only once the one before is over.
 	u.asked = nil
+	must(t, e.Store.Settings().SetSetting(ctx, "update_check_off", ""))
+	must(t, e.Store.Settings().SetSetting(ctx, "update_check_wait", `{"armed_at":1,"next_at":2,"sender":"the server before"}`))
+	soon := start(e, account.UpdateCheckOn, u)
+	soon.look()
+	u.sent(t, 1, "beside the old server's request")
+	soon.ran = 11 * time.Second
+	soon.look()
+	u.sent(t, 2, "once it is over")
+
+	// A server that started long after the request knows that it is over.
 	late := start(e, account.UpdateCheckOn, u)
 	must(t, e.Store.Settings().SetSetting(ctx, "update_check_off", ""))
 	must(t, e.Store.Settings().SetSetting(ctx, "update_check_wait", `{"armed_at":1,"next_at":2,"sender":"a server that died"}`))

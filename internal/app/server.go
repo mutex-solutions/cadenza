@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -232,6 +233,9 @@ func (s *Server) warnAboutSettings() {
 // database writer claim is lost, it stops serving at once and returns the
 // error.
 func (s *Server) Run(ctx context.Context) error {
+	if err := s.accounts.PrepareUpdateCheck(ctx); err != nil {
+		return fmt.Errorf("the update check is off, but the database can't store that its schedule ended: %w", err)
+	}
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	srv := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: 10 * time.Second,

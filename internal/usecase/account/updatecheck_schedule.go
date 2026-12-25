@@ -61,7 +61,8 @@ type updateWait struct {
 	SeenAt  int64  `json:"seen_at,omitempty"`
 	// NextAt is the next request after the first.
 	NextAt int64 `json:"next_at,omitempty"`
-	// Sender is the process whose request may be on its way.
+	// Sender is the process whose request may be on its way. Whatever else
+	// changes, it stays until that request is over (updateUnderWay).
 	Sender string `json:"sender,omitempty"`
 }
 
@@ -72,6 +73,29 @@ func (w updateWait) first() int64 {
 	}
 	day := updateCheckEvery.Milliseconds()
 	return max(w.ArmedAt+day, w.SeenAt+day-w.Ran)
+}
+
+// updateUnderWay reports whether a request may still be on its way: one of
+// this process, or one of a server that had the database before. That server
+// claimed it before this one started, so it is over once this one has been
+// running longer than a request takes.
+func (s *Service) updateUnderWay(w updateWait) bool {
+	switch w.Sender {
+	case "":
+		return false
+	case s.updateSender:
+		return s.updateAsking.Load()
+	}
+	return s.running() < updateOtherWithin
+}
+
+// endedUpdateWait is the schedule without its times: all that is left of w is
+// a request that is under way.
+func (s *Service) endedUpdateWait(w updateWait) updateWait {
+	if s.updateUnderWay(w) {
+		return updateWait{Sender: w.Sender}
+	}
+	return updateWait{}
 }
 
 // updateClaim is what one look found.
@@ -119,10 +143,10 @@ func (s *Service) claimUpdateCheck(ctx context.Context, r Repo, place string, ra
 	now := s.d.Clock.Now()
 	if w.ArmedAt == 0 || w.Place != place {
 		c.armed = true
-		c.first, err = s.armUpdateCheck(ctx, r, place)
+		c.first, err = s.armUpdateCheck(ctx, r, w, place)
 		return c, err
 	}
-	if !w.due(now, ran) {
+	if !w.due(now, ran) || s.updateUnderWay(w) {
 		return c, saveUpdateRow(ctx, r, settingUpdateCheckWait, w)
 	}
 	c.due, c.before = true, c.st.LastResult
@@ -151,8 +175,8 @@ func (w *updateWait) due(now time.Time, ran time.Duration) bool {
 }
 
 // armUpdateCheck starts the first day, and makes the id if there is none. It
-// returns the earliest time of the first request.
-func (s *Service) armUpdateCheck(ctx context.Context, r Repo, place string) (int64, error) {
+// returns the earliest time of the first request. was is the schedule before.
+func (s *Service) armUpdateCheck(ctx context.Context, r Repo, was updateWait, place string) (int64, error) {
 	st, err := readUpdateState(ctx, r)
 	if err != nil {
 		return 0, err
@@ -164,7 +188,8 @@ func (s *Service) armUpdateCheck(ctx context.Context, r Repo, place string) (int
 		}
 	}
 	now := s.d.Clock.Now().UnixMilli()
-	w := updateWait{Place: place, ArmedAt: now, SeenAt: now}
+	w := s.endedUpdateWait(was)
+	w.Place, w.ArmedAt, w.SeenAt = place, now, now
 	return w.first(), saveUpdateRow(ctx, r, settingUpdateCheckWait, w)
 }
 
@@ -208,7 +233,7 @@ func (s *Service) storeUpdateSwitch(ctx context.Context, r Repo, actor kernel.Ow
 	if err != nil {
 		return false, false, err
 	}
-	sending = !on && w.Sender != "" && w.Sender != s.updateSender
+	sending = !on && s.updateUnderWay(w)
 	state, err := s.updateCheckSwitch(ctx, r)
 	if err != nil || state == want {
 		return false, sending, err
@@ -217,10 +242,9 @@ func (s *Service) storeUpdateSwitch(ctx context.Context, r Repo, actor kernel.Ow
 		return false, false, err
 	}
 	if on {
-		_, err = s.armUpdateCheck(ctx, r, place)
+		_, err = s.armUpdateCheck(ctx, r, w, place)
 	} else {
-		// The sender stays: an off that is asked again must wait for it, too.
-		err = saveUpdateRow(ctx, r, settingUpdateCheckWait, updateWait{Sender: w.Sender})
+		err = saveUpdateRow(ctx, r, settingUpdateCheckWait, s.endedUpdateWait(w))
 	}
 	if err != nil {
 		return false, false, err
@@ -243,17 +267,18 @@ func (s *Service) updateCheckSwitch(ctx context.Context, r Repo) (string, error)
 	return UpdateCheckOn, nil
 }
 
-// dropUpdateWait ends the schedule: the next time the check is on, its day
-// starts again.
-func dropUpdateWait(ctx context.Context, r Repo) error {
+// endUpdateSchedule ends the schedule: the next time the check is on, its
+// day starts again.
+func (s *Service) endUpdateSchedule(ctx context.Context, r Repo) error {
 	if err := r.LockOwner(ctx, updateCheckLock); err != nil {
 		return err
 	}
 	w, err := readUpdateWait(ctx, r)
-	if err != nil || w == (updateWait{}) {
+	ended := s.endedUpdateWait(w)
+	if err != nil || w == ended {
 		return err
 	}
-	return saveUpdateRow(ctx, r, settingUpdateCheckWait, updateWait{})
+	return saveUpdateRow(ctx, r, settingUpdateCheckWait, ended)
 }
 
 func readUpdateState(ctx context.Context, r Repo) (st updateState, err error) {

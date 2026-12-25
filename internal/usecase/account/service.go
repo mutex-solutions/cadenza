@@ -93,6 +93,7 @@ type Service struct {
 	updateCounting bool          // the running time since updateMark counts
 	updateMark     time.Duration // running at the last look
 	updateSender   string        // this process, in the database
+	updateAsking   atomic.Bool   // a request of this process may be on its way
 	// running is how long this process has been running, whatever the clock
 	// says; updatePause waits. Tests replace both.
 	running     func() time.Duration
