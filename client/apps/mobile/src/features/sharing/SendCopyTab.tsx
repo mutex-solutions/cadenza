@@ -30,12 +30,14 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; onCopies: (
   return (
     <>
       <Text testID="share-version" style={[styles.line, { color: colors.text2 }]}>
-        {`A private copy of ${shown ? `version ${shown}` : "the newest version"}${shown && latest && shown < latest ? ` of ${latest}` : ""}. It does not change when you write on.`}
+        {`A private copy of ${shown ? `version ${shown}` : "the newest version"}, as it is now. It does not change when you write on.`}
       </Text>
       <PeopleField people={people} label="@handle or email" onSubmit={() => void send()} />
-      {hostId ? null : <Lately people={people} />}
+      {!hostId && here.mode === "public" ? <Lately people={people} /> : null}
       {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
-      <Text style={[styles.small, { color: colors.muted }]}>They sign in and accept it. They can read it, not change it.</Text>
+      <Text style={[styles.small, { color: colors.muted }]}>
+        Someone new sees who sends it and what kind of thing it is, and accepts it first.
+      </Text>
       {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
       <Button
         title={sendLabel(people.count())}

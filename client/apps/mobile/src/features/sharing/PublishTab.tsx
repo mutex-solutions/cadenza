@@ -9,6 +9,7 @@ import {
   copyWaitLine,
   endLine,
   OLD_HOST,
+  pagePlace,
   pagesCount,
   pageStateLine,
   publicPages,
@@ -83,7 +84,7 @@ export function PublishTab(
     const it = page ?? (await publish());
     if (it.link) await copyLink(it.link, page ? undefined : "Published. Link copied");
   };
-  const tells = data.give && !!onPages && can?.tell !== false;
+  const tells = data.give && !!onPages && !!can?.tell;
   const tell = usePeopleSend(
     people,
     async () => {
@@ -95,17 +96,30 @@ export function PublishTab(
     },
     props.onChanged,
   );
+  const pages = publicPages(data.copies);
+  const list =
+    onPages && pages.active.length + pages.shut.length > 0 ? (
+      <CellGroup>
+        <Cell title="Public pages" sub={pagesCount(pages)} chevron onPress={onPages} testID="public-pages" />
+      </CellGroup>
+    ) : null;
   const words = page
-    ? { line: endLine(page.ends_at), more: `Keep up to date is ${page.sync === "auto" ? "on" : "off"}` }
+    ? {
+        line: endLine(page.ends_at),
+        more: `on ${pagePlace(page, props.here, data.hosts).name} · Keep up to date is ${page.sync === "auto" ? "on" : "off"}`,
+      }
     : place && choicesLine(choices, place);
   if (!words) {
-    return props.connect.map((r) => (
-      <ConnectDest key={r.hosted ? "hosted" : "another"} row={r} onConnected={props.onConnected} pollMs={props.pollMs} />
-    ));
+    return (
+      <>
+        {props.connect.map((r) => (
+          <ConnectDest key={r.hosted ? "hosted" : "another"} row={r} onConnected={props.onConnected} pollMs={props.pollMs} />
+        ))}
+        {list}
+      </>
+    );
   }
   const busy = act.busy || tell.busy;
-  const pages = publicPages(data.copies);
-  const standing = pages.active.length + pages.shut.length;
   const shown = version ?? latest;
   // A page that follows a note takes new text once it was quiet for a while.
   const waits = page?.sync === "auto" && copyWaitLine(page).updateNow;
@@ -114,7 +128,7 @@ export function PublishTab(
       {page ? (
         <CellGroup>
           <Cell
-            title={`Version ${page.version} is public`}
+            title={`${page.name ? `“${page.name}” · version` : "Version"} ${page.version} is public`}
             sub={`${pageStateLine(page)}${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
             right={
               page.behind > 0 || waits ? (
@@ -133,11 +147,11 @@ export function PublishTab(
         </CellGroup>
       ) : (
         <Text testID="publish-hint" style={[styles.line, { color: colors.text2 }]}>
-          {`A public copy of ${shown ? `version ${shown}` : "the newest version"}. Anybody with the address reads it, without signing in.`}
+          {`A public page of ${shown ? `version ${shown}` : "the newest version"}. Anybody with the address reads it, without an account.`}
         </Text>
       )}
       {tells ? <PeopleField people={people} label="Tell people: @handle or email" onSubmit={() => void tell.send()} /> : null}
-      {tells ? <Lately people={people} /> : null}
+      {tells && props.here.mode === "public" ? <Lately people={people} /> : null}
       <CellGroup>
         <Cell
           title={words.line}
@@ -157,7 +171,7 @@ export function PublishTab(
       <View style={styles.two}>
         {tells ? (
           <Button
-            title={sendLabel(people.count())}
+            title={page ? sendLabel(people.count()) : "Publish and send"}
             kind="primary"
             grow
             style={styles.half}
@@ -183,11 +197,7 @@ export function PublishTab(
           {act.error || tell.failed}
         </Note>
       ) : null}
-      {onPages && standing ? (
-        <CellGroup>
-          <Cell title="Public pages" sub={pagesCount(pages)} chevron onPress={onPages} testID="public-pages" />
-        </CellGroup>
-      ) : null}
+      {list}
     </>
   );
 }

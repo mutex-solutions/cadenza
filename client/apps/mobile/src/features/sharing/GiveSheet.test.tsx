@@ -126,7 +126,7 @@ describe("Share, Send a copy", () => {
     expect(screen.getByRole("tab", { name: "Send a copy" }).props.accessibilityState.selected).toBe(true);
     expect(screen.queryByRole("tab", { name: "Share" })).toBeNull();
     expect(screen.getByRole("header", { name: "Offer for Lan" })).toBeTruthy();
-    expect(screen.getByText("A private copy of version 3. It does not change when you write on.")).toBeTruthy();
+    expect(screen.getByText("A private copy of version 3, as it is now. It does not change when you write on.")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
 
@@ -210,7 +210,8 @@ describe("Share, Publish", () => {
   it("publishes first when people are told and there is no page, and then tells them", async () => {
     const s = await open();
     await tab("Publish");
-    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai, thu@example.com,");
+    await fireEvent.changeText(await screen.findByTestId("share-to"), "@mai, thu@example.com,");
+    expect(screen.getByRole("button", { name: "Publish and send" })).toBeTruthy();
     await press("page-tell");
     await waitFor(() => expect(s.calls("publish-tell")).toHaveLength(2));
     expect(s.calls("copy-publish")).toHaveLength(1);
@@ -235,6 +236,15 @@ describe("Share, Publish", () => {
     await tab("Publish");
     expect(screen.getByTestId("share-connect-hosted")).toBeTruthy();
     expect(screen.queryByTestId("page-copy")).toBeNull();
+  });
+
+  it("still leads to the pages there are when no place is connected any more", async () => {
+    await open({ hosts: [], copies: [PAGE] });
+    await tab("Publish");
+    expect(screen.getByTestId("share-connect-hosted")).toBeTruthy();
+    await press("public-pages");
+    await press("page-c1");
+    expect(screen.getByTestId("page-unpublish")).toBeTruthy();
   });
 
   it("does not offer to tell people where the page's server can't", async () => {
