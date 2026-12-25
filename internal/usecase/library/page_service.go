@@ -60,16 +60,13 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		last := rows[limit-1]
 		out.Next = Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}.String()
 	}
-	if out.Items, err = s.items(ctx, owner, rows, out.Items); err != nil {
+	if out.Items, err = s.foundItems(ctx, owner, f.Words, rows, out.Items); err != nil {
 		return Page{}, err
 	}
 	if ids := sessionIDs(rows); in.Sessions && len(ids) > 0 {
 		if out.Sessions, err = s.store.LibrarySessionCounts(ctx, owner, ids, f); err != nil {
 			return Page{}, err
 		}
-	}
-	if err := s.setFound(ctx, owner, f.Words, out.Items); err != nil {
-		return Page{}, err
 	}
 	if counts != nil {
 		rows, err := counts()
@@ -160,31 +157,43 @@ func (s *Service) items(ctx context.Context, owner kernel.OwnerID, rows []PageRo
 	return out, nil
 }
 
-// setFound says on each row of a search where inside the artifact the words
-// are, in one read for the page. A copy shared with you is found by its title only.
-func (s *Service) setFound(ctx context.Context, owner kernel.OwnerID, words []string, items []Item) error {
+// foundItems is items, with where inside each artifact the words of a search
+// are. That is read beside what the rows say: neither needs the other.
+func (s *Service) foundItems(ctx context.Context, owner kernel.OwnerID, words []string, rows []PageRow, out []Item) ([]Item, error) {
 	if len(words) == 0 {
-		return nil
+		return s.items(ctx, owner, rows, out)
 	}
-	ids := make([]string, 0, len(items))
-	for _, it := range items {
-		if it.SharedURL == "" && it.Author != permissiondomain.AuthorShared {
-			ids = append(ids, it.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	found, err := s.store.LibraryFound(ctx, owner, ids, words)
+	found, stop := beside(ctx, func(ctx context.Context) (map[string][]FoundPart, error) { return s.foundIn(ctx, owner, words, rows) })
+	defer stop()
+	items, err := s.items(ctx, owner, rows, out)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	places, err := found()
+	if err != nil {
+		return nil, err
 	}
 	for i := range items {
-		if parts := found[items[i].ID]; len(parts) > 0 {
+		if parts := places[items[i].ID]; len(parts) > 0 {
 			items[i].Found = PickFound(items[i].Title, words, parts)
 		}
 	}
-	return nil
+	return items, nil
+}
+
+// foundIn reads where inside the page's artifacts the words of a search are,
+// in one go. A copy shared with you is found by its title only.
+func (s *Service) foundIn(ctx context.Context, owner kernel.OwnerID, words []string, rows []PageRow) (map[string][]FoundPart, error) {
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.SharedSlug == "" && r.Author != permissiondomain.AuthorShared {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return map[string][]FoundPart{}, nil
+	}
+	return s.store.LibraryFound(ctx, owner, ids, words)
 }
 
 // rowFacts reads the page's row facts in one go; shared copies have none.
