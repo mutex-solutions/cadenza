@@ -211,6 +211,21 @@ func TestASendMakesWhatWasShownLive(t *testing.T) {
 	}
 }
 
+// A kept handle the operator reserved since doesn't go live: another does.
+func TestAKeptHandleReservedSinceIsReplaced(t *testing.T) {
+	f := setup(t)
+	mai := f.joins(t, "legal@x.vn", "")
+	if got := f.people(t, mai).Suggested; got != "legal" {
+		t.Fatalf("kept %q", got)
+	}
+	svc := f.with(func(d *sharing.Deps) { d.ReservedNames = []string{"legal"} })
+	_, err := svc.Send(ctx, mai, f.work(t, mai), sharing.SendInput{To: "@bao"})
+	must(t, err)
+	if p := f.people(t, mai); p.Handle == "" || p.Handle == "legal" {
+		t.Fatalf("live: %q", p.Handle)
+	}
+}
+
 func TestAnInviteNamesAHandleThatWentLiveWithIt(t *testing.T) {
 	f := setup(t)
 	mai := f.joins(t, "mai@x.vn", "")

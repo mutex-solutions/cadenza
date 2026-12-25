@@ -65,7 +65,12 @@ func TestAnAdminTakesAHandleAway(t *testing.T) {
 	if p.Handle != "" || p.HandleTaken != "mai.boss" || p.Suggested == "" || p.Suggested == "mai.boss" {
 		t.Fatalf("%+v", p.Names)
 	}
-	// The next send goes out under the new one.
+	// A send whose line still showed the old one: nothing goes out.
+	_, err = e.Sharing.Send(ctx, bao, art.ArtifactID, sharing.SendInput{To: "@ana", As: "mai.boss"})
+	if !kernel.HasReason(err, kernel.ReasonHandleNotFree) {
+		t.Fatalf("sent under the handle taken away: %v", err)
+	}
+	// The next one goes out under the new one.
 	_, err = e.Sharing.Send(ctx, bao, art.ArtifactID, sharing.SendInput{To: "@ana"})
 	must(t, err)
 	got, err := e.Sharing.Shared(ctx, owner, "")
