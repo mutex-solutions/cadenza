@@ -153,7 +153,7 @@ func mayArchive(ctx context.Context, r Repo, g *gate, a Actor, t *Thread, id str
 func nothingWaits(ctx context.Context, r Repo, t *Thread, now time.Time) error {
 	if t.OpenQuestions > 0 {
 		return kernel.Conflict("a question on artifact %s waits for your human's answer", t.ID).
-			WithFix("archive it once the question is closed")
+			WithFix("archive it once the question is answered, or take the question back with `cadenza withdraw`")
 	}
 	unsent, err := r.UnsentSince(ctx, t.Owner, t.ID, now.Add(-UnsentFor))
 	if err != nil || !unsent {
