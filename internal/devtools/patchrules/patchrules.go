@@ -34,44 +34,35 @@ var nativePackage = regexp.MustCompile(`(?m)^  '?((?:@expo/[^:'@]*|expo(?:-[^:'@
 // when it is not there.
 type Version map[string]string
 
-// FirstRelease is the tag of the release whose store build the phones of a
-// release branch have: the one its runtime version names. before and after are
-// the app.json of both sides. A change of the runtime version counts only when
-// it starts the minor: a patch can't declare itself a new store build.
-func FirstRelease(before, after string) (string, error) {
-	type app struct {
+// Build is the native side a release names in its app.json.
+type Build struct {
+	Release string // the release's own version
+	Runtime string // the release whose store build its phones have
+}
+
+// ReadBuild reads an app.json.
+func ReadBuild(appJSON string) (Build, error) {
+	var a struct {
 		Expo struct {
 			Version        string `json:"version"`
 			RuntimeVersion string `json:"runtimeVersion"`
 		} `json:"expo"`
 	}
-	var a, b app
-	if err := parseBoth(before, after, &a, &b); err != nil {
-		return "", fmt.Errorf("%s: %w", AppJSON, err)
+	if err := json.Unmarshal([]byte(appJSON), &a); err != nil {
+		return Build{}, fmt.Errorf("%s: %w", AppJSON, err)
 	}
-	minor := b.Expo.Version[:strings.LastIndex(b.Expo.Version, ".")+1]
-	if minor == "" {
-		return "", fmt.Errorf("%s: expo.version %q is not a release version", AppJSON, b.Expo.Version)
+	if a.Expo.Version == "" || a.Expo.RuntimeVersion == "" {
+		return Build{}, fmt.Errorf("%s: expo.version and expo.runtimeVersion must both be set", AppJSON)
 	}
-	for _, runtime := range []string{a.Expo.RuntimeVersion, b.Expo.RuntimeVersion} {
-		if strings.HasPrefix(runtime, minor) {
-			return "v" + runtime, nil
-		}
-	}
-	return "v" + minor + "0", nil
+	return Build{Release: a.Expo.Version, Runtime: a.Expo.RuntimeVersion}, nil
 }
 
-// Broken lists what in a change breaks the rules, one line each: files are the
-// changed paths, before and after the two sides.
+// Broken lists what phones with the store build of before could not take, one
+// line each: files are the changed paths, before and after the two sides.
 func Broken(files []string, before, after Version) ([]string, error) {
 	keys, err := appChanges(before[AppJSON], after[AppJSON])
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", AppJSON, err)
-	}
-	// A patch that names a build of its own tells phones with the older build
-	// to leave its updates alone, so its native side may change.
-	if i := slices.Index(keys, "runtimeVersion"); i >= 0 {
-		return ownBuild(after[AppJSON])
 	}
 	var out []string
 	for _, f := range files {
@@ -99,26 +90,8 @@ func Broken(files []string, before, after Version) ([]string, error) {
 	return out, nil
 }
 
-// ownBuild refuses a runtime version that is not the version of the release
-// that changes it: every build of the native side has one name.
-func ownBuild(appJSON string) ([]string, error) {
-	var a struct {
-		Expo struct {
-			Version        string `json:"version"`
-			RuntimeVersion any    `json:"runtimeVersion"`
-		} `json:"expo"`
-	}
-	if err := json.Unmarshal([]byte(appJSON), &a); err != nil {
-		return nil, fmt.Errorf("%s: %w", AppJSON, err)
-	}
-	if a.Expo.RuntimeVersion != a.Expo.Version {
-		return []string{fmt.Sprintf("%s: expo.runtimeVersion changes to %v, but a new native build is named after its release, %s", AppJSON, a.Expo.RuntimeVersion, a.Expo.Version)}, nil
-	}
-	return nil, nil
-}
-
 // appChanges are the keys of expo that differ. The version changes with every
-// release and is no part of the native side.
+// release, and the runtime version is what chose the build to compare with.
 func appChanges(before, after string) ([]string, error) {
 	type app struct {
 		Expo map[string]any `json:"expo"`
@@ -127,8 +100,10 @@ func appChanges(before, after string) ([]string, error) {
 	if err := parseBoth(before, after, &a, &b); err != nil {
 		return nil, err
 	}
-	delete(a.Expo, "version")
-	delete(b.Expo, "version")
+	for _, k := range []string{"version", "runtimeVersion"} {
+		delete(a.Expo, k)
+		delete(b.Expo, k)
+	}
 	return differing(a.Expo, b.Expo), nil
 }
 

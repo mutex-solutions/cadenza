@@ -3,6 +3,7 @@ package mcphttp_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestListAndOpenOverMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID})
-	if isErr || !strings.Contains(out, `"status":"readable"`) || !strings.Contains(out, "shot.webp") {
+	if isErr || !strings.Contains(out, `"status":"readable"`) || !strings.Contains(out, "shot.webp") || !strings.Contains(out, `"can_edit":false`) {
 		t.Fatalf("readable at level 3: %s", out)
 	}
 }
@@ -71,6 +72,38 @@ func TestOpenMarkdownOverMCP(t *testing.T) {
 	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "html": true})
 	if isErr || strings.Count(out, `"summary_html":`) != 2 || strings.Count(out, `"html":`) != 2 {
 		t.Fatalf("open with HTML: %s", out)
+	}
+}
+
+// Opening gives every post: over /api/mcp there is no other way to read an
+// earlier version, or the first of two questions asked after the latest one.
+func TestOpenGivesEveryPostOverMCP(t *testing.T) {
+	_, srv, key := setup(t)
+	cs := connect(t, srv.URL, key)
+	var show spec.ShowOutput
+	for _, text := range []string{"First", "Next"} {
+		out, isErr := call(t, cs, "post", map[string]any{"title": "Notes", "thread_id": show.ThreadID,
+			"template": "note", "data": map[string]string{"body": text}})
+		if isErr || json.Unmarshal([]byte(out), &show) != nil {
+			t.Fatalf("post: %s", out)
+		}
+	}
+	for _, text := range []string{"Which one?", "Which next?"} {
+		if out, isErr := call(t, cs, "ask", map[string]any{"thread_id": show.ThreadID, "text": text, "why": "Two ways fit.", "choices": []string{"a", "b"}}); isErr {
+			t.Fatalf("ask: %s", out)
+		}
+	}
+	out, isErr := call(t, cs, "open", map[string]any{"artifact": show.ThreadID})
+	var got struct{ Content spec.ArtifactContent }
+	if isErr || json.Unmarshal([]byte(out), &got) != nil || got.Content.Version != 2 {
+		t.Fatalf("open: %s", out)
+	}
+	var seqs []int
+	for _, p := range got.Content.Posts {
+		seqs = append(seqs, p.Seq)
+	}
+	if !slices.Equal(seqs, []int{1, 2, 3, 4}) {
+		t.Fatalf("posts %v, want both versions and both questions", seqs)
 	}
 }
 
@@ -114,6 +147,9 @@ func TestEditTogetherOverMCP(t *testing.T) {
 	}
 	out, isErr = post(1)
 	wantOut(t, "a version from version 1", out, isErr, false, `"version":2`)
+	if out, isErr = call(t, cs, "inbox", map[string]any{}); isErr || strings.Contains(out, `"updates"`) {
+		t.Fatalf("the inbox tells the agent of its own version: %s", out)
+	}
 	v, err := e.Library.ThreadView(ctx, owner, show.ThreadID)
 	if err != nil || len(v.Posts) != 2 || v.Posts[1].BaseVersion != 1 || v.Posts[1].MadeBy.Machine != "cloud-1" {
 		t.Fatalf("the versions: %+v, %v", v.Posts, err)

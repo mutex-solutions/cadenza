@@ -231,8 +231,8 @@ func TestRunFFmpegDefault(t *testing.T) {
 func TestShellQuoteAndNames(t *testing.T) {
 	cases := map[string]string{"a.mp4": "a.mp4", "my clip.mov": "'my clip.mov'", "it's.mov": `'it'\''s.mov'`, "": "''"}
 	for in, want := range cases {
-		if got := shellQuote(in); got != want {
-			t.Errorf("shellQuote(%q) = %s, want %s", in, got, want)
+		if got := ShellQuote(in); got != want {
+			t.Errorf("ShellQuote(%q) = %s, want %s", in, got, want)
 		}
 	}
 	if convertedName("/x/a.MP4") != "/x/a-h264.mp4" || convertedName("b.webm") != "b.mp4" {

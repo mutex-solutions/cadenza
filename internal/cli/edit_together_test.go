@@ -195,3 +195,30 @@ func TestRememberedVersion(t *testing.T) {
 		t.Fatalf("wrote through a link: %q", b)
 	}
 }
+
+// The inbox tells an editor of versions others add, never of its own.
+func TestInboxLeavesOutYourOwnVersion(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	_, err := w.Permission.SetAgentsEdit(context.Background(), w.owner, string(permissiondomain.AgentsEditEachOther))
+	must(t, err)
+	made, code := w.as("maker", "post", "--title", "Plan", "plan.md")
+	eq(t, "the first post: exit", code, 0)
+	art := made["thread"].(string)
+	_, code = w.as("other", "open", art, "--edit")
+	eq(t, "opening it: exit", code, 0)
+	two, code := w.as("other", "post", "--title", "Plan", "--artifact", art, "plan.md")
+	eq(t, "the editor's version", []any{code, two["version"]}, []any{0, float64(2)})
+	in, code := w.as("other", "inbox")
+	eq(t, "the inbox after its own version", []any{code, in["updates"]}, []any{0, any(nil)})
+
+	_, code = w.as("maker", "open", art)
+	eq(t, "the maker opens version 2: exit", code, 0)
+	_, code = w.as("maker", "post", "--title", "Plan", "--artifact", art, "plan.md")
+	eq(t, "the maker's version: exit", code, 0)
+	in, _ = w.as("other", "inbox")
+	ups, _ := in["updates"].([]any)
+	if len(ups) != 1 || ups[0].(map[string]any)["version"] != float64(3) {
+		t.Fatalf("the inbox after the maker's version 3: %v", in)
+	}
+}

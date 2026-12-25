@@ -179,7 +179,7 @@ func (u upgrader) install(ctx context.Context, current, want string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(u.out, "v%s updates the database when it starts. Back it up first if you have not: cadenza-server backup <file> (%s)\n", want, backupsDoc)
+	fmt.Fprintf(u.out, "v%s updates the database when it starts. Back it up first if you have not: %s (%s)\n", want, u.backupCommand(), backupsDoc)
 	if spec.ValidVersion(current) && spec.ReleaseOlder(want, current) {
 		fmt.Fprintf(u.out, "v%s is older than v%s: it will not start on a database v%s has already updated; restore a backup v%s made instead.\n", want, current, current, want)
 	}

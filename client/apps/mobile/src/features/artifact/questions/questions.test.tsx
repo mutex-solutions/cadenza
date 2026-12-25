@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { ScrollView } from "react-native";
 import { ApiError } from "@cadenza/app-transport";
+import type { ReadingPlace } from "../../../lib/readingPlace";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import type { HostQuestion, QuestionAct } from "../../../lib/hostQuestions";
 import { unsent } from "../../../lib/unsent";
@@ -281,6 +282,107 @@ describe("questions at a part of the post", () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 688, animated: true });
     expect(bar().getByText("2 of 3 · 3 left")).toBeTruthy();
     scrollTo.mockRestore();
+  });
+
+  describe("while you scroll by hand", () => {
+    const scroll = () => screen.getByTestId("artifact-scroll");
+    const box = (id: string, y: number, height: number) =>
+      fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { x: 0, y, width: 390, height } } });
+    const to = (y: number) => fireEvent.scroll(scroll(), { nativeEvent: { contentOffset: { x: 0, y } } });
+    /** The page starts 500 down; its questions are 1000 and 2000 further. */
+    const apart = [
+      { id: "goal", top: 1000, bottom: 1300 },
+      { id: "plan", top: 2000, bottom: 2300 },
+    ];
+    const open = async (list = apart, place?: ReadingPlace) => {
+      const s = await openArtifact(two(), {}, ["questions"], place);
+      await pageSays({ type: "ready" });
+      await box("artifact-scroll", 0, 800);
+      await box("artifact-around", 0, 500);
+      await box("top-questions", 200, 250);
+      await fireEvent(scroll(), "contentSizeChange", 390, 4000);
+      await pageSays({ type: "places", list });
+      return s;
+    };
+
+    it("the bar names the question on screen, and the arrows go on from there", async () => {
+      await open();
+      expect(bar().getByText("1 of 3 · 3 left")).toBeTruthy();
+      await to(1300);
+      expect(bar().getByText("2 of 3 · 3 left")).toBeTruthy();
+      await to(2300);
+      expect(bar().getByText("3 of 3 · 3 left")).toBeTruthy();
+      // The top still shows its own question: scrolling changes no card.
+      expect(screen.getByText("top?")).toBeTruthy();
+      await press("question-previous");
+      expect(mockInject.mock.calls.some(([js]) => js.includes('where("goal")'))).toBe(true);
+      expect(bar().getByText("2 of 3 · 3 left")).toBeTruthy();
+    });
+
+    it("the bar names the one you were at when you come back, until you scroll on", async () => {
+      const back = { left: true, picked: "p1", question: "goal", y: 1300 };
+      // Both on screen, and the other one nearer to where you read.
+      const list = [
+        { id: "goal", top: 850, bottom: 1000 },
+        { id: "plan", top: 1050, bottom: 1300 },
+      ];
+      await open(list, back);
+      await to(1300);
+      expect(bar().getByText("2 of 3 · 3 left")).toBeTruthy();
+      await fireEvent(scroll(), "touchStart");
+      await to(1520);
+      expect(bar().getByText("3 of 3 · 3 left")).toBeTruthy();
+    });
+
+    it("the bar goes on after you went to a question and then turned the page", async () => {
+      await open([apart[0]!]);
+      await press("question-next");
+      await pageSays({ type: "where", id: "goal", px: 1000 });
+      await to(1488);
+      await fireEvent(scroll(), "touchStart");
+      await to(1450);
+      expect(bar().getByText("2 of 3 · 3 left")).toBeTruthy();
+      await pageSays({ type: "places", list: [{ id: "plan", top: 1000, bottom: 1300 }] });
+      await to(500);
+      await fireEvent(scroll(), "touchStart");
+      await to(1300);
+      expect(bar().getByText("3 of 3 · 3 left")).toBeTruthy();
+    });
+
+    it("a screen reader says the bar after an arrow, not after scrolling", async () => {
+      await open();
+      const live = () => screen.getByTestId("question-count").props.accessibilityLiveRegion;
+      await to(1300);
+      expect(live()).toBe("none");
+      await press("question-previous");
+      expect(live()).toBe("polite");
+    });
+
+    it("the first arrow goes to the first question, also when it is on screen already", async () => {
+      await openArtifact(asking([ask("goal", { at: at("goal") }), ask("plan", { at: at("plan") })]));
+      await pageSays({ type: "ready" });
+      await box("artifact-scroll", 0, 800);
+      await pageSays({ type: "places", list: [{ id: "goal", top: 300, bottom: 500 }] });
+      expect(bar().getByText("1 of 2 · 2 left")).toBeTruthy();
+      await press("question-next");
+      expect(mockInject.mock.calls.some(([js]) => js.includes('where("goal")'))).toBe(true);
+      await press("question-next");
+      expect(mockInject.mock.calls.some(([js]) => js.includes('where("plan")'))).toBe(true);
+    });
+
+    it("the bar doesn't name the ones an arrow passes on its way", async () => {
+      await open();
+      await press("question-previous");
+      await pageSays({ type: "where", id: "plan", px: 2000 });
+      await to(1300);
+      expect(bar().getByText("3 of 3 · 3 left")).toBeTruthy();
+      await to(2488);
+      await fireEvent(scroll(), "touchStart");
+      await to(2400);
+      expect(bar().getByText("3 of 3 · 3 left")).toBeTruthy();
+      await to(1300);
+      expect(bar().getByText("2 of 3 · 3 left")).toBeTruthy();
+    });
   });
 
   describe("in a post with pages", () => {

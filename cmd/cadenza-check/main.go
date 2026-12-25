@@ -14,7 +14,7 @@ func main() {
 const usage = `usage: cadenza-check size [-update] [-seed] [-v] [-baseline file]
        cadenza-check licenses [-policy file]
        cadenza-check baselines [-against branch]
-       cadenza-check patch [-against branch]
+       cadenza-check patch
        cadenza-check changes (-base commit [-head commit] | -all)
        cadenza-check shard -total n -index i [-weights file] [-packages file]
        cadenza-check quarantine [-list file]

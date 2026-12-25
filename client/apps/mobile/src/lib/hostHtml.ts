@@ -7,6 +7,7 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { LOOK_SCRIPT } from "./hostLook";
 import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
 
 /** The app's colours the page draws with, so it matches the screen around it. */
@@ -23,19 +24,23 @@ interface HostColors {
   warn: string;
 }
 
-export interface HostOptions {
-  /** The Cadenza server, e.g. "https://cadenza.example.com". */
-  serverUrl: string;
+interface LookOptions {
   theme: "light" | "dark";
   colors?: HostColors;
+  /** The reader's type from Settings → Font and Text size; the defaults when not given. */
+  type?: HostType;
+}
+
+/** What the page starts with. Its look can change later without loading it again (hostLook). */
+export interface HostOptions extends LookOptions {
+  /** The Cadenza server, e.g. "https://cadenza.example.com". */
+  serverUrl: string;
   /**
    * A secret the bridge adds to every message. Agent pages run in frames
    * inside the host page and can post to the app too; only the host page's
    * script knows the key, so the app ignores everything else.
    */
   key: string;
-  /** The reader's type from Settings → Font and Text size; the defaults when not given. */
-  type?: HostType;
   /** Where the server's files are besides the server itself (lib/fileOrigins). */
   fileOrigins?: readonly string[];
   /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
@@ -167,7 +172,8 @@ const BRIDGE = `
       send({ type: "part", name: name });
     });
   }
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); }, pages: function () { return part("pages"); } });
+${LOOK_SCRIPT}
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); } });
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -208,6 +214,7 @@ const BRIDGE = `
     summaryTables = [];
     viewers = {};
     root.textContent = "";
+    drawings = [];
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
@@ -292,6 +299,7 @@ ${QUESTIONS_SCRIPT}
       var v = viewers[postId];
       if (v) v.setMarkers(list);
     },
+    look: look,
     scrolled: function (y) { screenTop = y; },
     openPage: function (postId, place, how) {
       unfollow();
@@ -344,6 +352,7 @@ ${QUESTIONS_SCRIPT}
   var lastH = 0;
   function measure() {
     if (fullBox || !shown) return;
+    tellPlaces();
     var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
     if (h !== lastH) { lastH = h; send({ type: "height", px: h }); whereNow(); }
   }
@@ -438,18 +447,23 @@ function viewerTag(js: string | undefined): string {
   return `<script>(function(){var s=document.createElement("script");s.text=${safeJson(js)};document.head.appendChild(s);})();</script>`;
 }
 
-export function buildHostHtml(o: HostOptions): string {
+/** The page's look as __cz.look takes it: light or dark, and its styles. */
+export function hostLook(o: LookOptions): { theme: "light" | "dark"; css: string } {
   const theme = o.theme === "dark" ? "dark" : "light";
-  const c = o.colors ?? COLORS[theme];
+  return { theme, css: hostStyles(o.colors ?? COLORS[theme], theme, o.type) };
+}
+
+export function buildHostHtml(o: HostOptions): string {
+  const look = hostLook(o);
   return `<!doctype html>
-<html lang="en" data-theme="${theme}">
+<html lang="en" data-theme="${look.theme}">
 <head>
 <meta http-equiv="Content-Security-Policy" content="${hostCsp(o.fileOrigins)}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<style>
-${hostStyles(c, theme, o.type)}
+<style id="look">
+${look.css}
 </style>
 </head>
 <body>

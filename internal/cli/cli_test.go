@@ -635,4 +635,8 @@ func TestMCPRemotePrintsTheKey(t *testing.T) {
 	if p, err := w.Access.Authenticate(context.Background(), strings.TrimPrefix(auth, "Bearer ")); err != nil || p.SessionID == "" {
 		t.Fatalf("the printed key: %+v %v", p, err)
 	}
+	// Like every --json answer it is one line, for a program that reads lines.
+	if out, _ := w.run("mcp", "--remote", "--json"); strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, "}\n") {
+		t.Fatalf("mcp --remote --json is not one line: %q", out)
+	}
 }

@@ -107,6 +107,8 @@ func installedServer(t *testing.T, rel *fakeRelease, version string) upgradeRun 
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", "")
 	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CADENZA_CONFIG_DIR", "")
 	exe := filepath.Join(home, ".local", "bin", "cadenza-server")
 	if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
 		t.Fatal(err)

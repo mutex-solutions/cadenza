@@ -26,8 +26,8 @@ const oneOrder = "one order"
 type difference struct {
 	where, kind string
 	was, is     string
-	row         row // the old database row or list item, for rules that look at more of it
-	now         row // the list item as it is now
+	row         row // the old database row or the object the value is in, for rules that look at more of it
+	now         row // that object as it is now
 }
 
 type differences []difference
@@ -88,6 +88,7 @@ func (d *differences) compare(where string, a, b any) {
 }
 
 func (d *differences) compareObjects(where string, a, b map[string]any) {
+	defer d.of(a, b, len(*d))
 	for k, v := range a {
 		if is, ok := b[k]; ok {
 			d.compare(where+" "+k, v, is)
@@ -113,9 +114,7 @@ func (d *differences) compareLists(where string, a, b []any) {
 	}
 	for _, id := range was.ids {
 		if x, ok := is.items[id]; ok {
-			from := len(*d)
 			d.compare(where+"[]", was.items[id], x)
-			d.of(was.items[id], x, from)
 		} else {
 			d.add(difference{where: where + "[]", kind: lost, was: show(was.items[id])})
 		}
@@ -130,13 +129,11 @@ func (d *differences) compareLists(where string, a, b []any) {
 	}
 }
 
-// of notes which list item the differences from this one on belong to.
-func (d *differences) of(item, now any, from int) {
-	m, _ := item.(map[string]any)
-	n, _ := now.(map[string]any)
+// of notes which object the differences from this one on belong to, unless they are in one inside it.
+func (d *differences) of(was, now map[string]any, from int) {
 	for i := from; i < len(*d); i++ {
 		if (*d)[i].row == nil {
-			(*d)[i].row, (*d)[i].now = m, n
+			(*d)[i].row, (*d)[i].now = was, now
 		}
 	}
 }

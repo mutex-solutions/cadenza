@@ -156,6 +156,12 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err := s.storePost(ctx, r, rec, to, pl); err != nil {
 		return ShowOutput{}, err
 	}
+	if v := post.version(); v > 0 && post.ByGrant {
+		// checkVersion made sure the session has seen the versions before it.
+		if err := r.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion{ArtifactID: t.ID, Version: v}, now); err != nil {
+			return ShowOutput{}, err
+		}
+	}
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
 		return ShowOutput{}, err
 	}

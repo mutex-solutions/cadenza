@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
@@ -12,7 +12,7 @@ import { buildHostHtml } from "../../lib/hostHtml";
 import { fileHints } from "../../lib/kept/files";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
-import { TypeContext } from "../../ui/Text";
+import { usePageLook } from "./usePageLook";
 import { usePageQuestions } from "./usePageQuestions";
 import { useViewerScript } from "./useViewerScript";
 
@@ -69,6 +69,8 @@ interface Props {
   /** A question to look for in the page; a new object asks again. onWhere hears how far down it is. */
   find?: { id: string } | null;
   onWhere?: (id: string, px: number) => void;
+  /** Where the questions on the page shown are, from its top. */
+  onPlaces?: (list: Extract<BridgeMessage, { type: "places" }>["list"]) => void;
   /** A web page fills the screen. */
   full: boolean;
   onFull: (on: boolean) => void;
@@ -95,8 +97,7 @@ function isHostLoad(url: string, serverUrl: string): boolean {
  * the screen appears at once.
  */
 export function PostWebView(props: Props) {
-  const { colors, scheme } = useTheme();
-  const { scale, sans, mono } = useContext(TypeContext);
+  const { colors } = useTheme();
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const viewerJs = useViewerScript(props.viewer);
@@ -106,29 +107,10 @@ export function PostWebView(props: Props) {
   const [height, setHeight] = useState(0);
   const [origins, setOrigins] = useState(() => fileOrigins(props.serverUrl));
   const key = useMemo(newBridgeKey, []);
+  const { firstLook, drawnNew } = usePageLook(web, ready, loads);
   const html = useMemo(
-    () =>
-      buildHostHtml({
-        serverUrl: props.serverUrl,
-        theme: scheme,
-        key,
-        ...(viewerJs ? { viewerJs } : {}),
-        fileOrigins: origins,
-        type: { scale, sans, mono },
-        colors: {
-          bg: colors.bg,
-          surface: colors.sheet2,
-          line: colors.line,
-          text: colors.text,
-          text2: colors.text2,
-          muted: colors.muted,
-          accent: colors.accent,
-          good: colors.good,
-          bad: colors.danger,
-          warn: colors.warn,
-        },
-      }),
-    [props.serverUrl, scheme, key, colors, scale, sans, mono, viewerJs, origins],
+    () => buildHostHtml({ serverUrl: props.serverUrl, ...firstLook, key, ...(viewerJs ? { viewerJs } : {}), fileOrigins: origins }),
+    [props.serverUrl, firstLook, key, viewerJs, origins],
   );
 
   const window = useWindowDimensions();
@@ -225,6 +207,7 @@ export function PostWebView(props: Props) {
     switch (m.type) {
       case "ready":
         drawn.current = null;
+        drawnNew();
         setReady(true);
         setLoads((n) => n + 1);
         props.onFull(false);
@@ -283,6 +266,9 @@ export function PostWebView(props: Props) {
         break;
       case "where":
         props.onWhere?.(m.id, m.px);
+        break;
+      case "places":
+        props.onPlaces?.(m.list);
         break;
       case "error":
         break;

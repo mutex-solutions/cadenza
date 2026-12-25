@@ -18,8 +18,8 @@ export function useSpokenOnIOS(text: string | null | undefined): void {
   }, [text]);
 }
 
-/** A line of text a screen reader says when it appears or changes. */
-export function LiveText(props: ComponentProps<typeof Text>) {
-  useSpokenOnIOS(props.accessibilityLabel ?? words(props.children));
-  return <Text {...props} accessibilityLiveRegion="polite" />;
+/** A line of text a screen reader says when it appears or changes, but not while it is quiet. */
+export function LiveText({ quiet, ...props }: ComponentProps<typeof Text> & { quiet?: boolean }) {
+  useSpokenOnIOS(quiet ? "" : (props.accessibilityLabel ?? words(props.children)));
+  return <Text {...props} accessibilityLiveRegion={quiet ? "none" : "polite"} />;
 }

@@ -58,6 +58,7 @@ export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
 export { isGone, sameText } from "./artifact/draftTexts.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
+export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { NoteHold, NoteWaits } from "./artifact/noteHold.ts";
 export type { NoteHoldState, OldDraft } from "./artifact/noteHold.ts";
 export { accessLine, copyWaitLine, mergeStrip, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
@@ -105,6 +106,7 @@ export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
+export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
 export {
   answerBody,
   arrivedSpots,

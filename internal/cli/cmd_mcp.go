@@ -44,9 +44,7 @@ func printRemoteMCP(ctx context.Context, a *App, f *flags) error {
 		return err
 	}
 	out := remoteMCP{URL: strings.TrimRight(c.server, "/") + "/api/mcp", Headers: map[string]string{"Authorization": "Bearer " + c.sessionKey}}
-	enc := json.NewEncoder(a.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(out)
+	return json.NewEncoder(a.Stdout).Encode(out)
 }
 
 // localBackend runs MCP tools through the same code as the CLI commands.
@@ -190,7 +188,7 @@ func (b *localBackend) List(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cliOpener{c: c}.List(ctx)
+	return newOpener(c, 0, "").List(ctx)
 }
 
 // Open reads an artifact, saving its files as `cadenza open` does, or asks
@@ -202,11 +200,12 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 		return nil, err
 	}
 	ask.Wait = wait
-	res, err := mcptools.OpenFor(ctx, newOpener(c, wait, in.DecisionsBefore), ask)
+	o := newOpener(c, wait, in.DecisionsBefore)
+	res, err := mcptools.OpenFor(ctx, o, ask)
 	if err != nil || res.Content == nil {
 		return res, err
 	}
-	return b.a.showOpened(ctx, c, res, in.HTML)
+	return b.a.showOpened(ctx, o, res, in.HTML)
 }
 
 func (b *localBackend) Templates(ctx context.Context, name string) (any, error) {

@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +19,8 @@ import (
 )
 
 // questionServer keeps the server's rules about questions in memory: how
-// many one session may have open, and that closed ones can't be taken back.
+// many one session may have open, that answered and dismissed ones can't be
+// taken back, and that taking one back twice is fine.
 // Every other call succeeds with an empty answer.
 type questionServer struct {
 	mu   sync.Mutex
@@ -86,19 +88,25 @@ func (s *questionServer) withdraw(w http.ResponseWriter, r *http.Request, key st
 		reply(w, http.StatusBadGateway, "nothing was withdrawn")
 		return
 	}
+	var out spec.WithdrawOutput
 	for _, id := range in.IDs {
-		if q := s.all[id]; q == nil || q.session != key {
+		switch q := s.all[id]; {
+		case q == nil || q.session != key:
 			reply(w, http.StatusNotFound, id+" is not yours")
 			return
-		} else if q.status != spec.QuestionOpen {
+		case q.status == spec.QuestionWithdrawn:
+			out.Already = append(out.Already, id)
+		case q.status != spec.QuestionOpen:
 			reply(w, http.StatusConflict, id+" is already "+q.status)
 			return
+		default:
+			out.Withdrawn = append(out.Withdrawn, id)
 		}
 	}
-	for _, id := range in.IDs {
+	for _, id := range out.Withdrawn {
 		s.close(id, spec.QuestionWithdrawn)
 	}
-	reply(w, http.StatusOK, spec.WithdrawOutput{Withdrawn: in.IDs})
+	reply(w, http.StatusOK, out)
 }
 
 func (s *questionServer) decide(w http.ResponseWriter, id, status string) {
@@ -208,11 +216,7 @@ func TestAQuestionClosedMeanwhileDoesNotStopTheNextAction(t *testing.T) {
 func TestQuestionsAFailedWithdrawLeftAreTakenBackLater(t *testing.T) {
 	s := newQuestionServer()
 	w := worldOn(s)
-	for i := range 3 {
-		if _, err := w.c.Do(t.Context(), w.ask("probe", w.askAbout(w.fixtureFor(i), i)), nil); err != nil {
-			t.Fatal(err)
-		}
-	}
+	askThree(t, w)
 	s.failWithdraws = 1
 	if err := w.takeBack(t.Context(), 0); err == nil || s.open["probe"] != 3 {
 		t.Fatalf("the failed withdraw: %v, %d open", err, s.open["probe"])
@@ -220,4 +224,186 @@ func TestQuestionsAFailedWithdrawLeftAreTakenBackLater(t *testing.T) {
 	if err := w.takeBack(t.Context(), 0); err != nil || s.open["probe"] != 0 {
 		t.Fatalf("the next one: %v, %d open", err, s.open["probe"])
 	}
+}
+
+// failing is s behind a server that refuses the first n calls whose path ends
+// in suffix, before they change anything.
+func failing(s *questionServer, suffix string, n int) http.Handler {
+	var mu sync.Mutex
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		fail := n > 0 && strings.HasSuffix(r.URL.Path, suffix)
+		if fail {
+			n--
+		}
+		mu.Unlock()
+		if fail {
+			reply(rw, http.StatusServiceUnavailable, "out of order")
+			return
+		}
+		s.ServeHTTP(rw, r)
+	})
+}
+
+// askThree asks q_0, q_1 and q_2 as the probe.
+func askThree(t *testing.T, w *World) {
+	t.Helper()
+	for i := range 3 {
+		if _, err := w.c.Do(t.Context(), w.ask("probe", w.askAbout(w.fixtureFor(i), i)), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (s *questionServer) statuses(ids ...string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, id := range ids {
+		out = append(out, s.all[id].status)
+	}
+	return strings.Join(out, " ")
+}
+
+// One question the owner answered meanwhile: the answer stands and the
+// others are taken back.
+func TestOnlyTheOpenQuestionsAreTakenBack(t *testing.T) {
+	s := newQuestionServer()
+	w := worldOn(s)
+	askThree(t, w)
+	s.loseAnswers = 1
+	if _, err := w.c.Do(t.Context(), w.answer("q_1", spec.AnswerInput{Choice: "a"}), nil); err == nil {
+		t.Fatal("the answer's response was not lost")
+	}
+	if err := w.takeBack(t.Context(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.statuses("q_0", "q_1", "q_2"); got != "withdrawn answered withdrawn" {
+		t.Errorf("the questions are %s", got)
+	}
+}
+
+// Taking back again what was already taken back is no conflict, as on the real server.
+func TestTheStandInTakesBackAQuestionTwice(t *testing.T) {
+	s := newQuestionServer()
+	w := worldOn(s)
+	askThree(t, w)
+	if err := w.withdraw(t.Context(), "probe", []string{"q_0"}); err != nil {
+		t.Fatal(err)
+	}
+	var out spec.WithdrawOutput
+	again := Call{Method: "POST", Path: "/api/v1/questions/withdraw", Token: "probe", Body: spec.WithdrawInput{IDs: []string{"q_0", "q_1"}}}
+	if _, err := w.c.Do(t.Context(), again, &out); err != nil || len(out.Already) != 1 || len(out.Withdrawn) != 1 {
+		t.Errorf("again: %v, already %v, withdrawn %v", err, out.Already, out.Withdrawn)
+	}
+}
+
+// Answers that fail leave the questions their setup asked open: the next
+// action takes them back first, so one broken action doesn't break another.
+func TestQuestionsOfABrokenActionAreTakenBackBeforeTheNext(t *testing.T) {
+	s := newQuestionServer()
+	w := worldOn(failing(s, "/answer", 200+warmCalls))
+	a, _ := byName("answer")
+	if r := probe(t.Context(), w, a, 200); r.Errors != 200 || s.open["probe"] != 200+warmCalls {
+		t.Fatalf("the broken action: %d errors, %d questions left open", r.Errors, s.open["probe"])
+	}
+	if r := probe(t.Context(), w, a, 200); r.SetupError != "" || r.Errors > 0 {
+		t.Errorf("the next one: %d errors (%s), setup: %s", r.Errors, r.FirstError, r.SetupError)
+	}
+}
+
+// A setup that breaks halfway leaves the questions it had asked: the next action takes them back.
+func TestQuestionsOfABrokenSetupAreTakenBackBeforeTheNext(t *testing.T) {
+	s := newQuestionServer()
+	fourth := 0
+	w := worldOn(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/questions" {
+			if fourth++; fourth == 4 {
+				reply(rw, http.StatusServiceUnavailable, "out of order")
+				return
+			}
+		}
+		s.ServeHTTP(rw, r)
+	}))
+	a, _ := byName("answer")
+	if r := probe(t.Context(), w, a, 20); r.SetupError == "" || s.open["probe"] != 3 {
+		t.Fatalf("the broken setup: %q, %d questions left open", r.SetupError, s.open["probe"])
+	}
+	next, _ := byName("me")
+	if r := probe(t.Context(), w, next, 1); r.SetupError != "" {
+		t.Fatal(r.SetupError)
+	}
+	if got := s.statuses("q_0", "q_1", "q_2"); got != "withdrawn withdrawn withdrawn" {
+		t.Errorf("the questions are %s", got)
+	}
+}
+
+// Calls that fail in one lot don't stop the next lot's setup, so the report
+// names the failing call and not the limit of open questions.
+func TestFailedCallsOfOneLotDoNotStopTheNext(t *testing.T) {
+	for _, name := range []string{"answer", "dismiss"} {
+		s := newQuestionServer()
+		w := worldOn(failing(s, "/"+name, 100))
+		a, _ := byName(name)
+		r := probe(t.Context(), w, a, 1000)
+		if r.SetupError != "" || r.Errors != 100-warmCalls || r.Latency.N != 1000-r.Errors || !strings.Contains(r.FirstError, "out of order") {
+			t.Errorf("%s: %d samples, %d errors (%s), setup: %s", name, r.Latency.N, r.Errors, r.FirstError, r.SetupError)
+		}
+	}
+}
+
+// What was measured before a later setup failed stays in the result.
+func TestAFailedLaterSetupKeepsTheSamplesBeforeIt(t *testing.T) {
+	setups := 0
+	a := Action{Name: "x", Endpoint: "me", SetupFor: 10, Setup: func(context.Context, *World, int) error {
+		if setups++; setups > 1 {
+			return errors.New("refused")
+		}
+		return nil
+	}, Call: func(*World, int) Call { return Call{Method: "GET", Path: "/api/v1/me"} }}
+	if r := probe(t.Context(), worldOn(newQuestionServer()), a, 100); r.SetupError != "refused" || r.Latency.N != 10-warmCalls {
+		t.Errorf("%d samples, setup: %s", r.Latency.N, r.SetupError)
+	}
+}
+
+// While an agent waits for an answer, a background agent that tidies up
+// leaves that question alone, however many others the session has open.
+func TestTidyingUpLeavesTheQuestionAnAgentWaitsFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newQuestionServer()
+		var w *World
+		w = worldOn(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/wait") {
+				if err := w.takeBack(r.Context(), takeBackAt); err != nil {
+					t.Error(err)
+				}
+			}
+			s.ServeHTTP(rw, r)
+		}))
+		for i := range takeBackAt - 1 {
+			if _, err := w.c.Do(t.Context(), w.ask("probe", w.askAbout(w.fixtureFor(i), i)), nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := answerToWait(t.Context(), w, 0); err != nil {
+			t.Errorf("%v; the question is %s", err, s.statuses("q_49"))
+		}
+	})
+}
+
+// Answers that fail while an agent waits leave their questions open: they
+// are taken back along the way, before the session reaches its limit.
+func TestFailedLiveAnswersDoNotFillTheSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newQuestionServer()
+		w := worldOn(failing(s, "/answer", 1000))
+		a, _ := byName("answer-to-wait")
+		r := probe(t.Context(), w, a, 400)
+		if r.Errors != 400 || s.most > takeBackAt {
+			t.Errorf("%d errors, at most %d questions open at once", r.Errors, s.most)
+		}
+		if err := w.takeBack(t.Context(), 0); err != nil || s.open["probe"] != 0 {
+			t.Errorf("at the end: %v, %d open", err, s.open["probe"])
+		}
+	})
 }

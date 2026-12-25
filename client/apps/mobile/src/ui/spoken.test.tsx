@@ -39,6 +39,13 @@ describe("what a screen reader says by itself", () => {
     expect(screen.getByText("Server down.").props.accessibilityLiveRegion).toBe("polite");
     expect(said()).toEqual([]);
   });
+  it("isn't said while it is quiet", async () => {
+    await render(<LiveText>1 of 3</LiveText>);
+    await screen.rerender(<LiveText quiet>2 of 3</LiveText>);
+    expect(said()).toEqual(["1 of 3"]);
+    await screen.rerender(<LiveText>3 of 3</LiveText>);
+    expect(said()).toEqual(["1 of 3", "3 of 3"]);
+  });
   it("covers a note's result and a form's error, not an explanation or a countdown", async () => {
     await render(
       <>
