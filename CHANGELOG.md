@@ -25,6 +25,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: a second tap on **Skip** no longer undoes the skip.
 - Phone: questions at the top of an artifact show bold, italic and code, and their links open.
 - Phone: "Agents can now make public links" is a card over the library now. It no longer pushes the rows down.
+- Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
+- Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
+- Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
 - Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
 
 ### Agents and the CLI
