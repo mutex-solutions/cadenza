@@ -57,7 +57,7 @@ describe("Send all", () => {
             { question_id: "a", choice: "Red", session_id: CLAUDE.session_id },
             { question_id: "b", choice: "Red", session_id: CODEX.session_id },
           ],
-          comments: [{ post_id: "p1", kind: "note", text: "Shorter", session_id: CLAUDE.session_id }],
+          comments: [{ post_id: "p1", kind: "note", text: "Shorter", session_id: CLAUDE.session_id, send_id: expect.any(String) }],
         }),
       },
     ]);
@@ -108,7 +108,7 @@ describe("Send all", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Send to Claude Code on laptop" }));
     await press("list-send-all");
     expect(s.sent("send-answers")[0]).toMatchObject({
-      body: { comments: [{ post_id: "p1", kind: "note", text: "Shorter", session_id: CLAUDE.session_id }] },
+      body: { comments: [{ post_id: "p1", kind: "note", text: "Shorter", session_id: CLAUDE.session_id, send_id: expect.any(String) }] },
     });
   });
 });

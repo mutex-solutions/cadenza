@@ -184,6 +184,40 @@ func sentOnce(t *testing.T, f *fixture, out library.ShowOutput, in library.SendA
 	}
 }
 
+// A comment another tab sent already is not stored again, though this tab's
+// send is another one; taken back, it stays away. Changed words are a new
+// comment, and one without an id, from an older app, is always stored.
+func TestQueuedCommentIsStoredOnceOverSends(t *testing.T) {
+	f := setup(t)
+	out := f.postAsking(t, "r1", manyQuestions(1))
+	send := func(sendID, commentID, text string) library.SendAnswersOutput {
+		return f.send(t, out.ThreadID, library.SendAnswersInput{SendID: sendID, Comments: []library.QueuedComment{
+			{PostID: out.PostID, Kind: librarydomain.ReplyNote, Text: text, SendID: commentID}}})
+	}
+	stored := func(want int) {
+		t.Helper()
+		if v := f.thread(t, out.ThreadID); len(v.Replies) != want {
+			t.Fatalf("%d comments stored, want %d", len(v.Replies), want)
+		}
+	}
+	first := send("tab-one-1", "comment-1", "Shorter")
+	second := send("tab-two-1", "comment-1", "Shorter")
+	if second.Replayed || !reflect.DeepEqual(second.Replies, first.Replies) {
+		t.Fatalf("the other tab's send returned %+v, want the reply of %+v", second, first)
+	}
+	stored(1)
+	if err := f.Library.TakeBack(ctx, f.owner, first.Replies[0].ReplyID); err != nil {
+		t.Fatal(err)
+	}
+	send("tab-two-2", "comment-1", "Shorter")
+	stored(0)
+	send("tab-two-3", "comment-1", "Shorter still")
+	stored(1)
+	send("old-app-1", "", "Shorter still")
+	send("old-app-2", "", "Shorter still")
+	stored(3)
+}
+
 // A retry after a take-back does not answer the question again.
 func TestSendRetryAfterTakeBack(t *testing.T) {
 	f := setup(t)

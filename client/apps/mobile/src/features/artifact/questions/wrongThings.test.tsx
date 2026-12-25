@@ -64,7 +64,7 @@ describe("a decision and its comments", () => {
       {
         params: { id: "t1" },
         body: expect.objectContaining({
-          comments: [{ post_id: "p2", kind: "note", text: "Shorter" }],
+          comments: [{ post_id: "p2", kind: "note", text: "Shorter", send_id: expect.any(String) }],
           review: { question_id: "ok", verdict: "approve", post_id: "p2" },
         }),
       },
