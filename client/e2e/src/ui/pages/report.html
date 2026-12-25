@@ -1,0 +1,10 @@
+<h1>Weekly sync report</h1>
+<p>Checked 14 services on Monday. Twelve are fine, two need a look. See <a href="https://example.org/runbook">the runbook</a>.</p>
+<h2>What changed</h2>
+<ul><li>Queue workers moved to the new pool</li><li>Backups now run at 02:00</li><li><code>retry_limit</code> went from 3 to 5</li></ul>
+<table><tr><th>Service</th><th>State</th><th>p95</th></tr><tr><td>api</td><td>ok</td><td>120 ms</td></tr><tr><td>worker</td><td>slow</td><td>940 ms</td></tr><tr><td>mail</td><td>ok</td><td>80 ms</td></tr></table>
+<h2>Config</h2>
+<pre>retry_limit = 5
+pool = "blue"</pre>
+<blockquote>Nothing here needs a decision today.</blockquote>
+<hr><p><small>Made by the nightly agent.</small></p>

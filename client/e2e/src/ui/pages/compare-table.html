@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Queue comparison</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;max-width:900px;margin:40px auto;padding:0 20px;color:#333;background:#fff}
+h1{border-bottom:2px solid #eee;padding-bottom:10px}
+table{width:100%;border-collapse:collapse;margin:20px 0;font-size:14px}
+th{background:#f5f5f5;text-align:left;padding:10px 12px;border:1px solid #ddd;font-weight:600}
+td{padding:10px 12px;border:1px solid #ddd}
+tr:nth-child(even) td{background:#fafafa}
+td.yes{background:#d4edda!important;color:#155724;font-weight:600}
+td.no{background:#f8d7da!important;color:#721c24;font-weight:600}
+td.meh{background:#fff3cd!important;color:#856404}
+.winner{background:#e8f5e9;border:1px solid #a5d6a7;padding:12px 16px;border-radius:6px}
+small{color:#888}
+</style></head><body>
+<h1>Which job queue?</h1><p>Three candidates against what we need. <small>Checked on the staging cluster.</small></p>
+<table><tr><th>Need</th><th>Postgres (SKIP LOCKED)</th><th>Redis Streams</th><th>SQS</th></tr>
+<tr><td>No new service</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+<tr><td>Exactly once</td><td class="yes">Yes, in a transaction</td><td class="meh">With care</td><td class="meh">FIFO only</td></tr>
+<tr><td>10k jobs/s</td><td class="no">About 3k</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+<tr><td>Delayed jobs</td><td class="yes">Yes</td><td class="meh">Needs a sorted set</td><td class="yes">Up to 15 min</td></tr>
+<tr><td>Cost per month</td><td>$0</td><td>$140</td><td>$60</td></tr></table>
+<div class="winner"><strong>Recommendation:</strong> Postgres. We run 200 jobs/s at peak.</div>
+</body></html>

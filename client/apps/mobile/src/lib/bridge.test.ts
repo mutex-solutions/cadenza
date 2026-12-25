@@ -59,6 +59,11 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage(JSON.stringify({ type: "resolve", id: 3, sha256: SHA }))).toEqual({ type: "resolve", id: 3, sha256: SHA });
     expect(parseBridgeMessage(JSON.stringify({ type: "open", url: "https://go.dev" }))).toEqual({ type: "open", url: "https://go.dev" });
     expect(parseBridgeMessage(JSON.stringify({ type: "marker", id: "r_1" }))).toEqual({ type: "marker", id: "r_1" });
+    expect(parseBridgeMessage(JSON.stringify({ type: "pageLook", sha256: SHA, look: "original", more: 1 }))).toEqual({
+      type: "pageLook",
+      sha256: SHA,
+      look: "original",
+    });
     expect(parseBridgeMessage(JSON.stringify({ type: "spot", postId: "p_1", spot: null }))).toEqual({
       type: "spot",
       postId: "p_1",
@@ -101,6 +106,8 @@ describe("parseBridgeMessage", () => {
       JSON.stringify({ type: "open", url: "javascript:alert(1)" }),
       JSON.stringify({ type: "open", url: "intent://x" }),
       JSON.stringify({ type: "marker", id: "<script>" }),
+      JSON.stringify({ type: "pageLook", sha256: "../etc", look: "theme" }),
+      JSON.stringify({ type: "pageLook", sha256: SHA, look: "url(//evil)" }),
       JSON.stringify({ type: "spot", postId: "p 1", spot: null }),
       JSON.stringify({ type: "spot", postId: "p_1", spot: { attachment: "0" } }),
       JSON.stringify({ type: "error", message: 5 }),

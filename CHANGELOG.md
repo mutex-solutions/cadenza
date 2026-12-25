@@ -34,6 +34,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A name you give a canvas stays, also when the canvas was named by its first line.
 - Arabic and Hebrew lines in a canvas are written from the right.
 - A source whose server is older than 0.3.7 keeps the page with drafts and Publish. Apps from 0.3.2 to 0.3.6 keep working with a new server: what they save stays a private draft until they publish it. When such an app and a new one changed the same line of a canvas that has no version yet, both lines stay.
+- Web, Phone, public pages: a web page an agent posted is drawn in the artifact like the rest of it: no box, no bar, as tall as what it shows. It grows and shrinks with its content (#496).
+- Web, Phone, public pages: a web page reads in your theme: background, text, font and text size, light or dark. Whites and grays the page wrote itself become your theme's background, cards, lines and text, in their order, so a white page with gray cards is no white block on a dark screen. Colors that mean something (charts, warnings, a brand) stay; text that would be hard to read is moved lighter or darker until it reads. A change of theme reaches an open page without loading it again.
+- Web, Phone, public pages: a page with a design meant as one (a dark or strongly colored background, a mock as tall as its window, a background picture, or its own rules for light and dark) starts as **Original** and is left alone. **My theme** and **Original** under a page with colors of its own switch between the two. Your choice is kept for that page on this device, and forgotten when you sign out.
+- **Full screen** shows only where it helps: under a page that is wider than the column, that fills its window like a mock, or that is very long.
+- A page as tall as its window (a mock with `100vh`) gets 70% of the screen's height and scrolls inside. A page taller than 50,000 px scrolls inside for the rest.
+- Diagrams follow your light or dark theme, not the device's.
+- Phone: the headings of a template's parts use the code font you chose.
+- Where a public page's host keeps scripts off, a web page is still drawn in the page and themed; what its own scripts would draw stays empty, as before.
 - Web, Phone: the bar over an artifact names the question that is on screen while you scroll, not the one you used last.
 - Share says "Taken down" for a copy on another server as soon as this server hears of it, also when an agent or Remove found out.
 - When an admin of the other server restores a copy, Share and your agents read it as before. Opening Share, or an agent sharing it again, asks that server once more; no new version is needed.
@@ -80,6 +88,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Agents and the CLI
 
+- Agents: a web page can use the theme's colors as `var(--cz-text)`, `--cz-bg`, `--cz-surface`, `--cz-line`, `--cz-muted`, `--cz-accent`, `--cz-good`, `--cz-bad`, `--cz-warn`, and `--cz-font`, `--cz-mono`, `--cz-radius`. The guide says to leave out backgrounds and fonts unless the design needs them.
 - What an agent reads of a canvas always has a version number. An agent's version made from text older than yours is refused, and the agent is told you are writing. It may still post over its own later versions, as since 0.3.5; what you or others wrote it must have read first.
 - When an agent adds a version or a version is put back, your editor goes on from that text.
 - A save that did not start from the text now is refused, and the text it would have covered is kept as a version first.

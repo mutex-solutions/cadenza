@@ -10,6 +10,8 @@ import { newBridgeKey } from "../../native/bridgeKey";
 import { fileOrigins, sawFileLink } from "../../lib/fileOrigins";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { fileHints } from "../../lib/kept/files";
+import { keepPageLook, readPageLooks, type PageLooks } from "../../lib/pageLooks";
+import { secureStore } from "../../native/secureStore";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { usePageLook } from "./usePageLook";
@@ -101,6 +103,15 @@ export function PostWebView(props: Props) {
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const viewerJs = useViewerScript(props.viewer);
+  // What the reader chose before for single web pages; the page is built once they are read.
+  const [looks, setLooks] = useState<PageLooks | null>(null);
+  useEffect(() => {
+    let live = true;
+    void readPageLooks(secureStore).then((kept) => live && setLooks(kept));
+    return () => {
+      live = false;
+    };
+  }, []);
   const [ready, setReady] = useState(false);
   // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
   const [loads, setLoads] = useState(0);
@@ -109,8 +120,16 @@ export function PostWebView(props: Props) {
   const key = useMemo(newBridgeKey, []);
   const { firstLook, drawnNew } = usePageLook(web, ready, loads);
   const html = useMemo(
-    () => buildHostHtml({ serverUrl: props.serverUrl, ...firstLook, key, ...(viewerJs ? { viewerJs } : {}), fileOrigins: origins }),
-    [props.serverUrl, firstLook, key, viewerJs, origins],
+    () =>
+      buildHostHtml({
+        serverUrl: props.serverUrl,
+        ...firstLook,
+        key,
+        ...(viewerJs ? { viewerJs } : {}),
+        fileOrigins: origins,
+        ...(looks ? { pageLooks: looks } : {}),
+      }),
+    [props.serverUrl, firstLook, key, viewerJs, origins, looks],
   );
 
   const window = useWindowDimensions();
@@ -251,6 +270,10 @@ export function PostWebView(props: Props) {
       case "fullscreen":
         props.onFull(m.on);
         break;
+      case "pageLook":
+        // Kept for the next time; the open page already shows it.
+        void keepPageLook(secureStore, m.sha256, m.look);
+        break;
       case "page":
         pageOf.current[m.postId] = { page: m.page };
         props.onPage?.(m);
@@ -290,7 +313,7 @@ export function PostWebView(props: Props) {
       style={[full ? StyleSheet.absoluteFill : { height: Math.max(height, ready ? 1 : 160) }, { backgroundColor: colors.bg }]}
     >
       {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
-      {mounted && viewerJs !== null ? (
+      {mounted && viewerJs !== null && looks !== null ? (
         <Web
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}

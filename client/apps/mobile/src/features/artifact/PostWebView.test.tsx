@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { Dimensions, Linking } from "react-native";
-import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
+import { act, fireEvent, render as renderBare, screen, waitFor } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import type { HostQuestion } from "../../lib/hostQuestions";
 import { PostWebView } from "./PostWebView";
@@ -21,6 +21,15 @@ jest.mock("react-native-webview", () => {
   }
   return { WebView };
 });
+
+const mockKept: Record<string, string> = {};
+jest.mock("../../native/secureStore", () => ({
+  secureStore: {
+    getItemAsync: async (k: string) => mockKept[k] ?? null,
+    setItemAsync: async (k: string, v: string) => void (mockKept[k] = v),
+    deleteItemAsync: async (k: string) => void delete mockKept[k],
+  },
+}));
 
 const POSTS: HostPost[] = [{ id: "p1", title: "First draft", summary_html: "<p>The &amp; cut</p>", attachments: [] }];
 const MARKERS: Record<string, HostMarker[]> = { p1: [{ id: "r1", spot: { attachment: 0 }, label: "1" }] };
@@ -49,6 +58,7 @@ const send = (msg: object) => post({ ...msg, k: "test-key" });
 
 beforeEach(() => {
   mockInject.mockReset();
+  for (const k of Object.keys(mockKept)) delete mockKept[k];
 });
 
 describe("PostWebView", () => {
@@ -61,6 +71,23 @@ describe("PostWebView", () => {
     expect(part).toHaveBeenCalledWith("chart");
     expect(mockInject).toHaveBeenCalledWith(jsCall("part", "chart", "window.CadenzaViewerLazy={chart:{}}"));
     expect(mockInject).toHaveBeenCalledWith(jsCall("part", "diagram", null));
+  });
+  it("builds the page with the looks the reader chose for web pages, and keeps a new choice", async () => {
+    mockKept["cadenza.page-look"] = JSON.stringify([[SHA, "original"]]);
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    await waitFor(() => expect(webPage()).toContain(`var LOOKS = {"${SHA}":"original"};`));
+    await send({ type: "pageLook", sha256: "b".repeat(64), look: "theme" });
+    await waitFor(() =>
+      expect(JSON.parse(mockKept["cadenza.page-look"]!)).toEqual([
+        [SHA, "original"],
+        ["b".repeat(64), "theme"],
+      ]),
+    );
+    // An agent's page can't sign a message, so it can't set a look.
+    await post({ type: "pageLook", sha256: "c".repeat(64), look: "theme" });
+    await frames();
+    expect(mockKept["cadenza.page-look"]).not.toContain("ccc");
   });
   it("hands the page the text of a kept file it asks to read, or nothing when it isn't kept", async () => {
     const readKept = jest.fn(async (sha256: string) => (sha256 === SHA ? "a,b\n1,2" : undefined));
@@ -154,9 +181,15 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
   it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
+    // The frames are held here: on a busy machine real ones pass while the screen is drawn.
+    const held: FrameRequestCallback[] = [];
+    const ask = jest.spyOn(globalThis, "requestAnimationFrame").mockImplementation((f) => held.push(f));
     await render(<PostWebView {...setup()} />);
     expect(screen.queryByTestId("webview")).toBeNull();
-    await frames();
+    await act(async () => held.shift()?.(0));
+    expect(screen.queryByTestId("webview")).toBeNull();
+    await act(async () => held.shift()?.(0));
+    ask.mockRestore();
     const web = screen.getByTestId("webview");
     expect(web.props.source).toEqual(expect.objectContaining({ baseUrl: "https://cadenza.test" }));
     expect(web.props.domStorageEnabled).toBe(false);

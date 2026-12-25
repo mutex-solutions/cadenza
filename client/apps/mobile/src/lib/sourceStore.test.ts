@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addSource } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
+import { keepPageLook } from "./pageLooks";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
 import { STORE_KEYS, accountKey, shareDestKey, syncNewCopiesKey, unsavedCanvasKey, unsentKey } from "./storeKeys";
@@ -153,6 +154,35 @@ describe("who signs in to a source", () => {
     mem.data.set(syncNewCopiesKey("home"), "1");
     expect(await store.signedInAs("home", "ana", true)).toBe(true);
     expect(mem.data.has(syncNewCopiesKey("home"))).toBe(false);
+  });
+
+  it("forgets how web pages were shown when a person signs out, not when the server ended their sign-in", async () => {
+    const { mem, store } = setup();
+    mem.data.set(STORE_KEYS.pageLook, "kept");
+    await store.signOut("home", true);
+    expect(mem.data.get(STORE_KEYS.pageLook)).toBe("kept");
+    await store.signOut("home");
+    expect(mem.data.has(STORE_KEYS.pageLook)).toBe(false);
+  });
+
+  it("forgets a choice for a web page that was being kept while the person signed out", async () => {
+    const { mem, store } = setup();
+    await Promise.all([keepPageLook(mem, "a".repeat(64), "original"), store.signOut("home")]);
+    expect(mem.data.has(STORE_KEYS.pageLook)).toBe(false);
+  });
+
+  it("signs out also when how web pages were shown can't be deleted", async () => {
+    const { mem, store } = setup();
+    await store.setToken("home", { kind: "password", token: "t" });
+    const stored = [...mem.data.keys()].filter((k) => k.includes("token"));
+    expect(stored).toHaveLength(1);
+    const remove = mem.deleteItemAsync;
+    mem.deleteItemAsync = async (k) => {
+      if (k === STORE_KEYS.pageLook) throw new Error("storage is busy");
+      await remove(k);
+    };
+    await expect(store.signOut("home")).rejects.toThrow("storage is busy");
+    expect(mem.data.has(stored[0]!)).toBe(false);
   });
 
   it("says when a person signed out, until told to stop", async () => {

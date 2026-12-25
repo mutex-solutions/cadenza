@@ -19,7 +19,7 @@ const SELECTOR: Record<string, string> = {
   diff: ".cz-diff .cz-line",
   diagram: ".cz-diagram pre.cz-source",
   file: ".cz-file button",
-  webpage: ".cz-webpage .cz-frame-wrap",
+  webpage: ".cz-webpage .cz-page",
   links: ".cz-links a[href]",
   choices: ".cz-choice h4",
 };

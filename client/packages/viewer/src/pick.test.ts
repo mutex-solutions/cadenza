@@ -119,7 +119,7 @@ describe("pickSpot", () => {
     await flush();
     await flush();
     expect(el.querySelector("iframe")).not.toBeNull();
-    const overlay = el.querySelector(".cz-frame-wrap .cz-overlay")!;
+    const overlay = el.querySelector(".cz-page .cz-overlay")!;
     box(overlay.parentElement!, 0, 100, 400, 400);
     const p = v.pickSpot();
     press(overlay, 100, 300);

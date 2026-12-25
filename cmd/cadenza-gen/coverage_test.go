@@ -26,7 +26,8 @@ func specContract() contract {
 
 var (
 	mentionedCommand = regexp.MustCompile(`cadenza ([a-z][a-z-]*)`)
-	mentionedFlag    = regexp.MustCompile(`--([a-z][a-z-]*)`)
+	// Not a CSS variable, as in var(--cz-text).
+	mentionedFlag = regexp.MustCompile(`(?:^|[^(])--([a-z][a-z-]*)`)
 )
 
 // coverageProblems lists every agent command, flag, exit code and MCP tool
