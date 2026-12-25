@@ -40,14 +40,14 @@ const CSS = `
 .cz-checklist li[data-done="true"] .cz-md{color:var(--_muted);text-decoration:line-through}
 .cz-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .cz-pick-area{position:relative;display:block;max-width:100%}
+.cz-image:has(img){width:fit-content}
 .cz-image img{display:block;max-width:100%;height:auto;border-radius:var(--_r);outline:1px solid var(--_line);outline-offset:-1px;background:var(--_surface);cursor:zoom-in}
 .cz-gallery{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
 .cz-gallery-item{margin:0;min-width:0;flex:0 0 min(85%,420px);scroll-snap-align:start}
-.cz-gallery-item .cz-image{width:fit-content}
 figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-compare-block{margin:0}
 .cz-compare{display:grid;grid-template-columns:minmax(0,auto);overflow:hidden;border-radius:var(--_r);border:1px solid var(--_line)}
-.cz-compare>.cz-image{grid-area:1/1}
+.cz-compare>.cz-image{grid-area:1/1;width:auto}
 .cz-compare img{outline:0;border-radius:0;min-width:100%;cursor:default}
 .cz-compare-line,.cz-tag{z-index:1}
 .cz-compare-line{grid-area:1/1;justify-self:start;margin-left:var(--cz-split,50%);width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none}

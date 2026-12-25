@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_REPORT_REASON } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { mai, shared } from "./fixtures.ts";
 import { RequestRow } from "./RequestRow.tsx";
@@ -35,11 +34,31 @@ describe("RequestRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
     const dialog = screen.getByRole("dialog", { name: /^Block and report @/ });
     expect(f.of("POST", "/api/v1/shared/c1/decide")).toHaveLength(0);
-    expect((within(dialog).getByLabelText(/Why\?/) as HTMLTextAreaElement).maxLength).toBe(MAX_REPORT_REASON);
     fireEvent.change(within(dialog).getByLabelText(/Why\?/), { target: { value: "  spam  " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Block and report" }));
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }), "block"));
     expect(f.of("POST", "/api/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "block", reason: "spam" });
+  });
+  it("takes 1,000 characters of any kind, and with one more says so and blocks nobody", async () => {
+    const { services, f } = makeServices({
+      "POST /api/v1/shared/c1/decide": () => ({ body: shared({ state: "blocked" }) }),
+    });
+    renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
+    const dialog = screen.getByRole("dialog");
+    const why = within(dialog).getByLabelText(/Why\?/) as HTMLTextAreaElement;
+    const send = within(dialog).getByRole("button", { name: "Block and report" });
+    expect(why.maxLength).toBe(-1); // a browser would cut, and count some characters twice
+    fireEvent.change(why, { target: { value: "𠀀".repeat(1001) } });
+    expect(within(dialog).getByRole("status").textContent).toContain("At most 1,000 characters fit here, and this is 1,001.");
+    expect(why.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.click(send);
+    expect(f.of("POST", "/api/v1/shared/c1/decide")).toHaveLength(0);
+    fireEvent.change(why, { target: { value: "𠀀".repeat(1000) } });
+    expect(within(dialog).queryByRole("status")).toBeNull();
+    fireEvent.click(send);
+    await waitFor(() => expect(f.of("POST", "/api/v1/shared/c1/decide")).toHaveLength(1));
+    expect(f.of("POST", "/api/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "block", reason: "𠀀".repeat(1000) });
   });
   it("blocks nobody on Cancel", () => {
     const { services, f } = makeServices({});

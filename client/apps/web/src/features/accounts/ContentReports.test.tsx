@@ -146,6 +146,18 @@ describe("ContentReports", () => {
     expect(screen.queryByRole("button", { name: "Take down" })).toBeNull();
   });
 
+  it("doesn't say that a report about your own page waits for you", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({
+        body: { reports: [report({ own: true, name: "", email: "", details: "" }), report({ id: "rp_2", path: "/p/other" })] },
+      }),
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText("1 to decide · 1 for another admin")).toBeTruthy();
+    expect(screen.getAllByText(/waiting for another admin/)).toHaveLength(1);
+    expect(screen.getAllByText(/waiting for you/)).toHaveLength(1);
+  });
+
   it("shows a retryable error when reports fail to load", async () => {
     let fail = true;
     const { services } = makeServices({

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { checkServerUrl, connectionLine, sourceId } from "@cadenza/app-state";
-import { Button, Dialog, SwitchRow, TextField } from "@cadenza/ui-web";
+import { Button, Dialog, SwitchRow, TextField, useOpeningClick } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { rememberAlso } from "./also.ts";
 import { useSources } from "./useSources.ts";
@@ -19,6 +19,7 @@ export function AddSourceDialog() {
   const [found, setFound] = useState<{ host: string; mode: string }>();
   const [sync, setSync] = useState(false);
   const [publish, setPublish] = useState(false);
+  useOpeningClick(!!found); // Continue becomes Add and sign in
   if (!adding) return null;
   const back = () => {
     setFound(undefined);

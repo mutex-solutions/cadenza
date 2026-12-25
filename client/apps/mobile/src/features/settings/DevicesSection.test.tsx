@@ -4,6 +4,7 @@ import { ApiError } from "@cadenza/app-transport";
 import { SafeArea } from "../../test/safeArea";
 import { colorsFor } from "../../lib/palette";
 import { fakeClient, InSource } from "../../test/source";
+import { tap, withClock } from "../../test/tap";
 import { DevicesSection } from "./DevicesSection";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -88,6 +89,34 @@ describe("DevicesSection", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Deny Pixel 9 (Chrome), code 4 8 2, 1 9 3" }));
     await waitFor(() => expect(call).toHaveBeenCalledWith("trusted-device-deny", { body: { code: "482 193" } }));
     expect(screen.getByRole("button", { name: "Approve Work laptop" })).toBeTruthy();
+  });
+  it("a double tap on Approve approves one device, not also the next one, which moves up", async () => {
+    const base = answers("local");
+    const [first] = base["trusted-device-requests"].requests;
+    let requests = [first, { ...first, id: "r2", code: "KQ7-4XM", name: "Work laptop" }];
+    const approved: string[] = [];
+    const { client } = fakeClient({
+      ...base,
+      "trusted-device-requests": () => ({ requests }),
+      "trusted-device-approve": (o: { body: { code: string } }) => {
+        approved.push(o.body.code);
+        requests = requests.filter((r) => r?.code !== o.body.code);
+        return { id: "d2", name: "Pixel" };
+      },
+    });
+    await withClock(async (later) => {
+      await renderSection(client);
+      const pixel = await screen.findByRole("button", { name: "Approve Pixel 9 (Chrome)" });
+      later(5000);
+      await tap(pixel);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Approve Pixel 9 (Chrome)" })).toBeNull());
+      later(300);
+      await tap(screen.getByRole("button", { name: "Approve Work laptop" }));
+      expect(approved).toEqual(["482 193"]);
+      later(200);
+      await tap(screen.getByRole("button", { name: "Approve Work laptop" }));
+      expect(approved).toEqual(["482 193", "KQ7-4XM"]);
+    });
   });
   it("approves a typed code, denies and removes", async () => {
     const { client, call } = fakeClient(answers("local"));

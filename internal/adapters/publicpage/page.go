@@ -62,6 +62,9 @@ func writeCopy(b *strings.Builder, v view) {
 		b.WriteString("\n<div id=\"cz-view\" data-base=\"" + escText(v.Base) + `"`)
 		if v.Live != "" {
 			b.WriteString(` data-copy="` + escText(v.Live) + `"`)
+			if v.After > 0 {
+				b.WriteString(` data-after="` + strconv.FormatInt(v.After, 10) + `"`)
+			}
 		}
 		b.WriteString(" hidden></div>\n<script type=\"application/json\" id=\"cz-post\">" + scriptJSON(v.Post) + "</script>")
 	}

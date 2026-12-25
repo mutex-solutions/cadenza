@@ -19,7 +19,7 @@ func (s *Server) handlePublicPages(mux *http.ServeMux, svc adapters.Services) {
 		origins = append(origins, u.Scheme+"://"+u.Host) // files on disk are served here
 	}
 	pages := publicpage.New(publicpage.Deps{Sharing: svc.Sharing, Access: svc.Access, Accounts: svc.Accounts,
-		Signin: svc.Signin, Log: s.log, FileOrigins: origins, Cookie: httpapi.CookieName,
+		Signin: svc.Signin, Log: s.log, LastChange: s.bus.Released, FileOrigins: origins, Cookie: httpapi.CookieName,
 		SigninCookie: httpapi.BindingCookieName, SecureCookies: s.cfg.Secure(), PublicURL: s.cfg.PublicURL,
 		AppURL: s.cfg.webAppURL(), Human: svc.Human, GetApp: s.cfg.GetApp,
 		ClientIP: func(r *http.Request) string { return httpapi.ClientIP(r, s.cfg.TrustedProxies) }})

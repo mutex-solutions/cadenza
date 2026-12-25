@@ -118,15 +118,17 @@ func openStream(t *testing.T, url, token string, lastID int64) *sseClient {
 func (c *sseClient) read(body io.ReadCloser) {
 	defer body.Close()
 	defer close(c.ids)
-	sc := bufio.NewScanner(body)
-	for sc.Scan() {
+	var id int64
+	for sc := bufio.NewScanner(body); sc.Scan(); {
 		line := sc.Text()
-		if line == "event: ready" {
-			close(c.ready)
+		if v, ok := strings.CutPrefix(line, "id: "); ok {
+			id, _ = strconv.ParseInt(v, 10, 64)
 		}
-		if id, ok := strings.CutPrefix(line, "id: "); ok {
-			n, _ := strconv.ParseInt(id, 10, 64)
-			c.ids <- n
+		switch line {
+		case "event: ready": // its number is where the stream starts, not a change
+			close(c.ready)
+		case "event: change":
+			c.ids <- id
 		}
 	}
 }

@@ -293,6 +293,8 @@ test("a picture in the text of a public page is drawn in its own size, and one b
   await expect.poll(() => wrong.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.clientWidth])).toEqual([60, 60]);
   await expect.poll(() => right.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.getAttribute("width")])).toEqual([400, null]);
   expect(await height()).toBe(before);
+  // The box a pin is placed in ends where the picture does.
+  expect(await right.evaluate((i) => i.closest(".cz-pick-area")!.clientWidth)).toBe(400);
   await ctx.close();
 });
 
@@ -345,7 +347,7 @@ test("an open shared page drops the copy when it is taken back", async ({ browse
   const ctx = await browser.newContext();
   await ctx.addCookies([{ name: sessionCookie, value: bao.token, url: server.url }]);
   const page = await ctx.newPage();
-  const streaming = page.waitForResponse((r) => r.url().endsWith("/api/v1/events/stream"));
+  const streaming = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/events/stream");
   await page.goto(new URL(sent.link!, server.url).href);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Taken back soon");
   await expect(page.locator("#cz-view .cz-slot").first()).toBeVisible();

@@ -15,7 +15,25 @@ import (
 // copy's content an admin sees. It runs after the block committed, since
 // the report is the account context's to store.
 func (s *Service) report(ctx context.Context, row *Shared, why string) error {
-	return s.fileReport(ctx, row, account.ReportAccount, "Blocked and reported by the person it was sent to", why, 0)
+	return s.fileReport(ctx, blockReport(row, why))
+}
+
+// blockReport is what the admins get when row's recipient blocks its sender.
+func blockReport(row *Shared, why string) account.NewReport {
+	return newReport(row, account.ReportAccount, "Blocked and reported by the person it was sent to", why)
+}
+
+// checkBlockReason refuses a reason for blocking who sent copy id that the
+// admins would not get, before anybody is blocked.
+func (s *Service) checkBlockReason(ctx context.Context, owner kernel.OwnerID, id, why string) error {
+	if err := checkReason(why); err != nil || strings.TrimSpace(why) == "" {
+		return err
+	}
+	row, err := s.visible(ctx, s.d.Store, owner, id)
+	if err != nil {
+		return err
+	}
+	return s.d.Accounts.CheckRoom(ctx, blockReport(row, why))
 }
 
 // checkReason refuses a reason the account context would cut.
@@ -35,25 +53,32 @@ func (s *Service) ReportShared(ctx context.Context, owner kernel.OwnerID, id, wh
 	if err != nil {
 		return err
 	}
-	return s.fileReport(ctx, row, account.ReportCopy, "Reported by the person it was sent to", why, seen)
+	in := newReport(row, account.ReportCopy, "Reported by the person it was sent to", why)
+	in.SeenVersion = legal.OlderVersion(seen, row.Copy.Content.Version)
+	return s.fileReport(ctx, in)
 }
 
-// fileReport files a report about row's copy, as its recipient. Every admin
-// sees a report's title and reads it in the log, so the copy's own title goes
-// into the snapshot, which only the admin handling the report opens.
-func (s *Service) fileReport(ctx context.Context, row *Shared, kind, reason, why string, seen int) error {
-	reporter, err := s.d.Store.GetProfile(ctx, row.Recipient.Person)
+// newReport is a report about row's copy by its recipient, without their
+// name. Every admin sees a report's title and reads it in the log, so the
+// copy's own title goes into the snapshot, which only the admin handling the
+// report opens.
+func newReport(row *Shared, kind, reason, why string) account.NewReport {
+	why = strings.TrimSpace(why)
+	if why != "" {
+		reason += ": " + why
+	}
+	return account.NewReport{Kind: kind, AccountID: row.Copy.Owner,
+		TargetRef: row.Copy.ID, Title: "A copy sent to a person", Reason: reason, NoWords: why == "",
+		By: row.Recipient.Person, Snapshot: snapshotOf(row.Copy.Content), ShownAt: row.Copy.UpdatedAt}
+}
+
+func (s *Service) fileReport(ctx context.Context, in account.NewReport) error {
+	reporter, err := s.d.Store.GetProfile(ctx, in.By)
 	if err != nil {
 		return err
 	}
-	if why = strings.TrimSpace(why); why != "" {
-		reason += ": " + why
-	}
-	_, err = s.d.Accounts.FileReport(ctx, account.NewReport{Kind: kind, AccountID: row.Copy.Owner,
-		TargetRef: row.Copy.ID, Title: "A copy sent to a person", Reason: reason,
-		Reporter: reporter.Label(), By: row.Recipient.Person, Snapshot: snapshotOf(row.Copy.Content),
-		ShownAt: row.Copy.UpdatedAt, SeenVersion: legal.OlderVersion(seen, row.Copy.Content.Version)})
-	if err != nil {
+	in.Reporter = reporter.Label()
+	if _, err = s.d.Accounts.FileReport(ctx, in); err != nil {
 		return fmt.Errorf("report a shared copy: %w", err)
 	}
 	return nil

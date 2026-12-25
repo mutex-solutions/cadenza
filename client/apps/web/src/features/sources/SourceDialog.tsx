@@ -1,7 +1,7 @@
 // A source's device-local name, server mode and account actions.
 import { useState } from "react";
 import { forgetSource } from "@cadenza/app-state";
-import { Button, Confirm, Dialog, TextField } from "@cadenza/ui-web";
+import { Button, Confirm, Dialog, TextField, useOpeningClick } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useAskSignOut, useLost } from "../../app/useAskSignOut.tsx";
 import type { SourceStatus } from "./sourceModel.ts";
@@ -25,6 +25,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
   const removing = useLost("Removing it", id);
   const local = id === "home";
   const out = status === "signed-out";
+  useOpeningClick(out); // Sign out becomes Sign in again
   const library = local ? homeLibrary : sources.scope(id)?.library;
   const machines = library?.getState().counts?.clients.filter((m) => m.key.startsWith("m:"));
   if (signOut.question) return signOut.question;

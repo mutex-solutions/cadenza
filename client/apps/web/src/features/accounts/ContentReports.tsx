@@ -29,6 +29,8 @@ export function ContentReports() {
   }, [client]);
   useEffect(load, [load]);
   const pending = (reports ?? []).filter((r) => PENDING.has(r.status));
+  const mine = pending.filter((r) => !r.own).length;
+  const others = pending.length - mine;
   const decided = (reports ?? []).length - pending.length;
   const decide = async (id: string, action: string) => {
     await client.call("report-decide", { params: { id }, body: { action } });
@@ -47,7 +49,7 @@ export function ContentReports() {
               ? "Couldn't load reports"
               : reports === null
                 ? "Loading…"
-                : `${pending.length ? `${pending.length} to decide` : "None to decide"}${decided ? ` · ${decided} decided` : ""}`}
+                : `${mine || "None"} to decide${others ? ` · ${others} for another admin` : ""}${decided ? ` · ${decided} decided` : ""}`}
             <small>Sent by anyone through the report form. Nothing is taken down until you decide.</small>
           </span>
         </li>

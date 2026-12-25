@@ -2,6 +2,8 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { aQuestion, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { tap, withClock } from "../../test/tap";
+import type { Questions } from "./questions/useQuestions";
 import { ReviewCard } from "./ReviewCard";
 
 function setup(q: QuestionView, fail = false, latestPostId?: string) {
@@ -34,6 +36,25 @@ describe("ReviewCard", () => {
     expect(s.client.call).toHaveBeenCalledWith("answer", {
       params: { id: "q1" },
       body: { verdict: "request_changes", text: "Shorter", post_id: "p1", spot: { attachment: 0, block: "sum" } },
+    });
+  });
+  it("a double tap on Ask for changes doesn't send what waits: the button that takes its place needs a later tap", async () => {
+    const sendAll = jest.fn();
+    const questions = { waiting: 1, canQueue: true, held: "", sends: "", comments: [], errors: {}, sendAll } as unknown as Questions;
+    const s = setup(aQuestion({ review: true, choices: undefined }));
+    await withClock(async (later) => {
+      await renderInApp(
+        <ReviewCard q={aQuestion({ review: true, choices: undefined })} agent="codex" onDone={s.onDone} questions={questions} />,
+        s,
+      );
+      later(5000);
+      await tap(screen.getByTestId("ask-changes"));
+      later(300);
+      await tap(screen.getByRole("button", { name: "Send" }));
+      expect(sendAll).not.toHaveBeenCalled();
+      later(200);
+      await tap(screen.getByRole("button", { name: "Send" }));
+      expect(sendAll).toHaveBeenCalledTimes(1);
     });
   });
   it("shows the error when the answer fails", async () => {

@@ -9,6 +9,7 @@ import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { unsent } from "../../lib/unsent";
 import { MONO, useTheme } from "../../theme";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { CardButton } from "../artifact/CardButton";
 import { unsavedCanvases } from "../canvas/unsavedCanvases";
 import { ScreenBar } from "../settings/ScreenBar";
@@ -52,6 +53,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
   const [lost, setLost] = useState("");
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
+  const opening = useOpeningTap(props.signedIn); // Sign out becomes Sign in
   const s = props.source;
   const signOut = () => {
     setSigningOut(false);
@@ -96,7 +98,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       <Text style={[styles.small, { color: colors.muted }]}>
         {new URL(s.url).host} · {props.signedIn ? S.account.signedIn : S.account.signedOut}
       </Text>
-      <View style={styles.row}>
+      <View style={styles.row} {...opening}>
         {props.signedIn ? (
           <CardButton
             testID="source-sign-out"

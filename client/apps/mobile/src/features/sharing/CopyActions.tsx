@@ -9,6 +9,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Switch } from "../../ui/Switch";
 import { Text } from "../../ui/Text";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { useAct } from "./useAct";
 
 const KEEP_HINT = "New versions go to the copy on their own.";
@@ -19,6 +20,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const act = useAct(onChanged);
   // Removing a copy, and turning Keep up to date on for one that is behind, each ask first.
   const [asking, setAsking] = useState<"sync" | "remove">();
+  const opening = useOpeningTap(asking);
   // Only a confirmed copy on a connected source takes changes.
   const changes = !words.disconnected && !words.unconfirmed;
   const params = { id: copy.id };
@@ -47,7 +49,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         </Switch>
       )}
       {asking ? (
-        <View>
+        <View {...opening}>
           <Text style={[styles.small, { color: colors.text2 }]}>
             {asking === "sync" ? `Keep up to date will update this copy to version ${newest}.` : words.removeAsk}
           </Text>
@@ -61,7 +63,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
           </View>
         </View>
       ) : (
-        <View style={styles.acts}>
+        <View {...opening} style={styles.acts}>
           {words.unconfirmed && !words.disconnected ? (
             <LinkButton
               label="Share again"

@@ -161,15 +161,16 @@ describe("a web page on a copy's page", () => {
 
 /** A fake event stream the test pushes changes into. */
 function fakeStream() {
-  const listeners: ((e: MessageEvent) => void)[] = [];
+  const listeners: [string, (e: MessageEvent) => void][] = [];
   const s = {
     url: "",
     closed: false,
-    addEventListener: (_: string, l: (e: MessageEvent) => void) => listeners.push(l),
+    addEventListener: (type: string, l: (e: MessageEvent) => void) => listeners.push([type, l]),
     close: () => {
       s.closed = true;
     },
-    push: (data: unknown) => listeners.forEach((l) => l({ data: JSON.stringify(data) } as MessageEvent)),
+    push: (data: unknown, type = "change") =>
+      listeners.forEach(([t, l]) => t === type && l({ data: JSON.stringify(data) } as MessageEvent)),
   };
   return s;
 }
@@ -211,6 +212,24 @@ describe("watchPage", () => {
     s.push({ kind: "shared.changed", ref: "c_1" });
     expect(document.body.textContent).not.toContain("secret plan");
     expect(document.body.textContent).not.toContain("took it back");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(s.closed).toBe(true);
+  });
+
+  it("hears what changed since the server drew the page, not only since it listens", () => {
+    document.getElementById("cz-view")!.dataset.after = "41";
+    let url = "";
+    watchPage(document, (u) => ((url = u), fakeStream()), vi.fn());
+    expect(url).toBe("/api/v1/events/stream?after=41");
+  });
+
+  it("loads the page again when the server can't say what changed since", () => {
+    const s = fakeStream();
+    const reload = vi.fn();
+    watchPage(document, () => s, reload);
+    s.push({ ready: true }, "ready");
+    expect(reload).not.toHaveBeenCalled();
+    s.push({ reset: true }, "reset");
     expect(reload).toHaveBeenCalledTimes(1);
     expect(s.closed).toBe(true);
   });

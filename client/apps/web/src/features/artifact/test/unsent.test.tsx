@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { press } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { forgetWords, HOME } from "../../../app/unsentWords.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
@@ -345,6 +346,16 @@ describe("two answers on one version", () => {
     fireEvent.click(within(choices).getByRole("radio", { name: /No/ }));
     fireEvent.click(within(card).getByRole("button", { name: /^Send/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_2/answer")[0]?.body).toEqual({ choice: "No", again: true }));
+  });
+
+  it("open the form of a correction on a double click, and leave it open", async () => {
+    open(view);
+    const card = await screen.findByRole("region", { name: "Your answer Show annotations?" });
+    press(within(card).getByRole("button", { name: "Answer again" }));
+    press(within(card).getByRole("button", { name: "Cancel" }), 2);
+    expect(within(card).getByRole("form")).toBeTruthy();
+    press(within(card).getByRole("button", { name: "Cancel" }));
+    expect(within(card).queryByRole("form")).toBeNull();
   });
 
   it("close the form of a correction once the agent has it", async () => {

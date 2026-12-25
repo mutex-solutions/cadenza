@@ -165,6 +165,63 @@ describe("Menu", () => {
   });
 });
 
+/** Its question takes the place of its button; once it is answered, the next row takes its place. */
+function RowsDemo({ onRemove }: { onRemove: (row: string) => void }) {
+  const [rows, setRows] = useState(["first", "second"]);
+  const [asking, setAsking] = useState(false);
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li key={row}>
+          {asking ? (
+            <p>
+              Remove it?{" "}
+              <button
+                onClick={() => {
+                  onRemove(row);
+                  setAsking(false);
+                  setRows((all) => all.filter((r) => r !== row));
+                }}
+              >
+                Yes, {row}
+              </button>
+            </p>
+          ) : (
+            <button onClick={() => setAsking(true)}>Remove {row}</button>
+          )}
+        </li>
+      ))}
+      <li>
+        <button onClick={() => onRemove("again")}>Again</button>
+      </li>
+    </ul>
+  );
+}
+
+describe("a double click", () => {
+  it("never presses the button that takes the place of the one pressed: a question's, or the next row's", () => {
+    const onRemove = vi.fn();
+    render(<RowsDemo onRemove={onRemove} />);
+    press(screen.getByRole("button", { name: "Remove first" }));
+    press(screen.getByRole("button", { name: "Yes, first" }), 2);
+    expect(onRemove).not.toHaveBeenCalled();
+    press(screen.getByRole("button", { name: "Yes, first" }));
+    expect(onRemove.mock.calls).toEqual([["first"]]);
+    press(screen.getByRole("button", { name: "Remove second" }), 2);
+    expect(screen.queryByRole("button", { name: "Yes, second" })).toBeNull();
+    press(screen.getByRole("button", { name: "Remove second" }));
+    expect(screen.getByRole("button", { name: "Yes, second" })).toBeTruthy();
+  });
+
+  it("presses a button that stays in its place twice", () => {
+    const onRemove = vi.fn();
+    render(<RowsDemo onRemove={onRemove} />);
+    press(screen.getByRole("button", { name: "Again" }));
+    press(screen.getByRole("button", { name: "Again" }), 2);
+    expect(onRemove).toHaveBeenCalledTimes(2);
+  });
+});
+
 function DialogDemo() {
   const [open, setOpen] = useState(false);
   return (

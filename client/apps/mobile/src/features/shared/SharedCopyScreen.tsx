@@ -43,6 +43,7 @@ function useCopy(slug: string) {
   const [copy, setCopy] = useState<SharedCopy>();
   const [failure, setFailure] = useState<unknown>();
   const ask = useRef(newestOnly()).current;
+  // Empty until the first answer for this link: until then any hidden or taken back copy may be this one.
   const id = useRef("");
   const load = useCallback(() => {
     const newest = ask();
@@ -61,12 +62,16 @@ function useCopy(slug: string) {
       },
     );
   }, [client, slug, ask]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    id.current = "";
+    load();
+  }, [load]);
   useEffect(
     () =>
       sync.onChange((e) => {
         if (!e) return load();
-        if (e.ref !== id.current || (e.kind !== "copy.taken_back" && e.kind !== "shared.changed")) return;
+        if (e.kind !== "copy.taken_back" && e.kind !== "shared.changed") return;
+        if (id.current && e.ref !== id.current) return;
         setCopy(undefined);
         load();
       }),

@@ -3,14 +3,64 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.6 (unreleased)
+## v0.3.6
 
 ### What you notice
 
+- Web, Phone: **Approve open proposals** in the list of questions approves every proposal you haven't answered yet. They wait in the queue, with **Undo**, until you press **Send all** (#458).
+- Web, Phone: **Send all** sends what waited when you pressed it. What you add while it is on its way waits for the next press.
+- Web, Phone: when a send got lost and the agent then took one of its questions back, **Send all** sends the rest at the first press.
+- Server, Web, Phone: **Remove from my library** for a copy someone sent you, in the row's menu, in Shared with you and on the copy's page, with Undo. The sender isn't told. It needs both the server and the app updated.
+- Web, Phone: when someone you always accept shares something with you, a message says who and what, with **Open**. A phone that gets notifications shows only the notification.
+- Web: **Report** on a copy someone sent you, also after you accepted it: in Shared with you, in the row's menu and on the copy's own page. The phone had it already.
+- Server, Web, Phone: when an agent asks to publish or send an artifact with several pages, the card with **Allow** says how many pages go out. It needs both the server and the app updated.
+- Web, Phone: signing out says how many answers, comments and canvases were not sent, and lets you stay signed in. When nothing waits, it signs out without a question, now also on the phone. **Sign in again** on the phone keeps what you hadn't sent.
+- Server, CLI, Web, Phone: text no longer jumps when a new picture arrives, because its place is kept while it loads. It needs the server and the app or CLI that sends the picture updated; pictures posted before stay as they are.
+- Web, Phone: small pictures in a gallery and small videos are no longer drawn larger than they are.
+- Server, Web, Phone: a comment or note you send again after the connection dropped reaches the agent once. It needs both the server and the app updated.
+- Web, Phone: a comment that couldn't be sent keeps the part it was begun on, also from another page, and what you write while one is on its way stays.
+- Web, Phone: a double click or double tap on **Sign out**, or on any other button that opens a dialog, menu or sheet, no longer closes it at once, nor presses a button in it.
+- Web, Phone: a double click or double tap no longer answers a question that takes the place of the button, such as **Remove link** in **Share**, nor presses the button of the next row that moves up. Wait a moment and press again.
+- Web, Phone: a canvas you start on another device shows in the library without a reload, and goes when you publish or delete it there.
+- Server, Web, Phone: a library row names the same version as the artifact's tabs. Questions an agent asked no longer count as versions. It needs both the server and the app updated.
+- Server, Web, Phone: **Settings → Clients** follows a phone or browser that is signed out on another device.
+- Web: **Shared with you** follows changes while it is open. The buttons of a copy stand under its title, so long titles keep their width.
+- Server, Web, Phone: the list of copies you sent says when an admin took down a copy sent to a person, not only a public one.
+- Phone: a copy you have open leaves the screen as soon as its sender takes it back or an admin takes it down, as on the web.
+- Server, Web, Phone: something shared with you that is hidden or taken back while it opens, or while the connection is away, no longer stays on the screen.
+- Web: **Report** on a copy that was taken back says that it is no longer shared with you, instead of asking about "Untitled".
+- Server: Undo no longer brings back something you declined or removed when you blocked its sender since.
+- Web, Phone: a web page, text file, log or table in an artifact stops loading when the connection hangs. A web page then says that it is unavailable, and a file keeps its **Download**.
+- Web, Phone: the preview of a text file, log or table saved as UTF-16, as Windows often does, is readable.
+- Web: when the server can't be reached, the message says that Cadenza keeps trying. Keyboard shortcuts that couldn't load then work by themselves once the server is back.
+- Server, Web: an account's export runs once at a time, and a download that stops moving ends. Settings says when another export is still running.
+- Server: signed out, every link under `/s/` asks you to sign in first, and says after that when there is nothing behind it.
+- Server: a library search stays fast when people have sent you many artifacts.
+- Server, CLI, Web, Phone: a file says what it is: its card shows "MD · 1 KB" instead of "application/octet-stream", and agents read `text/markdown`. A picture you upload is titled without its ending, so no more "IMG_0005.JPG".
 - Server, Web, Phone: an exported file is named after its title in every language: "Kế hoạch thanh toán" is saved as `kế-hoạch-thanh-toán.cadenza`.
-- Server: on the page inside a `.cadenza` file, long words wrap everywhere instead of running off the screen.
-- Server: on public pages without scripts, a wide table scrolls in its own box and long words in a checklist wrap.
-- Web, Phone: two devices changing different notification settings at the same moment both keep their change.
+- Web: the Preview of a canvas shows a picture attached a moment ago as soon as the draft is saved.
+- Web: after a correction is sent and the agent has it, the answer's form stays closed; it came back open and empty.
+- Web, Phone: messages no longer show raw ids: "Question is already withdrawn." Agents still see them.
+- Web, Phone: a computer you haven't used for long is "seen 2026-01-05", not "seen 2026-01-05 ago".
+- Server: a shared page names the server once for a sender without a name.
+- Viewer: diagrams are drawn more strictly. Web addresses in their words read and copy as before.
+- Web: after someone else signs in on the same tab, the choice under **Settings → Pictures** of the person before no longer counts while the server can't be reached.
+- Web: with text at 200 % on a phone-size screen, the library, **Share**, Settings and the canvas editor stay within the screen.
+- Web: a row in the sidebar no longer cuts off its time when the line before it is long.
+- Web: an error in a long dialog, such as **Send** in **Share**, comes into view.
+- Web: the headings in Settings follow each other without skipping a level, for screen readers.
+- Server, Web, Phone: the boxes of a task list have a name for screen readers, "Done" or "To do".
+- Phone: a screen that can't be shown no longer takes the whole app. It has **Back** beside **Try again**, and a notification or link still opens what it names.
+- Phone: **Library** in Settings works when a notification opened Settings.
+- Phone: tapping the pin of a comment opens **Reply** at that comment.
+- Web, Phone: a comment's pin on a picture smaller than the column stays on the spot you pointed at. It could land beside the picture. A pin put on such a picture before this version can now sit further to the left.
+- Phone: a switch also reacts to a tap on its words, in menus and in Settings.
+- Phone (Android): notifications show Cadenza's mark instead of a plain ring or square. It needs the new app from the store.
+- Android: Back during sign-in goes one step back instead of leaving it.
+- Web, Phone: **Settings → People** opens again with a server older than 0.3.1.
+- Phone: with large text, tabs, chips, bars, the search box, dialog buttons, theme names and addresses grow or wrap instead
+  of being cut off.
+- Phone: quiet text on tinted cards, in form fields and on disabled buttons is easier to read, in light and dark.
 - Phone with a screen reader: the message at the bottom, such as “Answer sent”, is spoken; TalkBack left it out.
 - Phone with a screen reader: a new screen starts at its title, and form fields say their name, not only their example.
 - Phone with a screen reader: each device, session and server in Settings is read on its own, just before its button.
@@ -21,110 +71,70 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone with a screen reader: buttons name what they act on (Remove, Sign in, Sign out, Copy, Approve, Deny), Share says
   each address, codes are read one character at a time, and a sheet has one Close. When two waiting devices have the same
   name, Approve and Deny say the code too.
-- Android: Back during sign-in goes one step back instead of leaving it.
-- Phone: with large text, tabs, chips, bars, the search box, dialog buttons, theme names and addresses grow or wrap instead
-  of being cut off.
-- Phone: quiet text on tinted cards, in form fields and on disabled buttons is easier to read, in light and dark.
-- Web: the Preview of a canvas shows a picture attached a moment ago as soon as the draft is saved.
-- Web, Phone: a computer you haven't used for long is "seen 2026-01-05", not "seen 2026-01-05 ago".
-- Server: a shared page names the server once for a sender without a name.
-- Server, CLI, Web, Phone: a file says what it is: its card shows "MD · 1 KB" instead of "application/octet-stream", and agents read `text/markdown`. A picture you upload is titled without its ending, so no more "IMG_0005.JPG".
-- Phone: a screen that can't be shown no longer takes the whole app. It has **Back** beside **Try again**, and a notification or link still opens what it names.
-- Phone: **Library** in Settings works when a notification opened Settings.
-- Web, Phone: **Settings → People** opens again with a server older than 0.3.1.
-- Phone: tapping the pin of a comment opens **Reply** at that comment.
-- Phone: a switch also reacts to a tap on its words, in menus and in Settings.
-- Phone (Android): notifications show Cadenza's mark instead of a plain ring or square. It needs the new app from the store.
-- Server, Web, Phone: the list of copies you sent says when an admin took down a copy sent to a person, not only a public one.
-- Phone: a copy you have open leaves the screen as soon as its sender takes it back or an admin takes it down, as on the web.
-- Web: **Report** on a copy someone sent you, also after you accepted it: in Shared with you, in the row's menu and on the copy's own page. The phone had it already.
-- Web: **Report** on a copy that was taken back says that it is no longer shared with you, instead of asking about "Untitled".
-- Web, Phone: when someone you always accept shares something with you, a message says who and what, with **Open**. A phone that gets notifications shows only the notification.
-- Server, Web, Phone: **Remove from my library** for a copy someone sent you, in the row's menu, in Shared with you and on the copy's page, with Undo. The sender isn't told. It needs both the server and the app updated.
-- Server: Undo no longer brings back something you declined or removed when you blocked its sender since.
-- Web: **Shared with you** follows changes while it is open. The buttons of a copy stand under its title, so long titles keep their width.
-- Web, Phone: a canvas you start on another device shows in the library without a reload, and goes when you publish or delete it there.
-- Server, Web, Phone: a library row names the same version as the artifact's tabs. Questions an agent asked no longer count as versions. It needs both the server and the app updated.
-- Server, Web, Phone: **Settings → Clients** follows a phone or browser that is signed out on another device.
-- Web, Phone: a web page, text file, log or table in an artifact stops loading when the connection hangs. A web page then says that it is unavailable, and a file keeps its **Download**.
-- Web, Phone: the preview of a text file, log or table saved as UTF-16, as Windows often does, is readable.
-- Web: when the server can't be reached, the message says that Cadenza keeps trying. Keyboard shortcuts that couldn't load then work by themselves once the server is back.
-- Server, Web: an account's export runs once at a time, and a download that stops moving ends. Settings says when another export is still running.
-- Server: signed out, every link under `/s/` asks you to sign in first, and says after that when there is nothing behind it.
-- Viewer: diagrams are drawn more strictly. Web addresses in their words read and copy as before.
-- Web, Phone: signing out says how many answers, comments and canvases were not sent, and lets you stay signed in. When nothing waits, it signs out without a question, now also on the phone. **Sign in again** on the phone keeps what you hadn't sent.
-- Server, Web, Phone: a comment or note you send again after the connection dropped reaches the agent once. It needs both the server and the app updated.
-- Server, Web, Phone: when an agent asks to publish or send an artifact with several pages, the card with **Allow** says how many pages go out. It needs both the server and the app updated.
-- Server: a library search stays fast when people have sent you many artifacts.
-- Web, Phone: a double click or double tap on **Sign out**, or on any other button that opens a dialog, menu or sheet, no longer closes it at once, nor presses a button in it.
-- Web: with text at 200 % on a phone-size screen, the library, **Share**, Settings and the canvas editor stay within the screen.
-- Web: a row in the sidebar no longer cuts off its time when the line before it is long.
-- Web: an error in a long dialog, such as **Send** in **Share**, comes into view.
-- Web, Phone: messages no longer show raw ids: "Question is already withdrawn." Agents still see them.
-- Server, Web, Phone: the boxes of a task list have a name for screen readers, "Done" or "To do".
-- Web: the headings in Settings follow each other without skipping a level, for screen readers.
-- Web: after a correction is sent and the agent has it, the answer's form stays closed; it came back open and empty.
-- Web, Phone: **Approve open proposals** in the list of questions approves every proposal you haven't answered yet. They wait in the queue, with **Undo**, until you press **Send all** (#458).
-- Web, Phone: **Send all** sends what waited when you pressed it. What you add while it is on its way waits for the next press.
-- Server, CLI, Web, Phone: text no longer jumps when a new picture arrives, because its place is kept while it loads. It needs the server and the app or CLI that sends the picture updated; pictures posted before stay as they are.
-- Web, Phone: small pictures in a gallery and small videos are no longer drawn larger than they are.
-- Web: after someone else signs in on the same tab, the choice under **Settings → Pictures** of the person before no longer counts while the server can't be reached.
+- Server: on the page inside a `.cadenza` file, long words wrap everywhere instead of running off the screen.
+- Server: on public pages without scripts, a wide table scrolls in its own box and long words in a checklist wrap.
+- Web, Phone: two devices changing different notification settings at the same moment both keep their change.
 
 ### For admins and self-hosters
 
-- An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
-  by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
 - `cadenza upgrade`, `cadenza-server upgrade` and the install scripts check the release's signature before they
   install it, not only its checksum. The shell scripts need `openssl`. Releases before v0.3.5 have no signature and
   install only when you name one. [SECURITY.md](SECURITY.md#supply-chain) has the details.
-- For contributors: the Android and iPhone apps are built, signed and uploaded in separate jobs, `firebase-tools` and Wrangler come from lock files, and the push relay is tested apart from its deployment.
 - Server: `cadenza-server owner remove-passkeys` lets the owner back in after losing every passkey. It says how the owner signs in now, and it never leaves them without a way in.
-- Web: Admin → Sign-in saves only the switch you change, so a page opened long ago no longer turns a sign-in method back on that another admin turned off.
+- Server, Web: an admin somebody reported no longer sees who sent the report or what they wrote, while another admin can handle it, nor the note of the admin who decided it. The report says so in their list, and isn't counted as theirs to decide.
+- Server, Web: a report about a public page keeps its title, summary and version as they were, and since when, so admins can compare. It also says when the reporter had an older version open.
+- Server, Web: a report keeps the longest canvas whole. The admin's list shows the beginning and **Show all of it**, and says since when with day and time.
+- An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
+  by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
+- Server, Web: a reason for **Block and report** or **Report** may hold 1,000 characters in every language. A longer one is refused before anybody is blocked, instead of losing its end.
+- Web, Phone: a reason that is too long stays as you typed it, with a message that says how long it is. The field used to cut it at the end without a word, some emoji and rare characters after 500.
+- Server: when your open report about something already holds several long reasons, a further one that doesn't fit is refused with a message. It was left out before, though the app said "Reported". With **Block and report**, nobody is blocked then.
+- Server: deciding a report the same way twice, in two tabs or by two admins, also at the same moment, is no longer an error, and nobody is told or suspended twice. A different decision says where the report stands.
+- Server, Web, Phone: suspending an account also closes what people have open of the things it shared with them. When the suspension ends, it all comes back.
+- Server: pressing **Update** on a copy with nothing new no longer makes its page look new, or changed, to the admin who reads a report about it.
+- Server: the page "This content was taken down" is dark in dark mode and readable on a phone.
+- Server: before a stored file is deleted for good, the server looks for it in everything every account has stored, not only in who has it on record. A file that is still named anywhere stays, and nothing is deleted when the server can't read all of it.
 - Server: `cadenza-server unused-files` lists the stored files nothing uses, and why: pictures of discarded drafts,
   uploads that were never used, bytes no account has on record. It only reads, also while the server runs, and deletes
   nothing. A file is left out when its hash stands anywhere in the database, or when it is younger than 7 days.
+- Server: `install-server.sh` says "Started" only once the server answers. If the server did not start, the installer ends with an error, where the log is and how to start it again.
+- Server: the installer says why when the service could not be set up or restarted, and asks only the server it installed, whatever `CADENZA_ADDR` is in your shell.
+- Server: `cadenza-server upgrade` says that the new version is running only once that version answers. If it doesn't within 30 seconds, the command fails and names the log and the way back to the version before.
+- Server: `up.sh` repairs a `.env` whose ports are empty, as 0.3.2 could leave it: it writes the ports the server already uses (24680 and 24681) and completes its addresses.
+- Server: `up.sh` changes its `.env` whole or not at all. A full disk or a stop in the middle no longer empties it, and no copy of its passwords is readable by others.
+- Web: Admin → Sign-in saves only the switch you change, so a page opened long ago no longer turns a sign-in method back on that another admin turned off.
 - Server: many events at once no longer lose alerts. When one account's queue is full, the rest is read back from the event log.
 - Server: importing an account stores four files at a time, so a large one into S3 is done sooner.
 - Server: after an import, a question and its reasons are drawn as they were asked. A code block left open no longer swallows the reasons.
 - Server: an account moved to another server still shows which artifacts came from a file, and from whom. A server older than this one refuses such an export and says to upgrade first.
-- Server: `install-server.sh` says "Started" only once the server answers. If the server did not start, the installer ends with an error, where the log is and how to start it again.
-- Server: the installer says why when the service could not be set up or restarted, and asks only the server it installed, whatever `CADENZA_ADDR` is in your shell.
-- Server: `up.sh` repairs a `.env` whose ports are empty, as 0.3.2 could leave it: it writes the ports the server already uses (24680 and 24681) and completes its addresses.
-- Server: `up.sh` changes its `.env` whole or not at all. A full disk or a stop in the middle no longer empties it, and no copy of its passwords is readable by others.
-- Server: `cadenza-server upgrade` says that the new version is running only once that version answers. If it doesn't within 30 seconds, the command fails and names the log and the way back to the version before.
-- For contributors: a phone test shares a file from Android's Files app into Cadenza, with the app open and closed (#70).
-- Server, Web: an admin somebody reported no longer sees who sent the report or what they wrote, while another admin can handle it. The report says so in their list.
-- Server, Web: a reason for **Block and report** or **Report** may hold 1,000 characters in every language. A longer one is refused before anybody is blocked, instead of losing its end.
-- Server: deciding a report the same way twice, in two tabs or by two admins, is no longer an error. A different decision says where the report stands.
-- Server, Web, Phone: suspending an account also closes what people have open of the things it shared with them. When the suspension ends, it all comes back.
-- Server: the page "This content was taken down" is dark in dark mode and readable on a phone.
-- Server, Web: a report about a public page keeps its title, summary and version as they were, and since when, so admins can compare. It also says when the reporter had an older version open.
-- Server, Web: a report keeps the longest canvas whole. The admin's list shows the beginning and **Show all of it**, and says since when with day and time.
-- Server: pressing **Update** on a copy with nothing new no longer makes its page look new, or changed, to the admin who reads a report about it.
 - Hosted: an alert when an account holds as many live pages and waiting agents open as it may.
-- Server: before a stored file is deleted for good, the server looks for it in everything every account has stored, not only in who has it on record. A file that is still named anywhere stays, and nothing is deleted when the server can't read all of it.
+- For contributors: the Android and iPhone apps are built, signed and uploaded in separate jobs, `firebase-tools` and Wrangler come from lock files, and the push relay is tested apart from its deployment.
+- For contributors: a phone test shares a file from Android's Files app into Cadenza, with the app open and closed (#70).
+- For contributors: the benchmarks' library also holds 600 artifacts that other people sent, so a slower query for them shows (#310).
+- For contributors: Go tests copy a database that was migrated once instead of running every migration in each test.
+- For contributors: the keyboard scroll test no longer fails now and then because it pressed Home while the page still moved.
 
 ### Agents and the CLI
 
+- Server, CLI, MCP: agents that can edit an artifact see which question each earlier decision belongs to (its id and key). Past 200 decisions, `cadenza open <id> --before <decisions_before>` gives the older ones.
 - Server: an agent's list and inbox give the same version number as opening the artifact. A question alone no longer counts as a new version.
 - Server, MCP: when you ask for changes on several artifacts, the inbox names each one that needs a new version, with the command to send it.
-- MCP: a template's guide and example come once in a reply instead of twice.
+- Server: an agent that sent a copy to a person hears when an admin took it down, instead of "sent". For public links it already did.
+- Server, CLI: two agents that post the same picture at the same moment both get through. The CLI uploads the file once more when the other upload replaced its own.
+- Server: an agent that waits for your answer gets it with less work for the server: 4 reads of the database instead of 6. A session that ended gets no waiting answer.
 - CLI: `cadenza open --wait` and the plan check keep trying for about five minutes from their first call while the server restarts.
+- CLI: `cadenza open --wait --timeout` ends at its time also when the server was away at the start.
 - CLI: a JPEG photo taken with a turned phone stands upright after it is made smaller.
 - CLI: `cadenza version` refuses unknown flags, `cadenza status` says when a proxy answers instead of Cadenza, and a title with hidden direction marks can't turn the text around it.
-- CLI: `cadenza open --wait --timeout` ends at its time also when the server was away at the start.
 - CLI: `cadenza status` says so when a proxy limits its calls.
 - MCP: a wait on a post with more than 200 answers takes all of them or none.
-- Server, CLI, MCP: agents that can edit an artifact see which question each earlier decision belongs to (its id and key). Past 200 decisions, `cadenza open <id> --before <decisions_before>` gives the older ones.
 - CLI: `cadenza wait --help` says that a post's question can also end as replaced, with exit 0, and that exit 4 is for a question.
+- MCP: a template's guide and example come once in a reply instead of twice.
 - An agent's empty inbox also names an artifact where an answer waits for an earlier session that was let edit it, not
   only for the one that made it, and a later question in another project no longer ends that note.
 - An agent's empty inbox is read faster: what its earlier sessions left unread is found in one read from its latest
   50 sessions on that computer.
 - **Who can read this** opens faster: the sessions that can edit are read only when one could.
-- Server, CLI: two agents that post the same picture at the same moment both get through. The CLI uploads the file once more when the other upload replaced its own.
-- Server: an agent that sent a copy to a person hears when an admin took it down, instead of "sent". For public links it already did.
-- Server: an agent that waits for your answer gets it with less work for the server: 4 reads of the database instead of 6. A session that ended gets no waiting answer.
 
 ### Fixed
 

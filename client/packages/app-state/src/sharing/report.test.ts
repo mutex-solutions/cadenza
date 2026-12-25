@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import { reportCopy, versionIn } from "./report.ts";
+import { reasonProblem, reportCopy, versionIn } from "./report.ts";
 
 const clientOf = (call: () => Promise<unknown>) => {
   const fn = vi.fn(call);
@@ -13,6 +13,15 @@ describe("versionIn", () => {
     expect(of("12")).toBe(12);
     for (const v of ["", "0", "-3", "1.5", "1e3", "abc", "99999999999"]) expect(of(v), v).toBeUndefined();
     expect(versionIn(new URLSearchParams())).toBeUndefined();
+  });
+});
+
+describe("reasonProblem", () => {
+  it("counts characters as the server does, without the spaces around them", () => {
+    for (const letter of ["a", "ế", "𠀀"]) {
+      expect(reasonProblem(`  ${letter.repeat(1000)}\n`), letter).toBe("");
+      expect(reasonProblem(letter.repeat(1001)), letter).toContain("this is 1,001");
+    }
   });
 });
 

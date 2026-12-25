@@ -20,7 +20,7 @@ func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision
 // report passes on to the admins with the report.
 func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, decision, reason string) (SharedItem, error) {
 	if decision == sharingdomain.ShareBlock {
-		if err := checkReason(reason); err != nil {
+		if err := s.checkBlockReason(ctx, owner, id, reason); err != nil {
 			return SharedItem{}, err
 		}
 	}

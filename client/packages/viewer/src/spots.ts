@@ -150,13 +150,16 @@ export class MarkerLayer {
     const item = /^Image (\d+)/.exec(s.quote ?? "");
     if (item) area = scope.querySelector<HTMLElement>(`.cz-gallery-item[data-item="${item[1]}"] .cz-pick-area`) ?? area;
     if (!area) return false;
+    // A spot that says it lies beyond the picture is shown at its edge.
+    const [x, y] = [round4(s.x), round4(s.y)];
+    const at = { left: `${x * 100}%`, top: `${y * 100}%` };
     if (s.w !== undefined && s.h !== undefined) {
       const rect = h(this.doc, "div", { class: "cz-pin-rect" });
-      Object.assign(rect.style, { left: `${s.x * 100}%`, top: `${s.y * 100}%`, width: `${s.w * 100}%`, height: `${s.h * 100}%` });
+      Object.assign(rect.style, { ...at, width: `${Math.min(s.w, 1 - x) * 100}%`, height: `${Math.min(s.h, 1 - y) * 100}%` });
       area.append(rect);
     }
     const pin = this.button(m, "cz-pin");
-    Object.assign(pin.style, { left: `${s.x * 100}%`, top: `${s.y * 100}%` });
+    Object.assign(pin.style, at);
     area.append(pin);
     return true;
   }

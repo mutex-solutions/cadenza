@@ -71,6 +71,10 @@ type Repo interface {
 	// CloseAccountReport closes an open report; false if it was closed already.
 	CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error)
 
+	// RemoveCopy removes a copy sent from this server, unless it is gone
+	// already.
+	RemoveCopy(ctx context.Context, id string, at time.Time) error
+
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)
 }
@@ -167,7 +171,9 @@ type BlobSweeper interface {
 // Remover shows and takes down what a report was about (a copy on a share
 // host); share hosts provide it. Nil until they do.
 type Remover interface {
-	RemoveReported(ctx context.Context, r Report) error
+	// RemoveReported removes the reported copy in repo's transaction, the one
+	// that closes the report. A copy already gone counts as removed.
+	RemoveReported(ctx context.Context, repo Repo, r Report) error
 	// ReportedNow is the reported copy's text as it is now, made as the
 	// report's snapshot was, and when its sender last updated it. A NotFound
 	// error if the copy is gone.
