@@ -304,6 +304,28 @@ describe("leaving never loses text", () => {
     expect(hasUnsentNotes()).toBe(false);
   });
 
+  it("opens the refused note also when New canvas is the first page, while the app is still sending what was kept", async () => {
+    // Tabs hold a text's place with a lock; a second asker gets none while it is held.
+    const held = new Set<string>();
+    const request = async (name: string, _: unknown, run: (lock: object | null) => Promise<void> | void) => {
+      if (held.has(name)) return run(null);
+      held.add(name);
+      await run({});
+      held.delete(name);
+    };
+    vi.stubGlobal("navigator", { ...navigator, locks: { request } });
+    const { client, page } = world(() => true);
+    const first = await page();
+    first.type("A title that is too long\nshort text");
+    await settle();
+    first.session.close();
+    const starting = sendUnsentNotes(client, "home");
+    const again = await page();
+    await starting;
+    vi.unstubAllGlobals();
+    expect(again.paper.value).toBe("A title that is too long\nshort text");
+  });
+
   it("opens an empty new note while an earlier one only waits for the server", async () => {
     const { server, client, page } = world();
     const first = await page();

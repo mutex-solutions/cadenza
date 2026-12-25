@@ -16,7 +16,7 @@ import {
 import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNotes } from "../../../app/keptNotes.ts";
-import { claim, isNew, send, type KeptNote } from "./noteSending.ts";
+import { claim, isNew, send, sendingEnded, type KeptNote } from "./noteSending.ts";
 
 /** @internal Exported for its tests. */
 export const SAVE_AFTER_MS = 800;
@@ -117,6 +117,8 @@ export async function startNote(
  * that is too long, is the note that opens: the person changes it, or it would wait here unseen.
  */
 async function refusedNewNote(client: Client, scope: string): Promise<Omit<NoteStart, "mark"> | undefined> {
+  // The app sends kept texts as it starts, and holds their places meanwhile.
+  await sendingEnded();
   for (const { editor, entry } of unsentNotes<KeptNote>(scope).reverse()) {
     if (!isNew(entry.kept)) continue;
     const release = await claim(editor);

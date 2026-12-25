@@ -34,7 +34,19 @@ export async function send(client: Client, scope: string, editor: string, kept: 
  * is left to it. Returns how many are still waiting; `say` hears once of each the server refuses, for that one waits
  * for the person. @internal Exported for its tests.
  */
-export async function sendUnsentNotes(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
+export function sendUnsentNotes(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
+  const pass = sendKept(client, scope, note, say).finally(() => passes.delete(pass));
+  passes.add(pass);
+  return pass;
+}
+
+/** The passes of this page that are sending now. */
+const passes = new Set<Promise<number>>();
+
+/** When this page's own sending has ended: until then it holds the places of the texts it sends. */
+export const sendingEnded = (): Promise<unknown> => Promise.allSettled([...passes]);
+
+async function sendKept(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
   let left = 0;
   const mark = forgottenMark(scope);
   for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
