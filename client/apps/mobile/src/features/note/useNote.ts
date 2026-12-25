@@ -41,6 +41,7 @@ async function makeSession(
   onChange: (s: SessionState) => void,
 ): Promise<{ session: NoteSession; key: string }> {
   const store = notes.of(at.place);
+  const still = store.samePerson();
   const record = (at.noteKey ? await store.get(at.noteKey) : undefined) ?? (await store.find(at).catch(() => undefined));
   const key = record?.key ?? at.noteKey ?? newNoteKey(randomBytes);
   const resumed = !!record?.state && !!source;
@@ -48,12 +49,16 @@ async function makeSession(
   const link = !source
     ? undefined
     : resumed
-      ? sourceLink(source, { state: record.state })
-      : sourceLink(source, {
-          artifactId: at.artifactId,
-          draftId: at.draftId,
-          onlyYou: isNew && (await notePrefs.start()) === "owner",
-        });
+      ? sourceLink(source, { state: record.state }, still)
+      : sourceLink(
+          source,
+          {
+            artifactId: at.artifactId,
+            draftId: at.draftId,
+            onlyYou: isNew && (await notePrefs.start()) === "owner",
+          },
+          still,
+        );
   const session = new NoteSession({
     store,
     key,

@@ -50,6 +50,8 @@ export interface NoteLink {
   useOld(mine: DraftText): Promise<DraftText>;
   /** The earlier draft goes. Gives the text to go on with: `mine`, with what was written elsewhere meanwhile. */
   discardOld(mine: DraftText): Promise<DraftText>;
+  /** Whether the source has just this text: a choice may give one that is still to be sent. */
+  has(text: DraftText): boolean;
   readonly artifactId: string | undefined;
   readonly version: number;
   /** An earlier draft that waits for the person's choice. */
@@ -266,30 +268,25 @@ export class NoteSession {
 
   /** "Use this text": the earlier draft becomes the note's text. */
   useOld(): Promise<void> {
-    return this.choose(async (link) => {
-      this.confirmed = await link.useOld(this.state.text);
-      this.set({ old: undefined, error: undefined });
-      await this.show(link);
-      await this.settle(link);
-    });
+    return this.choose((link) => link.useOld(this.state.text));
   }
 
   /** "Discard": the earlier draft is deleted, and what was typed before it appeared goes on. */
   discardOld(): Promise<void> {
-    return this.choose(async (link) => {
-      await link.discardOld(this.state.text);
-      this.set({ old: undefined, error: undefined });
-      await this.show(link);
-      await this.send();
-    });
+    return this.choose((link) => link.discardOld(this.state.text));
   }
 
-  private choose(f: (link: NoteLink) => Promise<void>): Promise<void> {
+  private choose(f: (link: NoteLink) => Promise<DraftText>): Promise<void> {
     return this.request(async () => {
       const link = this.d.link;
       if (!link || !this.state.old) return;
       try {
-        await f(link);
+        const text = await f(link);
+        // What was typed before the choice may not be sent by it.
+        this.confirmed = link.has(text) ? text : undefined;
+        this.set({ old: undefined, error: undefined });
+        await this.show(link);
+        await (this.dirty ? this.send() : this.settle(link));
       } catch (e) {
         // Something changed since the choice was offered: what was written elsewhere is shown, and the choice stays open.
         await this.show(link);

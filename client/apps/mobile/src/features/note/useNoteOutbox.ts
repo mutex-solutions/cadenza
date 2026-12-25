@@ -13,10 +13,12 @@ async function send(id: string, conn: SourceConn): Promise<void> {
   // Only a source known to save canvases by itself is sent notes; an older one would take them for drafts.
   if (busy.has(id) || !conn.signedIn || !(await notePrefs.hasNotes(id))) return;
   busy.add(id);
+  const store = notes.of(id);
+  const still = store.samePerson();
   try {
-    await sendWaiting(notes.of(id), {
+    await sendWaiting(store, {
       open: (key) => openNotes.has(id, key),
-      link: ({ state }) => (state ? sourceLink({ id, name: conn.source.name, client: conn.client }, { state }) : undefined),
+      link: ({ state }) => (state ? sourceLink({ id, name: conn.source.name, client: conn.client }, { state }, still) : undefined),
       away: sourceAway,
     });
   } finally {

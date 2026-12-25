@@ -3,41 +3,9 @@ import { noteServer } from "@cadenza/app-state/test/notes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepUnsentNote, onNoteLeft, unsentNotes } from "../../../app/keptNotes.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
-import { NoteSession, SAVE_AFTER_MS, startNote, type NotePaper, type NoteView } from "./noteSession.ts";
+import { NoteSession, SAVE_AFTER_MS, startNote, type NoteView } from "./noteSession.ts";
 import { sendAllUnsentNotes, sendUnsentNotes, type KeptNote } from "./noteSending.ts";
-
-const split = (text: string) => {
-  const at = text.indexOf("\n");
-  return at < 0 ? { title: text, body: "" } : { title: text.slice(0, at), body: text.slice(at + 1) };
-};
-
-/** An editor as the session sees it: one text whose first line is the title. */
-function paper(text = "") {
-  const p = {
-    value: text,
-    readOnly: false,
-    /** What the person types while the next version waits to come in. */
-    meanwhile: undefined as string | undefined,
-    text: () => split(p.value),
-    apply: async (next: { title: string; body: string }, from: { title: string; body: string }) => {
-      await Promise.resolve();
-      if (p.meanwhile !== undefined) {
-        p.value = p.meanwhile;
-        p.meanwhile = undefined;
-        return false;
-      }
-      // As the page compares: "T" and "T" with an empty line after it are the same title and text.
-      const now = split(p.value);
-      if (now.title !== from.title || now.body !== from.body) return false;
-      p.value = `${next.title}\n${next.body}`;
-      return true;
-    },
-    setReadOnly: (on: boolean) => {
-      p.readOnly = on;
-    },
-  };
-  return p satisfies NotePaper & Record<string, unknown>;
-}
+import { paper } from "./test/paper.ts";
 
 let ids = 0;
 
@@ -710,4 +678,63 @@ it("keeps an older app's words when I type on in the same line while my save mee
   await settle();
   expect(one.paper.value).toContain("a mine more");
   expect(one.paper.value).toContain("a old app");
+});
+
+describe("a choice about an earlier draft that is gone by then", () => {
+  const elsewhere = {
+    discarded: (id: string) => ({ name: "draft-discard" as const, id }),
+    used: (id: string) => ({ name: "draft-save" as const, id }),
+    published: (id: string) => ({ name: "draft-publish" as const, id }),
+  };
+
+  for (const [what, how] of Object.entries(elsewhere))
+    for (const press of ["useOld", "discardOld"] as const)
+      it(`${what} elsewhere, then ${press} here: the line typed before it is saved`, async () => {
+        const { server, client, page } = world();
+        server.note("t_1", "base");
+        const n = await page({ artifactId: "t_1" });
+        server.oldDraft("d_old", "t_1", "base\nprivate");
+        n.type("T\nbase\nunique");
+        await settle();
+        expect(n.view().old?.text.body).toBe("base\nprivate");
+        const { name, id } = how("d_old");
+        if (name === "draft-discard") await client.call(name, { params: { id }, query: { revision: 1 } });
+        else if (name === "draft-publish") await client.call(name, { params: { id }, query: { revision: 1 } });
+        else
+          await client.call(name, {
+            body: { id, title: "T", body: "base\nprivate", files: [], revision: 1, base_version: 1, live: true },
+          });
+        await n.session[press]().catch(() => undefined);
+        await settle();
+        expect(n.view()).toMatchObject({ status: "saved", old: undefined });
+        void n.session.leave();
+        n.session.close();
+        await settle();
+        const lines = server.text("t_1").split("\n");
+        expect(lines.filter((l) => l === "unique")).toHaveLength(1);
+        expect(lines.includes("private")).toBe(what !== "discarded");
+        expect(hasUnsentNotes()).toBe(false);
+      });
+
+  it("keeps the line in the browser when the save after the choice fails, and typing goes on", async () => {
+    const { server, client, page } = world();
+    server.note("t_1", "base");
+    const n = await page({ artifactId: "t_1" });
+    server.oldDraft("d_old", "t_1", "private");
+    n.type("T\nbase\nunique");
+    await settle();
+    await client.call("draft-discard", { params: { id: "d_old" }, query: { revision: 1 } });
+    let saves = 0;
+    server.state.before = () => {
+      saves++;
+      // The choice's own save is refused; the network goes before the next one.
+      server.state.before = () => {
+        throw new TypeError("network");
+      };
+    };
+    await n.session.useOld().catch(() => undefined);
+    expect(saves).toBe(1);
+    expect(n.paper.readOnly).toBe(false);
+    expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.text.body).toBe("base\nunique");
+  });
 });

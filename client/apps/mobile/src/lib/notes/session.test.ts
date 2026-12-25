@@ -24,6 +24,8 @@ function gate(): { wait: Promise<void>; open: () => void } {
 function fakeLink(start: { text?: DraftText; old?: { text: DraftText; updatedAt: number } } = {}) {
   const calls: string[] = [];
   let revision = 0;
+  /** The text the source has. */
+  let there = start.text;
   /** What was given and the editor may not have yet, as the hold keeps it. */
   let ahead: Parameters<typeof showAhead>[1] | undefined;
   const give = <T extends NoteSaved>(from: DraftText, out: T): T => {
@@ -51,6 +53,7 @@ function fakeLink(start: { text?: DraftText; old?: { text: DraftText; updatedAt:
       const out = give(mine, link.answer ? await link.answer(full) : { text: full });
       revision++;
       link.saved.push(out.text);
+      there = out.text;
       link.artifactId ??= "art1";
       return out;
     },
@@ -66,11 +69,13 @@ function fakeLink(start: { text?: DraftText; old?: { text: DraftText; updatedAt:
     async keep() {
       calls.push("keep");
     },
+    has: (text: DraftText) => JSON.stringify(text) === JSON.stringify(there),
     isAbout: (e: { thread?: string }) => !!e.thread && e.thread === link.artifactId,
     async useOld(mine: DraftText) {
       calls.push("useOld");
       link.usedWith = mine;
-      return give(mine, { text: start.old?.text ?? T("") }).text;
+      there = start.old?.text ?? T("");
+      return give(mine, { text: there }).text;
     },
     /** What Discard answers; without one, mine goes on as it is. */
     discarded: undefined as ((mine: DraftText) => Promise<DraftText>) | undefined,

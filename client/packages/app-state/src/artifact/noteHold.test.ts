@@ -840,3 +840,32 @@ describe("a refused save", () => {
     expect(text.body.split(/\s+/)).toEqual(expect.arrayContaining(["mine", "other"]));
   });
 });
+
+it("a line whose save got no answer is there once, after an agent wrote under it and more was typed", async () => {
+  const { server, hold } = world();
+  server.note("t_1", "base");
+  const h = hold({ artifactId: "t_1" });
+  await h.open();
+  server.state.loseAnswer = true;
+  await expect(h.save(note("base\nunique"))).rejects.toThrow();
+  server.idle();
+  server.agentPost("t_1", "base\nunique\nagent");
+  const { text } = await h.save(note("base\nunique\nlocal"));
+  expect(text.body).toBe("base\nunique\nlocal\nagent");
+  expect(server.text("t_1")).toBe(text.body);
+});
+
+it("a choice goes on from what was typed last, not from an earlier save that got no answer", async () => {
+  const { server, hold } = world();
+  server.note("t_1", "base");
+  const h = hold({ artifactId: "t_1" });
+  await h.open();
+  server.state.loseAnswer = true;
+  await expect(h.save(note("base\none"))).rejects.toThrow();
+  server.idle();
+  const [id, d] = [...server.drafts][0]!;
+  Object.assign(d, { body: "private", revision: d.revision + 1, live: false });
+  await expect(h.save(note("base\none\ntwo"))).rejects.toBeInstanceOf(NoteWaits);
+  server.drafts.delete(id);
+  expect((await h.useOld(note("base\none\ntwo"))).body).toBe("base\none\ntwo");
+});
