@@ -199,7 +199,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
             />
           </>
         ) : (
-          <MarkdownPreview body={body} files={draft.content.files} resolveFile={resolveFile} />
+          <MarkdownPreview body={body} files={draft.content.files} resolveFile={resolveFile} saved={draft.status === "saved"} />
         )}
         <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} disabled={locked} />
         <p className="cz-hint" role="status">

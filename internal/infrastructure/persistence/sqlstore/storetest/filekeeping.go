@@ -67,12 +67,10 @@ func (w *fileWorld) sweepsKeep(t *testing.T, kept []keptFile, want library.Sweep
 		if rec := w.recorded(t, k.ref); !bytes || rec != k.recorded {
 			t.Errorf("%s: bytes kept %v, record %v, want bytes and record %v", k.why, bytes, rec, k.recorded)
 		}
-		_, err := w.s.Files().UploadGrant(ctx, owner, k.ref.SHA256, time.Time{})
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			t.Fatal(err)
-		}
-		if k.upload != (err == nil) {
-			t.Errorf("%s: upload grant kept %v, want %v", k.why, err == nil, k.upload)
+		grants, err := w.s.Files().UploadGrants(ctx, owner, k.ref.SHA256, time.Time{})
+		must(t, err)
+		if kept := len(grants) > 0; k.upload != kept {
+			t.Errorf("%s: upload grant kept %v, want %v", k.why, kept, k.upload)
 		}
 	}
 	pending, err := w.s.Library().PendingFiles(ctx, "", 100)

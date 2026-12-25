@@ -99,7 +99,8 @@ type ErrorBody struct {
 	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string `json:"artifact_id,omitempty"`
 	// Reason names the cause where the kind alone doesn't tell it apart:
-	// "nobody" when nobody has the handle a copy was sent to.
+	// "nobody" when nobody has the handle a copy was sent to, "not_uploaded"
+	// when a file has to be uploaded (again) first.
 	Reason string `json:"reason,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).

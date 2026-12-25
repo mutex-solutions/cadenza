@@ -32,6 +32,7 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 		byName[t.Name] = append(byName[t.Name], t.Rows...)
 	}
 	indexImport(byName)
+	in := importTarget{tx: tx, d: d, owner: owner, now: now}
 	for _, t := range ArchiveTables {
 		rows := byName[t.Name]
 		if len(rows) == 0 {
@@ -42,11 +43,11 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 			}
 			continue
 		}
-		if err := importTable(ctx, importTarget{tx: tx, d: d, owner: owner, now: now}, t, rows); err != nil {
+		if err := importTable(ctx, in, t, rows); err != nil {
 			return err
 		}
 	}
-	return nil
+	return importOrigins(ctx, in, byName[account.OriginsTable])
 }
 
 // clearSetting removes owner's row of a setting table: the setting is then
@@ -65,7 +66,7 @@ func archived(name string) bool {
 			return true
 		}
 	}
-	return false
+	return name == account.OriginsTable
 }
 
 type importTarget struct {

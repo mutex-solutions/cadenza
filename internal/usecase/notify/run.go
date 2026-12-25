@@ -20,7 +20,8 @@ const (
 	HandleTimeout = 30 * time.Second
 	// SendTimeout bounds one send to one device.
 	SendTimeout = 10 * time.Second
-	// ownerQueue is how many events wait per owner before newer ones are dropped.
+	// ownerQueue is how many events wait per owner in memory; newer ones are
+	// read back from the event log once those are handled.
 	ownerQueue = 64
 	// idleAfter ends an owner's worker after this long without events.
 	idleAfter = time.Minute
@@ -47,9 +48,8 @@ type dispatcher struct {
 	wg     sync.WaitGroup
 	mu     sync.Mutex
 	queues map[kernel.OwnerID]chan eventlogdomain.Event
-	// pending counts senders waiting to enqueue for an owner, so an idle
-	// worker can't stop its queue while a catch-up sender still holds it.
-	pending map[kernel.OwnerID]int
+	// missed is what each owner's full queue had no room for (behind.go).
+	missed map[kernel.OwnerID]missed
 }
 
 // follow routes live events from sub, and when sub lags resubscribes and
@@ -112,11 +112,7 @@ func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
 			if e.Seq > upTo {
 				return nil
 			}
-			// Catch-up waits for room in the owner's queue: a dropped event
-			// here would be lost once the cursor moves past it.
-			if err := d.routeWait(ctx, e); err != nil {
-				return err
-			}
+			d.route(ctx, e) // as a live one, so an owner's events stay in order
 			after = e.Seq
 		}
 		if len(evs) < catchUpPage {
@@ -126,42 +122,25 @@ func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
 	return nil
 }
 
-// route queues e for its owner; a full queue drops it, for that owner only.
+// route queues e for its owner. When the queue is full, or its worker is still
+// catching up, the worker reads e from the event log later.
 func (d *dispatcher) route(ctx context.Context, e eventlogdomain.Event) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	q := d.queueLocked(ctx, e.Owner)
+	if m, ok := d.missed[e.Owner]; ok {
+		m.upTo = max(m.upTo, e.Seq)
+		d.missed[e.Owner] = m
+		return
+	}
 	select {
 	case q <- e:
 	default:
-		d.s.log.Warn("an account's notifications fell behind; an event was not checked", "event", e.Seq, "kind", e.Kind)
-	}
-}
-
-// routeWait queues e for its owner and waits until the queue has room. It is
-// used for catch-up, where the cursor may not move past an event that was
-// not queued.
-func (d *dispatcher) routeWait(ctx context.Context, e eventlogdomain.Event) error {
-	d.mu.Lock()
-	q := d.queueLocked(ctx, e.Owner)
-	if d.pending == nil {
-		d.pending = map[kernel.OwnerID]int{}
-	}
-	d.pending[e.Owner]++
-	d.mu.Unlock()
-	defer func() {
-		d.mu.Lock()
-		d.pending[e.Owner]--
-		if d.pending[e.Owner] == 0 {
-			delete(d.pending, e.Owner)
+		if d.missed == nil {
+			d.missed = map[kernel.OwnerID]missed{}
 		}
-		d.mu.Unlock()
-	}()
-	select {
-	case q <- e:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+		d.missed[e.Owner] = missed{after: e.Seq - 1, upTo: e.Seq}
+		d.s.log.Info("an account's notifications fell behind; catching up from the event log", "event", e.Seq)
 	}
 }
 
@@ -178,7 +157,8 @@ func (d *dispatcher) queueLocked(ctx context.Context, owner kernel.OwnerID) chan
 	return q
 }
 
-// work handles one owner's events in order, and ends once idle.
+// work handles one owner's events in order, first the queue and then what it
+// had no room for, and ends once idle.
 func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan eventlogdomain.Event) {
 	defer d.wg.Done()
 	idle := time.NewTimer(idleAfter)
@@ -188,11 +168,10 @@ func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan even
 		case <-ctx.Done():
 			return
 		case e := <-q:
-			hctx, cancel := context.WithTimeout(ctx, HandleTimeout)
-			if err := d.s.Handle(hctx, e); err != nil {
-				d.s.log.Warn("notification handling failed", "event", e.Seq, "kind", e.Kind, "error", err)
+			d.handle(ctx, e)
+			if len(q) == 0 {
+				d.catchUpOwner(ctx, owner)
 			}
-			cancel()
 			idle.Reset(idleAfter)
 		case <-idle.C:
 			if d.stopIdle(owner, q) {
@@ -208,7 +187,7 @@ func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan even
 func (d *dispatcher) stopIdle(owner kernel.OwnerID, q chan eventlogdomain.Event) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if len(q) > 0 || d.pending[owner] > 0 {
+	if len(q) > 0 {
 		return false
 	}
 	delete(d.queues, owner)

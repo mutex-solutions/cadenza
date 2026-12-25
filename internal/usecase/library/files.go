@@ -115,7 +115,7 @@ func (u *fileUse) checkUse(ctx context.Context, refs []media.FileRef) error {
 			return err
 		}
 		if !ok {
-			return notUploaded(ref)
+			return files.NotUploaded(ref)
 		}
 	}
 	return nil
@@ -131,16 +131,10 @@ func keepFiles(ctx context.Context, r Repo, owner kernel.OwnerID, refs []media.F
 	}
 	for _, ref := range refs {
 		if ref.SHA256 == missing[0] {
-			return notUploaded(ref)
+			return files.NotUploaded(ref)
 		}
 	}
 	return nil
-}
-
-// notUploaded is files.Confirm's error for a file whose bytes aren't stored.
-func notUploaded(ref media.FileRef) error {
-	return kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).
-		WithFix("upload it first: cadenza does this for you; retry the command")
 }
 
 // AgentPrepareUpload signs uploads for an agent session: existing only for

@@ -741,9 +741,10 @@ type UnsentMark struct {
 type UploadGrant struct {
 	OwnerID   string
 	Sha256    string
+	UploadID  string
+	SessionID string
 	Size      int64
 	CreatedAt int64
-	UploadID  string
 }
 
 type WebSession struct {

@@ -25,6 +25,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: with large text, tabs, chips, bars, the search box, dialog buttons, theme names and addresses grow or wrap instead
   of being cut off.
 - Phone: quiet text on tinted cards, in form fields and on disabled buttons is easier to read, in light and dark.
+- Web: the Preview of a canvas shows a picture attached a moment ago as soon as the draft is saved.
 
 ### For admins and self-hosters
 
@@ -39,6 +40,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `cadenza-server unused-files` lists the stored files nothing uses, and why: pictures of discarded drafts,
   uploads that were never used, bytes no account has on record. It only reads, also while the server runs, and deletes
   nothing. A file is left out when its hash stands anywhere in the database, or when it is younger than 7 days.
+- Server: many events at once no longer lose alerts. When one account's queue is full, the rest is read back from the event log.
+- Server: importing an account stores four files at a time, so a large one into S3 is done sooner.
+- Server: after an import, a question and its reasons are drawn as they were asked. A code block left open no longer swallows the reasons.
+- Server: an account moved to another server still shows which artifacts came from a file, and from whom. A server older than this one refuses such an export and says to upgrade first.
 
 ### Agents and the CLI
 
@@ -58,6 +63,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - An agent's empty inbox is read faster: what its earlier sessions left unread is found in one read from its latest
   50 sessions on that computer.
 - **Who can read this** opens faster: the sessions that can edit are read only when one could.
+- Server, CLI: two agents that post the same picture at the same moment both get through. The CLI uploads the file once more when the other upload replaced its own.
 
 ### Fixed
 

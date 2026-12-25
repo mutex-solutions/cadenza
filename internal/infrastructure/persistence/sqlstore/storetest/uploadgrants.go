@@ -1,38 +1,38 @@
 package storetest
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
-// An upload grant is per owner, the newest replaces the last (with its
-// upload id), it is not found once older than since, granting drops the
+// Upload grants are per owner and stand beside each other, newest first, each
+// with its session; one is not found once older than since, granting drops the
 // owner's expired ones, and consuming deletes only the matching upload id.
 func testUploadGrants(t *testing.T, s Store) {
 	f := s.Files()
 	sha := "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-	_, err := f.UploadGrant(ctx, owner, sha, t0)
-	wantNotFound(t, err)
-	must(t, f.GrantUpload(ctx, owner, sha, files.Grant{Size: 10, UploadID: "u_1"}, t0, t0.Add(-time.Hour)))
-	must(t, f.GrantUpload(ctx, owner, sha, files.Grant{Size: 12, UploadID: "u_2"}, t0.Add(time.Minute), t0.Add(-time.Hour)))
-	if g, err := f.UploadGrant(ctx, owner, sha, t0); err != nil || g.Size != 12 || g.UploadID != "u_2" {
-		t.Fatalf("grant = %+v %v, want the newest", g, err)
+	want := func(why string, since time.Time, grants ...files.Grant) {
+		t.Helper()
+		if got, err := f.UploadGrants(ctx, owner, sha, since); err != nil || !slices.Equal(got, grants) {
+			t.Fatalf("%s: grants %+v %v, want %+v", why, got, err, grants)
+		}
 	}
-	_, err = f.UploadGrant(ctx, "o_other", sha, t0)
-	wantNotFound(t, err)
-	_, err = f.UploadGrant(ctx, owner, sha, t0.Add(2*time.Minute))
-	wantNotFound(t, err)
-	must(t, f.ConsumeUploadGrant(ctx, owner, sha, "u_1"))
-	if g, err := f.UploadGrant(ctx, owner, sha, t0); err != nil || g.UploadID != "u_2" {
-		t.Fatalf("consuming another id dropped the grant: %+v %v", g, err)
+	want("none handed out", t0)
+	first, second := files.Grant{Size: 10, UploadID: "u_1", SessionID: "s_1"}, files.Grant{Size: 12, UploadID: "u_2"}
+	must(t, f.GrantUpload(ctx, owner, sha, first, t0, t0.Add(-time.Hour)))
+	must(t, f.GrantUpload(ctx, owner, sha, second, t0.Add(time.Minute), t0.Add(-time.Hour)))
+	want("two uploads of one file", t0, second, first)
+	want("the first is too old", t0.Add(time.Second), second)
+	want("both are too old", t0.Add(2*time.Minute))
+	if got, err := f.UploadGrants(ctx, "o_other", sha, t0); err != nil || len(got) != 0 {
+		t.Fatalf("another owner's grants: %+v %v", got, err)
 	}
 	must(t, f.ConsumeUploadGrant(ctx, owner, sha, "u_2"))
-	_, err = f.UploadGrant(ctx, owner, sha, time.Time{})
-	wantNotFound(t, err)
+	want("one consumed", time.Time{}, first)
 	other := "1111111111111111111111111111111111111111111111111111111111111111"
 	must(t, f.GrantUpload(ctx, owner, other, files.Grant{Size: 1, UploadID: "u_3"}, t0.Add(time.Hour), t0.Add(30*time.Minute)))
-	_, err = f.UploadGrant(ctx, owner, sha, time.Time{})
-	wantNotFound(t, err)
+	want("dropped as expired", time.Time{})
 }
