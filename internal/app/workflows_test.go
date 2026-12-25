@@ -2,11 +2,14 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func readWorkflow(t *testing.T, name string) string {
@@ -162,6 +165,124 @@ func TestUpdateTagName(t *testing.T) {
 			t.Errorf("%s: %v, want %t", ref, err, want)
 		}
 	}
+}
+
+// security-gate is a required check: whatever keeps it from running blocks
+// every pull request, and whatever lets it pass without a scan lets a
+// vulnerability in.
+func TestSecurityGate(t *testing.T) {
+	text := readWorkflow(t, "security-scan.yml")
+	head, jobs, _ := strings.Cut(text, "\njobs:\n")
+	requireAll(t, "security-scan.yml", head, "\n  pull_request:\n", "\n  merge_group:\n", "\n  schedule:\n",
+		"push:\n    branches: [main, \"release/v[0-9]+.[0-9]+\"]", "permissions:\n  contents: read\n")
+	gate, writers, ok := strings.Cut(jobs, "\n  report:\n")
+	if !ok || strings.Contains(head, "paths") {
+		t.Fatal("security-scan.yml: want no path filter, and the job report after security-gate")
+	}
+	requireAll(t, "security-gate", gate, "  security-gate:\n    name: security-gate\n",
+		"run: |\n          read -ra images <<< \"$IMAGES\"\n          scripts/security-scan.sh lockfiles \"${images[@]}\"\n")
+	for _, never := range []string{"\n    if:", "\n    needs:", "continue-on-error", "permissions:"} {
+		if strings.Contains(gate, never) {
+			t.Errorf("security-gate has %q", never)
+		}
+	}
+	if strings.Contains(writers, "uses:") {
+		t.Error("a job with a write token runs an action or checks out code")
+	}
+}
+
+func TestSecurityScan(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("needs jq")
+	}
+	fresh := time.Now().UTC().Format(time.RFC3339Nano)
+	const all = "client/apps/mobile/Gemfile.lock client/pnpm-lock.yaml go.mod"
+	for _, c := range []struct {
+		name, updated, read, blocks string
+		ok                          bool
+	}{
+		{"nothing to fix", fresh, all, "0", true},
+		{"a finding with a fix", fresh, all, "1", false},
+		{"a lockfile not read", fresh, "client/pnpm-lock.yaml go.mod", "0", false},
+		{"an old database", "2026-01-01T00:00:00.5Z", all, "0", false},
+		{"no database", "", all, "0", false},
+	} {
+		// Stands in for trivy: writes the report, and fails when it is asked to block.
+		fake := `#!/bin/sh
+case "$*" in
+version*) echo '{"VulnerabilityDB": {"UpdatedAt": "` + c.updated + `"}}' ;;
+*--output*) for last; do :; done
+	printf '%s\n' ` + c.read + ` | jq -R '{Target: ., Packages: [{}]}' | jq -s '{Results: .}' >"$last" ;;
+*--exit-code*) exit ` + c.blocks + ` ;;
+esac
+`
+		bin := t.TempDir()
+		if err := os.WriteFile(filepath.Join(bin, "trivy"), []byte(fake), 0o755); err != nil { //nolint:gosec // a program for this test
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "../../scripts/security-scan.sh")
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_STEP_SUMMARY=")
+		if out, err := cmd.CombinedOutput(); (err == nil) != c.ok {
+			t.Errorf("%s: %v\n%s", c.name, err, out)
+		}
+	}
+}
+
+// Every exception of the scan names one vulnerability, exact files and package
+// versions, a reason and a near end. Trivy itself takes one without them.
+func TestScanExceptions(t *testing.T) {
+	body, err := os.ReadFile("../../.trivyignore.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkExceptions(string(body)); err != nil {
+		t.Error(err)
+	}
+	soon := time.Now().AddDate(0, 0, 30).Format(time.DateOnly)
+	good := "vulnerabilities:\n  - id: CVE-2026-12345\n    paths:\n      - go.mod\n    purls:\n      - pkg:golang/x/y@v1.2.3\n" +
+		"    statement: No release has the fix; we never call it.\n    expired_at: " + soon + "\n"
+	for text, ok := range map[string]bool{
+		"vulnerabilities: []\n": true,
+		good:                    true,
+		strings.Replace(good, "CVE-2026-12345", "CVE-2026-*", 1):     false,
+		strings.Replace(good, "- go.mod", "- \"**/go.mod\"", 1):      false,
+		strings.Replace(good, "@v1.2.3", "", 1):                      false,
+		strings.Replace(good, "    paths:\n      - go.mod\n", "", 1): false,
+		good[:strings.Index(good, "    statement")]:                  false,
+		good[:strings.Index(good, "    expired_at")]:                 false,
+		strings.Replace(good, soon, "2099-01-01", 1):                 false,
+		good + "licenses:\n  - id: MIT\n":                            false,
+	} {
+		if err := checkExceptions(text); (err == nil) != ok {
+			t.Errorf("%v, want ok %t:\n%s", err, ok, text)
+		}
+	}
+}
+
+var (
+	exception = `  - id: (?:CVE-\d{4}-\d{4,}|GHSA(?:-[0-9a-z]{4}){3}|GO-\d{4}-\d{4,})\n` +
+		`    paths:\n(?:      - [\w./-]+\n)+` +
+		`    purls:\n(?:      - pkg:[\w./%+-]+@[\w.%+-]+\n)+` +
+		`    statement: .{20,}\n` +
+		`    expired_at: (?:\d{4}-\d\d-\d\d)\n`
+	exceptions = regexp.MustCompile(`^(?:#.*\n)*vulnerabilities:(?: \[\]\n|\n(?:` + exception + `)+)$`)
+	expiry     = regexp.MustCompile(`(?m)^    expired_at: (.*)$`)
+)
+
+func checkExceptions(text string) error {
+	if !exceptions.MatchString(text) {
+		return errors.New(".trivyignore.yaml: an exception has, in this order, id, paths and purls without wildcards, statement and expired_at, and nothing else")
+	}
+	for _, m := range expiry.FindAllStringSubmatch(text, -1) {
+		end, err := time.Parse(time.DateOnly, m[1])
+		if err != nil {
+			return err
+		}
+		if time.Until(end) > 90*24*time.Hour {
+			return errors.New(".trivyignore.yaml: " + m[1] + " is more than 90 days ahead")
+		}
+	}
+	return nil
 }
 
 // runScript runs a script of scripts/ with one variable and a gh that answers

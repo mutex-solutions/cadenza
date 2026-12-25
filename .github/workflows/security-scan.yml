@@ -1,0 +1,152 @@
+name: Security scan
+
+# Known vulnerabilities in every library and image, with Trivy
+# (scripts/security-scan.sh; CONTRIBUTING.md "Vulnerability scan"):
+#   lockfiles: on every run, it takes seconds.
+#   images:    the server and web images, built here and never pushed. A pull
+#              request builds them only when it changes Go or web code, as CI
+#              does. Pushes, the daily and manual runs always do.
+# The daily run finds what became known after a change was merged. It runs on
+# main, then starts the same run on the newest release branch, since GitHub
+# runs schedules on the default branch only. A branch that fails gets an issue.
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main, "release/v[0-9]+.[0-9]+"]
+  schedule:
+    - cron: "11 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# bash with pipefail: a failing command in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+# A new push to a pull request replaces its running scan. A branch's scan
+# finishes; of the pushes that wait for it only the newest runs.
+concurrency:
+  group: security-scan-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A required check: it runs on every event, with no condition and no path
+  # filter, and only its image steps are skipped (TestSecurityGate).
+  security-gate:
+    name: security-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # On a pull request HEAD is the merge commit; its first parent is
+          # the main it was merged with.
+          fetch-depth: 2
+      # cadenza-check needs only the standard library: no module cache.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Images to scan
+        id: images
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
+        run: |
+          case "$EVENT" in
+            pull_request|merge_group)
+              if ! git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then
+                git fetch --no-tags --depth=1 origin "$BASE"
+              fi
+              go run ./cmd/cadenza-check changes -base "$BASE" > "$RUNNER_TEMP/areas.txt" ;;
+            *) go run ./cmd/cadenza-check changes -all > "$RUNNER_TEMP/areas.txt" ;;
+          esac
+          if grep -qE '^(go|web)=true$' "$RUNNER_TEMP/areas.txt"; then
+            echo 'names=cadenza:scan cadenza-web:scan' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Not scanned: the server and web images, which this change does not touch.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.images.outputs.names
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      # The layers come from the caches CI's image jobs write on main.
+      - name: Build the server image
+        if: steps.images.outputs.names
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          load: true
+          tags: cadenza:scan
+          cache-from: type=gha,scope=server-image
+      - name: Build the web image
+        if: steps.images.outputs.names
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: web.Dockerfile
+          load: true
+          tags: cadenza-web:scan
+          cache-from: type=gha,scope=web-image
+      - name: Install Trivy
+        env:
+          VERSION: 0.76.2
+          SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C /usr/local/bin trivy
+      - name: Scan
+        env:
+          IMAGES: ${{ steps.images.outputs.names }}
+        run: |
+          read -ra images <<< "$IMAGES"
+          scripts/security-scan.sh lockfiles "${images[@]}"
+
+  # The two jobs below hold a write token, so they check out no code.
+  report:
+    name: Report a failed scan of a branch
+    needs: security-gate
+    if: ${{ always() && needs.security-gate.result != 'success' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # The issue is public: it names the run, not what was found.
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Security scan of ${{ github.ref_name }} failed
+          RESULT: ${{ needs.security-gate.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="[Run]($RUN_URL) on $GITHUB_SHA: $RESULT. What to do: CONTRIBUTING.md, \"Vulnerability scan\". Close this when a scan of the branch passes."
+          issue=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+
+  release-branch:
+    name: Start the scan of the newest release branch
+    needs: security-gate
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/release/v" --jq '.[].ref | ltrimstr("refs/heads/")' > "$RUNNER_TEMP/branches.txt"
+          branch=$(grep -E '^release/v[0-9]+\.[0-9]+$' "$RUNNER_TEMP/branches.txt" | sort -V | tail -n 1)
+          gh workflow run security-scan.yml -R "$GITHUB_REPOSITORY" --ref "$branch"
+          echo "Started the scan of $branch." >> "$GITHUB_STEP_SUMMARY"

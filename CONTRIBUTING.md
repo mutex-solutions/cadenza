@@ -210,18 +210,53 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   reporting without failing the build. The PR that fixes it removes the line. The nightly **CI health**
   workflow fails when an entry is older than 30 days or its issue is closed. Never retry a test until it
   passes.
-- **Required and advisory checks.** Two checks are required for `main`: **CI passed** and **Secret scan**.
+- **Required and advisory checks.** Three checks are required: **CI passed**, **Secret scan** and **security-gate**
+  ([Vulnerability scan](#vulnerability-scan)).
   **CI passed** fails when any job that ran failed, was cancelled or never got a runner, and passes when
   jobs were skipped because their part did not change. The rest are advisory: **Benchmark verdict** and
   **Bundle size against main** comment on the pull request and run only when their part changed, so a
   required one would wait forever on other pull requests; review them like a failing test.
-- **Merge queue.** `main` takes changes only through the merge queue: **CI passed** and **Secret scan**
-  are required and merges are squashed. CI, the secret scan, the quick benchmark tier and the bundle
+- **Merge queue.** `main` takes changes only through the merge queue: the required checks above must
+  pass and merges are squashed. CI, the secret scan, the vulnerability scan, the quick benchmark tier and the bundle
   budgets run on `merge_group`. The queue runs the same selection against the queue's base, plus the
   phone flow for every Go change. Only the owner creates release tags (`v*`).
 - **CI time.** Each run's **CI passed** job prints how long the attempt took and warns past 10 minutes; the
   nightly **CI health** workflow reports the median and slowest of the last 50 pull request runs
   (`cadenza-check ci-time`) and warns when the median is over.
+
+### Vulnerability scan
+
+The **Security scan** workflow looks for known vulnerabilities with [Trivy](https://trivy.dev), and its one job
+**security-gate** is a required check. It reads every lockfile, development dependencies included, on every pull
+request, and the server and web images when Go or web code changed. Pushes to `main` and release branches scan
+everything, and so does a daily run, which also covers the newest release branch. When one of those fails, an issue
+opens, or the open one gets a comment.
+
+- **Blocks:** a high or critical vulnerability that has a fix, an operating system past its end of life, a scan that
+  could not run, and a vulnerability database older than a day.
+- **Only shown**, in the run's summary: medium and low ones, and those without a fix.
+- `govulncheck` in CI stays: it finds Go vulnerabilities that our code really calls, whatever their severity.
+
+It can fail on a pull request that did not touch the dependency, because the vulnerability became known today. Fix it
+in a pull request of its own; the others pass after they are updated from `main`. To see the same result locally
+(needs `trivy`, `jq` and, for an image, Docker):
+
+```sh
+scripts/security-scan.sh                    # the lockfiles
+docker build -t cadenza . && scripts/security-scan.sh lockfiles cadenza
+```
+
+Handle a finding in this order:
+
+1. **Upgrade** the package, or the one that brings it in (`go get`, `pnpm why -r <package>`). For an image, move the
+   base image's tag and digest.
+2. **Override** an npm package that its parent holds back, in `overrides` of
+   [client/pnpm-workspace.yaml](client/pnpm-workspace.yaml), and test what uses it. Or remove it, if nothing here does.
+3. **Make an exception**, only when no fix can be used yet, for example because it is not 14 days old. Add it to
+   [.trivyignore.yaml](.trivyignore.yaml) with the exact id, files and package version, the reason, and a date at most
+   90 days ahead. From that date it blocks again. When the last one goes, leave `vulnerabilities: []`.
+
+A fix that ships goes to the live release branch too ([RELEASING.md](RELEASING.md)).
 
 ## Pull requests
 
