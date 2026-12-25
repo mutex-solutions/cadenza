@@ -233,7 +233,7 @@ func (s *Server) warnAboutSettings() {
 // database writer claim is lost, it stops serving at once and returns the
 // error.
 func (s *Server) Run(ctx context.Context) error {
-	if err := s.accounts.PrepareUpdateCheck(ctx); err != nil {
+	if err := s.prepareUpdateCheck(ctx); err != nil {
 		return fmt.Errorf("the update check is off, but the database can't store that its schedule ended: %w", err)
 	}
 	runCtx, stop := context.WithCancel(ctx)
@@ -311,6 +311,14 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// prepareUpdateCheck stores that the update check is off, if it is, also when
+// the server is told to stop meanwhile.
+func (s *Server) prepareUpdateCheck(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return s.accounts.PrepareUpdateCheck(ctx)
 }
 
 // checkForUpdates runs the daily update check once the server listens: nobody
