@@ -27,6 +27,7 @@ type difference struct {
 	where, kind string
 	was, is     string
 	row         row // the old database row or list item, for rules that look at more of it
+	now         row // the list item as it is now
 }
 
 type differences []difference
@@ -114,7 +115,7 @@ func (d *differences) compareLists(where string, a, b []any) {
 		if x, ok := is.items[id]; ok {
 			from := len(*d)
 			d.compare(where+"[]", was.items[id], x)
-			d.of(was.items[id], from)
+			d.of(was.items[id], x, from)
 		} else {
 			d.add(difference{where: where + "[]", kind: lost, was: show(was.items[id])})
 		}
@@ -130,11 +131,12 @@ func (d *differences) compareLists(where string, a, b []any) {
 }
 
 // of notes which list item the differences from this one on belong to.
-func (d *differences) of(item any, from int) {
+func (d *differences) of(item, now any, from int) {
 	m, _ := item.(map[string]any)
+	n, _ := now.(map[string]any)
 	for i := from; i < len(*d); i++ {
 		if (*d)[i].row == nil {
-			(*d)[i].row = m
+			(*d)[i].row, (*d)[i].now = m, n
 		}
 	}
 }
@@ -229,11 +231,26 @@ func (g group) String() string {
 	case lost:
 		s += ": " + clip(g.was, 160)
 	case changed:
-		s += fmt.Sprintf(": %q → %q", clip(g.was, 110), clip(g.is, 110))
+		was, is := fromWhereTheyDiffer(g.was, g.is)
+		s += fmt.Sprintf(": %q → %q", clip(was, 110), clip(is, 110))
 	default:
 		s += ": " + clip(g.is, 160)
 	}
 	return s
+}
+
+// fromWhereTheyDiffer leaves out the beginning two long texts share, but for its last characters.
+func fromWhereTheyDiffer(a, b string) (was, is string) {
+	const keep = 30
+	x, y := []rune(a), []rune(b)
+	n := 0
+	for n < len(x) && n < len(y) && x[n] == y[n] {
+		n++
+	}
+	if n <= 2*keep {
+		return a, b
+	}
+	return "…" + string(x[n-keep:]), "…" + string(y[n-keep:])
 }
 
 // sort splits differences into those the rules expect and the others.

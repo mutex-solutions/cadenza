@@ -21,17 +21,7 @@ var volatileRows = []rule{
 var rowRules = append([]rule{
 	{where: regexp.MustCompile(`^copies\.content$`), kind: changed, when: removedOver7Days,
 		why: "the text of copies removed more than 7 days ago is deleted for good (changelog)"},
-	{where: regexp.MustCompile(`^copy_recipients\.opened_at$`), kind: changed, when: func(d difference) bool { return d.is == "0" },
-		why: "an opening counts only while the person always accepts from the sender, as the sender saw it (migration 38)"},
-	{where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 }, volatileRows...)
-
-// noMaker explains the maker's name that is gone from received copies, and only from those.
-const noMaker = "a shared copy no longer says who or which agent made it (changelog)"
-
-func isEmpty(d difference) bool { return d.is == "" }
-
-func ofACopy(d difference) bool { return isEmpty(d) && d.row["author"] == "shared" }
 
 func removedOver7Days(d difference) bool {
 	at, _ := d.row["removed_at"].(int64)
@@ -46,18 +36,29 @@ var version = rule{where: regexp.MustCompile(` (/version server|/admin/status ve
 
 var answerRules = []rule{
 	clocks, version, byLastUse,
-	{where: regexp.MustCompile(`^\S+ /shared/\{id\} (content|origin) author$`), kind: lost, why: noMaker},
-	{where: regexp.MustCompile(`^\S+ /shared/\{id\} content (post )?summary$`), kind: lost,
-		why: "a copy is read as it is shown, without the Markdown it was made from (changelog)"},
-	{where: regexp.MustCompile(`^\S+ /shared/\{id\} origin (source|artifact_id)$`), kind: changed, when: isEmpty,
-		why: "a copy no longer tells the address of the sender's server or the original's id there (changelog)"},
-	{where: regexp.MustCompile(`^\S+ /library\?\S* page \d+ items\[\] agent$`), kind: changed, when: ofACopy, why: noMaker},
 	{where: regexp.MustCompile(`^anyone /version features$`), kind: changed, when: onlyMore, why: "the new server says what else it can do"},
-	{where: regexp.MustCompile(`^an agent of \S+ \{id\} /responses next_step$`), kind: changed,
+	{where: regexp.MustCompile(`^an agent of \S+ \{id\} /artifacts/\{id\} posts\[\] attachments\[\] file type$`), kind: changed,
 		when: func(d difference) bool {
-			return strings.HasPrefix(d.is, `Nothing new for this session. Another session of yours`)
+			return d.was == "application/octet-stream" && strings.HasPrefix(d.is, "text/")
 		},
-		why: "an agent hears that another session of its own has not read what was sent (changelog)"},
+		why: "agents read what a text file is (changelog)"},
+	{where: regexp.MustCompile(`^\S+ /reports reports\[\] (name|email|details)$`), kind: changed, when: reporterHidden, why: noReporter},
+	{where: regexp.MustCompile(`^\S+ /reports reports\[\] signature$`), kind: lost, when: reporterHidden, why: noReporter},
+	{where: regexp.MustCompile(`^an agent of \S+ \{id\} /responses next_step$`), kind: changed, when: namesMore,
+		why: "an empty inbox looks through the agent's latest 50 sessions, so it can also name older work (changelog)"},
+}
+
+const noReporter = "an admin somebody reported no longer sees who sent the report or what they wrote (changelog)"
+
+// reporterHidden says that a report is about the reading admin's own page, and that the field is empty now.
+func reporterHidden(d difference) bool { return d.now["own"] == true && d.is == "" }
+
+// namesMore says that a note of what waits for other sessions names all the artifacts it did, and another.
+func namesMore(d difference) bool {
+	const note = "Nothing new for this session. Another session of yours has not read"
+	was, is := idPattern.FindAllString(d.was, -1), idPattern.FindAllString(d.is, -1)
+	return strings.HasPrefix(d.is, note) && (strings.HasPrefix(d.was, note) || len(was) == 0) && len(is) > len(was) &&
+		!slices.ContainsFunc(was, func(id string) bool { return !slices.Contains(is, id) })
 }
 
 // onlyMore says that a list kept all it had.
