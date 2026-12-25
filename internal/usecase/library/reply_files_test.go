@@ -300,3 +300,19 @@ func TestAReplysFilesAreNotTheArtifacts(t *testing.T) {
 		t.Errorf("once a version shows it: %v", err)
 	}
 }
+
+// A file's name stands among the words an agent reads, so it has one line. Names
+// people have, with accents, marks of writing direction and emoji, are fine.
+func TestAReplysFileHasANameOnOneLine(t *testing.T) {
+	f := setup(t)
+	q := f.postAsking(t, "r1", manyQuestions(1)).QuestionIDs[0]
+	for _, name := range []string{"a\nb.png", "a\rb.png", "a\u2028b.png", "a\x1bb.png"} {
+		_, err := f.Library.Answer(ctx, f.owner, q, library.AnswerInput{Text: "x", Files: []media.FileRef{f.sentFile(name, name)}})
+		if !kernel.Is(err, kernel.KindInvalid) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	_, err := f.Library.Answer(ctx, f.owner, q, library.AnswerInput{Text: "x", Files: []media.FileRef{
+		f.sentFile("\u200eẢnh  chụp 👩‍👩‍👧.txt", "one"), f.sentFile("صورة.txt", "two")}})
+	mustOK(t, err)
+}

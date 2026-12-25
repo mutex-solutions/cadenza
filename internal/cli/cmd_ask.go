@@ -358,9 +358,10 @@ func (p *pickedUp) restore(ans *spec.Response) {
 // what is saved for that retry.
 func (c *client) deliverAnswer(ctx context.Context, out *spec.WaitOutput, got *pickedUp) error {
 	ans := out.Answer
+	forgetPaths(ans)
 	got.restore(ans)
 	if !got.done {
-		err := c.a.saveResponseFiles(ctx, ans)
+		err := c.a.saveMissingFiles(ctx, ans)
 		got.files = ans.Files
 		if kernel.Is(err, kernel.KindUnavailable) {
 			return err

@@ -438,6 +438,10 @@ func checkReplyFiles(files []media.FileRef) error {
 		if err := f.Validate(); err != nil {
 			return err
 		}
+		if media.NameOnOneLine(f.Name) != f.Name { // the agent reads the name among its own words
+			return kernel.Invalid("the file name %q holds a line break or a control character", f.Name).
+				WithFix("rename the file, then add it again")
+		}
 	}
 	return nil
 }

@@ -204,7 +204,7 @@ func filesSaid(ans *spec.Response, sep string) string {
 	}
 	saved := make([]string, len(ans.Files))
 	for i, f := range ans.Files {
-		saved[i] = orDefault(f.Path, fmt.Sprintf("%s (not saved; `cadenza files %s` tries again)", f.Name, ans.ID))
+		saved[i] = orDefault(f.Path, fmt.Sprintf("%s (not saved; `cadenza files %s` tries again)", media.NameOnOneLine(f.Name), ans.ID))
 	}
 	return sep + "Files: " + strings.Join(saved, ", ") + ". " + media.FilesStep(len(ans.Files))
 }
