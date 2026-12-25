@@ -12,6 +12,7 @@ appId: solutions.mutex.cadenza
 - extendedWaitUntil:
     visible: "Mockups"
     timeout: 30000
+- waitForAnimationToEnd
 - swipe:
     start: "55%, 55%"
     end: "42%, 18%"
