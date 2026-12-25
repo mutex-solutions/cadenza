@@ -1,0 +1,59 @@
+import { expect, it, jest } from "@jest/globals";
+import { AccessibilityInfo } from "react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
+import { PeopleList } from "@cadenza/app-state";
+import { renderInApp } from "../../test/artifact";
+import { PeopleField } from "./PeopleField";
+
+/** Knows nothing of emails or copies: a person is anything without "!". */
+async function show() {
+  const people = new PeopleList((typed) => (typed.includes("!") ? { name: typed, wrong: "No ! please" } : { name: typed }));
+  const onSubmit = jest.fn();
+  await renderInApp(<PeopleField people={people} label="Who" onSubmit={onSubmit} />);
+  const field = () => screen.getByLabelText("Who");
+  const type = (text: string) => fireEvent.changeText(field(), text);
+  const enter = () => fireEvent(field(), "submitEditing");
+  const backspace = () => fireEvent(field(), "keyPress", { nativeEvent: { key: "Backspace" } });
+  return { onSubmit, field, type, enter, backspace, names: () => people.getState().boxes.map((b) => b.name) };
+}
+
+it("makes a box at Return, and in the empty field Return is the form's", async () => {
+  const s = await show();
+  await s.type("mai");
+  await s.enter();
+  expect(s.names()).toEqual(["mai"]);
+  expect(s.onSubmit).not.toHaveBeenCalled();
+  expect([s.field().props.value, s.field().props.placeholder, s.field().props.submitBehavior]).toEqual(["", "Add more", "submit"]);
+  await s.enter();
+  expect(s.onSubmit).toHaveBeenCalledTimes(1);
+});
+
+it("makes boxes of a list pasted at once, and says it to a screen reader", async () => {
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  const s = await show();
+  await s.type("a@x.com b@x.com");
+  expect(s.names()).toEqual(["a@x.com", "b@x.com"]);
+  expect(say).toHaveBeenLastCalledWith("a@x.com added. b@x.com added. 2 people.");
+  await fireEvent.press(screen.getByRole("button", { name: "Remove a@x.com" }));
+  expect(say).toHaveBeenLastCalledWith("a@x.com removed. 1 person.");
+  say.mockRestore();
+});
+
+it("removes the last box with Backspace, only in the empty field", async () => {
+  const s = await show();
+  await s.type("mai, bao, x");
+  await s.type("x");
+  await s.backspace();
+  expect(s.names()).toHaveLength(3);
+  await s.type("");
+  await s.backspace();
+  expect(s.names()).toEqual(["mai", "bao"]);
+});
+
+it("shows why one is wrong, and puts it back to be corrected", async () => {
+  const s = await show();
+  await s.type("mai, b!o,");
+  expect(screen.queryByRole("button", { name: /^mai/ })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "b!o, No ! please" }));
+  expect([s.field().props.value, s.names()]).toEqual(["b!o", ["mai"]]);
+});
