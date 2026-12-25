@@ -2,7 +2,7 @@
 // marked as queued, so they live, survive and go exactly like a half-written answer.
 import type { PostView, QuestionView, Spot } from "@cadenza/app-transport/api";
 import { describeSpot, postParts } from "../artifact/spots.ts";
-import { wordsKey, type Words } from "../artifact/unsent.ts";
+import { wordsKey, written, type Words } from "../artifact/unsent.ts";
 import { decisionNames } from "../artifact/wording.ts";
 import type { Asked } from "./order.ts";
 
@@ -139,7 +139,11 @@ export function commentsOf(read: (key: string) => Words, postId: string | undefi
   return postId ? parseComments(read(wordsKey.comments(postId)).list) : [];
 }
 
+/** Keeps the comments that wait. One that is gone takes its half changed words along: nothing shows them any more. */
 export function keepComments(store: WordsStore, postId: string, comments: readonly QueuedComment[]): void {
+  const left = new Set(comments.map((c) => c.id));
+  for (const { id } of commentsOf((key) => store.read(key), postId))
+    if (!left.has(id) && written(store.read(wordsKey.edit(id)))) store.keep(wordsKey.edit(id), {});
   store.keep(wordsKey.comments(postId), { list: comments.length ? JSON.stringify(comments) : undefined });
 }
 

@@ -36,7 +36,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
     load();
     // An approved device is listed only once it collects its sign-in, a moment after Approve.
     return onChange((e) => {
-      if (!e || e.kind === "device.signed_in") load();
+      if (!e || e.kind === "device.signed_in" || e.kind === "device.changed") load();
     });
   }, [load, onChange]);
   const end = async (d: SigninDevice) => {

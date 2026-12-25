@@ -44,7 +44,7 @@ describe("ChangeEmailSheet", () => {
     expect(onSent).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
     await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));
-    expect(sources.signOut).toHaveBeenCalledWith("home");
+    expect(sources.signOut).toHaveBeenCalledWith("home", true);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

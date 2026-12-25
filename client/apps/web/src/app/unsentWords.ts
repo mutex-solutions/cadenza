@@ -6,7 +6,7 @@ import { read, write } from "./kept.ts";
 /** This server, where the others are named by their id. */
 export const HOME = "home";
 
-const PREFIX = "cadenza.unsent/";
+export const PREFIX = "cadenza.unsent/";
 const MARK = "cadenza.unsent-mark/";
 /** Half-written answers of a tab opened before 0.3.5. */
 export const OLD_ANSWERS = "cadenza.answer.";
@@ -29,8 +29,10 @@ const times = (source: string) => forgotten.get(source) ?? 0;
 /** A mark that changes when a source's words are forgotten: words that belong to an earlier one are not kept any more. */
 export const markOf = (source: string) => [read(MARK), read(MARK + encodeURIComponent(source)), times(""), times(source)].join("/");
 
+export const oldAnswers = () => names(() => sessionStorage, OLD_ANSWERS);
+
 export function dropOldAnswers(): void {
-  for (const k of names(() => sessionStorage, OLD_ANSWERS)) sessionStorage.removeItem(k);
+  for (const k of oldAnswers()) sessionStorage.removeItem(k);
 }
 
 /** Forgets what was written for one source, or for all of them. */

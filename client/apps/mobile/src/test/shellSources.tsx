@@ -87,7 +87,7 @@ export function shellOf(
     add: jest.fn(async () => list[0]),
     rename: jest.fn(async (_id: string, _name: string) => undefined),
     remove: jest.fn(async (_id: string) => undefined),
-    signOut: jest.fn(async (_id: string) => undefined),
+    signOut: jest.fn(async (_id: string, _comingBack?: boolean) => undefined),
   };
   const store = {
     getDevice: jest.fn(async (_id: string) => null),
@@ -103,6 +103,7 @@ export function shellOf(
     look: { style: "terminal", scheme: "cadenza", font: "geist", textSize: "m" },
     setLook: jest.fn(),
     toast: jest.fn(),
+    news: jest.fn(),
     ...opts.over,
   };
   function Wrapper(props: { children: ReactNode }) {

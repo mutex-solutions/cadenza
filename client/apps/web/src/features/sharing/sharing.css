@@ -88,6 +88,13 @@
     margin-left: 0;
   }
 }
+/* An accepted copy: its three buttons go under the text, which they would squeeze beside it. */
+.share-copy {
+  flex-wrap: wrap;
+}
+.share-copy .set-tx {
+  flex-basis: 100%;
+}
 .share-reason {
   display: grid;
   gap: 0.375rem;

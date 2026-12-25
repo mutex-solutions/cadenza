@@ -3,6 +3,8 @@ package account
 import (
 	"context"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -19,14 +21,27 @@ type NewReport struct {
 	Reporter  string // the reporter's name, or "" for a visitor
 	Snapshot  string
 	By        kernel.OwnerID // the reporter's account, or "" for a visitor
+	// ShownAt is since when the copy held what Snapshot shows.
+	ShownAt time.Time
+	// SeenVersion is the older version the reporter had open, or 0.
+	SeenVersion int
 }
 
 // OnReport sets what tells the admins about a report once it is stored.
 func (s *Service) OnReport(f func(ctx context.Context, id string, by kernel.OwnerID)) { s.onReport = f }
 
-// maxReasons is how long an open report's reason grows as the same person
-// reports the same copy again with other reasons.
-const maxReasons = 3 * maxReason
+// Limits on a report's reason, in characters.
+const (
+	// maxReportReason leaves room for what the sharing context puts before a
+	// person's reason.
+	maxReportReason = MaxPersonReason + 100
+	// maxReasons is how long an open report's reason grows as the same person
+	// reports the same copy again with other reasons.
+	maxReasons = 3 * maxReportReason
+)
+
+// MaxPersonReason is how long the reason a person gives with a report may be.
+const MaxPersonReason = 1000
 
 // FileReport records a report for the admins (the hook for blocking and
 // Report this page). It returns the report's id. Reporting the same copy
@@ -42,8 +57,8 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 		reporter = "a visitor"
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
-		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
-		Status: ReportOpen, CreatedAt: s.d.Clock.Now()}
+		Title: clip(in.Title, 200), Reason: kernel.ClipChars(strings.TrimSpace(in.Reason), maxReportReason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
+		Status: ReportOpen, CreatedAt: s.d.Clock.Now(), ShownAt: in.ShownAt, SeenVersion: in.SeenVersion}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {
 		if in.By != "" {
@@ -57,7 +72,7 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 				return err
 			}
 			if err == nil {
-				open, err := addReason(ctx, repo, id, r.Reason)
+				open, err := addToReport(ctx, repo, id, r.Reason, r.SeenVersion)
 				if err != nil {
 					return err
 				}
@@ -89,21 +104,28 @@ func cutSnapshot(text string) string {
 	return text
 }
 
-// addReason adds reason to the open report id unless it has it, up to
-// maxReasons. It answers false when an admin closed the report meanwhile.
-func addReason(ctx context.Context, repo Repo, id, reason string) (bool, error) {
+// addToReport adds what reporting the same copy again says to the open report
+// id: a reason it doesn't have, up to maxReasons, and the older version the
+// reporter had open when it names none. It answers false when an admin closed
+// the report meanwhile.
+func addToReport(ctx context.Context, repo Repo, id, reason string, seen int) (bool, error) {
 	rep, err := repo.GetAccountReport(ctx, id)
 	if err != nil || rep.Status != ReportOpen {
 		return false, err
 	}
+	reasons := rep.Reason
 	// Reasons can hold empty lines themselves, so whole ones are compared.
-	if strings.Contains("\n\n"+rep.Reason+"\n\n", "\n\n"+reason+"\n\n") {
+	known := reason == "" || strings.Contains("\n\n"+reasons+"\n\n", "\n\n"+reason+"\n\n")
+	if !known && utf8.RuneCountInString(reasons)+utf8.RuneCountInString(reason)+2 <= maxReasons {
+		reasons += "\n\n" + reason
+	}
+	if rep.SeenVersion != 0 {
+		seen = rep.SeenVersion
+	}
+	if reasons == rep.Reason && seen == rep.SeenVersion {
 		return true, nil
 	}
-	if reason == "" || len(rep.Reason)+len(reason)+2 > maxReasons {
-		return true, nil
-	}
-	return repo.SetAccountReportReason(ctx, id, rep.Reason+"\n\n"+reason)
+	return repo.AddToAccountReport(ctx, id, reasons, seen)
 }
 
 // CountOpenReports is how many reports wait for an admin (for metrics and
@@ -112,8 +134,10 @@ func (s *Service) CountOpenReports(ctx context.Context) (int64, error) {
 	return s.d.Store.CountOpenAccountReports(ctx)
 }
 
-// Reports lists reports, open first, without their snapshots.
-func (s *Service) Reports(ctx context.Context) (ReportList, error) {
+// Reports lists reports for one admin, open first, without their snapshots.
+// Of a report about that admin, while another admin can handle it, it leaves
+// out who sent it and their words, which can say it too.
+func (s *Service) Reports(ctx context.Context, admin kernel.OwnerID) (ReportList, error) {
 	list, err := s.d.Store.ListAccountReports(ctx)
 	if err != nil {
 		return ReportList{}, err
@@ -122,9 +146,17 @@ func (s *Service) Reports(ctx context.Context) (ReportList, error) {
 	if err != nil {
 		return ReportList{}, err
 	}
+	other, err := s.OtherAdmin(ctx, admin)
+	if err != nil {
+		return ReportList{}, err
+	}
 	out := ReportList{Reports: make([]ReportSummary, 0, len(list))}
 	for i := range list {
-		out.Reports = append(out.Reports, summary(&list[i], names))
+		r := summary(&list[i], names)
+		if other && list[i].AccountID == admin {
+			r.Own, r.Reporter, r.Reason = true, "", ""
+		}
+		out.Reports = append(out.Reports, r)
 	}
 	return out, nil
 }
@@ -202,7 +234,10 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 	if err != nil {
 		return ReportView{}, err
 	}
-	view := ReportView{ReportSummary: summary(rep, names), Snapshot: rep.Snapshot}
+	view := ReportView{ReportSummary: summary(rep, names), Snapshot: rep.Snapshot, SeenVersion: rep.SeenVersion}
+	if !rep.ShownAt.IsZero() {
+		view.ShownAt = kernel.Millis(rep.ShownAt)
+	}
 	if rep.Status == ReportOpen && s.d.Remover != nil && rep.TargetRef != "" {
 		view.CopyState, view.CopyNow, err = s.copySince(ctx, rep)
 	}
@@ -246,7 +281,7 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 		return err
 	}
 	return s.d.Store.InTx(ctx, func(r Repo) error {
-		ok, err := r.CloseAccountReport(ctx, id, in.Action, clip(in.Note, maxReason), s.d.Clock.Now())
+		ok, err := r.CloseAccountReport(ctx, id, in.Action, kernel.ClipChars(strings.TrimSpace(in.Note), maxReason), s.d.Clock.Now())
 		if err == nil && !ok {
 			err = kernel.Conflict("this report is closed")
 		}

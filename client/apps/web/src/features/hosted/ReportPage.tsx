@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { versionIn } from "@cadenza/app-state";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, Select, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
@@ -19,7 +20,11 @@ const EMPTY: Input<"report"> = { url: "", reason: "", name: "", email: "", detai
 /** The public report form: a takedown notice or an abuse report (anyone, no sign-in). */
 export default function ReportPage() {
   const { client } = useServices();
-  const [form, setForm] = useState<Input<"report">>({ ...EMPTY, url: new URLSearchParams(location.search).get("url") ?? "" });
+  const [from] = useState(() => {
+    const q = new URLSearchParams(location.search);
+    return { url: q.get("url") ?? "", version: versionIn(q) };
+  });
+  const [form, setForm] = useState<Input<"report">>({ ...EMPTY, url: from.url });
   const [sent, setSent] = useState<Output<"report"> | null>(null);
   const set = (patch: Partial<Input<"report">>) => setForm((f) => ({ ...f, ...patch }));
   const copyright = form.reason === "copyright";
@@ -28,7 +33,7 @@ export default function ReportPage() {
     const body = copyright ? form : { ...form, good_faith: undefined, accurate: undefined, signature: undefined };
     const turnstile = await human.ready();
     try {
-      setSent(await client.call("report", { body: { ...body, turnstile } }));
+      setSent(await client.call("report", { body: { ...body, version: form.url === from.url ? from.version : undefined, turnstile } }));
     } finally {
       human.reset();
     }

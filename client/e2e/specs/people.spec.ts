@@ -1,4 +1,4 @@
-import { bareTest, expect, guideCase, guideGap, manualCase, peopleTest, sourcesTest, type Cadenza } from "../src/fixtures.ts";
+import { bareTest, expect, guideCase, manualCase, peopleTest, sourcesTest, type Cadenza } from "../src/fixtures.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 
 // Test guide group "People, sources and links". The people cases run on a
@@ -29,21 +29,82 @@ guideCase(
   peopleTest,
 );
 
-guideGap(
-  "pl-shared",
-  "Remove from my library, with Undo",
-  "Only the sender can take a copy back: there is no way to remove one you accepted",
-);
-
-guideCase("pl-notify", "Someone shares with you", ["library", "people"], async ({ app }) => {
-  await app.gotoLibrary();
-  await expect(app.toast(/Mai Tran shared “Pricing page draft” with you/)).toBeVisible({ timeout: 20_000 });
-  await app
-    .toast(/Mai Tran shared/)
-    .getByRole("button", { name: "Open" })
-    .click();
-  await expect(app.crumbs).toContainText("Pricing page draft");
+// The browser's width decides where the buttons go; "Report" must not squeeze the title.
+peopleTest("the buttons of a shared copy sit below its title on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shared");
+  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
+  const title = await row.getByRole("link").boundingBox();
+  for (const button of [row.getByRole("button", { name: "Report Onboarding flow v2" }), row.getByRole("button", { name: "Only from" })]) {
+    expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+  }
 });
+
+// The copy's own page is drawn by the server and the question by the web app: only a browser sees both.
+peopleTest("a copy someone sent you can be reported from its page after you accepted it", async ({ page, cadenza }) => {
+  await page.goto("/shared");
+  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
+  await expect(row.getByRole("button", { name: "Report Onboarding flow v2" })).toBeVisible();
+  await row.getByRole("link").click();
+  await page.getByRole("link", { name: "Report this page" }).click();
+  const dialog = page.getByRole("dialog", { name: "Report “Onboarding flow v2”?" });
+  await dialog.getByRole("textbox").fill("Asks for my password");
+  await dialog.getByRole("button", { name: "Report" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toBeVisible();
+  const { reports } = await cadenza.owner.client.call("account-reports");
+  const mine = reports.find((r) => r.reason.endsWith("Asks for my password"));
+  const seen = await cadenza.owner.client.call("account-report", { params: { id: mine!.id } });
+  expect(seen.snapshot).toContain("Onboarding flow v2\nVersion ");
+  expect(seen.shown_at).toBeGreaterThan(0);
+  expect(seen.seen_version).toBeUndefined();
+});
+
+peopleTest("a copy someone sent you can be removed from your library, with Undo", async ({ app, page, cadenza }) => {
+  const lan = await cadenza.people!.join("lan", "Lan Do");
+  await sendCanvas(lan.client, "Trip notes");
+  await decide(cadenza, "Lan Do", "once");
+  await app.gotoLibrary();
+  await app.rowMenu(/Trip notes/, "Remove from my library");
+  await expect(app.toast("Removed “Trip notes” from your library")).toBeVisible();
+  await expect(app.row(/Trip notes/)).toBeHidden();
+  await app.undo();
+  await expect(app.row(/Trip notes/)).toBeVisible();
+
+  // From the copy's own page, which the server draws: the web app asks first.
+  await page.goto("/shared");
+  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Trip notes" });
+  // Its buttons stand under the title, also on a wide screen: beside it they would squeeze a long one.
+  const title = await row.getByRole("link").boundingBox();
+  const button = await row.getByRole("button").first().boundingBox();
+  expect(button!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+  await row.getByRole("link").click();
+  await page.getByRole("link", { name: "Remove from my library" }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove “Trip notes” from your library?" });
+  await dialog.getByRole("button", { name: "Remove from my library" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toBeHidden();
+});
+
+guideCase(
+  "pl-notify",
+  "Someone shares with you",
+  ["library", "people"],
+  async ({ app, page, cadenza }) => {
+    const kim = await cadenza.people!.join("kim", "Kim Ho");
+    await sendCanvas(kim.client, "Hello");
+    await decide(cadenza, "Kim Ho", "always");
+    await app.gotoLibrary();
+    await expect(app.row(/Hello/)).toBeVisible();
+    await sendCanvas(kim.client, "Ferry timetable");
+    const toast = app.toast(/Kim Ho shared “Ferry timetable” with you/);
+    await expect(toast).toBeVisible({ timeout: 20_000 });
+    await toast.getByRole("button", { name: "Open" }).click();
+    await expect(page.locator("header").getByRole("heading", { name: "Ferry timetable" })).toBeVisible();
+    await expect(page.getByText(/Shared with you · read-only/).first()).toBeVisible();
+  },
+  peopleTest,
+);
 
 peopleTest("share request actions fit their labels on a phone", async ({ app, page }) => {
   await app.gotoLibrary();
@@ -79,6 +140,7 @@ guideCase(
     await expect(app.toast(/isn't told/)).toBeVisible();
     await app.undo();
     await card.getByRole("button", { name: "Always accept" }).click();
+    await expect(app.toast(/can now share with you directly/)).toBeVisible();
     await app.settings("people");
     await expect(page.getByRole("listitem").filter({ hasText: "Alex Le" })).toBeVisible();
   },

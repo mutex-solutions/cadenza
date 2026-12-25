@@ -41,19 +41,21 @@ type Account struct {
 }
 
 type AccountReport struct {
-	ID        string
-	Kind      string
-	AccountID string
-	TargetRef string
-	Title     string
-	Reason    string
-	Reporter  string
-	Snapshot  string
-	Status    string
-	HandledBy string
-	Note      string
-	CreatedAt int64
-	ClosedAt  sql.NullInt64
+	ID          string
+	Kind        string
+	AccountID   string
+	TargetRef   string
+	Title       string
+	Reason      string
+	Reporter    string
+	Snapshot    string
+	Status      string
+	HandledBy   string
+	Note        string
+	CreatedAt   int64
+	ClosedAt    sql.NullInt64
+	ShownAt     int64
+	SeenVersion int64
 }
 
 type AdminLog struct {
@@ -521,6 +523,11 @@ type Report struct {
 	CounterSignature string
 	CounterAt        sql.NullInt64
 	RestoreAfter     sql.NullInt64
+	ShownTitle       string
+	ShownSummary     string
+	ShownVersion     int64
+	ShownAt          int64
+	SeenVersion      int64
 }
 
 type RequestLock struct {

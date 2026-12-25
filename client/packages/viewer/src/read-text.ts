@@ -1,0 +1,26 @@
+// The text of a stored file, for a webpage or a preview of notes, a log or a table: read within a time limit, so what
+// waits for it ends when the connection hangs.
+import { withTimeLimit } from "@cadenza/app-transport";
+import type { FileRef } from "@cadenza/app-transport/api";
+import type { Ctx } from "./types.ts";
+
+/** Half a minute, and longer for the file's size on a very slow connection. */
+const BASE_MS = 30_000;
+const BYTES_PER_MS = 16;
+
+/** Reads a link's text. A file saved as UTF-16, as Windows often does, starts with a mark that says so. */
+export async function fetchText(url: string, signal?: AbortSignal): Promise<string> {
+  const res = await fetch(url, signal && { signal });
+  if (!res.ok) throw new Error(String(res.status));
+  const bytes = await res.arrayBuffer();
+  const [a, b] = new Uint8Array(bytes);
+  const as = a === 0xff && b === 0xfe ? "utf-16le" : a === 0xfe && b === 0xff ? "utf-16be" : "utf-8";
+  return new TextDecoder(as).decode(bytes);
+}
+
+export function readText(ctx: Ctx, f: FileRef): Promise<string> {
+  const read = ctx.opts.fetchText ?? fetchText;
+  return withTimeLimit(BASE_MS + (f.size || 0) / BYTES_PER_MS, async (signal) =>
+    read(await ctx.opts.resolveFile(f.sha256, f.name), signal),
+  );
+}

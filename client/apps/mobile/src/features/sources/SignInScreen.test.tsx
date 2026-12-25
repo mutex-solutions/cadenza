@@ -674,8 +674,8 @@ describe("SignInScreen: what else to use the source for", () => {
     expect(await screen.findByRole("header", { name: "Also use it for" })).toBeTruthy();
     expect(screen.getByText(/Keep this phone's settings on cadenza\.example\.com.*Sign-ins never sync\./)).toBeTruthy();
     expect(screen.getByText(connectionLine("Home"))).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Settings sync" }).props.accessibilityState.checked).toBe(false);
-    expect(screen.getByRole("switch", { name: "Public links" }).props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole("switch", { name: /^Settings sync/ }).props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole("switch", { name: /^Public links/ }).props.accessibilityState.checked).toBe(false);
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByTestId("also-sync"));
     await fireEvent.press(screen.getByTestId("also-publish"));
@@ -707,8 +707,8 @@ describe("SignInScreen: what else to use the source for", () => {
     mockFake.current = fakeClient(PUBLIC);
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     await connectWith("cadenza.example.com");
-    expect(await screen.findByRole("switch", { name: "Settings sync" })).toBeTruthy();
-    expect(screen.queryByRole("switch", { name: "Public links" })).toBeNull();
+    expect(await screen.findByRole("switch", { name: /^Settings sync/ })).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: /^Public links/ })).toBeNull();
   });
 
   it("offers a Local source for settings sync only, and starts over for another address", async () => {
@@ -716,10 +716,10 @@ describe("SignInScreen: what else to use the source for", () => {
     await render(<SignInScreen publishers={["Home"]} onDone={noop} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
     await fireEvent.press(await screen.findByTestId("also-sync"));
-    expect(screen.getByRole("switch", { name: "Settings sync" }).props.accessibilityState.checked).toBe(true);
-    expect(screen.queryByRole("switch", { name: "Public links" })).toBeNull();
+    expect(screen.getByRole("switch", { name: /^Settings sync/ }).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByRole("switch", { name: /^Public links/ })).toBeNull();
     await fireEvent.press(screen.getByTestId("device-cancel"));
     await connectWith("http://192.168.1.5:8080");
-    expect((await screen.findByRole("switch", { name: "Settings sync" })).props.accessibilityState.checked).toBe(false);
+    expect((await screen.findByRole("switch", { name: /^Settings sync/ })).props.accessibilityState.checked).toBe(false);
   });
 });

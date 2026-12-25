@@ -11,6 +11,8 @@ import { Switch } from "../../ui/Switch";
 import { Text } from "../../ui/Text";
 import { useAct } from "./useAct";
 
+const KEEP_HINT = "New versions go to the copy on their own.";
+
 export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words: CopyWords; onChanged: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -32,18 +34,17 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   return (
     <>
       {!changes ? null : (
-        <View style={styles.row}>
+        <Switch
+          value={copy.sync === "auto"}
+          disabled={act.busy}
+          label={`Keep the copy ${words.where} up to date, ${KEEP_HINT}`}
+          onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
+        >
           <View style={styles.tx}>
             <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
-            <Text style={[styles.small, { color: colors.muted }]}>New versions go to the copy on their own.</Text>
+            <Text style={[styles.small, { color: colors.muted }]}>{KEEP_HINT}</Text>
           </View>
-          <Switch
-            value={copy.sync === "auto"}
-            disabled={act.busy}
-            label={`Keep the copy ${words.where} up to date`}
-            onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
-          />
-        </View>
+        </Switch>
       )}
       {asking ? (
         <View>
@@ -91,7 +92,6 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
   tx: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontFamily: MONO, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },

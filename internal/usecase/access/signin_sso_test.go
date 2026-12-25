@@ -337,8 +337,12 @@ func TestRefreshTokenReuseSignsTheDeviceOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Clock.Advance(access.RefreshGrace + time.Second)
+	told := e.ended(t)
 	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
 	wantKind(t, err, kernel.KindUnauthorized)
+	if e.ended(t) != told+1 {
+		t.Error("the other apps aren't told")
+	}
 	_, err = e.Access.Authenticate(ctx, second.AccessToken)
 	wantKind(t, err, kernel.KindUnauthorized)
 	_, err = e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: second.RefreshToken})

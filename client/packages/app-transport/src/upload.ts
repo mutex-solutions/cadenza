@@ -12,7 +12,6 @@ const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /**
  * Bytes from base64 text, without atob (not on every JavaScript engine).
- * @internal Exported for its tests.
  */
 export function base64Bytes(b64: string): Uint8Array {
   const clean = b64.replace(/[^A-Za-z0-9+/]/g, "");

@@ -81,9 +81,19 @@ func (s *Service) TellReaders(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	return s.tellReaders(ctx, func(r Repo) ([]sharingdomain.Recipient, error) { return r.ListRecipients(ctx, c.ID) })
+}
+
+// TellReadersOf is TellReaders for every copy owner sent: an admin suspended
+// that account, which hides them all, or ended the suspension.
+func (s *Service) TellReadersOf(ctx context.Context, owner kernel.OwnerID) error {
+	return s.tellReaders(ctx, func(r Repo) ([]sharingdomain.Recipient, error) { return r.ListReached(ctx, owner) })
+}
+
+func (s *Service) tellReaders(ctx context.Context, list func(Repo) ([]sharingdomain.Recipient, error)) error {
 	now := s.d.Clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		rcs, err := r.ListRecipients(ctx, c.ID)
+		rcs, err := list(r)
 		if err != nil {
 			return err
 		}
@@ -91,7 +101,7 @@ func (s *Service) TellReaders(ctx context.Context, path string) error {
 			if !rcs[i].Visible() {
 				continue
 			}
-			if err := rec.add(ctx, rcs[i].Person, sharingdomain.EventSharedChanged, "", c.ID, now); err != nil {
+			if err := rec.add(ctx, rcs[i].Person, sharingdomain.EventSharedChanged, "", rcs[i].CopyID, now); err != nil {
 				return err
 			}
 		}
@@ -99,10 +109,13 @@ func (s *Service) TellReaders(ctx context.Context, path string) error {
 	})
 }
 
-// takenDown marks a public copy on this server an admin took down.
+// takenDown marks a copy on this server an admin took down.
 func (s *Service) takenDown(w SentCopy) SentCopy {
-	if s.down != nil && w.State == sharingdomain.CopyPublic && w.Link != "" && s.down(w.Link) {
+	if w.State != sharingdomain.CopyRemoved && s.linkDown(w.Link) {
 		w.State = sharingdomain.CopyTakenDown
 	}
 	return w
 }
+
+// linkDown reports whether link is on this server and an admin took it down.
+func (s *Service) linkDown(link string) bool { return s.down != nil && link != "" && s.down(link) }

@@ -97,6 +97,8 @@ type LibraryItem struct {
 // there is nothing to say.
 type LibraryRowExtras struct {
 	QuestionOnly *bool `json:"question_only,omitempty"`
+	// QuestionPosts are how many of its posts only ask you something; the others are its versions.
+	QuestionPosts int `json:"question_posts,omitempty"`
 	// Template is the template of the latest post, e.g. ui-change.
 	Template string `json:"template,omitempty"`
 	// Files sums up an upload's files, or the files an agent posted as they are.

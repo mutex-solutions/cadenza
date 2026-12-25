@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -155,7 +156,7 @@ func TestBlockAndReport(t *testing.T) {
 	if left := f.shared(t, f.chi); len(left) != 0 {
 		t.Fatalf("blocked %+v", left)
 	}
-	reports, err := f.Accounts.Reports(ctx)
+	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)
 	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportAccount || reports.Reports[0].Reporter != "chi" {
 		t.Fatalf("reports %+v", reports)
@@ -180,7 +181,7 @@ func TestBlockAndReportKeepsTheReason(t *testing.T) {
 	})
 	_, err := f.Sharing.DecideBecause(ctx, f.chi, items[0].ID, sharingdomain.ShareBlock, "  spam, again  ")
 	must(t, err)
-	reports, err := f.Accounts.Reports(ctx)
+	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)
 	if len(reports.Reports) != 1 || reports.Reports[0].Reason != "Blocked and reported by the person it was sent to: spam, again" {
 		t.Fatalf("reports %+v", reports)
@@ -192,19 +193,19 @@ func TestBlockAndReportKeepsTheReason(t *testing.T) {
 
 func TestReportShared(t *testing.T) {
 	f := setup(t)
-	sent := f.send(t, "@chi")
+	f.send(t, "@chi")
 	id := f.shared(t, f.chi)[0].ID
 	_, err := f.Sharing.Decide(ctx, f.chi, id, sharingdomain.ShareAcceptOnce)
 	must(t, err)
 	told := 0
 	f.Accounts.OnReport(func(context.Context, string, kernel.OwnerID) { told++ })
-	must(t, f.Sharing.ReportShared(ctx, f.chi, id, " rude "))
-	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again")) // no second report while the first is open
-	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again"))
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, " rude ", 1))
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again", 1)) // no second report while the first is open
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again", 1))
 	if told != 1 {
 		t.Fatalf("the admins were told %d times about one copy", told)
 	}
-	reports, err := f.Accounts.Reports(ctx)
+	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)
 	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportCopy ||
 		reports.Reports[0].Reason != "Reported by the person it was sent to: rude\n\nReported by the person it was sent to: again" {
@@ -213,8 +214,8 @@ func TestReportShared(t *testing.T) {
 	if got := f.shared(t, f.chi); len(got) != 1 || got[0].State != sharingdomain.ShareAccepted {
 		t.Fatalf("a report must leave the copy as it was: %+v", got)
 	}
-	wantKind(t, f.Sharing.ReportShared(ctx, f.bao, id, ""), kernel.KindNotFound, "someone else's copy")
-	wantKind(t, f.Sharing.ReportShared(ctx, f.chi, id, strings.Repeat("x", 901)), kernel.KindInvalid, "a reason that would be cut")
+	wantKind(t, f.Sharing.ReportShared(ctx, f.bao, id, "", 0), kernel.KindNotFound, "someone else's copy")
+	wantKind(t, f.Sharing.ReportShared(ctx, f.chi, id, strings.Repeat("ế", 1001), 0), kernel.KindInvalid, "a reason that would be cut")
 	if reports.Reports[0].Title != "A copy sent to a person" {
 		t.Fatalf("every admin sees the title, so it must not be the copy's: %q", reports.Reports[0].Title)
 	}
@@ -223,26 +224,47 @@ func TestReportShared(t *testing.T) {
 	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopySame {
 		t.Fatalf("snapshot %q, copy %q", open.Snapshot, open.CopyState)
 	}
+	if open.ShownAt != kernel.Millis(f.Clock.Now()) || open.SeenVersion != 0 {
+		t.Fatalf("version 1 reported by someone who saw it: since %d, seen %d", open.ShownAt, open.SeenVersion)
+	}
+}
 
-	// A copy that holds something else by now is news to the admins.
-	_, err = f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Other plan", Summary: "new", ThreadID: f.artifact, RetryID: "r-other",
+// A copy that holds something else by now is news to the admins, who also
+// learn that the first report isn't about what is there any more.
+func TestReportingACopyThatChangedIsANewReport(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@chi")
+	id := f.shared(t, f.chi)[0].ID
+	told := 0
+	f.Accounts.OnReport(func(context.Context, string, kernel.OwnerID) { told++ })
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "rude", 1))
+	first := f.onlyReport(t).ID
+	_, err := f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Other plan", Summary: "new", ThreadID: f.artifact, RetryID: "r-other",
 		Attachments: []library.AttachmentInput{{File: &f.file}}})
 	must(t, err)
+	f.Clock.Advance(time.Hour)
 	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
 	must(t, err)
-	must(t, f.Sharing.ReportShared(ctx, f.chi, id, ""))
+	updated := kernel.Millis(f.Clock.Now())
+	f.Clock.Advance(time.Hour)
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "", 1))
 	if told != 2 {
 		t.Fatalf("the admins were told %d times about a copy that changed once", told)
 	}
-	// The admin who reads the first report learns that the copy isn't what
-	// was reported any more, and later that it is gone.
-	open, err = f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	open, err := f.Accounts.OpenReport(ctx, f.ana, first)
 	must(t, err)
 	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopyChanged {
 		t.Fatalf("after the sender changed the copy: snapshot %q, copy %q", open.Snapshot, open.CopyState)
 	}
-	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	reports, err := f.Accounts.Reports(ctx, f.ana)
+	must(t, err)
 	open, err = f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 2\n\nnew") || open.ShownAt != updated || open.SeenVersion != 1 {
+		t.Fatalf("the report of the changed copy: %q since %d (want %d), seen %d", open.Snapshot, open.ShownAt, updated, open.SeenVersion)
+	}
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	open, err = f.Accounts.OpenReport(ctx, f.ana, first)
 	must(t, err)
 	if open.CopyState != account.CopyGone {
 		t.Fatalf("after the sender took the copy back: copy %q", open.CopyState)

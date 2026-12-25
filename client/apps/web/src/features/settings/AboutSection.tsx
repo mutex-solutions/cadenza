@@ -1,7 +1,9 @@
 import type { Version } from "@cadenza/app-transport/api";
+import { useAskSignOut } from "../../app/useAskSignOut.tsx";
 
 /** Settings → Server and About: where this server is, its version, what Cadenza is, and Sign out. */
 export function AboutSection({ version, onLogout }: { version: Version | null; onLogout: () => void }) {
+  const signOut = useAskSignOut(onLogout);
   return (
     <>
       <section className="set-section" aria-labelledby="set-server">
@@ -20,11 +22,12 @@ export function AboutSection({ version, onLogout }: { version: Version | null; o
             </span>
           </li>
           <li>
-            <button type="button" className="set-cell set-add" onClick={onLogout}>
+            <button type="button" className="set-cell set-add" onClick={signOut.ask}>
               Sign out
             </button>
           </li>
         </ul>
+        {signOut.question}
       </section>
       <section className="set-section" aria-labelledby="set-about">
         <h2 id="set-about" className="set-lbl">

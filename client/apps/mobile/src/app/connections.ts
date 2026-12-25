@@ -1,5 +1,6 @@
 import { type Source } from "@cadenza/app-state";
 import { createClient, SyncEngine, withTimeLimit, type Client } from "@cadenza/app-transport";
+import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
@@ -41,8 +42,8 @@ export interface ConnectDeps {
   saveToken: (id: string, t: SourceToken) => Promise<void>;
   /** A 401: the source shows as signed out. */
   onSignedOut: (id: string) => void;
-  /** A change on the source, with the event's kind: the library reloads it. */
-  onChange: (id: string, kind: string) => void;
+  /** A change on the source, with the event and its kind: the library reloads it. */
+  onChange: (id: string, kind: string, e: ChangeEvent) => void;
   /** The source was away, or too far behind, and changes were missed: the library reloads it. */
   onResync: (id: string) => void;
   /** Where what a source showed is kept, to read it when the source can't be reached. */
@@ -72,7 +73,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     storage: diskKV(disk),
     eventSource: null,
     pollMs: POLL_MS,
-    onEvent: (e) => d.onChange(source.id, e.kind),
+    onEvent: (e) => d.onChange(source.id, e.kind, e),
     onResync: () => d.onResync(source.id),
   });
   const saw = (url: string) => sawFileLink(api, url);

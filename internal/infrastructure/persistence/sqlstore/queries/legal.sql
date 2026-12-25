@@ -1,7 +1,9 @@
 -- name: CreateReport :exec
-INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at)
+INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
+  shown_title, shown_summary, shown_version, shown_at, seen_version)
 VALUES (sqlc.arg(id), sqlc.arg(reason), sqlc.arg(path), sqlc.arg(name), sqlc.arg(email), sqlc.arg(details),
-  sqlc.arg(signature), sqlc.arg(status), sqlc.arg(created_at));
+  sqlc.arg(signature), sqlc.arg(status), sqlc.arg(created_at),
+  sqlc.arg(shown_title), sqlc.arg(shown_summary), sqlc.arg(shown_version), sqlc.arg(shown_at), sqlc.arg(seen_version));
 
 -- name: GetReport :one
 SELECT * FROM reports WHERE id = sqlc.arg(id);
@@ -15,7 +17,10 @@ UPDATE reports SET status = sqlc.arg(status), note = sqlc.arg(note), decided_at 
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
 -- name: ListReports :many
-SELECT * FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
+  counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,
+  shown_title, CAST(substr(shown_summary, 1, 5001) AS TEXT) AS shown_summary, shown_version, shown_at, seen_version
+FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: DisablingReports :many
 SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld');

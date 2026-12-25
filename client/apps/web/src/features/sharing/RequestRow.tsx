@@ -1,6 +1,6 @@
 /** One share request: who sent it and what kind of thing, never the title until you choose Show title. */
 import { useState } from "react";
-import { looksLikeWarning, sharedLine } from "@cadenza/app-state";
+import { looksLikeWarning, MAX_REPORT_REASON, sharedLine } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
@@ -77,7 +77,7 @@ export function RequestRow({
           </p>
           <label className="share-reason">
             Why? (optional, the admins read it)
-            <textarea value={reason} maxLength={1000} rows={3} onChange={(e) => setReason(e.target.value)} />
+            <textarea value={reason} maxLength={MAX_REPORT_REASON} rows={3} onChange={(e) => setReason(e.target.value)} />
           </label>
         </Confirm>
       )}

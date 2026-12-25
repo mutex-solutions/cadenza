@@ -2,10 +2,12 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -47,6 +49,18 @@ func NewSharing(s Settings, p SharingPorts) *sharing.Service {
 		d.WebURLFn = func() string { return web }
 	}
 	return sharing.NewService(d)
+}
+
+// OnDisable is what runs when an account is disabled or enabled again. Its
+// browsers, phones, machines and agent sessions end for good; its content
+// stays, and the apps of the people it sent copies to read them again, since
+// they are hidden while it is disabled. Each part runs to the end whatever
+// the request does, and an error in one doesn't skip the others.
+func OnDisable(signin *access.Signin, keys *access.Service, sh *sharing.Service) func(context.Context, kernel.OwnerID) error {
+	return func(ctx context.Context, id kernel.OwnerID) error {
+		ctx = context.WithoutCancel(ctx)
+		return errors.Join(signin.EndAll(ctx, id), keys.EndAgents(ctx, id), sh.TellReadersOf(ctx, id))
+	}
 }
 
 // NewTakedowns removes reported copies for the account context's admins.

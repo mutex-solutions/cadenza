@@ -42,7 +42,9 @@ describe("CopyActions", () => {
     const s = setup(copy({ sync: "auto" }));
     await renderInApp(s.ui, s);
     expect(screen.queryByText(/^Update to version/)).toBeNull();
-    await fireEvent.press(screen.getByRole("switch", { name: "Keep the copy on Cadenza Hosted up to date" }));
+    await fireEvent.press(
+      screen.getByRole("switch", { name: "Keep the copy on Cadenza Hosted up to date, New versions go to the copy on their own." }),
+    );
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-sync", { params: { id: "c1" }, body: { sync: false } }));
     await waitFor(() => expect(s.onChanged).toHaveBeenCalledTimes(1));
   });
@@ -52,7 +54,7 @@ describe("CopyActions", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByText("Update to version 3"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-update", { params: { id: "c1" } }));
-    await fireEvent.press(screen.getByRole("switch"));
+    await fireEvent.press(screen.getByText("New versions go to the copy on their own."));
     expect(screen.getByText("Keep up to date will update this copy to version 3.")).toBeTruthy();
     expect(s.client.call).not.toHaveBeenCalledWith("copy-sync", expect.anything());
     await fireEvent.press(screen.getByText("Turn on"));

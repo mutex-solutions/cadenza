@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { useState, type ComponentProps } from "react";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { Pressable } from "react-native";
+import { AccessibilityInfo, Pressable, ScrollView } from "react-native";
 import { Text } from "../../../ui/Text";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { uploadFiles } from "@cadenza/app-transport";
@@ -320,5 +320,25 @@ describe("ReplyPanel", () => {
     await renderInApp(s.ui, s);
     expect(screen.queryByLabelText("Your note")).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+  it("opens at the reply whose pin was tapped, until you touch the sheet", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    const reader = jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => undefined);
+    const spot = { attachment: 0 };
+    const view = aView({ replies: [aReply({ id: "r1", kind: "comment", spot }), aReply({ id: "r2", kind: "comment", spot })] });
+    const s = setup(view);
+    await renderInApp(<ReplyPanel view={view} visible at="r2" {...s.props} />, s);
+    const laidOut = (id: string, y: number) =>
+      fireEvent(screen.getByTestId(`reply-${id}`), "layout", { nativeEvent: { layout: { x: 0, y, width: 300, height: 90 } } });
+    await laidOut("r1", 500);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await laidOut("r2", 640);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 626, animated: false });
+    expect(focus).toHaveBeenCalledTimes(1);
+    await fireEvent(screen.getByTestId("reply-scroll"), "touchStart");
+    await laidOut("r2", 700);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    for (const spy of [focus, reader, scrollTo]) spy.mockRestore();
   });
 });

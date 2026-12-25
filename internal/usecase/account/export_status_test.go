@@ -39,7 +39,7 @@ func TestExportStatus(t *testing.T) {
 	var out bytes.Buffer
 	must(t, e.Accounts.ExportAs(ctx, owner, "two", &out))
 	want("two", account.ExportStatus{State: account.ExportDone, Files: 1, Missing: 1})
-	want("one", unknown)
+	want("one", account.ExportStatus{State: account.ExportDone, Files: 2})
 	if page := string(zipEntry(t, out.Bytes(), "index.html")); !strings.Contains(page, "<li>lost.html</li>") || strings.Contains(page, "<li>kept.html</li>") {
 		t.Fatalf("the page inside does not name the missing file: %s", page)
 	}
@@ -50,4 +50,32 @@ func TestExportStatus(t *testing.T) {
 	want("three", account.ExportStatus{State: account.ExportFailed})
 	must(t, e.Accounts.ExportAs(ctx, owner, "", &bytes.Buffer{}))
 	want("", unknown)
+}
+
+// The log says why an export stopped: a client that no longer reads is no
+// damaged file.
+func TestExportSaysWhoseFaultItWas(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	big := e.Upload("big.bin", media.TypeHTML, bytes.Repeat([]byte("<p>big</p>"), 20_000))
+	_, err := e.Library.Upload(ctx, owner, library.UploadArtifactInput{Title: "Plan", Files: []media.FileRef{big}})
+	must(t, err)
+	gone := errors.New("the client went away")
+	err = e.Accounts.ExportAs(ctx, owner, "one", &fullWriter{room: 100_000, err: gone})
+	if !errors.Is(err, gone) || strings.Contains(err.Error(), "reading file") {
+		t.Fatalf("a client that stopped reading: %v", err)
+	}
+}
+
+// fullWriter takes room bytes, then fails.
+type fullWriter struct {
+	room int
+	err  error
+}
+
+func (w *fullWriter) Write(b []byte) (int, error) {
+	if w.room -= len(b); w.room < 0 {
+		return 0, w.err
+	}
+	return len(b), nil
 }

@@ -5,7 +5,8 @@ package spec
 // account in Public mode.
 
 // EventDeviceChanged is sent when a device asked to connect, was approved,
-// denied or removed, or signed in. The app refreshes its device list and pending requests.
+// denied or removed, or signed in or out. The app refreshes its device list
+// and pending requests.
 const EventDeviceChanged = "device.changed"
 
 // DeviceRequestInput is a new phone or browser asking to connect. No

@@ -2,6 +2,7 @@ package library
 
 import (
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -23,7 +24,8 @@ const (
 // rowExtras turns the store's facts into what the row shows. Access is
 // said only for your own artifacts; a copy shared with you has none.
 func rowExtras(r PageRow, f RowFacts) RowExtras {
-	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK, AskedBy: f.AskedBy}
+	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK, AskedBy: f.AskedBy,
+		QuestionPosts: r.QuestionPosts}
 	if x.Template == template.LayoutName {
 		// A row is named by its template; pages laid out directly are "pages".
 		x.Template = "pages"
@@ -36,7 +38,7 @@ func rowExtras(r PageRow, f RowFacts) RowExtras {
 	case librarydomain.KindUpload:
 		x.Files = rowFiles(f.Files)
 	case librarydomain.KindCanvas:
-		v := r.Posts
+		v := r.Posts - r.QuestionPosts
 		x.CanvasVersion = &v
 	default:
 		// A post of plain files ("cadenza post shot.png") is named by them, like an upload.
@@ -69,10 +71,14 @@ func rowFiles(files []media.FileRef) *RowFiles {
 	return out
 }
 
+// nameEnding is an ending that says what a file is, as on its card
+// (fileKind in the apps): "report.2026" has none.
+var nameEnding = regexp.MustCompile(`^\.[0-9]*[a-z][a-z0-9]*$`)
+
 // fileExt is a file's extension without the dot, from its name, else its type.
 func fileExt(f media.FileRef) string {
-	if e := strings.TrimPrefix(path.Ext(f.Name), "."); e != "" && len(e) <= 8 {
-		return strings.ToLower(e)
+	if e := strings.ToLower(path.Ext(f.Name)); len(e) <= 9 && nameEnding.MatchString(e) {
+		return e[1:]
 	}
 	if _, sub, ok := strings.Cut(f.Type, "/"); ok && sub != "octet-stream" {
 		return sub

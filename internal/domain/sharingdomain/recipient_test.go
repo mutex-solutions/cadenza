@@ -29,6 +29,41 @@ func TestRecipientAnswersAndUndo(t *testing.T) {
 	}
 }
 
+// Removing is for what was accepted, and Undo makes it accepted again.
+func TestRecipientRemovedAndBack(t *testing.T) {
+	r := NewRecipient("c", "bao", AsRequest, false, now)
+	if err := r.Remove(now); !kernel.Is(err, kernel.KindConflict) || r.State != ShareRequest {
+		t.Fatalf("removing a request: %+v %v", r, err)
+	}
+	if err := r.Decide(ShareAcceptOnce, now); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // again after a lost answer
+		if err := r.Remove(now); err != nil || r.Visible() || r.State != ShareRemoved {
+			t.Fatalf("removed: %+v %v", r, err)
+		}
+	}
+	if err := r.Undo(now); err != nil || r.State != ShareAccepted {
+		t.Fatalf("undo: %+v %v", r, err)
+	}
+}
+
+// What is sent anew after a removal asks again: neither the accept before it
+// nor an older decline answers for it.
+func TestRemovedSaysNothingAboutTheNextCopy(t *testing.T) {
+	declined := Recipient{State: ShareDeclined, Prev: ShareRequest, UpdatedAt: now}
+	removed := Recipient{State: ShareRemoved, Prev: ShareAccepted, UpdatedAt: now.Add(time.Hour)}
+	for _, rs := range [][]Recipient{{declined, removed}, {removed, declined}, {removed}} {
+		if d := LastDecision(rs); d != "" {
+			t.Fatalf("%+v: %q, want no answer", rs, d)
+		}
+	}
+	accepted := Recipient{State: ShareAccepted, UpdatedAt: now.Add(2 * time.Hour)}
+	if d := LastDecision([]Recipient{removed, accepted}); d != ShareAcceptOnce {
+		t.Fatalf("accepted after a removal: %q", d)
+	}
+}
+
 // Dropped copies are never shown; a hidden one comes back on undo.
 func TestRecipientDroppedAndHidden(t *testing.T) {
 	blocked := NewRecipient("c", "bao", Drop, true, now)

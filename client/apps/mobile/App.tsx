@@ -13,6 +13,7 @@ import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { phoneRecent } from "./src/app/recent";
+import { useArrivals } from "./src/app/useArrivals";
 import { publishers, useAlso } from "./src/app/useAlso";
 import { useKeptWords } from "./src/app/useKeptWords";
 import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
@@ -27,7 +28,7 @@ import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { findNotificationSource, navReducer } from "./src/lib/nav";
+import { findNotificationSource, navReducer, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
@@ -87,7 +88,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
-  const { toast, show: showToast } = useToast();
+  const { toast, show: showToast, news } = useToast();
   const [updateHidden, setUpdateHidden] = useState(false);
   const settingsSync = useSettingsSync({ ...props, sources });
   useForgetPeople(sourceStore, sources.conns, recent);
@@ -109,11 +110,12 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       look: props.look,
       setLook: props.setLook,
       toast: showToast,
+      news,
       dismissUpdate: updateHidden ? undefined : () => setUpdateHidden(true),
       settingsSync,
       recent,
     }),
-    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, updateHidden, settingsSync, recent],
+    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, news, updateHidden, settingsSync, recent],
   );
 
   useEffect(() => {
@@ -137,15 +139,22 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
           </ScreenBoundary>
         )}
       </ShellContext.Provider>
-      {toast ? <Toast text={toast.text} onUndo={toast.undo} onClose={toast.close} /> : null}
+      {toast ? <Toast text={toast.text} onUndo={toast.undo} onOpen={toast.open} onClose={toast.close} /> : null}
     </SafeAreaView>
   );
 }
 
-function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; onLater: () => void }) {
+interface ScreensProps {
+  stack: Screen[];
+  later: boolean;
+  onLater: () => void;
+}
+
+function Screens(props: ScreensProps) {
   const { sources, nav, toast } = useShell();
   const [upload, setUpload] = useState<PendingUpload | null>(null);
   const links = useLinkOpener();
+  useArrivals((link) => void links.open(link));
   const list = sources.list ?? [];
   useIncoming(
     { links: true, sources: list.length > 0 },
@@ -160,7 +169,9 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
       onShareProblem: (message) => toast(message),
       onNotification: (t) => {
         if (t.settings) {
-          nav({ type: "reset", screen: { name: "settings" } });
+          // The library underneath, as for an artifact, so that Back leads there.
+          nav({ type: "reset", screen: { name: "library" } });
+          nav({ type: "push", screen: { name: "settings" } });
           return;
         }
         void findNotificationSource(list, t, {
@@ -186,6 +197,21 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
 
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the stack always holds the first screen
   const top = props.stack[props.stack.length - 1]!;
+  // A saved artifact that can't be drawn would fail the same way again: Try again asks the source for it first.
+  const reload = top.name === "artifact" ? () => sources.conns[top.source]?.sync.refreshThread(top.id) : undefined;
+  // One that fails to draw leaves the others, and what links and notifications open, working.
+  return (
+    <ScreenBoundary at={top} reload={reload} onBack={props.stack.length > 1 ? () => nav({ type: "pop" }) : undefined}>
+      <TopScreen {...props} top={top} upload={upload} setUpload={setUpload} />
+    </ScreenBoundary>
+  );
+}
+
+/** The screen on top of the stack, or the Welcome before the first source. */
+function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | null; setUpload: (upload: PendingUpload | null) => void }) {
+  const { sources, nav, toast } = useShell();
+  const { top, upload, setUpload } = props;
+  const list = sources.list ?? [];
   const alsoUse = useAlso();
   const canPublish = publishers(sources).map((c) => c.source.name);
   const addSource = async (url: string, token: Parameters<typeof sources.add>[1], also: Parameters<typeof alsoUse>[1]) => {

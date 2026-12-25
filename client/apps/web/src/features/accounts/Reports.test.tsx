@@ -42,6 +42,15 @@ describe("Reports", () => {
     expect(await screen.findByText("None open")).toBeTruthy();
   });
 
+  it("leaves a report about you to another admin", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [{ ...summary, own: true, reporter: "", reason: "" }] } }),
+    });
+    renderWith(<Reports />, services);
+    expect(await screen.findByText(/This is about you, so another admin handles it/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+  });
+
   it("says nothing about the copy since when the server doesn't say", async () => {
     const { services } = makeServices({
       "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
@@ -51,6 +60,23 @@ describe("Reports", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     expect(await screen.findByText("snap")).toBeTruthy();
     expect(screen.queryByText(/The copy is|after the report/)).toBeNull();
+  });
+
+  it("says since when the copy held what was reported, and nothing for reports from older servers", async () => {
+    let kept = {};
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap", ...kept } }),
+    });
+    const old = renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await screen.findByText("snap");
+    expect(screen.queryByText(/The copy held this/)).toBeNull();
+    old.unmount();
+    kept = { shown_at: new Date(2026, 11, 12, 9, 5).getTime(), seen_version: 2 };
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("The copy held this since 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
   });
 
   it("asks before removing the page, and keeps the error if it fails", async () => {

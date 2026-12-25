@@ -6,7 +6,7 @@ export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitW
 export type { ImageConverter } from "./image.ts";
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
 export { typedAddress } from "./links/typedAddress.ts";
-export { agentLabel, clock, dayText, fileSize, repoName, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, clock, dayText, fileSize, momentText, repoName, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
   decisionMessage,
@@ -85,6 +85,7 @@ export {
   writingOn,
 } from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
+export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
 export {
@@ -133,7 +134,7 @@ export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
 export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
 export type { Edit } from "./artifact/markdown-edit.ts";
-export { cadenzaFile, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
+export { cadenzaFile, fileKind, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { AGENTS_EDIT, agentsEditChangedMessage, agentsEditOf, agentsEditTitle } from "./settings/agentsEdit.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
 export { AGENTS_ARCHIVE } from "./settings/archiving.ts";
@@ -309,6 +310,7 @@ export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersion
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
+export { arrivals, canRemoveReceived, removeReceived } from "./sharing/received.ts";
 export {
   agentLinkLine,
   agentLinks,
@@ -320,6 +322,7 @@ export {
   removeAgentLinkAsk,
 } from "./sharing/agentPublishing.ts";
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
+export { MAX_REPORT_REASON, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {

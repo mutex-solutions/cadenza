@@ -120,6 +120,8 @@ func ReportViewToSpec(v account.ReportView) spec.ReportView {
 		Snapshot:      v.Snapshot,
 		CopyState:     v.CopyState,
 		CopyNow:       v.CopyNow,
+		ShownAt:       v.ShownAt,
+		SeenVersion:   v.SeenVersion,
 	}
 }
 

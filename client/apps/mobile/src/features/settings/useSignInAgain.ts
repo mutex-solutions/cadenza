@@ -6,7 +6,7 @@ export function useSignInAgain(): () => Promise<void> {
   const { sourceId } = useApp();
   const { sources, nav } = useShell();
   return async () => {
-    await sources.signOut(sourceId);
+    await sources.signOut(sourceId, true);
     nav({ type: "push", screen: { name: "sources" } });
   };
 }

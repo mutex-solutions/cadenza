@@ -53,7 +53,8 @@ const admin = {
   users: /mai@mutex.solutions/,
   invites: /jo@acme.dev/,
   signin: /CADENZA_SIGNUP/,
-  reports: /Jordan Price/,
+  // The seeded report is about the page of the admin who looks, so it does not say who sent it.
+  reports: /another admin decides it/,
   log: /Invited someone/,
   server: /^Version$/,
 };

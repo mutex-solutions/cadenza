@@ -143,6 +143,18 @@ it("signing out drops the words also when the server had ended the sign-in alrea
   expect(unsent.read(HOME.id, "q1")).toEqual({});
 });
 
+it("signing out to sign in again keeps the words for the same person only", async () => {
+  const { result } = await phone();
+  unsent.keep(HOME.id, "q1", { text: "Too long" });
+  await act(() => result.current.signOut(HOME.id, true));
+  expect(result.current.conns[HOME.id]?.signedIn).toBe(false);
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ana"))));
+  expect(unsent.read(HOME.id, "q1")).toEqual({ text: "Too long" });
+  await act(() => result.current.signOut(HOME.id, true));
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
+  expect(unsent.read(HOME.id, "q1")).toEqual({});
+});
+
 it("the same person signing in again keeps their rows and search", async () => {
   const { result, titles } = await phone();
   await act(async () => void result.current.library.setFilter({ ...result.current.library.getState().filter, q: "salary" }));

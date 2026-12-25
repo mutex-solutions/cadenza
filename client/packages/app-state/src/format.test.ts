@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentLabel, clock, dayText, fileSize, postLabel, repoName, statusLabel, timeAgo } from "./format.ts";
+import { agentLabel, clock, dayText, fileSize, momentText, postLabel, repoName, statusLabel, timeAgo } from "./format.ts";
 
 describe("format", () => {
   it("labels statuses and agents in plain words", () => {
@@ -30,6 +30,10 @@ describe("format", () => {
   it("writes a day so nobody reads the month for the day", () => {
     expect(dayText(Date.UTC(2027, 0, 5, 12))).toBe("5 Jan 2027");
     expect(dayText(Date.UTC(2026, 11, 28, 23, 59))).toBe("28 Dec 2026");
+  });
+  it("writes a moment on this device's clock, so two of one day differ", () => {
+    expect(momentText(new Date(2027, 0, 5, 9, 5).getTime())).toBe("5 Jan 2027, 09:05");
+    expect(momentText(new Date(2027, 0, 5, 17, 0).getTime())).toBe("5 Jan 2027, 17:00");
   });
   it("names posts without doubling Round", () => {
     expect(postLabel(2, "layout")).toBe("Version 2 · layout");

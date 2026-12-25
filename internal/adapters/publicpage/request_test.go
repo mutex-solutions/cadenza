@@ -22,9 +22,12 @@ import (
 type requestPage struct {
 	*testkit.Env
 	bao                kernel.OwnerID
+	anaToken           string
 	baoToken, chiToken string
 	slug               string
 	open               func(token string) (int, string)
+	// openAt is open for another address under /s/.
+	openAt func(slug, token string) (int, string)
 }
 
 func newRequestPage(t *testing.T) *requestPage {
@@ -38,9 +41,9 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 	t.Helper()
 	e := testkit.New(t)
 	ctx := context.Background()
-	ana, _ := e.Public(t)
+	ana, anaToken := e.Public(t)
 	e.Handle(t, ana, "ana")
-	rp := &requestPage{Env: e}
+	rp := &requestPage{Env: e, anaToken: anaToken}
 	rp.bao, rp.baoToken = e.Person(t, "bao")
 	_, rp.chiToken = e.Person(t, "chi")
 	_, actor := e.Session(t, e.Machine(t, "vm"), "session-1")
@@ -62,7 +65,8 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 	if secure {
 		name = "__Host-cadenza_session"
 	}
-	rp.open = func(token string) (int, string) {
+	rp.open = func(token string) (int, string) { return rp.openAt(slug, token) }
+	rp.openAt = func(slug, token string) (int, string) {
 		r := httptest.NewRequest("GET", "https://cadenza.test/s/"+slug, nil)
 		if token != "" {
 			r.AddCookie(&http.Cookie{Name: name, Value: token, Secure: true, HttpOnly: true,
@@ -114,6 +118,21 @@ func TestPersonPageAfterAccepting(t *testing.T) {
 	}
 }
 
+// Signed out, the page of a copy sent to a person and an address that leads
+// nowhere can't be told apart.
+func TestPersonPageSignedOutTellsNothing(t *testing.T) {
+	rp := newRequestPage(t)
+	nowhere := kernel.NewID("")
+	code, body := rp.open("")
+	otherCode, otherBody := rp.openAt(nowhere, "")
+	if code != http.StatusUnauthorized || otherCode != code || strings.ReplaceAll(otherBody, nowhere, rp.slug) != body {
+		t.Fatalf("a copy: %d %s\nnowhere: %d %s", code, body, otherCode, otherBody)
+	}
+	if code, _ := rp.openAt(nowhere, rp.chiToken); code != http.StatusNotFound {
+		t.Fatalf("nowhere, signed in: %d", code)
+	}
+}
+
 func TestSenderAndArticle(t *testing.T) {
 	for p, want := range map[sharing.Person]string{
 		{Handle: "mai", Name: "Mai Tran", Server: "x.test"}: "Mai Tran (@mai on x.test)",
@@ -142,5 +161,32 @@ func TestPersonPageOverHTTPS(t *testing.T) {
 	}
 	if code, _ := rp.open(""); code != http.StatusUnauthorized {
 		t.Fatalf("signed out: %d", code)
+	}
+}
+
+// The person a copy was sent to can report it from its page, once accepted;
+// or take it out of their library; the sender sees no such links on their own copy.
+func TestAcceptedCopyPageLinksToReportAndRemove(t *testing.T) {
+	rp := newRequestPage(t)
+	const link = "https://app.cadenza.test/shared?report="
+	if _, body := rp.open(rp.baoToken); strings.Contains(body, link) {
+		t.Fatalf("a waiting request offers Report: %s", body)
+	}
+	items, err := rp.Sharing.Shared(context.Background(), rp.bao, "")
+	if err != nil || len(items.Items) != 1 {
+		t.Fatalf("shared %+v %v", items, err)
+	}
+	id := items.Items[0].ID
+	if _, err := rp.Sharing.Decide(context.Background(), rp.bao, id, sharingdomain.ShareAcceptOnce); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := rp.open(rp.baoToken); code != 200 || !strings.Contains(body, `<a href="`+link+id+`&amp;version=1" rel="nofollow">Report this page</a>`) {
+		t.Fatalf("the accepted copy's page %d lacks Report: %s", code, body)
+	}
+	if _, body := rp.open(rp.baoToken); !strings.Contains(body, `<a href="https://app.cadenza.test/shared?remove=`+id+`" rel="nofollow">Remove from my library</a>`) {
+		t.Fatalf("the accepted copy's page lacks Remove from my library: %s", body)
+	}
+	if code, body := rp.open(rp.anaToken); code != 200 || strings.Contains(body, "app.cadenza.test/shared?") {
+		t.Fatalf("the sender's page %d: %s", code, body)
 	}
 }

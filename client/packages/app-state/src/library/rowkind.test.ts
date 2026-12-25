@@ -14,6 +14,12 @@ describe("row kind line", () => {
     expect(templateLabel("@pages")).toBe("Pages");
   });
 
+  it("counts versions as the tabs do, without the posts that only ask", () => {
+    expect(rowKind(item({ template: "plan", posts: 4, question_posts: 2 }))).toBe("Plan · version 2");
+    expect(rowKind(item({ template: "plan", posts: 2, question_posts: 1 }))).toBe("Plan");
+    expect(rowKind(item({ template: "decision", posts: 2, question_posts: 2 }))).toBe("Decision");
+  });
+
   it("describes uploads and canvases by their files and version", () => {
     expect(
       rowKind(item({ kind: "upload", files: { count: 1, ext: "pdf", type: "application/pdf", size: 2_400_000, meta: "12 pages" } })),

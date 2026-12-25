@@ -886,6 +886,7 @@ export interface LibraryRowAccess {
 
 export interface LibraryRowExtras {
   question_only?: boolean;
+  question_posts?: number;
   template?: string;
   files?: LibraryRowFiles;
   canvas_version?: number;
@@ -1419,6 +1420,8 @@ export interface Report {
   created_at: number;
   decided_at?: number;
   counter?: Counter;
+  shown?: ShownPage;
+  own?: boolean;
 }
 
 export interface ReportInput {
@@ -1430,6 +1433,7 @@ export interface ReportInput {
   good_faith?: boolean;
   accurate?: boolean;
   signature?: string;
+  version?: number;
   turnstile?: string;
 }
 
@@ -1458,12 +1462,15 @@ export interface ReportSummary {
   status: string;
   handled_by?: string;
   created_at: number;
+  own?: boolean;
 }
 
 export interface ReportView extends ReportSummary {
   snapshot: string;
   copy_state?: string;
   copy_now?: string;
+  shown_at?: number;
+  seen_version?: number;
 }
 
 export interface Response {
@@ -1705,6 +1712,7 @@ export interface ShareHostSettings {
 
 export interface ShareReportInput {
   reason?: string;
+  version?: number;
 }
 
 export interface ShareTitle {
@@ -1769,6 +1777,15 @@ export interface ShowOutput {
   questions?: string[];
   warnings?: string[];
   version?: number;
+}
+
+export interface ShownPage {
+  title?: string;
+  summary?: string;
+  version: number;
+  at: number;
+  seen_version?: number;
+  cut?: boolean;
 }
 
 export interface SigninDevice {
@@ -2186,8 +2203,10 @@ export const endpoints = {
   "report": { method: "POST", path: "/api/v1/reports", auth: "none" },
   /** Send a counter-notice against content taken down by a report. */
   "report-counter": { method: "POST", path: "/api/v1/reports/{id}/counter", auth: "none" },
-  /** Every report, newest first. */
+  /** Every report, newest first. Of a long page it has only the beginning. */
   "reports": { method: "GET", path: "/api/v1/reports", auth: "owner" },
+  /** One report, with all of the text the page showed. */
+  "report-view": { method: "GET", path: "/api/v1/reports/{id}", auth: "owner" },
   /** Decide a report: disable, reject, restore or uphold. */
   "report-decide": { method: "POST", path: "/api/v1/reports/{id}/decide", auth: "owner" },
   /** The access level: what agents can read without asking, and what they may edit without asking. */
@@ -2388,8 +2407,10 @@ export const endpoints = {
   "shared-title": { method: "GET", path: "/api/v1/shared/{id}/title", auth: "owner" },
   /** Accept a share request this time or always, decline it, or block and report the sender. */
   "shared-decide": { method: "POST", path: "/api/v1/shared/{id}/decide", auth: "owner" },
-  /** Undo your answer to a share request. */
+  /** Undo your answer to a share request, or bring back a copy you removed. */
   "shared-undo": { method: "POST", path: "/api/v1/shared/{id}/undo", auth: "owner" },
+  /** Take an accepted copy out of your library. The sender isn't told. To send it again they first remove their copy. */
+  "shared-remove": { method: "DELETE", path: "/api/v1/shared/{id}", auth: "owner" },
   /** Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. */
   "shared-report": { method: "POST", path: "/api/v1/shared/{id}/report", auth: "owner" },
   /** Your handle, who can send to you, the always-accept list and the blocked list. */
@@ -2518,6 +2539,7 @@ export interface EndpointTypes {
   "report": { input: ReportInput; output: ReportOutput };
   "report-counter": { input: CounterInput; output: CounterOutput };
   "reports": { input: void; output: ReportList };
+  "report-view": { input: void; output: Report };
   "report-decide": { input: DecideReportInput; output: Report };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
@@ -2619,6 +2641,7 @@ export interface EndpointTypes {
   "shared-title": { input: void; output: ShareTitle };
   "shared-decide": { input: ShareDecisionInput; output: SharedItem };
   "shared-undo": { input: void; output: SharedItem };
+  "shared-remove": { input: void; output: void };
   "shared-report": { input: ShareReportInput; output: void };
   "people": { input: void; output: PeopleSettings };
   "people-set": { input: PeopleInput; output: PeopleSettings };

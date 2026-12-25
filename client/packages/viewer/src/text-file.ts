@@ -3,6 +3,7 @@
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
 import { keepLine } from "./keep-line.ts";
+import { readText } from "./read-text.ts";
 import type { Ctx } from "./types.ts";
 
 /** Files larger than this only get their card. */
@@ -19,12 +20,8 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
   if (!isTextName(f.name) || f.size > MAX_BYTES) return card;
   const box = h(ctx.doc, "div", { class: "cz-text-preview" });
   box.append(card);
-  const fetchText =
-    ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
   whenVisible(ctx, box, () => {
-    ctx.opts
-      .resolveFile(f.sha256, f.name)
-      .then(fetchText)
+    readText(ctx, f)
       .then((text) => {
         if (!text.trim()) return;
         const more = text.length > MAX_CHARS;

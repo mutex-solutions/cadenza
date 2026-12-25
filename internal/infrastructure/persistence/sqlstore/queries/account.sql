@@ -97,9 +97,11 @@ SELECT COUNT(*) FROM invite_stops WHERE email = sqlc.arg(email);
 INSERT INTO invite_stops (email, created_at) VALUES (sqlc.arg(email), sqlc.arg(created_at)) ON CONFLICT (email) DO NOTHING;
 
 -- name: CreateAccountReport :exec
-INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
+INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at,
+  shown_at, seen_version)
 VALUES (sqlc.arg(id), sqlc.arg(kind), sqlc.arg(account_id), sqlc.arg(target_ref), sqlc.arg(title), sqlc.arg(reason),
-  sqlc.arg(reporter), sqlc.arg(snapshot), 'open', '', '', sqlc.arg(created_at), NULL);
+  sqlc.arg(reporter), sqlc.arg(snapshot), 'open', '', '', sqlc.arg(created_at), NULL,
+  sqlc.arg(shown_at), sqlc.arg(seen_version));
 
 -- name: GetAccountReport :one
 SELECT * FROM account_reports WHERE id = sqlc.arg(id);
@@ -116,8 +118,9 @@ SELECT id FROM account_reports WHERE status = 'open' AND kind = sqlc.arg(kind) A
 AND snapshot = sqlc.arg(snapshot)
 ORDER BY created_at, id LIMIT 1;
 
--- name: SetAccountReportReason :execrows
-UPDATE account_reports SET reason = sqlc.arg(reason) WHERE id = sqlc.arg(id) AND status = 'open';
+-- name: AddToAccountReport :execrows
+UPDATE account_reports SET reason = sqlc.arg(reason), seen_version = sqlc.arg(seen_version)
+WHERE id = sqlc.arg(id) AND status = 'open';
 
 -- name: ClaimAccountReport :execrows
 UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND status = 'open'

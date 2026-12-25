@@ -28,6 +28,31 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: the Preview of a canvas shows a picture attached a moment ago as soon as the draft is saved.
 - Web, Phone: a computer you haven't used for long is "seen 2026-01-05", not "seen 2026-01-05 ago".
 - Server: a shared page names the server once for a sender without a name.
+- Server, CLI, Web, Phone: a file says what it is: its card shows "MD · 1 KB" instead of "application/octet-stream", and agents read `text/markdown`. A picture you upload is titled without its ending, so no more "IMG_0005.JPG".
+- Phone: a screen that can't be shown no longer takes the whole app. It has **Back** beside **Try again**, and a notification or link still opens what it names.
+- Phone: **Library** in Settings works when a notification opened Settings.
+- Web, Phone: **Settings → People** opens again with a server older than 0.3.1.
+- Phone: tapping the pin of a comment opens **Reply** at that comment.
+- Phone: a switch also reacts to a tap on its words, in menus and in Settings.
+- Phone (Android): notifications show Cadenza's mark instead of a plain ring or square. It needs the new app from the store.
+- Server, Web, Phone: the list of copies you sent says when an admin took down a copy sent to a person, not only a public one.
+- Phone: a copy you have open leaves the screen as soon as its sender takes it back or an admin takes it down, as on the web.
+- Web: **Report** on a copy someone sent you, also after you accepted it: in Shared with you, in the row's menu and on the copy's own page. The phone had it already.
+- Web: **Report** on a copy that was taken back says that it is no longer shared with you, instead of asking about "Untitled".
+- Web, Phone: when someone you always accept shares something with you, a message says who and what, with **Open**. A phone that gets notifications shows only the notification.
+- Server, Web, Phone: **Remove from my library** for a copy someone sent you, in the row's menu, in Shared with you and on the copy's page, with Undo. The sender isn't told. It needs both the server and the app updated.
+- Server: Undo no longer brings back something you declined or removed when you blocked its sender since.
+- Web: **Shared with you** follows changes while it is open. The buttons of a copy stand under its title, so long titles keep their width.
+- Web, Phone: a canvas you start on another device shows in the library without a reload, and goes when you publish or delete it there.
+- Server, Web, Phone: a library row names the same version as the artifact's tabs. Questions an agent asked no longer count as versions. It needs both the server and the app updated.
+- Server, Web, Phone: **Settings → Clients** follows a phone or browser that is signed out on another device.
+- Web, Phone: a web page, text file, log or table in an artifact stops loading when the connection hangs. A web page then says that it is unavailable, and a file keeps its **Download**.
+- Web, Phone: the preview of a text file, log or table saved as UTF-16, as Windows often does, is readable.
+- Web: when the server can't be reached, the message says that Cadenza keeps trying. Keyboard shortcuts that couldn't load then work by themselves once the server is back.
+- Server, Web: an account's export runs once at a time, and a download that stops moving ends. Settings says when another export is still running.
+- Server: signed out, every link under `/s/` asks you to sign in first, and says after that when there is nothing behind it.
+- Viewer: diagrams are drawn more strictly. Web addresses in their words read and copy as before.
+- Web, Phone: signing out says how many answers, comments and canvases were not sent, and lets you stay signed in. When nothing waits, it signs out without a question, now also on the phone. **Sign in again** on the phone keeps what you hadn't sent.
 
 ### For admins and self-hosters
 
@@ -52,6 +77,15 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `up.sh` changes its `.env` whole or not at all. A full disk or a stop in the middle no longer empties it, and no copy of its passwords is readable by others.
 - Server: `cadenza-server upgrade` says that the new version is running only once that version answers. If it doesn't within 30 seconds, the command fails and names the log and the way back to the version before.
 - For contributors: a phone test shares a file from Android's Files app into Cadenza, with the app open and closed (#70).
+- Server, Web: an admin somebody reported no longer sees who sent the report or what they wrote, while another admin can handle it. The report says so in their list.
+- Server, Web: a reason for **Block and report** or **Report** may hold 1,000 characters in every language. A longer one is refused before anybody is blocked, instead of losing its end.
+- Server: deciding a report the same way twice, in two tabs or by two admins, is no longer an error. A different decision says where the report stands.
+- Server, Web, Phone: suspending an account also closes what people have open of the things it shared with them. When the suspension ends, it all comes back.
+- Server: the page "This content was taken down" is dark in dark mode and readable on a phone.
+- Server, Web: a report about a public page keeps its title, summary and version as they were, and since when, so admins can compare. It also says when the reporter had an older version open.
+- Server, Web: a report keeps the longest canvas whole. The admin's list shows the beginning and **Show all of it**, and says since when with day and time.
+- Server: pressing **Update** on a copy with nothing new no longer makes its page look new, or changed, to the admin who reads a report about it.
+- Hosted: an alert when an account holds as many live pages and waiting agents open as it may.
 
 ### Agents and the CLI
 
@@ -72,6 +106,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   50 sessions on that computer.
 - **Who can read this** opens faster: the sessions that can edit are read only when one could.
 - Server, CLI: two agents that post the same picture at the same moment both get through. The CLI uploads the file once more when the other upload replaced its own.
+- Server: an agent that sent a copy to a person hears when an admin took it down, instead of "sent". For public links it already did.
 
 ### Fixed
 

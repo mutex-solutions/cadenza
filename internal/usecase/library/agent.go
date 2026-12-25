@@ -299,7 +299,7 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		if err != nil {
 			return out, err
 		}
-		out.Files = append(out.Files, ResponseFile{FileRef: f, URL: u.URL})
+		out.Files = append(out.Files, ResponseFile{FileRef: f.Shown(), URL: u.URL})
 	}
 	return out, nil
 }

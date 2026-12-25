@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { isFiltering, linkOpened, rowNewLabel, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -38,7 +39,6 @@ import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
 import { useScrollKeep, type ScrollKeep } from "./useScrollKeep";
-import { LiveText } from "../../ui/spoken";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -155,7 +155,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   // Until a source you are signed in to has loaded, a count of 0 would be wrong.
   const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
-  const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged);
+  const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged, menuItem?.item.author === "shared");
   const loadMore = () => state.libs.forEach((l) => void sources.library.loadMore(l.source.id));
   // You took over: the list stays where you put it.
   const touched = () => {

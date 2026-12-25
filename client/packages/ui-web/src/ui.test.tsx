@@ -293,6 +293,65 @@ describe("Toaster", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("shows news with Open, and ctrl Z doesn't open it", () => {
+    const t = new Toaster();
+    const open = vi.fn();
+    render(<ToastView toaster={t} />);
+    act(() => t.news("Mai shared “Plan” with you", open));
+    expect(t.undo()).toBe(false);
+    act(() => vi.advanceTimersByTime(TOAST_MS + 10));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(t.getState()).toBeNull();
+  });
+
+  it("keeps an Undo on screen when news arrives, and shows the news after it", () => {
+    const t = new Toaster();
+    t.show("Deleted", () => {});
+    t.news("Mai shared “Plan” with you", () => {});
+    expect(t.getState()?.text).toBe("Deleted");
+    vi.advanceTimersByTime(TOAST_UNDO_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared “Plan” with you");
+    vi.advanceTimersByTime(TOAST_UNDO_MS + 1);
+    expect(t.getState()).toBeNull();
+  });
+
+  it("keeps an Undo on screen when several things arrive, which have no Open", () => {
+    const t = new Toaster();
+    t.show("Deleted", () => {});
+    t.news("Mai shared 2 things with you");
+    expect(t.getState()?.text).toBe("Deleted");
+    vi.advanceTimersByTime(TOAST_UNDO_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared 2 things with you");
+  });
+
+  it("shows news that waited after Undo has answered, not for a moment before it", () => {
+    const t = new Toaster();
+    t.show("Removed “Plan” from your library", () => setTimeout(() => t.show("“Plan” is back"), 500));
+    t.news("Mai shared “Budget” with you", () => {});
+    t.undo();
+    expect(t.getState()).toBeNull();
+    vi.advanceTimersByTime(499);
+    expect(t.getState()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(t.getState()?.text).toBe("“Plan” is back");
+    vi.advanceTimersByTime(TOAST_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared “Budget” with you");
+  });
+
+  it("shows news after an Undo that says nothing, and again after a message that replaced it", () => {
+    const t = new Toaster();
+    t.show("Deleted", () => {});
+    t.news("Mai shared “Plan” with you", () => {});
+    t.undo();
+    vi.advanceTimersByTime(TOAST_UNDO_MS);
+    expect(t.getState()?.text).toBe("Mai shared “Plan” with you");
+    t.show("Link copied");
+    expect(t.getState()?.text).toBe("Link copied");
+    vi.advanceTimersByTime(TOAST_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared “Plan” with you");
+  });
+
   it("shows a message, longer with Undo, and runs Undo once", () => {
     const t = new Toaster();
     const undo = vi.fn();

@@ -22,6 +22,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/turnstile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -126,13 +127,7 @@ func assemble(p parts) *Server {
 		log.Warn("the hour's sign-ups from the phone app are used; new addresses get no code until the hour is over", "per_hour", access.AppSignupsPerHour)
 	})
 	svc.Signin.OnAppSignupsAddressFull(func() { warnAppSignupsAddress(log) })
-	// A disabled account's browsers, phones, machines and agent sessions end
-	// for good; its content stays. Both run to the end whatever the request
-	// does, and an error in one doesn't skip the other.
-	svc.Accounts.OnDisable(func(ctx context.Context, id kernel.OwnerID) error {
-		ctx = context.WithoutCancel(ctx)
-		return errors.Join(svc.Signin.EndAll(ctx, id), svc.Access.EndAgents(ctx, id))
-	})
+	svc.Accounts.OnDisable(usecase.OnDisable(svc.Signin, svc.Access, svc.Sharing))
 	svc.Accounts.OnReport(svc.Legal.AccountReported)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", cfg.requestBase(api, local))

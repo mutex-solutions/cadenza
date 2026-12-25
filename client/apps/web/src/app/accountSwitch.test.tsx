@@ -205,6 +205,8 @@ describe("canvas text that could not be saved", () => {
     await openCanvas("Ana's other plan");
     go("/settings/server");
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText(/^Not sent yet: 1 answer and text in \d canvas/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
     await screen.findByLabelText("Password");
     state.down = false;
     await act(async () => undefined);
@@ -256,11 +258,20 @@ describe("signing out", () => {
     settings();
     start(away ? { "POST /api/v1/auth/logout": offline } : {});
     const out = await screen.findByRole("button", { name: "Sign out" });
-    for (const key of ["q_1", "p_1.comments", "t_1.send"])
-      localStorage.setItem(`cadenza.unsent/home/answer/${key}`, JSON.stringify({ note: "Ana's" }));
+    const kept = () => Object.keys(localStorage).filter((k) => k.startsWith("cadenza.unsent/"));
+    for (const key of ["q_1", "p_1.comment", "t_1.send"])
+      localStorage.setItem(`cadenza.unsent/home/answer/${key}`, JSON.stringify({ text: "Ana's" }));
+    // They go too, so they count.
+    localStorage.setItem("cadenza.unsent/work.example/answer/q_2", JSON.stringify({ choice: "Red", queued: "1" }));
     fireEvent.click(out);
+    expect(screen.getByText("Not sent yet: 2 answers and 1 comment. Signing out deletes them from this browser.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(kept()).toHaveLength(4);
+    fireEvent.click(out);
+    fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
     await screen.findByLabelText("Password");
-    expect(Object.keys(localStorage).filter((k) => k.startsWith("cadenza.unsent/"))).toEqual([]);
+    expect(kept()).toEqual([]);
   });
 
   it("without a connection, ends the session on the next visit instead of opening the account again", async () => {

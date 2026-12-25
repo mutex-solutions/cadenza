@@ -62,6 +62,8 @@ export function draftKey(draftId: string | undefined, artifactId: string | undef
   return artifactId ? `a:${artifactId}` : draftId ? `d:${draftId}` : "new";
 }
 
+const isBlank = ({ title, body, files }: DraftText) => !title.trim() && !body.trim() && !files.length;
+
 const newSlot = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 function parse(text: string): Shelved | undefined {
@@ -184,6 +186,28 @@ export class UnsavedDrafts {
       this.kept.push({ owner, slot, key: s.key, draft, at: s.at, shelved: true, text, fresh: false, saving: had?.saving });
     }
     return this.kept.filter((k) => k.owner === owner && !this.shelf?.busy?.(owner.source, k.slot)).sort((a, b) => a.at - b.at);
+  }
+
+  /** The sources with text this page or app holds, also what the device had no room for. */
+  sources(): string[] {
+    return [...new Set(this.kept.map((k) => k.owner.source))];
+  }
+
+  /**
+   * How many canvases of a source have text that is not saved, open or closed. Two texts of one canvas count once, and
+   * a new one that was emptied again doesn't.
+   */
+  count(source: string): number {
+    const keys = new Map<string, string>();
+    const add = (slot: string, key: string, content: DraftText) => {
+      if (key !== "new" || !isBlank(content)) keys.set(slot, key);
+    };
+    for (const [slot, text] of this.shelf?.all(source) ?? []) {
+      const s = parse(text);
+      if (s) add(slot, s.key, s.content);
+    }
+    for (const k of this.kept) if (k.owner.source === source && !k.shelved) add(k.slot, k.key, k.draft.content);
+    return new Set([...keys].map(([slot, key]) => (key === "new" ? slot : key))).size;
   }
 
   /** The person left the source, or without one, every source. */

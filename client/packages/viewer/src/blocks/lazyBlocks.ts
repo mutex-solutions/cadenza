@@ -4,6 +4,7 @@ import { loadChart, loadDiagram } from "../lazy.ts";
 import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx } from "../types.ts";
 import { DIAGRAM_RULES, keepReadable } from "./diagramRules.ts";
+import { withoutAddresses, withPlainWords } from "./diagramSource.ts";
 import { stripExternal } from "./svgsafe.ts";
 
 let diagramIds = 0;
@@ -40,7 +41,8 @@ export function chart(ctx: Ctx, spec: unknown): HTMLElement {
 export function diagram(ctx: Ctx, source: string): HTMLElement {
   return lazyBlock(ctx, "cz-diagram", source, "diagram", async (canvas) => {
     const m = await loadDiagram();
-    await m.renderDiagram(canvas, source, `cz-mermaid-${++diagramIds}`, DIAGRAM_RULES, stripExternal);
+    await m.renderDiagram(canvas, withoutAddresses(source), `cz-mermaid-${++diagramIds}`, DIAGRAM_RULES, stripExternal);
+    withPlainWords(canvas);
     keepReadable(canvas);
     ctx.cleanups.push(watchTableScroll(canvas, "Diagram"));
   });

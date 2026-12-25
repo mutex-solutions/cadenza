@@ -25,7 +25,7 @@ const (
 	// CopyUnconfirmed is a copy sent to another source whose answer never
 	// arrived: it may be there or not. Sending it again or removing it settles it.
 	CopyUnconfirmed = "unconfirmed"
-	// CopyTakenDown is a public copy on this server an admin took down after
+	// CopyTakenDown is a copy an admin of its server took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
 )
@@ -36,6 +36,7 @@ const (
 	ShareAccepted = "accepted" // in Shared with you
 	ShareDeclined = "declined" // removed; the sender isn't told
 	ShareBlocked  = "blocked"  // the sender is blocked; removed and stopped
+	ShareRemoved  = "removed"  // the person took it out of their library; the sender isn't told
 )
 
 // A recipient's answers to a share request.
@@ -101,9 +102,9 @@ const InviteTTL = InviteDays * 24 * time.Hour
 const (
 	EventCopyChanged    = "copy.changed"    // a copy the owner sent was published, updated or removed, or its Keep up to date changed
 	EventShareRequested = "share.requested" // someone new sent something: it never pushes
-	EventShareDecided   = "share.decided"   // the owner answered a share request or undid it
+	EventShareDecided   = "share.decided"   // the owner answered a share request, removed a copy sent to them, or undid either
 	EventPublishDecided = "publish.decided" // the owner answered it
 	EventPublishChanged = "publish.changed" // the owner took back a no, or the agent gave another reason
 	EventCopyTakenBack  = "copy.taken_back" // the sender took back a copy the person had in Shared with you
-	EventSharedChanged  = "shared.changed"  // an admin took down or restored something in the person's Shared with you
+	EventSharedChanged  = "shared.changed"  // an admin hid or brought back something in the person's Shared with you
 )

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { MAX_REPORT_REASON } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { mai, shared } from "./fixtures.ts";
 import { RequestRow } from "./RequestRow.tsx";
@@ -34,6 +35,7 @@ describe("RequestRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
     const dialog = screen.getByRole("dialog", { name: /^Block and report @/ });
     expect(f.of("POST", "/api/v1/shared/c1/decide")).toHaveLength(0);
+    expect((within(dialog).getByLabelText(/Why\?/) as HTMLTextAreaElement).maxLength).toBe(MAX_REPORT_REASON);
     fireEvent.change(within(dialog).getByLabelText(/Why\?/), { target: { value: "  spam  " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Block and report" }));
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }), "block"));

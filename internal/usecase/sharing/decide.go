@@ -19,6 +19,11 @@ func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision
 // DecideBecause is Decide with the person's reason, which a Block and
 // report passes on to the admins with the report.
 func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, decision, reason string) (SharedItem, error) {
+	if decision == sharingdomain.ShareBlock {
+		if err := checkReason(reason); err != nil {
+			return SharedItem{}, err
+		}
+	}
 	now := s.d.Clock.Now()
 	var row *Shared
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -107,8 +112,39 @@ func (s *Service) eachFrom(ctx context.Context, r Repo, owner, sender kernel.Own
 	return nil
 }
 
+// RemoveShared takes a copy the person accepted out of their library, with
+// their other copies of the same original, or one of those would show in its
+// place. The sender isn't told and stays a contact; to send it again they first
+// remove their copy.
+func (s *Service) RemoveShared(ctx context.Context, owner kernel.OwnerID, id string) error {
+	now := s.d.Clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := lockSender(ctx, r, id); err != nil {
+			return err
+		}
+		row, err := s.shared(ctx, r, owner, id)
+		if err != nil {
+			return err
+		}
+		if !row.Recipient.Visible() && row.Recipient.State != sharingdomain.ShareRemoved {
+			return missingShare(id)
+		}
+		before := row.Recipient
+		if err := row.Recipient.Remove(now); err != nil || row.Recipient == before {
+			return err
+		}
+		if err := r.UpdateRecipient(ctx, &row.Recipient); err != nil {
+			return err
+		}
+		if err := removeOthers(ctx, r, row, now); err != nil {
+			return err
+		}
+		return rec.add(ctx, owner, sharingdomain.EventShareDecided, "", id, now)
+	})
+}
+
 // Undo takes back the last answer to a share: a block is lifted and
-// what it hid comes back; always accept stops.
+// what it hid comes back; always accept stops; a removed copy is back.
 func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (SharedItem, error) {
 	now := s.d.Clock.Now()
 	var row *Shared
@@ -120,7 +156,13 @@ func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (Sh
 		if row, err = s.undoable(ctx, r, owner, id); err != nil {
 			return err
 		}
-		was := row.Recipient.State
+		was := row.Recipient
+		if was.State == sharingdomain.ShareAccepted && was.Prev == "" {
+			return nil // back already: the first answer to Undo was lost
+		}
+		if err := notBlocked(ctx, r, row, was.State); err != nil {
+			return err
+		}
 		if err := row.Recipient.Undo(now); err != nil {
 			return err
 		}
@@ -138,9 +180,22 @@ func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (Sh
 	return s.item(ctx, row, nil)
 }
 
-func (s *Service) unfollow(ctx context.Context, r Repo, row *Shared, was string, now time.Time) error {
+// notBlocked refuses to bring back a copy whose sender the person blocked
+// since: a block hides everything from them until it is lifted.
+func notBlocked(ctx context.Context, r Repo, row *Shared, was string) error {
+	if was == sharingdomain.ShareBlocked {
+		return nil
+	}
+	blocked, err := r.IsBlocked(ctx, row.Recipient.Person, row.Copy.Owner)
+	if err != nil || !blocked {
+		return err
+	}
+	return kernel.Conflict("you blocked who sent this").WithFix("unblock them in Settings → People first")
+}
+
+func (s *Service) unfollow(ctx context.Context, r Repo, row *Shared, was sharingdomain.Recipient, now time.Time) error {
 	owner, sender := row.Recipient.Person, row.Copy.Owner
-	switch was {
+	switch was.State {
 	case sharingdomain.ShareBlocked:
 		if err := r.RemoveBlock(ctx, owner, sender); err != nil {
 			return err

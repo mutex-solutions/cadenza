@@ -424,7 +424,10 @@ export class SourceRegistry {
       storage: memoryStorage(),
       eventSource: null, // an EventSource can't carry a token: poll this source's changes
       pollMs: this.d.pollMs,
-      onEvent: () => library.changed(),
+      onEvent: (e) => {
+        library.changed();
+        this.d.onEvent?.(client, e, s.id);
+      },
       onResync: () => library.changed(),
     });
     library.subscribe(() => this.libraryChanged(s.id));

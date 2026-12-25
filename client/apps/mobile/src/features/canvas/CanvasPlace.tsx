@@ -11,8 +11,8 @@ import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
-import type { MoveCanvas } from "./useMoving";
 import { LiveText } from "../../ui/spoken";
+import type { MoveCanvas } from "./useMoving";
 
 const words = {
   choose: "Keep this canvas in",

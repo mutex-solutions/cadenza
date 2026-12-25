@@ -82,6 +82,7 @@ type Item struct {
 // RowExtras are what a row says about the artifact itself; each is left out
 // when there is nothing to say.
 type RowExtras struct {
+	QuestionPosts int           `json:"question_posts,omitempty"`
 	QuestionOnly  *bool         `json:"question_only,omitempty"`
 	Template      string        `json:"template,omitempty"`
 	Files         *RowFiles     `json:"files,omitempty"`

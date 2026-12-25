@@ -162,6 +162,29 @@ describe("UploadSheet", () => {
     expect(publish).toHaveBeenCalledWith(client("a"), REFS, "Lease, signed", expect.anything(), expect.any(String));
   });
 
+  it("titles a picture without its ending: a photo from Files is no JPG any more", async () => {
+    const { shell } = shellWith(ONE);
+    const pending: PendingUpload = {
+      files: [{ uri: "file:///i", name: "IMG_0005.JPG", type: "image/jpeg", size: 9, photo: true }],
+    };
+    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    expect(screen.getByLabelText("Name").props.value).toBe("IMG_0005");
+  });
+
+  it("marks a file with the word its line says", async () => {
+    const { shell } = shellWith(ONE);
+    const pending: PendingUpload = {
+      files: [
+        { uri: "file:///r", name: "report.2026", type: "application/octet-stream", size: 12 },
+        { uri: "file:///m", name: "notes.markdown", type: "text/plain", size: 12 },
+      ],
+    };
+    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    expect(screen.getByText("FILE")).toBeTruthy();
+    expect(screen.getByText("File · 12 B")).toBeTruthy();
+    expect(screen.getByText("MARK")).toBeTruthy();
+  });
+
   it("takes a file off the list; the name follows the files left, and the last one closes the sheet", async () => {
     const { shell } = shellWith(ONE);
     const p = props();

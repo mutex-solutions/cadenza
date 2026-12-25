@@ -5,7 +5,7 @@ import { answerSummary, artifactCards } from "./cards.ts";
 import { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./heading.ts";
 import { prefixLine, wrapSelection } from "./markdown-edit.ts";
 import secretNames from "../../../../../internal/media/testdata/secretnames.json";
-import { cadenzaFile, looksSecret, uploadProblem, uploadTitle } from "./uploads.ts";
+import { cadenzaFile, fileKind, looksSecret, uploadProblem, uploadTitle } from "./uploads.ts";
 
 const q = (id: string, extra: Partial<QuestionView> = {}): QuestionView => ({
   id,
@@ -253,9 +253,25 @@ describe("uploads", () => {
     expect(uploadProblem({ name: "a.txt", size: 0, type: "text/plain" })).toMatch(/empty/);
   });
   it("names an upload of several files", () => {
-    expect(uploadTitle(["a.png"])).toBe("a.png");
-    expect(uploadTitle(["a.png", "b.png", "c.png"])).toBe("a.png and 2 more");
+    expect(uploadTitle(["a.pdf"])).toBe("a.pdf");
+    expect(uploadTitle(["a.pdf", "b.png", "c.png"])).toBe("a.pdf and 2 more");
     expect(uploadTitle([])).toBe("Upload");
+  });
+  it("titles a picture without its ending, which is often the old one", () => {
+    expect(uploadTitle(["IMG_0005.JPG"])).toBe("IMG_0005");
+    expect(uploadTitle(["plan.v2.heic", "b.pdf"])).toBe("plan.v2 and 1 more");
+    expect(uploadTitle([".png"])).toBe(".png");
+    expect(uploadTitle([" .webp"])).toBe(" .webp");
+    expect(uploadTitle(["my photo .webp"])).toBe("my photo ");
+    expect(uploadTitle(["png"])).toBe("png");
+  });
+  it("says what kind of file it is by its name, never by a type made for storing", () => {
+    const stored = "application/octet-stream";
+    expect(fileKind({ name: "notes.md", type: stored })).toBe("MD");
+    expect(fileKind({ name: "clip.mp4", type: "video/mp4" })).toBe("MP4");
+    expect(fileKind({ name: "scan", type: "application/pdf" })).toBe("PDF");
+    expect(fileKind({ name: "notes", type: stored })).toBe("File");
+    expect(fileKind({ name: "report.2026", type: stored })).toBe("File");
   });
 });
 

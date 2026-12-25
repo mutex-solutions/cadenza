@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { SignedInDevices } from "./SignedInDevices";
@@ -22,6 +22,28 @@ async function show(answers: Record<string, unknown>) {
 }
 
 describe("SignedInDevices", () => {
+  it("follows a sign-in and a sign-out made on another device", async () => {
+    let devices: object[] = [phone];
+    const { client } = fakeClient({ "signin-devices": () => ({ devices }) });
+    let changed = (_id: string, _kind?: string) => {};
+    const { Wrapper, sources } = shellOf([]);
+    Object.assign(sources, { onChange: (f: typeof changed) => ((changed = f), () => undefined) });
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <SignedInDevices />
+        </InSource>
+      </Wrapper>,
+    );
+    expect(await screen.findByText("No browser yet")).toBeTruthy();
+    devices = [phone, other];
+    await act(async () => changed("home", "device.signed_in"));
+    expect(screen.getByText("Firefox")).toBeTruthy();
+    devices = [phone];
+    await act(async () => changed("home", "device.changed"));
+    expect(screen.getByText("No browser yet")).toBeTruthy();
+  });
+
   it("approves a new phone by the code it shows, after showing what asked", async () => {
     const asked = { id: "r1", name: "Fold", code: "KQ7-4XM", kind: "phone", where: "203.0.113.7", created_at: NOW, expires: NOW + 600_000 };
     const { call, toast } = await show({ "trusted-device-lookup": asked, "trusted-device-approve": { id: "d3", name: "Fold" } });

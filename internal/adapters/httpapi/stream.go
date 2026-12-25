@@ -352,10 +352,15 @@ func (s sse) ping() error {
 	return s.rc.Flush()
 }
 
-// extendDeadline gives the next write two heartbeats to finish. Writers that
-// cannot set deadlines (test recorders) are fine: the heartbeat still runs.
+// extendDeadline gives the next write two heartbeats to finish.
 func extendDeadline(rc *http.ResponseController) error {
-	err := rc.SetWriteDeadline(time.Now().Add(heartbeat * 2))
+	return writeWithin(rc, heartbeat*2)
+}
+
+// writeWithin gives the next write d to finish. Writers that cannot set
+// deadlines (test recorders) go without one.
+func writeWithin(rc *http.ResponseController, d time.Duration) error {
+	err := rc.SetWriteDeadline(time.Now().Add(d))
 	if errors.Is(err, http.ErrNotSupported) {
 		return nil
 	}

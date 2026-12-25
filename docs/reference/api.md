@@ -126,7 +126,8 @@ A signed-in person: the web and phone apps.
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept, and whether agents may archive other agents' work. |  | `Retention` |
 | `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not. | `RetentionInput` | `Retention` |
 | `pictures-set` | `POST /api/v1/pictures` | owner-only | Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. | `Pictures` | `Pictures` |
-| `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |
+| `reports` | `GET /api/v1/reports` | admin | Every report, newest first. Of a long page it has only the beginning. |  | `ReportList` |
+| `report-view` | `GET /api/v1/reports/{id}` | admin | One report, with all of the text the page showed. |  | `Report` |
 | `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore or uphold. | `DecideReportInput` | `Report` |
 | `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking, and what they may edit without asking. |  | `AccessSettings` |
 | `access-level` | `POST /api/v1/access/level` | owner-only | Set the access level. Explicit grants stay; the answer lists them. | `AccessLevelInput` | `AccessLevelOutput` |
@@ -207,7 +208,8 @@ A signed-in person: the web and phone apps.
 | `shared-file` | `GET /api/v1/shared/{id}/files/{sha256}` | owner-only | A signed download link for a file of an accepted copy. |  | `FileURL` |
 | `shared-title` | `GET /api/v1/shared/{id}/title` | owner-only | Show a share request's title. |  | `ShareTitle` |
 | `shared-decide` | `POST /api/v1/shared/{id}/decide` | owner-only | Accept a share request this time or always, decline it, or block and report the sender. | `ShareDecisionInput` | `SharedItem` |
-| `shared-undo` | `POST /api/v1/shared/{id}/undo` | owner-only | Undo your answer to a share request. |  | `SharedItem` |
+| `shared-undo` | `POST /api/v1/shared/{id}/undo` | owner-only | Undo your answer to a share request, or bring back a copy you removed. |  | `SharedItem` |
+| `shared-remove` | `DELETE /api/v1/shared/{id}` | owner-only | Take an accepted copy out of your library. The sender isn't told. To send it again they first remove their copy. |  |  |
 | `shared-report` | `POST /api/v1/shared/{id}/report` | owner-only | Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. | `ShareReportInput` |  |
 | `people` | `GET /api/v1/people` | owner-only | Your handle, who can send to you, the always-accept list and the blocked list. |  | `PeopleSettings` |
 | `people-set` | `POST /api/v1/people` | owner-only | Change your handle, name, email or who can send to you. | `PeopleInput` | `PeopleSettings` |

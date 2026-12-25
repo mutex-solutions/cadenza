@@ -40,6 +40,8 @@ export const wordsKey = {
   comment: (postId: string) => `${postId}.comment`,
   /** The comments collected on a version. */
   comments: (postId: string) => `${postId}.comments`,
+  /** A comment that waits, half changed. */
+  edit: (commentId: string) => `${commentId}.edit`,
   /** The comments begun on parts of a version, neither sent nor collected. */
   spots: (postId: string) => `${postId}.spots`,
   /** A send of an artifact's queue until its outcome is known. */
@@ -47,7 +49,7 @@ export const wordsKey = {
 };
 
 /** Whether there is anything to lose. */
-function written(w: Words): boolean {
+export function written(w: Words): boolean {
   return !!(w.choice || w.decision || w.note?.trim() || w.why?.trim() || w.text?.trim());
 }
 

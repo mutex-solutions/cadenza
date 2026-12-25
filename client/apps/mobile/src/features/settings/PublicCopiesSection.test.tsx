@@ -35,10 +35,14 @@ describe("PublicCopiesSection", () => {
         </InSource>
       </Wrapper>,
     );
-    expect(screen.getByRole("switch", { name: "Keep new public copies up to date" })).toBeTruthy();
+    const keeps = () =>
+      screen.getByRole("switch", { name: /^Keep new public copies up to date/ }).props.accessibilityState.checked as boolean;
+    const before = keeps();
+    await fireEvent.press(screen.getByText("Keep new public copies up to date"));
+    expect(keeps()).toBe(!before);
     expect(screen.getByText("Home publishes to")).toBeTruthy();
     expect(screen.getByText(/so Home stays private/)).toBeTruthy();
-    await fireEvent.press(await screen.findByRole("switch", { name: "Agents may publish to Mutex share" }));
+    await fireEvent.press(await screen.findByRole("switch", { name: /^Agents may publish to Mutex share/ }));
     await waitFor(() => expect(call).toHaveBeenCalledWith("share-host-set", { params: { id: "h1" }, body: { agents_may_publish: true } }));
     await fireEvent.press(screen.getByRole("button", { name: "Remove Mutex share" }));
     expect(await screen.findByText("Remove Mutex share?")).toBeTruthy();
@@ -69,7 +73,7 @@ describe("PublicCopiesSection", () => {
       </Wrapper>,
     );
     expect(await screen.findByText(/^Mutex share disconnected Home, so nothing goes there any more/)).toBeTruthy();
-    expect(screen.queryByRole("switch", { name: "Agents may publish to Mutex share" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /^Agents may publish to Mutex share/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Remove Mutex share" })).toBeTruthy();
   });
 

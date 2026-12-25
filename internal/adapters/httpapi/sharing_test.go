@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +149,7 @@ func (w *world) publishChecked(t *testing.T) spec.SentCopy {
 		strings.Contains(scripts, "<script") {
 		t.Fatalf("public page %d: %s", code, body)
 	}
-	if report := `href="/report?url=` + url.QueryEscape(pub.Link) + `"`; !strings.Contains(body, report) {
+	if report := `href="/report?url=` + url.QueryEscape(pub.Link) + `&amp;version=1"`; !strings.Contains(body, report) {
 		t.Fatalf("the public page lacks %s: %s", report, body)
 	}
 	if got := fileBytes(t, w.host.srv.URL+strings.TrimPrefix(pub.Link, w.host.BaseURL)+"/files/"+w.file.SHA256); got != "pixels" {
@@ -175,7 +176,8 @@ func TestPublicCopyIsFrozenUntilYouUpdateIt(t *testing.T) {
 		t.Fatalf("the copy changed on its own: %s", body)
 	}
 	w.home.mustCall(t, "POST", "/api/v1/copies/"+pub.ID+"/update", w.owner, nil, &pub)
-	if _, body := w.page(t, pub.Link, ""); pub.Behind != 0 || !strings.Contains(body, "Version 2") {
+	if _, body := w.page(t, pub.Link, ""); pub.Behind != 0 || !strings.Contains(body, "Version 2") ||
+		!strings.Contains(body, `&amp;version=2"`) {
 		t.Fatalf("updated %+v: %s", pub, body)
 	}
 }
@@ -385,6 +387,38 @@ func TestDeclineBlockAndUndo(t *testing.T) {
 	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[0].ID+"/undo", w.chi, nil, nil)
 	if back := w.shared(t, w.chi); len(back) != 2 {
 		t.Fatalf("undoing the block brings back what it hid: %+v", back)
+	}
+}
+
+// Removing a copy from your library closes its page and takes it out of the
+// library, and Undo brings both back.
+func TestRemoveSharedOverHTTP(t *testing.T) {
+	w := newWorld(t)
+	w.send(t, "@chi")
+	id := w.shared(t, w.chi)[0].ID
+	var it spec.SharedItem
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+id+"/decide", w.chi, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, &it)
+	check := func(when string, n, status int) {
+		t.Helper()
+		var lib spec.LibraryPage
+		w.host.mustCall(t, "GET", "/api/v1/library", w.chi, nil, &lib)
+		if len(lib.Items) != n || len(w.shared(t, w.chi)) != n {
+			t.Fatalf("%s: library %+v, shared %+v, want %d", when, lib.Items, w.shared(t, w.chi), n)
+		}
+		if got, _ := w.page(t, it.Link, w.chi); got != status {
+			t.Fatalf("%s: its page answers %d, want %d", when, got, status)
+		}
+	}
+	check("accepted", 1, http.StatusOK)
+	w.host.mustCall(t, "DELETE", "/api/v1/shared/"+id, w.chi, nil, nil)
+	check("removed", 0, http.StatusNotFound)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+id+"/undo", w.chi, nil, nil)
+	check("after Undo", 1, http.StatusOK)
+
+	var v spec.Version
+	w.host.mustCall(t, "GET", "/api/v1/version", "", nil, &v)
+	if !slices.Contains(v.Features, spec.FeatureRemoveReceived) {
+		t.Fatalf("the version doesn't name it: %v", v.Features)
 	}
 }
 

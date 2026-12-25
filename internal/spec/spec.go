@@ -199,6 +199,8 @@ const (
 	FeaturePutBack = "put-back"
 	// FeaturePictures: pictures and pictures-set.
 	FeaturePictures = "pictures"
+	// FeatureRemoveReceived: shared-remove.
+	FeatureRemoveReceived = "remove-received"
 	// FeatureAgentPublishing: agent-publishing, agent-publishing-seen and
 	// agent-links; reading then includes publishing where that is on.
 	FeatureAgentPublishing = "agent-publishing"
@@ -215,7 +217,7 @@ const (
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived}
 }
 
 // Discovery is whether the server announces itself on the local network.

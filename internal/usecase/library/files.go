@@ -140,5 +140,9 @@ func keepFiles(ctx context.Context, r Repo, owner kernel.OwnerID, refs []media.F
 // AgentPrepareUpload signs uploads for an agent session: existing only for
 // files the session uploaded (see files.Service.PrepareAgentUpload).
 func (s *Service) AgentPrepareUpload(ctx context.Context, a Actor, refs []media.FileRef) (files.UploadResponse, error) {
-	return s.files.PrepareAgentUpload(ctx, a.Owner, a.SessionID, refs)
+	stored := make([]media.FileRef, len(refs))
+	for i, r := range refs {
+		stored[i] = r.Stored()
+	}
+	return s.files.PrepareAgentUpload(ctx, a.Owner, a.SessionID, stored)
 }
