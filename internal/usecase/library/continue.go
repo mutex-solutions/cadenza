@@ -1,7 +1,9 @@
 package library
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -102,8 +104,8 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 }
 
 // AgentThreads lists the open threads the agent may continue: its session's
-// own, and those a grant lets it edit. Threads it can only read are in
-// `artifacts`. It always makes the same two reads, the list and the policy,
+// own, and those a grant lets it edit, newest first. Threads it can only read
+// are in `artifacts`. It always makes the same two reads, the list and the policy,
 // so its cost doesn't depend on how many of the rows are other sessions'.
 func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error) {
 	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
@@ -133,5 +135,8 @@ func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error)
 			kept = append(kept, *row)
 		}
 	}
+	slices.SortStableFunc(kept, func(x, y ThreadRow) int {
+		return cmp.Or(y.UpdatedAt.Compare(x.UpdatedAt), cmp.Compare(x.ID, y.ID))
+	})
 	return toList(kept), nil
 }

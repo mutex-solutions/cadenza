@@ -38,14 +38,14 @@ test("g s lands on the open section; j k, g g and G move through the sections, o
   await expect(page.getByRole("heading", { level: 1, name: "Keyboard" })).toBeFocused();
   // From the section, j goes on from its cell in the list.
   await press(page, "j");
-  await expect(focused(page)).toHaveAttribute("href", "/settings/sync");
+  await expect(focused(page)).toHaveAttribute("href", "/settings/notes");
   await press(page, "Enter");
-  await expect.poll(() => path(page)).toBe("/settings/sync");
-  await expect(page.getByRole("heading", { level: 1, name: "Settings sync" })).toBeFocused();
+  await expect.poll(() => path(page)).toBe("/settings/notes");
+  await expect(page.getByRole("heading", { level: 1, name: "Notes" })).toBeFocused();
   // u goes back to the section before, with focus on the cell that was left.
   await press(page, "u");
   await expect.poll(() => path(page)).toBe("/settings/keyboard");
-  await expect(focused(page)).toHaveAttribute("href", "/settings/sync");
+  await expect(focused(page)).toHaveAttribute("href", "/settings/notes");
   await expectRing(page);
 });
 

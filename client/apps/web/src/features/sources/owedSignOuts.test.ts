@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { TokenShelf } from "@cadenza/app-state";
+import type { TokenShelf } from "@cadenza/app-state/web";
 import { finishSignIn } from "./finish.ts";
 import { SourceRegistry } from "./registry.ts";
 import { hasUnsaved } from "../../app/unsentWords.ts";

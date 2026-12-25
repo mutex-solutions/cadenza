@@ -1,0 +1,28 @@
+# Writing without a connection: the note says Saved on this phone, is still there after the app was closed in the
+# middle, and is sent when the connection is back. Inputs: SERVER_URL, PASSWORD.
+appId: solutions.mutex.cadenza
+---
+- runFlow: steps/sign-in.yaml
+- runFlow: steps/new-note.yaml
+- setAirplaneMode: enabled
+- tapOn:
+    id: "note-editor"
+- inputText: "Written offline"
+- extendedWaitUntil:
+    visible: "Saved on this phone"
+    timeout: 30000
+- takeScreenshot: note-offline-1-on-phone
+# Closed in the middle, with nothing sent.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Written offline"
+    timeout: 60000
+- assertVisible: "Saved on this phone · goes to .*"
+- takeScreenshot: note-offline-2-after-restart
+- setAirplaneMode: disabled
+- tapOn: "Written offline"
+- extendedWaitUntil:
+    visible: "Saved"
+    timeout: 90000
+- takeScreenshot: note-offline-3-sent

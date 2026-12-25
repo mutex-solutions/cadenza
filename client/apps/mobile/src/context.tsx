@@ -12,7 +12,7 @@ export interface AppContextValue {
   client: Client;
   sync: SyncEngine;
   serverUrl: string;
-  files: Pick<KeptFiles, "get" | "keep" | "copy" | "text" | "notKept">;
+  files: Pick<KeptFiles, "get" | "keep" | "copy" | "text" | "notKept" | "picture">;
   viewer: Pick<KeptViewer, "get" | "part">;
   drafts: Pick<KeptDrafts, "gone">;
   devices: DeviceRegistrations;

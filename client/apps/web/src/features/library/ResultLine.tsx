@@ -1,4 +1,5 @@
-import { isFiltered, type LibraryState } from "@cadenza/app-state";
+import { isFiltered } from "@cadenza/app-state";
+import { type LibraryState } from "@cadenza/app-state/web";
 import { useAllCounts } from "./allCounts.ts";
 import { ResultWords } from "./lazy.tsx";
 

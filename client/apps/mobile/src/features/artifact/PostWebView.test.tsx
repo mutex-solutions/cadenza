@@ -154,9 +154,15 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
   it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
+    // The frames are held here: on a busy machine real ones pass while the screen is drawn.
+    const held: FrameRequestCallback[] = [];
+    const ask = jest.spyOn(globalThis, "requestAnimationFrame").mockImplementation((f) => held.push(f));
     await render(<PostWebView {...setup()} />);
     expect(screen.queryByTestId("webview")).toBeNull();
-    await frames();
+    await act(async () => held.shift()?.(0));
+    expect(screen.queryByTestId("webview")).toBeNull();
+    await act(async () => held.shift()?.(0));
+    ask.mockRestore();
     const web = screen.getByTestId("webview");
     expect(web.props.source).toEqual(expect.objectContaining({ baseUrl: "https://cadenza.test" }));
     expect(web.props.domStorageEnabled).toBe(false);
@@ -267,7 +273,7 @@ describe("PostWebView", () => {
     expect(open).toHaveBeenCalledTimes(1);
     open.mockRestore();
   });
-  it("draws the artifact again when light and dark switch, with its markers and the pick going on", async () => {
+  it("changes the look of the page in place when light and dark switch, without loading or drawing it again", async () => {
     const p = { ...setup(), pickFor: "p1" };
     const at = (look: "light" | "dark") => (
       <AppearanceContext.Provider value={look}>
@@ -281,15 +287,20 @@ describe("PostWebView", () => {
     await send({ type: "height", px: 900 });
     mockInject.mockReset();
     await rerender(at("dark"));
-    expect(webPage()).not.toBe(page);
-    expect(mockInject).not.toHaveBeenCalled();
-    // The new page is empty until it gets the posts again.
-    await send({ type: "ready" });
-    const calls = mockInject.mock.calls.map(([js]) => js);
-    expect(calls).toContain(jsCall("render", POSTS));
-    expect(calls).toContain(jsCall("markers", "p1", MARKERS.p1));
-    expect(calls.indexOf(jsCall("pick", "p1"))).toBeGreaterThan(calls.indexOf(jsCall("render", POSTS)));
+    expect(webPage()).toBe(page);
+    const calls = () => mockInject.mock.calls.map(([js]) => String(js));
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0]).toMatch(/\.look\("dark",".*color-scheme:dark/);
     expect(screen.getByTestId("post-view")).toHaveStyle({ height: 900 });
+    // One that loads again has its first look: it gets this one before the posts.
+    mockInject.mockReset();
+    await send({ type: "ready" });
+    const looks = calls().findIndex((js) => js.includes('.look("dark",'));
+    expect(looks).toBeGreaterThanOrEqual(0);
+    expect(calls().indexOf(jsCall("render", POSTS))).toBeGreaterThan(looks);
+    mockInject.mockReset();
+    await rerender(at("light"));
+    expect(calls()[0]).toMatch(/\.look\("light",".*color-scheme:light/);
   });
 
   describe("a post with pages", () => {

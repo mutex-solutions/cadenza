@@ -61,12 +61,14 @@ type client struct {
 	base   string
 	http   *http.Client
 	report *report
+	// release is the version the old apps say they are.
+	release string
 	// app calls as the phone app does, which names no page it comes from.
 	app bool
 }
 
-func newClient(base string, r *report) *client {
-	return &client{base: base, report: r, http: &http.Client{Timeout: time.Minute, Transport: &http.Transport{MaxIdleConnsPerHost: 64}}}
+func newClient(base string, r *report, release string) *client {
+	return &client{base: base, report: r, release: release, http: &http.Client{Timeout: time.Minute, Transport: &http.Transport{MaxIdleConnsPerHost: 64}}}
 }
 
 // from is the client on another computer: the server limits some calls by
@@ -102,7 +104,7 @@ func (c *client) call(ctx context.Context, token, method, path string, body any)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.app {
-		req.Header.Set("User-Agent", "Cadenza/0.3.5 (Android)")
+		req.Header.Set("User-Agent", "Cadenza/"+strings.TrimPrefix(c.release, "v")+" (Android)")
 	} else {
 		req.Header.Set("Origin", c.base)
 		req.Header.Set("User-Agent", browser)

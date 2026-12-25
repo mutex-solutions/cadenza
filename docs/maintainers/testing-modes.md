@@ -127,7 +127,7 @@ everybody sees, on SQLite and on Postgres. It also kills the server inside each 
 stack, one per phone case of the test guide: sign-in (password, Local mode device approval, the browser's "Sign in the
 app?" consent before a `cadenza://` hand-off), the library (filters, search, star, pull to check), an artifact (read,
 approve and undo, ask for changes, access requests, answer a question), a file shared into the app from Android's Files
-app, long-press, swipe back, Settings (clients, notifications, text size, theme), a second source, sign out and remove,
+app, long-press, swipe back, quick swipes across a row of pictures, Settings (clients, notifications, text size, theme), a second source, sign out and remove,
 and the Fold's two panes. It boots the `pixel6a` AVD headless through `sg kvm`, installs the APK, has `vm0` and
 `macbook` post, ask and ask to read through the real CLI, starts a second empty Local server for "add a source" (port +
 1, `CADENZA_MODES_SECOND_PORT`), runs each flow and prints `PASS` or `FAIL` per flow, with its log and screenshots

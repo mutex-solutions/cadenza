@@ -6,36 +6,45 @@ import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { RequestRow } from "./RequestRow.tsx";
+import { keepRequests, lastRequests, type Requests } from "./requestsWait.ts";
 import "./sharing.css";
 
-export function ShareRequests() {
+/** `onAnswer` is called with every answer that counts, also when they can't be loaded. */
+export function ShareRequests({ onAnswer }: { onAnswer?: () => void }) {
   const { client, onChange, toaster } = useServices();
-  const [items, setItems] = useState<SharedItem[]>([]);
-  const [error, setError] = useState<unknown>(null);
+  const [now, setNow] = useState<Requests | undefined>(() => lastRequests(client));
   const [ask] = useState(newestOnly);
-  const load = useCallback(() => {
-    const newest = ask();
-    client.call("shared", { query: {} }).then(
-      (r) => {
-        if (!newest()) return;
-        setError(null);
-        setItems(shareRequests(r.items));
-      },
-      (e: unknown) => newest() && setError(e),
-    );
-  }, [client, ask]);
+  const failed = useCallback((e: unknown) => setNow((was) => ({ items: was?.items ?? [], error: e })), []);
+  /** `quiet`: not asked for by you, so when it fails the requests known before stay as they are. */
+  const load = useCallback(
+    (quiet = false) => {
+      const newest = ask();
+      client.call("shared", { query: {} }).then(
+        (r) => newest() && setNow({ items: shareRequests(r.items), error: null }),
+        (e: unknown) => newest() && (quiet ? setNow((was) => was ?? { items: [], error: e }) : failed(e)),
+      );
+    },
+    [client, ask, failed],
+  );
+  // Only while this shows: an answer that comes after you signed out is not kept.
   useEffect(() => {
-    load();
+    if (!now) return;
+    keepRequests(client, now);
+    onAnswer?.();
+  }, [client, now, onAnswer]);
+  useEffect(() => {
+    load(true);
     return onChange((e) => {
-      if (!e || shareEvent(e.kind)) load();
+      if (!e || shareEvent(e.kind)) load(true);
     });
   }, [load, onChange]);
   const answered = (item: SharedItem, decision: string) => {
     load();
     toaster.show(shareAnswerLine(item, decision), () => {
-      client.call("shared-undo", { params: { id: item.id } }).then(load, (e: unknown) => setError(e));
+      client.call("shared-undo", { params: { id: item.id } }).then(() => load(), failed);
     });
   };
+  const { items, error } = now ?? { items: [], error: null };
   if (items.length === 0 && !error) return null;
   return (
     <section className="share-reqs" aria-labelledby="share-reqs-h">
@@ -43,7 +52,7 @@ export function ShareRequests() {
         <h2 id="share-reqs-h">{S.sharing.requests}</h2>
         <span>{S.sharing.requestsHint}</span>
       </div>
-      <ErrorText error={error} onRetry={load} />
+      <ErrorText error={error} onRetry={() => load()} />
       {items.length > 0 && (
         <ul className="share-list">
           {items.map((i) => (

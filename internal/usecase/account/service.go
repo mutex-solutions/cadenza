@@ -62,6 +62,12 @@ type Service struct {
 	exporting map[kernel.OwnerID]string        // the id of the export running now (StartExport)
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
+	// suspending orders the reads that keep suspended as stored (readSuspended).
+	suspending sync.Mutex
+	// unended are the accounts whose sign-ins could not all be ended (endSignIns).
+	unended map[kernel.OwnerID]bool
+	// onRemoved tells the readers of a copy a report removed (OnCopyRemoved).
+	onRemoved func(ctx context.Context, copyID string) error
 	// onReport tells the admins about a stored report (OnReport).
 	onReport         func(ctx context.Context, id string, by kernel.OwnerID)
 	canAcceptInvites func(context.Context) (bool, error)
@@ -89,6 +95,7 @@ func NewService(d Deps) *Service {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
+		unended:   map[kernel.OwnerID]bool{},
 		exports:   map[kernel.OwnerID][]*lastExport{},
 		exporting: map[kernel.OwnerID]string{},
 		importing: map[kernel.OwnerID]bool{}}
@@ -165,16 +172,6 @@ func (s *Service) Role(ctx context.Context, id kernel.OwnerID) (string, error) {
 		return "", err
 	}
 	return a.Role, nil
-}
-
-func (s *Service) setSuspended(id kernel.OwnerID, on bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if on {
-		s.suspended[id] = true
-	} else {
-		delete(s.suspended, id)
-	}
 }
 
 // Get returns one account.

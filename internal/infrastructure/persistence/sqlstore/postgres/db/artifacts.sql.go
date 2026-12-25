@@ -141,9 +141,10 @@ func (q *Queries) CountDeletedArtifact(ctx context.Context, arg CountDeletedArti
 }
 
 const countDrafts = `-- name: CountDrafts :one
-SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = $1
+SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = $1 AND artifact_id = ''
 `
 
+// Drafts with no canvas behind them: spec.MaxDrafts bounds these.
 func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countDrafts, ownerID)
 	var column_1 int64
@@ -153,25 +154,29 @@ func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error
 
 const createDraft = `-- name: CreateDraft :exec
 
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version,
+  live, kept_revision, only_owner)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11,
-  $12)
+  $12, $13, $14, $15)
 `
 
 type CreateDraftParams struct {
-	ID          string
-	OwnerID     string
-	ArtifactID  string
-	Title       string
-	Body        string
-	Files       string
-	CreatedAt   int64
-	UpdatedAt   int64
-	ClientID    string
-	ClientName  string
-	Revision    int64
-	BaseVersion int64
+	ID           string
+	OwnerID      string
+	ArtifactID   string
+	Title        string
+	Body         string
+	Files        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	ClientID     string
+	ClientName   string
+	Revision     int64
+	BaseVersion  int64
+	Live         bool
+	KeptRevision int64
+	OnlyOwner    bool
 }
 
 // The owner's uploads and canvases: drafts, and what deleting an artifact
@@ -190,6 +195,9 @@ func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) error 
 		arg.ClientName,
 		arg.Revision,
 		arg.BaseVersion,
+		arg.Live,
+		arg.KeptRevision,
+		arg.OnlyOwner,
 	)
 	return err
 }
@@ -250,7 +258,7 @@ func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int
 }
 
 const getArtifactDraft = `-- name: GetArtifactDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
 `
 
 type GetArtifactDraftParams struct {
@@ -274,12 +282,15 @@ func (q *Queries) GetArtifactDraft(ctx context.Context, arg GetArtifactDraftPara
 		&i.ClientID,
 		&i.ClientName,
 		&i.BaseVersion,
+		&i.Live,
+		&i.KeptRevision,
+		&i.OnlyOwner,
 	)
 	return i, err
 }
 
 const getDraft = `-- name: GetDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version FROM drafts WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner FROM drafts WHERE owner_id = $1 AND id = $2
 `
 
 type GetDraftParams struct {
@@ -303,27 +314,32 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 		&i.ClientID,
 		&i.ClientName,
 		&i.BaseVersion,
+		&i.Live,
+		&i.KeptRevision,
+		&i.OnlyOwner,
 	)
 	return i, err
 }
 
 const listDrafts = `-- name: ListDrafts :many
-SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name FROM drafts WHERE owner_id = $1
+SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision FROM drafts WHERE owner_id = $1
 ORDER BY updated_at DESC, id DESC
 `
 
 type ListDraftsRow struct {
-	ID         string
-	ArtifactID string
-	Title      string
-	CreatedAt  int64
-	UpdatedAt  int64
-	ClientID   string
-	ClientName string
+	ID           string
+	ArtifactID   string
+	Title        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	ClientID     string
+	ClientName   string
+	Revision     int64
+	Live         bool
+	KeptRevision int64
 }
 
-// What the library lists of each draft: never the body or files. Every
-// draft: spec.MaxDrafts bounds them.
+// What the library lists of each draft: never the body or files.
 func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDrafts, ownerID)
 	if err != nil {
@@ -341,7 +357,64 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 			&i.UpdatedAt,
 			&i.ClientID,
 			&i.ClientName,
+			&i.Revision,
+			&i.Live,
+			&i.KeptRevision,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDraftsToKeep = `-- name: ListDraftsToKeep :many
+SELECT owner_id, id, updated_at FROM drafts
+WHERE live AND revision <> kept_revision AND updated_at <= $1
+  AND (updated_at > $2 OR (updated_at = $2
+    AND (id > $3 OR (id = $3 AND owner_id > $4))))
+ORDER BY updated_at, id, owner_id
+LIMIT CAST($5 AS BIGINT)
+`
+
+type ListDraftsToKeepParams struct {
+	IdleSince  int64
+	AfterAt    int64
+	AfterID    string
+	AfterOwner string
+	RowLimit   int64
+}
+
+type ListDraftsToKeepRow struct {
+	OwnerID   string
+	ID        string
+	UpdatedAt int64
+}
+
+// Live drafts of every account with text that is no version yet and no save
+// since the given time, the longest waiting first, after a given one.
+func (q *Queries) ListDraftsToKeep(ctx context.Context, arg ListDraftsToKeepParams) ([]ListDraftsToKeepRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraftsToKeep,
+		arg.IdleSince,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.AfterOwner,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDraftsToKeepRow{}
+	for rows.Next() {
+		var i ListDraftsToKeepRow
+		if err := rows.Scan(&i.OwnerID, &i.ID, &i.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -367,6 +440,33 @@ type LockDraftParams struct {
 // Takes the draft's row lock until the transaction ends, as LockThread does.
 func (q *Queries) LockDraft(ctx context.Context, arg LockDraftParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, lockDraft, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const markDraftKept = `-- name: MarkDraftKept :execrows
+UPDATE drafts SET artifact_id = $1, base_version = $2, kept_revision = revision
+WHERE owner_id = $3 AND id = $4
+`
+
+type MarkDraftKeptParams struct {
+	ArtifactID  string
+	BaseVersion int64
+	OwnerID     string
+	ID          string
+}
+
+// The draft's text is a version of the canvas now, or holds nothing to keep.
+// The revision stays: the editor goes on saving to the same draft.
+func (q *Queries) MarkDraftKept(ctx context.Context, arg MarkDraftKeptParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markDraftKept,
+		arg.ArtifactID,
+		arg.BaseVersion,
+		arg.OwnerID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -399,8 +499,9 @@ func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedAr
 
 const updateDraft = `-- name: UpdateDraft :execrows
 UPDATE drafts SET title = $1, body = $2, files = $3,
-  updated_at = $4, revision = revision + 1, base_version = $5
-WHERE owner_id = $6 AND id = $7
+  updated_at = $4, revision = revision + 1, base_version = $5,
+  live = $6, only_owner = $7
+WHERE owner_id = $8 AND id = $9
 `
 
 type UpdateDraftParams struct {
@@ -409,6 +510,8 @@ type UpdateDraftParams struct {
 	Files       string
 	UpdatedAt   int64
 	BaseVersion int64
+	Live        bool
+	OnlyOwner   bool
 	OwnerID     string
 	ID          string
 }
@@ -420,6 +523,8 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (int64
 		arg.Files,
 		arg.UpdatedAt,
 		arg.BaseVersion,
+		arg.Live,
+		arg.OnlyOwner,
 		arg.OwnerID,
 		arg.ID,
 	)

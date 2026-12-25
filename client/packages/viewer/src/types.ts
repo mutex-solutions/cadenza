@@ -179,12 +179,45 @@ export interface PagesModule {
   openPages(args: PagesArgs): PagedView;
 }
 
-/** How the code for charts, diagrams and pages is loaded, only when needed. */
+/** What the part that draws a web page in the page works on. */
+export interface InPageArgs {
+  doc: Document;
+  /** The area around the page's frame, and the frame. */
+  wrap: HTMLElement;
+  frame: HTMLIFrameElement;
+  /** The line under the page, with its Full screen button. */
+  line: HTMLElement;
+  full: HTMLButtonElement;
+  /** Sends to our script in the frame. */
+  post(message: object): void;
+  /** Who scrolls the post where the page itself does not. */
+  scroller?: Scroller;
+  cleanups: (() => void)[];
+}
+
+/** One web page drawn in the page. */
+export interface InPage {
+  /** The style the frame starts with. */
+  css(): string;
+  /** The frame is in the document. */
+  placed(): void;
+  /** What our script in the frame reported. */
+  say(data: unknown): void;
+  /** Full screen went on or off. */
+  full(on: boolean): void;
+}
+export interface InPageModule {
+  inPage(args: InPageArgs): InPage;
+}
+
+/** How the code for charts, diagrams, pages and web pages is loaded, only when needed. */
 export interface LazyLoaders {
   chart(): Promise<ChartModule>;
   diagram(): Promise<DiagramModule>;
   /** A host that sets only the other two keeps the loader it had for pages. */
   pages?(): Promise<PagesModule>;
+  /** Draws a web page in the page. Without it a web page keeps a fixed height and the browser's plain look. */
+  inpage?(): Promise<InPageModule>;
 }
 
 /** What renderers share while drawing one attachment. */

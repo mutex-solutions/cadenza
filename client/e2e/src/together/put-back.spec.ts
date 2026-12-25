@@ -1,4 +1,4 @@
-import { makeCanvas, newVersion } from "../canvas.ts";
+import { expectSaved, makeCanvas, newVersion } from "../canvas.ts";
 import { expect } from "./fixtures.ts";
 import { asOwner, scenario } from "./next.ts";
 
@@ -6,27 +6,23 @@ import { asOwner, scenario } from "./next.ts";
 
 scenario(
   "put-back",
-  "a canvas published from the other device meanwhile: Publish asks, and nothing is covered",
+  "both devices rewrite the same line, one without a connection: its line is the text, the other's a version",
   async ({ cadenza, laptop, phone }) => {
     const { client } = cadenza.owner;
     const id = await makeCanvas(client, "Copy rules", "Say Promo code.");
     await laptop.edit(id);
     await phone.edit(id);
-    // The phone hears nothing until it has written: an editor nothing was written in shows the new version instead.
     await phone.page.context().setOffline(true);
-    await laptop.body.fill("Written on the laptop.");
-    await laptop.publish("Written on the laptop.");
-    await phone.body.fill("Written on the phone.");
+    await laptop.write("Written on the laptop.", "replace");
+    await laptop.leave("Written on the laptop.");
+    await phone.type("Written on the phone.", "replace");
     await phone.page.context().setOffline(false);
-    const publish = phone.page.getByRole("button", { name: "Publish", exact: true });
-    if (await publish.isEnabled()) await publish.click();
-    for (const name of ["Keep both", "Use this text", "Use the other text"])
-      await expect(phone.page.getByRole("button", { name })).toBeVisible();
-    const texts = async () => (await client.call("thread-view", { params: { id } })).posts.map((p) => p.summary);
-    expect(await texts()).toEqual(["Say Promo code.", "Written on the laptop."]);
-    await phone.page.getByRole("button", { name: "Use this text" }).click();
-    await phone.publish("Written on the phone.");
-    expect(await texts()).toEqual(["Say Promo code.", "Written on the laptop.", "Written on the phone."]);
+    await expectSaved(phone.page);
+    await expect(phone.page.getByText("Also changed on another device.")).toBeVisible();
+    await expect(phone.text).toContainText("Written on the phone.");
+    await phone.leave("Written on the phone.");
+    const texts = (await client.call("thread-view", { params: { id } })).posts.map((p) => p.summary);
+    expect(texts).toEqual(["Say Promo code.", "Written on the laptop.", "Written on the phone."]);
   },
 );
 

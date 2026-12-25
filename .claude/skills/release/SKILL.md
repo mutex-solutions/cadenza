@@ -17,8 +17,9 @@ description: >-
 - `release/vX.Y` is made from `main` once per minor. It takes **only fixes**, cherry-picked from `main`.
 - Every tag is on its release branch. Two branches live normally (`main` and the newest line), three while the
   stores review a new minor.
-- All releases of one minor share one **native side** of the phone app (`expo.runtimeVersion` in
-  `client/apps/mobile/app.json`), so their fixes reach phones over the air. A new minor is a new store build.
+- The releases of one minor share one **native side** of the phone app (`expo.runtimeVersion` in
+  `client/apps/mobile/app.json`), so their fixes reach phones over the air, until a patch changes it and is a store
+  build of its own. A new minor is always a new store build.
 
 | Tag | Hosted server | Phones | Latest, Homebrew |
 |---|---|---|---|

@@ -2,7 +2,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { jsCall, type HostPost } from "../../apps/mobile/src/lib/bridge.ts";
 import { buildHostHtml } from "../../apps/mobile/src/lib/hostHtml.ts";
-import { makeCanvas } from "../src/canvas.ts";
+import { canvasText, makeCanvas } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 import type { Seeded } from "../src/seed.ts";
 
@@ -110,15 +110,23 @@ test("Arabic titles, paragraphs and list items read from the right, English ones
   expect(await readsFromRight(text.locator("p").last())).toBeLessThan(0);
 });
 
-test("Arabic reads from the right while you write it and in Preview", async ({ page }) => {
+test("Arabic reads from the right while you write it", async ({ page }) => {
   await page.goto("/new");
-  const body = page.getByRole("textbox", { name: "Body" });
-  await body.fill(`${ARABIC}\n\n- ${ARABIC}\n\n> ${ARABIC}\n\n| ${ARABIC} |\n|---|\n| ${ARABIC} |`);
-  for (const field of [page.getByRole("textbox", { name: "Title" }), body]) await expect(field).toHaveCSS("unicode-bidi", "plaintext");
-  await page.getByRole("tab", { name: "Preview" }).click();
-  const text = page.locator(".cz-md");
-  await expect(text).toBeVisible();
-  for (const el of ["p", "li", "blockquote", "th", "td"]) expect(await readsFromRight(text.locator(el)), el).toBeGreaterThan(0);
+  await canvasText(page).click();
+  await page.keyboard.insertText(`${ARABIC}\n\n${ARABIC}\n\nLatin words stay on the left.`);
+  const lines = canvasText(page).locator(".cm-line");
+  const arabic = lines.filter({ hasText: "التقرير" });
+  await expect(arabic).toHaveCount(2);
+  for (const line of await arabic.all()) {
+    expect(await readsFromRight(line)).toBeGreaterThan(0);
+    const gap = await line.evaluate((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return el.getBoundingClientRect().right - r.getBoundingClientRect().right;
+    });
+    expect(gap, "the line starts at the right edge").toBeLessThan(2);
+  }
+  expect(await readsFromRight(lines.filter({ hasText: "Latin" }))).toBeLessThan(0);
 });
 
 const diagram = (seed: Seeded, key: string, mermaid: string) =>

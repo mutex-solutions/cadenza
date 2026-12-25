@@ -1,14 +1,6 @@
 // The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
-import {
-  checkServerUrl,
-  isHostedAddress,
-  sourceId,
-  type LibraryFilters,
-  type LibraryState,
-  type LibraryStore,
-  type Source,
-  type TokenShelf,
-} from "@cadenza/app-state";
+import { checkServerUrl, isHostedAddress, sourceId, type LibraryFilters, type Source } from "@cadenza/app-state";
+import { type LibraryState, type LibraryStore, type TokenShelf } from "@cadenza/app-state/web";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 

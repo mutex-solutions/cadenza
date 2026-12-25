@@ -100,7 +100,8 @@ type ErrorBody struct {
 	ArtifactID string `json:"artifact_id,omitempty"`
 	// Reason names the cause where the kind alone doesn't tell it apart:
 	// "nobody" when nobody has the handle a copy was sent to, "not_uploaded"
-	// when a file has to be uploaded (again) first.
+	// when a file has to be uploaded (again) first, "deleted" when a wait ends
+	// because the owner deleted the artifact.
 	Reason string `json:"reason,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).
@@ -212,6 +213,9 @@ const (
 	// FeatureAgentArchive: agents archive their own work, and other agents'
 	// where the owner allows it (agents_archive_others in retention).
 	FeatureAgentArchive = "agent-archive"
+	// FeatureNotes: canvases save themselves (live in draft-save, keep in
+	// draft-publish); the server keeps their versions.
+	FeatureNotes = "notes"
 	// FeaturePictureSizes: a file in a template's data may say its width and
 	// height; an older server refuses such a file.
 	FeaturePictureSizes = "picture-sizes"
@@ -220,7 +224,7 @@ const (
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes}
 }
 
 // Discovery is whether the server announces itself on the local network.

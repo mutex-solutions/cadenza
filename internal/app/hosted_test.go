@@ -223,6 +223,45 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 	}
 }
 
+// Another server that asks for a page's address hears that it is up, down and
+// up again once an admin restores it. For a copy sent to a person it hears that
+// signed out too, without a word about the copy.
+func TestAnotherServerHearsWhenAPageIsRestored(t *testing.T) {
+	s, srv := splitServer(t, map[string]string{"CADENZA_MODE": "public"})
+	ctx := context.Background()
+	for audience, path := range map[string]string{"public": "/p/up", "person": "/s/sent"} {
+		c, err := sharing.NewCopy("o_owner", audience, sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Slug = path[len("/p/"):]
+		if err := s.store.Sharing().CreateCopy(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+		want := func(when string, want sharing.LinkState) {
+			t.Helper()
+			if got, err := hostclient.New(nil, "test").CheckLink(ctx, srv.URL+path, c.ID); err != nil || got != want {
+				t.Errorf("%s, %s: %d %v, want %d", path, when, got, err, want)
+			}
+		}
+		want("sent", sharing.LinkUp)
+		rep, err := s.legal.Report(ctx, legal.ReportInput{URL: apiURL + path, Reason: spec.ReasonMalware, Name: "Ana",
+			Email: "ana@example.com", Details: "a trojan"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range []struct {
+			action string
+			want   sharing.LinkState
+		}{{spec.ActionDisable, sharing.LinkTakenDown}, {spec.ActionRestore, sharing.LinkUp}} {
+			if _, err := s.legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: step.action}); err != nil {
+				t.Fatal(err)
+			}
+			want(step.action, step.want)
+		}
+	}
+}
+
 // keptDownForGood upholds the takedown of the page at link: it offers no
 // counter-notice any more, and other servers still know it is taken down.
 func keptDownForGood(t *testing.T, s *Server, link, reportID string) {
@@ -258,6 +297,33 @@ func TestAlertsNameRealMetrics(t *testing.T) {
 		if !strings.Contains(metrics, "\n"+n+" ") && !strings.Contains(metrics, "\n"+n+"{") {
 			t.Errorf("alerts.yml names %s, which /metrics does not export", n)
 		}
+	}
+}
+
+// TestSlowRequestsLeavesOutHeldRoutes: a request the server holds until there
+// is an answer is not slow, and one waiting agent must not raise the alert.
+func TestSlowRequestsLeavesOutHeldRoutes(t *testing.T) {
+	rules, err := os.ReadFile("../../deploy/hosted/monitoring/alerts.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`duration_seconds_bucket\{route!~"([^"]+)"\}`).FindStringSubmatch(string(rules))
+	if m == nil {
+		t.Fatal("SlowRequests leaves out no routes")
+	}
+	out := regexp.MustCompile("^(?:" + m[1] + ")$")
+	held := 0
+	for _, e := range spec.Endpoints {
+		holds := strings.Contains(e.Summary, "The server holds the ")
+		if holds {
+			held++
+		}
+		if route := e.Method + " " + e.Path; holds && !out.MatchString(route) {
+			t.Errorf("SlowRequests counts %s, which waits on purpose", route)
+		}
+	}
+	if held == 0 {
+		t.Error("no endpoint says that the server holds it: is the text of the spec different now?")
 	}
 }
 

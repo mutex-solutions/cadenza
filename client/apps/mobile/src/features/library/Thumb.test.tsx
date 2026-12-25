@@ -47,6 +47,21 @@ describe("Thumb", () => {
     expect(image().props.source).toEqual({ uri: KEPT });
   });
 
+  it("leaves the picture alone when a reload only signs its link anew, and changes it for another picture", async () => {
+    const thumbs = keeper(KEPT);
+    const { rerender } = await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+    const again = URL.replace("sig=1", "sig=2");
+    await rerender(<Thumb item={item(again)} thumbs={thumbs} />);
+    expect(thumbs.get).toHaveBeenCalledTimes(1);
+    expect(image().props.source).toEqual({ uri: KEPT });
+    // The newest link is the one to fall back to.
+    await act(async () => fireEvent(image(), "error"));
+    expect(image().props.source).toEqual({ uri: again });
+    const other = again.replace(/a{64}/, "b".repeat(64));
+    await rerender(<Thumb item={item(other)} thumbs={thumbs} />);
+    expect(thumbs.get).toHaveBeenLastCalledWith(other);
+  });
+
   it("goes to the source when the kept copy can't be drawn or read", async () => {
     await render(<Thumb item={item(URL)} thumbs={keeper(KEPT)} />);
     await act(async () => fireEvent(image(), "error"));

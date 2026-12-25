@@ -25,8 +25,8 @@ export function RequestCards(props: {
   onVersion: (id: string) => void;
   onComment?: () => void;
   onList: () => void;
-  /** Hears where the questions about the whole version start. */
-  onTop: (y: number) => void;
+  /** Hears where the questions about the whole version start, and how tall they are. */
+  onTop: (y: number, height: number) => void;
 }) {
   const { colors } = useTheme();
   const { view, postId, questions, requests: req, onChanged } = props;
@@ -57,7 +57,7 @@ export function RequestCards(props: {
         posts={posts}
         onDone={onChanged}
         onList={props.onList}
-        onLayout={(e) => props.onTop(e.nativeEvent.layout.y)}
+        onLayout={(e) => props.onTop(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
       />
       {unsent.map((u) => (
         <UnsentCard key={u.key} unsent={u} />

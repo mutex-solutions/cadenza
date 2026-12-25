@@ -2,7 +2,7 @@
  * What the app's own keys do, after every screen had its turn: go to (g then a letter), back (u, backspace, esc),
  * open (o, enter), scroll (j k, ctrl D U, gg G), search, the command bar, the `?` list, undo and the sidebar.
  */
-import { isAdmin } from "@cadenza/app-state";
+import { isAdmin } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { SHARED_PATH } from "../../features/sharing/path.ts";

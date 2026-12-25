@@ -21,25 +21,22 @@ func probe(ctx context.Context, w *World, a Action, samples int) result.Action {
 	}
 	samples = a.samples(samples)
 	total := warmCalls + samples
-	if err := w.takeBack(ctx, 0); err != nil {
-		out.SetupError = err.Error()
-		return out
-	}
 	per := total // calls one Setup prepares
 	if a.SetupFor > 0 {
 		per = min(a.SetupFor, total)
 	}
 	times := make([]time.Duration, 0, samples)
 	for i := range total {
-		if a.Setup != nil && i%per == 0 {
-			if err := a.Setup(ctx, w, min(per, total-i)); err != nil {
+		if i%per == 0 {
+			if err := setUp(ctx, w, a, min(per, total-i)); err != nil {
 				out.SetupError = err.Error()
-				return out
+				break // what was measured so far stays in the result
 			}
 		}
 		took, err := measureOnce(ctx, w, a, i)
-		if err == nil {
-			err = w.takeBack(ctx, takeBackAt) // not timed
+		// Not timed, and also after a failed call: its question may still be open.
+		if left := w.takeBack(ctx, takeBackAt); err == nil {
+			err = left
 		}
 		if i < warmCalls {
 			continue
@@ -55,6 +52,15 @@ func probe(ctx context.Context, w *World, a Action, samples int) result.Action {
 	}
 	out.Latency = stats.Summarize(times)
 	return out
+}
+
+// setUp takes back what earlier calls left open, also failed ones, and
+// runs the action's setup for its next n calls.
+func setUp(ctx context.Context, w *World, a Action, n int) error {
+	if err := w.takeBack(ctx, 0); err != nil || a.Setup == nil {
+		return err
+	}
+	return a.Setup(ctx, w, n)
 }
 
 func measureOnce(ctx context.Context, w *World, a Action, i int) (time.Duration, error) {

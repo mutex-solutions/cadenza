@@ -3,8 +3,8 @@ import { sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state"
 /** The app's screens. An artifact is named by its source and id. */
 export type Screen =
   | { name: "library" }
-  /** at: the version and page its link names. */
-  | { name: "artifact"; source: string; id: string; at?: AddressPlace }
+  /** at: the version and page its link names. version: the one it opens with, by its number. */
+  | { name: "artifact"; source: string; id: string; at?: AddressPlace; version?: number }
   /** A copy someone sent you on one source, by the slug of its /s/ link. */
   | { name: "shared-copy"; source: string; slug: string; place?: PagePlace }
   | { name: "settings" }
@@ -14,8 +14,11 @@ export type Screen =
   /** trusted: chosen in the app (a known source, the hosted one); a link's address is not. */
   | { name: "add-source"; url?: string; trusted?: boolean }
   | { name: "welcome" }
-  /** A canvas on one source: new, a draft of a new one, or a new version of a published one. */
-  | { name: "canvas"; source: string; id?: string; draft?: string };
+  /**
+   * A canvas on one source: new, a draft of a new one, or a published one. `source` is "phone" for a note that
+   * lives on this phone only; `note` names a note's file on this phone.
+   */
+  | { name: "canvas"; source: string; id?: string; draft?: string; note?: string };
 
 export type NavAction =
   | { type: "push"; screen: Screen }
@@ -23,7 +26,12 @@ export type NavAction =
   | { type: "replace"; screen: Screen }
   | { type: "pop" }
   | { type: "reset"; screen: Screen }
+  /** A source is no longer on this phone: its screens go. */
+  | { type: "gone"; source: string }
   | { type: "open"; source: string; id: string; at?: AddressPlace };
+
+/** Whether a screen shows something of a source. */
+export const isOf = (s: Screen, source: string): boolean => "source" in s && s.source === source;
 
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {
@@ -36,11 +44,18 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
       return stack.length > 1 ? stack.slice(0, -1) : stack;
     case "reset":
       return [a.screen];
+    case "gone": {
+      const rest = stack.filter((s) => !isOf(s, a.source));
+      if (rest.length === stack.length) return stack;
+      return rest.length ? rest : [{ name: "library" }];
+    }
     case "open": {
       // From a notification or a link: the library underneath, the artifact on top, no duplicates.
       const top = stack[stack.length - 1];
       const screen: Screen = { name: "artifact", source: a.source, id: a.id, ...(a.at ? { at: a.at } : {}) };
-      if (top?.name === "artifact" && top.id === a.id && top.source === a.source) return a.at ? [...stack.slice(0, -1), screen] : stack;
+      // An earlier version asked for by number is not what a link to the artifact means.
+      if (top?.name === "artifact" && top.id === a.id && top.source === a.source && !top.version)
+        return a.at ? [...stack.slice(0, -1), screen] : stack;
       return [{ name: "library" }, screen];
     }
   }

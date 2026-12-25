@@ -3,7 +3,9 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,9 +29,10 @@ func TestWorkflowsUseTheLockedTools(t *testing.T) {
 	}
 }
 
-// firebase-tools 15 asks for tar 7, whose known holes are closed only in 8:
-// package.json overrides it, and the lock file must not bring 7 back.
-func TestFirebaseToolsComeWithTheFixedTar(t *testing.T) {
+// Packages under firebase-tools 15 ask for majors whose known holes are closed
+// only in later ones: package.json overrides them, and the lock file must not
+// bring the old ones back.
+func TestFirebaseToolsComeWithFixedPackages(t *testing.T) {
 	body, err := os.ReadFile("../../.github/tools/firebase-tools/package-lock.json")
 	if err != nil {
 		t.Fatal(err)
@@ -42,18 +45,21 @@ func TestFirebaseToolsComeWithTheFixedTar(t *testing.T) {
 	if err := json.Unmarshal(body, &lock); err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for path, p := range lock.Packages {
-		if path != "node_modules/tar" && !strings.HasSuffix(path, "/node_modules/tar") {
-			continue
+	for name, fixed := range map[string]int{"@opentelemetry/core": 2, "glob": 14, "tar": 8, "uuid": 11} {
+		found := false
+		for path, p := range lock.Packages {
+			if path != "node_modules/"+name && !strings.HasSuffix(path, "/node_modules/"+name) {
+				continue
+			}
+			found = true
+			number, _, _ := strings.Cut(p.Version, ".")
+			if major, err := strconv.Atoi(number); err != nil || major < fixed {
+				t.Errorf("%s is %s, want %d or later", path, p.Version, fixed)
+			}
 		}
-		found = true
-		if major, _, _ := strings.Cut(p.Version, "."); len(major) == 1 && major < "8" {
-			t.Errorf("%s is tar %s, want 8 or later", path, p.Version)
+		if !found {
+			t.Errorf("the lock file has no %s: is its override still needed?", name)
 		}
-	}
-	if !found {
-		t.Error("the lock file has no tar: is this test still needed?")
 	}
 }
 
@@ -110,6 +116,28 @@ func TestInstallersAreTriedWhereTheyRun(t *testing.T) {
 	for name, job := range map[string]string{"macos.yml": mac, "windows-installer.yml": win} {
 		if strings.Contains(job, "CADENZA_SKIP") {
 			t.Errorf("%s installs with a check switched off", name)
+		}
+	}
+}
+
+// apt was slow enough to use up a browser job's ten minutes: the system packages have a limit of their own and a
+// second try, in one script, and every job that needs a browser installs it through that script.
+func TestBrowserJobsInstallWithALimitAndASecondTry(t *testing.T) {
+	out, err := exec.Command("sh", "../../scripts/test-ci-browsers.sh").CombinedOutput()
+	if err != nil {
+		t.Fatalf("scripts/test-ci-browsers.sh: %v\n%s", err, out)
+	}
+	for workflow, steps := range map[string][]string{
+		"ci.yml": {
+			"        run: ../../../scripts/ci-browsers.sh chromium\n",
+			"        working-directory: client/e2e\n        run: ../../scripts/ci-browsers.sh chromium webkit\n",
+		},
+		"e2e-together.yml": {"        working-directory: client/e2e\n        run: ../../scripts/ci-browsers.sh chromium\n"},
+	} {
+		text := readWorkflow(t, workflow)
+		requireAll(t, workflow, text, steps...)
+		if strings.Contains(text, "playwright install") {
+			t.Errorf("%s installs a browser without scripts/ci-browsers.sh", workflow)
 		}
 	}
 }

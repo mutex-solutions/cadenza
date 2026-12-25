@@ -60,8 +60,17 @@ func (a *failingArtifacts) LatestVersion(_ context.Context, _ kernel.OwnerID, id
 	return a.latest[id], nil
 }
 
+func (a *failingArtifacts) NoteState(ctx context.Context, owner kernel.OwnerID, id string) (library.NoteState, error) {
+	latest, err := a.LatestVersion(ctx, owner, id)
+	return library.NoteState{Latest: latest}, err
+}
+
 func (a *failingArtifacts) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
 	return library.Snapshot{}, kernel.Unavailable("not used")
+}
+
+func (a *failingArtifacts) CheckRead(context.Context, library.Actor, string) error {
+	return kernel.Unavailable("not used")
 }
 
 func (a *failingArtifacts) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
@@ -149,6 +158,17 @@ func (s *mutatingStore) UpdateSent(_ context.Context, sent *sharingdomain.Sent) 
 	return kernel.NotFound("sent copy %s", sent.ID)
 }
 
+func (s *mutatingStore) GetSent(_ context.Context, _ kernel.OwnerID, id string) (*sharingdomain.Sent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.rows {
+		if r.ID == id {
+			return &r, nil
+		}
+	}
+	return nil, kernel.NotFound("sent copy %s", id)
+}
+
 func (s *mutatingStore) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -168,8 +188,16 @@ func (dueArtifacts) LatestVersion(context.Context, kernel.OwnerID, string) (int,
 	return 2, nil
 }
 
+func (dueArtifacts) NoteState(context.Context, kernel.OwnerID, string) (library.NoteState, error) {
+	return library.NoteState{Latest: 2}, nil
+}
+
 func (dueArtifacts) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
 	return library.Snapshot{Version: 2, Title: "Plan"}, nil
+}
+
+func (dueArtifacts) CheckRead(context.Context, library.Actor, string) error {
+	return kernel.Unavailable("not used")
 }
 
 func (dueArtifacts) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {

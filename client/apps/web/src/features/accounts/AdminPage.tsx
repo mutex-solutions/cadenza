@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { adminSection, adminSections, isAdmin, type AdminSection } from "@cadenza/app-state";
+import { adminSection, adminSections, isAdmin, type AdminSection } from "@cadenza/app-state/web";
 import type { Me } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";

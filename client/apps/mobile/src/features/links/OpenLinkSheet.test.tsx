@@ -4,6 +4,12 @@ import { renderInApp } from "../../test/artifact";
 import { OpenLinkSheet } from "./OpenLinkSheet";
 
 describe("OpenLinkSheet", () => {
+  it("names its field Link, not by the example in it", async () => {
+    await renderInApp(<OpenLinkSheet visible message="" onOpen={jest.fn()} onClose={jest.fn()} />);
+    const id = screen.getByTestId("link-input").props.accessibilityLabelledBy;
+    expect(id).toBeTruthy();
+    expect(screen.getByText("Link").props.nativeID).toBe(id);
+  });
   it("Open is off until a link is typed, then opens what was typed", async () => {
     const onOpen = jest.fn();
     await renderInApp(<OpenLinkSheet visible message="" onOpen={onOpen} onClose={jest.fn()} />);

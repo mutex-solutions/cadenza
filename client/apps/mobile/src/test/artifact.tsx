@@ -54,7 +54,7 @@ export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock
       list: [],
       conns: {},
       library: {
-        star: jest.fn(async () => undefined),
+        star: jest.fn(async () => "taken"),
         markSeen: jest.fn(),
         removed: jest.fn(),
         returned: jest.fn(),
@@ -98,6 +98,7 @@ export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
       copy: jest.fn(async () => undefined),
       text: jest.fn(async () => undefined),
       notKept: jest.fn(async () => []),
+      picture: jest.fn(async () => undefined),
       ...opts.files,
     },
     viewer: { get: async () => opts.viewerJs, part: async () => undefined },

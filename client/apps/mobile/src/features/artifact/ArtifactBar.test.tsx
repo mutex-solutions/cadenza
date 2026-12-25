@@ -123,6 +123,14 @@ describe("ArtifactBar", () => {
     expect(s.shell.sources.library.star).toHaveBeenCalledWith("src1", "t1", true);
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Starred"));
   });
+  it("Star says so when the server refuses", async () => {
+    const s = setup(aView());
+    jest.mocked(s.shell.sources.library.star).mockResolvedValueOnce({ failed: new Error("Broken") });
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Star, Keep it at the top" }));
+    await waitFor(() => expect(s.shell.toast.mock.calls).toEqual([["Couldn't change the star. Try again."]]));
+  });
   it.each(["loaded", "further down"])("Unstar takes the star off a starred one (its row is %s)", async (where) => {
     const s = setup(aView());
     const row = libItem("t1", { starred: true });

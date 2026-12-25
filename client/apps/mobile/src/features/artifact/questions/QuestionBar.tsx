@@ -13,6 +13,8 @@ import { Text } from "../../../ui/Text";
 export function QuestionBar(props: {
   /** "3 of 16 · 13 left", or "All answered". Empty when only the queue needs a bar. */
   text: string;
+  /** The text changed only because you scrolled: a screen reader doesn't say it. */
+  quiet?: boolean;
   onPrevious?: () => void;
   onNext?: () => void;
   /** Opens the list of all questions. */
@@ -36,7 +38,7 @@ export function QuestionBar(props: {
           <IconButton testID="question-previous" icon="back" label={questionWords.previous} onPress={props.onPrevious} />
         ) : null}
         {props.text ? (
-          <LiveText testID="question-count" style={[styles.text, { color: colors.text }]}>
+          <LiveText testID="question-count" quiet={props.quiet} style={[styles.text, { color: colors.text }]}>
             {props.text}
           </LiveText>
         ) : null}

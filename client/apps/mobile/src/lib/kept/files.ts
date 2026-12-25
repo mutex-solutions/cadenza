@@ -2,7 +2,7 @@
 // they show without the server. The viewer gets a file it draws as a data: link, since its page can't read the phone's
 // files, and one it opens as a cadenza-kept: link, which the app opens, or reads for a preview, from the phone.
 import { ApiError } from "@cadenza/app-transport";
-import type { AttachmentView } from "@cadenza/app-transport/api";
+import type { AttachmentView, FileRef } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
 import { KEPT_SCHEME } from "./scheme";
 import { sizeAt } from "./size";
@@ -160,6 +160,14 @@ export class KeptFiles {
     } catch {
       return undefined;
     }
+  }
+
+  /** An image as a data: link, for a page that can load nothing by itself: kept like the others, a big one as its preview. */
+  async picture(file: FileRef): Promise<string | undefined> {
+    const hints: FileHints = {};
+    collect(file, hints, 0);
+    await this.keep(hints);
+    return this.local(file.sha256, hints);
   }
 
   /** The names of the files that can't show without the server: neither they nor their preview are kept. */

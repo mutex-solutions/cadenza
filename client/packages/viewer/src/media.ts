@@ -2,10 +2,12 @@ import { dropPictureSpace, fileKind, fileSize, pictureSpace } from "@cadenza/app
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
-import { connectPageLinks, sandboxSrcdoc, sendPage } from "./sandbox.ts";
+import { loadInPage } from "./lazy.ts";
+import { connectPage, sendPage } from "./page-port.ts";
+import { sandboxSrcdoc } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
-import type { Ctx } from "./types.ts";
+import type { Ctx, InPage } from "./types.ts";
 
 /** Resolves a file's signed URL once it's near the screen; shows "unavailable" if that fails. */
 function resolveWhenVisible(ctx: Ctx, el: HTMLElement, f: FileRef, what: string, use: (url: string) => void | Promise<void>): void {
@@ -150,12 +152,13 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
 }
 
 /**
- * An agent's webpage in a locked box: sandbox="allow-scripts" without allow-same-origin (no access to the app
- * or its login), a CSP that blocks all network use, and no referrer. The page's own inline scripts run under that
- * CSP: in a srcdoc where the host allows inline scripts, else in the host's empty frame document (pageFrame).
+ * An agent's webpage, drawn in the page as its author made it and as tall as what it shows (lazy/inpage.ts).
+ * It stays locked in: sandbox="allow-scripts" without allow-same-origin (no access to the app or its login), a CSP
+ * that blocks all network use, and no referrer. The page's own inline scripts run under that CSP: in a srcdoc where
+ * the host allows inline scripts, else in the host's empty frame document (pageFrame).
  */
 export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
-  const wrap = h(ctx.doc, "div", { class: "cz-frame-wrap cz-pick-area" });
+  const wrap = h(ctx.doc, "div", { class: "cz-page cz-pick-area cz-measuring" });
   const loading = h(ctx.doc, "p", { class: "cz-loading", text: "Loading page…" });
   const overlay = h(ctx.doc, "div", { class: "cz-overlay", attrs: { "aria-hidden": "true" } });
   wrap.append(loading, overlay);
@@ -164,10 +167,12 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
     text: "Full screen",
     attrs: { type: "button", "aria-pressed": "false" },
   });
+  let page: InPage | undefined;
   const setFull = (on: boolean) => {
     box.classList.toggle("cz-fullscreen", on);
     full.textContent = on ? "Exit full screen" : "Full screen";
     full.setAttribute("aria-pressed", String(on));
+    page?.full(on);
   };
   full.addEventListener("click", () => setFull(!box.classList.contains("cz-fullscreen")));
   // Esc only leaves full screen: caught first, so the host's own Esc (back) never sees it.
@@ -179,23 +184,47 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   };
   ctx.doc.addEventListener("keydown", onKey, true);
   ctx.cleanups.push(() => ctx.doc.removeEventListener("keydown", onKey, true));
-  const box = h(ctx.doc, "div", { class: "cz-webpage" }, h(ctx.doc, "div", { class: "cz-toolbar" }, full), wrap);
+  // The line under the page shows only where Full screen helps.
+  const line = h(ctx.doc, "div", { class: "cz-page-line", attrs: { hidden: "" } }, full);
+  const box = h(ctx.doc, "div", { class: "cz-webpage" }, wrap, line);
   whenVisible(ctx, wrap, () => {
     const frame = ctx.doc.createElement("iframe");
     // Register cleanup before the fetch: the reader may leave while it is in flight.
-    connectPageLinks(ctx, frame);
-    readText(ctx, f)
-      .then((html) => {
+    const post = connectPage(ctx, frame, (data) => page?.say(data));
+    // Without the part that follows the page it keeps a fixed height and the browser's plain look.
+    const part = loadInPage().catch(() => undefined);
+    // A post closed while its page was on the way gets no page.
+    let closed = false;
+    ctx.cleanups.push(() => (closed = true));
+    Promise.all([readText(ctx, f), part])
+      .then(([html, mod]) => {
+        if (closed) return;
+        page = mod?.inPage({
+          doc: ctx.doc,
+          wrap,
+          frame,
+          line,
+          full,
+          post,
+          cleanups: ctx.cleanups,
+          ...(ctx.opts.pages?.scroller ? { scroller: ctx.opts.pages.scroller } : {}),
+        });
+        const srcdoc = sandboxSrcdoc(html, page?.css());
         // Attributes are set before the frame is in the page or has content.
         frame.setAttribute("sandbox", "allow-scripts");
         frame.setAttribute("referrerpolicy", "no-referrer");
-        frame.setAttribute("loading", "lazy");
         frame.setAttribute("title", title || f.name);
         if (ctx.opts.pageFrame) {
-          sendPage(ctx, frame, sandboxSrcdoc(html));
+          sendPage(ctx, frame, srcdoc);
           frame.setAttribute("src", ctx.opts.pageFrame);
-        } else frame.setAttribute("srcdoc", sandboxSrcdoc(html));
-        loading.replaceWith(frame);
+        } else frame.setAttribute("srcdoc", srcdoc);
+        wrap.append(frame);
+        if (page) page.placed();
+        else {
+          line.hidden = false;
+          loading.remove();
+          wrap.classList.remove("cz-measuring");
+        }
         const note = ctx.opts.pageNote?.(html);
         if (note) box.append(h(ctx.doc, "p", { class: "cz-note", text: note }));
       })

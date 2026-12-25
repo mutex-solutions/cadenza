@@ -34,13 +34,15 @@ const config: KnipConfig = {
       project: ["src/**/*.{ts,tsx,css}!", "scripts/**/*.{ts,mjs}!", ...notTestSupport],
     },
     "apps/mobile": {
-      entry: ["App.tsx!", "plugins/*.js!", "modules/*/index.ts!", "src/**/*.test.{ts,tsx}"],
-      project: ["*.{ts,tsx,js}!", "src/**/*.{ts,tsx,css}!", "plugins/**/*.js!", "modules/**/*.ts!", ...notTestSupport],
+      // metro/ is what metro.config.js uses: production mode doesn't follow a config file, and metro/empty/ is named by path.
+      entry: ["App.tsx!", "metro/**/!(*.test).js!", "plugins/*.js!", "modules/*/index.ts!", "src/**/*.test.{ts,tsx}", "metro/*.test.js"],
+      project: ["*.{ts,tsx,js}!", "metro/**/*.js!", "src/**/*.{ts,tsx,css}!", "plugins/**/*.js!", "modules/**/*.ts!", ...notTestSupport],
       // expo-updates works natively from its app.json settings; no code
       // imports it. expo-font is
       // used only as the app.json config plugin that embeds the bundled fonts,
       // which production mode cannot see (only a test reads app.json).
-      ignoreDependencies: ["expo-updates", "expo-font"],
+      // @expo/metro-config is Expo's own: metro/worker.js takes the one the installed Expo brings.
+      ignoreDependencies: ["expo-updates", "expo-font", "@expo/metro-config"],
     },
     "packages/*": {
       // The packages are private to this workspace: an export no app or
@@ -54,6 +56,12 @@ const config: KnipConfig = {
       entry: ["src/iife.ts!", "src/page-iife.ts!", "src/lazy/*-iife.ts!", "scripts/*.mjs", "src/**/*.test.ts"],
       project: ["src/**/*.{ts,css}!", "scripts/**/*.mjs", ...notTestSupport],
     },
+    // The pages around the editor come later: until then its entry points
+    // (the web interface, the phone bridge, the chunk list) stand as entries.
+    "packages/note-editor": {
+      entry: ["src/phone/main.ts!", "scripts/*.mjs", "e2e/*.spec.ts", "src/**/*.test.ts"],
+      project: ["src/**/*.{ts,css}!", "scripts/**/*.mjs", "e2e/**/*.ts", ...notTestSupport],
+    },
     // The push relay deploys on its own (Cloudflare Workers); dev.ts runs it locally.
     "services/*": {
       entry: ["src/index.ts!", "src/dev.ts!", "test/**/*.test.ts"],
@@ -64,13 +72,15 @@ const config: KnipConfig = {
       project: ["src/**/*.{ts,css}!", "test/**/*.ts"],
     },
     e2e: {
-      // seed-stack.ts is run by scripts/modes/*.sh to seed a mode's stack, old-tab.ts by scripts/upgrade-rehearsal.sh.
+      // seed-stack.ts is run by scripts/modes/*.sh to seed a mode's stack, old-tab.ts and
+      // old-editor.ts by scripts/upgrade-rehearsal.sh.
       entry: [
         "specs/**/*.spec.ts",
         "src/{ui,perf,together}/*.spec.ts",
         "src/{ui,perf,together}/playwright.config.ts",
         "src/modes/seed-stack.ts",
         "src/rehearsal/old-tab.ts",
+        "src/rehearsal/old-editor.ts",
       ],
       project: ["src/**/*.{ts,css}", "specs/**/*.ts"],
       // e2e/src/build.ts runs `make` from the repository root to build the server.

@@ -1,7 +1,7 @@
 // "3 new · Show": new artifacts wait behind this button, so rows never move under your hand. One for every source shown.
 import { useEffect, useState } from "react";
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import type { LibraryState, LibraryStore } from "@cadenza/app-state";
+import type { LibraryState, LibraryStore } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";

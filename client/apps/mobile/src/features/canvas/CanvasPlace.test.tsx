@@ -13,6 +13,10 @@ import { SAVE_AFTER_MS } from "./useCanvasDraft";
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 jest.mock("../../native/newPlace", () => ({ savePlace: jest.fn() }));
+// These sources are older servers: the page asks, hears of no notes, and shows the draft with Publish.
+jest.mock("react-native-webview", () => ({ WebView: () => null }));
+jest.mock("../../native/fontFiles", () => ({ fontFiles: async () => [] }));
+jest.mock("../../native/editorPage", () => ({ editorPage: async () => "<html></html>" }));
 
 const HOME = aSource("https://home.test", "Home");
 const WORK = aSource("https://work.test", "Work");

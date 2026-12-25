@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -21,13 +22,16 @@ const (
 // oneOrder is what a list had when only its order changed.
 const oneOrder = "one order"
 
+// newestFirst is what a list has now when its items are sorted by time.
+const newestFirst = "newest first"
+
 // difference is one thing that is not as before. where has no ids in it, so
 // equal differences are counted together.
 type difference struct {
 	where, kind string
 	was, is     string
-	row         row // the old database row or list item, for rules that look at more of it
-	now         row // the list item as it is now
+	row         row // the old database row or the object the value is in, for rules that look at more of it
+	now         row // that object as it is now
 }
 
 type differences []difference
@@ -88,6 +92,7 @@ func (d *differences) compare(where string, a, b any) {
 }
 
 func (d *differences) compareObjects(where string, a, b map[string]any) {
+	defer d.of(a, b, len(*d))
 	for k, v := range a {
 		if is, ok := b[k]; ok {
 			d.compare(where+" "+k, v, is)
@@ -113,9 +118,7 @@ func (d *differences) compareLists(where string, a, b []any) {
 	}
 	for _, id := range was.ids {
 		if x, ok := is.items[id]; ok {
-			from := len(*d)
 			d.compare(where+"[]", was.items[id], x)
-			d.of(was.items[id], x, from)
 		} else {
 			d.add(difference{where: where + "[]", kind: lost, was: show(was.items[id])})
 		}
@@ -126,17 +129,19 @@ func (d *differences) compareLists(where string, a, b []any) {
 		}
 	}
 	if stayed(was, is) != stayed(is, was) && times(was, is) != times(is, was) {
-		d.add(difference{where: where, kind: changed, was: oneOrder, is: "another order"})
+		now := "another order"
+		if isNewestFirst(is) {
+			now = newestFirst
+		}
+		d.add(difference{where: where, kind: changed, was: oneOrder, is: now})
 	}
 }
 
-// of notes which list item the differences from this one on belong to.
-func (d *differences) of(item, now any, from int) {
-	m, _ := item.(map[string]any)
-	n, _ := now.(map[string]any)
+// of notes which object the differences from this one on belong to, unless they are in one inside it.
+func (d *differences) of(was, now map[string]any, from int) {
 	for i := from; i < len(*d); i++ {
 		if (*d)[i].row == nil {
-			(*d)[i].row, (*d)[i].now = m, n
+			(*d)[i].row, (*d)[i].now = was, now
 		}
 	}
 }
@@ -200,6 +205,17 @@ func times(a, b identified) string {
 		out = append(out, show(at))
 	}
 	return strings.Join(out, " ")
+}
+
+func isNewestFirst(l identified) bool {
+	return slices.IsSortedFunc(l.ids, func(a, b string) int {
+		at := func(id string) float64 {
+			item, _ := l.items[id].(map[string]any)
+			t, _ := item["updated_at"].(float64)
+			return t
+		}
+		return cmp.Compare(at(b), at(a))
+	})
 }
 
 var link = regexp.MustCompile(`(?:https?://|/)[^\s"'<>]*\?[^\s"'<>]*`)
@@ -297,6 +313,7 @@ func withoutPerson(where string) string {
 
 // rule says why one kind of difference is right.
 type rule struct {
+	by    string // the release that made the change; empty: every upgrade may
 	where *regexp.Regexp
 	kind  string
 	when  func(difference) bool // nil: always

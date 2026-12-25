@@ -29,4 +29,11 @@ describe("what a server can do", () => {
     const c = server(() => Promise.reject(new Error("offline")));
     await expect(askServerHas(c, "editing")).rejects.toThrow("offline");
   });
+
+  it("is asked again in spite of an earlier yes when a wrong yes would do harm", async () => {
+    const answers = [{ features: ["notes"] }, { features: [] }];
+    const c = server(async () => answers.shift());
+    expect(await askServerHas(c, "notes")).toBe(true);
+    expect(await askServerHas(c, "notes", true)).toBe(false);
+  });
 });

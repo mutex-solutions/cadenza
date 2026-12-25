@@ -214,6 +214,11 @@
   margin-left: 0.75rem;
 }
 
+/* "Loading…" stands in for the rows while they wait for the share requests above them. */
+.lib-wait ~ * {
+  display: none;
+}
+
 .lsec {
   margin-top: 1.5rem;
 }

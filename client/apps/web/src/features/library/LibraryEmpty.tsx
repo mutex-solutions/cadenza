@@ -1,4 +1,5 @@
-import { emptyText, isFiltered, type LibraryState } from "@cadenza/app-state";
+import { emptyText, isFiltered } from "@cadenza/app-state";
+import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";

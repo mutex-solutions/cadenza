@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { useAnswers, type Answers } from "../features/artifact/cards/answers.ts";
 import { draftOwner, keepUnsaved } from "../features/artifact/editor/unsavedDrafts.ts";
 import { AboutSection } from "../features/settings/AboutSection.tsx";
+import { keepUnsentNote } from "./keptNotes.ts";
 import { makeServices, renderWith } from "./test/helpers.tsx";
 import { forgetWords } from "./unsentWords.ts";
 import { lostHere } from "./useAskSignOut.tsx";
@@ -67,6 +68,12 @@ it("counts canvas text it had no room for in an added source too, when signing o
   const content = { title: "", body: "Half a plan", files: [] };
   keepUnsaved(draftOwner(WORK.id), "new", { content, error: null, hold: new DraftHold(makeServices({}).services.client) });
   expect(lostHere("Signing out", WORK.id)).toContain("text in 1 canvas.");
+  expect(lostHere("Signing out")).toContain("text in 1 canvas.");
+});
+
+it("counts the text of a canvas that saves itself and that the server never got", () => {
+  keepUnsentNote("e1", { scope: WORK.id, note: "d:n1", kept: { text: "typed" }, at: 1 });
+  expect(lostHere("Signing out", WORK.id)).toBe("Not sent yet: text in 1 canvas. Signing out deletes it from this browser.");
   expect(lostHere("Signing out")).toContain("text in 1 canvas.");
 });
 

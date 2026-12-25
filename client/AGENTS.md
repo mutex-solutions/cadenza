@@ -12,9 +12,11 @@ start at `README.md`.
 | `packages/app-state`                 | Stores and rules both apps share (library, sources, settings, links, sign-in)        |
 | `packages/tokens`, `keys`, `strings` | Theme tokens, key registry, user-facing sentences                                    |
 | `packages/ui-web`                    | Web building blocks (Menu, Dialog, Toast)                                            |
+| `packages/note-editor`               | The canvas editor (CodeMirror 6): loaded on use on the web, one file on the phone    |
 | `packages/viewer`                    | Renders artifacts; also built as `viewer.js` for the phone's WebView                 |
 | `apps/web`, `apps/mobile`            | The web app (React + Vite) and the phone app (Expo)                                  |
 | `tools/bundle-size`                  | Compresses the web build, checks bundle budgets                                      |
+| `tools/note-storm`                   | Random runs of a browser, a phone and an agent on one canvas, for lost words         |
 | `e2e`                                | Playwright flows against a real server                                               |
 
 Each package and app has its own `AGENTS.md` with local details.
@@ -43,8 +45,8 @@ pnpm format <files>   # Prettier --write
 ## Conventions
 
 - One component per file, test next to it (`Thing.tsx`, `Thing.test.tsx`).
-- Barrels only at a package's `src/index.ts`, with named re-exports, never
-  `export *`. Inside a package or feature, import the file directly.
+- Barrels only at a package's `src/index.ts` (and `app-state`'s `src/web.ts`, for what the phone must not carry),
+  with named re-exports, never `export *`. Inside a package or feature, import the file directly.
 - A short leading comment says what a module is for; inline comments only for
   a non-obvious why. No `utils`/`helpers`/`common` files.
 

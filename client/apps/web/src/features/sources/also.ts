@@ -2,7 +2,8 @@
  * What adding a source also asked for, in the same step: sync this browser's settings through it, and publish this
  * server's public links there. The choice waits in this tab while the source's sign-in runs; nothing secret is kept.
  */
-import { connectSources, type TokenShelf } from "@cadenza/app-state";
+import { connectSources } from "@cadenza/app-state";
+import { type TokenShelf } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import { browserShelf } from "./browser.ts";
 

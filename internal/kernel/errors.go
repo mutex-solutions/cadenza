@@ -34,6 +34,11 @@ const ReasonNobody = "nobody"
 // longer show who uploaded them: uploading it again and retrying helps.
 const ReasonNotUploaded = "not_uploaded"
 
+// ReasonDeleted is a not_found of a wait because the owner deleted the
+// artifact. They may undo that at once, so asking once more a little later
+// tells whether they meant it.
+const ReasonDeleted = "deleted"
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {

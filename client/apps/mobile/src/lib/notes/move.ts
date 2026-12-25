@@ -1,0 +1,103 @@
+// Moving a note from this phone to a source. The source gets it under an id the phone made and wrote down first, so
+// a second try after a lost answer can't make two notes. The phone's file goes only after the source confirmed
+// the same text. Earlier texts kept on the phone do not move.
+import type { DraftText } from "@cadenza/app-state";
+import { sameNote } from "./sameNote";
+import type { NoteLink } from "./session";
+import type { NoteRecord, NoteStore } from "./store";
+
+/** What the phone says before a note moves: who will read it on the source, by the person's access level. */
+export function moveWords(sourceName: string, level: number | undefined): string {
+  if (level === undefined) return `On ${sourceName}, your agents may see its title or read it, as your access level says.`;
+  return level >= 4 ? `On ${sourceName}, your agents can read it.` : `On ${sourceName}, your agents will see its title.`;
+}
+
+/** Where a note goes, and who can read it there. */
+export interface MoveTo {
+  place: string;
+  onlyYou: boolean;
+}
+
+/** A move that began, as the note's file keeps it. */
+type Moving = MoveTo & { state: unknown };
+
+/** The hold on the note at its source. @internal Exported for its tests. */
+export interface MoveLink extends Pick<NoteLink, "artifactId" | "save" | "keep" | "snapshot"> {
+  /** Deletes the note there while it has no version; false once it has one. */
+  deleteNew(): Promise<boolean>;
+}
+
+export interface MoveDeps {
+  from: NoteStore;
+  to: NoteStore;
+  /** The note on a source: a new hold, or the one an earlier try wrote down. Undefined for a source no longer on this phone. */
+  link: (to: MoveTo, state?: unknown) => MoveLink | undefined;
+  nameOf: (place: string) => string;
+  /** Writes what is typed and not in the file yet. */
+  settle: () => Promise<void>;
+}
+
+/**
+ * Moves the note to the source and gives the text there. It rejects when the source did not take it, or when the
+ * note changed meanwhile: the note is then still on the phone, and the same call tries again. A try with another
+ * source or another choice of readers first takes back what the earlier one may have left on its source.
+ */
+export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promise<DraftText> {
+  const still = d.to.samePerson();
+  await d.settle();
+  let record = await d.from.get(key);
+  if (!record) throw new Error("There is nothing to move yet.");
+  // An earlier try may have left a copy there, and somebody wrote in it since: that is not written over.
+  const copy = await d.to.get(key);
+  const changedThere = `This note is already on ${d.nameOf(to.place)}, and was changed there. Open it there until it says Saved, then move this one again.`;
+  if (copy?.unsent) throw new Error(changedThere);
+  let earlier = record.moving as Moving | undefined;
+  if (earlier && (earlier.place !== to.place || earlier.onlyYou !== to.onlyYou)) {
+    await takeBack(earlier, d);
+    earlier = undefined;
+  }
+  const link = d.link(to, earlier?.state);
+  if (!link) throw new Error("This source is no longer on this phone.");
+  // Written down before anything is sent: the id the source will know the note by, and the text that may be there.
+  if (!earlier) {
+    const begun = { ...record, moving: { ...to, state: link.snapshot(record.text) } satisfies Moving };
+    if (!(await d.from.replace(record, begun))) throw new Error(CHANGED);
+    record = begun;
+  }
+  const { text } = record;
+  const out = await link.save(text);
+  if (!sameNote(out.text, text)) throw new Error(otherWords(d.nameOf(to.place)));
+  await unchanged(key, text, d);
+  await link.keep();
+  const { versions: _versions, moving: _moving, ...rest } = await unchanged(key, text, d);
+  // Whoever is signed in there now is not given this person's note.
+  if (!still()) throw new Error("You signed out of this source while the note moved. It stays on this phone.");
+  const state = link.snapshot();
+  const there = { ...rest, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
+  if (!copy) await d.to.put(there);
+  else if (!(await d.to.replace(copy, there))) throw new Error(changedThere);
+  // Written in while the other file was: the note goes only as it was sent.
+  if (!(await d.from.removeKept(await unchanged(key, text, d)))) throw new Error(CHANGED);
+  return out.text;
+}
+
+const CHANGED = "The note changed while it moved. Move it again to send the new text.";
+
+/** The save brought this note's words in beside the others. */
+const otherWords = (name: string) =>
+  `The note on ${name} has other words too. Both are together there now. This one stays on the phone until you delete it.`;
+
+/** The note's file now; it throws when somebody wrote in the note since `text` was sent. */
+async function unchanged(key: string, text: DraftText, d: MoveDeps): Promise<NoteRecord> {
+  await d.settle();
+  const now = await d.from.get(key);
+  if (!now || !sameNote(now.text, text)) throw new Error(CHANGED);
+  return now;
+}
+
+async function takeBack(earlier: Moving, d: MoveDeps): Promise<void> {
+  const link = d.link(earlier, earlier.state);
+  if (!link || (await link.deleteNew())) return;
+  const name = d.nameOf(earlier.place);
+  throw new Error(`An earlier try already put this note on ${name}. Delete it there first, or move it there as you chose then.`);
+}

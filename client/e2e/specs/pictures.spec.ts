@@ -1,4 +1,5 @@
 import { crc32 } from "node:zlib";
+import { canvasText, writeCanvas } from "../src/canvas.ts";
 import { test, expect } from "../src/fixtures.ts";
 import { greyPng } from "../src/png.ts";
 import { sessions } from "../src/scenario.ts";
@@ -30,11 +31,10 @@ for (const keep_sharp of [false, true]) {
       await expect.poll(shown).toEqual([20, 60]); // what the browser shows before the upload
       await app.gotoLibrary();
       await app.add("New canvas");
-      await page.getByRole("textbox").first().fill("Turned picture");
-      await page.getByLabel("Attach files").setInputFiles({ name: "turned.png", mimeType: "image/png", buffer: turnedPng() });
-      await expect(page.getByRole("button", { name: "Remove" })).toBeVisible();
-      await page.getByRole("button", { name: "Publish" }).click();
-      const picture = page.getByRole("main").getByRole("img", { name: /turned/ });
+      await writeCanvas(page, "Turned picture\n");
+      await page.getByLabel("Choose pictures").setInputFiles({ name: "turned.png", mimeType: "image/png", buffer: turnedPng() });
+      const picture = canvasText(page).locator("img");
+      await expect(picture).toHaveCount(1);
       await expect.poll(() => picture.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight])).toEqual([20, 60]);
     } finally {
       await client.call("pictures-set", { body: { keep_sharp: false } });

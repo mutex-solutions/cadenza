@@ -8,6 +8,7 @@ import { connectionLine } from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { SpokenCode } from "../../app/SpokenCode.tsx";
 import "./sharing.css";
 
 export default function ConnectPage() {
@@ -40,7 +41,9 @@ export default function ConnectPage() {
           <p>Once connected, {connectionLine(pending.name)} It can't read your library.</p>
           <dl className="connect-facts">
             <dt>Code</dt>
-            <dd className="mono">{code.toUpperCase()}</dd>
+            <dd>
+              <SpokenCode className="mono" code={code.toUpperCase()} />
+            </dd>
             <dt>Asked from</dt>
             <dd className="mono">{pending.from || "unknown address"}</dd>
           </dl>

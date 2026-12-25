@@ -15,6 +15,8 @@ export interface Source {
   url: string;
   /** When it was added (ms), for ordering. */
   addedAt: number;
+  /** Another device removed it, and it stays on this one while something written for it was not sent. */
+  removedElsewhere?: true;
 }
 
 /** The stable id for a server address: its host (and port), lowercase. */
@@ -98,6 +100,15 @@ export function renameSource(list: Source[], id: string, name: string): Source[]
 
 export function removeSource(list: Source[], id: string): Source[] {
   return list.filter((s) => s.id !== id);
+}
+
+/** Marks a source that another device removed; an ordinary one again without the mark. */
+export function markRemovedElsewhere(list: Source[], id: string, removed: boolean): Source[] {
+  return list.map((s) => {
+    if (s.id !== id) return s;
+    const { removedElsewhere: _was, ...ordinary } = s;
+    return removed ? { ...ordinary, removedElsewhere: true } : ordinary;
+  });
 }
 
 /** Puts the first added (your own server) first, then the hosted service, then the rest by when added. */

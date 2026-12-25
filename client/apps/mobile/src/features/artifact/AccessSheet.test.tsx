@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState } from "react";
+import { Text } from "react-native";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { aSession, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AccessSheet } from "./AccessSheet";
@@ -29,6 +30,68 @@ function setup(access: Partial<ArtifactAccess> = {}, opts: { failSet?: boolean; 
 const radio = (name: RegExp) => screen.getByRole("radio", { name });
 
 describe("AccessSheet", () => {
+  it("clears an earlier failure when a second save of the same rule succeeds", async () => {
+    let fail!: () => void;
+    let save!: () => void;
+    let rule = "follow";
+    const first = new Promise((_, reject) => {
+      fail = () => reject(new Error("Server down"));
+    });
+    const second = new Promise<void>((resolve) => {
+      save = () => {
+        rule = "owner";
+        resolve();
+      };
+    });
+    const writes = [first, second];
+    const client = fakeClient({
+      "artifact-access": () => ({ artifact_id: "t1", rule, hidden: false, grants: [], readers: 0 }),
+      machines: () => ({ machines: [] }),
+      "artifact-access-set": () => writes.shift(),
+    });
+    const shell = fakeShell();
+    await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, { client, shell });
+    const only = await screen.findByRole("radio", { name: /^Only you/ });
+    await fireEvent.press(only);
+    await fireEvent.press(only);
+    expect(writes).toHaveLength(0);
+    await act(async () => fail());
+    await act(async () => save());
+    expect(shell.toast).toHaveBeenCalledWith("Saved");
+    expect(radio(/^Only you/).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByText("Server down.")).toBeNull();
+  });
+  it.each(["saved", "failed"])("a save that %s after another artifact was opened changes nothing there", async (how) => {
+    let end!: () => void;
+    const rules: Record<string, string> = { t1: "follow", t2: "agents" };
+    const client = fakeClient({
+      "artifact-access": (o) => {
+        const { id } = (o as { params: { id: string } }).params;
+        return { artifact_id: id, rule: rules[id], hidden: false, grants: [], readers: 0 };
+      },
+      machines: () => ({ machines: [] }),
+      "artifact-access-set": () =>
+        new Promise<void>((resolve, reject) => (end = how === "saved" ? resolve : () => reject(new Error("Server down")))),
+    });
+    function Two() {
+      const [id, setId] = useState("t1");
+      return (
+        <>
+          <AccessSheet id={id} onClose={jest.fn()} />
+          <Text onPress={() => setId("t2")}>Open the other</Text>
+        </>
+      );
+    }
+    await renderInApp(<Two />, { client, shell: fakeShell() });
+    await fireEvent.press(await screen.findByRole("radio", { name: /^Only you/ }));
+    await fireEvent.press(screen.getByText("Open the other", { includeHiddenElements: true }));
+    await waitFor(() => expect(radio(/^All your agents/).props.accessibilityState.checked).toBe(true));
+    if (how === "saved") rules.t1 = "owner";
+    await act(async () => end());
+    expect(screen.queryByText("Server down.")).toBeNull();
+    expect(radio(/^All your agents/).props.accessibilityState.checked).toBe(true);
+    expect(radio(/^Only you/).props.accessibilityState.checked).toBe(false);
+  });
   it("loads the artifact's access and shows the rules and machines with the current one checked", async () => {
     const s = setup({ rule: "machine", machine_id: "m2" });
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);

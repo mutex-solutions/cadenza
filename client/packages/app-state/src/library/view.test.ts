@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@cadenza/app-transport";
-import type { LibraryItem } from "@cadenza/app-transport/api";
+import type { LibraryItem, LibraryQuery } from "@cadenza/app-transport/api";
 import { fakeLibrary, libItem, yourItem } from "../test/library.ts";
 import { hasBoxes, NO_FILTERS } from "./filters.ts";
 import { buildSections, rowOrder } from "./sections.ts";
@@ -515,5 +515,67 @@ describe("the end of the pages", () => {
     await t.store.loadMore();
     expect(t.store.getState().next).toBeUndefined();
     expect(recent()).toBe(false);
+  });
+});
+
+describe("a new order with rows below the first page", () => {
+  /** Two starred rows and one that needs you lie below the page of five. */
+  const rows = () => [
+    ...run(5, "a", { session_id: undefined }),
+    ...run(2, "s", { starred: true }, NOW - 5_000),
+    libItem("n1", { needs_you: true, session_id: undefined, updated_at: NOW - 9_000 }),
+  ];
+  /** What each change of the store showed, once it had rows. */
+  function watch(t: ReturnType<typeof setup>) {
+    const seen: string[] = [];
+    t.store.subscribe((s) => {
+      const line = [...s.starred, ...s.view.needing, ...s.items].map((i) => i.id).join(" ");
+      if (s.ready && seen.at(-1) !== line) seen.push(line);
+    });
+    return seen;
+  }
+  /** Holds back the requests for starred rows and rows that need you. */
+  function holdBelow(t: ReturnType<typeof setup>) {
+    let open = () => {};
+    const gate = new Promise<void>((done) => (open = done));
+    const call = t.server.client.call as (name: string, o?: { query?: LibraryQuery }) => Promise<unknown>;
+    t.server.client.call = (async (name: string, o?: { query?: LibraryQuery }) => {
+      if (o?.query?.star || o?.query?.need) await gate;
+      return call(name, o);
+    }) as typeof t.server.client.call;
+    return open;
+  }
+  const WHOLE = "s1 s2 n1 a1 a2 a3 a4 a5";
+
+  it("shows the starred rows and those that need you together with the others", async () => {
+    const t = setup(rows(), { pageSize: 5 });
+    const seen = watch(t);
+    await t.store.reload();
+    expect(seen).toEqual([WHOLE]);
+  });
+
+  it("waits for them 3 seconds at most, also when changes ask again meanwhile", async () => {
+    const t = setup(rows(), { pageSize: 5 });
+    let now = NOW;
+    const store = new LibraryStore({ client: t.server.client, pageSize: 5, debounceMs: 10, now: () => now });
+    const open = holdBelow(t);
+    const pass = async (ms: number) => {
+      for (let left = ms; left > 0; left -= 10) {
+        now += 10;
+        await vi.advanceTimersByTimeAsync(10);
+      }
+    };
+    void store.reload();
+    await pass(2_000);
+    store.changed();
+    await pass(900);
+    expect(store.getState().ready).toBe(false);
+    await pass(100);
+    expect(store.getState().ready).toBe(true);
+    expect(store.getState().starred).toEqual([]);
+    open();
+    await pass(10);
+    expect(store.getState().starred.map((i) => i.id)).toEqual(["s1", "s2"]);
+    expect(store.getState().view.needing.map((i) => i.id)).toEqual(["n1"]);
   });
 });

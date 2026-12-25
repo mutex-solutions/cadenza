@@ -72,7 +72,7 @@ func checkMeasured(t *testing.T, a result.Action) {
 		return
 	}
 	if (a.Errors > 0 && a.KnownIssue == "") || a.Latency.N+a.Errors != samplesWant(a.Name) {
-		t.Errorf("%s: %d errors (%s), %d samples", a.Name, a.Errors, a.FirstError, a.Latency.N)
+		t.Errorf("%s: %d errors (%s), %d samples, setup: %s", a.Name, a.Errors, a.FirstError, a.Latency.N, a.SetupError)
 	}
 	if action, _ := byName(a.Name); action.Call != nil && (a.Cost == nil || a.Cost.AllocBytes == 0) {
 		t.Errorf("%s has no cost", a.Name)
@@ -175,6 +175,28 @@ func TestAsksOfAWholeRunStayUnderTheSessionLimit(t *testing.T) {
 	for _, a := range r.Engines[0].Actions {
 		if a.Errors > 0 || a.SetupError != "" || a.Latency.N != 200 {
 			t.Errorf("%s: %d samples, %d errors (%s), setup: %s", a.Name, a.Latency.N, a.Errors, a.FirstError, a.SetupError)
+		}
+	}
+}
+
+// For the load test every agent has loadThreads threads of its own, so a long
+// soak does not pile its versions onto a few.
+func TestEveryAgentHasThreadsForTheLoadTest(t *testing.T) {
+	s, err := open(t.Context(), smallOptions(t), Engine{Name: "sqlite"}, "threads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	if err := s.w.giveEveryAgentThreads(t.Context(), loadThreads); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for i, a := range s.w.agents {
+		for _, id := range a.threads {
+			seen[id] = true
+		}
+		if len(a.threads) < loadThreads || len(seen) < (i+1)*loadThreads {
+			t.Errorf("agent %d has %d threads, all agents so far %d different ones", i, len(a.threads), len(seen))
 		}
 	}
 }

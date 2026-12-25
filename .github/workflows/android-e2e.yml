@@ -95,6 +95,10 @@ jobs:
           cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
           cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --build-cache
 
+      # The test server gives the phone the viewer that draws artifacts.
+      - name: Build the web app into the server
+        run: make web
+
       - name: Install Maestro
         env:
           MAESTRO_VERSION: 2.12.0

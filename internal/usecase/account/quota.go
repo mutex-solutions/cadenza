@@ -37,14 +37,65 @@ func (s *Service) storeSuspended(ctx context.Context, r Repo, actor, id kernel.O
 	return s.log(ctx, r, actor, action, string(id), clip(in.Reason, maxReason))
 }
 
+// applySuspended makes the stored change to on count: requests are refused or
+// not from now on, and the account's sign-ins end.
 func (s *Service) applySuspended(ctx context.Context, id kernel.OwnerID, on bool) error {
-	s.setSuspended(id, on)
-	if s.onDisable != nil {
-		// On enable too: a sign-in or pairing that raced the disable and
-		// slipped in after its cleanup ends here.
-		return s.onDisable(ctx, id)
+	s.readSuspended(ctx, id, on)
+	// On enable too: a sign-in or pairing that raced the disable and
+	// slipped in after its cleanup ends here.
+	return s.endSignIns(ctx, id)
+}
+
+// readSuspended keeps in memory whether the account is suspended, as stored
+// now: another admin may have changed it since the caller did. Reads follow
+// each other, so the last one has the last change. If the account can't be
+// read, the caller's own change, stored, counts.
+func (s *Service) readSuspended(ctx context.Context, id kernel.OwnerID, stored bool) {
+	s.suspending.Lock()
+	defer s.suspending.Unlock()
+	if a, err := s.d.Store.GetAccount(context.WithoutCancel(ctx), id); err == nil {
+		stored = a.Suspended()
+	} else {
+		s.d.Log.Error("an account could not be read after its suspension changed", "account", id, "suspended", stored, "error", err)
 	}
-	return nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if stored {
+		s.suspended[id] = true
+	} else {
+		delete(s.suspended, id)
+	}
+}
+
+// endSignIns ends the account's sign-ins, and remembers it when that fails.
+func (s *Service) endSignIns(ctx context.Context, id kernel.OwnerID) error {
+	if s.onDisable == nil {
+		return nil
+	}
+	err := s.onDisable(ctx, id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil {
+		s.unended[id] = true
+	} else {
+		delete(s.unended, id)
+	}
+	return err
+}
+
+// endLeftSignIns ends the sign-ins of a suspended account if that failed
+// before. Of two calls at once one does it.
+func (s *Service) endLeftSignIns(ctx context.Context, id kernel.OwnerID) error {
+	s.mu.Lock()
+	left := s.suspended[id] && s.unended[id]
+	if left {
+		delete(s.unended, id)
+	}
+	s.mu.Unlock()
+	if !left {
+		return nil
+	}
+	return s.endSignIns(ctx, id)
 }
 
 // OnDisable sets what runs once an account is disabled: ending its

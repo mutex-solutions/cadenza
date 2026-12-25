@@ -18,6 +18,7 @@ func (e *Env) wireSharing() {
 	e.Sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files,
 		Remote: hc, Connector: hc, LinkChecker: hc, Renderer: Markdown{}, Mailer: e.Mail, Accounts: e.Accounts, Clock: e.Clock,
 		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
+	e.Accounts.OnCopyRemoved(e.Sharing.TellReadersOfCopy)
 }
 
 // Person makes another account (Public mode) with a handle and the email

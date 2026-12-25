@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
@@ -44,6 +44,8 @@ export const ItemRow = memo(function ItemRow(props: {
   now: number;
   /** The row's source's kept thumbnails, so its picture shows without the source. */
   thumbs?: ThumbKeeper;
+  /** The part a screen reader stops at. */
+  rowRef?: Ref<ComponentRef<typeof View>>;
   onOpen: (item: LibraryItem) => void;
   onMenu: (item: LibraryItem) => void;
   /** Brings back what an agent archived. */
@@ -96,6 +98,7 @@ export const ItemRow = memo(function ItemRow(props: {
       ]}
     >
       <Pressable
+        ref={props.rowRef}
         testID={`row-${item.id}`}
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -131,17 +134,13 @@ export const ItemRow = memo(function ItemRow(props: {
                   <Icon name={needIcon === "globe" || needIcon === "users" ? needIcon : "key"} size={15} color={flagColor} />
                 ) : null}
                 {status.tone === "done" ? <Icon name="check" size={15} color={flagColor} strokeWidth={2.2} /> : null}
-                <Text numberOfLines={1} style={[styles.flagText, { color: flagColor }]}>
-                  {status.text}
-                </Text>
+                <Text style={[styles.flagText, { color: flagColor }]}>{status.text}</Text>
               </View>
             ) : null}
             {access ? (
               <View style={styles.flag} testID="row-access">
                 <Icon name={row.access?.mode === "all" ? "users" : "lock"} size={14} color={colors.muted} />
-                <Text numberOfLines={1} style={[styles.when, styles.acc, { color: colors.muted }]}>
-                  {access}
-                </Text>
+                <Text style={[styles.when, { color: colors.muted }]}>{access}</Text>
               </View>
             ) : null}
             <Text style={[styles.when, { color: colors.muted }]}>{when}</Text>
@@ -154,7 +153,7 @@ export const ItemRow = memo(function ItemRow(props: {
           {pubBy ? (
             <View style={[styles.flag, styles.pubm]} testID="row-published-by">
               <Icon name="globe" size={14} color={colors.muted} />
-              <Text numberOfLines={1} style={[styles.when, { color: colors.muted }]}>
+              <Text style={[styles.when, { color: colors.muted }]}>
                 Published by {agentLabel(pubBy.agent)} · {shortAgo(pubBy.at, props.now)}
               </Text>
             </View>
@@ -207,8 +206,7 @@ const styles = StyleSheet.create({
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2, marginTop: 3 },
   flag: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
   flagText: { fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: "600", flexShrink: 1 },
-  when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
-  acc: { flexShrink: 1 },
+  when: { fontFamily: MONO, fontSize: 12, lineHeight: 16, flexShrink: 1 },
   pubm: { marginTop: 3 },
   archived: { paddingHorizontal: 14, paddingBottom: 10 },
   ruled: { borderLeftWidth: 0, borderRightWidth: 0, marginHorizontal: 16 },

@@ -11,6 +11,8 @@ export class KeptMap<T> {
   private readonly waiting = new Set<string>();
   /** The sources whose last write failed. */
   private readonly failed = new Set<string>();
+  /** The sources whose words are in store and could not be read: nobody knows what they are. */
+  private readonly unread = new Set<string>();
   /** Goes up when a source is forgotten: what was under way for it then brings nothing back. */
   private readonly forgotten = new Map<string, number>();
 
@@ -46,6 +48,7 @@ export class KeptMap<T> {
   /** Resolves once the phone has none of it, or can't delete it. */
   async forget(source: string): Promise<void> {
     this.forgotten.set(source, this.mark(source) + 1);
+    this.unread.delete(source);
     const had = this.sources.delete(source);
     this.save(source);
     if (had) this.changed();
@@ -62,13 +65,23 @@ export class KeptMap<T> {
   async load(store: SecureStoreLike, source: string): Promise<void> {
     this.shelf = store;
     const at = this.mark(source);
-    const saved = this.read(await store.getItemAsync(this.keyOf(source)).catch(() => null));
-    if (!saved.length || this.mark(source) !== at) return;
+    const text = await store.getItemAsync(this.keyOf(source)).catch(() => undefined);
+    if (this.mark(source) !== at) return;
+    if (text === undefined) return void this.unread.add(source);
+    this.unread.delete(source);
+    const saved = this.read(text);
+    if (!saved.length) return;
     // What was written since the app opened is newer.
     const newer = this.sources.get(source);
     this.sources.set(source, new Map([...saved, ...(newer ?? [])]));
     if (newer) this.save(source);
     this.changed();
+  }
+
+  /** Whether everything kept for the source is here; what could not be read before is tried again. */
+  async readable(source: string): Promise<boolean> {
+    if (this.unread.has(source) && this.shelf) await this.load(this.shelf, source);
+    return !this.unread.has(source);
   }
 
   readonly subscribe = (f: () => void): (() => void) => {
@@ -97,6 +110,8 @@ export class KeptMap<T> {
 
   private async write(source: string): Promise<void> {
     this.waiting.delete(source);
+    // Written over, words that could not be read would be lost.
+    if (!(await this.readable(source))) throw new Error("The phone couldn't read");
     const all = this.all(source);
     if (all.length) await this.shelf?.setItemAsync(this.keyOf(source), JSON.stringify(all));
     else await this.shelf?.deleteItemAsync(this.keyOf(source));

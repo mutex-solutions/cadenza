@@ -4,6 +4,7 @@ import { agentInitials, type LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { agentColor, MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { useLargeText } from "./useLargeText";
 import { FoldHeading } from "./FoldHeading";
 import { WaitsText, waitsLabel } from "./WaitsText";
 
@@ -15,6 +16,7 @@ type Heading = Extract<LibraryRow, { kind: "starred" | "band" | "group" | "sessi
  */
 export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) => void; onFold?: () => void }) {
   const { colors } = useTheme();
+  const large = useLargeText();
   const r = props.row;
   if (r.kind === "starred") {
     return (
@@ -26,8 +28,13 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
   }
   if (r.kind === "band") {
     return (
-      <View style={[styles.mach, styles.band]} accessibilityRole="header" accessible accessibilityLabel={`${r.name}, ${r.detail}`}>
-        <Text style={[styles.h2, styles.shrink, { color: colors.text }]} numberOfLines={2}>
+      <View
+        style={[styles.mach, styles.band]}
+        accessibilityRole="header"
+        accessible
+        accessibilityLabel={[r.name, r.detail].filter(Boolean).join(", ")}
+      >
+        <Text style={[styles.h2, styles.shrink, { color: colors.text }]}>
           {r.name} <Text style={[styles.detail, { color: colors.muted }]}>{r.detail}</Text>
         </Text>
         {r.signedOut ? (
@@ -85,6 +92,8 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
   }
   const tint = agentColor(colors, r.agentId);
   const old = r.open !== undefined;
+  // Large text goes on in the next line instead of being cut.
+  const lines = large ? undefined : 1;
   return (
     <FoldHeading
       testID={`session-${r.key}`}
@@ -97,14 +106,14 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
         <Text style={[styles.badgeText, { color: tint }]}>{agentInitials(r.agentId)}</Text>
       </View>
       <View style={styles.words}>
-        <View style={styles.who}>
-          <Text style={[styles.agent, { color: colors.text }]} numberOfLines={1}>
+        <View style={[styles.who, large && styles.wrap]}>
+          <Text style={[styles.agent, large && styles.shrink, { color: colors.text }]} numberOfLines={lines}>
             {r.agent}
           </Text>
-          <Text style={[styles.repo, { color: colors.text2 }]} numberOfLines={1}>
+          <Text style={[styles.repo, { color: colors.text2 }]} numberOfLines={lines}>
             {r.repo}
           </Text>
-          <Text style={[styles.when, { color: colors.muted }]} numberOfLines={1}>
+          <Text style={[styles.when, large && styles.shrink, { color: colors.muted }]} numberOfLines={lines}>
             {[r.short, r.when].filter(Boolean).join(" · ")}
           </Text>
         </View>
@@ -128,6 +137,7 @@ const styles = StyleSheet.create({
   old: { paddingVertical: 6 },
   words: { flex: 1, minWidth: 0 },
   who: { flexDirection: "row", alignItems: "center", gap: 8 },
+  wrap: { flexWrap: "wrap" },
   badge: { width: 30, height: 22, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   badgeText: { fontFamily: MONO, fontSize: 11, fontWeight: "700" },
   agent: { fontFamily: MONO, fontSize: 15, fontWeight: "600", flexShrink: 0 },

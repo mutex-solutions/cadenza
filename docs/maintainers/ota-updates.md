@@ -13,12 +13,13 @@ Expo account or EAS is involved.
   what it has; a downloaded update runs from the **next** start. The native projects are made by `expo prebuild`
   in each store workflow, which applies the `expo-updates` config, so every store build has it.
 - **Runtime version.** `expo.runtimeVersion` names the native side of the app: the version of the first release that had
-  it. An update reaches only builds with the same one. All releases of a minor share it (0.3.4 and 0.3.5 carry `0.3.3`),
-  and a new minor gets a new one, so a build of 0.3 never gets an update made for 0.4. Up to v0.3.3 it was the app's own
+  it. An update reaches only builds with the same one. The releases of a minor share it (0.3.4 carries `0.3.3`) until one
+  changes the native side: that one is named after itself (0.3.5 and 0.3.6 each are). A new minor always gets a new one, so
+  a build of 0.3 never gets an update made for 0.4. Up to v0.3.3 it was the app's own
   version. An Android build run by hand between releases is named like 0.3.2-dev.35 and gets that as its runtime, and
   so does a candidate of a minor's first release (0.4.0-rc.1), whose native side may still change. They get no updates;
   test an update on a release build.
-- **Version shown.** Settings → About names both: `0.3.5, on 0.3.3 (1000037)` is release 0.3.5 on the store build of
+- **Version shown.** Settings → About names both: `0.3.4, on 0.3.3 (1000037)` is release 0.3.4 on the store build of
   0.3.3. The notice that a server needs a newer app compares with the first.
 - **Signing.** The app embeds `client/apps/mobile/certs/updates-certificate.pem` and rejects any manifest or
   directive that is not signed by its key (`codeSigningMetadata` keyid `main`, alg `rsa-v1_5-sha256`). The private

@@ -8,8 +8,11 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 func TestAccountReportsCountAsOpenAndAreAnnounced(t *testing.T) {
@@ -38,4 +41,33 @@ func TestAccountReportsCountAsOpenAndAreAnnounced(t *testing.T) {
 		t.Fatal(err)
 	}
 	open("0")
+}
+
+func TestAReportThatRemovesACopyTellsItsReader(t *testing.T) {
+	s, _ := splitServer(t, nil)
+	ctx, now := context.Background(), time.Now()
+	c, err := sharing.NewCopy("o_ana", sharingdomain.AudiencePerson, sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.Sharing().CreateCopy(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, "o_chi", sharingdomain.Accept, false, now)); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: "o_ana", By: "o_chi", TargetRef: c.ID, Title: "Plan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.accounts.OpenReport(ctx, "o_admin", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.accounts.ResolveReport(ctx, "o_admin", id, account.ReportResolveInput{Action: account.ReportRemoved}); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := s.store.Events().ListEvents(ctx, "o_chi", 0, 100)
+	if err != nil || len(evs) != 1 || evs[0].Kind != sharingdomain.EventSharedChanged || evs[0].RefID != c.ID {
+		t.Fatalf("the reader's apps heard %+v, %v", evs, err)
+	}
 }

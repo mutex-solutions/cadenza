@@ -119,6 +119,7 @@ func TestTheWayBackRestoresIntoTheInstalledServer(t *testing.T) {
 	}
 	write(filepath.Join(conf, "env"), "CADENZA_DATA_DIR='/srv/the service'\n", 0o600)
 	write(filepath.Join(other, "data", "cadenza.db"), "", 0o600)
+	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("CADENZA_CONFIG_DIR", conf)
 	t.Setenv("CADENZA_DATA_DIR", other)
 	t.Setenv("CADENZA_DATABASE", "postgres://other")
@@ -164,6 +165,8 @@ func TestServiceVersionAsksTheInstalledServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf, data := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("CADENZA_CONFIG_DIR", conf)
 	t.Setenv("CADENZA_DATA_DIR", t.TempDir())
 	t.Setenv("CADENZA_ADDR", ":1")
@@ -186,4 +189,74 @@ func TestServiceVersionAsksTheInstalledServer(t *testing.T) {
 	if _, err := serviceVersion(ctx); err == nil {
 		t.Fatal("a server that is gone still has a version")
 	}
+}
+
+// The backup an upgrade asks for is of the server it upgrades, whatever this
+// shell has for another one, also when it names that one's settings. The
+// command runs here on a stand-in, with a real file name in it.
+func TestTheBackupHintNamesTheInstalledServer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the service is for Linux and macOS")
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		t.Run(goos, func(t *testing.T) {
+			r := installedServer(t, newFakeRelease(t, "0.3.0"), "0.2.11")
+			write := func(path, text string, mode os.FileMode) string {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(text), mode); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			}
+			other := t.TempDir()
+			write(filepath.Join(other, "env"), "CADENZA_DATA_DIR='/srv/other'\n", 0o600)
+			t.Setenv("CADENZA_CONFIG_DIR", other)
+			t.Setenv("CADENZA_DATA_DIR", "/srv/other")
+			t.Setenv("CADENZA_DATABASE", "postgres://other")
+			if got := r.u.backupCommand(); got != "cadenza-server backup <file>" {
+				t.Fatalf("for a server started by hand: %q", got)
+			}
+			settings := write(filepath.Join(t.TempDir(), "100% it's", "env"), "CADENZA_DATA_DIR='/srv/the service'\n", 0o600)
+			write(serviceFile(goos, r.u.home), serviceText(t, goos, settings, r.u.exe), 0o600)
+			r.u.goos = goos
+			command := r.u.backupCommand()
+			if goos == "linux" { // the stand-in release is for Linux
+				if err := runUpgrade(t.Context(), r.u, nil); err != nil || !strings.Contains(r.out.String(), "if you have not: "+command+" (") {
+					t.Fatalf("%v: the upgrade doesn't name %s:\n%s", err, command, r.out)
+				}
+			}
+			t.Setenv("PATH", filepath.Dir(r.u.exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
+			command = strings.NewReplacer("<full path for the backup>", "/backups/server", "<file>", "/backups/server").Replace(command)
+			write(r.u.exe, "#!/bin/sh\necho \"$1|$2|$CADENZA_DATA_DIR|$CADENZA_DATABASE\"\n", 0o700)
+			out, err := exec.CommandContext(t.Context(), "sh", "-c", command).CombinedOutput()
+			if err != nil || string(out) != "backup|/backups/server|/srv/the service|\n" {
+				t.Fatalf("%s\ngives %v %q", command, err, out)
+			}
+		})
+	}
+}
+
+// serviceText is the service file install-server.sh writes, as far as an
+// upgrade reads it.
+func serviceText(t *testing.T, goos, settings, exe string) string {
+	t.Helper()
+	script, err := os.ReadFile("../../install-server.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := "EnvironmentFile=", "\nRestart="
+	if goos == "darwin" {
+		from, to = "    <string>set -a;", "\n  </array>"
+	}
+	_, rest, _ := strings.Cut(string(script), from)
+	text, _, ok := strings.Cut(rest, to)
+	if !ok {
+		t.Fatalf("install-server.sh has no %q", from)
+	}
+	unit := func(s string) string { return strings.ReplaceAll(s, "%", "%%") }
+	return "x\n" + from + strings.NewReplacer(`$(unit_text "$env_file")`, unit(settings), `$(unit_text "$install_dir/$BINARY")`, unit(exe),
+		"$env_file", settings, "$install_dir/$BINARY", exe, `\$`, "$").Replace(text) + to + "\n"
 }

@@ -29,6 +29,8 @@ export const unsent = {
   mark: (source: string): number => kept.mark(source),
   /** Brings back what was written for a source before the app closed, and keeps its words in store from now on. */
   load: (store: SecureStoreLike, source: string): Promise<void> => kept.load(store, source),
+  /** Whether all of it is here: false when the phone could not read what it has in store. */
+  readable: (source: string): Promise<boolean> => kept.readable(source),
   /** Resolves once everything written for a source is in store; fails when it isn't. */
   saved: (source: string): Promise<void> => kept.saved(source),
   subscribe: kept.subscribe,

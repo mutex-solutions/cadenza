@@ -1,6 +1,7 @@
 package sharing
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -169,22 +170,31 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 
 // askedRequest is a request the agent may follow. Sessions that ask for the
 // same share get one request, which names only the first of them, so any
-// session that may read the artifact follows it too: asking for the same
-// share would tell it no less. To every other session it doesn't exist.
+// session that may read the artifact follows it: asking for the same share
+// would tell it no less. To every other session it doesn't exist, also to the
+// first once it may no longer read. Of a deleted artifact that one hears only
+// that its request was closed.
 func (s *Service) askedRequest(ctx context.Context, a library.Actor, id string) (*sharingdomain.PublishRequest, error) {
 	missing := kernel.NotFound("request %s not found", id)
 	req, err := s.d.Store.GetPublishRequest(ctx, a.Owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, missing
 	}
-	if err != nil || req.SessionID == a.SessionID {
+	if err != nil {
+		return nil, err
+	}
+	err = s.d.Artifacts.CheckRead(ctx, a, req.ArtifactID)
+	if !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindForbidden) {
 		return req, err
 	}
-	_, err = s.d.Artifacts.AgentSnapshot(ctx, a, req.ArtifactID)
-	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden) {
+	if req.SessionID != a.SessionID {
 		return nil, missing
 	}
-	return req, err
+	_, err = s.d.Artifacts.LatestVersion(ctx, a.Owner, req.ArtifactID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, kernel.NotFound("request %s was closed", id).WithFix("go on without it")
+	}
+	return nil, cmp.Or(err, error(missing))
 }
 
 // request makes the publish request, unless an earlier one for the same place

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { isAdmin, type SettingsStore } from "@cadenza/app-state";
+import { type SettingsStore } from "@cadenza/app-state";
+import { isAdmin } from "@cadenza/app-state/web";
 import { ApiError } from "@cadenza/app-transport";
 import type { PendingPairing } from "@cadenza/app-transport/api";
+import { SpokenCode } from "../../app/SpokenCode.tsx";
 import { useServices } from "../../app/services.tsx";
 
 const PENDING_POLL_MS = 2000;
@@ -114,7 +116,7 @@ export function DiscoverPairings({
                     {p.hostname && p.hostname !== label && <span> · {p.hostname}</span>}
                   </span>
                   <small>
-                    Code <b className="mono">{p.code}</b> · check it on the computer's terminal
+                    Code <SpokenCode className="mono" code={p.code} /> · check it on the computer's terminal
                     {clash && <span className="set-warning"> · another waiting CLI has this name</span>}
                   </small>
                 </span>

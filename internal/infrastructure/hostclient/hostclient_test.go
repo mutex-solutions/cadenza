@@ -213,8 +213,11 @@ func TestCheckLink(t *testing.T) {
 	}{
 		"removed":        {http.StatusNotFound, own, "", sharing.LinkGone},
 		"hidden":         {http.StatusNotFound, http.Header{"X-Robots-Tag": own["X-Robots-Tag"], "Cadenza-Copy-State": {"hidden"}}, "", sharing.LinkHidden},
-		"online":         {http.StatusOK, own, "", sharing.LinkUnknown},
-		"for a person":   {http.StatusUnauthorized, own, "", sharing.LinkUnknown},
+		"online":         {http.StatusOK, own, "", sharing.LinkUp},
+		"for a person":   {http.StatusUnauthorized, own, "", sharing.LinkUp},
+		"too many":       {http.StatusTooManyRequests, own, "", sharing.LinkUnknown},
+		"a proxy's 200":  {http.StatusOK, nil, "back soon", sharing.LinkUnknown},
+		"a proxy's 401":  {http.StatusUnauthorized, nil, "", sharing.LinkUnknown},
 		"taken down":     {http.StatusUnavailableForLegalReasons, nil, `<a href="https://h.test/report/counter?id=rp_1">`, sharing.LinkTakenDown},
 		"a proxy's 451":  {http.StatusUnavailableForLegalReasons, nil, "blocked in your country", sharing.LinkUnknown},
 		"a proxy's 404":  {http.StatusNotFound, nil, "", sharing.LinkUnknown},

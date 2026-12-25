@@ -181,7 +181,27 @@ export const QUESTIONS_SCRIPT = `
       if (placed.indexOf(c.getAttribute("data-q")) < 0) c.remove();
     });
     if (missing.length) send({ type: "unplaced", postId: postId, ids: missing });
+    tellPlaces();
   }
+  // Where the questions on the page shown are, for the app to know which one is on screen: it scrolls, not this view.
+  var toldPlaces = "[]";
+  function tellPlaces() {
+    var list = [];
+    root.querySelectorAll(".cz-q").forEach(function (c) {
+      var id = c.getAttribute("data-q");
+      var r = c.getBoundingClientRect();
+      var middle = (r.left + r.right) / 2;
+      // Not the line that counts finished ones, one on another page or in a folded part, or one in a file beside this one.
+      if (id.indexOf("done:") === 0 || r.height <= 0 || middle <= 0 || middle >= window.innerWidth) return;
+      var top = Math.max(0, Math.round(r.top + window.scrollY));
+      list.push({ id: id, top: top, bottom: top + Math.round(r.height) });
+    });
+    var now = JSON.stringify(list);
+    if (now === toldPlaces) return;
+    toldPlaces = now;
+    send({ type: "places", list: list });
+  }
+  root.addEventListener("scroll", tellPlaces, true);
   function questions(postId, list) {
     asked = {};
     asked[postId] = list;
@@ -219,7 +239,7 @@ export const QUESTIONS_CSS = [
   // The page's slots have their space above, not below.
   "#posts .cz-place{margin:16px 0 0}",
   "#posts .cz-q+.cz-q{margin-top:14px}",
-  "#posts .cz-q{border-left:2.5px solid var(--cz-accent);border-radius:0 14px 14px 0;background:color-mix(in srgb,var(--cz-accent) 9%,var(--cz-bg));padding:14px 16px 16px;display:grid;gap:12px}",
+  "#posts .cz-q{--cz-muted:var(--cz-muted-on-fill);border-left:2.5px solid var(--cz-accent);border-radius:0 14px 14px 0;background:color-mix(in srgb,var(--cz-accent) 9%,var(--cz-bg));padding:14px 16px 16px;display:grid;gap:12px}",
   "#posts .cz-q-done{border-left-color:var(--cz-good);background:var(--cz-surface)}",
   "#posts .cz-q p{margin:0}",
   "#posts .cz-q-head{font:600 .78em/1.5 var(--cz-mono);color:var(--cz-accent)}",

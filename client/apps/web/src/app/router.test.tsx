@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Link, navigate } from "./router.tsx";
+import { Link, navigate, renameHere, usePath, useVisit } from "./router.tsx";
 
 beforeEach(() => history.replaceState(null, "", "/"));
 afterEach(() => vi.restoreAllMocks());
@@ -43,5 +43,47 @@ describe("the app's own back arrow", () => {
     fireEvent.click(screen.getByRole("link", { name: "Home" }));
     expect(back).not.toHaveBeenCalled();
     expect(location.pathname).toBe("/");
+  });
+});
+
+describe("a screen whose address is renamed", () => {
+  function Shown() {
+    return <p>{`${usePath()} ${useVisit()}`}</p>;
+  }
+  const shown = () => screen.getByRole("paragraph").textContent;
+  const start = () => {
+    history.replaceState(null, "", "/new");
+    const view = render(<Shown />);
+    return { visit: Number(shown()?.split(" ")[1]), draw: () => view.rerender(<Shown />) };
+  };
+
+  it("stays the screen it was, also when it is drawn again; a reload opens the new address", () => {
+    const { visit, draw } = start();
+    act(() => renameHere("/new/d_1"));
+    draw();
+    expect(shown()).toBe(`/new ${visit}`);
+    expect(location.pathname).toBe("/new/d_1");
+    act(() => renameHere("/a/t_1/edit"));
+    draw();
+    expect(shown()).toBe(`/new ${visit}`);
+  });
+
+  it("is opened anew when the person goes to the path it had", () => {
+    const { visit } = start();
+    act(() => renameHere("/new/d_1"));
+    act(() => navigate("/new"));
+    expect(shown()).toBe(`/new ${visit + 1}`);
+  });
+
+  it("gives way to any other screen, and Back opens the new address", () => {
+    const { visit } = start();
+    act(() => renameHere("/new/d_1"));
+    act(() => navigate("/settings"));
+    expect(shown()).toBe(`/settings ${visit}`);
+    act(() => {
+      history.replaceState(null, "", "/new/d_1");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(shown()).toBe(`/new/d_1 ${visit}`);
   });
 });

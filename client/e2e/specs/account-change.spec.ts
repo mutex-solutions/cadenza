@@ -1,4 +1,5 @@
 // Somebody else signs in while a canvas with unsaved text is open in another tab.
+import { canvasText, notSaved } from "../src/canvas.ts";
 import { expect, peopleTest } from "../src/fixtures.ts";
 import { sessionCookie } from "../src/owner.ts";
 
@@ -19,8 +20,9 @@ peopleTest("words that weren't saved never reach the account of who signs in nex
   });
   await editor.goto("/new");
   await editor.route("**/api/v1/drafts", (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
-  await editor.getByRole("textbox", { name: "Body" }).fill("Ann's private words");
-  await expect(editor.getByText(/Not saved/)).toBeVisible();
+  await canvasText(editor).click();
+  await editor.keyboard.insertText("Ann's private words");
+  await expect(notSaved(editor)).toBeVisible();
   await editor.evaluate(() => (window as unknown as { hide(): void }).hide());
 
   const from = sink.mail.length;
@@ -45,7 +47,8 @@ peopleTest("words that weren't saved never reach the account of who signs in nex
   await tab.goto(link);
   await expect(tab.getByRole("link", { name: "Skip to content" })).toBeAttached({ timeout: 15_000 });
   await reloaded;
-  await expect(editor.getByRole("textbox", { name: "Body" })).toBeEnabled();
+  await expect(canvasText(editor)).toBeVisible();
+  await expect(canvasText(editor)).not.toContainText("Ann's");
   const kept = await tab.evaluate(async () => {
     const me = (await (await fetch("/api/v1/me")).json()) as { email?: string };
     return { email: me.email, drafts: await (await fetch("/api/v1/drafts")).text() };

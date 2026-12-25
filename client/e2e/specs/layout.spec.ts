@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { makeCanvas, newVersion } from "../src/canvas.ts";
+import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 // Layout checks: nothing scrolls the page sideways, Markdown tables are tables, the options template
@@ -112,7 +112,7 @@ test("a diff's code starts beside narrow line numbers at 390", async ({ cadenza,
 test("the canvas toolbar keeps its place over a reload", async ({ app, page }) => {
   await app.open("u1");
   await app.button("Edit").click();
-  const first = page.getByRole("button", { name: "Heading" });
+  const first = page.getByRole("button", { name: "Checklist" });
   await expect(first).toBeVisible();
   const before = await first.boundingBox();
   await page.reload();
@@ -124,28 +124,21 @@ for (const size of [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
 ]) {
-  test(`why Publish stopped is in view above a long canvas at ${size.width}`, async ({ cadenza, page }) => {
+  test(`a version made elsewhere joins a long canvas being written at ${size.width}`, async ({ cadenza, page }) => {
     const { client } = cadenza.owner;
     const line = "A line of a long canvas.\n\n";
     const id = await makeCanvas(client, `Long at ${size.width}`, line.repeat(60));
     await page.setViewportSize(size);
     await page.goto(`/a/${id}/edit`);
-    const body = page.getByRole("textbox", { name: "Body" });
-    await expect(body).toHaveValue(/long canvas/);
-    // The page hears of the version only after something was written: before, it would just show the new text.
-    await page.context().setOffline(true);
+    await expect(canvasText(page)).toContainText("long canvas");
     await newVersion(client, id);
-    await body.fill(line.repeat(61));
-    await page.context().setOffline(false);
-    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 0));
-    // Publish waits for one of the three choices; why is said above the text.
-    await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
-    const why = page.getByText(/You published version 2 somewhere else/);
-    await expect(why).toBeVisible();
-    await expect(why).toBeInViewport({ ratio: 1, timeout: 1000 });
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(why).toBeInViewport({ ratio: 1, timeout: 1000 });
+    await canvasText(page).click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.insertText("\n\nTyped here meanwhile.");
+    await expectSaved(page);
+    await expect.poll(() => canvasBody(client, id)).toContain("Typed here meanwhile.");
+    expect(await canvasBody(client, id)).toContain("Say **Order total**, never Grand total.");
+    await expect(canvasText(page)).toContainText("never Grand total.");
     expect(await sideways(page)).toBeLessThanOrEqual(0);
   });
 }

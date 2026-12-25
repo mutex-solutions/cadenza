@@ -1409,7 +1409,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "The settings your phones and browsers sync through this source: appearance, notifications or sources.",
+      "summary": "The settings your phones and browsers sync through this source: appearance, notifications, sources or notes.",
       "output": "SyncedSettings"
     },
     {
@@ -4222,6 +4222,19 @@
         {
           "name": "body",
           "block": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "web-page",
+      "use_for": "One HTML page of your own: a report, a dashboard, a mock. Its guide has a start page that matches the reader's theme.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "page",
+          "block": "webpage",
           "required": true
         }
       ]

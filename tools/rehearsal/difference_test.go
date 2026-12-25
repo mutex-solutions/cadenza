@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,20 +67,39 @@ func TestAServerThatDropsAFeatureIsAProblem(t *testing.T) {
 }
 
 func TestAnAgentHearingOfMoreIsExpected(t *testing.T) {
-	const note = "Nothing new for this session. Another session of yours has not read what your human sent in "
+	const (
+		note = "Nothing new for this session. Another session of yours has not read what your human sent in "
+		how  = "; that goes only to that session. If it may still be working, or this is not the work you continue, carry on. " +
+			"If it ended (a new chat, /clear) and you continue its work, read the artifact (`cadenza open <id>`), then ask your human again in a new " +
+			"artifact: `cadenza ask \"…\" --why \"…\" --if-yes \"…\" --if-no \"…\"`, and say in it that the earlier session ended before it read what they sent."
+		one = idA + ` "Kế hoạch, \"bản 2\"; nháp"`
+		two = idB + ` "Two"`
+	)
 	for name, c := range map[string]struct {
 		was, is  string
 		problems int
 	}{
-		"one more":                  {note + idA, note + idA + ", " + idB, 0},
-		"none before":               {"Nothing new from the owner. Carry on.", note + idA, 0},
-		"another one instead":       {note + idA, note + idB, 1},
-		"one less":                  {note + idA + ", " + idB, note + idA, 1},
-		"something else to do next": {note + idA, "Stop", 1},
-		"told to stop, now a note":  {"Stop working on " + idA, note + idA + ", " + idB, 1},
+		"one more":                   {note + one + how, note + one + ", " + two + how, 0},
+		"one more, named first":      {note + one + how, note + two + ", " + one + how, 0},
+		"none before":                {"Nothing new from the owner. Carry on.", note + one + how, 0},
+		"another one instead":        {note + one + how, note + two + how, 1},
+		"one less":                   {note + one + ", " + two + how, note + one + how, 1},
+		"the same one twice":         {note + one + how, note + one + ", " + one + how, 1},
+		"one more, and that twice":   {note + one + how, note + one + ", " + two + ", " + two + how, 1},
+		"one more, another title":    {note + one + how, note + idA + ` "Other", ` + two + how, 1},
+		"one more, told to stop":     {note + one + how, note + one + ", " + two + "; stop", 1},
+		"none before, told to stop":  {"Nothing new from the owner. Carry on.", note + one + "; stop", 1},
+		"something else to do next":  {note + one + how, "Stop", 1},
+		"told to stop, now a note":   {"Stop working on " + idA, note + one + ", " + two + how, 1},
+		"told to stop without an id": {"Stop", note + one + how, 1},
+		"an answer, now a note":      {"Use the answers below and carry on. The owner sent 2 answers.", note + one + how, 1},
 	} {
 		answer := func(s string) map[string][]byte {
-			return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /responses": []byte(`{"next_step":"` + s + `"}`)}
+			b, err := json.Marshal(obj{"next_step": s})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /responses": b}
 		}
 		if _, open := compareAnswers(answer(c.was), answer(c.is)).sort(answerRules); len(open) != c.problems {
 			t.Errorf("%s: %d problems, want %d", name, len(open), c.problems)
@@ -101,17 +122,33 @@ func TestOnlyReportsAboutTheAdminLoseTheirSender(t *testing.T) {
 	}
 }
 
-func TestOnlyAnUnnamedFileMayBecomeText(t *testing.T) {
-	file := func(kind string) map[string][]byte {
-		return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /artifacts/" + idA: []byte(`{"posts":[{"attachments":[{"file":{"type":"` + kind + `"}}]}]}`)}
+func TestAFileMayOnlyGetTheTypeItsNameSays(t *testing.T) {
+	file := func(name, kind string) map[string][]byte {
+		return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /artifacts/" + idA: []byte(`{"posts":[{"id":"p_1","attachments":[{"file":{"name":"` + name + `","type":"` + kind + `"}}]}]}`)}
 	}
 	for _, c := range []struct {
-		was, is  string
-		problems int
-	}{{"application/octet-stream", "text/markdown", 0}, {"application/octet-stream", "image/png", 1}, {"image/png", "text/plain", 1}} {
-		if _, open := compareAnswers(file(c.was), file(c.is)).sort(answerRules); len(open) != c.problems {
-			t.Errorf("%s to %s: %d problems, want %d", c.was, c.is, len(open), c.problems)
+		name, was, is string
+		problems      int
+	}{
+		{"ghi-chú-1.md", "application/octet-stream", "text/markdown", 0},
+		{"bảng.csv", "application/octet-stream", "text/csv", 0},
+		{"ghi-chú-1.md", "application/octet-stream", "text/csv", 1},
+		{"ghi-chú-1.md", "application/octet-stream", "image/png", 1},
+		{"ghi-chú-1.md", "text/plain", "text/markdown", 1},
+		{"unknown.bin", "application/octet-stream", "text/plain", 1},
+		{"unknown.bin", "application/octet-stream", "", 1},
+	} {
+		if _, open := compareAnswers(file(c.name, c.was), file(c.name, c.is)).sort(answerRules); len(open) != c.problems {
+			t.Errorf("%s, %s to %s: %d problems, want %d", c.name, c.was, c.is, len(open), c.problems)
 		}
+	}
+}
+
+func TestTheReportShowsWhereLongTextsDiffer(t *testing.T) {
+	same := strings.Repeat("ế", 200)
+	s := group{difference: difference{where: "x", kind: changed, was: same + "một", is: same + "hai"}, count: 1}.String()
+	if !strings.Contains(s, "một") || !strings.Contains(s, "hai") {
+		t.Errorf("the changed words are missing: %s", s)
 	}
 }
 
@@ -190,21 +227,72 @@ func TestOnlyTheMakerMayEditAfterTheUpgrade(t *testing.T) {
 	}
 }
 
-func TestWhatAnEarlierUpgradeExplainedIsAProblemNow(t *testing.T) {
+func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 	for _, c := range []struct {
 		d     difference
 		rules []rule
+		by    string // the release whose changelog announces it; empty: none does
 	}{
-		{difference{where: "copies.sent_by", kind: changed, was: "codex"}, rowRules},
-		{difference{where: "copy_recipients.opened_at", kind: changed, was: "5", is: "0"}, rowRules},
-		{difference{where: "mai /shared/{id} content author", kind: lost, was: "owner"}, answerRules},
-		{difference{where: "mai /shared/{id} content summary", kind: lost, was: "**x**"}, answerRules},
-		{difference{where: "mai /shared/{id} origin source", kind: changed, was: "https://a.test"}, answerRules},
-		{difference{where: "mai /library?who=shared page 1 items[] agent", kind: changed, was: "owner", row: row{"author": "shared"}}, answerRules},
-		{difference{where: "an agent of mai {id} /responses next_step", kind: changed, was: "Stop", is: "Nothing new for this session. Another session of yours has not read it"}, answerRules},
+		{difference{where: "copies.sent_by", kind: changed, was: "codex"}, rowRules, "v0.3.5"},
+		{difference{where: "copy_recipients.opened_at", kind: changed, was: "5", is: "0"}, rowRules, "v0.3.5"},
+		{difference{where: "mai /shared/{id} content author", kind: lost, was: "owner"}, answerRules, "v0.3.5"},
+		{difference{where: "mai /shared/{id} content summary", kind: lost, was: "**x**"}, answerRules, "v0.3.5"},
+		{difference{where: "mai /shared/{id} origin source", kind: changed, was: "https://a.test"}, answerRules, "v0.3.5"},
+		{difference{where: "mai /library?who=shared page 1 items[] agent", kind: changed, was: "owner", row: row{"author": "shared"}}, answerRules, "v0.3.5"},
+		{difference{where: "mai /reports reports[] name", kind: changed, was: "Ann", now: row{"own": true}}, answerRules, "v0.3.6"},
+		{difference{where: "an agent of mai {id} /artifacts/{id} posts[] attachments[] file type", kind: changed, was: "application/octet-stream", is: "text/csv", row: row{"name": "a.csv"}}, answerRules, "v0.3.6"},
+		{difference{where: "an agent of mai {id} /responses next_step", kind: changed, was: "Stop", is: "Nothing new for this session. Another session of yours has not read it"}, answerRules, ""},
+		{difference{where: "mai /reports reports[] note", kind: lost, was: "spam", now: row{"own": true}}, answerRules, "v0.3.6"},
+		{difference{where: "mai /reports reports[] note", kind: lost, was: "spam"}, answerRules, ""},
+		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "1", is: "0"}, answerRules, "v0.3.6"},
+		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "2", is: "1"}, answerRules, ""},
+		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
+		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
+		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},
 	} {
-		if _, open := (differences{c.d}).sort(c.rules); len(open) != 1 {
-			t.Errorf("%s: a rule still allows it", c.d.where)
+		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10"} {
+			want := 1
+			if c.by != "" && older(release, c.by) {
+				want = 0
+			}
+			if _, open := (differences{c.d}).sort(from(release, c.rules)); len(open) != want {
+				t.Errorf("%s from %s: %d problems, want %d", c.d.where, release, len(open), want)
+			}
+		}
+	}
+}
+
+func TestRowsAreFoundByTheKeyTheyHadBefore(t *testing.T) {
+	draft := func(key []string, owner, body string) tables {
+		r := row{"id": "d_1", "owner_id": owner, "body": body}
+		return tables{"drafts": {key: key, columns: []string{"id", "owner_id", "body"}, rows: map[string]row{r.key(key): r}}}
+	}
+	before := draft([]string{"id"}, "o_1", "text")
+	if d := compareRows(before, draft([]string{"owner_id", "id"}, "o_1", "text")); len(d) != 0 {
+		t.Errorf("only the key changed, and it says %+v", d)
+	}
+	if d := compareRows(before, draft([]string{"owner_id", "id"}, "o_1", "other")); len(d) != 1 || d[0].where != "drafts.body" {
+		t.Errorf("another text under another key: got %+v", d)
+	}
+}
+
+// An agent's list may change its order once, to newest first; any other order is a problem.
+func TestAnAgentsListMayOnlyBecomeNewestFirst(t *testing.T) {
+	const asked = "an agent of mai s_1234567890 /threads"
+	list := func(times ...int) map[string][]byte {
+		var items []string
+		for _, at := range times {
+			items = append(items, fmt.Sprintf(`{"id":"t_%d","updated_at":%d}`, at, at))
+		}
+		return map[string][]byte{asked: []byte(`{"threads":[` + strings.Join(items, ",") + `]}`)}
+	}
+	for _, c := range []struct {
+		now      []int
+		release  string
+		problems int
+	}{{[]int{9, 7, 5}, "v0.3.6", 0}, {[]int{9, 5, 7}, "v0.3.6", 1}, {[]int{9, 7}, "v0.3.6", 1}, {[]int{9, 7, 5}, "v0.3.7", 1}} {
+		if _, open := compareAnswers(list(7, 9, 5), list(c.now...)).sort(from(c.release, answerRules)); len(open) == 0 != (c.problems == 0) {
+			t.Errorf("now %v, from %s: problems %v, want %d", c.now, c.release, open, c.problems)
 		}
 	}
 }

@@ -25,19 +25,38 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string,
 	if err != nil {
 		return Snapshot{}, err
 	}
+	if version == 0 && row.OwnerMade() {
+		// A link or copy of a canvas that saves itself takes what is written.
+		if row, err = s.keptRow(ctx, owner, id); err != nil {
+			return Snapshot{}, err
+		}
+	}
 	return s.snapshot(ctx, row, version)
 }
 
-// AgentSnapshot is Snapshot for an agent, through the permission check:
-// hidden or missing is "not found", listed but unreadable is refused.
-func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapshot, error) {
+// keptRow keeps the owner's text in canvas id and reads the canvas again.
+func (s *Service) keptRow(ctx context.Context, owner kernel.OwnerID, id string) (*ThreadRow, error) {
+	if err := s.KeepNote(ctx, owner, id); err != nil {
+		return nil, err
+	}
+	return s.store.GetThreadRow(ctx, owner, id)
+}
+
+// CheckRead refuses an agent that may not read the artifact now: hidden or
+// missing is "not found", listed but unreadable is refused. It only reads.
+func (s *Service) CheckRead(ctx context.Context, a Actor, id string) error {
+	_, err := s.readableRow(ctx, a, id)
+	return err
+}
+
+func (s *Service) readableRow(ctx context.Context, a Actor, id string) (*ThreadRow, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {
-		return Snapshot{}, err
+		return nil, err
 	}
 	row, err := s.store.GetThreadRow(ctx, a.Owner, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return Snapshot{}, err
+		return nil, err
 	}
 	var t *Thread
 	if row != nil {
@@ -45,9 +64,23 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapsh
 	}
 	switch decide(p, t) {
 	case permissiondomain.Unseen:
-		return Snapshot{}, permission.NotFound(id)
+		return nil, permission.NotFound(id)
 	case permissiondomain.Ask:
-		return Snapshot{}, permission.NotReadable(id)
+		return nil, permission.NotReadable(id)
+	}
+	return row, nil
+}
+
+// AgentSnapshot is Snapshot for an agent that may read it (CheckRead).
+func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapshot, error) {
+	row, err := s.readableRow(ctx, a, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if row.OwnerMade() {
+		if row, err = s.keptRow(ctx, a.Owner, id); err != nil {
+			return Snapshot{}, err
+		}
 	}
 	snap, err := s.snapshot(ctx, row, 0)
 	snap.Own = row.owns(a)

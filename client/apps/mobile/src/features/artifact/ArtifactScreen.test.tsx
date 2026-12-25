@@ -20,10 +20,14 @@ import {
 } from "../../test/artifact";
 import type { AppContextValue } from "../../context";
 import { screenReaderOn } from "../../test/reader";
+import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
 import { ArtifactScreen } from "./ArtifactScreen";
 import { screenReaderProblems } from "../../test/a11y";
 import { libItem } from "../../test/library";
 
+jest.mock("../../../modules/cadenza-sideways", () => ({
+  SidewaysArea: jest.requireActual<typeof import("react-native")>("react-native").View,
+}));
 jest.mock("react-native-webview", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -225,6 +229,18 @@ describe("ArtifactScreen", () => {
     expect(screen.getByTestId("artifact-meta").props.children).toMatch(/ago$|just now$/);
     expect(screen.getByTestId("post-view")).toBeTruthy();
   });
+  it("leaves the left of the post to the sidebar's swipe only while a hidden sidebar can be swiped in", async () => {
+    const s = setup(aView(), []);
+    const edge = () => screen.getByTestId("post-view").props.edge as number;
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(edge()).toBe(0);
+    const beside = (shown: boolean) =>
+      inApp(<ArtifactScreen id="t1" bar={{ ...bar, sidebar: { shown, toggle: jest.fn(), needsYou: 0 } }} />, s);
+    await screen.rerender(beside(false));
+    expect(edge()).toBe(EDGE_SWIPE_WIDE_WIDTH);
+    await screen.rerender(beside(true));
+    expect(edge()).toBe(0);
+  });
   it("shows round tabs for several rounds, the newest chosen, and switches rounds (UP-2)", async () => {
     const v = aView();
     const two = { ...v, posts: [v.posts[0]!, { ...v.posts[0]!, id: "p2", title: "Second draft" }] };
@@ -235,6 +251,14 @@ describe("ArtifactScreen", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "Version 1 · First draft" }));
     expect(screen.getByRole("tab", { name: "Version 1 · First draft" }).props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 1 of 2/);
+  });
+  it("opens with the version it was asked for, and the person can go on to another", async () => {
+    const v = aView();
+    const s = setup({ ...v, posts: [v.posts[0]!, { ...v.posts[0]!, id: "p2", seq: 2, title: "Second draft" }] }, []);
+    await show(<ArtifactScreen id="t1" at={1} bar={bar} />, s);
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 1 of 2/);
+    await fireEvent.press(screen.getByRole("tab", { name: "Version 2 · Second draft" }));
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 2 of 2/);
   });
   it("shows the done summary on a finished thread", async () => {
     const s = setup(aView({ thread: aThread({ status: "ready", summary: "Shipped the redesign" }) }), []);

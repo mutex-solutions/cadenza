@@ -8,6 +8,7 @@ import { errorText, useApp } from "../../context";
 import { Sheet } from "../../ui/Sheet";
 import { CellGroup } from "../../ui/CellGroup";
 import { SheetItem } from "../../ui/SheetItem";
+import { LiveText } from "../../ui/spoken";
 import { useSourceChanges } from "../sources/useSourceChanges";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { MONO, useTheme } from "../../theme";
@@ -35,6 +36,8 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const turn = useRef(0);
+  /** The saves of the artifact on screen: another artifact starts anew. */
+  const saves = useRef({ last: 0 });
 
   const forget = useCallback(() => void turn.current++, []);
 
@@ -64,6 +67,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
     setAccess(null);
     setError("");
     setLoadError("");
+    saves.current = { last: 0 };
     load(id).catch((err: unknown) => setLoadError(errorText(err)));
     // Another device or the setting changed who can read or edit; without an event the app was away and caught up.
     const stop = sync.onChange((e) => {
@@ -82,14 +86,19 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
   async function set(rule: string, machine_id?: string, hidden = access?.hidden ?? false) {
     if (!props.id) return;
     const id = props.id;
+    const here = saves.current;
+    const mine = ++here.last;
+    // Gone first, so the same error a second time is said again.
+    setError("");
     try {
       await client.call("artifact-access-set", { params: { id }, body: { rule, machine_id, hidden } });
     } catch (err) {
-      setError(errorText(err));
+      // Each save sends every setting, so only the last one's failure still counts, and only on its own artifact.
+      if (here === saves.current && mine === here.last) setError(errorText(err));
       return;
     }
-    setError("");
     toast("Saved");
+    if (here !== saves.current) return;
     // Another rule changes who can edit too. Until that is known, nobody is named who may have lost it.
     setAccess((a) => a && { ...a, rule, machine_id, hidden, editors: a.editors?.filter((e) => e.by !== "setting") });
     await load(id).catch(() => undefined);
@@ -100,7 +109,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
   const failed = error || (a ? "" : loadError);
   return (
     <Sheet visible={props.id !== null} title="Who can read this" onClose={props.onClose} testID="access-sheet">
-      {failed ? <Text style={[styles.note, { color: colors.danger }]}>{failed}</Text> : null}
+      {failed ? <LiveText style={[styles.note, { color: colors.danger }]}>{failed}</LiveText> : null}
       {!a && !failed ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
       {a ? <AlsoLinks about="artifact" client={client} /> : null}
       {a ? (
