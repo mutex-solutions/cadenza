@@ -78,7 +78,9 @@ On a Local server, `cadenza-server device approve <code>` also lets a browser or
 A new version updates the database when it starts, and an older version will not start on it afterwards. Back up
 first: `cadenza-server backup <file>` ([backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
 
-How you update depends on how you installed it:
+`cadenza-server upgrade --check` names the backup command for a server that `install-server.sh` set up.
+
+Then update. How depends on how you installed it; `v0.3.0` stands for the version you want:
 
 | Installed with | Update with |
 |---|---|
@@ -91,9 +93,9 @@ How you update depends on how you installed it:
 ### cadenza-server upgrade
 
 ```sh
-cadenza-server upgrade             # update to the latest release
-cadenza-server upgrade --check     # only say whether there is a newer one
-cadenza-server upgrade --version 0.3.0
+cadenza-server upgrade --check            # is there a newer one? names the backup command, changes nothing
+cadenza-server upgrade                    # update to the latest release, once you have a backup
+cadenza-server upgrade --version 0.3.0    # update to the version you name
 ```
 
 It downloads the release for this OS and architecture from GitHub Releases, checks that the release workflow signed

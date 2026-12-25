@@ -269,9 +269,14 @@ to make public links or to see both libraries in one app. Your library stays on 
 
 ## Update
 
-`cadenza upgrade` and `cadenza-server upgrade`, or run the installer again; `brew upgrade` for Homebrew and
-`./up.sh update` for Docker. Back up first: a new server version updates the database when it starts. See the
-[changelog](CHANGELOG.md).
+1. [Back up your server](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/): a new version updates
+   the database when it starts, and an older one will not start on it afterwards. `cadenza-server upgrade --check`
+   says whether there is a new version and names the backup command for your server.
+2. Update the server: `cadenza-server upgrade`, or run its installer again; `brew upgrade` for Homebrew and
+   `./up.sh update` for Docker.
+3. Update the CLI on each computer: `cadenza upgrade`, or run its installer again.
+
+See the [changelog](CHANGELOG.md).
 
 ## Contributing
 

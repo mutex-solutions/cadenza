@@ -166,6 +166,9 @@ server's own computer.
 
 ## Upgrade, stop, remove
 
+Back up before you upgrade: a new version updates the database when it starts, and an older one will not start on it
+afterwards ([backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
+
 `.env` pins the release in `CADENZA_VERSION`, so `docker compose pull` on its own keeps the version you have.
 `./up.sh update` moves the pin to the latest release, pulls it and recreates the containers; the data stays in the
 volumes. To pick a release yourself, set `CADENZA_VERSION` in `.env` and run `docker compose up -d --wait`.
