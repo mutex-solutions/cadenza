@@ -113,9 +113,11 @@ jobs:
       # Here and not only with the Go tests: a change to a release workflow alone skips those.
       - name: Release workflows check their tag
         run: go test ./internal/app/workflows_test.go
+      # On a push it looks at everything since the branch was made or its first release came out,
+      # for what got there without this check on its pull request.
       - name: A patch release changes nothing native and has no migration
-        if: startsWith(github.base_ref, 'release/v')
-        run: go run ./cmd/cadenza-check patch -against "origin/$GITHUB_BASE_REF"
+        if: startsWith(github.base_ref || github.ref_name, 'release/v')
+        run: go run ./cmd/cadenza-check patch -against "origin/${GITHUB_BASE_REF:-main}"
       # shellcheck comes with the ubuntu runner.
       - name: Installers
         run: |

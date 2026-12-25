@@ -2,6 +2,7 @@
 //   CADENZA_VERSION_NAME  shown to users, e.g. "0.1.5" (from the git tag)
 //   CADENZA_VERSION_CODE  a whole number that must grow with every upload to Google Play
 //                         and TestFlight (Android versionCode, iOS buildNumber)
+//   CADENZA_CANDIDATE     the candidate, e.g. "0.4.0-rc.1", when CADENZA_VERSION_NAME can't say so (iOS)
 // and, for your own build of the app, the domain whose links open it:
 //   CADENZA_LINK_HOST     default cadenza.mutex.solutions (App Links, Universal Links, passkeys)
 // and, for the official Android builds, the Firebase client file that lets the app
@@ -16,6 +17,15 @@ const DEFAULT_LINK_HOST = "cadenza.mutex.solutions";
 /** Paths on the link domain that open the app: artifacts, public and shared pages, sign-in returns. */
 const LINK_PATHS = ["/a/", "/p/", "/s/", "/app/"];
 
+/**
+ * A build between releases (0.3.4-dev.35) takes no updates made for released builds. Nor does a candidate of a minor's
+ * first release (0.4.0-rc.1): the native side may still change before 0.4.0. It gets a runtime version of its own.
+ */
+function ownRuntime(build, runtime) {
+  const [release, suffix] = (build ?? "").split(/-(.*)/);
+  return suffix && (suffix.startsWith("dev.") || release === runtime) ? { runtimeVersion: build } : {};
+}
+
 function withVersion(config, env) {
   const name = env.CADENZA_VERSION_NAME;
   const code = env.CADENZA_VERSION_CODE;
@@ -25,8 +35,7 @@ function withVersion(config, env) {
   return {
     ...config,
     version: name || config.version,
-    // A build between releases (0.3.4-dev.35) takes no updates made for released builds.
-    ...(name?.includes("-dev.") ? { runtimeVersion: name } : {}),
+    ...ownRuntime(env.CADENZA_CANDIDATE || name, config.runtimeVersion),
     android: { ...config.android, versionCode: code ? Number(code) : (config.android?.versionCode ?? 1) },
     ios: { ...config.ios, buildNumber: code || config.ios?.buildNumber || "1" },
   };

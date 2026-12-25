@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -10,17 +9,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/devtools/patchrules"
 )
 
-// runPatch fails when the change since the merge base with a release branch
-// holds what a patch release may not (RELEASING.md). Until the branch's first
-// release is out nothing is refused: its store build is still to be made.
+// runPatch fails when a release branch, or a pull request to one, holds what a
+// patch release may not (RELEASING.md). Until the branch's first release is
+// out nothing is refused: its store build is still to be made.
 func runPatch(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("patch", flag.ContinueOnError)
-	against := fl.String("against", "", "release branch the change goes into, such as origin/release/v0.3")
+	against := fl.String("against", "origin/main", "the release branch a pull request goes into, or main for the whole branch")
 	if err := fl.Parse(args); err != nil {
 		return err
-	}
-	if *against == "" {
-		return fmt.Errorf("patch: give -against <release branch>")
 	}
 	base, err := git("merge-base", "HEAD", *against)
 	if err != nil {
@@ -31,17 +27,28 @@ func runPatch(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	runtime, released, err := storeBuild(before[patchrules.AppJSON])
-	if err != nil {
-		return err
-	}
-	if !released {
-		fmt.Fprintf(out, "patch: v%s is not out yet, so everything may still change\n", runtime)
-		return nil
-	}
 	after, err := comparedAt("HEAD")
 	if err != nil {
 		return err
+	}
+	first, err := patchrules.FirstRelease(before[patchrules.AppJSON], after[patchrules.AppJSON])
+	if err != nil {
+		return err
+	}
+	tag, err := git("tag", "--list", first)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(tag) == "" {
+		fmt.Fprintf(out, "patch: %s is not out yet, so everything may still change\n", first)
+		return nil
+	}
+	// What the branch got before its first release was allowed.
+	if _, err := git("merge-base", "--is-ancestor", base, first); err == nil {
+		base = first
+		if before, err = comparedAt(base); err != nil {
+			return err
+		}
 	}
 	diff, err := git("-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", base, "HEAD")
 	if err != nil {
@@ -52,7 +59,7 @@ func runPatch(args []string, out io.Writer) error {
 		return err
 	}
 	if len(broken) == 0 {
-		fmt.Fprintf(out, "patch: nothing that phones with v%s or a database could not take\n", runtime)
+		fmt.Fprintf(out, "patch: nothing since %.12s that phones with the %s build or a database could not take\n", base, first)
 		return nil
 	}
 	for _, b := range broken {
@@ -60,22 +67,6 @@ func runPatch(args []string, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "A patch release holds none of these: leave it on main for the next minor (RELEASING.md).")
 	return errChecksFailed
-}
-
-// storeBuild is the version whose store build the phones of this branch have,
-// and whether that release is out.
-func storeBuild(appJSON string) (version string, released bool, err error) {
-	var app struct {
-		Expo struct {
-			RuntimeVersion string `json:"runtimeVersion"`
-		} `json:"expo"`
-	}
-	if err := json.Unmarshal([]byte(appJSON), &app); err != nil {
-		return "", false, fmt.Errorf("%s: %w", patchrules.AppJSON, err)
-	}
-	version = app.Expo.RuntimeVersion
-	tag, err := git("tag", "--list", "v"+version)
-	return version, strings.TrimSpace(tag) != "", err
 }
 
 func comparedAt(commit string) (patchrules.Version, error) {

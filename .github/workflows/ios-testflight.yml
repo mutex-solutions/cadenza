@@ -105,7 +105,9 @@ jobs:
           if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
           if [ -n "$tag" ]; then
             name="${tag#v}"
-            name="${name%%-*}"  # a candidate is a build of its release: 0.4.0-rc.1 is 0.4.0
+            # TestFlight knows no candidates: 0.4.0-rc.1 goes there as 0.4.0.
+            case "$name" in *-*) echo "CADENZA_CANDIDATE=$name" >> "$GITHUB_ENV" ;; esac
+            name="${name%%-*}"
           else
             name="$(python3 -c 'import json; print(json.load(open("client/apps/mobile/app.json"))["expo"]["version"])')"
           fi

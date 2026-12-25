@@ -23,7 +23,8 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 | `v0.4.1`, a patch for the newest line | Updates itself | Test builds; over the air by hand | Yes |
 | `v0.3.6`, a patch for an older line | No, it runs v0.4 | Over the air by hand, no test builds | No |
 
-`scripts/release-line.sh` decides what is newest, from the releases that are out.
+`scripts/release-line.sh` decides what is newest, from the releases that are out. While `v0.4.0-rc.1` is with testers, a
+`v0.3.6` still becomes Latest and reaches the hosted server, but sends testers no builds.
 
 **A patch release** holds no new features and, once the line's first release is out, two things CI refuses in a pull
 request to its branch (`cadenza-check patch`):
@@ -34,8 +35,8 @@ request to its branch (`cadenza-check patch`):
 
 ## Start a new minor
 
-1. `main` already carries it: `expo.version` and `expo.runtimeVersion` in `client/apps/mobile/app.json` are both `X.Y.0`.
-   A new `runtimeVersion` means new store builds; the Release workflow refuses a new minor without one.
+1. Check that `main` already carries it: `expo.version` and `expo.runtimeVersion` in `client/apps/mobile/app.json` are both
+   `X.Y.0`. If not, merge that first. A new `runtimeVersion` means new store builds; the Release workflow refuses a new minor without one.
 2. Make the branch: `git push origin origin/main:refs/heads/release/vX.Y`.
 3. Move `main` on at once, with a pull request that sets both versions to the next minor and starts its changelog section.
 4. Release candidates (`vX.Y.0-rc.1`) and then `vX.Y.0` from the branch, as below.
@@ -178,8 +179,8 @@ The same Release-success gate applies to the test distributions, which send a bu
 key when the secrets are set: `.github/workflows/android-firebase.yml` through Firebase App Distribution (testers
 install from App Tester; see [docs/maintainers/android-firebase-setup.md](docs/maintainers/android-firebase-setup.md)) and
 `.github/workflows/android-play.yml` to a Google Play testing track (see
-[docs/maintainers/android-play-setup.md](docs/maintainers/android-play-setup.md)). They skip a patch for an older line, which
-would move testers back. Both still run by hand for builds that are not tied to
+[docs/maintainers/android-play-setup.md](docs/maintainers/android-play-setup.md)). They skip a tag that is older than another release or
+candidate that is out, which would move testers back. Both still run by hand for builds that are not tied to
 a release; a rejected tag triggers neither. Google Play requires a yearly target SDK update: plan it into the
 yearly upgrade window with the other dependency updates.
 
@@ -205,7 +206,7 @@ itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in 
 gh workflow run ota.yml --ref main -f ref=vX.Y.Z -f platform=all -f message="What it fixes"
 ```
 
-There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews the first
+The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews the first
 build of the line, or the reviewer gets it too. Native changes need a store build, so they wait for the next minor. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
 

@@ -73,6 +73,7 @@ func TestReleaseLine(t *testing.T) {
 		{"v0.3.4", "v0.3.3 v0.3.2", "branch=release/v0.3 newest=true latest=true"},
 		{"v0.3.10", "v0.3.9 v0.3.2", "branch=release/v0.3 newest=true latest=true"},
 		{"v0.4.0-rc.1", "v0.3.5", "branch=release/v0.4 newest=true latest=false"},
+		{"v0.3.5", "v0.4.0-rc.1 v0.3.4", "branch=release/v0.3 newest=false latest=true"}, // testers are on the candidate
 		{"v0.4.0", "v0.3.5 v0.4.0-rc.1", "branch=release/v0.4 newest=true latest=true"},
 		{"v0.4.0", "v0.4.0 v0.3.5", "branch=release/v0.4 newest=true latest=true"}, // run again
 		{"v0.4.0-rc.2", "v0.4.0 v0.3.5", "branch=release/v0.4 newest=false latest=false"},
@@ -91,13 +92,19 @@ func TestReleaseLine(t *testing.T) {
 	}
 }
 
+// GoReleaser picks a tag of the commit by itself, and takes v0.4.0-rc.2 for
+// v0.4.0 when both are on it.
+func TestReleaseNamesItsTag(t *testing.T) {
+	requireAll(t, "release.yml", readWorkflow(t, "release.yml"), "GORELEASER_CURRENT_TAG: ${{ github.ref_name }}")
+}
+
 func TestUpdateTagRuntime(t *testing.T) {
 	for _, c := range []struct{ ref, version, runtime, want string }{
 		{"v0.3.5", "0.3.5", `"0.3.3"`, "0.3.3"},
 		{"v0.4.0-rc.1", "0.4.0", `"0.4.0"`, "0.4.0"},
-		{"v0.3.3-ota.1", "0.3.3", `{"policy": "appVersion"}`, "0.3.3"}, // a tag from before
-		{"v0.3.5", "0.3.4", `"0.3.3"`, ""},                             // the version was not raised
-		{"v0.4.0", "0.4.0", `"0.3.3"`, ""},                             // a new minor on the old native side
+		{"v0.3.3", "0.3.3", `{"policy": "appVersion"}`, "0.3.3"}, // a tag from before
+		{"v0.3.5", "0.3.4", `"0.3.3"`, ""},                       // the version was not raised
+		{"v0.4.0", "0.4.0", `"0.3.3"`, ""},                       // a new minor on the old native side
 		{"v0.3.5", "0.3.5", `"0.3.6"`, ""},
 		{"v0.3.5", "0.3.5", `"0.3"`, ""},
 		{"v0.3.5", "0.3.5", `{"policy": "fingerprint"}`, ""},
@@ -114,6 +121,15 @@ func TestUpdateTagRuntime(t *testing.T) {
 		got, err := runScript(t, "", "REF="+c.ref, "check-update-tag.sh", "runtime", dir)
 		if strings.TrimSpace(got) != c.want || (err == nil) != (c.want != "") {
 			t.Errorf("%+v: %q, %v", c, got, err)
+		}
+	}
+}
+
+// An update goes to phones only from a stable release.
+func TestUpdateTagName(t *testing.T) {
+	for ref, want := range map[string]bool{"v0.3.5": true, "v0.4.0-rc.1": false, "v0.3.3-ota.1": false, "main": false, "v0.3": false} {
+		if _, err := runScript(t, "", "REF="+ref, "check-update-tag.sh", "name"); (err == nil) != want {
+			t.Errorf("%s: %v, want %t", ref, err, want)
 		}
 	}
 }

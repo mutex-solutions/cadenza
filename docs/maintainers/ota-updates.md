@@ -15,8 +15,9 @@ Expo account or EAS is involved.
 - **Runtime version.** `expo.runtimeVersion` names the native side of the app: the version of the first release that had
   it. An update reaches only builds with the same one. All releases of a minor share it (0.3.4 and 0.3.5 carry `0.3.3`),
   and a new minor gets a new one, so a build of 0.3 never gets an update made for 0.4. Up to v0.3.3 it was the app's own
-  version. An Android build run by hand between releases is named like 0.3.2-dev.35 and gets that as its runtime, so it
-  gets no updates at all; test an update on a release build.
+  version. An Android build run by hand between releases is named like 0.3.2-dev.35 and gets that as its runtime, and
+  so does a candidate of a minor's first release (0.4.0-rc.1), whose native side may still change. They get no updates;
+  test an update on a release build.
 - **Version shown.** Settings → About names both: `0.3.5, on 0.3.3 (1000037)` is release 0.3.5 on the store build of
   0.3.3. The notice that a server needs a newer app compares with the first.
 - **Signing.** The app embeds `client/apps/mobile/certs/updates-certificate.pem` and rejects any manifest or
@@ -55,23 +56,26 @@ Expo account or EAS is involved.
 3. One job runs `npx expo export` on the tag and holds no secret. A second one signs the result with `cadenza-updates
    publish`, with the runtime from the tag's `app.json`, and prints each platform's update id. Phones pick it up on their next two starts (one to download, one to run).
 
-By hand, with the bucket variables set:
+By hand, with the bucket variables set, always from the release's tag:
 
 ```sh
+git switch --detach v0.3.5 && (cd client && pnpm install --frozen-lockfile)
+runtime=$(REF=v0.3.5 sh scripts/check-update-tag.sh runtime .)
 (cd client/apps/mobile && npx expo export --platform all --output-dir /tmp/dist &&
   npx expo config --type public --json > /tmp/app-config.json)
-go run ./cmd/cadenza-updates publish --dist /tmp/dist --runtime 0.3.3 --platform all \
+go run ./cmd/cadenza-updates publish --dist /tmp/dist --runtime "$runtime" --platform all \
   --key ~/.config/cadenza-ota/private-key.pem --cert client/apps/mobile/certs/updates-certificate.pem \
   --app-config /tmp/app-config.json --message "Fix the reply sheet"
 ```
 
 ## Roll back
 
-Run the same workflow with **rollback** set and any release tag of that minor as **ref**, or
-`cadenza-updates rollback` by hand:
+Run the same workflow with **rollback** set and the tag of the broken update as **ref**, or
+`cadenza-updates rollback` by hand. The tag only says which runtime to roll back; v0.3.0 to v0.3.2 each had one of
+their own, so theirs would leave the phones on 0.3.3 as they are.
 
-- `embedded`: phones go back to the bundle built into their store build (`--embedded`).
-- an earlier update id: that update is published again under a new id (`--to <id>`). Each platform has its own
+- `embedded`: phones go back to the bundle built into their store build (`--embedded`), without any earlier update.
+- an earlier update id, from the summary of its run: that update is published again under a new id (`--to <id>`). Each platform has its own
   ids, so pick `ios` or `android`, not `all`. The app only moves to an
   update newer than the one it runs, so pointing back at the old id would not reach phones that already took a
   later one.

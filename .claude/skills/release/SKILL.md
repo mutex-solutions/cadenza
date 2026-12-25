@@ -27,6 +27,8 @@ description: >-
 | `v0.4.1`, newest line | updates itself | testers; **run the OTA by hand** | yes |
 | `v0.3.6`, older line | no | **run the OTA by hand**, no builds for testers | no |
 
+While `v0.4.0-rc.1` is out and `v0.4.0` is not, v0.3 is still the newest line for everybody but the testers.
+
 ## Ask your human first
 
 These reach users and can't be taken back quietly. Prepare them, show the exact command, and wait for a yes each time:
@@ -34,7 +36,8 @@ These reach users and can't be taken back quietly. Prepare them, show the exact 
 - pushing a tag,
 - running `ota.yml`, also to roll back,
 - creating or ending a release branch,
-- anything in App Store Connect or Google Play Console.
+- anything in App Store Connect or Google Play Console,
+- pinning the hosted server to another version or restoring its database.
 
 Never move or delete a tag that was pushed: fix forward with the next patch. Never force-push a release branch.
 
@@ -60,7 +63,7 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 3. **Pick it**, through a pull request so CI runs. `-x` keeps the link to the commit on `main`:
 
    ```sh
-   git switch -c pick/v0.3-short-name origin/release/v0.3
+   git switch --no-track -c pick/v0.3-short-name origin/release/v0.3
    git cherry-pick -x <commit on main>
    ```
 
@@ -70,7 +73,8 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
      branch's sections and add the new one.
 
    ```sh
-   gh pr create --base release/v0.3
+   git push -u origin HEAD
+   gh pr create --base release/v0.3 --fill
    ```
 4. Pick it to the other live line too, if that one has the bug.
 5. **Check the commit you will tag.** The Release workflow wants both green on exactly that commit:
@@ -85,9 +89,18 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
    git fetch origin
    git tag -a v0.3.5 -m "cadenza v0.3.5" origin/release/v0.3
    git push origin v0.3.5
-   gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
    ```
-7. **Send it to phones** if anything the app runs changed (`client/apps/mobile/src` or `client/packages`), after the yes:
+
+   Then wait for the run of **this** tag, and stop if it fails. The list is empty for the first seconds:
+
+   ```sh
+   gh run list --workflow release.yml --branch v0.3.5 --limit 1 --json databaseId,status
+   gh run watch --exit-status <that id>
+   gh release view v0.3.5
+   ```
+7. **Send it to phones**, after the yes. Only when the release above is published, and when something under
+   `client/apps/mobile` or `client/packages` changed since the last release that was sent to phones (or since the line's
+   store build): `git diff --stat v0.3.3 v0.3.5 -- client/apps/mobile client/packages`.
 
    ```sh
    gh workflow run ota.yml --ref main -f ref=v0.3.5 -f platform=all -f message="Fix the reply sheet"
@@ -99,7 +112,8 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 
 ## Start a new minor
 
-1. `main` already has the new minor in `client/apps/mobile/app.json`: `version` and `runtimeVersion` both `0.4.0`.
+1. Check that `main` has the new minor in `client/apps/mobile/app.json`: `version` and `runtimeVersion` both `0.4.0`. If
+   not, get that merged to `main` first.
 2. Make the branch, after the yes: `git push origin origin/main:refs/heads/release/v0.4`
 3. Right away, move `main` on with a pull request: `version` and `runtimeVersion` both `0.5.0`, and a new section in
    `CHANGELOG.md`. `main` never waits for the release.
@@ -118,8 +132,28 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 | Problem | Do |
 |---|---|
 | Release: the tag is not on its release branch | The commit was only on `main`. Pick it, tag the next patch |
-| Release: no successful CI, or macOS and iOS, run | Run it on the branch, wait, then re-run the failed job |
+| Release: no successful CI run | Re-run what failed in the CI run of that commit (`gh run rerun <id> --failed`), then re-run the Release run |
+| Release: no successful macOS and iOS run | `gh workflow run macos.yml --ref release/v0.3`, then re-run the Release run. It tests the branch's newest commit: if that is no longer the tagged one, tag the next patch |
 | Release: `expo.version` or `runtimeVersion` does not fit | Fix `app.json` on the branch, tag the next patch |
 | CI: `cadenza-check patch` fails | The change is not for a patch. Take that part out |
-| An update broke the app | `gh workflow run ota.yml --ref main -f ref=v0.3.5 -f platform=all -f rollback=embedded`, after the yes |
+| An update broke the app | See below |
 | The hosted server is bad | `docs/maintainers/deploying-hosted.md` |
+
+### An update broke the app
+
+Two ways back, both after the yes. `ref` is the tag of the broken update:
+
+- **To an earlier update that was good.** Its id is in the summary of its `ota.yml` run, one per platform, so run this
+  once for `ios` and once for `android`:
+
+  ```sh
+  gh workflow run ota.yml --ref main -f ref=v0.3.5 -f platform=ios -f rollback=<update id>
+  ```
+- **To the store build**, when there was no good update. This also takes back every earlier fix that came over the air:
+
+  ```sh
+  gh workflow run ota.yml --ref main -f ref=v0.3.5 -f platform=all -f rollback=embedded
+  ```
+
+Phones take it at their next start and run it from the one after. Then fix the bug on `main` and ship the next patch.
+[docs/maintainers/ota-updates.md](../../../docs/maintainers/ota-updates.md) has the details.

@@ -1,15 +1,17 @@
 #!/bin/sh
 # Checks the phone app's versions at a tag, for a release (release.yml) and for
 # an over-the-air update made from it (ota.yml).
-#   REF=v0.3.5 scripts/check-update-tag.sh name            its name is a version tag
+#   REF=v0.3.5 scripts/check-update-tag.sh name            an update may be made from it: a stable release's tag
 #   REF=v0.3.5 scripts/check-update-tag.sh runtime <dir>   prints the runtime version of the app checked out in <dir>
 # The app's version must be the tag's. The runtime version names the native side: phones take only an update made
 # for their own. All of one minor share it, so it is a version of the tag's minor, up to the tag's own.
 set -eu
 fail() { echo "::error::$1" >&2; exit 1; }
-printf '%s' "$REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$' ||
-  fail "ref must be a version tag like v0.3.5, got '$REF'."
-[ "$1" = runtime ] || exit 0
+if [ "$1" = name ]; then
+  printf '%s' "$REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || fail "ref must be the tag of a stable release like v0.3.5, got '$REF'."
+  exit 0
+fi
+printf '%s' "$REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$' || fail "'$REF' is not a version tag like v0.3.5."
 # Up to v0.3.3 the runtime version was the app's version (policy appVersion).
 versions=$(python3 -I -c 'import json, sys
 expo = json.load(open(sys.argv[1]))["expo"]

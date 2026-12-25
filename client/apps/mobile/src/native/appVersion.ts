@@ -1,11 +1,9 @@
 import { nativeApplicationVersion, nativeBuildVersion } from "expo-application";
 import Constants from "expo-constants";
-import { versionOlder } from "../lib/versionOlder";
 
-/** The release this app runs: the installed build's, or a later one that came over the air; null when unknown. */
+/** The release this app runs: the one that came over the air, or the installed build's; null when unknown. */
 export function runningVersion(): string | null {
-  const bundle = Constants.expoConfig?.version;
-  return bundle && versionOlder(nativeApplicationVersion, bundle) ? bundle : nativeApplicationVersion;
+  return Constants.expoConfig?.version ?? nativeApplicationVersion;
 }
 
 /**

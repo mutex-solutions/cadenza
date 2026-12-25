@@ -22,8 +22,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    outputs:
-      latest: ${{ steps.line.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -33,8 +31,6 @@ jobs:
       - name: Actions are pinned to full commit SHAs
         run: sh scripts/check-action-pins.sh
 
-      # Which release branch the tag belongs to, and whether it is the newest
-      # release: a patch for an older line must not become Latest.
       - name: Release line
         id: line
         env:
@@ -69,8 +65,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.line.outputs.branch }}
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=50" \
-            --jq '.workflow_runs[] | select((.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | head -n 1)
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
+            --jq '.workflow_runs[] | select(.event != "pull_request" and (.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | head -n 1)
           if [ -z "$passed" ]; then
             echo "::error::No successful CI run for $GITHUB_SHA on $BRANCH. Wait for CI passed there before tagging."
             exit 1
@@ -104,6 +100,18 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      # Whether this is the newest release: a patch for an older line must not
+      # become Latest. Asked here and not in verify, so that running this job
+      # again asks again.
+      - name: Release line
+        id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          line=$(sh scripts/release-line.sh)
+          echo "$line" | tee -a "$GITHUB_OUTPUT"
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
@@ -130,7 +138,9 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAKE_LATEST: ${{ needs.verify.outputs.latest }}
+          # Without it GoReleaser takes v0.4.0-rc.2 when v0.4.0 is on the same commit.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+          MAKE_LATEST: ${{ steps.line.outputs.latest }}
           # Developer ID Application certificate + App Store Connect API key:
           # signs and notarizes the darwin binaries before archiving.
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
@@ -142,7 +152,7 @@ jobs:
       # The newest stable release is always Latest, also when the release was
       # created or flagged as a pre-release by hand beforehand.
       - name: Mark the newest stable release as Latest
-        if: needs.verify.outputs.latest == 'true'
+        if: steps.line.outputs.latest == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
@@ -160,7 +170,7 @@ jobs:
       - name: Choose the image tags
         id: image
         env:
-          LATEST: ${{ needs.verify.outputs.latest }}
+          LATEST: ${{ steps.line.outputs.latest }}
         run: |
           # The server image and the web app image get the same tags. Only the newest stable
           # release moves latest; prereleases and patches of an older line stay pinned to their tag.
@@ -201,7 +211,7 @@ jobs:
           tags: ${{ steps.image.outputs.web_tags }}
 
       - name: Update Homebrew tap
-        if: needs.verify.outputs.latest == 'true'
+        if: steps.line.outputs.latest == 'true'
         env:
           TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
         run: |

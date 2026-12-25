@@ -23,7 +23,7 @@ type Env struct {
 func Publish(ctx context.Context, args []string, env Env) error {
 	fs := flag.NewFlagSet("publish", flag.ContinueOnError)
 	dist := fs.String("dist", "", "the `npx expo export` output folder")
-	runtime := fs.String("runtime", "", "the app version the update is for (app.json expo.version)")
+	runtime := fs.String("runtime", "", "the runtime version the update is for (app.json expo.runtimeVersion)")
 	platform := fs.String("platform", "all", "ios, android or all")
 	keyPath := fs.String("key", "", "the update signing key (PEM)")
 	certPath := fs.String("cert", "", "the certificate the app is built with; the key must match it")
@@ -62,7 +62,7 @@ func Publish(ctx context.Context, args []string, env Env) error {
 // Rollback runs `cadenza-updates rollback`.
 func Rollback(ctx context.Context, args []string, env Env) error {
 	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
-	runtime := fs.String("runtime", "", "the app version to roll back")
+	runtime := fs.String("runtime", "", "the runtime version to roll back")
 	platform := fs.String("platform", "all", "ios, android or all")
 	keyPath := fs.String("key", "", "the update signing key (PEM)")
 	certPath := fs.String("cert", "", "the certificate the app is built with; the key must match it")

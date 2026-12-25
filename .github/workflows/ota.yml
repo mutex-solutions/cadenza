@@ -16,7 +16,7 @@ on:
         options: [all, ios, android]
         default: all
       ref:
-        description: "Release tag to export, e.g. v0.3.5; for a rollback, any tag of that minor. Its runtimeVersion says which phones get it"
+        description: "Release tag to export, e.g. v0.3.5; for a rollback, the tag of the update that is broken. Its runtimeVersion says which phones"
         type: string
         required: true
       message:
@@ -54,8 +54,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the tag
-        run: sh scripts/check-update-tag.sh name
+      # Only what the Release workflow let through: it checks the branch and the tests.
+      - name: The tag is a published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sh scripts/check-update-tag.sh name
+          if [ "$(gh release view "$REF" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" != false ]; then
+            echo "::error::$REF is not a published release. Wait for its Release run to pass."
+            exit 1
+          fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

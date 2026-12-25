@@ -19,7 +19,7 @@ type Publisher struct {
 // PublishInput is one export to publish.
 type PublishInput struct {
 	Dist      string   // the `npx expo export` output folder
-	Runtime   string   // the app version the update is for
+	Runtime   string   // the runtime version the update is for
 	Platforms []string // "ios", "android" or both
 	Message   string   // kept in the manifest's extra, for people reading the bucket
 	// AppConfig is the public app config (`npx expo config --type public
