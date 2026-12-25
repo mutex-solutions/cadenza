@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,9 +28,10 @@ func TestWorkflowsUseTheLockedTools(t *testing.T) {
 	}
 }
 
-// firebase-tools 15 asks for tar 7, whose known holes are closed only in 8:
-// package.json overrides it, and the lock file must not bring 7 back.
-func TestFirebaseToolsComeWithTheFixedTar(t *testing.T) {
+// Packages under firebase-tools 15 ask for majors whose known holes are closed
+// only in later ones: package.json overrides them, and the lock file must not
+// bring the old ones back.
+func TestFirebaseToolsComeWithFixedPackages(t *testing.T) {
 	body, err := os.ReadFile("../../.github/tools/firebase-tools/package-lock.json")
 	if err != nil {
 		t.Fatal(err)
@@ -42,18 +44,21 @@ func TestFirebaseToolsComeWithTheFixedTar(t *testing.T) {
 	if err := json.Unmarshal(body, &lock); err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for path, p := range lock.Packages {
-		if path != "node_modules/tar" && !strings.HasSuffix(path, "/node_modules/tar") {
-			continue
+	for name, fixed := range map[string]int{"@opentelemetry/core": 2, "glob": 14, "tar": 8, "uuid": 11} {
+		found := false
+		for path, p := range lock.Packages {
+			if path != "node_modules/"+name && !strings.HasSuffix(path, "/node_modules/"+name) {
+				continue
+			}
+			found = true
+			number, _, _ := strings.Cut(p.Version, ".")
+			if major, err := strconv.Atoi(number); err != nil || major < fixed {
+				t.Errorf("%s is %s, want %d or later", path, p.Version, fixed)
+			}
 		}
-		found = true
-		if major, _, _ := strings.Cut(p.Version, "."); len(major) == 1 && major < "8" {
-			t.Errorf("%s is tar %s, want 8 or later", path, p.Version)
+		if !found {
+			t.Errorf("the lock file has no %s: is its override still needed?", name)
 		}
-	}
-	if !found {
-		t.Error("the lock file has no tar: is this test still needed?")
 	}
 }
 

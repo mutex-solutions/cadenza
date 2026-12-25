@@ -22,6 +22,7 @@ func undeleteTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"UndeleteWhole":        testUndeleteWhole,
 		"UndeleteDraft":        testUndeleteDraft,
+		"MadeDeleted":          testMadeDeleted,
 		"UndeleteSharedFiles":  testUndeleteSharedFiles,
 		"UndeleteSearch":       testUndeleteSearch,
 		"UndeleteEndedAccess":  testUndeleteEndedAccess,
@@ -97,6 +98,32 @@ func testUndeleteWhole(t *testing.T, s Store) {
 	// Deleting and undoing once more starts from what is there now.
 	must(t, firstErr(lib.Delete(ctx, owner, id), lib.Restore(ctx, owner, id)))
 	wantSameRows(t, before, ofArtifact(t, s))
+}
+
+// Only the session that made a deleted artifact made it, and nobody once it is
+// back.
+func testMadeDeleted(t *testing.T, s Store) {
+	w := newEditWork(t, s, "Plan")
+	w.allow(t, s)
+	lib := libraryOver(s.Library())
+	made := func(o kernel.OwnerID, sessionID string) bool {
+		t.Helper()
+		ok, err := s.Library().MadeDeleted(ctx, o, sessionID, w.thread)
+		must(t, err)
+		return ok
+	}
+	if made(owner, w.a.SessionID) {
+		t.Error("before the delete")
+	}
+	must(t, lib.Delete(ctx, owner, w.thread))
+	if !made(owner, w.a.SessionID) || made(owner, w.ed.SessionID) || made("o_2", w.a.SessionID) {
+		t.Errorf("deleted: the maker %v, an editor %v, another account %v; want only the maker",
+			made(owner, w.a.SessionID), made(owner, w.ed.SessionID), made("o_2", w.a.SessionID))
+	}
+	must(t, lib.Restore(ctx, owner, w.thread))
+	if made(owner, w.a.SessionID) {
+		t.Error("after Undo")
+	}
 }
 
 // A canvas gets its unpublished edits back, with their files.

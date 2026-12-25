@@ -12,10 +12,23 @@ import (
 // version, with the answers it has. It does not block; the HTTP layer waits
 // for events and calls it again. Handing over an answer does not pick it up:
 // the agent acknowledges what it read.
-func (s *Service) PostAnswers(ctx context.Context, a Actor, postID string) (PostAnswers, error) {
-	qs, err := s.store.ListPostQuestions(ctx, a.Owner, postID)
+func (s *Service) PostAnswers(ctx context.Context, a Actor, postID string) (out PostAnswers, err error) {
+	err = s.throughUndo(ctx, a, func() (q *Question, err error) {
+		out, q, err = s.postAnswers(ctx, a, postID)
+		return q, err
+	})
 	if err != nil {
 		return PostAnswers{}, err
+	}
+	return out, nil
+}
+
+// postAnswers is one read of the state; with an error that is about one of
+// the session's questions, it returns that question.
+func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (PostAnswers, *Question, error) {
+	qs, err := s.store.ListPostQuestions(ctx, a.Owner, postID)
+	if err != nil {
+		return PostAnswers{}, nil, err
 	}
 	out := PostAnswers{PostID: postID, Status: AnswersClosed, Items: []PostAnswer{}}
 	var waiting *Question
@@ -26,11 +39,11 @@ func (s *Service) PostAnswers(ctx context.Context, a Actor, postID string) (Post
 			continue
 		}
 		if ok, err := still.gets(ctx, q.ThreadID); err != nil || !ok {
-			return PostAnswers{}, cmp.Or(err, lostEditing(q.ThreadID))
+			return PostAnswers{}, q, cmp.Or(err, lostEditing(q.ThreadID))
 		}
 		item := PostAnswer{QuestionID: q.ID, Key: q.Detail.Key, N: q.Ordinal, Status: q.Status}
 		if item.Answer, item.History, err = s.answerFor(ctx, a, q); err != nil {
-			return PostAnswers{}, err
+			return PostAnswers{}, q, err
 		}
 		if q.Status == librarydomain.QuestionAnswered && item.Answer == nil {
 			// Taken back between the two reads: the question is open again.
@@ -45,16 +58,16 @@ func (s *Service) PostAnswers(ctx context.Context, a Actor, postID string) (Post
 		out.Items = append(out.Items, item)
 	}
 	if len(out.Items) == 0 {
-		return PostAnswers{}, kernel.NotFound("post %s has no question of this session", postID).
+		return PostAnswers{}, nil, kernel.NotFound("post %s has no question of this session", postID).
 			WithFix("wait on the post id `cadenza post --ask` printed, from the session that posted it")
 	}
 	if waiting != nil {
 		// Deleted: what is open stays open, and nobody can answer it.
 		if _, err := s.store.GetThread(ctx, a.Owner, out.ThreadID); err != nil {
-			return PostAnswers{}, s.askedInDeleted(ctx, a, waiting, err)
+			return PostAnswers{}, waiting, err
 		}
 	}
-	return out, nil
+	return out, nil, nil
 }
 
 // answerFor is q's answer as session a may read it: its own, or as history
@@ -80,17 +93,34 @@ func (s *Service) answerFor(ctx context.Context, a Actor, q *Question) (resp *Re
 	return &out, !mine, nil
 }
 
-// askedInDeleted is err, or for the session's own question in an artifact the
-// owner deleted what happened to it: "not found" alone reads as a wrong id.
-// It doesn't say to ask again: the same words would find the same question.
-func (s *Service) askedInDeleted(ctx context.Context, a Actor, q *Question, err error) error {
-	if q == nil || q.SessionID != a.SessionID || !kernel.Is(err, kernel.KindNotFound) {
-		return err
+// throughUndo runs read, which returns the question its error is about. A read
+// takes several looks at the store, and the owner may answer, delete the
+// artifact and undo that between them. So when the session's own question is
+// refused, read runs again until two in a row find the artifact deleted, or
+// not, at most three times.
+//
+// For one in a deleted artifact the error says so: "not found" alone reads as
+// a wrong id. It doesn't say to ask again: the same words would find the same
+// question.
+func (s *Service) throughUndo(ctx context.Context, a Actor, read func() (*Question, error)) error {
+	before := false
+	for try := 1; ; try++ {
+		q, err := read()
+		if q == nil || q.SessionID != a.SessionID || !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindForbidden) {
+			return err
+		}
+		deleted, derr := s.store.WasDeleted(ctx, a.Owner, q.ThreadID)
+		if derr != nil {
+			return err
+		}
+		if try < 3 && (try == 1 || deleted != before) {
+			before = deleted
+			continue
+		}
+		if !deleted {
+			return err
+		}
+		return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
+			WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
 	}
-	deleted, derr := s.store.WasDeleted(ctx, a.Owner, q.ThreadID)
-	if derr != nil || !deleted {
-		return err
-	}
-	return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
-		WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
 }

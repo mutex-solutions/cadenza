@@ -198,6 +198,24 @@ func (r *repo) RemovedForUpdate(ctx context.Context, owner kernel.OwnerID, id st
 	return out, nil
 }
 
+// MadeDeleted reads who made the artifact from what the delete kept.
+func (r *repo) MadeDeleted(ctx context.Context, owner kernel.OwnerID, sessionID, id string) (bool, error) {
+	row, err := r.q.GetDeletedArtifact(ctx, db.GetDeletedArtifactParams{OwnerID: string(owner), ArtifactID: id})
+	if err := notFound(err, "deleted artifact"); kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	if row.Snapshot == "" {
+		return false, nil
+	}
+	var x removedArtifact
+	if err := json.Unmarshal([]byte(row.Snapshot), &x); err != nil {
+		return false, kernel.Internal(err, "decode the deleted artifact")
+	}
+	return x.SessionID == sessionID && x.Author != permissiondomain.AuthorOwner, nil
+}
+
 // HoldReplies locks the replies and returns those that are still there.
 func (r *repo) HoldReplies(ctx context.Context, owner kernel.OwnerID, ids []string) ([]string, error) {
 	var left []string

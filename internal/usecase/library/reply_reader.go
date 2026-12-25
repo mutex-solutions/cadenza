@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -20,14 +21,14 @@ type reader struct {
 	a      Actor
 	now    time.Time
 	thread map[string]bool
+	gone   map[string]bool // deleted artifacts of others: Undo may give their replies back
 }
 
 func newReader(r Repo, a Actor, now time.Time) *reader {
-	return &reader{r: r, a: a, now: now, thread: map[string]bool{}}
+	return &reader{r: r, a: a, now: now, thread: map[string]bool{}, gone: map[string]bool{}}
 }
 
-// gets reports whether the session still gets replies in the artifact. A
-// deleted artifact changes nothing: its replies are as they were.
+// gets reports whether the session still gets replies in the artifact.
 func (x *reader) gets(ctx context.Context, threadID string) (bool, error) {
 	if err := x.ownOf(ctx, []string{threadID}); err != nil {
 		return false, err
@@ -38,21 +39,41 @@ func (x *reader) gets(ctx context.Context, threadID string) (bool, error) {
 	return x.asked(ctx, threadID)
 }
 
-// asked is gets for an artifact the session is known not to have made.
+// asked is gets for an artifact that MadeBy didn't say the session made. In a
+// deleted one only its maker still gets what was sent: the permission to edit
+// went with the artifact, so nothing shows that another session has it.
 func (x *reader) asked(ctx context.Context, threadID string) (bool, error) {
-	t, err := x.r.GetThread(ctx, x.a.Owner, threadID)
-	ok := true
-	switch {
-	case kernel.Is(err, kernel.KindNotFound):
-	case err != nil:
-		return false, err
-	default:
-		if ok, err = writes(ctx, x.r, t, x.now, x.a.SessionID); err != nil {
-			return false, err
+	ok, err := x.edits(ctx, threadID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		if ok, err = x.r.MadeDeleted(ctx, x.a.Owner, x.a.SessionID, threadID); ok && err == nil {
+			ok, err = x.r.SessionLiveSince(ctx, x.a.Owner, x.a.SessionID, liveSince(x.now))
+		} else {
+			x.gone[threadID] = true
 		}
+	}
+	if err != nil {
+		return false, err
 	}
 	x.thread[threadID] = ok
 	return ok, nil
+}
+
+// edits reports whether the session may edit the artifact, "not found" when
+// it is deleted.
+func (x *reader) edits(ctx context.Context, threadID string) (bool, error) {
+	t, err := x.r.GetThread(ctx, x.a.Owner, threadID)
+	if err != nil {
+		return false, err
+	}
+	ok, by, err := writesBy(ctx, x.r, t, x.now, x.a.SessionID)
+	if by != permissiondomain.EditSetting {
+		return ok, err
+	}
+	// A delete between the two reads takes grants away, also one that only lets
+	// the session view, and leaves the setting. So the artifact must still be
+	// there.
+	_, err = x.r.GetThread(ctx, x.a.Owner, threadID)
+	return err == nil, err
 }
 
 // kept are the replies of reps the session still gets, and whether some
