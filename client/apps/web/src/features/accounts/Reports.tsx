@@ -37,7 +37,7 @@ export function Reports() {
         <li className="set-cell">
           <span className="set-tx">
             {error ? "Couldn't load reports" : reports === null ? "Loading…" : open.length ? `${open.length} open` : "None open"}
-            <small>Reports people make about an account. You see only the snapshot attached to each.</small>
+            <small>Reports people make about an account. You see only the reported copy, as it was and as it is now.</small>
           </span>
         </li>
         {open.map((r) => (

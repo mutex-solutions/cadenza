@@ -96,7 +96,8 @@ What protects people on it:
   belongs to the account that approved its pairing code, and its agents read only within that account.
 - **Roles:** owner (the first account), admin, member. Admins manage accounts, invites, sign-in settings, quotas
   and reports, and see account names, usage numbers and the security log. **Admins never open anyone's content**;
-  the one exception is the snapshot a report carries, visible only to the admin handling that report, who is
+  the one exception is a copy someone reported: the snapshot the report carries and, while it is open, the copy's
+  text now. Both are visible only to the admin handling that report, who is
   another one than the admin it is about, if there is another. Admin actions go to the security log.
 - **Sign-in:** passkeys first, one-time email codes (6 digits, bound to the browser or app that asked, 5 tries per
   code, 10 minutes; ten wrong codes for an address lock its codes for an hour, then a day, while the email's link,

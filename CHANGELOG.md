@@ -7,6 +7,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Added
 
+- An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
+  by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
 - `/metrics` shows signs of abuse: new accounts by how the person joined (`cadenza_accounts_created_total`), emails sent
   and failed (`cadenza_emails_total`), the number of accounts (`cadenza_accounts`) and the bytes they store together
   (`cadenza_stored_bytes`). `deploy/hosted/monitoring/alerts.yml` has example alerts, and the runbook says what to do.

@@ -302,7 +302,7 @@ var accountEndpoints = []Endpoint{
 	{Name: "account-reports", Method: "GET", Path: "/api/v1/admin/reports", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Reports of copies and people, open first; never the snapshot.", Output: AccountReportList{}},
 	{Name: "account-report", Method: "GET", Path: "/api/v1/admin/reports/{id}", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "Handle one report: its snapshot, seen only by the admin handling it.", Output: ReportView{}},
+		Summary: "Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it.", Output: ReportView{}},
 	{Name: "account-report-resolve", Method: "POST", Path: "/api/v1/admin/reports/{id}/resolve", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Close a report: dismiss it, remove the copy or suspend the account.", Input: ReportResolveInput{}},
 	{Name: "admin-log", Method: "GET", Path: "/api/v1/admin/log", Auth: AuthOwner, Guard: GuardAdmin,

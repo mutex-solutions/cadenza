@@ -31,15 +31,12 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
 	}
-	if len(in.Snapshot) > MaxSnapshot {
-		in.Snapshot = clip(in.Snapshot, MaxSnapshot)
-	}
 	reporter := clip(in.Reporter, maxName)
 	if reporter == "" {
 		reporter = "a visitor"
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
-		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: in.Snapshot,
+		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now()}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {
@@ -67,6 +64,14 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 		s.onReport(ctx, r.ID, in.By)
 	}
 	return r.ID, nil
+}
+
+// cutSnapshot keeps a copy's text within MaxSnapshot.
+func cutSnapshot(text string) string {
+	if len(text) > MaxSnapshot {
+		return clip(text, MaxSnapshot)
+	}
+	return text
 }
 
 // CountOpenReports is how many reports wait for an admin (for metrics and
@@ -116,9 +121,10 @@ func mayHandle(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report) e
 	return nil
 }
 
-// OpenReport shows one report with its snapshot. The first admin to open a
-// report handles it; to the others the snapshot stays closed. A report about
-// an admin is for the other admins, if there are any.
+// OpenReport shows one report with its snapshot and, while it is open, what
+// became of the copy since. The first admin to open a report handles it; to
+// the others both stay closed. A report about an admin is for the other
+// admins, if there are any.
 func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id string) (ReportView, error) {
 	var rep *Report
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
@@ -147,7 +153,28 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 	if err != nil {
 		return ReportView{}, err
 	}
-	return ReportView{ReportSummary: summary(rep, names), Snapshot: rep.Snapshot}, nil
+	view := ReportView{ReportSummary: summary(rep, names), Snapshot: rep.Snapshot}
+	if rep.Status == ReportOpen && s.d.Remover != nil {
+		view.CopyState, view.CopyNow, err = s.copySince(ctx, rep)
+	}
+	return view, err
+}
+
+// copySince is what became of a reported copy since its report, with its
+// present text if it changed. An update can leave the text as it was and
+// change only the files, so the time of the last one counts too.
+func (s *Service) copySince(ctx context.Context, rep *Report) (state, now string, err error) {
+	now, updated, err := s.d.Remover.ReportedNow(ctx, *rep)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return CopyGone, "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if now = cutSnapshot(now); now == rep.Snapshot && !updated.After(rep.CreatedAt) {
+		return CopySame, "", nil
+	}
+	return CopyChanged, now, nil
 }
 
 // ResolveReport closes a report the admin handles: dismiss it, remove the

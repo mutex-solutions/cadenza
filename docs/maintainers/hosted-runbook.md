@@ -276,4 +276,4 @@ deletions; keep versions or dated copies ([backups](https://mutex.solutions/docs
 - Post on `status.mutex.solutions` when users notice: an outage over 5 minutes, failing uploads, slow pages. Say
   what is affected, not the cause; update when it's fixed.
 - Support mail goes to `support@mutex.solutions`. We never open anyone's content to answer a question; only a
-  report's snapshot is visible to whoever handles that report.
+  report's snapshot, and while it is open the reported copy's text now, is visible to whoever handles that report.

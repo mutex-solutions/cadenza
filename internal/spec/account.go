@@ -201,6 +201,11 @@ type AccountReportList struct {
 type ReportView struct {
 	ReportSummary
 	Snapshot string `json:"snapshot"` // text of the reported copy as it was
+	// CopyState is what became of the copy since, while the report is open:
+	// same, changed (its sender updated it) or gone (taken back or removed).
+	CopyState string `json:"copy_state,omitempty"`
+	// CopyNow is the text of a changed copy as it is now, made as Snapshot was.
+	CopyNow string `json:"copy_now,omitempty"`
 }
 
 // ReportResolveInput closes a report: dismiss, remove or suspend.

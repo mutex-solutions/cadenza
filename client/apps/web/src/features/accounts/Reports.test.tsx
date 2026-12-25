@@ -81,6 +81,23 @@ describe("Reports", () => {
     await waitFor(() => expect(screen.getByText("None open")).toBeTruthy());
   });
 
+  it.each([
+    ["same", undefined, /still as it was reported/],
+    ["gone", undefined, /The copy is gone/],
+    ["changed", "Free prizes, version 2", /This is the copy now/],
+    ["changed", "snap", /This text is the same, but its files or templates may be different/],
+  ])("says what became of the copy since the report: %s, %s", async (copy_state, copy_now, words) => {
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap", copy_state, copy_now } }),
+    });
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.getAllByText("snap")).toHaveLength(1);
+    if (copy_now && copy_now !== "snap") expect(screen.getByText(copy_now)).toBeTruthy();
+  });
+
   it("says when another admin handles the report", async () => {
     const { services } = makeServices({
       "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),

@@ -1,10 +1,13 @@
 package sharing_test
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -22,4 +25,136 @@ func TestTakedownRemovesTheReportedCopy(t *testing.T) {
 	must(t, td.RemoveReported(ctx, account.Report{TargetRef: "c_missing"}))
 	_, err := f.Sharing.SharedTitle(ctx, f.bao, items[0].ID)
 	wantKind(t, err, kernel.KindNotFound, "a removed copy")
+}
+
+// The admin handling a report sees whether its copy is still as reported, has
+// changed (and to what) or is gone, until the report is closed.
+func TestOpenReportSaysWhatBecameOfTheCopy(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@chi")
+	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, "rude"))
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	id := reports.Reports[0].ID
+	open := func(state string) account.ReportView {
+		t.Helper()
+		v, err := f.Accounts.OpenReport(ctx, f.ana, id)
+		must(t, err)
+		if v.CopyState != state || !strings.HasPrefix(v.Snapshot, "Plan\nVersion 1\n\n") {
+			t.Fatalf("want a copy that is %q: %+v", state, v)
+		}
+		return v
+	}
+	if v := open(account.CopySame); v.CopyNow != "" {
+		t.Fatalf("an unchanged copy's text is the snapshot: %+v", v)
+	}
+
+	f.publish(t, f.artifact)
+	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
+	must(t, err)
+	if v := open(account.CopyChanged); v.CopyNow != strings.Replace(v.Snapshot, "Version 1", "Version 2", 1) {
+		t.Fatalf("the present text is made as the snapshot was: %q", v.CopyNow)
+	}
+
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	if v := open(account.CopyGone); v.CopyNow != "" {
+		t.Fatalf("a copy that is gone has no text: %+v", v)
+	}
+	must(t, f.Accounts.ResolveReport(ctx, f.ana, id, account.ReportResolveInput{Action: account.ReportDismissed}))
+	open("")
+}
+
+// An update may change only the files, which the text can't tell.
+func TestOpenReportSeesAnUpdateWithTheSameText(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@chi")
+	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, ""))
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	f.Clock.Advance(time.Minute)
+	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
+	must(t, err)
+	v, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if v.CopyState != account.CopyChanged || v.CopyNow != v.Snapshot {
+		t.Fatalf("view %+v", v)
+	}
+}
+
+// The present text has the snapshot's size limit.
+func TestOpenReportComparesLongSnapshots(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@chi")
+	c, err := f.Store.Sharing().GetCopy(ctx, f.shared(t, f.chi)[0].ID)
+	must(t, err)
+	open := func(id string) account.ReportView {
+		t.Helper()
+		v, err := f.Accounts.OpenReport(ctx, f.ana, id)
+		must(t, err)
+		return v
+	}
+	c.Content.Summary = strings.Repeat("é", account.MaxSnapshot)
+	must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+	id, err := f.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: f.ana, TargetRef: c.ID,
+		Snapshot: "Plan\nVersion 1\n\n" + c.Content.Summary})
+	must(t, err)
+	if v := open(id); v.CopyState != account.CopySame {
+		t.Fatalf("a long copy that didn't change is %s", v.CopyState)
+	}
+	c.Content.Version = 2
+	must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+	if v := open(id); v.CopyState != account.CopyChanged || len(v.CopyNow) > account.MaxSnapshot {
+		t.Fatalf("a long copy that changed is %s with %d bytes", v.CopyState, len(v.CopyNow))
+	}
+}
+
+// Reports from before an upgrade have snapshots without the version, and up to
+// v0.3.2 without the files: a copy nobody touched is still no change.
+func TestOpenReportWithAnOldSnapshot(t *testing.T) {
+	const summary = "News\nVersion 2 is out"
+	for name, snapshot := range map[string]string{
+		"v0.3.2": "Plan\n\n" + summary,
+		"v0.3.3": "Plan\n\n" + summary + "\n[file: a.png, image/png]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.send(t, "@chi")
+			c, err := f.Store.Sharing().GetCopy(ctx, f.shared(t, f.chi)[0].ID)
+			must(t, err)
+			c.Content.Summary = summary
+			must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+			id, err := f.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportAccount, AccountID: f.ana, TargetRef: c.ID, Snapshot: snapshot})
+			must(t, err)
+			v, err := f.Accounts.OpenReport(ctx, f.ana, id)
+			must(t, err)
+			if v.CopyState != account.CopySame || v.CopyNow != "" {
+				t.Fatalf("an untouched copy: %+v", v)
+			}
+
+			c.UpdatedAt = f.Clock.Now().Add(time.Minute)
+			must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+			v, err = f.Accounts.OpenReport(ctx, f.ana, id)
+			must(t, err)
+			if v.CopyState != account.CopyChanged || v.CopyNow != "Plan\nVersion 1\n\n"+summary+"\n[file: a.png, image/png]" {
+				t.Fatalf("an updated copy: %+v", v)
+			}
+		})
+	}
+}
+
+// A title may have more than one line.
+func TestOpenReportWithATitleOfTwoLines(t *testing.T) {
+	f := setup(t)
+	out, err := f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Plan\nfor Q1", Summary: "**bold**",
+		RetryID: kernel.NewID("r"), Attachments: []library.AttachmentInput{{File: &f.file}}})
+	must(t, err)
+	f.sendOf(t, out.ThreadID, "@chi")
+	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, ""))
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	v, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if v.CopyState != account.CopySame || !strings.HasPrefix(v.Snapshot, "Plan\nfor Q1\nVersion 1\n") {
+		t.Fatalf("view %+v", v)
+	}
 }
