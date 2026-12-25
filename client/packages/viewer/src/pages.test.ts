@@ -224,6 +224,16 @@ describe("pages", () => {
     expect(button(el, "‹ Back").hidden).toBe(false);
   });
 
+  it("opens the page of a question without a step for Back", async () => {
+    const { el, viewer, moves } = await paged();
+    viewer.showSpot({ attachment: 0, block: "checks" }, "replace");
+    viewer.showSpot({ attachment: 0, block: "rules" }, "replace");
+    expect(shown(el)).toEqual(["sharing"]);
+    expect(button(el, "‹ Back").hidden).toBe(true);
+    expect(moves.map((m) => m.how)).toEqual(["replace", "replace"]);
+    expect(viewer.pageBack()).toBe(false);
+  });
+
   it("keeps a pin that was drawn before the pages loaded, also on a part without a heading", async () => {
     let load: (m: { openPages: typeof openPages }) => void = () => undefined;
     setLazyLoaders({ chart: never, diagram: never, pages: () => new Promise((r) => (load = r)) });

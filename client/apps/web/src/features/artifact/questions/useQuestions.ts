@@ -128,9 +128,9 @@ export function useQuestions({
   useEffect(() => {
     if (!jump || jump === jumped.current) return;
     jumped.current = jump;
-    // Its part may be on another page or folded: that opens first.
+    // Its part may be on another page or folded: that opens first, without a step for Back, as with the pages' arrows.
     const part = asked.find((a) => a.q.id === jump.id)?.at;
-    if (part) viewer?.showSpot(part);
+    if (part) viewer?.showSpot(part, "replace");
     focusQuestion(jump.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new jump goes anywhere
   }, [jump]);

@@ -147,8 +147,8 @@ export interface PostViewer {
   pageBack(): boolean;
   /** Does what a button of the pages' bar does, for a host that shows its own. */
   pressPage(what: PageButton): void;
-  /** Shows the part a comment points at: its page, with a folded part open. */
-  showSpot(spot: Spot): void;
+  /** Shows the part a comment points at: its page, with a folded part open. replace: Back has no step for it. */
+  showSpot(spot: Spot, how?: "push" | "replace"): void;
   destroy(): void;
 }
 

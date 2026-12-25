@@ -65,9 +65,9 @@ export class PagedSection {
   }
 
   /** Opens the page `part` is on, with the part in view. */
-  reveal(part: string): boolean {
+  reveal(part: string, how?: "push" | "replace"): boolean {
     const page = pageOfPart(pagesOf(this.data), part);
-    return !!page && this.open({ page: page.id, part });
+    return !!page && this.open({ page: page.id, part }, how);
   }
 }
 
@@ -86,10 +86,10 @@ export function pageMoves(
     openPage: (place, how) => paged.some((p) => p.open(place, how)),
     pageBack: () => paged.some((p) => p.back()),
     pressPage: (what) => paged[0]?.press(what),
-    showSpot(spot) {
+    showSpot(spot, how) {
       const at = sections.findIndex((x) => Number(x.dataset.index) === spot.attachment);
       const pages = paged.find((p) => p.has(spot.block));
-      if (!(spot.block && pages?.reveal(spot.block)) && at >= 0) show(at);
+      if (!(spot.block && pages?.reveal(spot.block, how)) && at >= 0) show(at);
     },
   };
 }

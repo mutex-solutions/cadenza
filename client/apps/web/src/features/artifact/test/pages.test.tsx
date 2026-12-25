@@ -54,9 +54,13 @@ describe("a question about a part on another page", () => {
     const next = within(bar).getByRole("button", { name: "Next open question" });
     fireEvent.click(next);
     expect(shown()).toEqual(["start"]);
+    const steps = history.length;
     fireEvent.click(next);
     expect(shown()).toEqual(["sharing"]);
     expect(document.activeElement?.closest("[data-question]")?.getAttribute("data-question")).toBe("q_2");
+    // Back leaves the artifact, however many questions you went through.
+    expect(history.length).toBe(steps);
+    expect([...document.querySelectorAll("button")].find((b) => b.textContent === "‹ Back")?.hidden).toBe(true);
   });
 });
 
