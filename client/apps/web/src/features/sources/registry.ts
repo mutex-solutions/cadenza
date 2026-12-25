@@ -17,6 +17,7 @@ import {
   type TokenShelf,
 } from "@cadenza/app-state";
 import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
 import { refuseAddress } from "./refuseAddress.ts";
@@ -26,7 +27,7 @@ import {
   homeNameOf,
   signInBlock,
   sourceFilters,
-  statusOf,
+  viewOf,
   webCrypto,
   type Pending,
   type RegistryDeps,
@@ -267,6 +268,12 @@ export class SourceRegistry {
     this.publish();
   }
 
+  /** The New button: every source shown makes its order new. Answers with the newest rows that waited. */
+  sortShown(): LibraryItem[] {
+    const shown = [...this.scopes.values()].filter((sc) => !this.only || this.only === sc.source.id);
+    return shown.flatMap((sc) => sc.library.sort() ?? []);
+  }
+
   private validate(url: string): ReturnType<typeof addSource> {
     if (!this.enabled) return { ok: false, error: "This server doesn't let its web app add other servers." };
     if (this.noSignIn) return { ok: false, error: this.noSignIn };
@@ -456,32 +463,13 @@ export class SourceRegistry {
   private publish(): void {
     const sources: SourceView[] = this.enabled
       ? this.list.map((source) => {
-          const sc = this.scopes.get(source.id);
-          const signedIn = this.tokens.signedIn(source.id);
-          const mode = this.modes.get(source.id);
-          if (!sc)
-            return {
-              source,
-              status: signedIn ? "loading" : "signed-out",
-              needs: 0,
-              total: 0,
-              matching: 0,
-              starred: 0,
-              ...(mode ? { mode } : {}),
-            };
-          const st = sc.library.getState();
-          const status = statusOf(signedIn, st);
-          const lastOk = this.lastOk.get(source.id);
-          return {
-            source,
-            status,
-            needs: st.counts?.needs_you ?? 0,
-            total: st.counts?.total ?? 0,
-            matching: st.counts?.matching ?? 0,
-            starred: st.counts?.starred ?? 0,
-            ...(mode ? { mode } : {}),
-            ...(status === "offline" && lastOk ? { lastOk } : {}),
-          };
+          const { id } = source;
+          return viewOf(source, {
+            signedIn: this.tokens.signedIn(id),
+            library: this.scopes.get(id)?.library.getState(),
+            lastOk: this.lastOk.get(id),
+            mode: this.modes.get(id),
+          });
         })
       : [];
     this.state = {

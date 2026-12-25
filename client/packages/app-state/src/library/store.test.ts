@@ -19,7 +19,14 @@ function setup(pages: (q: URLSearchParams) => LibraryPage | { status: number; bo
   });
   const store = new LibraryStore({ client: createClient({ fetch: f.fetch }), pageSize: 2, debounceMs: 10 });
   const queries = () =>
-    f.calls.filter((c) => c.url.startsWith("/api/v1/library")).map((c) => new URL(c.url, "http://x").searchParams.toString());
+    f.calls
+      .filter((c) => c.url.startsWith("/api/v1/library"))
+      .map((c) =>
+        [...new URL(c.url, "http://x").searchParams]
+          .map((p) => p.join("="))
+          .sort()
+          .join("&"),
+      );
   return { store, f, queries };
 }
 
@@ -39,7 +46,7 @@ describe("LibraryStore", () => {
     expect(store.getState().items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(store.getState().next).toBeUndefined();
     await store.loadMore();
-    expect(queries()).toEqual(["limit=2", "cursor=c2&limit=2"]);
+    expect(queries()).toEqual(["limit=2&sessions=true", "cursor=c2&limit=2&sessions=true"]);
   });
 
   it("fetches at once for chips and after a pause for typing", async () => {
@@ -51,7 +58,7 @@ describe("LibraryStore", () => {
     store.setFilters((f) => ({ ...f, q: "ch" }));
     expect(queries()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(20);
-    expect(queries()).toEqual(["limit=2&need=true", "limit=2&q=ch&need=true"]);
+    expect(queries()).toEqual(["limit=2&need=true", "limit=2&need=true&q=ch"]);
   });
 
   it("keeps search pending when the prior page arrives during typing", async () => {
@@ -79,7 +86,7 @@ describe("LibraryStore", () => {
     store.changed();
     store.changed();
     await vi.advanceTimersByTimeAsync(20);
-    expect(queries()).toEqual(["limit=2", "limit=3"]);
+    expect(queries()).toEqual(["limit=2&sessions=true", "limit=3&sessions=true"]);
   });
 
   it("keeps the error and stays ready when the server fails", async () => {
@@ -165,6 +172,16 @@ describe("LibraryStore", () => {
     expect(store.getState()).not.toBe(before);
   });
 
+  it("keeps what you opened read when an answer from before says otherwise", async () => {
+    const { store } = setup(() => ({ items: [item("a", { unread: true }), item("b", { unread: true })], counts, as_of: 1 }));
+    const asked = store.reload();
+    store.markSeen("a");
+    await asked;
+    expect(store.getState().items.map((i) => !!i.unread)).toEqual([false, true]);
+    await store.reload();
+    expect(store.getState().items.map((i) => !!i.unread)).toEqual([true, true]);
+  });
+
   it("has every starred row at once, those past the first page too, and stars or opens them there", async () => {
     const { store, queries } = setup((q) =>
       q.get("star")
@@ -172,10 +189,10 @@ describe("LibraryStore", () => {
         : { items: [item("b", { starred: true }), item("c")], next: "c2", counts: { ...counts, starred: 2 }, as_of: 1 },
     );
     await store.reload();
-    expect(queries()).toEqual(["limit=2", "limit=200&star=true"]);
+    expect(queries()).toEqual(["limit=2&sessions=true", "limit=200&star=true"]);
     const top = () => {
       const s = store.getState();
-      return buildSections(s.items, "client", s.counts, false, [], s.starred)[0]?.blocks[0]?.items.map((i) => i.id);
+      return buildSections(s.items, "client", { counts: s.counts, beyond: s.starred })[0]?.blocks[0]?.items.map((i) => i.id);
     };
     expect(top()).toEqual(["b", "a"]);
     store.markSeen("a");

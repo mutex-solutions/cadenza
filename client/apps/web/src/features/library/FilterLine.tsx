@@ -5,7 +5,7 @@ import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useAllCounts } from "./allCounts.ts";
-import { FilterMenu } from "./FilterMenu.tsx";
+import { FilterMenu } from "./lazy.tsx";
 import { useRecent } from "./useRecent.ts";
 
 /**

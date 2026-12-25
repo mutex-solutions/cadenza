@@ -83,6 +83,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The server warns when it starts if the web app's address (`CADENZA_WEB_URL`) is on an unrelated domain, where nobody
   can sign in.
 - Docs: what to do when someone loses their passkey or every way to sign in (server commands).
+- Library: each session and group shows its five newest artifacts. **Show 5 more** opens the next ones in the same
+  place. A search, a filter and Starred show everything.
+- Library: sessions without news for three days fold into one line, "Older sessions", unless something needs you.
+- Library: headings and folded lines say what waits inside, like "12 artifacts · 3 unread · 2 need you".
+- Phone: tap the heading of a computer or group in the library to fold it. The phone remembers it.
 
 ### Changed
 
@@ -139,6 +144,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   its part.
 - Update the phone apps and CLIs with the server: an app from before v0.3.4 shows a skipped question or a rejected
   proposal as an answer without words. An older CLI gets both in words.
+- Library: rows stay where they are until you reload. New artifacts wait behind a button, "3 new · Show".
+- Library: under **Needs you**, what you answered stays in its place as **Done**.
 
 ### Fixed
 

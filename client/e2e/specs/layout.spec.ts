@@ -3,7 +3,7 @@ import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 // Layout checks: nothing scrolls the page sideways, Markdown tables are tables, the options template
-// stacks its cards at 390, and the sidebar's machine heading stays on one line.
+// stacks its cards at 390, and the sidebar's machine heading keeps its name whole.
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -45,12 +45,15 @@ test("the options template stacks its cards at 390", async ({ cadenza, page }) =
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 });
 
-test("the sidebar's machine heading is one line, without the ## glyph", async ({ app }) => {
+test("the sidebar's machine heading keeps its name whole, with what waits on a second line", async ({ app }) => {
   await app.open("a1");
-  const heading = app.sidebar.locator(".mach .fold").first();
+  const heading = app.sidebar.locator(".mach .fold", { hasText: "need you" }).first();
   await expect(heading).toBeVisible();
-  const box = await heading.boundingBox();
-  expect(box!.height).toBeLessThan(28);
+  const parts = heading.locator(".fold-title, .note");
+  expect(await parts.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))).toEqual([]);
+  const [name, waits] = await Promise.all([heading.locator(".fold-title").boundingBox(), heading.locator(".waits").boundingBox()]);
+  expect(waits!.y).toBeGreaterThan(name!.y);
+  expect((await heading.boundingBox())!.height).toBeLessThan(48);
   expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
 });
 

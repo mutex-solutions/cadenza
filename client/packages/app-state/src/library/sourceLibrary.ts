@@ -1,0 +1,67 @@
+// One source's library as the phone's store holds it, and as the screen gets it.
+import type { Client } from "@cadenza/app-transport";
+import type { Machine } from "@cadenza/app-transport/api";
+import { timeAgo } from "../format.ts";
+import { HOSTED_URL, sourceId, type Source } from "../sources/sources.ts";
+import type { LibraryMachine, SourceLibrary } from "./rows.ts";
+import type { LibraryView } from "./view.ts";
+
+const ONLINE_WITHIN_MS = 5 * 60_000;
+
+/** A source and its API client; no client means signed out there. */
+export interface SourceConnection {
+  source: Source;
+  client: Client | null;
+  /** How the band names the server's mode: "Local", "Public", "Hosted". */
+  mode?: string;
+}
+
+/** What was last loaded of a source. */
+export interface Loaded {
+  /** The rows, and the order they keep on screen. */
+  view: LibraryView;
+  machines: Machine[];
+  signedIn: boolean;
+  reachable: boolean;
+  lastOk?: number;
+  /** These rows are the kept ones from an earlier run: the server has not answered yet. */
+  fromKept?: boolean;
+  /** The filter query these rows were loaded with, so a reload keeps the same rows. */
+  query: string;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** Counts as they were when nobody asks the server any more: only the rows at hand count. */
+function savedView(v: LibraryView): LibraryView {
+  return { ...v, next: undefined, sessions: undefined };
+}
+
+/** What the screen gets of a source: its rows, and its computers with who is online. */
+export function sourceLibrary(conn: SourceConnection, l: Loaded, now: number): SourceLibrary {
+  const machines: LibraryMachine[] = l.machines.map((m) => {
+    // Out of reach, nobody can say who is online now: only when each was last seen.
+    const online = l.reachable && m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
+    return { id: m.id, name: m.name, online, ...(online || !m.last_seen_at ? {} : { seenAgo: timeAgo(m.last_seen_at, now) }) };
+  });
+  const mode = conn.mode ?? (conn.source.id === sourceId(HOSTED_URL) ? "Hosted" : "Local");
+  const view = l.reachable && !l.fromKept ? l.view : savedView(l.view);
+  const staleFor = !l.reachable && l.lastOk ? timeAgo(l.lastOk, now) : undefined;
+  return {
+    source: { id: conn.source.id, name: conn.source.name, host: hostOf(conn.source.url), mode },
+    signedIn: l.signedIn,
+    reachable: l.reachable,
+    ...(staleFor ? { staleFor } : {}),
+    items: view.items,
+    starred: view.starred,
+    ...(view.counts ? { counts: view.counts } : {}),
+    view,
+    machines,
+  };
+}

@@ -1,0 +1,54 @@
+/** The parts of the library that load just after its rows show (bundle budget). */
+import { Suspense, useState, type ComponentType, type ReactNode } from "react";
+import { GROUP_OPTIONS } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { Icon } from "@cadenza/ui-web";
+import { lazy } from "../../app/lazy.ts";
+
+type Late = typeof import("./late.ts");
+let late: Late | undefined;
+
+/** @internal Exported for the tests. */
+export async function loadLate(): Promise<Late> {
+  late = await import("./late.ts");
+  return late;
+}
+
+/** A part from there; `meanwhile` holds its place until it has loaded. */
+function part<P extends object>(pick: (m: Late) => ComponentType<P>, meanwhile?: (p: P) => ReactNode): ComponentType<P> {
+  const Loading = lazy(() => loadLate().then((m) => ({ default: pick(m) }))) as unknown as ComponentType<P>;
+  return function LatePart(props: P) {
+    // One or the other for as long as it is on screen: changing it would close an open menu.
+    const [Part] = useState(() => (late ? pick(late) : Loading));
+    return (
+      <Suspense fallback={meanwhile?.(props)}>
+        <Part {...props} />
+      </Suspense>
+    );
+  };
+}
+
+export const FilterMenu = part(
+  (m) => m.FilterMenu,
+  (p) => (
+    <button type="button" className="chip fbtn" aria-label={S.library.filter} disabled>
+      <Icon name="funnel" size={14} />
+      {!p.compact && <span>{S.library.filter}</span>}
+      {!p.compact && <Icon name="down" size={12} />}
+    </button>
+  ),
+);
+export const GroupByMenu = part(
+  (m) => m.GroupByMenu,
+  (p) => (
+    <button type="button" className="grp-btn" aria-label={S.library.groupBy} disabled>
+      <Icon name="lines" />
+      {!p.compact && <span>{GROUP_OPTIONS.find((g) => g.id === p.groupBy)?.label}</span>}
+    </button>
+  ),
+);
+export const LibraryEmpty = part((m) => m.LibraryEmpty);
+export const NewPill = part((m) => m.NewPill);
+export const RecentList = part((m) => m.RecentList);
+export const ResultWords = part((m) => m.ResultWords);
+export const RowMenu = part((m) => m.RowMenu);

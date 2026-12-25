@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@cadenza/app-transport";
-import { fileResolver, storedType, toUploadItems } from "./files.ts";
+import { fileResolver } from "./files.ts";
+import { storedType, toUploadItems } from "./sendFiles.ts";
 import { fakeConverter, fakeFetch } from "./test/helpers.tsx";
 
 describe("fileResolver", () => {

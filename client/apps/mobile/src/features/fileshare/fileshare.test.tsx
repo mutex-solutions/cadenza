@@ -120,6 +120,7 @@ describe("OpenFileSheet", () => {
     await renderInApp(<OpenFileSheet visible onClose={jest.fn()} />, { client, shell });
     await fireEvent.press(screen.getByTestId("open-file-choose"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
+    expect(shell.sources.library.returned).toHaveBeenCalledWith("src1", "t9");
   });
 
   it("asks before opening a file from someone new", async () => {
@@ -196,14 +197,16 @@ describe("SaveCopySheet", () => {
     const fetchMock = jest.fn(async (_url: string) => ({ ok: true, blob: async () => new Blob(["x"]) }));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     jest.mocked(uploadFiles).mockResolvedValue([REF]);
-    const sources = two(
-      { client, signedIn: true, source: { id: "home", name: "Home", url: "http://cz.test" } },
-      { client: dest, signedIn: true },
-    );
+    const returned = jest.fn();
+    const sources = {
+      ...two({ client, signedIn: true, source: { id: "home", name: "Home", url: "http://cz.test" } }, { client: dest, signedIn: true }),
+      library: { returned },
+    };
     const shell = fakeShell({ sources: sources as never });
     await renderInApp(<SaveCopySheet from={{ source: "home", id: "t1", title: "Plan" }} onClose={jest.fn()} />, { client, shell });
     await fireEvent.press(screen.getByTestId("save-copy"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "other", id: "c1" }));
+    expect(returned).toHaveBeenCalledWith("other", "c1");
     expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x");
     expect(uploadFiles).toHaveBeenCalledWith(dest, [expect.objectContaining({ name: "plan.cadenza" })]);
     expect(dest.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true, source: "http://cz.test" } });

@@ -1,36 +1,40 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, LayoutAnimation, RefreshControl, StyleSheet, View } from "react-native";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { linkOpened, rowNewLabel, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
+import { isFiltering, linkOpened, rowNewLabel, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
-import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
-import { Icon } from "../../ui/Icon";
+import { LinkButton } from "../../ui/LinkButton";
 import { Sheet } from "../../ui/Sheet";
+import { BoxRow, type BoxActions } from "./BoxRow";
 import { EmptyState } from "./EmptyState";
 import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
 import { ItemRow, type RowPlace } from "./ItemRow";
-import { emptyMessage, listedRows, signedOutOfAll } from "./libraryEmpty";
+import { emptyMessage, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
 import { RecentSection } from "./RecentSection";
-import { RowHeading } from "./RowHeading";
-import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
+import { RowMenuSheet } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
+import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
 import { SignedOut } from "./SignedOut";
+import { useAlwaysShown } from "./useAlwaysShown";
+import { useBringIntoView } from "./useBringIntoView";
+import { useFolded } from "./useFolded";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
+import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
 import { useShareRequests } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
-import { NewPill, useNewItems } from "./NewPill";
+import { NewPill } from "./NewPill";
 import { useScrollKeep, type ScrollKeep } from "./useScrollKeep";
 
 /** What the library asks of the screen around it. */
@@ -45,11 +49,7 @@ export interface LibraryScreenProps {
   onOpenLink: (text: string) => void;
   onSignIn: (sourceId: string) => void;
   /** Copy link and Who can read from a row's menu. */
-  menu: {
-    copyLink: (source: string, id: string) => void;
-    access: (source: string, id: string) => void;
-    share?: (source: string, id: string, title: string) => void;
-  };
+  menu: RowMenuLinks;
 }
 
 /** The library: every source merged, with filters, share requests, pull to refresh and a row menu on long-press. */
@@ -58,7 +58,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const { sources, toast, recent } = useShell();
   const state = useLibrary();
   const opened = useRecent();
-  const [groupBy, setGroupBy] = useGroupByPref();
+  const [groupBy, setGroupBy] = useGroupByPref(sources.library);
   const [sheet, setSheet] = useState<"filter" | "group" | null>(null);
   const [menuItem, setMenuItem] = useState<{ source: string; item: LibraryItem } | null>(null);
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
@@ -70,33 +70,46 @@ export function LibraryScreen(props: LibraryScreenProps) {
     },
     [recent, setFilter],
   );
-  const view = useLibraryView(state, groupBy, setFilter);
+  const { selected, onSignIn } = props;
+  const { folded, toggle } = useFolded();
+  const { always, fold, showNew, forget } = useAlwaysShown(state, selected, toggle);
+  const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
   const shares = useShareRequests();
   const { senders } = shares;
   const list = useRef<FlatList<LibraryRow>>(null);
-  const [offset, setOffset] = useState(0);
   const kept = useScrollKeep(list, props.scroll);
-  const ids = useMemo(() => view.rows.flatMap((r) => (r.kind === "item" ? [r.item.id] : [])), [view.rows]);
-  const items = useMemo(() => state.libs.flatMap((l) => (l.signedIn ? l.items : [])), [state.libs]);
-  const fresh = useNewItems(items, offset, state.loading);
-  useEaseIn(ids);
+  const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
+  const hidden = signedOut.length > 0;
+  const rows = useMemo(() => (hidden ? [] : listedRows(view.rows, state.filter)), [hidden, view.rows, state.filter]);
+  const into = useBringIntoView(list, rows);
+  const boxes = useMemo<BoxActions>(
+    () => ({
+      signIn: onSignIn,
+      fold,
+      toggle: (source, box) => sources.library.toggleBox(source, box),
+      more: (source, box) => void sources.library.showMore(source, box),
+      fewer: (source, box) => sources.library.showFewer(source, box, selected?.source === source ? selected.id : undefined),
+    }),
+    [sources.library, fold, onSignIn, selected],
+  );
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
 
   const renderRow = useCallback(
     ({ item: r, index }: { item: LibraryRow; index: number }) => {
-      if (r.kind !== "item") return <RowHeading row={r} onSignIn={props.onSignIn} />;
+      if (r.kind !== "item") return <BoxRow row={r} rows={rows} index={index} actions={boxes} foldable={!isFiltering(state.filter)} />;
       const name = r.showSource ? state.libs.find((l) => l.source.id === r.sourceId)?.source.name : undefined;
-      const sel = props.selected?.source === r.sourceId && props.selected.id === r.item.id;
+      const sel = selected?.source === r.sourceId && selected.id === r.item.id;
       return (
         <ItemRow
           item={r.item}
           sourceName={name}
           selected={sel}
-          place={placeOf(view.rows, index)}
+          place={placeOf(rows, index)}
           now={view.now}
           thumbs={sources.conns[r.sourceId]?.thumbs}
           newLabel={rowNewLabel(r.item, opened.entries, r.sourceId)}
+          done={r.done}
           from={r.item.author === "shared" ? senders[`${r.sourceId}/${r.item.id}`] : undefined}
           onOpen={(it) => {
             if (it.author === "shared" && it.shared_url) {
@@ -109,7 +122,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         />
       );
     },
-    [props, state.libs, view.now, view.rows, opened.entries, recent, sources.conns, senders],
+    [props, selected, state.libs, view.now, rows, boxes, state.filter, opened.entries, recent, sources.conns, senders],
   );
   const openRecent = (e: RecentEntry) => {
     if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);
@@ -122,40 +135,20 @@ export function LibraryScreen(props: LibraryScreenProps) {
     toast(text, () => recent.restore(before));
   };
   const showingRecent = opened.showing;
-  const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
   const requests = view.query.trim() || showingRecent || signedOut.length ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
-  const rows = signedOut.length ? [] : listedRows(view.rows, state.filter);
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   // Until a source you are signed in to has loaded, a count of 0 would be wrong.
   const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
-  const src = menuItem?.source ?? "";
-  const setPublished = (source: string, id: string, on: boolean) => {
-    const client = sources.conns[source]?.client;
-    if (!client) return;
-    client.call(on ? "artifact-publish" : "artifact-unpublish", { params: { id } }).then(
-      () => {
-        void sources.library.reload(source);
-        toast(on ? "Published again" : "Unpublished", () => setPublished(source, id, !on));
-      },
-      (e: unknown) => toast(errorText(e)),
-    );
-  };
-  const actions: RowMenuActions = {
-    copyLink: (it) => props.menu.copyLink(src, it.id),
-    access: (it) => props.menu.access(src, it.id),
-    share: props.menu.share ? (it) => props.menu.share?.(src, it.id, it.title) : undefined,
-    rename: (it) => setManaged({ source: src, item: it, action: "rename" }),
-    remove: (it) => setManaged({ source: src, item: it, action: "delete" }),
-    report: (it) => setManaged({ source: src, item: it, action: "report" }),
-    publish: (it, on) => setPublished(src, it.id, on),
-    star: (it, on) => {
-      if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);
-    },
-    toast: (t) => toast(t),
+  const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged);
+  const loadMore = () => state.libs.forEach((l) => void sources.library.loadMore(l.source.id));
+  // You took over: the list stays where you put it.
+  const touched = () => {
+    kept.stop();
+    into.stop();
   };
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
@@ -163,13 +156,16 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ref={list}
         testID="library"
         onScroll={(e) => {
-          setOffset(e.nativeEvent.contentOffset.y);
           kept.onScroll(e.nativeEvent.contentOffset.y);
         }}
-        onScrollBeginDrag={kept.stop}
-        onTouchStart={kept.stop}
+        onScrollBeginDrag={touched}
+        onTouchStart={touched}
         onLayout={(e) => kept.onLayout(e.nativeEvent.layout.height)}
-        onContentSizeChange={(_, h) => kept.onContentSize(h)}
+        onContentSizeChange={(_, h) => {
+          kept.onContentSize(h);
+          into.onDrawn();
+        }}
+        onScrollToIndexFailed={into.onFailed}
         initialNumToRender={kept.firstRows}
         scrollEventThrottle={200}
         keyboardShouldPersistTaps="handled"
@@ -221,14 +217,14 @@ export function LibraryScreen(props: LibraryScreenProps) {
               </Text>
             ) : null}
             {props.sidebar || showingRecent ? null : <DraftRows now={view.now} />}
-            {requests.length ? (
-              <View style={styles.shareHead} accessible accessibilityRole="header" accessibilityLabel={S.sharing.requests}>
-                <Icon name="users" size={16} color={colors.accent} />
-                <Text style={[styles.shareTitle, { color: colors.text }]}>{S.sharing.requests}</Text>
-              </View>
-            ) : null}
+            {requests.length ? <ShareRequestsHead /> : null}
             {!view.query.trim() && shares.error && !offline.length ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
+            ) : null}
+            {rows.length && !showingRecent && nothingNeedsYou(state.libs, state.filter) ? (
+              <Text testID="nothing-needs-you" accessibilityLiveRegion="polite" style={[styles.note, { color: colors.text }]}>
+                {S.library.nothingNeedsYou}
+              </Text>
             ) : null}
             {requests.map((r, i) => (
               <ShareRequestRow
@@ -257,6 +253,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           <RefreshControl
             refreshing={state.refreshing}
             onRefresh={() => {
+              forget();
               void sources.library.refresh();
               shares.reload();
             }}
@@ -264,15 +261,22 @@ export function LibraryScreen(props: LibraryScreenProps) {
             tintColor={colors.accent}
           />
         }
-        onEndReached={() => state.libs.forEach((l) => void sources.library.loadMore(l.source.id))}
+        onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        ListFooterComponent={<View style={styles.foot} />}
+        ListFooterComponent={
+          <View style={styles.foot}>
+            {/* Folded rows add no height, so the end may never be reached by scrolling. */}
+            {!showingRecent && state.libs.some((l) => l.reachable && l.view?.next) ? (
+              <LinkButton testID="load-more" label={S.library.loadMore} onPress={loadMore} />
+            ) : null}
+          </View>
+        }
       />
       <NewPill
-        count={fresh.count}
+        count={showingRecent ? 0 : view.waiting}
         onPress={() => {
-          fresh.clear();
-          list.current?.scrollToOffset({ offset: 0, animated: true });
+          const row = showNew();
+          if (row) into.bring(row);
         }}
       />
       <FilterSheet
@@ -307,19 +311,5 @@ function placeOf(rows: readonly LibraryRow[], i: number): RowPlace {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   note: { fontFamily: MONO, fontSize: 13, paddingHorizontal: 16, paddingTop: 12 },
-  foot: { height: 48 },
-  shareHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 22, paddingBottom: 10, paddingHorizontal: 16 },
-  shareTitle: { fontFamily: MONO, fontSize: 16, lineHeight: 22, fontWeight: "500" },
+  foot: { minHeight: 48, alignItems: "center" },
 });
-
-/**
- * New rows ease in instead of the list jumping: the next layout change animates when rows arrive.
- * @internal Exported for its tests.
- */
-export function useEaseIn(ids: readonly string[]): void {
-  const seen = useRef<number | null>(null);
-  useEffect(() => {
-    if (seen.current !== null && ids.length > seen.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    seen.current = ids.length;
-  }, [ids]);
-}

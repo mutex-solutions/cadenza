@@ -268,8 +268,82 @@
   font-weight: 400;
   color: var(--muted);
 }
-.sess + .sess {
+.sess + .sess,
+.older {
   margin-top: 0.875rem;
+}
+/* What waits inside a heading or a folded line. */
+.waits b {
+  color: var(--pencilText);
+  font-weight: 600;
+}
+.sess .waits {
+  display: block;
+  margin: -0.375rem 0 0.5rem 0.125rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+/* Where a heading is narrow, what waits has its own line, so the name stays whole. */
+.compact .mach .waits {
+  flex-basis: 100%;
+}
+.lib-list:not(.compact) .mach .note + .waits::before {
+  content: "· ";
+}
+@media (max-width: 30rem) {
+  .mach .fold {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .mach .waits {
+    flex-basis: 100%;
+  }
+  .lib-list:not(.compact) .mach .note + .waits::before {
+    content: none;
+  }
+}
+/* An old session's heading and the line over all of them open in place. */
+.older-h,
+.sess-fold {
+  width: 100%;
+  min-height: 2rem;
+  text-align: left;
+  color: var(--text2);
+}
+.older-h {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+.older-h .waits {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.older-h:hover,
+.sess-fold:hover {
+  color: var(--ink);
+}
+.older-h > svg,
+.sess-fold .sess-h > svg {
+  flex: none;
+}
+[aria-expanded="true"].older-h > svg,
+[aria-expanded="true"].sess-fold .sess-h > svg {
+  transform: rotate(90deg);
+}
+.older .sess {
+  margin: 0.5rem 0 0 0.75rem;
+}
+.box-more {
+  display: flex;
+  gap: 1rem;
+  padding: 0.5rem 0.125rem 0;
+  font-size: 0.8125rem;
+}
+.lib-zero {
+  margin: 1rem 0 0;
+  color: var(--text2);
 }
 .sess-h {
   display: flex;
@@ -499,6 +573,17 @@
   box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
 }
 
+/* In the sidebar it stays above the rows as they scroll. */
+.side-list .newpill {
+  position: sticky;
+  top: 0.5rem;
+  display: flex;
+  width: fit-content;
+  margin: 0.25rem auto;
+  transform: none;
+  left: auto;
+}
+
 .rtx {
   display: flex;
   flex-direction: column;
@@ -660,7 +745,8 @@
 }
 .compact .mach,
 .compact .mach .fold {
-  gap: 0.375rem;
+  flex-wrap: wrap;
+  gap: 0 0.375rem;
 }
 /* No gap above the list while nothing is filtered: the empty result line takes no room in the sidebar. */
 .sidebar .lt-sub:empty {

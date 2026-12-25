@@ -103,11 +103,12 @@ export function ArtifactDialogs({
               if (withCopies) library.changed();
               throw error;
             });
+            library.removed(id);
             navigate("/");
             showDeleted(
               deleted,
               (text, undo) => toaster.show(text, undo),
-              () => library.changed(),
+              () => library.returned(id),
             );
           }}
         />

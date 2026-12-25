@@ -2,6 +2,7 @@ import { jest } from "@jest/globals";
 import type { ReactNode } from "react";
 import {
   EMPTY_FILTER,
+  type GroupBy,
   type LibraryFilter,
   type RecentStore,
   type Source,
@@ -52,6 +53,14 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
     loadMore: jest.fn(async (_id: string) => undefined),
     reload: jest.fn(async (_id?: string) => undefined),
     star: jest.fn(async (_id: string, _artifact: string, _on: boolean) => undefined),
+    setGroupBy: jest.fn((_by: GroupBy) => undefined),
+    showNew: jest.fn((): { source: string; id: string } | undefined => undefined),
+    showMore: jest.fn(async (_id: string, _box: string) => undefined),
+    showFewer: jest.fn((_id: string, _box: string, _keep?: string) => undefined),
+    toggleBox: jest.fn((_id: string, _box: string) => undefined),
+    reveal: jest.fn((_id: string, _artifact: string) => undefined),
+    removed: jest.fn((_id: string, _artifact: string) => undefined),
+    returned: jest.fn((_id: string, _artifact: string) => undefined),
     markSeen: jest.fn((_id: string, _artifact: string) => undefined),
     /** Changes the state, as a reload or a live update would. */
     emit: (next: Partial<SourcesLibraryState>) => {

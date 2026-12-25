@@ -139,10 +139,22 @@ export {
 } from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
-export { ALSO_OPTIONS, GROUP_OPTIONS, NO_FILTERS, WHO_OPTIONS, isFiltered, menuFilterCount, toggleAlso } from "./library/filters.ts";
+export { BOX_ROWS } from "./library/boxKeys.ts";
+export { waitingWords } from "./library/boxes.ts";
+export type { Waits } from "./library/boxes.ts";
+export {
+  ALSO_OPTIONS,
+  GROUP_OPTIONS,
+  NO_FILTERS,
+  WHO_OPTIONS,
+  hasBoxes,
+  isFiltered,
+  menuFilterCount,
+  toggleAlso,
+} from "./library/filters.ts";
 export type { GroupBy, LibraryFilters } from "./library/filters.ts";
 export { buildSections, rowOrder } from "./library/sections.ts";
-export type { Section, SessionBlock } from "./library/sections.ts";
+export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
 export {
   agentInitials,
   emptyText,
@@ -170,9 +182,8 @@ export {
   sourceFilterTags,
 } from "./library/sourceFilter.ts";
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
-export { arrivals } from "./library/arrivals.ts";
 export { libraryRows } from "./library/rows.ts";
-export type { LibraryRow, SourceLibrary } from "./library/rows.ts";
+export type { LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
 export type { KeptLibraries, KeptLibrary, SourcesLibraryState } from "./library/sourcesStore.ts";

@@ -33,8 +33,12 @@ function show(rows: LibraryRow[]): string[] {
         return `## ${r.title}${r.detail ? ` — ${r.detail}` : ""}`;
       case "session":
         return `> ${r.agent} ${r.repo} ${r.when}`;
+      case "older":
+        return `Older sessions · ${r.count}${r.open ? " [open]" : ""}`;
+      case "more":
+        return `+${r.more} ${r.what}${r.fewer ? " -fewer" : ""}`;
       case "item":
-        return `${r.item.id}${r.showSource ? " +source" : ""}`;
+        return `${r.item.id}${r.showSource ? " +source" : ""}${r.done ? " done" : ""}`;
     }
   });
 }

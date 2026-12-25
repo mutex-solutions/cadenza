@@ -6,11 +6,9 @@ import { Link } from "../../app/router.tsx";
 import { useEnterList } from "../../app/rowKeys.ts";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
-import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
-import { NewPill } from "./NewPill.tsx";
-import { RecentList } from "./RecentList.tsx";
+import { GroupByMenu, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useAllCounts } from "./allCounts.ts";
@@ -64,7 +62,7 @@ export default function LibraryPage() {
               </Suspense>
             )}
             <ResultLine state={state} />
-            <NewPill items={state.items} />
+            <NewPill state={state} />
             <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />
             <SourceList />
             <SourceBands compact={false} homeState={state} home={<LibraryList state={state} compact={false} />} />

@@ -25,7 +25,8 @@ describe("RowHeading", () => {
   it("shows a machine with its online dot, and a plain group, with no Markdown marks", async () => {
     const machine = { kind: "group", key: "g", sourceId: "s", title: "vm0", detail: "online · 1 session", online: true } as const;
     const view = await render(<RowHeading row={machine} onSignIn={() => undefined} />);
-    expect(screen.getByText("vm0").parent?.props.numberOfLines).toBe(1);
+    // It wraps: "3 sessions" at its end is never cut off.
+    expect(screen.getByText("vm0").parent?.props.numberOfLines).toBeUndefined();
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
     expect(screen.getByText("online")).toHaveStyle({ color: "#1B6E3F" });
     await view.rerender(
@@ -42,6 +43,7 @@ describe("RowHeading", () => {
       agent: "Claude Code",
       agentId: "claude-code",
       repo: "shop-web",
+      box: "s:s",
       short: "3f2a",
       when: "2 h",
     } as const;
@@ -49,5 +51,17 @@ describe("RowHeading", () => {
     expect(screen.getByRole("header", { name: "Claude Code, shop-web, 2 h" })).toBeTruthy();
     expect(screen.getByText("CC")).toHaveStyle({ color: "#B4530B" });
     expect(screen.getByText("3f2a · 2 h")).toBeTruthy();
+  });
+  it("says what waits in a computer without counting its artifacts, and folds on tap", async () => {
+    const onFold = jest.fn();
+    const machine = { kind: "group", key: "g", sourceId: "s", title: "vm0", detail: "online · 3 sessions", online: true } as const;
+    const waits = { total: 12, unread: 4, needsYou: 2 };
+    await render(<RowHeading row={{ ...machine, waits, folded: true }} onSignIn={() => undefined} onFold={onFold} />);
+    const heading = screen.getByRole("header", { name: "vm0, online · 3 sessions, 4 unread · 2 need you" });
+    expect(heading.props.accessibilityState).toEqual({ expanded: false });
+    expect(screen.getByText("2 need you")).toHaveStyle({ fontWeight: "600" });
+    await fireEvent.press(heading);
+    expect(onFold).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
 });

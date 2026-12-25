@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
 import LibraryPage from "./LibraryPage.tsx";
+import { loadLate } from "./lazy.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
 const routes = {
@@ -14,6 +15,8 @@ function queries(f: ReturnType<typeof makeServices>["f"]) {
   return f.of("GET", "/api/v1/library").map((c) => new URL(c.url, "http://x").searchParams);
 }
 
+// A test here presses the menus at once.
+beforeAll(async () => void (await loadLate()));
 beforeEach(() => history.replaceState(null, "", "/"));
 
 describe("full-page library", () => {
@@ -236,8 +239,8 @@ describe("full-page library", () => {
     const row = await screen.findByRole("link", { name: /^Onboarding flow/ });
     expect(row.getAttribute("href")).toBe("https://home.example/s/slug-1");
     fireEvent.click(screen.getByRole("button", { name: "More for Onboarding flow" }));
-    expect(screen.queryByRole("menuitem", { name: /Star/ })).toBeNull();
     expect(await screen.findByRole("menuitem", { name: "Copy id for agents" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /Star/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
   });
 });

@@ -27,7 +27,7 @@ import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { untilLoaded } from "./staleChunks.ts";
-import { useServices } from "./services.tsx";
+import { sendingFiles, useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 
@@ -144,7 +144,9 @@ function SignedIn() {
   }, [resetSession, sync]);
 
   useEffect(() => {
-    if (auth === "in") signedOut().catch(() => undefined);
+    if (auth !== "in") return;
+    signedOut().catch(() => undefined);
+    sendingFiles().catch(() => undefined);
   }, [auth]);
 
   // Settings sync (when this browser turned it on) runs while signed in; it

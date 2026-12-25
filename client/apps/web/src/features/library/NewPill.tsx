@@ -1,55 +1,48 @@
-/**
- * The "1 new artifact" pill on the full-page library while you are scrolled down; a click brings the newest into
- * view (under its machine, so not always at the top). It stays until you scroll back up or click it.
- */
-import { useEffect, useRef, useState } from "react";
-import { arrivals } from "@cadenza/app-state";
+// "3 new · Show": new artifacts wait behind this button, so rows never move under your hand. One for every source shown.
+import { useEffect, useState } from "react";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import type { LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+import { useSources } from "../sources/useSources.ts";
 
-/** Scrolled further than this (px), arrivals are out of sight. */
-const scrolledDown = 120;
+const newest = (rows: LibraryItem[]) =>
+  rows.reduce<LibraryItem | undefined>((a, b) => (a && a.updated_at >= b.updated_at ? a : b), undefined);
 
-export function NewPill({ items }: { items: readonly LibraryItem[] }) {
-  const seen = useRef<{ ids: Set<string>; newest: number } | null>(null);
-  const [fresh, setFresh] = useState<string[]>([]);
-  const count = fresh.length;
-
-  useEffect(() => {
-    const prev = seen.current;
-    const newest = items.reduce((m, it) => (it.updated_at > m ? it.updated_at : m), prev?.newest ?? 0);
-    if (!prev) {
-      if (items.length) seen.current = { ids: new Set(items.map((it) => it.id)), newest };
-      return;
-    }
-    const added = arrivals(prev.ids, prev.newest, items);
-    for (const it of items) prev.ids.add(it.id);
-    prev.newest = newest;
-    if (added.length && window.scrollY > scrolledDown) setFresh((f) => [...added, ...f]);
-  }, [items]);
+export function NewPill({ state }: { state: LibraryState }) {
+  const { homeLibrary, sources } = useServices();
+  const st = useSources();
+  // The row to bring into view once the new order is on screen.
+  const [target, setTarget] = useState<{ id: string; list: Element }>();
+  const home = st.only === null || st.only === "home";
+  const others = st.sources.filter((v) => st.only === null || st.only === v.source.id);
+  const count = others.reduce((n, v) => n + v.waiting, home ? state.view.waiting.length : 0);
 
   useEffect(() => {
-    if (!count) return;
-    const atTop = () => window.scrollY <= scrolledDown && setFresh([]);
-    window.addEventListener("scroll", atTop, { passive: true });
-    return () => window.removeEventListener("scroll", atTop);
-  }, [count]);
+    if (!target) return;
+    // Under a group folded by hand it has no row on screen: then the top of the list.
+    const row = target.list.querySelector<HTMLElement>(`[data-row="${CSS.escape(target.id)}"]`);
+    if (!row) return target.list.scrollIntoView?.();
+    row.focus({ preventScroll: true });
+    row.scrollIntoView?.({ block: "center" });
+  }, [target]);
 
   if (!count) return null;
   return (
     <button
       type="button"
       className="newpill"
-      onClick={() => {
-        const row = document.querySelector(`[data-row="${CSS.escape(fresh[0] ?? "")}"]`);
-        setFresh([]);
-        if (row) row.scrollIntoView({ block: "center" });
-        else window.scrollTo({ top: 0 });
+      aria-label={S.library.newShowLabel(count)}
+      onClick={(e) => {
+        const list = e.currentTarget.closest("main, aside");
+        const own = home ? homeLibrary.sort() : undefined;
+        const row = newest([...(own ? [own] : []), ...sources.sortShown()]);
+        if (row && list) setTarget({ id: row.id, list });
       }}
     >
       <Icon name="up" size={16} />
-      {S.library.newArtifacts(count)}
+      {S.library.newShow(count)}
     </button>
   );
 }

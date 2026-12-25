@@ -1,0 +1,404 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@cadenza/app-transport";
+import type { LibraryItem } from "@cadenza/app-transport/api";
+import { fakeLibrary, libItem, yourItem } from "../test/library.ts";
+import { hasBoxes, NO_FILTERS } from "./filters.ts";
+import { buildSections, rowOrder } from "./sections.ts";
+import { LibraryStore } from "./store.ts";
+
+const DAY = 24 * 3600_000;
+const NOW = 100 * DAY;
+
+const run = (n: number, prefix: string, extra: Partial<LibraryItem> = {}, at = NOW - 1_000) =>
+  Array.from({ length: n }, (_, i) => libItem(`${prefix}${i + 1}`, { updated_at: at - i, ...extra }));
+
+function setup(rows: LibraryItem[], o: { pageSize?: number; countsSessions?: boolean } = {}) {
+  const server = fakeLibrary(rows, o);
+  const store = new LibraryStore({ client: server.client, pageSize: o.pageSize ?? 50, debounceMs: 10, now: () => NOW });
+  const sections = () => {
+    const s = store.getState();
+    const boxes = hasBoxes(s.filters, s.groupBy);
+    return buildSections(s.items, s.groupBy, { counts: s.counts, beyond: s.starred, view: s.view, boxes });
+  };
+  return {
+    server,
+    store,
+    sections,
+    /** The rows on screen, in order. */
+    shown: () => rowOrder(sections()).map((i) => i.id),
+    waiting: () => store.getState().view.waiting.map((i) => i.id),
+    box: (key: string) =>
+      sections()
+        .flatMap((s) => [...s.blocks, ...(s.older?.blocks ?? [])])
+        .find((b) => b.key === key),
+    older: () => sections().find((s) => s.older)?.older,
+  };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("five rows, then more", () => {
+  it("shows five of a session, five more in place, and five again", async () => {
+    const t = setup([...run(12, "a"), ...run(2, "b", { session_id: "s2" }, NOW - 5_000)]);
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "a2", "a3", "a4", "a5", "b1", "b2"]);
+    expect(t.box("s:s1")).toMatchObject({ more: 5, fewer: false, waits: { total: 12, unread: 0, needsYou: 0 } });
+    await t.store.openBox("s:s1", 10);
+    expect(t.shown().slice(8)).toEqual(["a9", "a10", "b1", "b2"]);
+    expect(t.box("s:s1")).toMatchObject({ more: 2, fewer: true });
+    t.store.closeBox("s:s1");
+    expect(t.box("s:s1")?.items).toHaveLength(5);
+  });
+
+  it("limits Yours too, but never Starred", async () => {
+    const mine = Array.from({ length: 7 }, (_, i) => yourItem(`y${i + 1}`, { updated_at: NOW - i }));
+    const t = setup([...mine, ...run(6, "s", { starred: true })]);
+    await t.store.reload();
+    expect(t.shown()).toEqual(["s1", "s2", "s3", "s4", "s5", "s6", "y1", "y2", "y3", "y4", "y5"]);
+    expect(t.box("yours")).toMatchObject({ more: 2 });
+  });
+
+  it("has no limits while searching or filtering, or with Group by None", async () => {
+    const t = setup(run(8, "a", { needs_you: true }));
+    t.store.setFilters({ ...NO_FILTERS, need: true });
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toHaveLength(8);
+    t.store.setFilters({ ...NO_FILTERS, q: "Artifact" });
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toHaveLength(8);
+    t.store.setFilters(NO_FILTERS);
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toHaveLength(5);
+    t.store.setGroupBy("none");
+    expect(t.shown()).toHaveLength(8);
+  });
+
+  it("fetches the rest of one session alone, and keeps it over a reload", async () => {
+    const t = setup([...run(3, "b", { session_id: "s2" }, NOW), ...run(12, "a")], { pageSize: 6 });
+    await t.store.reload();
+    expect(t.box("s:s1")).toMatchObject({ more: 5, waits: { total: 12 } });
+    expect(t.box("s:s1")?.items).toHaveLength(3);
+    await t.store.openBox("s:s1", 10);
+    expect(t.server.asked.at(-1)).toMatchObject({ session: "s1" });
+    expect(t.box("s:s1")?.items.map((i) => i.id)).toEqual(run(10, "a").map((i) => i.id));
+    expect(t.store.getState().next).toBe("after:a3");
+    await t.store.reload();
+    expect(t.box("s:s1")?.items).toHaveLength(10);
+    expect(t.waiting()).toEqual([]);
+  });
+
+  it("keeps the button when the rest can't be fetched, and the next tap works", async () => {
+    const t = setup(run(12, "a"), { pageSize: 5 });
+    await t.store.reload();
+    t.server.fail = new ApiError("offline", "Can't reach", 0);
+    await t.store.openBox("s:s1", 10);
+    expect(t.store.getState().error?.message).toBe("Can't reach");
+    expect(t.box("s:s1")).toMatchObject({ more: 5 });
+    t.server.fail = undefined;
+    await t.store.openBox("s:s1", 10);
+    expect(t.box("s:s1")?.items).toHaveLength(10);
+  });
+
+  it("counts whole sessions from the server, and only loaded rows with an older server", async () => {
+    const rows = [...run(6, "a", { unread: true }), ...run(6, "c", { needs_you: true }, NOW - 5_000)];
+    const now = setup(rows, { pageSize: 8 });
+    await now.store.reload();
+    expect(now.box("s:s1")?.waits).toEqual({ total: 12, unread: 6, needsYou: 6 });
+    const old = setup(rows, { pageSize: 8, countsSessions: false });
+    await old.store.reload();
+    expect(old.box("s:s1")?.waits).toEqual({ total: 8, unread: 6, needsYou: 2 });
+  });
+});
+
+describe("old sessions", () => {
+  const old = (n: number) =>
+    Array.from({ length: n }, (_, i) => libItem(`o${i + 1}`, { session_id: `old${i + 1}`, updated_at: NOW - 3 * DAY - i }));
+
+  it("folds sessions without news for three days under one line, unless something needs you", async () => {
+    const rows = [libItem("new", { updated_at: NOW - 3 * DAY + 1 }), ...old(7)];
+    rows.push(libItem("ask", { session_id: "asks", updated_at: NOW - 9 * DAY, needs_you: true }));
+    rows[1] = { ...rows[1]!, unread: true };
+    const t = setup(rows);
+    await t.store.reload();
+    expect(t.shown()).toEqual(["new", "ask"]);
+    expect(t.older()).toMatchObject({ count: "7", open: false, waits: { total: 7, unread: 1, needsYou: 0 } });
+    t.store.toggleBox(t.older()!.key);
+    expect(t.older()).toMatchObject({ open: true, more: 2 });
+    expect(t.older()!.blocks.map((b) => b.open)).toEqual([false, false, false, false, false]);
+    t.store.toggleBox("s:old2");
+    expect(t.shown()).toEqual(["new", "ask", "o2"]);
+    t.store.toggleBox("s:old2");
+    expect(t.shown()).toEqual(["new", "ask"]);
+  });
+
+  it("says 9+ while the library has more pages", async () => {
+    const t = setup(old(12), { pageSize: 9 });
+    await t.store.reload();
+    expect(t.older()?.count).toBe("9+");
+  });
+
+  it("keeps an old session under the line when news come, until the order is made new", async () => {
+    const t = setup([libItem("a1", { updated_at: NOW }), ...old(2)]);
+    await t.store.reload();
+    t.server.put("o1", { updated_at: NOW, unread: true });
+    await t.store.reload();
+    expect(t.older()).toMatchObject({ count: "2", waits: { unread: 1 } });
+    t.store.sort();
+    expect(t.older()?.count).toBe("1");
+  });
+
+  it.each([true, false])("brings an old session out in its place when it starts to need you (counted: %s)", async (countsSessions) => {
+    const t = setup([libItem("a1", { updated_at: NOW }), ...old(3)], { countsSessions });
+    await t.store.reload();
+    // Opened and closed again by hand before.
+    t.store.toggleBox("s:old2");
+    t.store.toggleBox("s:old2");
+    t.server.put("o2", { updated_at: NOW + 1, needs_you: true });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "o2"]);
+    expect(t.older()?.count).toBe("2");
+    // Answered: it doesn't fold away under your finger.
+    t.server.put("o2", { needs_you: false });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "o2"]);
+  });
+
+  it("opens far enough for the artifact that is open", async () => {
+    const t = setup([...run(12, "a"), ...old(7)]);
+    await t.store.reload();
+    t.store.reveal("a7");
+    expect(t.box("s:s1")?.items).toHaveLength(10);
+    t.store.closeBox("s:s1", "a7");
+    expect(t.shown()).toContain("a7");
+    t.store.reveal("o6");
+    expect(t.shown()).toContain("o6");
+    const view = t.store.getState().view;
+    t.store.reveal("o6");
+    t.store.reveal("not-loaded");
+    expect(t.store.getState().view).toBe(view);
+  });
+});
+
+describe("rows stay where they are", () => {
+  it("changes rows in place and keeps new ones behind the button", async () => {
+    const t = setup([...run(3, "a"), ...run(1, "b", { session_id: "s2" }, NOW - 5_000)]);
+    await t.store.reload();
+    t.server.put("b1", { updated_at: NOW, title: "Changed", unread: true });
+    t.server.put("n1", { updated_at: NOW + 1 });
+    t.server.put("n2", { updated_at: NOW + 2 });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "a2", "a3", "b1"]);
+    expect(t.store.getState().items[3]).toMatchObject({ title: "Changed", unread: true });
+    expect(t.waiting()).toEqual(["n2", "n1"]);
+    // Headings count at once what waits behind the button; no button of the box offers it.
+    expect(t.box("s:s1")).toMatchObject({ waits: { total: 5 }, more: 0 });
+    expect(t.store.sort()?.id).toBe("n2");
+    expect(t.shown()).toEqual(["n2", "n1", "a1", "a2", "a3", "b1"]);
+    expect(t.waiting()).toEqual([]);
+  });
+
+  it("shows the first rows of an empty list without the button", async () => {
+    const t = setup([]);
+    await t.store.reload();
+    t.server.put("n1");
+    await t.store.reload();
+    expect(t.store.getState().items.map((i) => i.id)).toEqual(["n1"]);
+    expect(t.waiting()).toEqual([]);
+  });
+
+  it("does not call rows of further pages new", async () => {
+    const t = setup(run(6, "a"), { pageSize: 3 });
+    await t.store.reload();
+    t.server.drop("a2");
+    await t.store.reload();
+    expect(t.store.getState().items.map((i) => i.id)).toEqual(["a1", "a3", "a4"]);
+    await t.store.loadMore();
+    expect(t.store.getState().items.map((i) => i.id)).toEqual(["a1", "a3", "a4", "a5", "a6"]);
+    expect(t.waiting()).toEqual([]);
+  });
+
+  it("makes the order new when a filter changes", async () => {
+    const t = setup(run(2, "a"));
+    await t.store.reload();
+    t.server.put("n1", { updated_at: NOW });
+    await t.store.reload();
+    t.store.setFilters({ ...NO_FILTERS, who: "agents" });
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toEqual(["n1", "a1", "a2"]);
+  });
+
+  it("keeps the old order when a reload fails", async () => {
+    const t = setup(run(2, "a"));
+    await t.store.reload();
+    const { view } = t.store.getState();
+    t.server.fail = new ApiError("offline", "Can't reach", 0);
+    await t.store.reload();
+    expect(t.store.getState().view).toBe(view);
+  });
+});
+
+describe("under Needs you", () => {
+  async function asks() {
+    const t = setup(run(3, "a", { needs_you: true, open_questions: 1 }));
+    t.store.setFilters({ ...NO_FILTERS, need: true });
+    await vi.runAllTimersAsync();
+    return t;
+  }
+
+  it("keeps an answered row in its place as Done until the order is made new", async () => {
+    const t = await asks();
+    t.server.put("a2", { needs_you: false, open_questions: 0 });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "a2", "a3"]);
+    expect(t.store.getState().view.done).toEqual(["a2"]);
+    expect(t.store.getState().items[1]).toMatchObject({ needs_you: false, open_questions: 0 });
+    t.server.put("a2", { needs_you: true, updated_at: NOW });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "a2", "a3"]);
+    expect(t.store.getState().view.done).toEqual([]);
+    t.server.put("a2", { needs_you: false });
+    await t.store.reload();
+    t.store.sort();
+    expect(t.shown()).toEqual(["a1", "a3"]);
+  });
+
+  it("drops what was deleted or archived elsewhere, also a row that is Done, and keeps what it can't ask about", async () => {
+    const t = await asks();
+    t.server.drop("a1");
+    t.server.put("a2", { needs_you: false });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a2", "a3"]);
+    expect(t.store.getState().view.done).toEqual(["a2"]);
+    t.server.put("a2", { status: "archived" });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a3"]);
+    t.server.put("a3", { needs_you: false });
+    const { call } = t.server.client;
+    vi.spyOn(t.server.client, "call").mockImplementation(((name: string, o: never) =>
+      name === "thread-view" ? Promise.reject(new ApiError("internal", "Broken", 500)) : call(name as never, o)) as never);
+    await t.store.reload();
+    expect(t.store.getState().view.done).toEqual(["a3"]);
+  });
+
+  it("drops at once what you archive or delete yourself", async () => {
+    const t = await asks();
+    t.store.removed("a2");
+    expect(t.shown()).toEqual(["a1", "a3"]);
+    t.server.drop("a2");
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toEqual(["a1", "a3"]);
+    expect(t.store.getState().view.done).toEqual([]);
+  });
+});
+
+describe("the rest of a box", () => {
+  it("leaves when it was deleted elsewhere and the library now fits its pages", async () => {
+    const t = setup(run(7, "a"), { pageSize: 5 });
+    await t.store.reload();
+    await t.store.openBox("s:s1", 10);
+    expect(t.shown()).toHaveLength(7);
+    t.server.drop("a6");
+    t.server.drop("a7");
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "a2", "a3", "a4", "a5"]);
+  });
+
+  it("stays when it arrives while the list is being reloaded", async () => {
+    const t = setup(run(12, "a"), { pageSize: 5 });
+    await t.store.reload();
+    let more: Promise<void> | undefined;
+    t.server.meanwhile = () => {
+      t.server.meanwhile = undefined;
+      more = t.store.openBox("s:s1", 10);
+    };
+    await t.store.reload();
+    await more;
+    expect(t.shown()).toHaveLength(10);
+  });
+
+  it("doesn't bring back what you delete while it is on its way", async () => {
+    const t = setup(run(12, "a"), { pageSize: 5 });
+    await t.store.reload();
+    t.server.meanwhile = () => {
+      t.server.meanwhile = undefined;
+      t.server.drop("a2");
+      t.store.removed("a2");
+    };
+    await t.store.openBox("s:s1", 10);
+    expect(t.shown()).not.toContain("a2");
+    expect(t.shown()).toContain("a10");
+  });
+});
+
+describe("what you do yourself", () => {
+  it("leaves Starred at once when you unstar it, and is back in its place when the server refuses", async () => {
+    const t = setup(run(3, "a", { starred: true }));
+    t.store.setFilters({ ...NO_FILTERS, star: true });
+    await vi.runAllTimersAsync();
+    await t.store.setStar("a2", false);
+    expect(t.shown()).toEqual(["a1", "a3"]);
+    const { call } = t.server.client;
+    vi.spyOn(t.server.client, "call").mockImplementation(((name: string, o: never) =>
+      name === "unstar" ? Promise.reject(new ApiError("internal", "No", 500)) : call(name as never, o)) as never);
+    await expect(t.store.setStar("a1", false)).rejects.toThrow("No");
+    expect(t.shown()).toEqual(["a1", "a3"]);
+    expect(t.store.getState().items[0]?.starred).toBe(true);
+  });
+
+  it("leaves the list when you archive it, also one of archived ones when you restore it", async () => {
+    const t = setup(run(2, "a"));
+    await t.store.reload();
+    t.store.archived("a1", true);
+    expect(t.shown()).toEqual(["a2"]);
+    t.store.setFilters({ ...NO_FILTERS, also: ["archived"] });
+    await vi.runAllTimersAsync();
+    t.store.archived("a2", false);
+    expect(t.shown()).toEqual(["a1"]);
+    // Undo: back at once, in its place.
+    t.store.archived("a2", true);
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toEqual(["a1", "a2"]);
+  });
+
+  it("stays away when a reload from before it answers late", async () => {
+    const t = setup(run(3, "a"));
+    await t.store.reload();
+    t.server.meanwhile = () => {
+      t.server.meanwhile = undefined;
+      t.store.removed("a2");
+      t.server.drop("a2");
+    };
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "a3"]);
+    t.store.sort();
+    expect(t.shown()).toEqual(["a1", "a3"]);
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toEqual(["a1", "a3"]);
+  });
+
+  it("comes back to its place at once after Undo", async () => {
+    const t = setup(run(3, "a"));
+    await t.store.reload();
+    const row = t.server.rows.find((r) => r.id === "a2")!;
+    t.store.removed("a2");
+    t.server.drop("a2");
+    await vi.runAllTimersAsync();
+    t.server.put("a2", row);
+    t.store.returned("a2");
+    await vi.runAllTimersAsync();
+    expect(t.shown()).toEqual(["a1", "a2", "a3"]);
+    expect(t.waiting()).toEqual([]);
+  });
+
+  it("puts what you star on top of Starred, and leaves its session's numbers", async () => {
+    const t = setup([...run(3, "a"), libItem("s1", { starred: true, updated_at: NOW })]);
+    await t.store.reload();
+    await t.store.setStar("a3", true);
+    expect(t.shown()).toEqual(["a3", "s1", "a1", "a2"]);
+    expect(t.box("s:s1")?.waits?.total).toBe(2);
+    t.server.put("a3", { starred: true });
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a3", "s1", "a1", "a2"]);
+  });
+});

@@ -409,15 +409,7 @@ describe("SourceRegistry", () => {
   });
 
   it("reads a status from a library", () => {
-    const base = {
-      filters: NO_FILTERS,
-      groupBy: "client" as const,
-      items: [],
-      starred: [],
-      ready: true,
-      loading: false,
-      loadingMore: false,
-    };
+    const base = { ready: true };
     expect(statusOf(false, base)).toBe("signed-out");
     expect(statusOf(true, base)).toBe("ok");
     expect(statusOf(true, { ...base, ready: false })).toBe("loading");

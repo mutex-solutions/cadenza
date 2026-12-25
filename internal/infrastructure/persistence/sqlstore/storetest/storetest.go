@@ -134,6 +134,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"LibraryTieOrder":        testLibraryTieOrder,
 		"ReplyTieOrder":          testReplyTieOrder,
 		"LibraryRows":            testLibraryRows,
+		"LibrarySessionCounts":   testLibrarySessionCounts,
 		"LibraryPagesStable":     testLibraryPagesStable,
 		"Stars":                  testStars,
 		"OwnerArtifacts":         testOwnerArtifacts,

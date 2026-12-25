@@ -463,17 +463,4 @@ describe("LibraryScreen scrolling", () => {
     expect(to).not.toHaveBeenCalled();
     to.mockRestore();
   });
-  it("shows “1 new artifact” when a row arrives while scrolled down, and goes to the top on tap", async () => {
-    const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
-    const { library } = await setup();
-    await fireEvent.scroll(screen.getByTestId("library"), scrolled(600));
-    expect(screen.queryByTestId("new-pill")).toBeNull();
-    await act(async () => {
-      library.emit({ libs: [sourceLib("home", [libItem("n1", { title: "Fresh", updated_at: 9_000 }), ...items], { counts })] });
-    });
-    await fireEvent.press(screen.getByRole("button", { name: "1 new artifact" }));
-    expect(to).toHaveBeenCalledWith({ offset: 0, animated: true });
-    expect(screen.queryByTestId("new-pill")).toBeNull();
-    to.mockRestore();
-  });
 });

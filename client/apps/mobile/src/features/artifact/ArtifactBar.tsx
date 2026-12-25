@@ -47,10 +47,17 @@ export function ArtifactBar(props: {
     setMenu(false);
     f();
   };
+  /** What you archive or bring back moves in the library at once; the Archived filter shows the other half. */
+  function moved(id: string, archived: boolean) {
+    const { library } = sources;
+    if (archived === library.getState().filter.also.includes("archived")) library.returned(sourceId, id);
+    else library.removed(sourceId, id);
+  }
   async function setStatus(status: string) {
     if (!t) return;
     try {
       await client.call("thread-status", { params: { id: t.id }, body: { status } });
+      moved(t.id, status === "archived");
       props.onChanged();
       toast(status === "archived" ? "Archived" : "Reopened", () => void setStatus(status === "archived" ? "active" : "archived"));
     } catch (err) {

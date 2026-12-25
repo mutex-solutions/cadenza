@@ -62,6 +62,7 @@ describe("CanvasScreen", () => {
       query: { revision: 1 },
       signal: expect.anything(),
     });
+    expect(s.shell.sources.library.returned).toHaveBeenCalledWith("src1", "t9");
     expect(s.shell.toast).toHaveBeenCalledWith("Published. Only you can see it until you allow an agent");
     expect(screenReaderProblems()).toEqual([]);
   });

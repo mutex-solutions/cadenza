@@ -1,50 +1,46 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { NewPill } from "./NewPill.tsx";
-import { libItem } from "../../app/test/helpers.tsx";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { LibraryItem } from "@cadenza/app-transport/api";
+import LibraryPage from "./LibraryPage.tsx";
+import { Sidebar } from "./Sidebar.tsx";
+import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
-const old = libItem("t1", { updated_at: 1_000 });
-const fresh = libItem("t9", { updated_at: 2_000 });
-const older = libItem("t0", { updated_at: 500 });
+const NOW = Date.now();
+const rows = () => screen.getAllByRole("link", { name: /^Artifact/ }).map((l) => l.dataset.row);
 
-function scrollTo(y: number) {
-  Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+function setup(items: LibraryItem[]) {
+  const server = { items };
+  const { services } = makeServices({ "GET /api/v1/library": () => libPage(server.items) });
+  return { server, services, reload: () => act(() => services.library.reload()) };
 }
 
-afterEach(() => scrollTo(0));
+beforeEach(() => {
+  history.replaceState(null, "", "/");
+  localStorage.clear();
+});
 
-describe("NewPill", () => {
-  it("says how many arrived while scrolled down, and brings the newest into view on click", () => {
-    const { rerender } = render(<NewPill items={[old]} />);
-    scrollTo(600);
-    rerender(<NewPill items={[fresh, old]} />);
-    const pill = screen.getByRole("button", { name: "1 new artifact" });
-    const row = document.createElement("a");
-    row.dataset.row = "t9";
-    row.scrollIntoView = vi.fn();
-    document.body.append(row);
-    fireEvent.click(pill);
-    expect(row.scrollIntoView).toHaveBeenCalled();
-    row.remove();
+describe("the New button", () => {
+  it("keeps new artifacts out of the list until you ask, then shows them on top and goes there", async () => {
+    const t = setup([libItem("t2", { updated_at: NOW - 2 }), libItem("t1", { updated_at: NOW - 3 })]);
+    renderWith(<LibraryPage />, t.services);
+    await screen.findByRole("link", { name: /^Artifact t1/ });
+    t.server.items = [libItem("t9", { updated_at: NOW }), libItem("t1", { updated_at: NOW - 1 }), libItem("t2", { updated_at: NOW - 2 })];
+    await t.reload();
+    expect(rows()).toEqual(["t2", "t1"]);
+    const button = await screen.findByRole("button", { name: "1 new artifact. Show it." });
+    expect(button.textContent).toBe("1 new · Show");
+    fireEvent.click(button);
+    expect(rows()).toEqual(["t9", "t1", "t2"]);
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("t9"));
     expect(screen.queryByRole("button", { name: /new artifact/ })).toBeNull();
   });
 
-  it("stays until you scroll back up, and an older page loading is not an arrival", async () => {
-    vi.useFakeTimers();
-    const { rerender } = render(<NewPill items={[old]} />);
-    scrollTo(600);
-    rerender(<NewPill items={[fresh, old, older]} />);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(screen.getByRole("button", { name: "1 new artifact" })).toBeTruthy();
-    scrollTo(0);
-    fireEvent.scroll(window);
-    expect(screen.queryByRole("button", { name: /new artifact/ })).toBeNull();
-    vi.useRealTimers();
-  });
-
-  it("stays away at the top of the list, where the new row shows", () => {
-    const { rerender } = render(<NewPill items={[old]} />);
-    rerender(<NewPill items={[fresh, old]} />);
-    expect(screen.queryByRole("button", { name: /new artifact/ })).toBeNull();
+  it("is in the sidebar too", async () => {
+    const t = setup([libItem("t1")]);
+    renderWith(<Sidebar currentId="t1" />, t.services);
+    await screen.findByRole("link", { name: /^Artifact t1/ });
+    t.server.items = [libItem("t9", { updated_at: NOW }), libItem("t8", { updated_at: NOW }), libItem("t1")];
+    await t.reload();
+    expect((await screen.findByRole("button", { name: "2 new artifacts. Show them." })).textContent).toBe("2 new · Show");
   });
 });

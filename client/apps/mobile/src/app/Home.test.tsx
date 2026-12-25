@@ -149,6 +149,13 @@ describe("Home", () => {
     expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza");
   });
 
+  it("opens what you uploaded, which shows in the library at once", async () => {
+    const { shell } = await renderHome();
+    await act(() => last("Upload").onDone(HOME.id, "u1"));
+    expect(shell.sources.library.returned).toHaveBeenCalledWith(HOME.id, "u1");
+    expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: HOME.id, id: "u1" });
+  });
+
   it("opens a pasted link to a signed-in source, and Open a link closes", async () => {
     const { shell } = await renderHome();
     await act(() => last("Create").onLink());

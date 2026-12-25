@@ -195,6 +195,9 @@ func LibraryPageToSpec(v library.Page) spec.LibraryPage {
 		Next:   v.Next,
 		Counts: mapPtr(v.Counts, LibraryCountsToSpec),
 		AsOf:   v.AsOf,
+		Sessions: mapSlice(v.Sessions, func(c library.SessionCount) spec.LibrarySessionCount {
+			return spec.LibrarySessionCount(c)
+		}),
 	}
 }
 

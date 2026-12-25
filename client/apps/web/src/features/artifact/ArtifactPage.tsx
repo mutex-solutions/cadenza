@@ -211,10 +211,10 @@ export default function ArtifactPage({ id }: { id: string }) {
         const was = t?.status === "archived";
         void client.call("thread-status", status(!was)).then(
           () => {
-            library.changed();
+            library.archived(id, !was);
             notify.done(was ? S.toast.restored : S.toast.archived, async () => {
               await client.call("thread-status", status(was));
-              library.changed();
+              library.archived(id, was);
             });
           },
           (e: unknown) => show(e instanceof Error ? e.message : String(e)),

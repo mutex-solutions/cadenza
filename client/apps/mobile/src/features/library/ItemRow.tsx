@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { accessLabel, agentLabel, rowAccessibleLabel, rowNeed, rowStatus, rowWhat, shortAgo, type RowItem } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
@@ -15,6 +16,8 @@ export interface RowPlace {
   last: boolean;
 }
 
+const DONE: ReturnType<typeof rowStatus> = { text: S.library.done, needsYou: false, tone: "done" };
+
 /** One artifact in the library; tap opens it, long-press opens its menu. */
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
@@ -24,6 +27,8 @@ export const ItemRow = memo(function ItemRow(props: {
   selected?: boolean;
   /** What the new dot says to a screen reader; empty when there is no dot. */
   newLabel?: string;
+  /** Answered while Needs you is on: it keeps its place, says Done, and still opens. */
+  done?: boolean;
   place: RowPlace;
   now: number;
   /** The row's source's kept thumbnails, so its picture shows without the source. */
@@ -37,8 +42,8 @@ export const ItemRow = memo(function ItemRow(props: {
   const r = shape.groupRadius;
   const row = item as RowItem;
   // What waits for you, in the web's words (wants to read / publish too), else the thread's state.
-  const need = rowNeed(row);
-  const base = rowStatus(item, { showAgent: true });
+  const need = props.done ? undefined : rowNeed(row);
+  const base = props.done ? DONE : rowStatus(item, { showAgent: true });
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
   const what = rowWhat(row);

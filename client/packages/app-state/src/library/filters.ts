@@ -68,6 +68,11 @@ export function isFiltered(f: LibraryFilters): boolean {
   return f.q.trim() !== "" || f.need || f.star || !!f.session || menuFilterCount(f) > 0;
 }
 
+/** Whether the list shows boxes of five rows; a search, a filter and Group by None show every match. */
+export function hasBoxes(f: LibraryFilters, by: GroupBy): boolean {
+  return by !== "none" && !isFiltered(f);
+}
+
 /** Turns one Also choice on or off. */
 export function toggleAlso(f: LibraryFilters, a: Also): LibraryFilters {
   return { ...f, also: f.also.includes(a) ? f.also.filter((x) => x !== a) : [...f.also, a] };

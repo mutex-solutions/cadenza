@@ -1,22 +1,22 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { goneLine } from "./gone.ts";
-import { browserImageConverter, LibraryStore, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
+import { LibraryStore, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import {
   createClient,
   csrfFromCookies,
   indexedDBStorage,
   SyncEngine,
-  uploadFiles,
   type Client,
   type KV,
   type SyncState,
 } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
 import { Toaster } from "@cadenza/ui-web";
-import { fileResolver, toUploadItems } from "./files.ts";
+import { fileResolver } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
+import { untilLoaded } from "./staleChunks.ts";
 import { followSources } from "../features/sources/pictures.ts";
 import { SourceRegistry } from "../features/sources/registry.ts";
 import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
@@ -29,10 +29,11 @@ export interface Services {
   library: LibraryStore;
   /** Messages at the bottom of the screen, with Undo. */
   toaster: Toaster;
-  converter: ImageConverter;
   resolveFile: (sha256: string, name?: string) => Promise<string>;
   /** Converts picked files (photos to WebP) and stores them; returns refs to send. */
   upload: (files: File[]) => Promise<FileRef[]>;
+  /** The same, to another server. */
+  uploadTo: (client: Client, files: File[]) => Promise<FileRef[]>;
   /** Subscribe to every change from the server (e.g. machines page). */
   onChange: (f: (e: ChangeEvent) => void) => () => void;
   /** Set by the app shell: called when the server says we're not logged in. */
@@ -60,6 +61,9 @@ export interface ServiceOptions {
   /** The page's own address; defaults to the browser's. */
   origin?: string;
 }
+
+/** Loaded once someone is signed in, so a picked file is sent at once. */
+export const sendingFiles = () => import("./sendFiles.ts");
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
@@ -90,7 +94,6 @@ export function createServices(o: ServiceOptions = {}): Services {
     },
     onResync: () => library.changed(),
   });
-  const converter = o.converter ?? browserImageConverter();
   const toaster = new Toaster();
   const sources = new SourceRegistry({
     shelf: browserShelf("localStorage"),
@@ -107,13 +110,18 @@ export function createServices(o: ServiceOptions = {}): Services {
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
   sources.subscribe(() => followSources(sources));
   const recent = browserRecent();
+  const uploadTo: Services["uploadTo"] = async (to, files) => {
+    if (!files.length) return [];
+    const { sendFiles } = await untilLoaded(sendingFiles);
+    return sendFiles(to, files, { converter: o.converter, fetch: o.fetch });
+  };
   return {
     client,
     sync,
     library,
     toaster,
-    converter,
-    upload: async (files) => (files.length ? uploadFiles(client, await toUploadItems(files, converter), { fetch: o.fetch }) : []),
+    upload: (files) => uploadTo(client, files),
+    uploadTo,
     resolveFile: fileResolver(client),
     onChange: (f) => {
       changeListeners.add(f);

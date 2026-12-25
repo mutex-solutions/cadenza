@@ -154,6 +154,14 @@ export class App {
   row(title: string | RegExp, within: Page | Locator = this.page): Locator {
     return within.getByRole("link", { name: title });
   }
+  /** The button new artifacts wait behind, so the rows stay where they are. */
+  get newArtifacts(): Locator {
+    return this.page.getByRole("button", { name: /new artifacts?\. Show/ });
+  }
+  async showNew(): Promise<void> {
+    await expect(this.newArtifacts).toBeVisible({ timeout: 15_000 });
+    await this.newArtifacts.click();
+  }
   heading(name: string | RegExp): Locator {
     return this.page.getByRole("heading", { name });
   }

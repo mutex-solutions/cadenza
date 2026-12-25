@@ -38,7 +38,7 @@ describe("several sources in the library", () => {
     localStorage.setItem(RECENT_KEY, serializeRecent([{ ...opened, openedAt: 1 }]));
     const { services } = makeServices({
       ...routes,
-      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout", unread: true, updated_at: 2 })]),
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout", unread: true })]),
     });
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -137,6 +137,35 @@ describe("several sources in the library", () => {
     expect(within(screen.getByRole("region", { name: "Home" })).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
     expect(JSON.parse(foldedPref.get())).toEqual(["source:gone.example", "m:old", "source:work.example/m:m1"]);
     foldedPref.set("");
+    services.sources.stop();
+  });
+
+  it("has one New button over the sources shown, and one source alone folds nothing", async () => {
+    withWork();
+    const rows = { home: [libItem("h1")], work: [libItem("w1")] };
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => libPage(c.url.startsWith("https://work.example") ? rows.work : rows.home),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const work = await screen.findByRole("region", { name: "Work" });
+    await within(work).findByRole("link", { name: /^Artifact w1/ });
+    const NOW = Date.now();
+    rows.home = [libItem("h2", { updated_at: NOW - 1 }), libItem("h1")];
+    rows.work = [...Array.from({ length: 6 }, (_, i) => libItem(`n${i}`, { updated_at: NOW - i })), libItem("w1")];
+    await act(async () => {
+      await Promise.all([services.library.reload(), services.sources.scope("work.example")?.library.reload()]);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "7 new artifacts. Show them." }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("n0"));
+    expect(screen.getByRole("link", { name: /^Artifact h2/ })).toBeTruthy();
+    expect(within(work).getAllByRole("link")).toHaveLength(5);
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Sources" })).getByRole("button", { name: /^Work/ }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Work" })).getAllByRole("link")).toHaveLength(7));
     services.sources.stop();
   });
 

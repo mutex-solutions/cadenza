@@ -59,7 +59,9 @@ describe("the library after the server restarts", () => {
     down = false;
     items = [libItem("t2"), libItem("t1")];
     await vi.advanceTimersByTimeAsync(2000);
-    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t2", "t1"]);
+    // It waits behind the New button; the counts are up to date at once.
+    expect(services.library.getState().view.waiting.map((i) => i.id)).toEqual(["t2"]);
+    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t1"]);
     expect(services.library.getState().counts?.needs_you).toBe(2);
     services.sync.stop();
     services.library.stop();

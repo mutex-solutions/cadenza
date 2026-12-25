@@ -28,6 +28,8 @@ type LibraryQuery struct {
 	Also string `json:"also,omitempty"`
 	// Archived includes archived artifacts.
 	Archived bool `json:"archived,omitempty"`
+	// Sessions also counts the whole of each agent session on the page.
+	Sessions bool `json:"sessions,omitempty"`
 }
 
 // Values of LibraryQuery.Who and .Also.
@@ -54,6 +56,19 @@ type LibraryPage struct {
 	// an artifact that changes later moves above the cursor and is not
 	// repeated; follow the events after AsOf to show it.
 	AsOf int64 `json:"as_of"`
+	// Sessions are the counts of the agent sessions with a row on this page,
+	// when the query asks for them.
+	Sessions []LibrarySessionCount `json:"sessions,omitempty"`
+}
+
+// LibrarySessionCount counts one agent session's artifacts, whatever the
+// filter keeps. Starred ones are left out: they show under Starred.
+type LibrarySessionCount struct {
+	ID    string `json:"id"`
+	Total int    `json:"total"`
+	// Unread changed since you opened them; NeedsYou wait for you.
+	Unread   int `json:"unread"`
+	NeedsYou int `json:"needs_you"`
 }
 
 // LibraryItem is one artifact in the library.

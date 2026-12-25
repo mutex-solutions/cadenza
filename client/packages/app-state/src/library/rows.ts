@@ -1,10 +1,13 @@
 // The library as one flat list of headings and rows: Starred, then a band per source when there are several,
 // and inside each source the Group by choice.
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
+import { groupKey } from "./boxKeys.ts";
 import { agentLabel, repoName } from "../format.ts";
 import { shortAgo, shortSession } from "./wording.ts";
+import type { Waits } from "./boxes.ts";
 import type { GroupBy } from "./filters.ts";
-import { starredRows } from "./starred.ts";
+import { buildSections, starredInOrder, type Section, type SessionBlock } from "./sections.ts";
+import type { LibraryView } from "./view.ts";
 
 /** A paired CLI, as the headings show it. */
 export interface LibraryMachine {
@@ -27,13 +30,25 @@ export interface SourceLibrary {
   starred?: LibraryItem[];
   counts?: LibraryCounts;
   machines: LibraryMachine[];
+  /** The order the list keeps, what waits behind the New button and which boxes are open. */
+  view?: LibraryView;
 }
 
 /** One line of the library list. */
 export type LibraryRow =
   | { kind: "starred"; key: string }
   | { kind: "band"; key: string; sourceId: string; name: string; detail: string; signedOut: boolean }
-  | { kind: "group"; key: string; sourceId: string; title: string; detail: string; online?: boolean }
+  | {
+      kind: "group";
+      key: string;
+      sourceId: string;
+      title: string;
+      detail: string;
+      online?: boolean;
+      /** Folded by hand: nothing under it shows. */
+      folded?: boolean;
+      waits?: Waits;
+    }
   | {
       kind: "session";
       key: string;
@@ -46,13 +61,26 @@ export type LibraryRow =
       /** The session's short id ("3f2a") and its newest change ("4m"). */
       short: string;
       when: string;
+      /** What the store's toggleBox, showMore and showFewer call this session. */
+      box: string;
+      waits?: Waits;
+      /** An old session under "Older sessions": whether its rows show. */
+      open?: boolean;
     }
-  | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showSource: boolean };
+  | { kind: "older"; key: string; sourceId: string; box: string; count: string; waits: Waits; open: boolean }
+  | { kind: "more"; key: string; sourceId: string; box: string; what: "rows" | "sessions"; more: number; fewer: boolean }
+  | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showSource: boolean; done?: boolean };
 
 export interface LibraryRowOptions {
   now: number;
   /** Name sources on bands and rows; defaults to "two or more sources". */
   sourceNames?: boolean;
+  /** Five rows per box, then more; off (every row shows) while filtering, searching or without a view. */
+  limited?: boolean;
+  /** The groups folded by hand, by the key of their row; only asked while `limited`. */
+  folded?: (key: string) => boolean;
+  /** Artifacts whose row always shows while `limited`, whatever is folded: the open one, and the one Show brought. */
+  always?: readonly { source: string; id: string }[];
 }
 
 interface Ctx {
@@ -60,13 +88,16 @@ interface Ctx {
   now: number;
   many: boolean;
   out: LibraryRow[];
+  opts: LibraryRowOptions;
+  /** The rows of this source that always show. */
+  always: LibraryItem[];
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function itemRow(c: Ctx, item: LibraryItem, prefix = ""): LibraryRow {
   const sourceId = c.lib.source.id;
-  return { kind: "item", key: `${prefix}${sourceId}/${item.id}`, sourceId, item, showSource: c.many && prefix !== "" };
+  const done = c.lib.view?.done.includes(item.id);
+  const key = `${prefix}${sourceId}/${item.id}`;
+  return { kind: "item", key, sourceId, item, showSource: c.many && prefix !== "", ...(done && { done }) };
 }
 
 /**
@@ -90,115 +121,113 @@ export function bandDetail(lib: SourceLibrary): string {
   return total ? at(mode) : at(mode, "nothing yet");
 }
 
-/** Items under session headings, sessions in the order first seen; items without a session stay plain. */
-function pushSessions(c: Ctx, items: LibraryItem[], keyBase: string): void {
-  const sessions = [...new Set(items.map((i) => i.session_id ?? ""))];
-  for (const sid of sessions) {
-    const inS = items.filter((i) => (i.session_id ?? "") === sid);
-    const first = inS[0];
-    if (!sid || !first) {
-      for (const i of inS) c.out.push(itemRow(c, i));
-      continue;
-    }
-    const newest = Math.max(...inS.map((i) => i.updated_at));
+function pushMore(c: Ctx, base: string, box: string, what: "rows" | "sessions", part: { more: number; fewer: boolean }): void {
+  if (!part.more && !part.fewer) return;
+  const { more, fewer } = part;
+  c.out.push({ kind: "more", key: `${base}/more:${box}`, sourceId: c.lib.source.id, box, what, more, fewer });
+}
+
+/** A session's heading, its rows, and what opens more of them. */
+function pushBlock(c: Ctx, b: SessionBlock, base: string): void {
+  if (b.head) {
+    const { sessionId, agent, repo, at } = b.head;
     c.out.push({
       kind: "session",
-      key: `${keyBase}/s:${sid}`,
+      key: `${base}/${b.key}`,
       sourceId: c.lib.source.id,
-      agent: agentLabel(first.agent),
-      agentId: first.agent,
-      repo: first.repo ? repoName(first.repo) : "",
-      short: shortSession(sid),
-      when: shortAgo(newest, c.now),
+      agent: agentLabel(agent),
+      agentId: agent,
+      repo: repo ? repoName(repo) : "",
+      short: shortSession(sessionId),
+      when: shortAgo(at, c.now),
+      box: b.key,
+      ...(b.waits && { waits: b.waits }),
+      ...(b.old && { open: !!b.open }),
     });
-    for (const i of inS) c.out.push(itemRow(c, i));
   }
+  if (b.old && !b.open) return;
+  for (const i of b.items) c.out.push(itemRow(c, i));
+  pushMore(c, base, b.key, "rows", b);
 }
 
-function group(c: Ctx, key: string, title: string, detail: string, online?: boolean): void {
-  const sourceId = c.lib.source.id;
-  c.out.push({ kind: "group", key: `${sourceId}/${key}`, sourceId, title, detail, ...(online === undefined ? {} : { online }) });
-}
-
-function machineOrder(c: Ctx, items: LibraryItem[]): string[] {
-  return clientOrder(c, items, "m:");
-}
-
-/** The server's order for one kind of client group, then any key it didn't list. */
-function clientOrder(c: Ctx, items: LibraryItem[], prefix: string): string[] {
-  const keys = (c.lib.counts?.clients ?? []).map((m) => m.key).filter((k) => k.startsWith(prefix));
-  for (const i of items) if (i.groups.client.startsWith(prefix) && !keys.includes(i.groups.client)) keys.push(i.groups.client);
-  return keys;
-}
-
-function machineHeading(c: Ctx, key: string, items: LibraryItem[]): void {
-  const id = key.slice(2);
-  const m = c.lib.machines.find((x) => x.id === id);
-  const name = m?.name ?? c.lib.counts?.clients.find((x) => x.key === key)?.name ?? id;
+/** A CLI's name and "online · 3 sessions". */
+function machineWords(c: Ctx, sec: Section): { title: string; detail: string; online: boolean } {
+  const m = c.lib.machines.find((x) => x.id === sec.key.slice(2));
   const seen = m?.seenAgo ? `seen ${m.seenAgo === "now" ? "a moment" : m.seenAgo} ago` : "";
   // Without the server nobody knows whether it is offline, only when it was last seen.
   const away = c.lib.reachable && seen ? `offline · ${seen}` : seen || "offline";
-  const state = m?.online ? "online" : away;
-  const sessions = new Set(items.map((i) => i.session_id).filter(Boolean)).size;
-  group(c, key, name, `${state} · ${plural(sessions, "session", "sessions")}`, m?.online ?? false);
+  return { title: m?.name ?? sec.title, detail: `${m?.online ? "online" : away} · ${sec.note}`, online: m?.online ?? false };
 }
 
-/** Yours, then your phones and browsers by name, then each CLI with its sessions, then what others shared. */
-function byClient(c: Ctx, items: LibraryItem[]): void {
-  const yours = items.filter((i) => i.groups.client === "yours");
-  if (yours.length) {
-    group(c, "yours", "Yours", "canvases and uploads you added");
-    for (const i of yours) c.out.push(itemRow(c, i));
+function pushSection(c: Ctx, sec: Section, groupBy: GroupBy): void {
+  const sourceId = c.lib.source.id;
+  const base = `${sourceId}/${groupBy === "author" ? "a:" : ""}${sec.key}`;
+  const folded = !!c.opts.limited && !!c.opts.folded?.(base);
+  if (sec.title) {
+    const words = sec.key.startsWith("m:") ? machineWords(c, sec) : { title: sec.title, detail: groupBy === "author" ? "" : sec.note };
+    c.out.push({ kind: "group", key: base, sourceId, ...words, ...(folded && { folded }), ...(sec.waits && { waits: sec.waits }) });
   }
-  for (const key of clientOrder(c, items, "c:")) {
-    const inC = items.filter((i) => i.groups.client === key);
-    const first = inC[0];
-    if (!first) continue;
-    const name = c.lib.counts?.clients.find((x) => x.key === key)?.name || first.client_name || key.slice(2);
-    group(c, key, name, "what you added there");
-    for (const i of inC) c.out.push(itemRow(c, i));
-  }
-  for (const key of machineOrder(c, items)) {
-    const inM = items.filter((i) => i.groups.client === key);
-    if (!inM.length) continue;
-    machineHeading(c, key, inM);
-    pushSessions(c, inM, `${c.lib.source.id}/${key}`);
-  }
-  const shared = items.filter((i) => i.groups.client === "shared");
-  if (shared.length) {
-    group(c, "shared", "Shared with you", "");
-    pushSessions(c, shared, `${c.lib.source.id}/shared`);
+  if (!folded) pushBlocks(c, sec, base);
+}
+
+function pushBlocks(c: Ctx, sec: Section, base: string): void {
+  const sourceId = c.lib.source.id;
+  for (const b of sec.blocks) pushBlock(c, b, base);
+  const { older } = sec;
+  if (!older) return;
+  const { key: box, count, waits, open } = older;
+  c.out.push({ kind: "older", key: `${base}/${box}`, sourceId, box, count, waits, open });
+  if (!open) return;
+  for (const b of older.blocks) pushBlock(c, b, base);
+  pushMore(c, base, box, "sessions", older);
+}
+
+/** Shows the rows of a group that always show and aren't among its rows (from `start`): under the heading nearest to them. */
+function addAlways(c: Ctx, sec: Section, groupBy: GroupBy, start: number): void {
+  for (const item of c.always) {
+    if (groupKey(item, groupBy) !== sec.key || c.out.some((r, n) => n >= start && r.kind === "item" && r.item.id === item.id)) continue;
+    const session = `s:${item.session_id}`;
+    let at = c.out.findIndex((r, n) => n >= start && r.kind === "session" && r.box === session);
+    if (at < 0 && c.lib.view?.old.includes(item.session_id ?? "")) at = c.out.findIndex((r, n) => n >= start && r.kind === "older");
+    if (at < 0) at = start;
+    do at++;
+    while (c.out[at]?.kind === "item");
+    c.out.splice(at, 0, itemRow(c, item));
   }
 }
 
-const AUTHOR_GROUPS: readonly [string, string][] = [
-  ["yours", "Yours"],
-  ["agents", "From agents"],
-  ["shared", "Shared with you"],
-];
+/** The artifacts of `always` that this source has, starred ones aside: those show under Starred. */
+function alwaysOf(lib: SourceLibrary, opts: LibraryRowOptions): LibraryItem[] {
+  if (!opts.limited || !opts.always) return [];
+  const { waiting = [], open } = lib.view ?? {};
+  const rows = [...lib.items, ...waiting, ...(open ? [open] : [])];
+  const ids = new Set(opts.always.flatMap((a) => (a.source === lib.source.id ? a.id : [])));
+  return [...ids].flatMap((id) => rows.find((i) => i.id === id && !i.starred) ?? []);
+}
 
-function byAuthor(c: Ctx, items: LibraryItem[]): void {
-  for (const [key, title] of AUTHOR_GROUPS) {
-    const inG = items.filter((i) => i.groups.author === key);
-    if (!inG.length) continue;
-    group(c, `a:${key}`, title, "");
-    for (const i of inG) c.out.push(itemRow(c, i));
-  }
+function starredOf(lib: SourceLibrary): LibraryItem[] {
+  return starredInOrder(lib.items, lib.starred, lib.view);
 }
 
 export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions): LibraryRow[] {
   const many = opts.sourceNames ?? libs.length >= 2;
   const out: LibraryRow[] = [];
-  const shown = libs.filter((l) => l.signedIn);
-  if (shown.some((l) => starredRows(l.items, l.starred).length > 0)) {
+  const ctx = (lib: SourceLibrary): Ctx => ({ lib, now: opts.now, many, out, opts, always: alwaysOf(lib, opts) });
+  const sectionsOf = (lib: SourceLibrary, items: LibraryItem[]) =>
+    buildSections(items, groupBy, {
+      counts: lib.counts,
+      beyond: lib.starred,
+      view: lib.view,
+      boxes: opts.limited && !!lib.view,
+    });
+  // Starred stands above every source, also in the one flat list.
+  const stars = libs.map((lib) => (lib.signedIn ? starredOf(lib) : []));
+  if (stars.some((rows) => rows.length)) {
     out.push({ kind: "starred", key: "starred" });
-    for (const lib of shown) {
-      const c: Ctx = { lib, now: opts.now, many, out };
-      for (const i of starredRows(lib.items, lib.starred)) out.push(itemRow(c, i, "star/"));
-    }
+    libs.forEach((lib, n) => stars[n]?.forEach((i) => out.push(itemRow(ctx(lib), i, "star/"))));
   }
   for (const lib of libs) {
-    const c: Ctx = { lib, now: opts.now, many, out };
+    const c = ctx(lib);
     if (many)
       out.push({
         kind: "band",
@@ -209,10 +238,15 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
         signedOut: !lib.signedIn,
       });
     if (!lib.signedIn) continue;
-    const rest = lib.items.filter((i) => !i.starred);
-    if (groupBy === "client") byClient(c, rest);
-    else if (groupBy === "author") byAuthor(c, rest);
-    else for (const i of rest) out.push(itemRow(c, i));
+    const items = [...lib.items, ...c.always.filter((i) => !lib.items.includes(i))];
+    if (groupBy === "none") for (const i of items.filter((x) => !x.starred)) out.push(itemRow(c, i));
+    else
+      for (const sec of sectionsOf(lib, items)) {
+        if (sec.key === "starred") continue;
+        const start = out.length;
+        pushSection(c, sec, groupBy);
+        addAlways(c, sec, groupBy, start);
+      }
   }
   return out;
 }

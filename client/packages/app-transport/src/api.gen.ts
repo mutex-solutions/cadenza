@@ -818,6 +818,7 @@ export interface LibraryPage {
   next?: string;
   counts?: LibraryCounts;
   as_of: number;
+  sessions?: LibrarySessionCount[];
 }
 
 export interface LibraryQuery {
@@ -831,6 +832,7 @@ export interface LibraryQuery {
   session?: string;
   also?: string;
   archived?: boolean;
+  sessions?: boolean;
 }
 
 export interface LibraryRowAccess {
@@ -865,6 +867,13 @@ export interface LibraryRowFiles {
 export interface LibraryRowPublished {
   agent: string;
   at: number;
+}
+
+export interface LibrarySessionCount {
+  id: string;
+  total: number;
+  unread: number;
+  needs_you: number;
 }
 
 export interface LinkQuery {

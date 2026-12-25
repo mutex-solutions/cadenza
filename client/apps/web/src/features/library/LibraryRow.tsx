@@ -13,10 +13,11 @@ import {
   shortAgo,
   type RowItem,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { artifactPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { RowMenu } from "./RowMenu.tsx";
+import { RowMenu } from "./lazy.tsx";
 import { useRecent } from "./useRecent.ts";
 
 export interface LibraryRowProps {
@@ -30,6 +31,8 @@ export interface LibraryRowProps {
   /** The row that takes Tab (the library is one Tab stop; arrows move inside). */
   tabbable: boolean;
   now: number;
+  /** Answered under Needs you: it keeps its place until the order is made new. */
+  done?: boolean;
 }
 
 /** Right-clicking a row opens its ⋯ menu instead of the browser's. */
@@ -82,16 +85,16 @@ function Thumb({ item }: { item: RowItem }) {
 }
 
 /** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail. */
-export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now }: LibraryRowProps) {
+export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
   const need = rowNeed(item);
   const access = accessLabel(item);
-  const verdict = rowVerdict(item);
+  const verdict = done ? S.library.done : rowVerdict(item);
   const what = rowWhat(item);
   const place = agentInHeading || isOwn(item) ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
   const { recent, source } = useServices();
   const newLabel = rowNewLabel(item, useRecent().entries, source?.id ?? "");
-  const label = rowLabel(item, agentInHeading, now) + (newLabel ? `, ${newLabel}` : "");
+  const label = [rowLabel(item, agentInHeading, now), done && S.library.done, newLabel].filter(Boolean).join(", ");
   const body = (
     <>
       <span className="ttl">

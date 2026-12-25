@@ -264,6 +264,7 @@ guideCase(
     await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
     await cadenza.mutex!.needsYou("Deploy is waiting");
     await expect(app.toast(/^\d+ needs? you on Mutex$/)).toBeVisible({ timeout: 15_000 });
+    await app.showNew();
     await expect(app.row(/Deploy is waiting/, app.band("Mutex"))).toBeVisible();
   },
   sourcesTest,

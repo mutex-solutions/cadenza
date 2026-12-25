@@ -16,7 +16,7 @@ import { Sheet } from "../../ui/Sheet";
 export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
-  const { nav } = useShell();
+  const { sources, nav } = useShell();
   const [file, setFile] = useState<FileRef | null>(null);
   const [preview, setPreview] = useState<OpenFileOutput | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,10 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
 
   async function open(ref: FileRef, accept: boolean, check: boolean) {
     const out = await client.call("artifact-file-open", { body: { file: ref, accept, check } });
-    if (out.status === "opened" && out.artifact_id) return show(out.artifact_id);
+    if (out.status === "opened" && out.artifact_id) {
+      sources.library.returned(sourceId, out.artifact_id);
+      return show(out.artifact_id);
+    }
     setFile(ref);
     setPreview(out);
   }

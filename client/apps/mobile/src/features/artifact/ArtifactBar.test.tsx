@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
+import { EMPTY_FILTER } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { aThread, aView, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { fakeLibrary, libItem, sourceLib } from "../../test/library";
@@ -79,7 +80,11 @@ describe("ArtifactBar", () => {
     expect(s.props.onChanged).toHaveBeenCalledTimes(1);
     const [msg, undo] = s.shell.toast.mock.calls[0]!;
     expect(msg).toBe("Archived");
+    const { library } = s.shell.sources;
+    expect(library.removed).toHaveBeenCalledWith("src1", "t1");
+    expect(library.returned).not.toHaveBeenCalled();
     undo?.();
+    await waitFor(() => expect(library.returned).toHaveBeenCalledWith("src1", "t1"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } }));
   });
   it("an archived artifact offers Reopen", async () => {
@@ -89,6 +94,16 @@ describe("ArtifactBar", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Reopen" }));
     expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } });
     expect(s.shell.toast.mock.calls[0]![0]).toBe("Reopened");
+  });
+  it("Reopen takes it out of the Archived list", async () => {
+    const s = setup(aView({ thread: aThread({ status: "archived" }) }));
+    const library = fakeLibrary({ filter: { ...EMPTY_FILTER, also: ["archived"] } });
+    s.shell.sources = { ...s.shell.sources, library } as never;
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Reopen" }));
+    await waitFor(() => expect(library.removed).toHaveBeenCalledWith("src1", "t1"));
+    expect(library.returned).not.toHaveBeenCalled();
   });
   it("Star stars it in the library", async () => {
     const s = setup(aView());

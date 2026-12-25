@@ -194,6 +194,7 @@ export function Home(props: {
         onClose={() => props.setUpload(null)}
         onDone={(source, id) => {
           props.setUpload(null);
+          sources.library.returned(source, id);
           nav({ type: "open", source, id });
         }}
       />

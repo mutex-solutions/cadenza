@@ -53,7 +53,7 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
 export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
   const { client, sourceId, sync } = useApp();
-  const { nav, toast } = useShell();
+  const { sources, nav, toast } = useShell();
   const insets = useSafeAreaInsets();
   const d = useCanvasDraft(
     { artifactId: props.artifactId, draftId: props.draftId },
@@ -89,6 +89,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     try {
       const id = await d.publish(() => watch.current?.confirm());
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
+      sources.library.returned(sourceId, id);
       nav({ type: "open", source: sourceId, id });
     } catch {
       // Why is on the screen already.

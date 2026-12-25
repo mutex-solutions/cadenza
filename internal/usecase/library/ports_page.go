@@ -23,6 +23,10 @@ type Pages interface {
 	// LibraryCounts counts the library per machine, client and author, with and
 	// without the filter, in one read.
 	LibraryCounts(ctx context.Context, owner kernel.OwnerID, f Filter) ([]CountRow, error)
+	// LibrarySessionCounts counts the agents' unstarred artifacts of each
+	// session in ids, in one read, in the order of the ids. Of the filter only
+	// Archived and Now apply. A session with none is left out.
+	LibrarySessionCounts(ctx context.Context, owner kernel.OwnerID, ids []string, f Filter) ([]SessionCount, error)
 	// LibraryPlaces lists the owner's machines, agents and repos.
 	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error)
 	// LibraryRowFacts reads what the rows say about each of the owner's

@@ -119,6 +119,31 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	return out, nil
 }
 
+// LibrarySessionCounts counts each session's artifacts on the read pool.
+func (a libraryStore) LibrarySessionCounts(ctx context.Context, owner kernel.OwnerID, ids []string, f library.Filter) ([]library.SessionCount, error) {
+	query, args := sqlstore.LibrarySessionCountsSQL(dialect, string(owner), ids, f)
+	rows, err := a.s.p.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, wrap(err, "count sessions")
+	}
+	defer rows.Close()
+	byID := make(map[string]library.SessionCount, len(ids))
+	for rows.Next() {
+		var c library.SessionCount
+		if err := rows.Scan(&c.ID, &c.Total, &c.Unread, &c.NeedsYou); err != nil {
+			return nil, wrap(err, "read session counts")
+		}
+		byID[c.ID] = c
+	}
+	out := make([]library.SessionCount, 0, len(byID))
+	for _, id := range ids {
+		if c, ok := byID[id]; ok {
+			out = append(out, c)
+		}
+	}
+	return out, wrap(rows.Err(), "count sessions")
+}
+
 // maxSharedRows bounds the shared rows read for a word-filtered page or count.
 const maxSharedRows = 1000
 

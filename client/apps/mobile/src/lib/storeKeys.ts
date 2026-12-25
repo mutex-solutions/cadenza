@@ -25,6 +25,8 @@ export const STORE_KEYS = {
   settingsSyncStamps: "cadenza.settings-sync.stamps",
   /** The library's Group by. */
   groupBy: "cadenza.library.groupBy",
+  /** The library's groups and sources folded by hand (JSON). */
+  folded: "cadenza.library.folded",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
   /** Recently viewed: what this phone opened (JSON). */

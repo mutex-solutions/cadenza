@@ -45,6 +45,7 @@ const STATUS: Record<DraftStatus, string> = {
 /** The canvas editor: an autosaved private draft, and Publish, which makes the next version agents can read. */
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
+  const { library, toaster, resolveFile } = useServices();
   const draft = useDraft(id, draftId);
   // Once it is a new canvas, it gets a new canvas's readers, not those of the one it began as.
   const { readers, confirm } = useReaders(draft.canvas);
@@ -73,6 +74,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const publish = useAction(async () => {
     await confirm();
     const out = await draft.publish();
+    library.returned(out.artifact_id);
     navigate(base + artifactPath(out.artifact_id));
   });
   const { told } = draft;
@@ -85,7 +87,6 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     await draft.flush().catch(() => undefined);
     leave();
   };
-  const { toaster, resolveFile } = useServices();
   const discard = useAction(async () => {
     try {
       await draft.discard();

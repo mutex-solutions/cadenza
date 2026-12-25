@@ -1,0 +1,120 @@
+// The requests behind a library view: its pages again as far as they went, what lies below them, and the rest of a box.
+import { ApiError, type Client } from "@cadenza/app-transport";
+import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
+import { boxKey, boxQuery } from "./boxKeys.ts";
+import type { GroupBy } from "./filters.ts";
+import { MAX_LIMIT, starredBeyond } from "./starred.ts";
+import { olderThan, withSessions, type Fresh, type LibraryView } from "./view.ts";
+
+type Lists = Pick<Client, "call">;
+
+/** The first page of a query, and further ones until they go as far down as the rows in `held`. */
+async function pagesOf(client: Lists, query: LibraryQuery, want: number, held: readonly LibraryItem[]) {
+  let page: LibraryPage = await client.call("library", { query: { ...query, limit: Math.min(MAX_LIMIT, want) } });
+  const { counts } = page;
+  let sessions = withSessions(undefined, page);
+  const items = [...page.items];
+  for (let end = items.at(-1); page.next && page.items.length && end; end = items.at(-1)) {
+    const have = new Set(items.map((i) => i.id));
+    const last = end;
+    const below = held.filter((i) => !have.has(i.id) && olderThan(i, last)).length;
+    const missing = Math.max(held.length - items.length, below);
+    if (missing <= 0) break;
+    const cursor = page.next;
+    page = await client.call("library", { query: { ...query, limit: Math.min(MAX_LIMIT, missing), cursor } });
+    items.push(...page.items.filter((i) => !have.has(i.id)));
+    sessions = withSessions(sessions, page);
+    if (page.next === cursor) break;
+  }
+  return { items, counts, sessions, next: page.next || undefined };
+}
+
+export interface FetchOptions {
+  query: LibraryQuery;
+  by: GroupBy;
+  pageSize: number;
+  /** The view to bring up to date; without it only the first page is read. */
+  had?: LibraryView;
+}
+
+/** The pages again, as far down as they are loaded, with the rest of each opened box. */
+export async function fetchPages(client: Lists, o: FetchOptions): Promise<Fresh> {
+  const held = o.had?.pages ?? [];
+  const { items: pages, ...main } = await pagesOf(client, o.query, Math.max(o.pageSize, held.length), held);
+  const fresh: Fresh = { ...main, pages, starred: [], rest: {}, whole: [] };
+  if (!fresh.next) return fresh;
+  for (const [key, rows] of Object.entries(o.had?.rest ?? {})) {
+    const box = await fetchBox(client, key, o.by, [...held.filter((i) => boxKey(i, o.by) === key), ...rows]);
+    fresh.rest[key] = box.rows;
+    if (box.whole) fresh.whole.push(key);
+  }
+  return fresh;
+}
+
+/** The starred rows below the pages; when they can't be read, those known stay. */
+export async function fetchStarred(client: Client, query: LibraryQuery, fresh: Fresh, had: LibraryItem[] = []): Promise<LibraryItem[]> {
+  const page = { items: fresh.pages, next: fresh.next, counts: fresh.counts, as_of: 0 };
+  return starredBeyond(client, query, page).catch(() => had);
+}
+
+/** The newest rows of one box: at least `want`, and down to the last one held. */
+export async function fetchBox(client: Lists, key: string, by: GroupBy, held: readonly LibraryItem[], want = held.length) {
+  const query = boxQuery(key);
+  let page = await pagesOf(client, query, query.session ? Math.max(1, want) : MAX_LIMIT, held);
+  const mine = () => page.items.filter((i) => boxKey(i, by) === key);
+  // Starred rows, and those of a sibling group, came along without counting.
+  while (page.next && mine().filter((i) => !i.starred).length < want) {
+    const more = await client.call("library", { query: { ...query, limit: query.session ? 50 : MAX_LIMIT, cursor: page.next } });
+    if (!more.items.length) break;
+    const have = new Set(page.items.map((i) => i.id));
+    page = { ...page, items: [...page.items, ...more.items.filter((i) => !have.has(i.id))], next: more.next || undefined };
+  }
+  return { rows: mine(), whole: !page.next };
+}
+
+/** Asks until nothing else changed the list meanwhile, a few times at most: an older answer could bring back what left. */
+export async function fetchSettled<T>(ask: () => Promise<T>, stamp: () => unknown): Promise<T | undefined> {
+  for (let tries = 0; tries < 3; tries++) {
+    const at = stamp();
+    try {
+      const got = await ask();
+      if (stamp() === at) return got;
+    } catch (err) {
+      if (stamp() === at) throw err;
+    }
+  }
+  return undefined;
+}
+
+const CHECKS_AT_ONCE = 8;
+
+/** Which of these artifacts left the library: deleted, archived (unless the list shows those) or no longer yours to see. */
+export async function leftLibrary(client: Lists, ids: readonly string[], archived: boolean): Promise<string[]> {
+  const left = async (id: string) => {
+    try {
+      const { thread } = await client.call("thread-view", { params: { id } });
+      return (thread.status === "archived") !== archived;
+    } catch (err) {
+      // Anything else says nothing about the artifact.
+      return err instanceof ApiError && [403, 404, 410].includes(err.status);
+    }
+  };
+  const out: string[] = [];
+  for (let n = 0; n < ids.length; n += CHECKS_AT_ONCE) {
+    const some = ids.slice(n, n + CHECKS_AT_ONCE);
+    const gone = await Promise.all(some.map(left));
+    out.push(...some.filter((_, i) => gone[i]));
+  }
+  return out;
+}
+
+/** The longest title the search is given; words match by their start, so a cut one still finds it. */
+const TITLE_MAX = 200;
+
+/** One artifact's row, wherever it is in the library: found by its title, as no request gives a single row. */
+export async function fetchRow(client: Lists, id: string): Promise<LibraryItem | undefined> {
+  const { thread } = await client.call("thread-view", { params: { id } });
+  if (!thread.title) return undefined;
+  const page = await client.call("library", { query: { q: [...thread.title].slice(0, TITLE_MAX).join(""), limit: MAX_LIMIT } });
+  return page.items.find((i) => i.id === id);
+}

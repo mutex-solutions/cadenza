@@ -47,7 +47,9 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
       });
       toast("Saved a copy you own");
       props.onClose();
-      if (opened.artifact_id) nav({ type: "open", source: to, id: opened.artifact_id });
+      if (!opened.artifact_id) return;
+      sources.library.returned(to, opened.artifact_id);
+      nav({ type: "open", source: to, id: opened.artifact_id });
     } catch (e) {
       setError(errorText(e));
     } finally {
