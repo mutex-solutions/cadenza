@@ -55,6 +55,23 @@ describe("a post without pages", () => {
   });
 });
 
+describe("a question's place on a paged post", () => {
+  it("goes onto the page with its part when the app made it before the pages were here, and stays last for the whole post", async () => {
+    setLazyLoaders({ chart: never, diagram: never, pages: async () => ({ openPages }) });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const viewer = renderPost(el, [templateAttachment(pagedView)], options({ pages: { scroller } }));
+    const early = viewer.placeAfter(0, "steps")!;
+    const whole = viewer.placeAfter(0)!;
+    await flush();
+    expect(early.previousElementSibling).toBe(slot(el, "steps"));
+    expect(early.parentElement).toBe(slot(el, "steps").closest(".cz-page"));
+    expect(whole.parentElement!.lastElementChild).toBe(whole);
+    const late = viewer.placeAfter(0, "checks")!;
+    expect(late.parentElement).toBe(slot(el, "checks").closest(".cz-page"));
+  });
+});
+
 describe("a paged post where pages can't show", () => {
   it("shows every part in order under its label when the host has no pages", async () => {
     const pages = vi.fn(never);

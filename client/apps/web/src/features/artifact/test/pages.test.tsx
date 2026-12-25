@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { key, openArtifact, threadView } from "./setup.tsx";
+import { key, openArtifact, question, threadView } from "./setup.tsx";
 
 const md = (html: string) => ({ md: "", html });
 
@@ -39,6 +39,26 @@ const shown = () => [...document.querySelectorAll<HTMLElement>(".cz-page")].filt
 const here = () => location.pathname + location.search;
 
 afterEach(() => history.replaceState(null, "", "/"));
+
+describe("a question about a part on another page", () => {
+  it("opens that page when you go to the question", async () => {
+    history.replaceState(null, "", "/a/t1");
+    const view = pagedView();
+    const ask = (n: number, block: string) =>
+      question(`q_${n}`, { n, post_id: "p_1", text_html: `<p>Question ${n}?</p>`, at: { attachment: 0, block } });
+    openArtifact({ ...view, questions: [ask(1, "intro"), ask(2, "rules")] });
+    await waitFor(() => expect(shown()).toEqual(["start"]));
+    const card = (await screen.findByText("Question 2?")).closest<HTMLElement>(".cz-place")!;
+    expect(card.closest<HTMLElement>(".cz-page")?.dataset.page).toBe("sharing");
+    const bar = await screen.findByRole("group", { name: "Questions" });
+    const next = within(bar).getByRole("button", { name: "Next open question" });
+    fireEvent.click(next);
+    expect(shown()).toEqual(["start"]);
+    fireEvent.click(next);
+    expect(shown()).toEqual(["sharing"]);
+    expect(document.activeElement?.closest("[data-question]")?.getAttribute("data-question")).toBe("q_2");
+  });
+});
 
 describe("a version with pages", () => {
   it("opens on its first page, follows a link, names the page in the address and comes back with Back", async () => {

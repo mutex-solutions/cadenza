@@ -28,6 +28,12 @@ const GAP = 12;
 
 const MISSING = "That page isn't in this version.";
 
+/** The box of questions about a part, when the app made it before the pages were here: it goes where its part goes. */
+function after(slot: HTMLElement): HTMLElement[] {
+  const box = slot.nextElementSibling;
+  return box instanceof HTMLElement && box.classList.contains("cz-place") && box.dataset.slot === slot.dataset.slot ? [box] : [];
+}
+
 function windowScroller(doc: Document): Scroller {
   return { top: () => 0, by: (dy) => doc.defaultView?.scrollBy?.({ top: dy, behavior: "instant" }) };
 }
@@ -104,14 +110,15 @@ class Pages implements PagedView {
         const slot = this.slots.get(name);
         if (!slot || placed.has(name)) continue;
         placed.add(name);
-        el.append(slot);
+        el.append(slot, ...after(slot));
       }
       this.els.set(p.id, el);
     }
     const first = this.els.get(this.page);
-    for (const [name, slot] of this.slots) if (!placed.has(name)) first?.append(slot);
+    for (const [name, slot] of this.slots) if (!placed.has(name)) first?.append(slot, ...after(slot));
     const { bar, note, panel, foot } = this.ui;
-    this.section.append(bar, note, panel, ...this.els.values(), foot);
+    const whole = this.section.querySelectorAll(":scope > .cz-place");
+    this.section.append(bar, note, panel, ...this.els.values(), foot, ...whole);
   }
 
   private href(place: PagePlace): string {
