@@ -13,6 +13,13 @@ import (
 
 // testOneSetting: people changing different settings at the same moment all
 // get their way, for signing in and for notifications.
+func signinTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"OneSetting":           testOneSetting,
+		"OwnerPasskeysRemoved": testOwnerPasskeysRemoved,
+	}
+}
+
 func testOneSetting(t *testing.T, s Store) {
 	t.Helper()
 	clock, on, off := kernel.NewFakeClock(t0), true, false

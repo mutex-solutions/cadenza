@@ -48,7 +48,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, sharingTests, clientTests,
-		unconfirmedSentTests,
+		unconfirmedSentTests, signinTests,
 	}
 	for _, tests := range groups {
 		for name, fn := range tests() {
@@ -130,8 +130,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"OwnersWithout":          testOwnersWithoutAccount,
 		"Devices":                testDevices,
 		"NotifySettings":         testNotifySettings,
-		"OneSetting":             testOneSetting,
-		"OwnerPasskeysRemoved":   testOwnerPasskeysRemoved,
 		"Reports":                testReports,
 		"ReportList":             testReportList,
 		"Terms":                  testTerms,
