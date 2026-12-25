@@ -53,6 +53,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: with a screen reader, Back from an artifact returns to the row you opened.
 - Phone: with large text, a library row's note and the headings wrap instead of being cut.
 - Phone: switching between light and dark changes the page in place: it no longer jumps to the top or closes Contents, and a web address in a diagram can still be copied.
+- Phone: a screen reader says it when an artifact doesn't open, or an answer, a request or a change of who can read it fails.
+- Web, Phone, public pages: a screen reader reads the headings of an artifact's parts without "[]" before each, and no longer says the triangle of a folded part or the arrow of a link.
+- Web: a code to compare or approve (signing in a browser, a phone, a computer, a pairing link, connecting a source) is read character by character, as on the phone.
+- Phone: after **Ask for changes** a screen reader goes to **What should change?** instead of back to the top.
+- Phone: fields to write in keep their name above them: the link to open, what should change, your note, your answer, the reason.
+- Phone: Settings says Style, Colours and Font once to a screen reader, and **Show the welcome again** no longer runs off the edge with large text.
+- Phone: the upload sheet shows file names whole, has a bigger Remove button, and the tile with a file's type grows with large text.
+- Phone: quiet text on the tinted cards of an artifact is easier to read, and the bar at its top grows with large text.
 
 ### For admins and self-hosters
 
@@ -102,6 +110,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: signing in to a source again no longer deletes what you hadn't sent when the server can't be reached to say who you are. The sign-in fails, and you can try again.
 - Phone: messages about news no longer hide behind an open sheet or the keyboard, and come one after the other.
 - Phone: a search that finds only a draft or a note no longer says "Nothing matches" under it.
+- Phone: **Who can read this** shows only the error of your last change, and never the result of a change to another artifact you had open before.
 - Phone: Star in an artifact's own menu no longer says "Starred" when the server refused.
 
 ## v0.3.6
