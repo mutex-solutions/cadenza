@@ -21,6 +21,8 @@ export default tseslint.config(
       "**/*.gen.ts",
       // Servers of a browser run come and go here while lint walks the tree.
       "e2e/.tmp/**",
+      // What a browser run leaves: traces hold the scripts of the pages it opened.
+      "e2e/test-results/**",
     ],
   },
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
