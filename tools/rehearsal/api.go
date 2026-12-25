@@ -102,7 +102,7 @@ func (c *client) call(ctx context.Context, token, method, path string, body any)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.app {
-		req.Header.Set("User-Agent", "Cadenza/0.3.3 (Android)")
+		req.Header.Set("User-Agent", "Cadenza/0.3.4 (Android)")
 	} else {
 		req.Header.Set("Origin", c.base)
 		req.Header.Set("User-Agent", browser)

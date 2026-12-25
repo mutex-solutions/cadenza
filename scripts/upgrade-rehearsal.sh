@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upgrades a filled v0.3.3 server to a commit, on PostgreSQL 18 and on SQLite, and says what changed for the people and
+# Upgrades a filled v0.3.4 server to a commit, on PostgreSQL 18 and on SQLite, and says what changed for the people and
 # agents on it: tools/rehearsal/README.md. Uses throwaway data on this computer only.
 #
 #   scripts/upgrade-rehearsal.sh [commit]              # default: HEAD
@@ -10,7 +10,7 @@
 # shellcheck disable=SC2329 # functions run by the trap and in the background
 set -euo pipefail
 
-release=v0.3.3
+release=v0.3.4
 root=$(cd "$(dirname "$0")/.." && pwd)
 commit=$(git -C "$root" rev-parse --verify "${1:-HEAD}^{commit}")
 short=${commit:0:12}
@@ -25,10 +25,10 @@ case "$(uname -s)-$(uname -m)" in
 esac
 # From checksums.txt of the release.
 sums="
-cadenza_linux_amd64.tar.gz 9a49d17ea31ed64e254ee2a2687241f22e107ef01a57a04f3f080a72eb8f3386
-cadenza_linux_arm64.tar.gz 99cf36397085966ae5aa0f2770c464a34964398acba5de28d230054c0a64a7a8
-cadenza-server_linux_amd64.tar.gz 78cd3315b4de8748fbe717b1d1edc0ba8880250696c21f2d62bf7732c7dce0e5
-cadenza-server_linux_arm64.tar.gz 2b83d583be866b1521a7a66f0ddb89473922ddbad234c95cd1d28380db75eb31
+cadenza_linux_amd64.tar.gz f7a4293cfe0c2bc3f0abeb081175f6c874baf0e2c121e1e527e46ca926e2ad74
+cadenza_linux_arm64.tar.gz 39b0d5bd7fd9169a92f70005db27bf6d09753ee92a0f07f653cef40615754b4d
+cadenza-server_linux_amd64.tar.gz 416ed62ac50fff4bd6db19e903a98419da1bdecb34a14e1786c1ce9b3d598dc0
+cadenza-server_linux_arm64.tar.gz 7e1df83fce5875f7f6132c711db9259758066e41d01e727cf2a428f4f4cc0ac2
 "
 
 mkdir -p "$cache" "$out"
