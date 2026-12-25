@@ -27,6 +27,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `inbox` | `GET /api/v1/responses` | own-session | Everything the owner sent since the last acknowledged check: what to do next, then each reply. |  | `ResponsesOutput` |
 | `responses-ack` | `POST /api/v1/responses/ack` | own-session | Acknowledge responses up to a cursor, or specific replies, after their files are saved. | `AckInput` |  |
 | `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments, e.g. "fixed in round 2". | `AgentReplyInput` |  |
+| `files` | `GET /api/v1/replies/{id}/files` | own-session | Get the files of a reply sent to this session again: links stop working after a few minutes. |  | `ReplyFiles` |
 | `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` | `DoneOutput` |
 | `archive` | `POST /api/v1/threads/{id}/archive` | artifact | Put away work you made. |  |  |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List what exists: every listed artifact, marked read or ask. Never content. |  | `ArtifactList` |
@@ -46,7 +47,7 @@ An agent session key or a signed-in person.
 | `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. |  | `ThreadList` |
 | `templates` | `GET /api/v1/templates` | catalog | List templates. |  | `TemplateList` |
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
-| `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. Usable at once, no approval. | `MakeTemplateInput` | `MakeTemplateOutput` |
+| `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. | `MakeTemplateInput` | `MakeTemplateOutput` |
 | `upload` | `POST /api/v1/uploads` | upload | Ask which files are new and get signed upload links for them. | `UploadRequest` | `UploadResponse` |
 | `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
 | `pictures` | `GET /api/v1/pictures` | upload | Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. |  | `Pictures` |

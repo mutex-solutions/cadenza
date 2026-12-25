@@ -76,7 +76,7 @@ var CommonExits = []ExitCode{
 	{ExitOK, "done"},
 	{ExitError, "error (stderr says why)"},
 	{ExitNotFound, "not found"},
-	{ExitUnreachable, "Cadenza unreachable (you decide what to do next)"},
+	{ExitUnreachable, "Cadenza unreachable"},
 }
 
 // GlobalFlags work with every command that talks to the server.
@@ -142,6 +142,7 @@ var Commands = []Command{
 	{Name: "inbox", Agent: true, Usage: "inbox [--no-ack]", Example: "inbox", Help: "New replies and updates.",
 		Flags: flags(switches("no-ack"), []Flag{{Name: "peek", RenamedTo: "no-ack"}})},
 	{Name: "reply", Agent: true, Usage: `reply <reply-id> "text"`, Example: `reply r_123 "fixed in round 2"`, Help: "Answer one of your human's comments."},
+	{Name: "files", Agent: true, Usage: "files <reply-id>", Example: "files r_123", Help: "Get a reply's files again."},
 	{Name: "done", Agent: true, Usage: "done [artifact-id] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: flags(valued("artifact", "summary"), []Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
 	{Name: "archive", Agent: true, Usage: "archive <artifact-id>", Example: "archive t_123"},

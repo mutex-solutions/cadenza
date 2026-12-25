@@ -128,6 +128,11 @@ type ReplyArgs struct {
 	Text    string `json:"text" jsonschema:"your answer, e.g. fixed in round 2"`
 }
 
+// FilesArgs is the files tool's input.
+type FilesArgs struct {
+	ReplyID string `json:"reply_id" jsonschema:"the id of the answer, comment or note, from wait or inbox"`
+}
+
 // DoneArgs is the done tool's input.
 type DoneArgs struct {
 	ThreadID string `json:"thread_id,omitempty" jsonschema:"the artifact; defaults to your latest open one"`
@@ -216,6 +221,11 @@ type Backend interface {
 	// safely delivered (files saved, for the local server).
 	Responses(ctx context.Context) (any, error)
 	Reply(ctx context.Context, replyID, text string) (any, error)
+	// Files gets the files of a reply again.
+	Files(ctx context.Context, replyID string) (any, error)
+	// Picture is a picture among the files of an answer, small enough for a
+	// model, and its type.
+	Picture(ctx context.Context, f spec.ResponseFile) (data []byte, contentType string, err error)
 	Done(ctx context.Context, threadID, summary string) (any, error)
 	Archive(ctx context.Context, id string) (any, error)
 	Threads(ctx context.Context) (any, error)
@@ -248,7 +258,7 @@ const pagesHelp = "For long work pass pages as data, with no template: each page
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "done", "archive", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "files", "done", "archive", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -301,18 +311,12 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.Withdraw(ctx, in.IDs)
 	})
 	waits := strings.Replace(desc("wait", ""), "The server holds the request up to 30 s;", "Each call waits at most 45 s;", 1)
-	add(s, "wait", waits, func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
-	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) {
-		out, err := b.Responses(ctx)
-		if r, ok := out.(spec.ResponsesOutput); ok {
-			r.NextStep = toolFix(r.NextStep)
-			out = r
-		}
-		return out, err
-	})
+	addSeen(s, b, "wait", waits+picturesHelp, func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
+	addSeen(s, b, "inbox", desc("inbox", picturesHelp), func(ctx context.Context, _ Empty) (any, error) { return inbox(ctx, b) })
 	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) {
 		return b.Reply(ctx, in.ReplyID, media.Redact(in.Text))
 	})
+	addSeen(s, b, "files", desc("files", picturesHelp), func(ctx context.Context, in FilesArgs) (any, error) { return files(ctx, b, in) })
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
 		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
 	})
@@ -350,6 +354,24 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		add(s, uploadTool, desc("upload", " PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": <ref>}."),
 			func(ctx context.Context, in spec.UploadRequest) (any, error) { return b.Upload(ctx, in.Files) })
 	}
+}
+
+// inbox is the inbox tool, with a next step in words of tools.
+func inbox(ctx context.Context, b Backend) (any, error) {
+	out, err := b.Responses(ctx)
+	if r, ok := out.(spec.ResponsesOutput); ok {
+		r.NextStep = toolFix(r.NextStep)
+		out = r
+	}
+	return out, err
+}
+
+// files is the files tool.
+func files(ctx context.Context, b Backend, in FilesArgs) (any, error) {
+	if strings.TrimSpace(in.ReplyID) == "" {
+		return nil, kernel.Invalid("reply_id is required").WithFix(`pass "reply_id": the id of an answer from wait or inbox`)
+	}
+	return b.Files(ctx, in.ReplyID)
 }
 
 // wait is the wait tool: for a question, a post's questions or a share request.

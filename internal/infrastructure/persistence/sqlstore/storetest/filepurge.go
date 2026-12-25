@@ -89,7 +89,7 @@ func testPurgeAfterConfirm(t *testing.T, s Store) {
 	w := newFileWorld(s)
 	mID, sID := seed(t, s)
 	actor := library.Actor{Owner: owner, SessionID: sID, MachineID: mID}
-	_, base := w.artifact(t, w.stored(t, "base"))
+	thread, base := w.artifact(t, w.stored(t, "base"))
 	canvas, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Kept", Body: "x"})
 	must(t, err)
 	uses := map[string]func(lib *library.Service, ref media.FileRef) error{
@@ -107,6 +107,11 @@ func testPurgeAfterConfirm(t *testing.T, s Store) {
 		},
 		"reply": func(lib *library.Service, ref media.FileRef) error {
 			_, err := lib.AddReply(ctx, owner, library.ReplyInput{PostID: base, Kind: librarydomain.ReplyNote, Text: "see", Files: []media.FileRef{ref}})
+			return err
+		},
+		"comment of a send": func(lib *library.Service, ref media.FileRef) error {
+			_, err := lib.SendAnswers(ctx, owner, thread, library.SendAnswersInput{SendID: "send-0001",
+				Comments: []library.QueuedComment{{PostID: base, Kind: librarydomain.ReplyNote, Text: "see", Files: []media.FileRef{ref}}}})
 			return err
 		},
 		"opened file": func(lib *library.Service, ref media.FileRef) error {

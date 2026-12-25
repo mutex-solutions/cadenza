@@ -312,14 +312,8 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		return out, err
 	}
 	out.Correction = prev != nil
-	for _, f := range r.Files {
-		u, err := s.files.DownloadURL(ctx, owner, f.SHA256, f.Name)
-		if err != nil {
-			return out, err
-		}
-		out.Files = append(out.Files, ResponseFile{FileRef: f.Shown(), URL: u.URL})
-	}
-	return out, nil
+	out.Files, err = s.signedFiles(ctx, owner, r.Files)
+	return out, err
 }
 
 func firstLine(s string, limit int) string {

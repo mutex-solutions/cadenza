@@ -82,6 +82,7 @@ var Unmeasured = map[string]string{
 	"artifact-delete-copies":    "a delete that first removes the copies: once per artifact, on nobody's hot path",
 	"artifact-restore":          "undo of a delete: once per undo, on nobody's hot path",
 	"artifact-put-back":         "one version put back: rare, the same writes as a publish",
+	"files":                     "an agent fetching the files of one reply again: rare, the same reads as wait",
 	"archive":                   "an agent tidying up: once per artifact, on nobody's hot path",
 	"archived-seen":             "one small write when Archived is opened, not on every page",
 	"artifact-unsent":           "one small write when an answer is started and when it is sent",

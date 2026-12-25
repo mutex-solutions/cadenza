@@ -57,7 +57,7 @@ func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, gra
 		}
 		return Grant{}, false, nil
 	}
-	same, err := hasHash(func() (io.ReadCloser, error) { return u.ReadBlob(ctx, ref.SHA256) }, ref.SHA256, grant.Size)
+	same, err := hasHash(func() (io.ReadCloser, error) { return s.blobs.ReadBlob(ctx, ref.SHA256) }, ref.SHA256, grant.Size)
 	if err != nil || same {
 		return grant, same, err
 	}

@@ -294,6 +294,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			if out.Answer == nil {
 				return out, nil
 			}
+			out.NextStep = media.WithFilesStep(out.NextStep, len(out.Answer.Files)) // an older server doesn't say it
 			err := c.deliverAnswer(ctx, out.Answer, &got)
 			if kernel.Is(err, kernel.KindUnavailable) {
 				// Not picked up, so the next poll gives the answer again.
@@ -364,7 +365,7 @@ func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response, got *pic
 			return err
 		}
 		if err != nil {
-			c.a.warnResponseSave(err)
+			c.a.warnResponseSave(ans.ID, err)
 		}
 		got.done = true
 	}
@@ -378,8 +379,8 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 	return sleepCtx(ctx, d)
 }
 
-func (a *App) warnResponseSave(err error) {
-	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
+func (a *App) warnResponseSave(replyID string, err error) {
+	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved: `cadenza files %s` tries again\n", err, replyID)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain

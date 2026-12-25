@@ -212,6 +212,14 @@
       "exits": []
     },
     {
+      "name": "files",
+      "usage": "files \u003creply-id\u003e",
+      "summary": "Get a reply's files again.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
       "name": "done",
       "usage": "done [artifact-id] [--summary S]",
       "summary": "Mark an artifact ready for review: the work is finished.",
@@ -360,7 +368,7 @@
     {
       "name": "add-template",
       "usage": "add-template \u003cfile.json|-\u003e",
-      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "summary": "Add a custom template made of blocks.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -542,7 +550,7 @@
     },
     {
       "code": 5,
-      "meaning": "Cadenza unreachable (you decide what to do next)"
+      "meaning": "Cadenza unreachable"
     }
   ],
   "mcp_tools": [
@@ -755,7 +763,7 @@
     },
     {
       "name": "wait",
-      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting.",
+      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Pictures your human sent come with the result, at most 4; other files as links or paths.",
       "remote_only": false,
       "arguments": [
         {
@@ -774,7 +782,7 @@
     },
     {
       "name": "inbox",
-      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
+      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply. Pictures your human sent come with the result, at most 4; other files as links or paths.",
       "remote_only": false,
       "arguments": []
     },
@@ -794,6 +802,19 @@
           "type": "string",
           "required": true,
           "description": "your answer, e.g. fixed in round 2"
+        }
+      ]
+    },
+    {
+      "name": "files",
+      "description": "Get the files of a reply sent to this session again: links stop working after a few minutes. Pictures your human sent come with the result, at most 4; other files as links or paths.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "reply_id",
+          "type": "string",
+          "required": true,
+          "description": "the id of the answer, comment or note, from wait or inbox"
         }
       ]
     },
@@ -948,7 +969,7 @@
     },
     {
       "name": "add-template",
-      "description": "Add a custom template made of blocks. Usable at once, no approval.",
+      "description": "Add a custom template made of blocks.",
       "remote_only": false,
       "arguments": [
         {
@@ -1058,6 +1079,16 @@
       "input": "AgentReplyInput"
     },
     {
+      "name": "files",
+      "method": "GET",
+      "path": "/api/v1/replies/{id}/files",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Get the files of a reply sent to this session again: links stop working after a few minutes.",
+      "output": "ReplyFiles"
+    },
+    {
       "name": "done",
       "method": "POST",
       "path": "/api/v1/threads/{id}/done",
@@ -1114,7 +1145,7 @@
       "auth": "any",
       "guard": "catalog",
       "agent": true,
-      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "summary": "Add a custom template made of blocks.",
       "input": "MakeTemplateInput",
       "output": "MakeTemplateOutput"
     },

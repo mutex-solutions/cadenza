@@ -42,7 +42,9 @@ func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput,
 		return out, err
 	}
 	var transient error
+	files := 0
 	for i := range out.Items {
+		files += len(out.Items[i].Files)
 		if err := c.a.saveResponseFiles(ctx, &out.Items[i]); err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				if transient == nil {
@@ -50,12 +52,13 @@ func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput,
 				}
 				continue
 			}
-			c.a.warnResponseSave(err)
+			c.a.warnResponseSave(out.Items[i].ID, err)
 		}
 	}
 	if transient != nil {
 		return out, transient
 	}
+	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it
 	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
 		if err := c.call(ctx, "responses-ack", nil, nil, mcptools.Acknowledgement(out), nil); err != nil {
 			return out, err

@@ -1238,6 +1238,7 @@ export interface PostAnswers {
   status: string;
   open: number;
   items: PostAnswer[];
+  next_step?: string;
 }
 
 export interface PostQuestion {
@@ -1362,6 +1363,7 @@ export interface QueuedAnswer {
   note?: string;
   skip?: boolean;
   session_id?: string;
+  files?: FileRef[];
 }
 
 export interface QueuedComment {
@@ -1371,6 +1373,7 @@ export interface QueuedComment {
   spot?: Spot;
   session_id?: string;
   send_id?: string;
+  files?: FileRef[];
 }
 
 export interface QueuedReview {
@@ -1380,6 +1383,7 @@ export interface QueuedReview {
   post_id?: string;
   spot?: Spot;
   session_id?: string;
+  files?: FileRef[];
 }
 
 export interface QuietHours {
@@ -1410,6 +1414,12 @@ export interface RenameArtifactInput {
 
 export interface RenameMachineInput {
   name: string;
+}
+
+export interface ReplyFiles {
+  reply: string;
+  next_step?: string;
+  files: ResponseFile[];
 }
 
 export interface ReplyInput {
@@ -2048,6 +2058,7 @@ export interface WaitOutput {
   status: string;
   answer?: Response;
   replaced_by?: string;
+  next_step?: string;
 }
 
 export interface WithdrawInput {
@@ -2084,6 +2095,8 @@ export const endpoints = {
   "responses-ack": { method: "POST", path: "/api/v1/responses/ack", auth: "session" },
   /** Answer one of the owner's comments, e.g. "fixed in round 2". */
   "reply": { method: "POST", path: "/api/v1/replies/{id}/agent-reply", auth: "session" },
+  /** Get the files of a reply sent to this session again: links stop working after a few minutes. */
+  "files": { method: "GET", path: "/api/v1/replies/{id}/files", auth: "session" },
   /** Mark an artifact ready for review: the work is finished. */
   "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session" },
   /** Put away work you made. */
@@ -2094,7 +2107,7 @@ export const endpoints = {
   "templates": { method: "GET", path: "/api/v1/templates", auth: "any" },
   /** Show one template: its slots, guide and example. */
   "template": { method: "GET", path: "/api/v1/templates/{name}", auth: "any" },
-  /** Add a custom template made of blocks. Usable at once, no approval. */
+  /** Add a custom template made of blocks. */
   "add-template": { method: "POST", path: "/api/v1/templates", auth: "any" },
   /** Ask which files are new and get signed upload links for them. */
   "upload": { method: "POST", path: "/api/v1/uploads", auth: "any" },
@@ -2510,6 +2523,7 @@ export interface EndpointTypes {
   "inbox": { input: void; output: ResponsesOutput };
   "responses-ack": { input: AckInput; output: void };
   "reply": { input: AgentReplyInput; output: void };
+  "files": { input: void; output: ReplyFiles };
   "done": { input: DoneInput; output: DoneOutput };
   "archive": { input: void; output: void };
   "threads": { input: void; output: ThreadList };

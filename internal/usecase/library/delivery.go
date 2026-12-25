@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // InboxQuestion holds just what the inbox shows or needs to mark a correction.
@@ -64,7 +65,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 			return out, err
 		}
 	}
-	step := withCorrections(NextStep(out.Items), out.Items)
+	step := media.WithFilesStep(withCorrections(NextStep(out.Items), out.Items), filesIn(out.Items))
 	if len(out.Items) == 0 {
 		left, err := s.leftUnread(ctx, a)
 		if err != nil {

@@ -81,7 +81,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## wait
 
-Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting.
+Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Pictures your human sent come with the result, at most 4; other files as links or paths.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -92,7 +92,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## inbox
 
-Everything the owner sent since the last acknowledged check: what to do next, then each reply.
+Everything the owner sent since the last acknowledged check: what to do next, then each reply. Pictures your human sent come with the result, at most 4; other files as links or paths.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -108,6 +108,16 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `reply_id` | string | yes | the comment's id from inbox |
 | `text` | string | yes | your answer, e.g. fixed in round 2 |
+
+## files
+
+Get the files of a reply sent to this session again: links stop working after a few minutes. Pictures your human sent come with the result, at most 4; other files as links or paths.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `reply_id` | string | yes | the id of the answer, comment or note, from wait or inbox |
 
 ## done
 
@@ -196,7 +206,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## add-template
 
-Add a custom template made of blocks. Usable at once, no approval.
+Add a custom template made of blocks.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

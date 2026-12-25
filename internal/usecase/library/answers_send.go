@@ -15,6 +15,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // Answers sent together. The owner collects answers, comments and a verdict
@@ -48,6 +49,9 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 	mark, err := fingerprint(in)
 	if err != nil {
 		return SendAnswersOutput{}, err
+	}
+	if err := s.confirmSendFiles(ctx, owner, in); err != nil {
+		return SendAnswersOutput{}, nothingSent(err)
 	}
 	now := s.clock.Now()
 	out := SendAnswersOutput{SendID: in.SendID}
@@ -179,11 +183,11 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, 
 	}
 	answers := make([]queued, 0, len(in.Answers)+1)
 	for _, a := range in.Answers {
-		answers = append(answers, queued{id: a.QuestionID, in: AnswerInput{Choice: a.Choice, Text: a.Text, Decision: a.Decision, Note: a.Note, Skip: a.Skip, SessionID: a.SessionID}})
+		answers = append(answers, queued{id: a.QuestionID, in: AnswerInput{Choice: a.Choice, Text: a.Text, Decision: a.Decision, Note: a.Note, Skip: a.Skip, SessionID: a.SessionID, Files: a.Files}})
 	}
 	if v := in.Review; v != nil {
 		answers = append(answers, queued{id: v.QuestionID, review: true,
-			in: AnswerInput{Verdict: v.Verdict, Text: v.Text, PostID: v.PostID, Spot: v.Spot, SessionID: v.SessionID}})
+			in: AnswerInput{Verdict: v.Verdict, Text: v.Text, PostID: v.PostID, Spot: v.Spot, SessionID: v.SessionID, Files: v.Files}})
 	}
 	for _, a := range answers {
 		rep, err := s.storeQueued(ctx, r, rec, w, a, answering{in: a.in, sendID: in.SendID, now: now})
@@ -245,7 +249,7 @@ func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w hel
 		return SentReply{}, err
 	}
 	rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
-		Kind: c.Kind, Text: c.Text, Spot: c.Spot, SendID: in.id, CreatedAt: in.now}
+		Kind: c.Kind, Text: c.Text, Spot: c.Spot, Files: c.Files, SendID: in.id, CreatedAt: in.now}
 	if err := s.saveReply(ctx, r, rec, w, rep, in.now); err != nil {
 		return SentReply{}, err
 	}
@@ -362,6 +366,34 @@ func checkSendItems(in SendAnswersInput) error {
 	return nil
 }
 
+// confirmSendFiles checks the files of every item, as for one sent alone, and
+// says which item a file that is refused belongs to.
+func (s *Service) confirmSendFiles(ctx context.Context, owner kernel.OwnerID, in SendAnswersInput) error {
+	check := func(name string, files []media.FileRef) error {
+		if len(files) == 0 {
+			return nil
+		}
+		if err := s.checkReplyFiles(ctx, owner, files); err != nil {
+			return ofItem(name, err)
+		}
+		return nil
+	}
+	for i, c := range in.Comments {
+		if err := check(commentName(i), c.Files); err != nil {
+			return err
+		}
+	}
+	for _, a := range in.Answers {
+		if err := check("question "+a.QuestionID, a.Files); err != nil {
+			return err
+		}
+	}
+	if in.Review != nil {
+		return check("question "+in.Review.QuestionID, in.Review.Files)
+	}
+	return nil
+}
+
 func checkSendComment(c QueuedComment) error {
 	if c.Kind != librarydomain.ReplyNote && c.Kind != librarydomain.ReplyComment {
 		return kernel.Invalid("a send carries notes and comments, not %q", c.Kind)
@@ -369,7 +401,7 @@ func checkSendComment(c QueuedComment) error {
 	if c.SendID != "" && !sendIDForm.MatchString(c.SendID) {
 		return badSendID()
 	}
-	if err := checkReplyKind(ReplyInput{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: c.Spot}); err != nil {
+	if err := checkReplyKind(ReplyInput{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: c.Spot, Files: c.Files}); err != nil {
 		return err
 	}
 	return checkText("text", c.Text, false, MaxReplyText)

@@ -96,7 +96,7 @@ func TestAFilesWarningNamesItsPath(t *testing.T) {
 // file's name.
 func TestAnswerFileWarningIsPlainText(t *testing.T) {
 	a, _, errOut := fakeApp(t)
-	a.warnResponseSave(errors.New("open \x1b[31mred.png: is a directory"))
+	a.warnResponseSave("r_1", errors.New("open \x1b[31mred.png: is a directory"))
 	if s := errOut.String(); strings.Contains(s, "\x1b") || !strings.Contains(s, "red.png") {
 		t.Fatalf("%q", s)
 	}

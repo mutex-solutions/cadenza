@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // QuestionState is what `cadenza wait` reports. It does not block; the HTTP
@@ -48,7 +49,7 @@ func (s *Service) questionState(ctx context.Context, a Actor, questionID string)
 	}
 	// Only a session that got the first answer has something to redo.
 	resp.Correction = resp.Correction && mine
-	out.Answer = &resp
+	out.Answer, out.NextStep = &resp, media.FilesStep(len(resp.Files))
 	return out, q, nil
 }
 

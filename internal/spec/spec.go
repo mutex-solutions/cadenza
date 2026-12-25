@@ -222,12 +222,18 @@ const (
 	// FeatureSearchText: search looks inside artifacts, and a library page
 	// says while older ones are still read (still_reading).
 	FeatureSearchText = "search-text"
+	// FeatureQueuedFiles: answers, comments and a review sent together
+	// (send-answers) may have files; an older server drops them silently.
+	FeatureQueuedFiles = "queued-files"
+	// FeatureReplyFiles: files.
+	FeatureReplyFiles = "reply-files"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
+		FeatureQueuedFiles, FeatureReplyFiles}
 }
 
 // Discovery is whether the server announces itself on the local network.
