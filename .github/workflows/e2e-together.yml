@@ -41,7 +41,7 @@ jobs:
         run: make web build
       - name: Chromium and its system libraries
         working-directory: client/e2e
-        run: pnpm exec playwright install --with-deps --only-shell chromium
+        run: ../../scripts/ci-browsers.sh chromium
       - name: Run them on SQLite and Postgres
         env:
           CADENZA_E2E_PREBUILT: "1"

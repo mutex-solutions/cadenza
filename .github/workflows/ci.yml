@@ -602,7 +602,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-editor-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Chromium and its system libraries
-        run: pnpm exec playwright install --with-deps --only-shell chromium
+        run: ../../../scripts/ci-browsers.sh chromium
       - name: Browser tests
         run: pnpm e2e
       - name: Traces of failed tests
@@ -653,7 +653,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Chromium, WebKit and their system libraries
         working-directory: client/e2e
-        run: pnpm exec playwright install --with-deps --only-shell chromium webkit
+        run: ../../scripts/ci-browsers.sh chromium webkit
       - name: Test guide cases (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         working-directory: client/e2e
         env:
