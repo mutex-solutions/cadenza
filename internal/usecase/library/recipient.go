@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -173,12 +172,8 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, id s
 		return ArtifactAccess{}, err
 	}
 	out := ArtifactAccess{ArtifactAccess: acc, Editors: []Editor{}}
-	t, err := s.store.GetThread(ctx, owner, id)
-	if err != nil {
-		return ArtifactAccess{}, err
-	}
-	if t.Author == permissiondomain.AuthorAgent {
-		if out.Maker, err = s.refs(owner).of(ctx, t.SessionID); err != nil {
+	if acc.MadeBy != "" {
+		if out.Maker, err = s.refs(owner).of(ctx, acc.MadeBy); err != nil {
 			return ArtifactAccess{}, err
 		}
 		out.Editors = append(out.Editors, Editor{AgentRef: *out.Maker, By: EditorMaker})

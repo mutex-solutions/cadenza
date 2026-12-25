@@ -1466,6 +1466,83 @@ func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestio
 	return items, nil
 }
 
+const pickedUpReplies = `-- name: PickedUpReplies :many
+SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id, CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
+  CAST(COALESCE(m.name, '') AS TEXT) AS for_machine
+FROM replies r
+LEFT JOIN questions q ON q.id = r.question_id AND q.owner_id = r.owner_id
+LEFT JOIN agent_sessions s ON s.id = r.session_id AND s.owner_id = r.owner_id
+LEFT JOIN machines m ON m.id = s.machine_id AND m.owner_id = s.owner_id
+WHERE r.owner_id = ?1 AND r.thread_id = ?2 AND r.delivered_at IS NOT NULL
+ORDER BY r.seq DESC, r.created_at DESC, r.id DESC
+LIMIT CAST(?3 AS BIGINT)
+`
+
+type PickedUpRepliesParams struct {
+	OwnerID  string
+	ThreadID string
+	RowLimit int64
+}
+
+type PickedUpRepliesRow struct {
+	Reply        Reply
+	QuestionText string
+	ForAgent     string
+	ForMachine   string
+}
+
+// The latest replies of an artifact their agent picked up, the latest first,
+// each with the question it answers and the agent and computer it was for.
+func (q *Queries) PickedUpReplies(ctx context.Context, arg PickedUpRepliesParams) ([]PickedUpRepliesRow, error) {
+	rows, err := q.db.QueryContext(ctx, pickedUpReplies, arg.OwnerID, arg.ThreadID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PickedUpRepliesRow{}
+	for rows.Next() {
+		var i PickedUpRepliesRow
+		if err := rows.Scan(
+			&i.Reply.ID,
+			&i.Reply.OwnerID,
+			&i.Reply.ThreadID,
+			&i.Reply.PostID,
+			&i.Reply.QuestionID,
+			&i.Reply.SessionID,
+			&i.Reply.Kind,
+			&i.Reply.Choice,
+			&i.Reply.Text,
+			&i.Reply.Verdict,
+			&i.Reply.Spot,
+			&i.Reply.Files,
+			&i.Reply.Extra,
+			&i.Reply.Seq,
+			&i.Reply.CreatedAt,
+			&i.Reply.DeliveredAt,
+			&i.Reply.AgentReply,
+			&i.Reply.AgentReplyAt,
+			&i.Reply.Artifacts,
+			&i.Reply.Decision,
+			&i.Reply.Note,
+			&i.Reply.Skipped,
+			&i.Reply.SendID,
+			&i.QuestionText,
+			&i.ForAgent,
+			&i.ForMachine,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAgentReply = `-- name: SetAgentReply :execrows
 UPDATE replies SET agent_reply = ?1, agent_reply_at = ?2
 WHERE owner_id = ?3 AND id = ?4
