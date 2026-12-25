@@ -19,6 +19,8 @@ export default tseslint.config(
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
       "**/*.gen.ts",
+      // Servers of a browser run come and go here while lint walks the tree.
+      "e2e/.tmp/**",
     ],
   },
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
