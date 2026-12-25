@@ -111,7 +111,7 @@ guideCase("lib-arrive", "A new artifact arrives", ["library"], async ({ app, pag
   const shown = () => page.locator(".lib-main [data-row]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-row")));
   const before = await shown();
   await page.mouse.wheel(0, 2000);
-  await app.arrive("lib-arrive", { session: "s1", title: "Promo field A/B test", template: "experiment" });
+  await app.arrive("lib-arrive", { session: "extra", title: "Promo field A/B test", template: "experiment" });
   await expect(app.newArtifacts).toContainText(/^\d+ new · Show$/, { timeout: 15_000 });
   // Nothing moves until you ask.
   expect(await shown()).toEqual(before);

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { isFiltered, type GroupBy, type LibraryState } from "@cadenza/app-state";
+import { endsRecent, isFiltered, type GroupBy, type LibraryState } from "@cadenza/app-state";
 import type { DraftSummary, LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
@@ -19,11 +19,19 @@ export interface LibraryListProps {
   compact: boolean;
   /** The artifact open beside the sidebar. */
   currentId?: string;
+  /** You folded the whole source: only the rows that always show. */
+  shut?: boolean;
 }
 
-function useLoadMore(more: boolean) {
+/**
+ * Loads the next page when the end of the list comes near. A page can end up in folded sessions and leave the end where
+ * it is: then it looks again after each page, as long as recent work can follow. Older work waits for you.
+ */
+function useLoadMore(state: LibraryState, shut: boolean) {
   const { library } = useServices();
   const end = useRef<HTMLDivElement>(null);
+  const { next, loading, view } = state;
+  const more = !shut && next && (endsRecent(view, Date.now()) ? `${next} ${loading}` : "older");
   useEffect(() => {
     const el = end.current;
     if (!more || !el || typeof IntersectionObserver !== "function") return;
@@ -34,14 +42,15 @@ function useLoadMore(more: boolean) {
   return end;
 }
 
-/** Shows the row of the open artifact: once for each artifact and order, so you can still fold it away. */
+/** Opens the list as far as the open artifact: once for each artifact and order, so you can still fold what is around it. */
 function useReveal(state: LibraryState, id: string | undefined) {
   const { library } = useServices();
   const { turn } = state.view;
   const here = state.items.some((i) => i.id === id);
+  const settled = !id || here || (state.ready && !state.error);
   useEffect(() => {
-    if (id && here) library.reveal(id);
-  }, [library, id, here, turn]);
+    if (settled) library.reveal(id);
+  }, [library, id, here, settled, turn]);
 }
 
 /** The group a draft sits in: the phone or browser it was started on when grouping by client, else Yours. */
@@ -50,19 +59,23 @@ function draftGroup(d: DraftSummary, by: GroupBy): string {
 }
 
 /** The library's headings and rows, for the full page and the sidebar alike. */
-export function LibraryList({ state, compact, currentId }: LibraryListProps) {
+export function LibraryList({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
   const { library, source } = useServices();
   const seen = useMachineStates();
   const allDrafts = useDrafts();
   const drafts = isFiltered(state.filters) ? [] : allDrafts;
   const draftKeys = [...new Set(drafts.map((d) => draftGroup(d, state.groupBy)))];
-  const { sections, rows, limited } = useSections(state, draftKeys.join("\n"));
+  const { sections, rows, limited, always } = useSections(state, draftKeys.join("\n"), currentId);
   const list = useRef<HTMLDivElement>(null);
-  const end = useLoadMore(!!state.next);
+  const end = useLoadMore(state, allShut);
   const { folded, toggle: toggleFold } = useFolded(source?.id);
   const tabbable = useListKeys(list, rows, currentId);
   useReveal(state, currentId);
   const now = Date.now();
+  const fold = (key: string) => {
+    library.bring();
+    toggleFold(key);
+  };
   const row = (it: LibraryItem, agentInHeading: boolean) => (
     <LibraryRow
       key={it.id}
@@ -87,6 +100,14 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   // One flat list has no headings: its drafts sit under their own Yours.
   const draftRows = sections.some((sec) => draftKeys.includes(sec.key)) ? null : draftList(drafts);
 
+  const pins = (items: LibraryItem[]) => items.length > 0 && <ul className="group">{items.map((i) => row(i, false))}</ul>;
+
+  if (allShut)
+    return always.length > 0 ? (
+      <div ref={list} className={`lib-list${compact ? " compact" : ""}`} data-keylist>
+        {pins(always)}
+      </div>
+    ) : null;
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
   if (state.error && !state.items.length)
     return (
@@ -115,8 +136,8 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
           {draftRows}
         </section>
       )}
-      {/* Every row under Needs you is answered: they stay, as Done. */}
-      {state.view.done.length > 0 && state.view.done.length === state.items.length && (
+      {/* Every row under Needs you is answered, and no new one waits: they stay, as Done. */}
+      {state.view.done.length > 0 && state.view.done.length === state.items.length && !state.view.waiting.length && (
         <p className="lib-zero" role="status">
           {S.library.nothingNeedsYou}
         </p>
@@ -130,9 +151,10 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
                 section={sec}
                 compact={compact}
                 machine={sec.kind.startsWith("m:") && seen.size > 0 ? machineState(seen.get(sec.kind.slice(2))) : undefined}
-                fold={limited ? { shut, toggle: () => toggleFold(sec.key) } : undefined}
+                fold={limited ? { shut, toggle: () => fold(sec.key) } : undefined}
               />
             )}
+            {shut && pins(sec.pins ?? [])}
             {!shut && draftsIn(sec.key)}
             {!shut && sec.blocks.map((b) => <Block key={b.key} block={b} where={sec.title} row={row} currentId={currentId} now={now} />)}
             {!shut && sec.older && <Older older={sec.older} where={sec.title} row={row} currentId={currentId} now={now} />}

@@ -2,11 +2,12 @@ import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { BOX_ROWS, boxKey } from "./boxKeys.ts";
 import { boxTotal } from "./boxes.ts";
-import { fetchBox, fetchPages, fetchSettled, fetchStarred, leftLibrary } from "./fetchView.ts";
-import { hasBoxes, NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
+import { fetchBox, fetchPages, fetchRow, fetchSettled, fetchStarred, leftLibrary } from "./fetchView.ts";
+import { hasBoxes, isFiltered, NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
 import {
   addPage,
   addRest,
+  addStarred,
   dropRow,
   EMPTY_VIEW,
   holdView,
@@ -40,6 +41,8 @@ export interface LibraryState {
   loading: boolean;
   loadingMore: boolean;
   error?: ApiError;
+  /** The new artifact Show went to: its row shows whatever is folded, until you fold something or the order is new. */
+  brought?: string;
 }
 
 export interface LibraryStoreOptions {
@@ -65,6 +68,7 @@ const EMPTY = {
   ready: false,
   loading: false,
   loadingMore: false,
+  brought: undefined,
 };
 
 /** One server's library; the full page and the sidebar share one store, so they always agree. */
@@ -78,6 +82,10 @@ export class LibraryStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Bumped by every first-page request; older answers are dropped. */
   private seq = 0;
+  /** Goes up at sign-out: what was asked for before belongs to another account. */
+  private life = 0;
+  /** The artifact that is open. */
+  private current = "";
   /** The next answer makes the order new: the first one, and the first for new filters. */
   private resort = true;
   /** Goes up when rows change under a request for more of a box: that answer is asked for again. */
@@ -144,6 +152,8 @@ export class LibraryStore {
   async reload(): Promise<void> {
     clearTimeout(this.timer);
     const seq = ++this.seq;
+    // What you opened before this was asked for, its answer knows.
+    this.seen.clear();
     const had = this.resort ? undefined : this.state.view;
     const need = this.state.filters.need;
     const settled = new Set(this.gone);
@@ -164,19 +174,20 @@ export class LibraryStore {
       fresh.starred = v.starred;
       this.resort = false;
       const { gone, back } = this;
+      const open = v.open && !gone.has(v.open.id) ? v.open : undefined;
       let view = had
         ? holdView(v, fresh, { now: this.now(), need, gone: new Set([...gone, ...left]), back })
-        : sortView({ ...EMPTY_VIEW, ...fresh, turn: v.turn }, this.now());
+        : sortView({ ...EMPTY_VIEW, ...fresh, open, turn: v.turn }, this.now());
       // What was removed while this was asked for can still be in the answer: only the next one forgets it.
       for (const id of settled) gone.delete(id);
       for (const i of fresh.pages) back.delete(i.id);
       for (const id of this.seen) view = patchRow(view, id, { unread: false });
       this.seen.clear();
       this.moved++;
-      this.show(view, { ready: true, loading: false, error: undefined });
+      this.show(view, { ready: true, loading: false, error: undefined, ...(!had && { brought: undefined }) });
       // The page shows without waiting for these; when they fail, the next reload asks again.
       const starred = await fetchStarred(this.client, toQuery(this.state.filters), fresh, v.starred);
-      if (seq === this.seq) this.show({ ...this.state.view, starred });
+      if (seq === this.seq) this.show(addStarred(this.state.view, starred));
     } catch (e) {
       if (seq !== this.seq) return;
       this.set({ loading: false, ready: true, error: asApiError(e) });
@@ -186,40 +197,48 @@ export class LibraryStore {
   /** Makes the order new and shows the rows that waited; returns the newest of those. */
   sort(): LibraryItem | undefined {
     const first = this.state.view.waiting[0];
-    this.show(sortView(this.state.view, this.now()));
+    const view = sortView(this.state.view, this.now());
+    this.show(first ? revealRow(view, first.id, this.state.groupBy) : view, { brought: undefined });
     return first;
+  }
+
+  /** Show goes to this row: it shows also in a group you folded. Without an id, no more. */
+  bring(id?: string): void {
+    if (id !== this.state.brought) this.set({ brought: id });
   }
 
   /** Loads the next page, if there is one and none is loading. */
   async loadMore(): Promise<void> {
     const { next, loadingMore } = this.state;
     if (!next || loadingMore) return;
-    const seq = this.seq;
+    const { seq, life } = this;
     this.set({ loadingMore: true });
     try {
       const page = await this.client.call("library", { query: this.query(next, this.pageSize) });
       if (seq !== this.seq) return this.set({ loadingMore: false });
-      this.show(addPage(this.state.view, page, this.now()), { loadingMore: false });
+      this.show(addPage(this.state.view, page, this.now()), { loadingMore: false, error: undefined });
     } catch (e) {
-      this.set({ loadingMore: false, error: asApiError(e) });
+      if (life === this.life) this.set({ loadingMore: false, error: asApiError(e) });
     }
   }
 
   /** Opens a box to `rows` rows, and fetches those that aren't here yet. */
   async openBox(key: string, rows: number): Promise<void> {
     const by = this.state.groupBy;
+    const { life } = this;
     const { turn } = this.state.view;
+    const same = () => life === this.life && turn === this.state.view.turn;
     this.show(openBox(this.state.view, key, rows));
     const v = this.state.view;
     const held = () => this.state.view.items.filter((i) => boxKey(i, by) === key);
     const have = held().filter((i) => !i.starred).length;
     if (key.startsWith("old:") || have >= Math.min(rows, boxTotal(v, key, by))) return;
     try {
-      const ask = () => fetchBox(this.client, key, by, held(), rows + this.state.view.waiting.length);
+      const ask = async () => (same() ? fetchBox(this.client, key, by, held(), rows + this.state.view.waiting.length) : undefined);
       const box = await fetchSettled(ask, () => this.moved);
-      if (box && turn === this.state.view.turn) this.show(addRest(this.state.view, key, box.rows, box.whole, this.now()));
+      if (box && same()) this.show(addRest(this.state.view, key, box.rows, box.whole, this.now()), { error: undefined });
     } catch (e) {
-      this.set({ error: asApiError(e) });
+      if (same()) this.set({ error: asApiError(e) });
     }
   }
 
@@ -233,9 +252,26 @@ export class LibraryStore {
     this.show(toggleBox(this.state.view, key));
   }
 
-  /** Opens the box of the artifact that is open far enough to show its row. */
-  reveal(id: string): void {
-    this.show(revealRow(this.state.view, id, this.state.groupBy));
+  /** Opens the box of the artifact that is open far enough to show its row; a row that isn't loaded is fetched alone. */
+  reveal(id = ""): void {
+    this.current = id;
+    const { view } = this.state;
+    const left = view.open && view.open.id !== id;
+    this.show(revealRow(left ? { ...view, open: undefined } : view, id, this.state.groupBy));
+    if (id && !isFiltered(this.state.filters) && !this.has(id)) void this.fetchOpen(id);
+  }
+
+  private has(id: string): boolean {
+    const { items, waiting, starred, open } = this.state.view;
+    return open?.id === id || [...items, ...waiting, ...starred].some((i) => i.id === id);
+  }
+
+  private async fetchOpen(id: string): Promise<void> {
+    const { life } = this;
+    // Without an answer the list is as it was; the next new order or reconnect tries again.
+    const row = await fetchRow(this.client, id).catch(() => undefined);
+    if (!row || life !== this.life || id !== this.current || this.gone.has(id) || this.has(id)) return;
+    this.show({ ...this.state.view, open: { ...row, unread: false } });
   }
 
   /** Something changed on the server (the live stream): fetch again once things settle. */
@@ -281,7 +317,8 @@ export class LibraryStore {
       view = leaves && !v ? dropRow(view, id) : patchRow(view, id, { starred: v });
       this.show({ ...view, counts: counts && { ...counts, starred: Math.max(0, counts.starred + (v ? 1 : -1)) } });
     };
-    const was = !![...this.state.items, ...this.state.starred].find((i) => i.id === id)?.starred;
+    const { open } = before;
+    const was = !![...before.items, ...before.starred, ...(open ? [open] : [])].find((i) => i.id === id)?.starred;
     if (was === on) return;
     flip(on);
     if (leaves) this.gone.add(id);
@@ -290,14 +327,17 @@ export class LibraryStore {
     // A first page asked for before this still has the old star: its answer is dropped and asked for again.
     const stale = this.state.loading;
     if (stale) this.seq++;
+    const { life } = this;
     try {
       await this.client.call(on ? "star" : "unstar", { params: { id } });
     } catch (e) {
-      flip(was);
-      this.gone.delete(id);
+      if (life === this.life) {
+        flip(was);
+        this.gone.delete(id);
+      }
       throw asApiError(e);
     } finally {
-      if (stale) void this.reload();
+      if (stale && life === this.life) void this.reload();
     }
   }
 
@@ -313,6 +353,8 @@ export class LibraryStore {
   stop(): void {
     clearTimeout(this.timer);
     this.seq++;
+    this.life++;
+    this.current = "";
     this.resort = true;
     this.gone.clear();
     this.back.clear();

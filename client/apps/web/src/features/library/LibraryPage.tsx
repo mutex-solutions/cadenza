@@ -67,7 +67,7 @@ export default function LibraryPage() {
             <NewPill state={state} />
             <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />
             <SourceList />
-            <SourceBands compact={false} homeState={state} home={<LibraryList state={state} compact={false} />} />
+            <SourceBands compact={false} homeState={state} home={(shut) => <LibraryList state={state} compact={false} shut={shut} />} />
           </>
         )}
       </main>

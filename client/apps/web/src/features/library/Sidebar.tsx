@@ -64,7 +64,7 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
               homeState={state}
               currentId={currentId}
               currentSource={currentSource}
-              home={<LibraryList state={state} compact currentId={currentSource ? undefined : currentId} />}
+              home={(shut) => <LibraryList state={state} compact currentId={currentSource ? undefined : currentId} shut={shut} />}
             />
           </>
         )}

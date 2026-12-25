@@ -5,6 +5,7 @@ import { fakeLibrary, libItem, yourItem } from "../test/library.ts";
 import { hasBoxes, NO_FILTERS } from "./filters.ts";
 import { buildSections, rowOrder } from "./sections.ts";
 import { LibraryStore } from "./store.ts";
+import { endsRecent } from "./view.ts";
 
 const DAY = 24 * 3600_000;
 const NOW = 100 * DAY;
@@ -97,6 +98,7 @@ describe("five rows, then more", () => {
     expect(t.box("s:s1")).toMatchObject({ more: 5 });
     t.server.fail = undefined;
     await t.store.openBox("s:s1", 10);
+    expect(t.store.getState().error).toBeUndefined();
     expect(t.box("s:s1")?.items).toHaveLength(10);
   });
 
@@ -293,6 +295,50 @@ describe("under Needs you", () => {
 });
 
 describe("the rest of a box", () => {
+  it("leaves a row that came meanwhile behind the button", async () => {
+    const t = setup([...run(12, "a"), libItem("b1", { session_id: "s2", updated_at: NOW - DAY })], { pageSize: 5 });
+    await t.store.reload();
+    t.server.put("new", { updated_at: NOW });
+    await t.store.openBox("s:s1", 10);
+    expect(t.waiting()).toEqual(["new"]);
+    expect(t.shown()).not.toContain("new");
+    await t.store.reload();
+    expect(t.waiting()).toEqual(["new"]);
+  });
+
+  it("never reaches the next account's library", async () => {
+    const t = setup(run(8, "a"), { pageSize: 5 });
+    await t.store.reload();
+    let release = () => {};
+    const held = new Promise<void>((ok) => (release = ok));
+    const { call } = t.server.client;
+    t.server.client.call = (async (name: string, o: never) => {
+      const answer = await call(name as never, o);
+      await held;
+      return answer;
+    }) as never;
+    const late = t.store.openBox("s:s1", 10);
+    t.store.stop();
+    t.server.client.call = call;
+    t.server.rows = run(1, "b", { session_id: "s2" });
+    await t.store.reload();
+    const asked = t.server.asked.length;
+    release();
+    await late;
+    expect(t.shown()).toEqual(["b1"]);
+    expect(t.server.asked).toHaveLength(asked);
+  });
+
+  it.each(["openBox", "loadMore"] as const)("doesn't show the last account's failure to the next one (%s)", async (what) => {
+    const t = setup(run(8, "a"), { pageSize: 5 });
+    await t.store.reload();
+    t.server.fail = new ApiError("offline", "Can't reach", 0);
+    const late = what === "openBox" ? t.store.openBox("s:s1", 10) : t.store.loadMore();
+    t.store.stop();
+    await late;
+    expect(t.store.getState().error).toBeUndefined();
+  });
+
   it("leaves when it was deleted elsewhere and the library now fits its pages", async () => {
     const t = setup(run(7, "a"), { pageSize: 5 });
     await t.store.reload();
@@ -332,6 +378,30 @@ describe("the rest of a box", () => {
 });
 
 describe("what you do yourself", () => {
+  it("puts what you star above a star further down than the page, which keeps its place", async () => {
+    const t = setup([...run(5, "a"), ...run(2, "b", { starred: true }, NOW - 2_000)], { pageSize: 5 });
+    await t.store.reload();
+    await t.store.setStar("a1", true);
+    expect(t.shown().slice(0, 3)).toEqual(["a1", "b1", "b2"]);
+    t.server.put("a1", { starred: true });
+    t.server.put("b2", { updated_at: NOW - 1_900 });
+    await t.store.reload();
+    expect(t.shown().slice(0, 3)).toEqual(["a1", "b1", "b2"]);
+  });
+
+  it("read before a reload that failed, still shows what is new later", async () => {
+    const t = setup(run(1, "a", { unread: true }));
+    await t.store.reload();
+    t.server.fail = new ApiError("offline", "Can't reach", 0);
+    const failing = t.store.reload();
+    t.store.markSeen("a1");
+    await failing;
+    t.server.fail = undefined;
+    t.server.put("a1", { updated_at: NOW, unread: true });
+    await t.store.reload();
+    expect(t.store.getState().items[0]?.unread).toBe(true);
+  });
+
   it("leaves Starred at once when you unstar it, and is back in its place when the server refuses", async () => {
     const t = setup(run(3, "a", { starred: true }));
     t.store.setFilters({ ...NO_FILTERS, star: true });
@@ -400,5 +470,49 @@ describe("what you do yourself", () => {
     t.server.put("a3", { starred: true });
     await t.store.reload();
     expect(t.shown()).toEqual(["a3", "s1", "a1", "a2"]);
+  });
+});
+
+describe("the open artifact", () => {
+  it("is fetched alone when it isn't loaded, keeps its row over a new order, and goes when it is deleted", async () => {
+    const t = setup(run(9, "a"), { pageSize: 5 });
+    await t.store.reload();
+    t.store.reveal("a9");
+    await vi.runAllTimersAsync();
+    expect(t.store.getState().view.open).toMatchObject({ id: "a9", unread: false });
+    expect(t.store.getState().next).toBe("after:a5");
+    t.store.setFilters({ ...NO_FILTERS, need: true });
+    t.store.setFilters(NO_FILTERS);
+    await vi.runAllTimersAsync();
+    expect(t.store.getState().view.open?.id).toBe("a9");
+    t.server.drop("a9");
+    await t.store.reload();
+    expect(t.store.getState().view.open).toBeUndefined();
+  });
+
+  it("is the last one you opened, whichever answers first", async () => {
+    const t = setup(run(9, "a"), { pageSize: 5 });
+    await t.store.reload();
+    t.store.reveal("a9");
+    t.store.reveal("a8");
+    await vi.runAllTimersAsync();
+    expect(t.store.getState().view.open?.id).toBe("a8");
+    // Left again: nobody asks about it any more.
+    t.store.reveal();
+    expect(t.store.getState().view.open).toBeUndefined();
+  });
+});
+
+describe("the end of the pages", () => {
+  it("is recent while other new work can follow, not among old sessions or at the end", async () => {
+    const t = setup([...run(6, "a"), ...run(6, "o", {}, NOW - 4 * DAY)], { pageSize: 5 });
+    await t.store.reload();
+    const recent = () => endsRecent(t.store.getState().view, NOW);
+    expect(recent()).toBe(true);
+    await t.store.loadMore();
+    expect(recent()).toBe(false);
+    await t.store.loadMore();
+    expect(t.store.getState().next).toBeUndefined();
+    expect(recent()).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ const sideways = (page: Page) => page.evaluate(() => document.documentElement.sc
 
 test("a long unbroken word wraps and a Markdown table is a table", async ({ cadenza, page }) => {
   const id = await cadenza.seed.post("f3", {
-    session: "s1",
+    session: "extra",
     title: "Long words",
     template: "progress",
     data: { summary: `Start ${"x".repeat(400)} end.\n\n| a | b |\n|---|---|\n| 1 | 2 |` },
@@ -53,6 +53,7 @@ test("the sidebar's machine heading keeps its name whole, with what waits on a s
   expect(await parts.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))).toEqual([]);
   const [name, waits] = await Promise.all([heading.locator(".fold-title").boundingBox(), heading.locator(".waits").boundingBox()]);
   expect(waits!.y).toBeGreaterThan(name!.y);
+  expect(await heading.evaluate((el) => getComputedStyle(el).textAlign)).toBe("left");
   expect((await heading.boundingBox())!.height).toBeLessThan(48);
   expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
 });
@@ -98,7 +99,7 @@ test("a pasted link in the search wraps wherever the library repeats it", async 
 });
 
 test("a diff's code starts beside narrow line numbers at 390", async ({ cadenza, page }) => {
-  const id = await cadenza.seed.post("f6", { session: "s1", title: "Diff at 390", template: "code-change" });
+  const id = await cadenza.seed.post("f6", { session: "extra", title: "Diff at 390", template: "code-change" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/a/${id}`);
   const body = page.locator(".cz-diff .cz-code-body").first();

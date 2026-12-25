@@ -49,6 +49,26 @@ describe("the phone's library", () => {
     expect(t.shown()).toContain("a7");
   });
 
+  it("leaves a row that came meanwhile behind the button when it shows five more", async () => {
+    const t = setup({ home: run(12, "a") }, 6);
+    await t.store.refresh();
+    t.servers.home!.put("new", { updated_at: NOW });
+    await t.store.showMore("home", "s:s1");
+    expect(t.shown()).not.toContain("new");
+    expect(t.store.getState().libs[0]?.view?.waiting.map((i) => i.id)).toEqual(["new"]);
+  });
+
+  it("forgets a failed Show 5 more once it works", async () => {
+    const t = setup({ home: run(12, "a") }, 6);
+    await t.store.refresh();
+    t.servers.home!.fail = new ApiError("internal", "Broken", 500);
+    await t.store.showMore("home", "s:s1");
+    expect(t.store.getState().error).toBe("Broken");
+    t.servers.home!.fail = undefined;
+    await t.store.showMore("home", "s:s1");
+    expect(t.store.getState().error).toBeNull();
+  });
+
   it("puts old sessions under one line that opens in place", async () => {
     const old = Array.from({ length: 6 }, (_, i) => libItem(`o${i + 1}`, { session_id: `t${i + 1}`, updated_at: NOW - 4 * DAY - i }));
     const t = setup({ home: [...run(1, "a"), ...old] });

@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
+import { foldedPref } from "../../app/prefs.ts";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
 import { Sidebar } from "./Sidebar.tsx";
@@ -17,6 +18,7 @@ function setup(items: LibraryItem[]) {
 beforeEach(() => {
   history.replaceState(null, "", "/");
   localStorage.clear();
+  foldedPref.set("");
 });
 
 describe("the New button", () => {
@@ -33,6 +35,23 @@ describe("the New button", () => {
     expect(rows()).toEqual(["t9", "t1", "t2"]);
     await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("t9"));
     expect(screen.queryByRole("button", { name: /new artifact/ })).toBeNull();
+  });
+
+  it("goes to the newest one also in a group you folded, which stays folded", async () => {
+    const t = setup([libItem("t1")]);
+    renderWith(<LibraryPage />, t.services);
+    await screen.findByRole("link", { name: /^Artifact t1/ });
+    const heading = () => screen.getByRole("button", { name: /^vm0/ });
+    fireEvent.click(heading());
+    t.server.items = [libItem("t9", { updated_at: NOW }), libItem("t8", { updated_at: NOW - 1 }), libItem("t1")];
+    await t.reload();
+    fireEvent.click(await screen.findByRole("button", { name: /^2 new artifacts/ }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("t9"));
+    expect(rows()).toEqual(["t9"]);
+    expect(heading().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(heading());
+    fireEvent.click(heading());
+    expect(screen.queryByRole("link", { name: /^Artifact/ })).toBeNull();
   });
 
   it("is in the sidebar too", async () => {

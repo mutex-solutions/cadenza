@@ -1,6 +1,6 @@
 // Five rows per session, old sessions under one line, what waits inside, and rows that stay as Done.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
@@ -74,8 +74,11 @@ describe("a session's rows", () => {
     view.unmount();
     renderWith(<Sidebar currentId="o1" />, t.services);
     await waitFor(() => expect(rows()).toContain("o1"));
+    // Its row stays when you fold what is around it.
     press(/^Older sessions/);
-    expect(rows()).not.toContain("o1");
+    expect(rows()).toContain("o1");
+    press(/^vm0/);
+    expect(rows()).toEqual(["o1"]);
   });
 });
 
@@ -95,7 +98,7 @@ describe("what waits inside", () => {
     const t = setup([...session(1, "a"), ...old]);
     renderWith(<LibraryPage />, t.services);
     const line = await screen.findByRole("button", { name: /^Older sessions · 2/ });
-    expect(line.textContent).toBe("Older sessions · 21 unread");
+    expect(line.textContent).toBe("Older sessions · 2 · 1 unread");
     expect(line.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(line);
     expect(rows()).toEqual(["a1"]);
@@ -124,8 +127,122 @@ describe("under Needs you", () => {
     expect(rows()).toEqual(["a1", "a2"]);
     expect(screen.getByRole("link", { name: /^Artifact a1,.*Done$/ })).toBeTruthy();
     expect(screen.getByText("Nothing needs you.")).toBeTruthy();
+    // A new request waits behind the button: then something does need you.
+    t.server.items = [...t.server.items, ...session(1, "b", { needs_you: true })];
+    await t.reload();
+    expect(await screen.findByRole("button", { name: /^1 new artifact/ })).toBeTruthy();
+    expect(screen.queryByText("Nothing needs you.")).toBeNull();
     press("More for Artifact a2");
     fireEvent.click(await screen.findByRole("menuitem", { name: /Archive/ }));
     await waitFor(() => expect(rows()).toEqual(["a1"]));
   });
+});
+
+describe("the open artifact", () => {
+  const all = [...session(51, "a"), ...session(1, "o", { updated_at: NOW - 5 * DAY })];
+  function far() {
+    return makeServices({
+      "GET /api/v1/library": (c) => {
+        const q = new URL(c.url, "http://x").searchParams.get("q");
+        return q ? libPage(all.filter((i) => i.title === q)) : libPage(all.slice(0, 50), { total: 52, matching: 52 }, "more");
+      },
+      "GET /api/v1/threads/a51": () => ({ body: { thread: all[50] } }),
+    }).services;
+  }
+
+  it("has its row when it lies further down than what is loaded, also in a group you folded", async () => {
+    renderWith(<Sidebar currentId="a51" />, far());
+    await waitFor(() => expect(rows()).toEqual(["a1", "a2", "a3", "a4", "a5", "a51"]));
+    press(/^vm0/);
+    expect(rows()).toEqual(["a51"]);
+    expect(screen.getByRole("link", { name: /^Artifact a51/ }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("doesn't join the rows of a filter", async () => {
+    const services = far();
+    renderWith(<Sidebar currentId="a51" />, services);
+    await waitFor(() => expect(rows()).toContain("a51"));
+    act(() => services.library.setFilters((f) => ({ ...f, need: true })));
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    expect(rows()).not.toContain("a51");
+  });
+
+  it("has its row under a session you closed to five", async () => {
+    const t = setup(session(8, "a"));
+    renderWith(<Sidebar currentId="a7" />, t.services);
+    await waitFor(() => expect(rows()).toContain("a7"));
+    act(() => t.services.library.closeBox("s:s_a"));
+    expect(rows()).toEqual(["a1", "a2", "a3", "a4", "a5", "a7"]);
+    // Five more are the next five, whatever shows below them.
+    press("Show 3 more in Codex shop-web");
+    expect(rows()).toHaveLength(8);
+  });
+});
+
+describe("loading as you scroll", () => {
+  const watched: (() => void)[] = [];
+  beforeEach(() => {
+    watched.length = 0;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly tell: (es: { isIntersecting: boolean }[]) => void) {}
+        observe = () => void watched.push(() => this.tell([{ isIntersecting: true }]));
+        disconnect = () => undefined;
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Two rows a page; the end of the list always shows, as when each page lands in a folded session. */
+  function pages(all: LibraryItem[]) {
+    const made = makeServices({
+      "GET /api/v1/library": (c) => {
+        const from = Number(new URL(c.url, "http://x").searchParams.get("cursor") ?? 0);
+        return libPage(all.slice(from, from + 2), {}, from + 2 < all.length ? String(from + 2) : undefined);
+      },
+    });
+    return made.services;
+  }
+  async function look() {
+    for (let n = 0; n < 12; n++) {
+      const last = watched.at(-1);
+      watched.length = 0;
+      await act(async () => last?.());
+    }
+  }
+
+  it("goes on past a long session until another computer's recent work is there", async () => {
+    const other = libItem("c1", {
+      machine_id: "m2",
+      machine: "macbook",
+      groups: { client: "m:m2", author: "agents" },
+      updated_at: NOW - 99,
+    });
+    renderWith(<LibraryPage />, pages([...session(9, "a"), other]));
+    await screen.findByRole("link", { name: /^Artifact a1,/ });
+    await look();
+    expect(rows()).toContain("c1");
+  });
+
+  it("doesn't read the whole library when only older work follows", async () => {
+    const services = pages([...session(3, "a"), ...session(30, "o", { updated_at: NOW - 5 * DAY })]);
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Artifact a1,/ });
+    await look();
+    expect(services.library.getState().items.length).toBeLessThanOrEqual(6);
+    expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy();
+  });
+});
+
+it("a double click on Show more opens no artifact", async () => {
+  const t = setup(session(8, "a"));
+  renderWith(<LibraryPage />, t.services);
+  await screen.findByRole("link", { name: /^Artifact a1,/ });
+  press("Show 3 more in Codex shop-web");
+  // The second click lands on the row that came under the pointer.
+  fireEvent.click(screen.getByRole("link", { name: /^Artifact a6,/ }), { detail: 2 });
+  expect(location.pathname).toBe("/");
+  fireEvent.click(screen.getByRole("link", { name: /^Artifact a6,/ }), { detail: 1 });
+  expect(location.pathname).toBe("/a/a6");
 });

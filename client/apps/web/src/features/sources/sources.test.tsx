@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
+import { Sidebar } from "../library/Sidebar.tsx";
 import { libItem, libPage, makeServices, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
 import { useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
@@ -169,6 +170,32 @@ describe("several sources in the library", () => {
     expect(within(work).getAllByRole("link")).toHaveLength(5);
     fireEvent.click(within(screen.getByRole("navigation", { name: "Sources" })).getByRole("button", { name: /^Work/ }));
     await waitFor(() => expect(within(screen.getByRole("region", { name: "Work" })).getAllByRole("link")).toHaveLength(7));
+    services.sources.stop();
+  });
+
+  it("shows the open artifact, and the one Show goes to, in a source you folded", async () => {
+    withWork();
+    const work = [libItem("w1"), libItem("w2")];
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => libPage(c.url.startsWith("https://work.example") ? work : [libItem("h1")]),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<Sidebar currentId="w1" currentSource="work.example" />, services);
+    const band = await screen.findByRole("region", { name: "Work" });
+    await within(band).findByRole("link", { name: /^Artifact w1/ });
+    fireEvent.click(within(band).getByRole("button", { name: "Work" }));
+    const shown = () => within(band).queryAllByRole("link");
+    expect(shown().map((l) => l.dataset.row)).toEqual(["w1"]);
+    work.unshift(libItem("w9", { updated_at: Date.now() }));
+    await act(async () => services.sources.scope("work.example")?.library.reload());
+    fireEvent.click(await screen.findByRole("button", { name: "1 new artifact. Show it." }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("w9"));
+    expect(shown().map((l) => l.dataset.row)).toEqual(["w1", "w9"]);
+    foldedPref.set("");
     services.sources.stop();
   });
 

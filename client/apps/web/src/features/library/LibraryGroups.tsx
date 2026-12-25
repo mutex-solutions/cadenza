@@ -114,12 +114,13 @@ export function Block({ block: b, where, row, currentId, now }: PartProps & { bl
   const list = useRef<HTMLUListElement>(null);
   const name = b.head ? [agentLabel(b.head.agent), b.head.repo && repoName(b.head.repo)].filter(Boolean).join(" ") : where;
   const shut = b.old && !b.open;
+  const rows = [...b.items, ...(b.pins ?? [])];
   return (
     <div className="sess">
       {b.head && <SessionHead block={b} head={b.head} now={now} />}
-      {!shut && b.items.length > 0 && (
+      {rows.length > 0 && (
         <ul ref={list} className="group">
-          {b.items.map((it) => row(it, !!b.head))}
+          {rows.map((it) => row(it, !!b.head))}
         </ul>
       )}
       {!shut && (
@@ -148,8 +149,8 @@ export function Older({ older, ...part }: PartProps & { older: OlderSessions }) 
         <Icon name="chev" size={14} />
         <span>
           {S.library.olderSessions} · {older.count}
+          <WaitLine waits={older.waits} total={false} lead=" · " />
         </span>
-        <WaitLine waits={older.waits} total={false} />
       </button>
       {older.open && (
         <div ref={list}>
@@ -168,6 +169,7 @@ export function Older({ older, ...part }: PartProps & { older: OlderSessions }) 
           />
         </div>
       )}
+      {older.pins.length > 0 && <ul className="group">{older.pins.map((it) => part.row(it, false))}</ul>}
     </div>
   );
 }

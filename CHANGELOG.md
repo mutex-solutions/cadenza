@@ -104,6 +104,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   place. A search, a filter and Starred show everything.
 - Library: sessions without news for three days fold into one line, "Older sessions", unless something needs you.
 - Library: headings and folded lines say what waits inside, like "12 artifacts · 3 unread · 2 need you".
+- Library: the artifact you have open always has its row in the list, also in a group you folded.
 - Phone: tap the heading of a computer or group in the library to fold it. The phone remembers it.
 
 ### Changed

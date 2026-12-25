@@ -34,7 +34,7 @@ interface TestFixtures {
 /**
  * Tests share their worker's server: a test that changes something (answers,
  * approves, renames) undoes it or works on something only it uses, such as
- * an artifact it posts itself with `cadenza.seed.post`.
+ * an artifact it posts itself with `cadenza.seed.post` in the session `extra`.
  */
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   cadenza: [

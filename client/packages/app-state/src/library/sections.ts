@@ -14,6 +14,8 @@ export interface SessionBlock {
   items: LibraryItem[];
   /** Everything in the block; undefined where nothing is folded. */
   waits?: Waits;
+  /** Rows that always show and aren't among `items`: they stand below them, also when the block is folded. */
+  pins?: LibraryItem[];
   /** Rows "Show 5 more" adds, and whether it can close again. */
   more: number;
   fewer: boolean;
@@ -30,6 +32,8 @@ export interface OlderSessions extends Omit<BoxPart<SessionBlock>, "shown"> {
   count: string;
   waits: Waits;
   blocks: SessionBlock[];
+  /** Rows that always show, of the sessions that don't. */
+  pins: LibraryItem[];
 }
 
 /** A heading and what sits under it: Starred, Yours, a client, Agents, Shared with you, or the one flat list. */
@@ -45,6 +49,8 @@ export interface Section {
   waits?: Waits;
   blocks: SessionBlock[];
   older?: OlderSessions;
+  /** Its rows that always show, for when you folded the whole group. */
+  pins?: LibraryItem[];
 }
 
 export interface SectionOptions {
@@ -57,6 +63,8 @@ export interface SectionOptions {
   beyond?: LibraryItem[];
   /** The order the list keeps; without it, the order the rows are in. */
   view?: LibraryView;
+  /** Rows that show whatever is folded or not loaded: the open artifact, and the one Show brought. */
+  always?: LibraryItem[];
   /** Five rows per box, and old sessions under one line; needs the view. */
   boxes?: boolean;
 }
@@ -70,6 +78,8 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+const pinned = (items: LibraryItem[], o: SectionOptions) => items.filter((i) => o.always?.includes(i));
+
 /** A block with its first rows, or all of them where nothing folds. */
 function block(key: string, items: LibraryItem[], by: GroupBy, o: SectionOptions, head?: SessionBlock["head"]): SessionBlock {
   const v = o.boxes ? o.view : undefined;
@@ -78,7 +88,8 @@ function block(key: string, items: LibraryItem[], by: GroupBy, o: SectionOptions
   const opened = v.opened[key] ?? (old ? 0 : undefined);
   const { shown, more, fewer } = boxPart(items, opened, boxTotal(v, key, by));
   const waits = boxWaits(v, key, by);
-  return { key, items: shown, more, fewer, waits, ...(head && { head }), ...(old && { old, open: opened !== 0 }) };
+  const pins = pinned(items, o).filter((i) => !shown.includes(i));
+  return { key, items: shown, pins, more, fewer, waits, ...(head && { head }), ...(old && { old, open: opened !== 0 }) };
 }
 
 /** Splits a CLI's rows into one block per agent session, in the order the list keeps, else as they first appear. */
@@ -125,12 +136,14 @@ function clientName(key: string, items: LibraryItem[], counts: LibraryCounts | u
 }
 
 /** A CLI's old sessions as one line: five sessions once open, then more. */
-function olderSessions(group: string, blocks: SessionBlock[], v: LibraryView): OlderSessions {
+function olderSessions(group: string, blocks: SessionBlock[], v: LibraryView, o: SectionOptions): OlderSessions {
   const key = olderKey(group);
   const opened = v.opened[key] ?? 0;
   const { shown, ...part } = boxPart(blocks, opened);
+  const hidden = blocks.slice(shown.length).flatMap((b) => [...b.items, ...(b.pins ?? [])]);
+  const pins = pinned(hidden, o);
   const waits = addWaits(blocks.map((b) => b.waits ?? countRows(b.items)));
-  return { key, open: opened > 0, count: `${blocks.length}${v.next ? "+" : ""}`, waits, blocks: shown, ...part };
+  return { key, open: opened > 0, count: `${blocks.length}${v.next ? "+" : ""}`, waits, blocks: shown, pins, ...part };
 }
 
 function machineSection(key: string, items: LibraryItem[], o: SectionOptions): Section {
@@ -143,7 +156,7 @@ function machineSection(key: string, items: LibraryItem[], o: SectionOptions): S
   const unread = addWaits(all.flatMap((b) => b.waits ?? [])).unread;
   sec.waits = { ...groupWaits(o.view, key, "client"), unread };
   sec.blocks = all.filter((b) => !b.old);
-  if (old.length) sec.older = olderSessions(key, old, o.view);
+  if (old.length) sec.older = olderSessions(key, old, o.view, o);
   return sec;
 }
 
@@ -170,7 +183,8 @@ function starredSection(items: LibraryItem[], o: SectionOptions): Section | unde
 }
 
 /** The library as headings and rows; while searching, one list. */
-export function buildSections(items: LibraryItem[], by: GroupBy, o: SectionOptions = {}): Section[] {
+export function buildSections(loaded: LibraryItem[], by: GroupBy, o: SectionOptions = {}): Section[] {
+  const items = [...loaded, ...(o.always ?? []).filter((i) => !loaded.includes(i))];
   if (o.searching || by === "none") {
     const all = { key: "all", items, more: 0, fewer: false };
     return items.length ? [{ key: "all", kind: "all", title: "", note: "", blocks: [all] }] : [];
@@ -185,11 +199,15 @@ export function buildSections(items: LibraryItem[], by: GroupBy, o: SectionOptio
     else groups.set(k, [it]);
   }
   for (const k of o.also ?? []) if (!groups.has(k)) groups.set(k, []);
-  const rest = order(groups.keys(), o.counts, by).map((k) => groupSection(k, groups.get(k) ?? [], by, o));
+  const rest = order(groups.keys(), o.counts, by).map((k) => {
+    const mine = groups.get(k) ?? [];
+    return { ...groupSection(k, mine, by, o), pins: pinned(mine, o) };
+  });
   return starred ? [starred, ...rest] : rest;
 }
 
 /** The rows in the order they show, for moving through them with the keyboard. */
 export function rowOrder(sections: Section[]): LibraryItem[] {
-  return sections.flatMap((s) => [...s.blocks, ...(s.older?.blocks ?? [])].flatMap((b) => b.items));
+  const rows = (b: SessionBlock) => [...b.items, ...(b.pins ?? [])];
+  return sections.flatMap((s) => [...s.blocks.flatMap(rows), ...(s.older?.blocks.flatMap(rows) ?? []), ...(s.older?.pins ?? [])]);
 }

@@ -268,10 +268,13 @@ export class SourceRegistry {
     this.publish();
   }
 
-  /** The New button: every source shown makes its order new. Answers with the newest rows that waited. */
-  sortShown(): LibraryItem[] {
+  /** The New button: every source shown makes its order new. Answers with the newest row that waited in each. */
+  sortShown(): { library: LibraryStore; row: LibraryItem }[] {
     const shown = [...this.scopes.values()].filter((sc) => !this.only || this.only === sc.source.id);
-    return shown.flatMap((sc) => sc.library.sort() ?? []);
+    return shown.flatMap(({ library }) => {
+      const row = library.sort();
+      return row ? [{ library, row }] : [];
+    });
   }
 
   private validate(url: string): ReturnType<typeof addSource> {

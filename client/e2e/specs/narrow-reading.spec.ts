@@ -6,7 +6,7 @@ test.use({ viewport: { width: 390, height: 900 } });
 
 test("a long title fits and ordinary words stay whole", async ({ app, cadenza, page }) => {
   const title = "A".repeat(145);
-  const id = await cadenza.seed.post("long-title", { session: "s1", title, template: "note", data: { body: "Hi" } });
+  const id = await cadenza.seed.post("long-title", { session: "extra", title, template: "note", data: { body: "Hi" } });
   await page.goto(`/a/${id}`);
   const heading = page.getByRole("heading", { level: 1, name: title });
   await expect(heading).toBeVisible();
@@ -35,7 +35,7 @@ const lines = "Some text to read.\n\n".repeat(50);
 const longBody = `${lines}[Middle](https://example.org/)\n\n${lines}`;
 
 test("undoing a comment keeps focus and position on a link in the post", async ({ app, page }) => {
-  await app.arrive("comment-place", { session: "s1", title: "Long post", template: "note", data: { body: longBody } });
+  await app.arrive("comment-place", { session: "extra", title: "Long post", template: "note", data: { body: longBody } });
   await app.open("comment-place");
   const link = page.getByRole("link", { name: "Middle" });
   await link.focus();

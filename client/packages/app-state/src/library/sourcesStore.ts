@@ -187,6 +187,7 @@ export class SourcesLibraryStore {
       const got = await fetchSettled(ask, () => this.changed.get(id));
       if (!got || now().turn !== v.turn) return;
       this.change(id, (x) => addRest(x, box, got.rows, got.whole, this.now()));
+      if (this.state.error) this.set({ error: null });
       if (!had.reachable) void this.reload(id);
     } catch (err) {
       const cur = this.loaded.get(id);

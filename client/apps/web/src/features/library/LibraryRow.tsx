@@ -47,6 +47,12 @@ function openRowMenu(e: MouseEvent<HTMLLIElement>) {
   if (more.getAttribute("aria-expanded") !== "true") more.click();
 }
 
+/** The second click of a double click on "Show 5 more" lands on the row that came under the pointer: it opens nothing. */
+function onlyFirst(e: MouseEvent): boolean {
+  if (e.detail > 1) e.preventDefault();
+  return e.detail <= 1;
+}
+
 const NEED_ICONS = { needs: "needs", key: "key", globe: "globe", users: "people" } as const;
 
 function Thumb({ item }: { item: RowItem }) {
@@ -153,7 +159,8 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
       {sharedURL ? (
         <a
           href={sharedURL}
-          onClick={() => {
+          onClick={(e) => {
+            if (!onlyFirst(e)) return;
             const link = linkOpened(sharedURL, item.title);
             if (link) recent.opened(link);
           }}
@@ -169,6 +176,7 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
       ) : (
         <Link
           to={artifactPath(item.id)}
+          onClick={onlyFirst}
           className="row"
           data-row={item.id}
           tabIndex={tabbable ? 0 : -1}

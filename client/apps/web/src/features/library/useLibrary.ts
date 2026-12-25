@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { buildSections, hasBoxes, rowOrder, type LibraryState, type Section } from "@cadenza/app-state";
+import { buildSections, hasBoxes, isFiltered, rowOrder, type LibraryState, type Section } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
@@ -21,15 +21,19 @@ interface Sections {
   rows: LibraryItem[];
   /** Five rows per session, and groups you can fold: not while anything narrows the list. */
   limited: boolean;
+  /** The rows that show whatever is folded or not loaded: the open artifact, and the one Show went to. */
+  always: LibraryItem[];
 }
 
 /** The headings and rows to show; `also` names groups that show with no rows. */
-export function useSections(state: LibraryState, also = ""): Sections {
-  const { items, groupBy, counts, filters, starred, view } = state;
+export function useSections(state: LibraryState, also = "", currentId?: string): Sections {
+  const { items, groupBy, counts, filters, starred, view, brought } = state;
   // One source alone is a filter too.
   const oneSource = useSources().only !== null;
   return useMemo(() => {
     const boxes = hasBoxes(filters, groupBy) && !oneSource;
+    const known = isFiltered(filters) ? items : [...items, ...view.waiting, ...starred, ...(view.open ? [view.open] : [])];
+    const always = [...new Set([currentId, brought])].flatMap((id) => known.find((i) => i.id === id) ?? []);
     const sections = buildSections(items, groupBy, {
       counts,
       searching: filters.q.trim() !== "",
@@ -37,9 +41,10 @@ export function useSections(state: LibraryState, also = ""): Sections {
       beyond: starred,
       view,
       boxes,
+      always,
     });
-    return { sections, rows: rowOrder(sections), limited: boxes };
-  }, [items, groupBy, counts, filters, starred, view, also, oneSource]);
+    return { sections, rows: rowOrder(sections), limited: boxes, always };
+  }, [items, groupBy, counts, filters, starred, view, brought, also, oneSource, currentId]);
 }
 
 /** A CLI's name for filter tags, from the counts the server sent. */

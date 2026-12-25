@@ -192,6 +192,7 @@ export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from 
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
+export { endsRecent } from "./library/view.ts";
 export {
   EMPTY_FILTER,
   filterCount,

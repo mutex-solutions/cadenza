@@ -68,6 +68,23 @@ export function olderThan(a: LibraryItem, b: LibraryItem): boolean {
   return a.updated_at < b.updated_at || (a.updated_at === b.updated_at && a.id < b.id);
 }
 
+/** Whether the pages end among recent work: what follows can be another computer's, not only old sessions. */
+export function endsRecent(v: LibraryView, now: number): boolean {
+  const end = v.next ? v.pages.at(-1) : undefined;
+  return !!end && now - end.updated_at < OLD_AFTER_MS;
+}
+
+/** The order of Starred with stars it doesn't have yet at its end. */
+function withStars(v: LibraryView, starred = v.starred): readonly string[] {
+  const more = starredRows(v.items, starred).filter((i) => !v.stars.includes(i.id));
+  return more.length ? [...v.stars, ...more.map((i) => i.id)] : v.stars;
+}
+
+/** The view with the starred rows that lie further down than the pages. */
+export function addStarred(v: LibraryView, starred: LibraryItem[]): LibraryView {
+  return { ...v, starred, stars: withStars(v, starred) };
+}
+
 /** Whether something in a session waits for you. */
 function sessionNeeds(v: LibraryView, id: string): boolean {
   const c = v.sessions?.[id];
@@ -94,7 +111,7 @@ function placed(v: LibraryView, now: number): LibraryView {
     const rows = all.filter((r) => r.session_id === id);
     if (!sessionNeeds(v, id) && rows.every((r) => now - r.updated_at >= OLD_AFTER_MS)) old.push(id);
   }
-  return { ...v, places, old, opened };
+  return { ...v, places, old, opened, stars: withStars(v) };
 }
 
 /** Everything loaded, in the server's order, with every box back to five rows. */
@@ -180,10 +197,15 @@ export function addPage(v: LibraryView, page: LibraryPage, now: number): Library
 /** The view with the rows of one box that lie further down than the pages. */
 export function addRest(v: LibraryView, key: string, rows: LibraryItem[], whole: boolean, now: number): LibraryView {
   const have = new Set([...v.items, ...v.waiting].map((i) => i.id));
+  const more = rows.filter((i) => !have.has(i.id));
+  // Above the end of the pages and not among them: it came after they did, so it waits like any new row.
+  const end = v.next ? v.pages.at(-1) : undefined;
+  const isNew = (i: LibraryItem) => !!end && olderThan(end, i) && !v.starred.some((s) => s.id === i.id);
   return placed(
     {
       ...v,
-      items: [...v.items, ...rows.filter((i) => !have.has(i.id))],
+      items: [...v.items, ...more.filter((i) => !isNew(i))],
+      waiting: [...v.waiting, ...more.filter(isNew)].sort((a, b) => (olderThan(a, b) ? 1 : -1)),
       rest: { ...v.rest, [key]: rows },
       brought: { ...v.brought, [key]: (v.brought[key] ?? 0) + 1 },
       missed: Object.fromEntries(Object.entries(v.missed).filter(([k]) => k !== key)),
