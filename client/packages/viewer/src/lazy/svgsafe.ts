@@ -11,7 +11,7 @@ const external = (v: string) => !/^\s*(data:|#)/i.test(v) && v.trim() !== "";
 const EXTERNAL_CSS_URL = /url\(\s*(?!['"]?\s*(?:#|data:))[^)]*\)/gi;
 
 /** Removes references to anything outside the SVG itself. */
-export function stripExternal(root: Element): void {
+export function stripExternal(root: ParentNode): void {
   for (const el of Array.from(root.querySelectorAll("*"))) {
     // Scripts, frames and <link> never get here: mermaid's strict mode (DOMPurify) removed them.
     const tag = el.localName.toLowerCase();

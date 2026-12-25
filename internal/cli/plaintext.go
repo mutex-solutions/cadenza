@@ -39,3 +39,24 @@ func (a *App) notice(msg string) {
 
 // errText is stderr for messages a person reads.
 func (a *App) errText() io.Writer { return plainText{a.Stderr} }
+
+// jsonText writes encoded JSON so that a terminal acts on none of it. The
+// encoder escapes the control characters below U+0020 and leaves DEL and
+// U+0080 to U+009F as they are; here they become \u escapes, which a program
+// reads as the same text. Outside strings JSON holds none of them.
+type jsonText struct{ w io.Writer }
+
+func (j jsonText) Write(b []byte) (int, error) {
+	var out strings.Builder
+	for _, r := range string(b) {
+		if r >= 0x7f && r <= 0x9f {
+			fmt.Fprintf(&out, `\u%04x`, r)
+			continue
+		}
+		out.WriteRune(r)
+	}
+	if _, err := io.WriteString(j.w, out.String()); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}

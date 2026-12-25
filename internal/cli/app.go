@@ -252,7 +252,7 @@ func (a *App) fail(err error) int {
 	}
 	if a.JSON {
 		b, _ := json.Marshal(out)
-		fmt.Fprintln(a.Stderr, string(b))
+		fmt.Fprintln(jsonText{a.Stderr}, string(b))
 	} else {
 		fmt.Fprintf(a.errText(), "error: %s\n", errorSentence(out["error"], a.args))
 		if out["fix"] != "" {
@@ -269,7 +269,7 @@ func (a *App) print(v any) error {
 	if !a.JSON {
 		return human(plainText{a.Stdout}, v)
 	}
-	enc := json.NewEncoder(a.Stdout)
+	enc := json.NewEncoder(jsonText{a.Stdout})
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)
 }

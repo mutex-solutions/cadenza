@@ -11,8 +11,11 @@ export async function renderDiagram(el: HTMLElement, source: string, id: string)
     ready = true;
   }
   const { svg } = await mermaid.render(id, source);
-  // securityLevel "strict" makes mermaid sanitize its SVG output; labels can still point at other servers, which
-  // stripExternal drops.
-  el.innerHTML = svg;
-  stripExternal(el);
+  // securityLevel "strict" makes mermaid sanitize its SVG output; labels can still point at other servers. A template
+  // loads nothing, so stripExternal drops those before the finished diagram is shown. While mermaid draws, its own
+  // element is on the page uncleaned: there only the page's policy blocks other servers.
+  const parsed = el.ownerDocument.createElement("template");
+  parsed.innerHTML = svg;
+  stripExternal(parsed.content);
+  el.replaceChildren(parsed.content);
 }

@@ -47,7 +47,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - What you see of a copy you sent (Pending, Sent, Opened) no longer goes back after the person changes their settings.
 - **Remove the page** on a report says that a copy someone already saved to their library stays, and the report names the
   version it shows.
+- Web and phone: a finished diagram is cleaned of addresses on other servers before it is shown, not after. While it is
+  drawn, the page's own rules block them.
 - Names of people and of `.cadenza` senders are plain text on one line. Names saved earlier are shown that way too.
+- The email that invites someone to a copy names the sender by handle first, then their name on its own line. A name
+  that reads as a link is left out of the email.
 
 ### Fixed
 
@@ -73,9 +77,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - MCP: the `post` tool's description names its real arguments.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
+- CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.
+  Notes and web pages are sent as UTF-8, so their words are readable.
 - CLI: secrets in template data are hidden in quoted values too.
-- CLI: control characters in titles, replies and messages are replaced when printed in the terminal. `--json` output
-  is unchanged.
+- CLI: control characters in titles, replies and messages are replaced when printed in the terminal.
+- CLI: `--json` output writes the control characters DEL and U+0080 to U+009F as `\u` escapes. Programs read the
+  same text.
 - Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
 - Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
   correction still waiting when its session ends says "Not picked up: the agent's session has ended".

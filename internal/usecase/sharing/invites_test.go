@@ -42,9 +42,10 @@ func TestInviteAndClaim(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "claiming twice")
 }
 
-// A name stored before names were checked takes one line of the invite, in the
-// subject and in the text, and reads the same in the app.
-func TestAnInviteShowsAStoredNameOnOneLine(t *testing.T) {
+// The invite opens with the server's words and the sender's handle. A name
+// stored before names were checked takes one line below, and reads the same in
+// the app.
+func TestAnInviteNamesItsSenderByHandleFirst(t *testing.T) {
 	f := setup(t)
 	p, err := f.Store.Sharing().GetProfile(ctx, f.ana)
 	must(t, err)
@@ -52,13 +53,45 @@ func TestAnInviteShowsAStoredNameOnOneLine(t *testing.T) {
 	must(t, f.Store.Sharing().SaveProfile(ctx, p))
 	f.send(t, "new@acme.dev")
 	mail := f.Mail.Last()
-	want := "Ana Hello (@ana on "
-	if !strings.HasPrefix(mail.Subject, want) || !strings.HasPrefix(mail.Text, want) {
+	first, rest, _ := strings.Cut(mail.Text, "\n")
+	if !strings.HasPrefix(mail.Subject, "@ana on ") || first != mail.Subject+" on Cadenza." ||
+		!strings.HasPrefix(rest, "Name on their profile: Ana Hello\n\nSign up") {
 		t.Fatalf("invite mail %q\n%q", mail.Subject, mail.Text)
 	}
 	f.send(t, "@bao")
 	if from := f.shared(t, f.bao)[0].From; from.Name != "Ana Hello" {
 		t.Fatalf("the request is from %q", from.Name)
+	}
+}
+
+// A name that a mail program would turn into a link stays out of the invite.
+func TestAnInviteLeavesOutANameThatReadsAsALink(t *testing.T) {
+	for name, shown := range map[string]bool{
+		"Your account is locked: https://example.com/u": false,
+		"Unlock at example.com/u":                       false,
+		"www.example.com":                               false,
+		"write to help@example":                         false,
+		"Unlock at evile\u0301.com now":                 false, // the accent is its own character
+		"Unlock at evil\u200d.com now":                  false, // a joiner nobody sees
+		"Unlock at evil\u3002com now":                   false, // the full stop of Chinese and Japanese
+		"Unlock at evil\uff0ecom now":                   false,
+		"Unlock at evil\uff61com now":                   false,
+		"Jose\u0301. R. Trần":                           true,
+		"J. R. Trần":                                    true,
+		"Ana (Acme Inc.)":                               true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			p, err := f.Store.Sharing().GetProfile(ctx, f.ana)
+			must(t, err)
+			p.Name = name
+			must(t, f.Store.Sharing().SaveProfile(ctx, p))
+			f.send(t, "new@acme.dev")
+			mail := f.Mail.Last()
+			if strings.Contains(mail.Subject, name) || strings.Contains(mail.Text, name) != shown {
+				t.Fatalf("shown %v: %q\n%q", shown, mail.Subject, mail.Text)
+			}
+		})
 	}
 }
 

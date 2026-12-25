@@ -278,7 +278,7 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 }
 
 func (a *App) warnResponseSave(err error) {
-	fmt.Fprintf(a.Stderr, "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
+	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain
