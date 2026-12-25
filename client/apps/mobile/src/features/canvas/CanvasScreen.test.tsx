@@ -346,6 +346,7 @@ describe("CanvasScreen", () => {
     const draft = { id: "d1", artifact_id: "t1", title: "Old", body: "first", files: [], revision: 1 };
     const client = fakeClient({
       "artifact-access": () => ({ readers: 1 }),
+      version: () => ({ features: [] }),
       draft: () => ({ ...draft }),
       "draft-save": (o) => {
         Object.assign(draft, (o as { body: object }).body);
