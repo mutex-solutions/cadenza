@@ -684,6 +684,8 @@ export interface FileRef {
   type: string;
   name: string;
   preview_sha256?: string;
+  width?: number;
+  height?: number;
 }
 
 export interface FileSender {

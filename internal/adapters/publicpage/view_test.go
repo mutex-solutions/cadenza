@@ -111,3 +111,25 @@ func TestMarkdownTablesScrollInTheirOwnBox(t *testing.T) {
 		}
 	}
 }
+
+// Text below a picture doesn't move when it comes: every picture of a known
+// size says it, in the text, on its own and in a template.
+func TestPicturesSayTheirSize(t *testing.T) {
+	inText := media.FileRef{SHA256: strings.Repeat("a", 64), Name: "a.png", Type: media.TypePNG, Width: 300, Height: 200}
+	alone := media.FileRef{SHA256: strings.Repeat("b", 64), Name: "b.png", Type: media.TypePNG, Width: 40, Height: 30}
+	html := library.RenderWithFiles(markdown.New(), "![A](a.png)", []media.FileRef{inText, alone})
+	v := copyView(&sharing.Copy{}, sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{
+		{File: &inText}, {File: &alone},
+		{Template: "t", Data: json.RawMessage(`{"template":"t","slots":[{"name":"i","block":"image","label":"I","value":{"file":{"sha256":"cc","name":"c.webp","width":7,"height":9}}}]}`)},
+	}}}, "/p/s", "Public copy")
+	v.Copy = &sharing.Copy{}
+	var b strings.Builder
+	writeCopy(&b, v)
+	got, _, _ := strings.Cut(b.String(), `<script type="application/json"`)
+	_, after, _ := strings.Cut(b.String(), `id="cz-fallback"`)
+	for _, want := range []string{`alt="A" width="300" height="200">`, `alt="b.png" width="40" height="30">`, `alt="c.webp" width="7" height="9">`} {
+		if !strings.Contains(got+after, want) {
+			t.Errorf("no %s in %s", want, got+after)
+		}
+	}
+}

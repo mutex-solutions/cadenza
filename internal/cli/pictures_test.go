@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // An account that keeps pictures sharp gets PNG from its agents, as a file
@@ -39,6 +41,36 @@ func TestPostKeepsPicturesSharpWhenTheAccountSaysSo(t *testing.T) {
 	}
 	if file == nil || file.Type != media.TypePNG || file.Name != "wide.png" || file.PreviewSHA256 == "" {
 		t.Errorf("file: %+v", file)
+	}
+	if !strings.Contains(slot, `"width":40,"height":30`) || file.Width != 3000 || file.Height != 40 {
+		t.Errorf("sizes: slot %s, file %dx%d", slot, file.Width, file.Height)
+	}
+}
+
+// A server from before pictures said their size refuses a template's data
+// that does, so it gets the reference it knows.
+func TestTemplatePicturesSayTheirSizeOnlyWhereItIsKnown(t *testing.T) {
+	files := map[string]prepared{"a.png": {path: "a.png", Prepared: &prepare.Prepared{File: media.FileRef{SHA256: "ab", Width: 40, Height: 30}}}}
+	for _, features := range [][]string{nil, {spec.FeaturePictures}, spec.ServerFeatures()} {
+		f := newFakeAPI(t)
+		f.answer("GET /api/v1/version", spec.Version{Server: "1", API: 1, Features: features})
+		refs, err := picturesClient(t, f).slotRefs(context.Background(), []string{"a.png"}, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if len(features) > 1 {
+			want = 40
+		}
+		if refs["a.png"].Width != want || refs["a.png"].SHA256 != "ab" {
+			t.Errorf("features %v: %+v", features, refs["a.png"])
+		}
+	}
+	// A server that can't say what it knows is not guessed about: the post is tried again.
+	f := newFakeAPI(t)
+	f.handle("GET /api/v1/version", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	if refs, err := picturesClient(t, f).slotRefs(context.Background(), []string{"a.png"}, files); err == nil {
+		t.Errorf("no answer: %+v", refs)
 	}
 }
 

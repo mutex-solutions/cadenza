@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { markdownBlocks } from "@cadenza/app-state";
+import { markdownBlocks, pictureSpace } from "@cadenza/app-state";
 import { prepareMarkdownTables } from "@cadenza/viewer";
 import { MdSpans as Spans } from "./MdSpans.tsx";
 
@@ -10,6 +10,7 @@ type Resolve = (sha: string, name: string) => Promise<string>;
 function PreviewFile({ file, alt, resolve, saved }: { file: FileRef; alt: string; resolve: Resolve; saved: boolean }) {
   const [url, setUrl] = useState("");
   const [refused, setRefused] = useState(false);
+  const [came, setCame] = useState(false);
   useEffect(() => {
     if (url || (refused && !saved)) return;
     let active = true;
@@ -25,9 +26,17 @@ function PreviewFile({ file, alt, resolve, saved }: { file: FileRef; alt: string
       active = false;
     };
   }, [file.sha256, file.name, resolve, saved, refused, url]);
-  if (!url) return <span>{file.name}</span>;
-  return file.type.startsWith("image/") ? (
-    <img className="cz-inline-img" src={url} alt={alt} />
+  const picture = file.type.startsWith("image/");
+  // One of a known size keeps its place while its link is asked for.
+  if (!url && !(picture && file.width && file.height)) return <span>{file.name}</span>;
+  return picture ? (
+    <img
+      className="cz-inline-img"
+      src={url || undefined}
+      alt={alt || file.name}
+      onLoad={() => setCame(true)}
+      {...(came ? {} : pictureSpace(file))}
+    />
   ) : (
     <a download={file.name} href={url}>
       {file.name}

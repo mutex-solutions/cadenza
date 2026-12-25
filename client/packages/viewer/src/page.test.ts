@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost } from "./core.ts";
 import { RECENT_KEY, parseRecent } from "@cadenza/app-state";
-import { bootPage, rememberPage, watchPage } from "./page.ts";
+import { bootPage, ownSizes, rememberPage, watchPage } from "./page.ts";
 import { setLazyLoaders } from "./lazy.ts";
 import { openPages } from "./lazy/pages.ts";
 import { pagedView } from "./test/fixtures.ts";
@@ -22,6 +22,28 @@ const metrics = {
     slots: [{ name: "numbers", block: "metrics", label: "Numbers", value: [{ label: "Signups", value: 1234, unit: "users" }] }],
   },
 };
+
+describe("pictures the server drew", () => {
+  it("are drawn in their own size once they are there, also those that came before the script", () => {
+    document.body.innerHTML = `<main><section class="summary"><img width="300" height="200"><img width="300" height="200"></section></main>`;
+    const [here, late] = [...document.querySelectorAll("img")] as [HTMLImageElement, HTMLImageElement];
+    for (const [img, width] of [
+      [here, 60],
+      [late, 0],
+    ] as const) {
+      Object.defineProperty(img, "complete", { value: width > 0 });
+      Object.defineProperty(img, "naturalWidth", { value: width });
+    }
+    ownSizes(document);
+    const sides = () => [here, late].map((i) => [i.getAttribute("width"), i.getAttribute("height")]);
+    expect(sides()).toEqual([
+      [null, null],
+      ["300", "200"],
+    ]);
+    late.dispatchEvent(new Event("load"));
+    expect(sides()[1]).toEqual([null, null]);
+  });
+});
 
 describe("bootPage", () => {
   beforeEach(() => {

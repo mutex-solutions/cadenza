@@ -30,6 +30,11 @@ function heardFrom(client: object) {
   return h;
 }
 
+/** Forgets what this client's account chose, for when somebody else signs in with it. */
+export function forgetPictures(client: object): void {
+  heard.delete(client);
+}
+
 /** Reads the account's choice; one saved while the server was answering counts instead. */
 export async function readPictures(client: Pick<Client, "call">, signal?: AbortSignal): Promise<boolean> {
   const h = heardFrom(client);

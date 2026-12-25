@@ -70,7 +70,7 @@ func writeCopy(b *strings.Builder, v view) {
 		b.WriteString("\n<section class=\"part\">")
 		switch {
 		case p.Image:
-			b.WriteString(`<img src="` + escLink(p.Href) + `" alt="` + escText(p.Name) + `">`)
+			b.WriteString(picture(escLink(p.Href), escText(p.Name), p.Width, p.Height))
 		case p.Href != "":
 			b.WriteString(`<p><a href="` + escLink(p.Href) + `" rel="noopener">` + escText(p.Name) + "</a></p>")
 		default:

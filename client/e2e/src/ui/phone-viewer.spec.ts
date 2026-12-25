@@ -73,7 +73,7 @@ class Phone {
     await this.fit();
   }
 
-  async open(attachments: object[]) {
+  async open(attachments: object[], summary_html = "") {
     const { page } = this;
     let ready = () => {};
     const loaded = new Promise<void>((done) => (ready = done));
@@ -108,7 +108,7 @@ class Phone {
     await page.goto(`${ORIGIN}/app`);
     await loaded;
     await this.call("screen", this.window.height);
-    await this.call("render", [{ id: "p1", title: "Report", attachments }] as HostPost[]);
+    await this.call("render", [{ id: "p1", title: "Report", attachments, summary_html }] as HostPost[]);
   }
 
   async box(selector: string) {
@@ -304,4 +304,61 @@ test("looking for a question on another page opens that page first", async ({ pa
   await phone.call("where", "q1");
   await expect(phone.web.locator(".cz-q")).toBeVisible();
   await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeGreaterThan(100);
+});
+
+test("pictures keep their place before they come, and small ones in a gallery aren't drawn larger", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  const picture = (n: number, width: number, height: number) => ({ ...file(n, `${n}.webp`, "image/webp"), width, height });
+  const shots = [
+    { file: picture(5, 60, 40), caption: "Small" },
+    { file: picture(6, 1600, 800), caption: "Wide" },
+  ];
+  const gallery = { name: "g", block: "gallery", label: "Shots", value: shots };
+  // The app is never answered: FILES has none of them.
+  await phone.open(
+    [
+      { file: picture(3, 300, 150) },
+      { file: picture(4, 1600, 800) },
+      { template: "t", version: 1, data: { template: "t", version: 1, slots: [gallery] } },
+    ],
+    `<p><img src="cadenza-file:${"3".repeat(64)}" alt="In the text"></p>`,
+  );
+  const size = async (selector: string) => {
+    const { width, height } = await phone.box(selector);
+    return [Math.round(width), Math.round(height)];
+  };
+  expect(await size(".cz-host-summary img")).toEqual([300, 150]);
+  const wide = SIZES.phone.width - 32;
+  await expect.poll(async () => Math.abs((await size('.cz-image img[alt="4.webp"]'))[1]! - wide / 2)).toBeLessThan(3);
+  expect((await size('.cz-gallery-item img[alt="Small"]'))[0]).toBeLessThan(65);
+  const [item] = await size(".cz-gallery-item:nth-child(2)");
+  expect(item).toBeLessThan(wide);
+  expect((await size('.cz-gallery-item img[alt="Wide"]'))[0]).toBe(item);
+});
+
+test("a picture in a canvas's text has its own size once it is there, whatever the post says", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  const f = { ...file(3, "p.png", "image/png"), width: 300, height: 200 };
+  await phone.open([{ file: f }], `<p><img src="cadenza-file:${f.sha256}" alt="In the text"></p>`);
+  const img = phone.web.locator(".cz-host-summary img");
+  expect((await img.boundingBox())!.width).toBe(300);
+  await img.evaluate((node: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 60;
+    canvas.height = 40;
+    node.src = canvas.toDataURL();
+  });
+  await expect.poll(() => img.evaluate((node: HTMLImageElement) => [node.naturalWidth, node.clientWidth])).toEqual([60, 60]);
+});
+
+test("a comparison of wide pictures is as wide as the screen's column, with both names on it", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  const side = (n: number) => ({ file: { ...file(n, `${n}.webp`, "image/webp"), width: 1600, height: 900 } });
+  const slot = { name: "c", block: "compare", label: "Compare", value: { before: side(5), after: side(6) } };
+  await phone.open([{ template: "t", version: 1, data: { template: "t", version: 1, slots: [slot] } }]);
+  const column = SIZES.phone.width - 32;
+  await expect(phone.web.locator(".cz-compare img")).toHaveCount(2);
+  for (const img of await phone.web.locator(".cz-compare img").all()) expect((await img.boundingBox())!.width).toBeLessThanOrEqual(column);
+  const [box, after] = [await phone.box(".cz-compare"), await phone.box(".cz-tag-after")];
+  expect(after.x + after.width).toBeLessThanOrEqual(box.x + box.width);
 });

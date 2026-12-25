@@ -84,7 +84,9 @@ type part struct {
 	Name  string
 	Href  string
 	Image bool
-	Slots markup
+	// Width and Height are the image's size in pixels, 0 when not known.
+	Width, Height int
+	Slots         markup
 }
 
 // copyView lays out a copy from its readable content (sharing.Readable).
@@ -103,7 +105,7 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 		switch {
 		case a.File != nil:
 			v.Parts = append(v.Parts, part{Name: a.File.Name, Href: base + "/files/" + a.File.SHA256,
-				Image: isImage(*a.File)})
+				Image: isImage(*a.File), Width: a.File.Width, Height: a.File.Height})
 		case len(a.Data) > 0:
 			v.Parts = append(v.Parts, part{Name: a.Template, Slots: slotsHTML(a.Data, base)})
 		}
@@ -141,7 +143,7 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 		placed[sha] = true
 		href := base + "/files/" + url.PathEscape(sha)
 		if isImage(f) {
-			return fmt.Sprintf(`<img src="%s" alt="%s">`, esc(href), alt)
+			return picture(esc(href), alt, f.Width, f.Height)
 		}
 		link := fmt.Sprintf(`<a href="%s" rel="noopener">%s</a>`, esc(href), esc(f.Name))
 		if media.KindOf(f.Type) == media.KindVideo { // the link saves it

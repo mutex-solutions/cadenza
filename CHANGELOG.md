@@ -66,6 +66,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: after a correction is sent and the agent has it, the answer's form stays closed; it came back open and empty.
 - Web, Phone: **Approve open proposals** in the list of questions approves every proposal you haven't answered yet. They wait in the queue, with **Undo**, until you press **Send all** (#458).
 - Web, Phone: **Send all** sends what waited when you pressed it. What you add while it is on its way waits for the next press.
+- Server, CLI, Web, Phone: text no longer jumps when a new picture arrives, because its place is kept while it loads. It needs the server and the app or CLI that sends the picture updated; pictures posted before stay as they are.
+- Web, Phone: small pictures in a gallery and small videos are no longer drawn larger than they are.
+- Web: after someone else signs in on the same tab, the choice under **Settings → Pictures** of the person before no longer counts while the server can't be reached.
 
 ### For admins and self-hosters
 

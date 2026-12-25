@@ -1,5 +1,5 @@
 /** What turns picked files into uploads: loaded with the first one, so the first page doesn't carry it. */
-import { browserImageConverter, sharpChoice, sharpPng, withExtension, type ImageConverter } from "@cadenza/app-state";
+import { browserImageConverter, pngSize, sharpChoice, sharpPng, withExtension, type ImageConverter } from "@cadenza/app-state";
 import { uploadFiles, type Client, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 
@@ -27,9 +27,9 @@ function pictureType(file: File): string | undefined {
   return ext && `image/${ext}`;
 }
 
-async function keptSharp(file: File): Promise<Blob | null> {
+async function keptSharp(file: File): Promise<Pick<UploadItem, "data" | "width" | "height"> | null> {
   const png = sharpPng(new Uint8Array(await file.arrayBuffer()));
-  return png && new Blob([png], { type: "image/png" });
+  return png && { data: new Blob([png], { type: "image/png" }), ...pngSize(png) };
 }
 
 /**
@@ -50,12 +50,13 @@ export async function toUploadItems(files: File[], converter: ImageConverter, cl
       const img = await converter.toWebP(f).catch(() => null);
       if (png && !img) sharp ??= await keptSharp(f);
       if (sharp) {
-        out.push({ data: sharp, name: withExtension(f.name || "picture", "png"), type: "image/png", preview: img?.preview });
+        out.push({ ...sharp, name: withExtension(f.name || "picture", "png"), type: "image/png", preview: img?.preview });
         continue;
       }
       if (img?.type === "image/webp" || img?.type === "image/jpeg") {
         const ext = img.type === "image/webp" ? "webp" : "jpg";
-        out.push({ data: img.full, name: withExtension(f.name || "photo", ext), type: img.type, preview: img.preview });
+        const { full: data, type, preview, width, height } = img;
+        out.push({ data, name: withExtension(f.name || "photo", ext), type, preview, width, height });
         continue;
       }
       if (png) throw new Error(`${f.name} couldn't be read as an image, so it wasn't uploaded.`);

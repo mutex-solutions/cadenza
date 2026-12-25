@@ -52,7 +52,8 @@ func prepareImage(ctx context.Context, path string, src media.Source, opts Optio
 	}
 
 	prevSum := hashBytes(prev)
-	ref := media.FileRef{SHA256: hashBytes(main), Size: int64(len(main)), Type: typ, Name: replaceExt(path, ext), PreviewSHA256: prevSum}
+	ref := media.FileRef{SHA256: hashBytes(main), Size: int64(len(main)), Type: typ, Name: replaceExt(path, ext), PreviewSHA256: prevSum,
+		Width: img.Bounds().Dx(), Height: img.Bounds().Dy()}
 	if err := ref.Validate(); err != nil {
 		return nil, err
 	}

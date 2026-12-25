@@ -2,7 +2,16 @@
  * @packageDocumentation
  * What the web and phone apps share beyond transport: cross-feature stores and the plain rules both apps follow.
  */
-export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
+export {
+  MAX_IMAGE_SIDE,
+  PREVIEW_SIDE,
+  WEBP_QUALITY,
+  browserImageConverter,
+  dropPictureSpace,
+  fitWithin,
+  pictureSpace,
+  withExtension,
+} from "./image.ts";
 export type { ImageConverter } from "./image.ts";
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
 export { typedAddress } from "./links/typedAddress.ts";
@@ -56,8 +65,8 @@ export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
 export { askServer, askServerHas, serverHas } from "./serverFeatures.ts";
-export { pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
-export { sharpPng } from "./sharpPng.ts";
+export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
+export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
 export { searchName } from "./library/searchWords.ts";

@@ -67,6 +67,9 @@ export interface UploadItem {
   type: string;
   /** A small preview for images (WebP, or JPEG); uploaded too and linked as preview_sha256. */
   preview?: Blob;
+  /** A picture's size in pixels as it is shown, when known: its place is kept before it loads. */
+  width?: number;
+  height?: number;
 }
 
 export interface UploadOptions {
@@ -93,6 +96,7 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
   for (const it of items) {
     const data = await asUtf8(it.data, it.name, it.type, blobBytes);
     const ref = await fileRef(data, it.name, it.type);
+    if (it.width && it.height) Object.assign(ref, { width: it.width, height: it.height });
     if (it.preview) {
       const base = it.name.replace(/\.[^.]+$/, "");
       // A PNG kept sharp can have a JPEG preview, from a browser that can't make WebP.

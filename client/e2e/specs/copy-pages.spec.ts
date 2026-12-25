@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import type { Client } from "@cadenza/app-transport";
+import { uploadFiles, type Client } from "@cadenza/app-transport";
 import { Machine, type Session } from "../src/agent.ts";
 import { signInOwner, sessionCookie, type Owner } from "../src/owner.ts";
 import { repoRoot } from "../src/paths.ts";
+import { greyPng } from "../src/png.ts";
 import { exampleData } from "../src/seed.ts";
 import { signUpPerson } from "../src/seed-people.ts";
 import { startServer, startShareHost, type RunningServer } from "../src/server.ts";
@@ -259,6 +260,40 @@ test("the bar of a public page with pages has the colour of the page, light and 
     await expect(bar, colorScheme).toHaveCSS("background-color", behind);
     await ctx.close();
   }
+});
+
+test("a picture in the text of a public page is drawn in its own size, and one below the text keeps the page still", async ({
+  browser,
+}) => {
+  const { client } = owner;
+  const item = (name: string, w: number, h: number, width: number, height: number) => {
+    return { data: new Blob([new Uint8Array(greyPng(w, h))]), name, type: "image/png", width, height };
+  };
+  const files = await uploadFiles(client, [item("wrong.png", 60, 40, 700, 500), item("right.png", 400, 1400, 400, 1400)]);
+  const body = "![Wrong](wrong.png)\n\nAfter";
+  const draft = await client.call("draft-save", { body: { title: "Public sizes", body, files } });
+  const { artifact_id } = await client.call("draft-publish", { params: { id: draft.id } });
+  const published = await client.call("copy-publish", { params: { id: artifact_id }, body: { host_id: hostId } });
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  let come = () => {};
+  const held = new Promise<void>((done) => (come = done));
+  await page.route("**/files/**", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(new URL(published.link!, host.url).href, { waitUntil: "domcontentloaded" });
+  const right = page.locator("#cz-view").getByRole("img", { name: "right.png" });
+  await right.scrollIntoViewIfNeeded();
+  const height = () => right.evaluate((i) => Math.round(i.getBoundingClientRect().height));
+  await expect.poll(height).toBeGreaterThan(1300);
+  const before = await height();
+  come();
+  const wrong = page.getByRole("img", { name: "Wrong" });
+  await expect.poll(() => wrong.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.clientWidth])).toEqual([60, 60]);
+  await expect.poll(() => right.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.getAttribute("width")])).toEqual([400, null]);
+  expect(await height()).toBe(before);
+  await ctx.close();
 });
 
 test("a web page with buttons says on its copies that they work only in Cadenza", async ({ browser }) => {

@@ -23,6 +23,8 @@ func TestFileRefValidate(t *testing.T) {
 		"page limit":   {SHA256: sha, Size: MaxPageBytes + 1, Type: TypeHTML, Name: "a.html"},
 		"path in name": {SHA256: sha, Size: 1, Type: TypePDF, Name: "../a.pdf"},
 		"no name":      {SHA256: sha, Size: 1, Type: TypePDF, Name: ""},
+		"minus wide":   {SHA256: sha, Size: 1, Type: TypeWebP, Name: "a", Width: -1, Height: 1},
+		"far too high": {SHA256: sha, Size: 1, Type: TypeWebP, Name: "a", Width: 1, Height: maxSide + 1},
 		"bad preview":  {SHA256: sha, Size: 1, Type: TypeWebP, Name: "a", PreviewSHA256: "nope"},
 	}
 	for name, ref := range cases {

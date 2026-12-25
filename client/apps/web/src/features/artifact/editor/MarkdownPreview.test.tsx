@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 
@@ -41,6 +41,21 @@ describe("the canvas Preview tab", () => {
     stored = true;
     await act(async () => refuse());
     expect(await screen.findByRole("img", { name: "Image" })).toBeTruthy();
+  });
+  it("keeps a picture's place while its link is asked for", () => {
+    const file = { name: "x.png", type: "image/png", size: 1, sha256: "x", width: 300, height: 200 };
+    render(<MarkdownPreview body="![Image](x.png)" files={[file]} resolveFile={() => new Promise(() => undefined)} />);
+    const img = screen.getByRole("img", { name: "Image" });
+    expect([img.getAttribute("width"), img.getAttribute("height"), img.getAttribute("src")]).toEqual(["300", "200", null]);
+  });
+  it("draws a picture in its own size once it is there, whatever its entry says", async () => {
+    const file = { name: "x.png", type: "image/png", size: 1, sha256: "x", width: 300, height: 200 };
+    render(<MarkdownPreview body="![Image](x.png)" files={[file]} resolveFile={async () => "/signed/x"} />);
+    const img = screen.getByRole("img", { name: "Image" });
+    await waitFor(() => expect(img.getAttribute("src")).toBe("/signed/x"));
+    expect(img.getAttribute("width")).toBe("300");
+    fireEvent.load(img);
+    expect(img.hasAttribute("width") || img.hasAttribute("height")).toBe(false);
   });
   it("shows a heading at its own level and a table as a table, as the published artifact does", () => {
     render(<MarkdownPreview body={"# Goal\n\n## Why\n\n| a | b |\n|---|---|\n| 1 | 2 |"} />);

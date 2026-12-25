@@ -212,12 +212,15 @@ const (
 	// FeatureAgentArchive: agents archive their own work, and other agents'
 	// where the owner allows it (agents_archive_others in retention).
 	FeatureAgentArchive = "agent-archive"
+	// FeaturePictureSizes: a file in a template's data may say its width and
+	// height; an older server refuses such a file.
+	FeaturePictureSizes = "picture-sizes"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes}
 }
 
 // Discovery is whether the server announces itself on the local network.
