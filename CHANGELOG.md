@@ -36,6 +36,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: the bar over an artifact names the question that is on screen while you scroll, not the one you used last.
 - Share says "Taken down" for a copy on another server as soon as this server hears of it, also when an agent or Remove found out.
 - When an admin of the other server restores a copy, Share and your agents read it as before. Opening Share, or an agent sharing it again, asks that server once more; no new version is needed.
+- Phone: when another device removes a source, it stays on this phone while an answer, comment, canvas text or note you wrote for it was not sent. The app says so, and asks before it deletes them. Sign in again keeps notes that were not sent, too.
+- Phone: **Remove** and **Sign out** count what was not sent before they ask, and ask again when more came meanwhile.
 - Web: the library's rows no longer jump down on a slow first load, or when you come back, because share requests above them arrived late.
 - Web: in a library of more than 50 artifacts, starred ones and ones that need you from further down show together with the first rows. They came later and pushed the others down.
 - Phone: a long library goes on loading when you scroll fast to its end. It could stop there until you tapped Load more.
@@ -94,6 +96,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: text with line breaks that the browser puts in by itself under a long canvas no longer joins two lines further up.
 - Web, Phone: a double click or double tap on Checklist, or on Show in a strip, no longer presses the button that takes its place.
 - Phone: Show more can't bring rows back after you signed out of their source.
+- Phone: when the notes kept for one person can't be deleted, nobody else is signed in to that source on the phone until they are.
+- Phone: signing in to a source again no longer deletes what you hadn't sent when the server can't be reached to say who you are. The sign-in fails, and you can try again.
+- Phone: messages about news no longer hide behind an open sheet or the keyboard, and come one after the other.
 - Phone: a search that finds only a draft or a note no longer says "Nothing matches" under it.
 - Phone: Star in an artifact's own menu no longer says "Starred" when the server refused.
 
