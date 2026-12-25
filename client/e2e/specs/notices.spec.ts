@@ -10,7 +10,7 @@ import { expect, test } from "../src/fixtures.ts";
 const pictures = process.env.CADENZA_E2E_PICTURES;
 
 const passkey = (page: Page) => page.getByRole("region", { name: "Add a passkey" });
-const agents = (page: Page) => page.getByRole("region", { name: "Agents can now make public links" });
+const agents = (page: Page) => page.getByRole("region", { name: "Agents can now publish" });
 
 /** Answers a call with what the server says and more, once release is called. The first few calls (pass) go through. */
 async function hold(page: Page, url: string, more: object, pass = 0): Promise<() => void> {

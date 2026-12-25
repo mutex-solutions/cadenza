@@ -68,7 +68,7 @@ export function AddSourceDialog() {
               onToggle={() => setSync(!sync)}
             />
             {found.mode === "public" && homeMode !== "public" && (
-              <SwitchRow label="Public links" hint={connectionLine(homeName)} on={publish} onToggle={() => setPublish(!publish)} />
+              <SwitchRow label="Publish there" hint={connectionLine(homeName)} on={publish} onToggle={() => setPublish(!publish)} />
             )}
           </div>
           <Button type="submit" variant="pri" block>

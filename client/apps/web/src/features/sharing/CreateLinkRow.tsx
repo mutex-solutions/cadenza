@@ -1,4 +1,4 @@
-/** A place a public link can live: named with its address, with Create link. */
+/** A place a public link can live: named with its address, with Publish. */
 import { newCopySync, type ShareRow } from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { shareDestPref, syncNewCopiesPref } from "../../app/prefs.ts";
@@ -38,11 +38,11 @@ export function CreateLinkRow({
           variant={row.start ? "pri" : "sec"}
           small
           busy={create.busy}
-          aria-label={`Create link on ${row.name}`}
+          aria-label={`Publish on ${row.name}`}
           data-share-start={row.start || undefined}
           onClick={() => void create.run()}
         >
-          Create link
+          Publish
         </Button>
       </div>
       <ErrorText error={create.error} />

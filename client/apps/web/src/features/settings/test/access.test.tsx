@@ -242,7 +242,7 @@ describe("Settings → Requests", () => {
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     expect(await screen.findByText(/wants to edit/)).toBeTruthy();
-    expect(await screen.findByText("This has a public link that updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("This has a public page that updates by itself.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Allow editing" }));
     expect(await screen.findByText("That session can edit it")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "View only" }));

@@ -11,6 +11,7 @@ import {
   publishRequestLine,
   removeCopyAsk,
   removeHostAsk,
+  receivedLine,
   sharedLine,
   undoneLateLine,
 } from "./wording.ts";
@@ -75,6 +76,10 @@ describe("people and requests", () => {
     expect(sharedLine(item())).toBe("Mai wants to share a post");
     expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
     expect(sharedLine(item({ state: "accepted", title: "Plan" }))).toBe("Plan · from Mai");
+    expect(receivedLine(item({ what: "copy", version: 1 }))).toBe("Read-only copy · v1");
+    expect(receivedLine(item({ what: "page", version: 3 }))).toBe("Public page · v3");
+    // A server from before pages could be sent doesn't say.
+    expect(receivedLine(item({ version: 2 }))).toBe("Read-only copy · v2");
   });
   it("say when Undo came so late that the agent may have heard the no", () => {
     const r = { agent: "codex" } as PublishRequest;
@@ -122,9 +127,7 @@ describe("removeHostAsk", () => {
 
 describe("removing one copy", () => {
   it("says what happens to a public page and to a copy sent to a person", () => {
-    expect(removeCopyAsk(sent({ audience: "public" }), "Mutex")).toMatch(
-      /^Unpublish “Plan” from Mutex\? The address stops working\./,
-    );
+    expect(removeCopyAsk(sent({ audience: "public" }), "Mutex")).toMatch(/^Unpublish “Plan” from Mutex\? The address stops working\./);
     expect(removeCopyAsk(sent({ to: "@bao" }), "Mutex")).toBe("Take “Plan” back from @bao? They may have seen it.");
   });
 });

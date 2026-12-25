@@ -22,7 +22,7 @@ guideCase("own-edit", "Edit a shared canvas", ["artifact", "canvas"], async ({ a
   await app.open("u1");
   await app.button("Edit").click();
   await expect(canvasText(page)).toBeVisible();
-  await expect(page.locator(".cz-note-access")).toContainText(/can read|can edit|Only you|Agents see the title|Public link/);
+  await expect(page.locator(".cz-note-access")).toContainText(/can read|can edit|Only you|Agents see the title|Published/);
   await page.getByRole("button", { name: "Back" }).click();
   await expect(app.button("Edit")).toBeVisible();
 });

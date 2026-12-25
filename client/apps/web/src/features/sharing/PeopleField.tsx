@@ -9,11 +9,14 @@ import { Icon } from "@cadenza/ui-web";
 export function PeopleField({
   people,
   label,
+  tell,
   input,
 }: {
   people: PeopleList;
   /** What the field takes, for a screen reader. */
   label: string;
+  /** They are told about something, and get nothing of their own. */
+  tell?: boolean;
   input: RefObject<HTMLInputElement | null>;
 }) {
   const state = useSyncExternalStore(people.subscribe, people.getState);
@@ -66,7 +69,7 @@ export function PeopleField({
           onChange={(e) => people.type(e.target.value)}
           onKeyDown={onKey}
           onPaste={onPaste}
-          placeholder={peoplePlaceholder(state)}
+          placeholder={peoplePlaceholder(state, tell)}
           aria-label={label}
           autoCapitalize="none"
           autoComplete="off"

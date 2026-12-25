@@ -160,7 +160,7 @@ describe("the ⋯ menu and Who can read this", () => {
     openArtifact();
     await screen.findByRole("heading", { level: 1 });
     key("S");
-    const dialog = screen.getByRole("dialog", { name: /^Share/ });
+    const dialog = await screen.findByRole("dialog", { name: /^Share/ });
     fireEvent.click(within(dialog).getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}/a/t1`));
     expect(await within(dialog).findByRole("button", { name: "Copied" })).toBeTruthy();

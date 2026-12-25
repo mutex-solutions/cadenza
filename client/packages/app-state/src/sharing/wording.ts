@@ -54,6 +54,9 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
   return `${it.title ?? "Untitled"} · from ${who}`;
 }
 
+/** Under an accepted row: a private copy, or a page anybody with its address reads. */
+export const receivedLine = (it: SharedItem): string => `${it.what === "page" ? "Public page" : "Read-only copy"} · v${it.version}`;
+
 /** What the owner is asked about an agent's publish or send request, naming the artifact. */
 export function publishRequestLine(r: PublishRequest): string {
   const what = r.title ? `“${r.title}”` : "an artifact";

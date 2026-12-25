@@ -1,5 +1,5 @@
-/** One accepted copy in Shared with you; it opens read-only at its link. */
-import { sharedLine } from "@cadenza/app-state";
+/** One accepted copy, or a public page somebody told you about, in Shared with you; it opens read-only at its link. */
+import { receivedLine, sharedLine } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button } from "@cadenza/ui-web";
@@ -20,7 +20,7 @@ export function SharedRow({
     <li className="set-cell share-copy">
       <span className="set-tx">
         {item.link ? <a href={item.link}>{sharedLine(item)}</a> : <span>{sharedLine(item)}</span>}
-        <small>Read-only · v{item.version}</small>
+        <small>{receivedLine(item)}</small>
       </span>
       <Button small onClick={() => onFilter(item.from.id)}>
         Only from {item.from.name || `@${item.from.handle}`}

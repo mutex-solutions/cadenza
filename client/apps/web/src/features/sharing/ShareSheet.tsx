@@ -1,0 +1,101 @@
+/** Share: one place to give an artifact away, as a copy sent to people or as a public page, and to see what is out. */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { pagePlace, pageTitle, personCopies, type ShareCopies, type ShareSource } from "@cadenza/app-state";
+import { Dialog, ErrorText, Segmented } from "@cadenza/ui-web";
+import { shareTabPref } from "../../app/prefs.ts";
+import { OwnLink } from "./OwnLink.tsx";
+import { PagesView } from "./PagesView.tsx";
+import { PageView } from "./PageView.tsx";
+import { PersonCopyCard } from "./PersonCopyCard.tsx";
+import { PublishPane } from "./PublishPane.tsx";
+import { SendPane } from "./SendPane.tsx";
+import type { Shared } from "./shared.ts";
+
+type View = { at: "give" } | { at: "new" } | { at: "copies" } | { at: "pages" } | { at: "page"; id: string };
+
+const TABS = [
+  { value: "copy", label: "Send a copy" },
+  { value: "publish", label: "Publish" },
+] as const;
+
+export function ShareSheet({
+  what,
+  here,
+  data,
+  error,
+  onClose,
+}: {
+  what: Shared;
+  here: ShareSource;
+  data: ShareCopies;
+  error: unknown;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState(() => shareTabPref.get());
+  const [view, setView] = useState<View>({ at: "give" });
+  // What was pressed is gone with its view: the keyboard goes on at the top of the new one.
+  const body = useRef<HTMLDivElement>(null);
+  const seen = useRef(view);
+  useEffect(() => {
+    if (seen.current !== view) body.current?.focus();
+    seen.current = view;
+  }, [view]);
+  const give = () => setView({ at: "give" });
+  const pages = () => setView({ at: "pages" });
+  const shell = (title: string, content: ReactNode, onBack?: () => void) => (
+    <Dialog title={title} onBack={onBack} onClose={onClose}>
+      <div ref={body} className="share-view" tabIndex={-1}>
+        {content}
+        <ErrorText error={error} />
+      </div>
+    </Dialog>
+  );
+  const page = view.at === "page" ? data.copies.find((c) => c.id === view.id && c.state !== "removed") : undefined;
+  if (page) {
+    const place = pagePlace(page, here, data.hosts);
+    return shell(pageTitle(page, place), <PageView page={page} place={place} here={here} onChanged={what.reload} onGone={pages} />, pages);
+  }
+  switch (view.at) {
+    case "copies":
+      return shell(
+        "Copies sent",
+        <ul className="share-list" aria-label="Copies people have">
+          {personCopies(data.copies).map((c) => (
+            <PersonCopyCard key={c.id} copy={c} here={here} hosts={data.hosts} onChanged={what.reload} />
+          ))}
+        </ul>,
+        give,
+      );
+    case "new":
+      return shell("New page", <PublishPane fresh what={what} here={here} data={data} onPages={pages} />, pages);
+    // A page that was unpublished elsewhere while it was open leads back to the list.
+    case "page":
+    case "pages":
+      return shell(
+        "Public pages",
+        <PagesView here={here} data={data} onOpen={(id) => setView({ at: "page", id })} onNew={() => setView({ at: "new" })} />,
+        give,
+      );
+    case "give":
+      return shell(
+        what.title,
+        <>
+          <Segmented
+            label="How to give it"
+            options={TABS}
+            value={tab}
+            onChange={(next) => {
+              setTab(next);
+              shareTabPref.set(next);
+            }}
+          />
+          {tab === "copy" ? (
+            <SendPane what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
+          ) : (
+            <PublishPane what={what} here={here} data={data} onPages={pages} />
+          )}
+          <OwnLink link={what.link} here={here} />
+        </>,
+      );
+  }
+}

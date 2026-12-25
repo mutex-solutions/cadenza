@@ -1,4 +1,4 @@
-/** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or share one again that was not confirmed. */
+/** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or try one again that was not confirmed. */
 import { useState } from "react";
 import { shareAgain, type CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
@@ -20,7 +20,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
   const newest = copy.version + copy.behind;
   // A canvas's copy takes new text ten quiet minutes after the last change.
   const waits = synced && !!copy.waits_until && copy.waits_until > Date.now();
-  const remove = copy.audience === "public" ? "Remove link" : "Remove copy";
+  const remove = copy.audience === "public" ? "Unpublish" : "Take back";
   const setSync = (sync: boolean) => void act.run(() => client.call("copy-sync", { params: { id }, body: { sync } }));
   const toggleSync = () => {
     if (!synced && copy.behind > 0) setAsking("sync");
@@ -60,10 +60,10 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
             <Button
               variant="link"
               disabled={act.busy}
-              aria-label={`Share again: the copy ${words.where}`}
+              aria-label={`Try again: the copy ${words.where}`}
               onClick={() => void act.run(() => shareAgain(client, copy))}
             >
-              Share again
+              Try again
             </Button>
           )}
           {waits && changes && (

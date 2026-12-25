@@ -1,9 +1,9 @@
 /** The public pages of one artifact, for the list and for one page: which are open, and what each says about itself. */
 import { ApiError, type Client } from "@cadenza/app-transport";
-import type { CopySetInput, SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
 import { dayText } from "../format.ts";
 import { sourceId } from "../sources/sources.ts";
-import { copyPlace, type ShareSource } from "./destinations.ts";
+import type { ShareSource } from "./destinations.ts";
 import { behindLabel, goneAsk } from "./wording.ts";
 
 type Caller = Pick<Client, "call">;
@@ -58,9 +58,10 @@ export function pageLine(c: SentCopy, now: number = Date.now()): string {
     .join(" · ");
 }
 
-/** The row that leads to the list: "2 active · 1 not", "1 active". */
+/** The row that leads to the list: "2 active · 1 not", and what else is there. */
 export function pagesCount({ active, shut }: { active: readonly unknown[]; shut: readonly unknown[] }): string {
-  return shut.length ? `${active.length || "None"} active · ${shut.length} not` : `${active.length} active`;
+  const not = shut.length ? ` · ${shut.length} not` : "";
+  return `${active.length || "None"} active${not} · Unpublish, another page`;
 }
 
 /** What the page's switch says beside its state. */
