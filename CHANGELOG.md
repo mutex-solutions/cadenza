@@ -62,6 +62,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - If ending the sign-ins of a suspended account failed, giving the same answer to the report again now ends them.
 - Server: the backup command that `cadenza-server upgrade` names backs up the server it upgrades, whatever settings your shell has.
 - Hosted: the alert for slow requests leaves out the requests the server holds on purpose while an agent waits for an answer.
+- For contributors: the phone app's build leaves out library code the app never runs (two readers of SVG transform text, React Native's own promises and generators) and takes the shared rules file by file, which makes its code 74 KB smaller. `client/apps/mobile/AGENTS.md` says how.
 - For contributors: `scripts/phone-speed.py` measures the phone app on an emulator of its own, with a test server of its own; CONTRIBUTING.md says how.
 - For contributors: the upgrade rehearsal starts from v0.3.4, v0.3.5 or v0.3.6, goes on with canvases that save themselves, and accepts only the changes a release announces.
 - For contributors: the nightly benchmark goes on after a failed answer and compares with the last nights also when a budget was missed.
