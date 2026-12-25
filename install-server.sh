@@ -37,6 +37,8 @@
 #   CADENZA_SKIP_CHECKSUM=1            install without verifying checksums.txt or its signature (not recommended)
 #   CADENZA_SKIP_SIGNATURE=1           install without checking who signed the release (not recommended)
 #   CADENZA_CONFIG_DIR                 where the settings file goes (default ~/.config/cadenza-server)
+#   CADENZA_UPDATE_CHECK=off           no daily question for the newest version; saved in the settings, like
+#                                      DO_NOT_TRACK=1 (https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)
 #
 # Everything runs inside main(), called on the last line, so a download cut off
 # mid-transfer executes nothing.
@@ -113,6 +115,8 @@ main() {
   fi
   [ "$set_db" = 0 ] || choose_database
   [ "$set_storage" = 0 ] || choose_storage
+  # Saved before the new server is in place: whatever fails from here on, it never starts without this.
+  [ ! -f "$env_file" ] || keep_update_check
   install_binary "$BINARY"
   # The CLI next to the server comes from the same release, so it is updated with it.
   if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
@@ -125,6 +129,8 @@ main() {
   else
     write_env
   fi
+  keep_update_check
+  say_update_check
 
   if [ -z "$service" ] && [ "$upgrading" = 1 ] && has_service; then
     service=1
@@ -493,6 +499,44 @@ write_env() {
   info "Wrote $env_file."
 }
 
+# keep_update_check saves what this shell says about the update check: the
+# service does not have the shell's variables.
+keep_update_check() {
+  for name in CADENZA_UPDATE_CHECK DO_NOT_TRACK; do
+    eval "value=\${$name:-}"
+    case "$value" in ""|"$(saved "$name")") continue ;; esac
+    old_umask=$(umask)
+    umask 077
+    {
+      grep -v "^$name=" "$env_file" || true
+      env_line "$name" "$value"
+    } >"$env_file.tmp"
+    umask "$old_umask"
+    mv "$env_file.tmp" "$env_file"
+    info "Saved $name=$value in $env_file."
+  done
+}
+
+# say_update_check tells once about the update check, before the first start
+# that has it on.
+say_update_check() {
+  if [ "$(update_check_mode "$(saved CADENZA_UPDATE_CHECK)" "$(saved DO_NOT_TRACK)")" != on ] || [ -e "$config_dir/.update-check-told" ]; then
+    return 0
+  fi
+  ! newer_than 0.3.8-0 "$version" || return 0
+  : >"$config_dir/.update-check-told"
+  info "Update check: once a day, after its first whole day of running, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  info "To turn it off before anything is sent, use Admin → Server within that day, or add the line CADENZA_UPDATE_CHECK=off to $env_file and restart the server. What is sent: https://github.com/$REPO/blob/main/docs/update-check.md"
+}
+
+# update_check_mode prints on, log or off for the values of
+# CADENZA_UPDATE_CHECK and DO_NOT_TRACK, as the server reads them.
+update_check_mode() {
+  case "$(plain "$2")" in ""|0|false) ;; *) echo off; return 0 ;; esac
+  case "$(plain "$1")" in ""|on) echo on ;; log) echo log ;; *) echo off ;; esac
+}
+plain() { printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+
 # service_data_dir is the saved data folder. An older installer kept a
 # relative one as given, which the service reads from where it starts: the
 # home folder for systemd, / for launchd. It fails for a relative one with no
@@ -850,7 +894,7 @@ do_uninstall() {
       ""|/|"$HOME"|"$HOME/") dir="" ;;
       *) delete_data; info "Deleted the server's data in $dir" ;;
     esac
-    rm -f "$env_file" "$env_file.bak" "$env_file.tmp"
+    rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told"
     info "Deleted the settings in $config_dir"
     [ -z "$dir" ] || remove_empty "$dir"
     [ "$dir" = "$config_dir" ] || remove_empty "$config_dir"

@@ -32,6 +32,7 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
 	pools := sqlstore.SharedPool(sdb)
+	pools.Address = address(url)
 	fence := newOpenWriterFence()
 	s := &Store{p: pools, q: db.New(pools), writerFence: fence}
 	s.fill = s.newSearchFill()

@@ -21,6 +21,14 @@ func settingAccount(key string) string {
 	return id
 }
 
+// UpdateCheckSchedule is the settings row with the update check's schedule. A
+// restore deletes it, so that the server waits a whole day again before it
+// asks; the id and the switch stay as they were in the backup.
+const UpdateCheckSchedule = "update_check_wait"
+
+// ForgetUpdateSchedule is the statement a restore runs, on both engines.
+const ForgetUpdateSchedule = "DELETE FROM settings WHERE key = '" + UpdateCheckSchedule + "'"
+
 // deleteAccountSettings deletes every setting of one account.
 func deleteAccountSettings(ctx context.Context, tx *sql.Tx, d Dialect, id string) error {
 	keys, err := accountSettings(ctx, tx, d, id)

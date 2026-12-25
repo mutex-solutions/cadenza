@@ -93,6 +93,29 @@ func TestReleaseBuildsTheWebAppWithoutKeys(t *testing.T) {
 	builder := jobs["goreleaser"]
 	requireAll(t, "release.yml goreleaser", builder, "needs: [sign, web]", "environment: release", "name: webapp", "cache: false")
 	requireNone(t, "release.yml goreleaser", builder, append([]string{"setup-node", "packages: write"}, runsPackages...)...)
+	// The images need the update check's key. Their Dockerfiles run packages in
+	// the stage web alone, and a build context of that name replaces it.
+	images := jobs["images"]
+	requireAll(t, "release.yml images", images, "environment: release", "name: webapp",
+		"path: ${{ runner.temp }}/web/src/client/apps/web/dist")
+	requireNone(t, "release.yml images", images, append([]string{"setup-node"}, runsPackages...)...)
+	builds := strings.Count(images, "docker/build-push-action@")
+	if builds != 2 || strings.Count(images, "build-contexts: web=${{ runner.temp }}/web\n") != builds {
+		t.Error("release.yml images: every build must take the web app of the job web, or it runs npm packages next to a key")
+	}
+	for _, name := range []string{"Dockerfile", "web.Dockerfile"} {
+		body, err := os.ReadFile("../../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, rest, _ := strings.Cut(string(body), " AS web\n")
+		_, rest, found := strings.Cut(rest, "\nFROM ")
+		if !found {
+			t.Fatalf("%s has no stage web before the others", name)
+		}
+		requireAll(t, name, rest, "COPY --from=web /src/client/apps/web/dist/ ")
+		requireNone(t, name, rest, append([]string{"FROM --platform=$BUILDPLATFORM node", "corepack"}, runsPackages...)...)
+	}
 }
 
 // signingJobs are the jobs that may ask for a signing identity. A release signs
@@ -122,13 +145,13 @@ func TestOnlyTheSigningJobsCanSign(t *testing.T) {
 func TestReleaseSignsBeforeItPublishes(t *testing.T) {
 	jobs := workflowJobs(t, "release.yml")
 	images, sign := jobs["images"], jobs["sign"]
-	requireAll(t, "images", images, "needs: verify",
+	requireAll(t, "images", images, "needs: [verify, web]",
 		"server: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}",
 		"web: ${{ env.WEB_IMAGE }}@${{ steps.web.outputs.digest }}")
 	if strings.Count(images, "push-by-digest=true") != 2 {
 		t.Error("the builds must push only by digest")
 	}
-	requireNone(t, "images", images, ":latest", "tags:", "environment:")
+	requireNone(t, "images", images, ":latest", "tags:")
 	requireAll(t, "sign", sign, "needs: images", "packages: write",
 		"SERVER: ${{ needs.images.outputs.server }}", "WEB: ${{ needs.images.outputs.web }}")
 	last := -1

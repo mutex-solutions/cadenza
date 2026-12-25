@@ -1,6 +1,6 @@
 package app
 
-// EnvVar is one CADENZA_* environment variable the server reads. LoadConfig
+// EnvVar is one environment variable the server reads. LoadConfig
 // takes each default from here, and cadenza-gen writes
 // docs/reference/configuration.md from the list, so the reference cannot
 // drift from the code.
@@ -213,6 +213,15 @@ var EnvVars = []EnvVar{
 			"so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server."},
 	{Name: "CADENZA_METRICS_TOKEN", Shown: "empty: `/metrics` off", Mode: InAnyMode, Group: GroupOps,
 		About: "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."},
+	{Name: "CADENZA_UPDATE_CHECK", Default: "on", Mode: InAnyMode, Group: GroupOps,
+		About: "`on`, `off` or `log`. Once a day, after its first whole day of running, a release built with a key asks the Cadenza project for the newest version; " +
+			"the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). " +
+			"`off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes an example of the request to the log at each start and sends nothing. " +
+			"Any other value is `off`."},
+	{Name: "DO_NOT_TRACK", Mode: InAnyMode, Group: GroupOps,
+		About: "`1` turns the update check off, whatever the other settings say."},
+	{Name: "CADENZA_INSTALL_METHOD", Mode: InAnyMode, Group: GroupOps,
+		About: "The Docker Compose stacks set it to `compose`, which the update check sends. Any other value is ignored."},
 	{Name: "CADENZA_LOG_FORMAT", Default: "text", Mode: InAnyMode, Group: GroupOps,
 		About: "`text` or `json` (one object per line, for log shippers)."},
 	{Name: "CADENZA_LOG_LEVEL", Default: "info", Mode: InAnyMode, Group: GroupOps,

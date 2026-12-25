@@ -2611,6 +2611,27 @@
       "output": "ServerStatus"
     },
     {
+      "name": "update-check",
+      "method": "GET",
+      "path": "/api/v1/admin/update-check",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "The daily update check: whether it is on, exactly what it sends, and a newer version if one is out.",
+      "output": "UpdateCheck"
+    },
+    {
+      "name": "update-check-set",
+      "method": "POST",
+      "path": "/api/v1/admin/update-check",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Switch the daily update check. Refused when the server's environment sets it.",
+      "input": "UpdateCheckInput",
+      "output": "UpdateCheck"
+    },
+    {
       "name": "hosts",
       "method": "GET",
       "path": "/api/v1/hosts",
@@ -3542,6 +3563,27 @@
         "mode": "Both",
         "group": "Proxies, logs and metrics",
         "description": "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."
+      },
+      {
+        "name": "CADENZA_UPDATE_CHECK",
+        "default": "on",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`on`, `off` or `log`. Once a day, after its first whole day of running, a release built with a key asks the Cadenza project for the newest version; the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). `off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes an example of the request to the log at each start and sends nothing. Any other value is `off`."
+      },
+      {
+        "name": "DO_NOT_TRACK",
+        "default": "",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`1` turns the update check off, whatever the other settings say."
+      },
+      {
+        "name": "CADENZA_INSTALL_METHOD",
+        "default": "",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "The Docker Compose stacks set it to `compose`, which the update check sends. Any other value is ignored."
       },
       {
         "name": "CADENZA_LOG_FORMAT",

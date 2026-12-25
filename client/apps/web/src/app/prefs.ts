@@ -77,6 +77,9 @@ export const passkeyUsedPref = makePref<boolean>("cadenza.passkey-used", false, 
 /** The welcome was seen (or put off); Settings → Sources can show it again. */
 export const welcomePref = makePref<"new" | "done" | "again">("cadenza.welcome", "new", (r) => ["new", "done", "again"].includes(r));
 
+/** The library menu named the server's daily update check here (LibraryMenu): it does so once. */
+export const updateCheckToldPref = makePref<boolean>("cadenza.update-check-told", false, bool);
+
 /** Library groups and sources you folded (useFolded.ts writes it); they stay folded after a reload. */
 export const foldedPref = makePref<string>("cadenza.folded", "", () => true);
 

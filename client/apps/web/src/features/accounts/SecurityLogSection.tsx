@@ -16,6 +16,7 @@ const ACTIONS: Record<string, string> = {
   invite: "Invited someone",
   "invite-revoke": "Revoked an invite",
   mode: "Changed the server mode",
+  "update-check": "Switched the daily update check",
   "report-open": "Opened a report",
   "report-dismissed": "Dismissed a report",
   "report-removed": "Removed a reported page",

@@ -1,7 +1,7 @@
-import type { LazyLoaders, PagesModule } from "./types.ts";
+import type { InPageModule, LazyLoaders, PagesModule } from "./types.ts";
 
 const missing = () => Promise.reject(new Error("no loader for this part of the viewer"));
-let loaders: Required<LazyLoaders> = { chart: missing, diagram: missing, pages: missing };
+let loaders: Required<LazyLoaders> = { chart: missing, diagram: missing, pages: missing, inpage: missing };
 let cache: { [K in keyof LazyLoaders]?: ReturnType<Required<LazyLoaders>[K]> } = {};
 
 /**
@@ -37,4 +37,13 @@ export function loadPages(): Promise<PagesModule> {
     throw e;
   });
   return cache.pages;
+}
+
+/** Loads the code that draws a web page in the page, once. */
+export function loadInPage(): Promise<InPageModule> {
+  cache.inpage ??= loaders.inpage().catch((e: unknown) => {
+    cache.inpage = undefined;
+    throw e;
+  });
+  return cache.inpage;
 }

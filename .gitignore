@@ -48,3 +48,6 @@ Thumbs.db
 /client/apps/mobile/modules/*/android/build/
 /mockdata
 /cadenza-gen
+
+# A release's masked key for the update check, written by its build
+/internal/infrastructure/updatecheck/key_release.go

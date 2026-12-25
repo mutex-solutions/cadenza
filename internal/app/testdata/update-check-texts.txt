@@ -1,0 +1,181 @@
+=== docs/update-check.md
+--- on
+It is **on by default** from v0.3.8, in builds that [have a key](#builds-that-never-ask), and the first request leaves
+**after the server's first whole day of running** with that version or a later one. Until then **Admin → Server →
+Updates** says when it begins. It is easy to [turn off](#turn-it-off): do it within that day, or [before the first
+start](#before-the-first-start), and there is no request at all.
+--- asks
+It is **off until an admin says yes**, from v0.3.8 and in builds that [have a key](#builds-that-never-ask). **Admin →
+Server → Updates** asks once. After a yes the first request leaves **when the server has been running for a whole day**,
+and the same place says when that is. It is easy to [turn off](#turn-it-off) again, and [a setting](#before-the-first-start)
+keeps the server from asking at all.
+=== docs/update-check.md
+--- on
+The day begins when a server with the check on listens
+  for the first time, for a new server and for an update. It is over
+--- asks
+The day begins when an
+  admin says yes. It is over
+=== docs/update-check.md
+--- on
+The install scripts say it too, before the first start that has the check on. Two ways of updating
+  from a version before v0.3.8 don't: `./up.sh update` in a Compose folder, and `cadenza-server upgrade`. The day also runs
+  while nobody has set up the server yet.
+--- asks
+The install scripts say that Admin will ask. Two ways of updating from a version before
+  v0.3.8 don't: `./up.sh update` in a Compose folder, and `cadenza-server upgrade`.
+=== docs/update-check.md
+--- on
+A server that is off from its
+first start, or has only run in `log` mode, has no id.
+--- asks
+A server whose admins never
+said yes has no id.
+=== docs/update-check.md
+--- on
+it is on again after the restore: turn it off within that day, or set
+--- asks
+it is on again after the restore: turn it off within a day, or set
+=== docs/update-check.md
+--- on
+The switch in the web app is enough: nothing leaves in the first day. To have the check off from the start, for a new
+server and for one that updates from a version before v0.3.8, give the install script the setting, which it saves:
+--- asks
+Nothing has to be done: nothing leaves before an admin says yes. To keep the server from asking for that yes, a new one
+and one that updates from a version before v0.3.8, give the install script the setting, which it saves:
+=== docs/update-check.md
+--- on
+**`./up.sh update` in such a folder starts v0.3.8 with the check on, whatever `.env` or the shell says.** So does a new
+--- asks
+**`./up.sh update` in such a folder starts v0.3.8 with a server that asks its admin, whatever `.env` or the shell says.** So does a new
+=== docs/update-check.md
+--- on
+Nothing is sent in the first day, so the switch in **Admin →
+Server** is in time.
+--- asks
+Nothing is sent unless an admin says yes in **Admin →
+Server**.
+=== PRIVACY.md
+--- on
+and the project counts servers by that request. The first
+one leaves after the server's first whole day of running, so the person who runs it can turn it off before anything is
+sent ([The daily update check of a server](#the-daily-update-check-of-a-server)).
+--- asks
+and the project counts servers by that request, but only
+once an admin of that server has said yes
+([The daily update check of a server](#the-daily-update-check-of-a-server)).
+=== PRIVACY.md
+--- on
+the newest version once a day, the first time after the server's first whole day of running with such a release. Until
+then **Admin → Server → Updates** says when it begins. The request
+--- asks
+the newest version once a day, but only after an admin said yes under **Admin → Server → Updates**, the first time
+after a whole day of running from then on. The request
+=== PRIVACY.md
+--- on
+`DO_NOT_TRACK=1`. Done within that first day, or before the first start, nothing is ever sent. After a restore from a
+--- asks
+`DO_NOT_TRACK=1`. Without a yes, or with a no within a day after it, nothing is ever sent. After a restore from a
+=== PRIVACY.md
+--- on
+  This is about the apps. The server has the daily update check, by which we count servers, unless it is turned off
+--- asks
+  This is about the apps. The server has the daily update check, by which we count servers, if an admin said yes to it
+=== README.md
+--- on
+From v0.3.8 your own server asks us once a day for the newest version, and we count servers by it. It begins after the
+first whole day of running; **Admin → Server**, or `CADENZA_UPDATE_CHECK=off` in front of `sh`, turns it off before that.
+--- asks
+From v0.3.8 your own server can ask us once a day for the newest version, and we count servers by it. It does so only
+after you say yes in **Admin → Server**; `CADENZA_UPDATE_CHECK=off` in front of `sh` keeps it from asking you.
+=== SECURITY.md
+--- on
+- **The daily update check** is the one call a release makes without being set up or used: once a day, after its
+  first whole day of running, a release built with a key asks `updates.mutex.solutions` for the newest version.
+--- asks
+- **The daily update check** is made only after an admin said yes to it in **Admin → Server**: once a day
+  a release built with a key then asks `updates.mutex.solutions` for the newest version.
+=== CHANGELOG.md
+--- on
+- **Upgrade: from this version a server asks the project once a day for the newest version, and the project counts servers by it.** The first request leaves after the first whole day of running with the new version. To send none at all, turn it off within that day under **Admin → Server → Updates**, which shows when it begins, or set
+--- asks
+- **From this version a server can ask the project once a day for the newest version, and the project counts servers by it.** It is off until an admin says yes under **Admin → Server → Updates**, which asks once. To keep it from asking, set
+=== CHANGELOG.md
+--- on
+- **Upgrade with Docker Compose: to turn the update check off by the setting, run
+--- asks
+- **With Docker Compose: to turn the update check off by the setting, run
+=== CHANGELOG.md
+--- on
+so `./up.sh update` starts v0.3.8 with the check on, even with `off` in `.env`. The switch in **Admin → Server** works on every server, and nothing is sent in the first day.
+--- asks
+so after `./up.sh update` **Admin → Server** asks, even with `off` in `.env`. Nothing is sent unless an admin says yes there.
+=== CHANGELOG.md
+--- on
+and turns it off; the **Admin** item in the menu names the check once before it begins.
+--- asks
+and turns it off; the **Admin** item in the menu names the question once.
+=== deploy/compose/README.md
+--- on
+After its first whole day of running the server asks the project once a day for the newest version, and the project counts
+servers by it. **Admin → Server** turns that off, and so does
+--- asks
+Once an admin says yes in **Admin → Server**, the server asks the project once a day for the newest version, and the
+project counts servers by it. The same place turns that off again. What keeps it from asking an admin is
+=== deploy/compose/README.md
+--- on
+the new version starts with the [update
+check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md#a-compose-folder-from-before-v038) on,
+whatever `.env` says. It sends nothing in its first day, and **Admin → Server** turns it off. To upgrade with it off, bring the
+--- asks
+the new version asks its admin about the [update
+check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md#a-compose-folder-from-before-v038),
+whatever `.env` says. It sends nothing before a yes in **Admin → Server**. To upgrade with it off, bring the
+=== deploy/docker-compose.yml
+--- on
+      # After its first whole day of running the server asks the project once a day for the newest version, which counts
+      # installations. CADENZA_UPDATE_CHECK=off or DO_NOT_TRACK=1 in .env sends nothing:
+--- asks
+      # Once an admin says yes in Admin → Server, the server asks the project once a day for the newest version, which
+      # counts installations. CADENZA_UPDATE_CHECK=off or DO_NOT_TRACK=1 in .env keeps it from asking an admin:
+=== deploy/compose/up.sh
+--- on
+# daily update check off; .env keeps it. It begins after a day of running.
+--- asks
+# daily update check off; .env keeps it. It needs an admin's yes to begin.
+=== deploy/compose/up.sh
+--- on
+  echo "Update check: once a day, after its first whole day of running, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  echo "To turn it off before anything is sent, use Admin → Server within that day, or add the line
+--- asks
+  echo "Update check: once an admin says yes in Admin → Server, the server asks the Cadenza project once a day for the newest version, and the project counts servers by it."
+  echo "To keep it from asking an admin, add the line
+=== install-server.sh
+--- on
+  info "Update check: once a day, after its first whole day of running, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  info "To turn it off before anything is sent, use Admin → Server within that day, or add the line
+--- asks
+  info "Update check: once an admin says yes in Admin → Server, the server asks the Cadenza project once a day for the newest version, and the project counts servers by it."
+  info "To keep it from asking an admin, add the line
+=== scripts/gen-formula.sh
+--- on
+      Updates:  after its first whole day of running the server asks the project once a day for the newest version,
+                which counts installations. Admin → Server or CADENZA_UPDATE_CHECK=off in the settings turns it off:
+--- asks
+      Updates:  once an admin says yes in Admin → Server, the server asks the project once a day for the newest version,
+                which counts installations. CADENZA_UPDATE_CHECK=off in the settings keeps it from asking an admin:
+=== internal/app/config_vars.go
+--- on
+Once a day, after its first whole day of running, a release built with a key asks
+--- asks
+Once a day, if an admin said yes to it, a release built with a key asks
+=== docs/reference/configuration.md
+--- on
+Once a day, after its first whole day of running, a release built with a key asks
+--- asks
+Once a day, if an admin said yes to it, a release built with a key asks
+=== docs/reference/reference.json
+--- on
+Once a day, after its first whole day of running, a release built with a key asks
+--- asks
+Once a day, if an admin said yes to it, a release built with a key asks

@@ -84,6 +84,18 @@
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
+.adm-answers {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+}
+.adm-request {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .adm-sheet-actions {
   display: grid;
   gap: 0.625rem;

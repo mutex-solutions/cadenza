@@ -1,0 +1,62 @@
+name: Publish update
+
+# Tells the update service (docs/update-check.md) the newest version. The
+# service checks GitHub's identity token and takes a version of Cadenza only
+# from this file on main, so a new name or path of it needs a change of the
+# service first. release.yml starts it for the newest stable release; start it
+# by hand to repeat that, or to go back to a lower version. Every server shows
+# its admins this version, so only a stable release that is out is told.
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: "1.4.0, without v", required: true}
+      channel: {description: "a channel of the app", default: stable}
+      rollback: {description: "go back to a lower version", type: boolean, default: false}
+
+permissions: {}
+
+jobs:
+  publish:
+    # The service refuses other branches, too.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read, id-token: write}
+    env:
+      SERVICE: https://updates.mutex.solutions/v1/cadenza
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      ROLLBACK: ${{ inputs.rollback }}
+    steps:
+      - name: The version is a stable release that is out
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # As a server reads it (internal/infrastructure/updatecheck/client.go): it shows no other.
+          part='(0|[1-9][0-9]{0,3})'
+          if ! [[ "$VERSION" =~ ^$part\.$part\.$part$ ]]; then
+            echo "::error::'$VERSION' is not a stable version like 1.4.0"; exit 1
+          fi
+          state=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease \
+            --jq '"\(.tagName) draft=\(.isDraft) prerelease=\(.isPrerelease)"') || {
+            echo "::error::found no release v$VERSION, so no server is told of it"; exit 1; }
+          if [ "$state" != "v$VERSION draft=false prerelease=false" ]; then
+            echo "::error::v$VERSION is not a stable release that is out: $state"; exit 1
+          fi
+
+      - name: Tell the update service
+        shell: bash
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://updates.mutex.solutions" | jq -er .value)
+          echo "::add-mask::$token"
+          status=$(jq -n --arg version "$VERSION" --arg channel "$CHANNEL" --argjson rollback "$ROLLBACK" '$ARGS.named' |
+            curl -sS -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer $token" --data-binary @- "$SERVICE/release")
+          case "$status" in
+            204) ;;
+            409) echo "::notice::$CHANNEL already has a higher version than $VERSION: nothing changed"; exit 0 ;;
+            *) echo "::error::the update service answered $status"; exit 1 ;;
+          esac
+          test "$(curl -fsS "$SERVICE/latest?channel=$CHANNEL&run=$GITHUB_RUN_ID" | jq -r .version)" = "$VERSION"

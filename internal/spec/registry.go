@@ -342,6 +342,10 @@ var accountEndpoints = []Endpoint{
 		Summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes.", Output: AdminLog{}},
 	{Name: "admin-status", Method: "GET", Path: "/api/v1/admin/status", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas.", Output: ServerStatus{}},
+	{Name: "update-check", Method: "GET", Path: "/api/v1/admin/update-check", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "The daily update check: whether it is on, exactly what it sends, and a newer version if one is out.", Output: UpdateCheck{}},
+	{Name: "update-check-set", Method: "POST", Path: "/api/v1/admin/update-check", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "Switch the daily update check. Refused when the server's environment sets it.", Input: UpdateCheckInput{}, Output: UpdateCheck{}},
 }
 
 // AgentReachable returns the endpoints an agent's session key can call.

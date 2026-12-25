@@ -160,6 +160,8 @@ var Unmeasured = map[string]string{
 	"account-delete":          "deletes the caller's account and everything in it; can't repeat on one data set",
 	"account-remove":          "deletes another account and everything in it; can't repeat on one data set",
 	"admin-status":            "admin page: two health checks (storage and email), no database query per call",
+	"update-check":            "admin page and menu: two primary-key reads of settings rows",
+	"update-check-set":        "an admin's rare switch; one settings write and a log row",
 	"account-quota":           "rare admin setting; one upsert and a log row",
 	"invite-create":           "limited per inviter per day, and sends email",
 	"invite-revoke":           "needs an open invite; one conditional update and a log row",

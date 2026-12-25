@@ -1971,6 +1971,20 @@ export interface UnsentInput {
   unsent: boolean;
 }
 
+export interface UpdateCheck {
+  state: string;
+  request?: string[];
+  first_at?: number;
+  last_at?: number;
+  last_result?: string;
+  new_version?: string;
+  new_version_url?: string;
+}
+
+export interface UpdateCheckInput {
+  on: boolean;
+}
+
 export interface Upload {
   sha256: string;
   url: string;
@@ -2374,6 +2388,10 @@ export const endpoints = {
   "admin-log": { method: "GET", path: "/api/v1/admin/log", auth: "owner" },
   /** The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. */
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner" },
+  /** The daily update check: whether it is on, exactly what it sends, and a newer version if one is out. */
+  "update-check": { method: "GET", path: "/api/v1/admin/update-check", auth: "owner" },
+  /** Switch the daily update check. Refused when the server's environment sets it. */
+  "update-check-set": { method: "POST", path: "/api/v1/admin/update-check", auth: "owner" },
   /** List the share hosts: name, address, and whether agents may publish there. */
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session" },
   /** Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. */
@@ -2644,6 +2662,8 @@ export interface EndpointTypes {
   "account-report-resolve": { input: ReportResolveInput; output: void };
   "admin-log": { input: void; output: AdminLog };
   "admin-status": { input: void; output: ServerStatus };
+  "update-check": { input: void; output: UpdateCheck };
+  "update-check-set": { input: UpdateCheckInput; output: UpdateCheck };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
   "share-wait": { input: void; output: AgentShareOutput };
