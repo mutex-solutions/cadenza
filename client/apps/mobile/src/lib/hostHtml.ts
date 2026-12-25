@@ -190,8 +190,10 @@ const BRIDGE = `
   var opts = {
     resolveFile: function (sha256) { return ask("resolve", sha256); },
     // The page can't read the phone's files: the text of a kept one comes from the app.
-    fetchText: function (url) {
+    fetchText: function (url, signal) {
       if (String(url).indexOf(KEPT) === 0) return ask("read", String(url).slice(KEPT.length));
+      // A viewer from an older server may not have this method yet.
+      if (V.fetchText) return V.fetchText(url, signal);
       return fetch(url).then(function (r) { return r.ok ? r.text() : Promise.reject(new Error(String(r.status))); });
     },
     openLink: function (url) { send({ type: "open", url: String(url) }); },

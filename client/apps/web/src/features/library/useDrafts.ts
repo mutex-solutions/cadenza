@@ -4,12 +4,17 @@ import type { DraftSummary } from "@cadenza/app-transport/api";
 import { useDraftsVersion } from "../../app/drafts.ts";
 import { useServices, useSync } from "../../app/services.tsx";
 
-/** Loads the drafts, and again after one is saved, discarded or published, or when the server can be reached again. */
+/**
+ * Loads the drafts, and again after one is saved, discarded or published, here or on another device, or when the server
+ * can be reached again.
+ */
 export function useDrafts(): DraftSummary[] {
-  const { client } = useServices();
+  const { client, onChange } = useServices();
   const version = useDraftsVersion();
   const away = useSync().connection === "offline";
+  const [changes, setChanges] = useState(0);
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
+  useEffect(() => onChange((e) => (!e || e.kind === "draft.changed") && setChanges((n) => n + 1)), [onChange]);
   useEffect(() => {
     let live = true;
     client.call("drafts").then(
@@ -19,6 +24,6 @@ export function useDrafts(): DraftSummary[] {
     return () => {
       live = false;
     };
-  }, [client, version, away]);
+  }, [client, version, changes, away]);
   return drafts;
 }

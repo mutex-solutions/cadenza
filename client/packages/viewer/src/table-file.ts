@@ -2,6 +2,7 @@
 // never evaluates it, and the cells are set as text.
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
+import { readText } from "./read-text.ts";
 import { watchTableScroll } from "./table-scroll.ts";
 import type { Ctx } from "./types.ts";
 
@@ -85,16 +86,12 @@ export function tableFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement 
   if (!delim || f.size > MAX_BYTES) return card;
   const box = h(ctx.doc, "div", { class: "cz-table-preview" });
   box.append(card);
-  const fetchText =
-    ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
   let active = true;
   ctx.cleanups.push(() => {
     active = false;
   });
   whenVisible(ctx, box, () => {
-    ctx.opts
-      .resolveFile(f.sha256, f.name)
-      .then(fetchText)
+    readText(ctx, f)
       .then((text) => {
         if (!active) return;
         const rows = parseDelimited(text, delim, MAX_ROWS + 2);

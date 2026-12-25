@@ -158,7 +158,7 @@ describe("webpage attachments", () => {
     expect(frame.getAttribute("title")).toBe("report.html");
     expect(frame.getAttribute("srcdoc")!.startsWith(`<html><head>${META}<script>`)).toBe(true);
     expect(frame.getAttribute("srcdoc")).toContain("<body>hi</body>");
-    expect(o.fetchText).toHaveBeenCalledWith(`https://files.test/${f.sha256}`);
+    expect(o.fetchText).toHaveBeenCalledWith(`https://files.test/${f.sha256}`, expect.any(AbortSignal));
   });
 
   it("load the host's frame page instead of a srcdoc when the host names one", async () => {

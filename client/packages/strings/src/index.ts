@@ -11,7 +11,7 @@ export const S = {
     update: "Update Cadenza",
     updateNote: (source: string) => `${source} needs a newer version of this app. Update it where you installed it.`,
     dismissUpdate: "Dismiss the update notice",
-    away: "Can't reach the server. What you opened shows up by itself when it answers again.",
+    away: "Can't reach the server. Cadenza keeps trying.",
     elsewhere: "Another page answers in Cadenza's place. Reload to see it; copy words you haven't saved first.",
     needsReload: "Part of Cadenza needs a reload. Copy words you haven't saved first.",
   },

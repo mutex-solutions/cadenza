@@ -31,7 +31,7 @@ it("says once that the server is away while a file waits for it, with Reload", a
   const load = vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
   const got = untilLoaded(load);
   await act(() => vi.advanceTimersByTimeAsync(2_000));
-  expect(status.textContent).toContain("Can't reach the server. What you opened shows up by itself when it answers again.");
+  expect(status.textContent).toContain("Can't reach the server. Cadenza keeps trying.");
   expect(changed).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Reload" }));
   expect(reload).toHaveBeenCalledTimes(1);

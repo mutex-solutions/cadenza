@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildHostHtml } from "./hostHtml";
 
 type Loader = () => Promise<unknown>;
@@ -10,7 +10,7 @@ interface Bridge {
   resolved: (id: number, answer: string | null) => void;
 }
 interface ViewerOptions {
-  fetchText: (url: string) => Promise<string>;
+  fetchText: (url: string, signal?: AbortSignal) => Promise<string>;
 }
 
 /**
@@ -112,6 +112,24 @@ describe("the host page's text of a kept file", () => {
     }
     expect(asked).toEqual(["https://cz.example.com/files/x?sig=1", "https://cz.example.com/files/gone"]);
     expect(sent.filter((m) => m.type === "read")).toEqual([]);
+  });
+});
+
+describe("the host page's text of any other file", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is read by the viewer, which stops when it takes too long, when the viewer can", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("read by the page itself")),
+    );
+    const page = boot();
+    const fetchText = vi.fn(async () => "a,b");
+    (window as unknown as { CadenzaViewer: Record<string, unknown> }).CadenzaViewer.fetchText = fetchText;
+    page.cz.render([{ id: "p1", attachments: [] }]);
+    const { signal } = new AbortController();
+    await expect(page.drawn[0]?.fetchText("https://cz.example.com/files/x", signal)).resolves.toBe("a,b");
+    expect(fetchText).toHaveBeenCalledWith("https://cz.example.com/files/x", signal);
   });
 });
 

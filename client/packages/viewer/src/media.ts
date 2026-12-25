@@ -1,6 +1,7 @@
 import { fileKind, fileSize } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
+import { readText } from "./read-text.ts";
 import { connectPageLinks, sandboxSrcdoc, sendPage } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
@@ -170,15 +171,11 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   ctx.doc.addEventListener("keydown", onKey, true);
   ctx.cleanups.push(() => ctx.doc.removeEventListener("keydown", onKey, true));
   const box = h(ctx.doc, "div", { class: "cz-webpage" }, h(ctx.doc, "div", { class: "cz-toolbar" }, full), wrap);
-  const fetchText =
-    ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
   whenVisible(ctx, wrap, () => {
     const frame = ctx.doc.createElement("iframe");
     // Register cleanup before the fetch: the reader may leave while it is in flight.
     connectPageLinks(ctx, frame);
-    ctx.opts
-      .resolveFile(f.sha256, f.name)
-      .then(fetchText)
+    readText(ctx, f)
       .then((html) => {
         // Attributes are set before the frame is in the page or has content.
         frame.setAttribute("sandbox", "allow-scripts");

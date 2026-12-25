@@ -61,6 +61,21 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(screen.queryByText("No phone yet")).toBeNull();
   });
 
+  it("drops a device that was signed out in another tab", async () => {
+    let devices: object[] = [device(0, true), { ...device(1), name: "Pixel 9", kind: "app" }];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    let changed = (_: { kind: string }) => {};
+    const onChange: typeof services.onChange = (f) => {
+      changed = f as typeof changed;
+      return () => {};
+    };
+    renderWith(<DevicesPanel say={say} />, { ...services, onChange });
+    expect(await screen.findByText("Pixel 9")).toBeTruthy();
+    devices = [device(0, true)];
+    act(() => changed({ kind: "device.changed" }));
+    expect(await screen.findByText("No phone yet")).toBeTruthy();
+  });
+
   it("says when no phone is signed in", async () => {
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true)] } }) });
     renderWith(<DevicesPanel say={say} />, services);

@@ -7,10 +7,10 @@ import { useLoadError } from "./settingsErrors";
 
 /**
  * A Settings section's data from the server, loaded again after each action, each change on the source whose kind is
- * changedBy, and when changes may have been missed; with the action's busy and error state.
+ * in changedBy, and when changes may have been missed; with the action's busy and error state.
  * fetch must keep its identity between renders (useCallback).
  */
-export function useSectionData<T>(key: string, fetch: () => Promise<T>, changedBy?: string) {
+export function useSectionData<T>(key: string, fetch: () => Promise<T>, ...changedBy: string[]) {
   const { toast } = useShell();
   const [data, setData] = useState<T | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,7 @@ export function useSectionData<T>(key: string, fetch: () => Promise<T>, changedB
     void load();
   }, [load]);
   useSourceChanges(
-    (kind) => kind === changedBy,
+    (kind) => changedBy.includes(kind),
     () => void load(),
   );
 

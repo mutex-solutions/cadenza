@@ -43,6 +43,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web, Phone: **Remove from my library** for a copy someone sent you, in the row's menu, in Shared with you and on the copy's page, with Undo. The sender isn't told. It needs both the server and the app updated.
 - Server: Undo no longer brings back something you declined or removed when you blocked its sender since.
 - Web: **Shared with you** follows changes while it is open. The buttons of a copy stand under its title, so long titles keep their width.
+- Web, Phone: a canvas you start on another device shows in the library without a reload, and goes when you publish or delete it there.
+- Server, Web, Phone: a library row names the same version as the artifact's tabs. Questions an agent asked no longer count as versions. It needs both the server and the app updated.
+- Server, Web, Phone: **Settings → Clients** follows a phone or browser that is signed out on another device.
+- Web, Phone: a web page, text file, log or table in an artifact stops loading when the connection hangs. A web page then says that it is unavailable, and a file keeps its **Download**.
+- Web, Phone: the preview of a text file, log or table saved as UTF-16, as Windows often does, is readable.
+- Web: when the server can't be reached, the message says that Cadenza keeps trying. Keyboard shortcuts that couldn't load then work by themselves once the server is back.
 
 ### For admins and self-hosters
 

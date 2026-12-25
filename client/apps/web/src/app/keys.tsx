@@ -2,6 +2,10 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import type { KeyId } from "@cadenza/keys";
 import type { KeyHandlers } from "./keyHandlers.ts";
 import { singleKeysPref } from "./prefs.ts";
+import { untilLoaded } from "./staleChunks.ts";
+
+/** How long a key pressed before the key list has loaded still counts. */
+const FRESH_MS = 3000;
 
 type Late = typeof import("./lateKeys.ts");
 let late: Late | undefined;
@@ -105,14 +109,15 @@ export function KeyProvider({ children }: { children: ReactNode }) {
       loading = true;
       const loaded = () => {
         matcher = late?.createMatcher();
-        early.forEach(onKey);
+        // It may have waited for the server: a key pressed long before must not run now.
+        early.filter((e) => performance.now() - e.timeStamp < FRESH_MS).forEach(onKey);
       };
       // When it could not load, the next key asks again.
       const done = () => {
         early = [];
         loading = false;
       };
-      void loadKeys()
+      void untilLoaded(loadKeys)
         .then(loaded, () => undefined)
         .then(done);
     };

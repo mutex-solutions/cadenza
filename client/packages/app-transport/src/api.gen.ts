@@ -886,6 +886,7 @@ export interface LibraryRowAccess {
 
 export interface LibraryRowExtras {
   question_only?: boolean;
+  question_posts?: number;
   template?: string;
   files?: LibraryRowFiles;
   canvas_version?: number;
