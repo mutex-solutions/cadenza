@@ -17,6 +17,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: a very long text pasted into the search is cut to 256 letters. It gave an error before.
 - Phone: pull to refresh without a connection ends after ten seconds and says which source it can't reach. It could say "Checking…" for much longer. If the answer comes later, it still shows.
 - Phone: a canvas that could not open or save because the server was away for a moment tries again by itself while it is open. It could stay empty, or say "Saved on this phone", until you typed or left it.
+- Phone: a second tap on **Skip** no longer undoes the skip.
+- Phone: questions at the top of an artifact show bold, italic and code, and their links open.
+- Phone: "Agents can now make public links" is a card over the library now. It no longer pushes the rows down.
 - Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
 
 ### Agents and the CLI
