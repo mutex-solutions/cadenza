@@ -82,7 +82,11 @@ describe("CommentSheet", () => {
     const codex = { session_id: "s_c0de", agent: "codex", machine: "vm-03", by: "setting" };
     const access = { artifact_id: "t1", rule: "agents", hidden: false, readers: 1, grants: [], editors: [codex] };
     const gone = (id: string) =>
-      ({ id, attachments: [], made_by: { kind: "agent", session_id: `s_${id}`, agent: "gemini", machine: "desk", ended: true } }) as unknown as PostView;
+      ({
+        id,
+        attachments: [],
+        made_by: { kind: "agent", session_id: `s_${id}`, agent: "gemini", machine: "desk", ended: true },
+      }) as unknown as PostView;
     const opts = { client: fakeClient(), shell: fakeShell() };
     const ui = (id?: string) =>
       inApp(
