@@ -36,6 +36,7 @@ test("allows adjacent text, clipped labels, authored lists, hidden backgrounds a
       <section class="cz-ask" style="padding:8px">A <strong>question</strong></section>
       <span style="display:inline-block;overflow:hidden;width:32px;white-space:nowrap;text-overflow:ellipsis">Long title</span>
       <button class="cell"><span aria-hidden="true" style="display:block">ME</span>Owner<small style="display:block">Signed in</small></button>
+      <button class="cell">macbook<span class="waits" style="display:block">3 unread</span></button>
       <button class="cell">Member<small style="display:block">Joined today</small><span class="adm-tag">Disabled</span></button>
       <ul style="list-style:none;padding:0"><li>Copy</li></ul>
       <div class="cz-body"><ol><li>Step one</li></ol></div>

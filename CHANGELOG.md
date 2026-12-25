@@ -402,6 +402,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   questions of its artifact.
 - Server: the access panel of an artifact no longer goes through every agent session on the server.
 - Server: an agent's empty inbox looks for what another session left unread only when something is left.
+- Web: on a narrow screen the library writes out "Shared with you", and what waits sits right under its heading.
 
 ## v0.3.4
 
