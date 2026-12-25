@@ -1,6 +1,8 @@
 #!/bin/sh
 # Tests install-server.sh against a fake release on disk: no network, and a
 # fake systemctl so no real service is touched. Linux only (the CI runner).
+# Releases from 0.3.5 on are signed by a stand-in for Sigstore
+# (scripts/test-signing.sh), which the tested copy of install-server.sh trusts.
 #   sh scripts/test-install-server.sh
 set -eu
 
@@ -11,6 +13,11 @@ fails=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
 lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
+
+# shellcheck source=scripts/test-signing.sh
+. "$root/scripts/test-signing.sh"
+make_ca "$t/ca"
+trusting "$t/ca" "$root/install-server.sh" >"$t/install-server.sh"
 
 arch=$(uname -m)
 case "$arch" in x86_64|amd64) arch=amd64 ;; *) arch=arm64 ;; esac
@@ -43,6 +50,7 @@ EOF
   tar -czf "$rel/cadenza-server_linux_$arch.tar.gz" -C "$rel/pkg" cadenza-server
   tar -czf "$rel/cadenza_linux_$arch.tar.gz" -C "$rel/pkg" cadenza
   (cd "$rel" && sha256sum "cadenza-server_linux_$arch.tar.gz" "cadenza_linux_$arch.tar.gz" >checksums.txt)
+  case "$1" in 0.2.*) ;; *) sign_release "$t/ca" "$rel" "$1" ;; esac
 }
 make_release 0.2.11 'cadenza 0.2.11'
 make_release 9.9.9 '{"cadenza":"9.9.9"}'
@@ -62,10 +70,10 @@ chmod +x "$t/fakebin/systemctl" "$t/fakebin/loginctl"
 home="$t/home"
 mkdir -p "$home"
 run() {
-  env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
+  env -i PATH="${XPATH:-}$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" CADENZA_INSTALL_DIR="$t/bin" \
     ${S3_KEYS:+CADENZA_S3_ACCESS_KEY=ak CADENZA_S3_SECRET_KEY=s3-secret-42} ${FAKE_LOGIN:+FAKE_LOGIN=$FAKE_LOGIN} \
-    sh "$root/install-server.sh" "$@" </dev/null >"$t/out" 2>&1
+    sh "$t/install-server.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 envf="$home/.config/cadenza-server/env"
 
@@ -96,6 +104,7 @@ got=$(sh -c 'set -a; . "$1"; printf %s "$CADENZA_DATABASE"' sh "$envf")
 # 3. A rerun with no settings flags keeps the file.
 cp "$envf" "$t/before"
 run --yes --no-service || fail "upgrade"
+has "$t/out" "Signature verified: the release workflow made v9.9.9."
 cmp -s "$envf" "$t/before" || fail "upgrade rewrote the settings"
 
 printf '%s\n' '# hand written' 'CADENZA_LOG_LEVEL=debug' >>"$envf"
@@ -130,11 +139,34 @@ if run --yes --db mysql; then fail "unknown database must fail"; fi
 lacks "$t/out" "Downloading"
 
 # 5. A bad checksum stops the install.
-cp "$rel/checksums.txt" "$t/sums"
-sed 's/^[0-9a-f]*/0000000000000000000000000000000000000000000000000000000000000000/' "$t/sums" >"$rel/checksums.txt"
+cp "$rel/cadenza-server_linux_$arch.tar.gz" "$t/archive"
+cp "$t/release-0.2.11/cadenza-server_linux_$arch.tar.gz" "$rel/"
 if run --yes --no-service --db sqlite; then fail "bad checksum must fail"; fi
 has "$t/out" "checksum mismatch"
+cp "$t/archive" "$rel/cadenza-server_linux_$arch.tar.gz"
+
+# 5a. So does a release without its signature, one signed for another
+# version, and checksums changed after signing; nothing is installed.
+echo "# untouched" >>"$t/bin/cadenza-server"
+cp "$rel/checksums.txt.sigstore.json" "$t/good-signature"
+rm "$rel/checksums.txt.sigstore.json"
+if run --yes --no-service --db sqlite; then fail "a release without a signature must fail"; fi
+has "$t/out" "release v9.9.9 has no signature (checksums.txt.sigstore.json), so it is not installed."
+sign_release "$t/ca" "$rel" 9.9.8
+if run --yes --no-service --db sqlite; then fail "the signature of another version must fail"; fi
+has "$t/out" "the signature of release v9.9.9 is wrong (it was not made by the release workflow for v9.9.9)"
+cp "$t/good-signature" "$rel/checksums.txt.sigstore.json"
+cp "$rel/checksums.txt" "$t/sums"
+echo >>"$rel/checksums.txt"
+if run --yes --no-service --db sqlite; then fail "checksums changed after signing must fail"; fi
+has "$t/out" "the signature of release v9.9.9 is wrong (checksums.txt is not the file that was signed)"
 cp "$t/sums" "$rel/checksums.txt"
+# A signature file that could not be fetched is no unsigned release.
+signature_answers "$t/busy" 503
+if XPATH="$t/busy:" run --yes --no-service --db sqlite; then fail "a signature that could not be fetched must fail"; fi
+has "$t/out" "could not download the signature of release v9.9.9 (checksums.txt.sigstore.json), so it is not installed. Try again later (curl: ("
+lacks "$t/out" "has no signature"
+has "$t/bin/cadenza-server" "# untouched"
 
 # 6. The systemd user service reads the env file; the address is shown.
 data="$home/.local/share/cadenza-server"
@@ -198,6 +230,7 @@ mkdir -p "$data"
 echo '{"port": 24411}' >"$data/server.json"
 echo 'cz_ck_test' >"$data/console.key"
 VER=0.2.11 run --yes --service || { cat "$t/out"; fail "install 0.2.11"; }
+has "$t/out" "v0.2.11 is from before releases were signed: only its checksum is checked."
 has "$t/out" "Installed $t/bin/cadenza-server"
 cp "$envf" "$t/before"
 rm -f "$t/cadenza.log" "$t/systemctl.log"
@@ -236,7 +269,7 @@ has "$t/bin/cadenza" "10.0.0"
 mkdir -p "$t/opt/homebrew/bin"
 cp "$t/bin/cadenza-server" "$t/opt/homebrew/bin/"
 if env -i PATH="$t/opt/homebrew/bin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
-  sh "$root/install-server.sh" --yes </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
+  sh "$t/install-server.sh" --yes </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
 has "$t/out" "brew upgrade cadenza-server"
 
 # 12. --port sets the port on a new install: the settings carry it, the
@@ -389,7 +422,7 @@ rm -rf "${home:?}" "${t:?}/bin" "${t:?}/here"
 mkdir -p "$home" "$t/here"
 (cd "$t/here" && env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
   CADENZA_RELEASE_URL="file://$t/release-9.9.9" CADENZA_CONFIG_DIR=./conf CADENZA_INSTALL_DIR=./50%here \
-  sh "$root/install-server.sh" --yes --service --no-cli </dev/null >"$t/out" 2>&1) || { cat "$t/out"; fail "relative folders"; }
+  sh "$t/install-server.sh" --yes --service --no-cli </dev/null >"$t/out" 2>&1) || { cat "$t/out"; fail "relative folders"; }
 has "$unit" "EnvironmentFile=$t/here/conf/env"
 has "$unit" "ExecStart=\"$t/here/50%%here/cadenza-server\" serve"
 
@@ -410,7 +443,7 @@ echo mine >"$t/work/src/main.go"
 in_work() {
   (cd "$t/work" && env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" CADENZA_CONFIG_DIR=./ CADENZA_INSTALL_DIR="$t/bin" \
-    sh "$root/install-server.sh" "$@" </dev/null >"$t/out" 2>&1)
+    sh "$t/install-server.sh" "$@" </dev/null >"$t/out" 2>&1)
 }
 in_work --yes --no-service --no-cli --data-dir ./ || { cat "$t/out"; fail "install in a work folder"; }
 [ -f "$t/work/env" ] || fail "the settings are not in the work folder"

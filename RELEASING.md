@@ -179,7 +179,7 @@ What a release may change, and how long older clients keep working:
 ## Self-update and signatures
 
 `cadenza upgrade` downloads `cadenza_<os>_<arch>.tar.gz` (zip on Windows, `cadenza_darwin_universal.tar.gz` on
-macOS) and `checksums.txt` from the release, checks the archive's SHA-256, runs the new binary's `version` before
+macOS) and `checksums.txt` from the release, checks that file's signature and the archive's SHA-256, runs the new binary's `version` before
 and after swapping it in, and keeps the old binary until then. The checksum file comes from the same release over
 HTTPS. The darwin build is additionally signed with a Developer ID Application certificate and notarized by Apple
 (see [docs/maintainers/macos-notarization-setup.md](docs/maintainers/macos-notarization-setup.md)); the checksum flow is unchanged.
@@ -188,8 +188,27 @@ their old self-updater looks for the removed per-architecture archive names. Don
 `checksums.txt`: older CLIs look for these names.
 
 `checksums.txt.sigstore.json` is the signature of `checksums.txt`, made by `release.yml` with keyless Cosign; how to
-check it is in [SECURITY.md](SECURITY.md#verify-a-download). `cadenza upgrade` and the install scripts don't check it
-yet (issue #43). Nothing may change `checksums.txt` after the release is published, or its signature is void.
+check it by hand is in [SECURITY.md](SECURITY.md#verify-a-download). Nothing may change `checksums.txt` after the
+release is published, or its signature is void.
+
+`cadenza upgrade`, `cadenza-server upgrade` and the four install scripts check that signature before they trust
+`checksums.txt`, from v0.3.5 on (`FirstSigned`); an older release has none and is installed on its checksum when
+somebody names it to an install script or to `cadenza-server upgrade` (`cadenza upgrade` never goes back). They check that the certificate comes from Sigstore's authority, names `release.yml` of this
+repository at the release's tag, and that its key signed the file. The upgrade commands do it in Go
+(`internal/selfupdate`), the shell scripts with `openssl`, `install.ps1` with .NET.
+
+Each of them carries its own copy of what it trusts: Sigstore's root and intermediate certificate
+(`internal/selfupdate/sigstore.pem`), the workflow's name and the issuer. A test keeps the five copies the same.
+Plan a change of any of them ahead, because an installed program cannot learn it later:
+
+- **Sigstore's certificates** end in October 2031 and may be replaced before; Sigstore announces it. Add the new ones
+  to `sigstore.pem` and the scripts (the old ones stay) at least two releases before the first release they sign.
+- **Renaming `release.yml`, the repository or the organization** changes the signer's name. Add the new name to
+  `ReleaseSigner` and the scripts first, release that, and rename only afterwards. A program that does not know the new
+  name refuses the release as wrongly signed and asks to report it: a new name looks the same as a forged one.
+- A program too old to know the new certificates says so and names the install script, which is always the one on `main`.
+- The check does not read the transparency log entry in the signature file, so a change of that log's format or keys
+  breaks nothing here.
 
 ## Android app
 

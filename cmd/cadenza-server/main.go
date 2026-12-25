@@ -44,8 +44,8 @@ Usage:
                                          one you already have is added again only with --again
   cadenza-server health                  exit 0 when this machine's running server answers /healthz
   cadenza-server upgrade [--check] [--version V]
-                                         replace this binary with the latest release (checksum checked) and
-                                         restart its service; Homebrew and Docker installs get their commands
+                                         replace this binary with the latest release (signature and checksum checked)
+                                         and restart its service; Homebrew and Docker installs get their commands
   cadenza-server version                 print the version
 
 Console commands use the installer settings in ~/.config/cadenza-server/env

@@ -159,12 +159,24 @@ every lockfile, the pinned pnpm and the server and web images. A change does not
 a fix, except for the dated exceptions in [.trivyignore.yaml](.trivyignore.yaml). `main` and the newest release branch
 are scanned again every day ([how a finding is handled](CONTRIBUTING.md#vulnerability-scan)).
 
-Releases publish `checksums.txt`, which `cadenza upgrade` and the install scripts check. The release workflow signs the
-container images from v0.3.4 on, and that file and the Android APK from v0.3.5 on, with keyless
-[Cosign](https://docs.sigstore.dev/): the signature says which workflow of this repository made them, and there is no
-key to steal. `cadenza upgrade` and the
-install scripts don't check signatures yet (issue #43), so check them yourself with
-[Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/). If a check fails, don't use the file or image.
+The release workflow signs the container images from v0.3.4 on, and `checksums.txt` (which names every archive) and the Android APK
+from v0.3.5 on, with keyless [Cosign](https://docs.sigstore.dev/): the signature says which workflow of this repository made them,
+and there is no key to steal.
+
+`cadenza upgrade`, `cadenza-server upgrade` and the install scripts check that signature before they install
+anything: the certificate must come from Sigstore, name the release workflow at the release's tag, and its key must
+have signed `checksums.txt`. Then they check the download against that file. A release without a good signature is
+not installed. Limits:
+
+- They do not look the signature up in Sigstore's public log; Cosign does, as shown below.
+- The shell scripts need `openssl` and stop without it. `CADENZA_SKIP_SIGNATURE=1` installs without the check.
+- Releases before v0.3.5 have no signature. They install on their checksum alone, and only when you name one:
+  `CADENZA_VERSION=v0.3.4` with an install script, or `cadenza-server upgrade --version 0.3.4`. `cadenza upgrade`
+  never goes back to an older release.
+- Homebrew and Docker do not check these signatures. Check an image as shown below.
+
+To check a download or an image yourself, use [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/).
+If a check fails, don't use the file or image.
 
 ### Verify a download
 

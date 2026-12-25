@@ -198,7 +198,7 @@ var Commands = []Command{
 	{Name: "status", Usage: "status", Help: "Show the server, this computer and the current agent session."},
 	{Name: "version", Usage: "version", Help: "Print the version."},
 	{Name: "upgrade", Usage: "upgrade [--version V] [--check]",
-		Help: "Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports. " +
+		Help: "Replace this cadenza with the latest release, or --version V, after checking its signature and checksum. It never goes back to an older release; install.sh with CADENZA_VERSION does. --check only reports. " +
 			"Installed with Homebrew: brew upgrade cadenza. Running install.sh again also updates it in place.",
 		Flags: flags(valued("version"), switches("check"))},
 }
