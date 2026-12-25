@@ -877,6 +877,7 @@ video.cz-inline-img {
   font-family: var(--prose);
   font-size: 1rem;
   line-height: 1.65;
+  margin-bottom: 0.75rem;
 }
 /* Preview shows the draft outside the viewer's root, which names the colors and the font its Markdown rules use. */
 .cz-editor .cz-md {

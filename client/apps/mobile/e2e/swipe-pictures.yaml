@@ -22,10 +22,20 @@ appId: solutions.mutex.cadenza
     notVisible:
       id: "artifact-title"
     timeout: 5000
-- swipe:
-    start: "42%, 25%"
-    end: "55%, 85%"
-    duration: 150
+# Only the way back to the top. On a slow emulator a swipe may end without a slide, with or without our view, and then
+# one is too short after a first one that slid. That a steep swipe scrolls the page is what the single one above checks.
+- waitForAnimationToEnd
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: "artifact-title"
+    commands:
+      - swipe:
+          start: "42%, 25%"
+          end: "55%, 85%"
+          duration: 150
+      - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
       id: "artifact-title"

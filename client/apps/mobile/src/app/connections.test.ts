@@ -7,6 +7,7 @@ const deps = (): ConnectDeps => ({
   token: () => ({ kind: "password", token: "t" }),
   saveToken: async () => undefined,
   onSignedOut: () => undefined,
+  onOwn: () => undefined,
   onChange: () => undefined,
   onResync: () => undefined,
   disk: () => fakeDisk(),
@@ -43,6 +44,46 @@ describe("connect", () => {
     const conn = connect({ id: "home.example.com", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
     await conn.client.call("version");
     expect(urls[0]).toMatch(/^https:\/\/home\.example\.com\/api\/v1\//);
+  });
+});
+
+describe("a note written on this phone", () => {
+  it("is named to the library when it is kept, and when the source kept it by itself", async () => {
+    vi.useFakeTimers();
+    let events: object[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(String(input)).pathname;
+        const body = path.endsWith("/events")
+          ? { events, last: 1 + events.length }
+          : path.endsWith("/publish")
+            ? { artifact_id: "a1", post_id: "p1", version: 1 }
+            : { id: "d1", revision: 1, threads: [] };
+        return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    const onOwn = vi.fn();
+    const onChange = vi.fn();
+    const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, { ...deps(), onOwn, onChange });
+    try {
+      await conn.sync.start();
+      await conn.client.call("draft-save", { body: { title: "Note", body: "", files: [], revision: 0 } });
+      await conn.client.call("draft-publish", { params: { id: "d1" }, query: { keep: true } });
+      expect(onOwn.mock.calls).toEqual([["home", "a1"]]);
+      events = [
+        { seq: 2, kind: "draft.changed", ref: "d1", thread: "a1", at: 1 },
+        { seq: 3, kind: "draft.changed", ref: "d2", thread: "a2", at: 1 },
+      ];
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(onChange.mock.calls.map(([, , e, own]) => [e.thread, own])).toEqual([
+        ["a1", "a1"],
+        ["a2", undefined],
+      ]);
+    } finally {
+      conn.sync.stop();
+      vi.useRealTimers();
+    }
   });
 });
 

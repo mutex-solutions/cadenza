@@ -104,7 +104,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const hidden = signedOut.length > 0;
   const rows = useMemo(() => (hidden ? [] : listedRows(view.rows, state.filter)), [hidden, view.rows, state.filter]);
   const loadNext = (id: string) => void sources.library.loadMore(id);
-  const { back, bring, events, stoppedAt } = useListPlace(list, {
+  const { back, bring, events, stoppedAt, onHead } = useListPlace(list, {
     rows,
     libs: state.libs,
     keep: props.scroll,
@@ -163,7 +163,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
         ListHeaderComponent={
-          <>
+          <View testID="library-head" onLayout={onHead}>
             <PullStatus refreshing={state.refreshing} result={pullResult(state.libs, state.error, state.pullMissed)} />
             <LibraryHeader compact={props.sidebar} total={total} needsYou={view.totals.needsYou} />
             <SearchBox
@@ -230,7 +230,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 onOpen={() => setShareOpen(r)}
               />
             ))}
-          </>
+          </View>
         }
         ListEmptyComponent={
           showingRecent ? undefined : starting ? (
