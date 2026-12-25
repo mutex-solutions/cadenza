@@ -155,6 +155,12 @@ export class NoteStore {
     return claim;
   }
 
+  /** Tells later whether the place still has the person it has now: it is emptied when they leave. */
+  samePerson(): () => boolean {
+    const at = this.cleared;
+    return () => at === this.cleared;
+  }
+
   holds(claim: Claim): boolean {
     return this.claims.get(claim.key) === claim;
   }

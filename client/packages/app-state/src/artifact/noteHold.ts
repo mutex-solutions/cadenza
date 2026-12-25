@@ -111,6 +111,11 @@ export class NoteHold {
     return this.waiting;
   }
 
+  /** Whether the server has just this text. A choice may give another, which is still to be saved. */
+  has(text: DraftText): boolean {
+    return sameText(text, this.base);
+  }
+
   /** Reads the note: the text now, or an empty page for a new one. mine: the text the editor's was made from, when it shows one already. */
   async open(mine?: DraftText): Promise<{ text: DraftText; version: number; old?: OldDraft }> {
     // Read before, and not all of it is shown: that stays owed, and refresh looks for news.
@@ -317,7 +322,7 @@ export class NoteHold {
       return text;
     } catch (e) {
       if (!mayHaveArrived(e)) Object.assign(this, { unanswered, unansweredFirst });
-      return this.chooseAgain(e, mine);
+      return this.chooseAgain(e, mine, old);
     }
   }
 
@@ -328,24 +333,23 @@ export class NoteHold {
       try {
         await this.client.call("draft-discard", { params: { id: old.id }, query: { revision: old.revision } });
       } catch (e) {
-        if (!isGone(e)) return this.chooseAgain(e, mine);
+        if (!isGone(e)) return this.chooseAgain(e, mine, old);
       }
       this.waiting = undefined;
-      this.id = undefined;
-      this.revision = 0;
-      this.newId = madeUpId(this.random);
+      this.startAnew(false);
     }
     return this.full(mine).text;
   }
 
-  /** A choice was refused because something changed since it was offered: the note is read again, and mine kept. */
-  private async chooseAgain(e: unknown, mine: DraftText): Promise<DraftText> {
+  /** A choice was refused because something changed since it was offered: the note is read again, and mine kept. Saves nothing. */
+  private async chooseAgain(e: unknown, mine: DraftText, old: OldDraft): Promise<DraftText> {
     if (!hasKind(e, "conflict") && !isGone(e)) throw e;
     const now = await this.readNow();
     const full = this.full(mine);
-    const own = !now.old && this.isOwn(now.theirs);
-    const met = own ? { ...full, text: now.theirs } : both(full, this.merge(full.text, now));
-    if (own) this.follow(now);
+    // The same choice arrived before, without its answer.
+    const arrived = !now.old && sameText(now.theirs, mergeNote(this.base, full.text, old.text, true).text);
+    const met = arrived ? { ...full, text: now.theirs } : both(full, this.merge(full.text, now));
+    if (arrived) this.follow(now);
     this.owe(mine, met);
     // Somebody else used or discarded the draft: nothing is left to choose.
     if (this.waiting) throw new NoteWaits(met.text, CHOOSE_AGAIN);

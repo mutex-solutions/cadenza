@@ -130,7 +130,8 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           link(to, state) {
             const conn = sources.conns[to.place];
             if (!conn) return undefined;
-            return sourceLink({ id: to.place, name: nameOf(to.place), client: conn.client }, state ? { state } : { onlyYou: to.onlyYou });
+            const source = { id: to.place, name: nameOf(to.place), client: conn.client };
+            return sourceLink(source, state ? { state } : { onlyYou: to.onlyYou }, notes.of(to.place).samePerson());
           },
         },
       );

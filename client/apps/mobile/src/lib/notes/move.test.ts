@@ -144,6 +144,30 @@ describe("moving a note from this phone to a source", () => {
   });
 });
 
+it("gives nothing to the next person on the source when this one signs out while the note moves", async () => {
+  const p = await phone();
+  p.a.during = async () => void (await p.to.clear());
+  await expect(p.move("a", true)).rejects.toThrow("signed out");
+  expect(await p.to.list()).toEqual([]);
+  expect((await p.from.get("n1"))?.text).toEqual(text);
+});
+
+it("keeps words written while the note's new file is written", async () => {
+  const p = await phone();
+  const more = { ...text, body: "thought, and more" };
+  const put = p.to.put.bind(p.to);
+  p.to.put = async (r) => {
+    await put(r);
+    p.typed.push(more);
+  };
+  await expect(p.move("a", true)).rejects.toThrow("changed while it moved");
+  expect((await p.from.get("n1"))?.text).toEqual(more);
+  p.to.put = put;
+  await p.move("a", true);
+  expect([...p.a.there.values()]).toEqual([{ text: more, onlyYou: true, kept: true }]);
+  expect(await p.from.list()).toEqual([]);
+});
+
 describe("what the phone says before a note moves", () => {
   it("names who will read it by the access level", () => {
     expect(moveWords("Home", 2)).toBe("On Home, your agents will see its title.");

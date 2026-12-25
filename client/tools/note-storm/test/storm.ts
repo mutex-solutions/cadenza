@@ -1,7 +1,8 @@
-// One run of the storm: a web browser, a phone and an agent write one note in any order over a bad connection, and both
-// apps are left, killed and opened again. Then all is calm, and no word may be missing.
+// One run of the storm: a web browser with one tab or two, a phone and an agent write one note in any order over a bad
+// connection, and the apps are left, killed and opened again. Then all is calm: no word may be missing, and a line is
+// there twice only seldom.
 import { vi } from "vitest";
-import { Browser } from "./browser.ts";
+import { Browser, profile } from "./browser.ts";
 import { Phone } from "./phone.ts";
 import { wordsOf, wordsStored, World, type Device, type News } from "./world.ts";
 
@@ -89,6 +90,13 @@ class Ear {
   }
 }
 
+/** Lines that are twice in a text below its title. Every line somebody wrote has a word of its own. */
+const doubled = (text: string) =>
+  text
+    .split("\n")
+    .slice(1)
+    .filter((line, at, all) => line.trim() && all.indexOf(line) !== at);
+
 /** One seed's world with everybody in it. */
 class Storm {
   readonly world: World;
@@ -98,7 +106,9 @@ class Storm {
 
   constructor(private readonly seed: number) {
     this.world = new World(seed);
-    this.devices = [new Browser(this.world), new Phone(this.world)];
+    const web = profile(this.world);
+    this.devices = [new Browser(this.world, web), new Phone(this.world)];
+    if (this.world.random(2)) this.devices.push(new Browser(this.world, web, "tab"));
     this.agent = new Agent(this.world);
     this.ears = this.devices.map((d) => new Ear(this.world, d));
   }
@@ -181,6 +191,11 @@ class Storm {
     }
   }
 
+  /** The lines a text has twice. */
+  twice(): string[] {
+    return [...new Set(this.world.kept().flatMap(doubled))];
+  }
+
   /** What is wrong once all is calm. */
   wrong(): string[] {
     const { world, devices } = this;
@@ -200,20 +215,24 @@ class Storm {
   }
 }
 
-/** Runs one seed and gives what is wrong: nothing, when every word is there and all show one text. */
-export async function storm(seed: number): Promise<string[]> {
+/**
+ * Runs one seed. bad: what is wrong; nothing, when every word is there and all show one text. twice: lines that are there
+ * twice. A save whose answer was lost goes out again, and where somebody else changed the line next to its own by then,
+ * nothing says that the lines are the same ones.
+ */
+export async function storm(seed: number): Promise<{ bad: string[]; twice: string[] }> {
   vi.setSystemTime(1_000_000);
   const s = new Storm(seed);
   const { world, devices, ears } = s;
   const end = (bad: string[]) => {
     devices.forEach((d) => d.kill());
-    return bad.map((b) => `seed ${seed}: ${b}`);
+    return { bad: bad.map((b) => `seed ${seed}: ${b}`), twice: s.twice().map((line) => `seed ${seed}: ${line}`) };
   };
   await s.start();
   // Without a deletion there is one canvas at the end, and all show it.
   const pick = world.mixture({ ...STEP, delete: seed % 2 });
   for (let step = 0; step < STEPS; step++) {
-    const ear = ears[world.random(2)]!;
+    const ear = ears[world.random(ears.length)]!;
     const what = pick();
     world.log.push(`${ear.d.name} ${what}`);
     await s.step(what, ear);

@@ -43,6 +43,7 @@ export interface MoveDeps {
  * source or another choice of readers first takes back what the earlier one may have left on its source.
  */
 export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promise<DraftText> {
+  const still = d.to.samePerson();
   await d.settle();
   let record = await d.from.get(key);
   if (!record) throw new Error("There is nothing to move yet.");
@@ -61,17 +62,23 @@ export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promis
   await unchanged(key, text, d);
   await link.keep();
   const { versions: _versions, moving: _moving, ...rest } = await unchanged(key, text, d);
+  // Whoever is signed in there now is not given this person's note.
+  if (!still()) throw new Error("You signed out of this source while the note moved. It stays on this phone.");
   const state = link.snapshot();
-  await d.to.put({ ...rest, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId });
-  await d.from.remove(key);
+  const there = { ...rest, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
+  await d.to.put(there);
+  // Written in while the other file was: the note goes only as it was sent.
+  if (!(await d.from.removeKept(await unchanged(key, text, d)))) throw new Error(CHANGED);
   return out.text;
 }
+
+const CHANGED = "The note changed while it moved. Move it again to send the new text.";
 
 /** The note's file now; it throws when somebody wrote in the note since `text` was sent. */
 async function unchanged(key: string, text: DraftText, d: MoveDeps): Promise<NoteRecord> {
   await d.settle();
   const now = await d.from.get(key);
-  if (!now || !sameNote(now.text, text)) throw new Error("The note changed while it moved. Move it again to send the new text.");
+  if (!now || !sameNote(now.text, text)) throw new Error(CHANGED);
   return now;
 }
 

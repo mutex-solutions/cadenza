@@ -60,6 +60,7 @@ export { isGone, sameText } from "./artifact/draftTexts.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
 export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { NoteHold } from "./artifact/noteHold.ts";
+export { whileSignedIn } from "./artifact/whileSignedIn.ts";
 export { NoteWaits } from "./artifact/noteHoldState.ts";
 export type { NoteHoldState, NoteSaved, OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";

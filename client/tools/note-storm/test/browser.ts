@@ -1,4 +1,6 @@
-// The web app's saving in a browser of its own: its storage, its locks and one tab, which can be killed and opened again.
+// The web app's saving in a browser of its own: its storage and locks, which its tabs share, and a tab, which can be
+// killed and opened again.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
 import { sendUnsentNotes } from "../../../apps/web/src/features/artifact/note/noteSending.ts";
 import { NoteSession, startNote } from "../../../apps/web/src/features/artifact/note/noteSession.ts";
@@ -20,26 +22,34 @@ function storage(world: World): Record<string, string> {
   return items;
 }
 
-/** navigator.locks for one browser; a killed tab's locks are free again. */
-function locks(): Set<string> {
-  const held = new Set<string>();
+/** The tab whose code is running: a lock is its own. */
+const running = new AsyncLocalStorage<Running>();
+
+/** navigator.locks for one browser: who holds what. A killed tab's locks are free again. */
+function locks(): Map<string, Running | undefined> {
+  const held = new Map<string, Running | undefined>();
   const request = async (name: string, _: unknown, f: (lock: object | null) => unknown) => {
+    const tab = running.getStore();
     if (held.has(name)) return f(null);
-    held.add(name);
+    held.set(name, tab);
     try {
       return await f({ name });
     } finally {
-      held.delete(name);
+      if (held.get(name) === tab) held.delete(name);
     }
   };
   vi.stubGlobal("navigator", { locks: { request } });
   return held;
 }
 
+/** What the tabs of one browser share. */
+export function profile(world: World) {
+  return { items: storage(world), locks: locks() };
+}
+
 let editors = 0;
 
 export class Browser implements Device {
-  readonly name = "web";
   page: Page | undefined;
   isOpen = false;
   private run: Running;
@@ -48,19 +58,28 @@ export class Browser implements Device {
   private turn = 0;
   /** News that came while the page was loading. */
   private missed = false;
-  private readonly items: Record<string, string>;
-  private readonly locks = locks();
 
-  constructor(private readonly world: World) {
-    this.items = storage(world);
+  constructor(
+    private readonly world: World,
+    private readonly shared: ReturnType<typeof profile>,
+    readonly name = "web",
+  ) {
     this.run = new Running(world);
+  }
+
+  private get items() {
+    return this.shared.items;
   }
 
   private get client() {
     return this.run.client;
   }
 
-  async open(): Promise<void> {
+  open(): Promise<void> {
+    return running.run(this.run, () => this.load());
+  }
+
+  private async load(): Promise<void> {
     if (this.isOpen) return;
     this.isOpen = true;
     this.missed = false;
@@ -76,7 +95,7 @@ export class Browser implements Device {
       }
       const start = await startNote(this.client, "home", world.at(), () => `e${++editors}`);
       if (!here()) return start.release();
-      const page = new Page(world, "w");
+      const page = new Page(world, this.name[0]!);
       page.text = { ...start.text, files: [] };
       let last: { title: string; body: string } | undefined;
       const session = new NoteSession(
@@ -141,7 +160,7 @@ export class Browser implements Device {
     // What the tab would still have stored as it closed is not there: it was killed.
     for (const k of Object.keys(this.items)) delete this.items[k];
     Object.assign(this.items, items);
-    this.locks.clear();
+    for (const [name, tab] of this.shared.locks) if (tab === this.run) this.shared.locks.delete(name);
     this.closed();
     this.run = new Running(this.world);
   }
@@ -152,7 +171,7 @@ export class Browser implements Device {
   }
 
   sendLeft(): Promise<unknown> {
-    return sendUnsentNotes(this.client, "home").catch(() => undefined);
+    return running.run(this.run, () => sendUnsentNotes(this.client, "home").catch(() => undefined));
   }
 
   files(): string[] {

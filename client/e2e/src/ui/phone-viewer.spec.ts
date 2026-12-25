@@ -497,6 +497,9 @@ test("pictures keep their place before they come, and small ones in a gallery ar
   const [item] = await size(".cz-gallery-item:nth-child(2)");
   expect(item).toBeLessThan(wide);
   expect((await size('.cz-gallery-item img[alt="Wide"]'))[0]).toBe(item);
+  // However quick, a swipe goes one picture on, and at the last one it doesn't go on to what is around the row.
+  await expect(phone.web.locator(".cz-gallery-item").first()).toHaveCSS("scroll-snap-stop", "always");
+  await expect(phone.web.locator(".cz-gallery")).toHaveCSS("overscroll-behavior-x", "contain");
 });
 
 test("a picture in a canvas's text has its own size once it is there, whatever the post says", async ({ page }) => {
