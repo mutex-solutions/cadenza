@@ -12,7 +12,15 @@ import { STORE_KEYS, accountKey, deviceKey, shareDestKey, syncNewCopiesKey, toke
  */
 export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string; deviceId?: string };
 
+/** A sign-in a sign-out could not end because its server was out of reach: where, the token that ends it, and since when. */
+export interface OwedSignOut {
+  url: string;
+  token: SourceToken;
+  since: number;
+}
+
 const SOURCES_KEY = STORE_KEYS.sources;
+const OWED_KEY = STORE_KEYS.signOutsOwed;
 const { legacyServer: SERVER_KEY, legacyToken: TOKEN_KEY, legacyDevice: DEVICE_KEY } = STORE_KEYS;
 
 /** What the phone remembers: the sources and how it is signed in to each. */
@@ -39,6 +47,20 @@ function parseToken(text: string | null): SourceToken | null {
   return null;
 }
 
+function parseOwed(text: string | null): OwedSignOut[] {
+  if (!text) return [];
+  try {
+    const list: unknown = JSON.parse(text);
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((o: Partial<OwedSignOut> | null) => {
+      const token = parseToken(JSON.stringify(o?.token ?? null));
+      return o && typeof o.url === "string" && typeof o.since === "number" && token ? [{ url: o.url, token, since: o.since }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 const ROUTES: readonly PushRoute[] = ["relay", "fcm", "expo"];
 
 function parseDevice(text: string | null): DeviceRegistration | null {
@@ -57,6 +79,26 @@ function parseDevice(text: string | null): DeviceRegistration | null {
   } catch {
     return null;
   }
+}
+
+/** The sign-outs no server has heard of yet, kept beside the sources. */
+function owedList(store: SecureStoreLike) {
+  const owedSignOuts = () => store.getItemAsync(OWED_KEY).then(parseOwed);
+  // One change at a time: a sign-out and a retry may come together.
+  let queue: Promise<void> = Promise.resolve();
+  return {
+    owedSignOuts,
+    /** Replaces the owed sign-outs with what change makes of them. */
+    changeOwedSignOuts(change: (list: OwedSignOut[]) => OwedSignOut[]): Promise<void> {
+      const done = queue.then(async () => {
+        const next = change(await owedSignOuts());
+        if (next.length > 0) await store.setItemAsync(OWED_KEY, JSON.stringify(next));
+        else await store.deleteItemAsync(OWED_KEY);
+      });
+      queue = done.catch(() => undefined);
+      return done;
+    },
+  };
 }
 
 /** Hears of a source a person left. What it returns is waited for before anyone else is signed in there. */
@@ -136,6 +178,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       leftListeners.add(f);
       return () => void leftListeners.delete(f);
     },
+    ...owedList(store),
     getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
     setDevice: (id: string, registration: DeviceRegistration) => store.setItemAsync(deviceKey(id), JSON.stringify(registration)),
     clearDevice: (id: string) => store.deleteItemAsync(deviceKey(id)),

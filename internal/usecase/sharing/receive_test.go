@@ -66,8 +66,11 @@ func TestReceiveWithAHostKey(t *testing.T) {
 	must(t, err)
 	got, err := f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
 	must(t, err)
-	if got.Content.Post.Attachments[1].Data != nil || got.Origin.Source != "https://home.test" {
+	if got.Content.Post.Attachments[1].Data != nil {
 		t.Fatalf("another server's template data is left out of the viewer: %+v", got.Content.Post.Attachments)
+	}
+	if got.Origin.Source != "" || got.Origin.ArtifactID != "" || got.Origin.Version != 1 {
+		t.Fatalf("the recipient is told only the version and time: %+v", got.Origin)
 	}
 }
 

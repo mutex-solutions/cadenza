@@ -44,6 +44,18 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 
 // WithoutHTML leaves the Markdown source in each slot, without its rendered copy.
 func WithoutHTML(view json.RawMessage) (json.RawMessage, error) {
+	return withoutHalf(view, "md", "html")
+}
+
+// WithoutSource leaves the rendered copy in each slot, without the Markdown
+// it was made from: a reader is given what the page shows and no more. A
+// field that was never rendered keeps its text, which is shown as it is.
+func WithoutSource(view json.RawMessage) (json.RawMessage, error) {
+	return withoutHalf(view, "html", "md")
+}
+
+// withoutHalf drops one half of every Markdown field that has the other.
+func withoutHalf(view json.RawMessage, keep, drop string) (json.RawMessage, error) {
 	var v map[string]any
 	dec := json.NewDecoder(bytes.NewReader(view))
 	dec.UseNumber() // Chart data can contain integers larger than float64 represents exactly.
@@ -53,8 +65,8 @@ func WithoutHTML(view json.RawMessage) (json.RawMessage, error) {
 	changed := false
 	strip := func(value any) any {
 		m, _ := value.(map[string]any)
-		if _, ok := m["md"].(string); ok {
-			delete(m, "html")
+		if _, ok := m[keep].(string); ok {
+			delete(m, drop)
 			changed = true
 		}
 		return value

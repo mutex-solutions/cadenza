@@ -40,6 +40,7 @@ func TestSharingValuesMatchTheContract(t *testing.T) {
 		"changed":    {sharingdomain.EventCopyChanged, spec.EventCopyChanged},
 		"decided":    {sharingdomain.EventShareDecided, spec.EventShareDecided},
 		"taken back": {sharingdomain.EventCopyTakenBack, spec.EventCopyTakenBack},
+		"admin":      {sharingdomain.EventSharedChanged, spec.EventSharedChanged},
 	}
 	for name, p := range pairs {
 		if p[0] != p[1] {

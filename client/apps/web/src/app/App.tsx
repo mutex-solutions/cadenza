@@ -190,6 +190,7 @@ function SignedIn() {
     services.sources.start();
     const online = () => {
       sync.reconnect();
+      services.sources.retrySignOuts();
       for (const v of services.sources.getState().sources) {
         if (v.status === "offline") void services.sources.scope(v.source.id)?.library.reload();
       }

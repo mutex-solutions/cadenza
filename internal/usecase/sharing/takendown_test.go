@@ -155,3 +155,39 @@ func TestAnAdminDecidesAboutAnotherAccountsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A copy sent to a person and taken down by an admin is gone for that
+// person too: from Shared with you, as a copy to open and as files, until
+// the admin restores it.
+func TestATakenDownCopyIsGoneForThePersonItWasSentTo(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@bao")
+	id := f.shared(t, f.bao)[0].ID
+	_, err := f.Sharing.Decide(ctx, f.bao, id, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	link := f.shared(t, f.bao)[0].Link
+	if _, err := f.Sharing.SharedCopy(ctx, f.bao, id); err != nil || link == "" {
+		t.Fatalf("before: %v, link %q", err, link)
+	}
+	rep, err := f.Legal.Report(ctx, legal.ReportInput{URL: link, Reason: legal.ReasonPhishing, Name: "Bao",
+		Email: "bao@example.com", Details: "asks for passwords"})
+	must(t, err)
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable})
+	must(t, err)
+
+	_, err = f.Sharing.SharedCopy(ctx, f.bao, id)
+	wantKind(t, err, kernel.KindNotFound, "opening the copy")
+	_, err = f.Sharing.SharedFile(ctx, f.bao, id, f.file.SHA256)
+	wantKind(t, err, kernel.KindNotFound, "a file of the copy")
+	_, err = f.Sharing.SharedTitle(ctx, f.bao, id)
+	wantKind(t, err, kernel.KindNotFound, "the copy's title")
+	if items := f.shared(t, f.bao); len(items) != 0 {
+		t.Fatalf("Shared with you still lists %+v", items)
+	}
+
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionRestore})
+	must(t, err)
+	if _, err := f.Sharing.SharedCopy(ctx, f.bao, id); err != nil || len(f.shared(t, f.bao)) != 1 {
+		t.Fatalf("restored: %v, %+v", err, f.shared(t, f.bao))
+	}
+}

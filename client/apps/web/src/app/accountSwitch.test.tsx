@@ -280,6 +280,24 @@ describe("signing out", () => {
     expect(w.at.account).toBe("");
   });
 
+  it("while the server fails, ends the session on the next visit too", async () => {
+    document.cookie = "cadenza_csrf=ana-session";
+    settings();
+    let failing = true;
+    const w = world("ana");
+    const logout = w.routes["POST /api/v1/auth/logout"]!;
+    const failed = { status: 503, body: { error: { kind: "unavailable", message: "busy" } } };
+    w.routes["POST /api/v1/auth/logout"] = (c) => (failing ? failed : logout(c));
+    const first = renderWith(<App />, makeServices(w.routes).services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByLabelText("Password");
+    first.unmount();
+    failing = false;
+    renderWith(<App />, makeServices(w.routes).services);
+    expect(await screen.findByLabelText("Password")).toBeTruthy();
+    expect(w.at.account).toBe("");
+  });
+
   it("without a connection, leaves a session started since alone", async () => {
     document.cookie = "cadenza_csrf=ana-session";
     localStorage.setItem("cadenza.signout-owed", "older-session");
@@ -288,6 +306,14 @@ describe("signing out", () => {
     expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
     expect(localStorage.getItem("cadenza.signout-owed")).toBeNull();
   });
+});
+
+it("tells the other sources of missed sign-outs when the browser is back online", async () => {
+  const { services } = start();
+  await screen.findByText(/Nothing here yet/);
+  const retry = vi.spyOn(services.sources, "retrySignOuts");
+  act(() => void window.dispatchEvent(new Event("online")));
+  expect(retry).toHaveBeenCalledTimes(1);
 });
 
 describe("another tab", () => {

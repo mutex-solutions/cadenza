@@ -105,10 +105,14 @@ describe("watchPage", () => {
 
   it("drops the copy when its sender takes it back", () => {
     const s = fakeStream();
-    watchPage(document, (url) => {
-      s.url = url;
-      return s;
-    });
+    watchPage(
+      document,
+      (url) => {
+        s.url = url;
+        return s;
+      },
+      vi.fn(),
+    );
     expect(s.url).toBe("/api/v1/events/stream");
     s.push({ kind: "copy.taken_back", ref: "c_other" });
     s.push({ kind: "copy.shared", ref: "c_1" });
@@ -119,10 +123,24 @@ describe("watchPage", () => {
     expect(s.closed).toBe(true);
   });
 
+  it("drops the copy and loads the page again when an admin takes it down", () => {
+    const s = fakeStream();
+    const reload = vi.fn();
+    watchPage(document, () => s, reload);
+    s.push({ kind: "shared.changed", ref: "c_other" });
+    expect(reload).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("secret plan");
+    s.push({ kind: "shared.changed", ref: "c_1" });
+    expect(document.body.textContent).not.toContain("secret plan");
+    expect(document.body.textContent).not.toContain("took it back");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(s.closed).toBe(true);
+  });
+
   it("follows nothing on a public page", () => {
     document.getElementById("cz-view")!.removeAttribute("data-copy");
     const open = vi.fn();
-    expect(watchPage(document, open)).toBeNull();
+    expect(watchPage(document, open, vi.fn())).toBeNull();
     expect(open).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,72 @@
+package storetest
+
+import (
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// A copy an admin took down, or whose sender is suspended, is in no list,
+// search or count of the person it was sent to, for as long as that lasts. A
+// report nobody decided, or about one file of the copy, hides nothing.
+func testHiddenShares(t *testing.T, s Store) {
+	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: "o_sender", Role: account.RoleMember, CreatedAt: fixtureNow}))
+	id := addSharedCopy(t, s, sharedCopySpec{id: "c_down", title: "Phishing", delivery: sharingdomain.Accept, at: fixtureNow})
+	want := func(when string, n int) {
+		t.Helper()
+		if got := len(sharedPage(t, s, library.Filter{Who: librarydomain.WhoShared})); got != n {
+			t.Errorf("%s: the library lists %d, want %d", when, got, n)
+		}
+		if got := len(sharedPage(t, s, library.Filter{Words: library.SearchWords("phishing")})); got != n {
+			t.Errorf("%s: search finds %d, want %d", when, got, n)
+		}
+		counts, err := s.Library().LibraryCounts(ctx, owner, library.Filter{})
+		must(t, err)
+		total := 0
+		for _, c := range counts {
+			total += c.Total
+		}
+		if total != n {
+			t.Errorf("%s: the library counts %d, want %d", when, total, n)
+		}
+		rows, err := s.Sharing().ListShared(ctx, owner, "", nil, 10)
+		must(t, err)
+		if len(rows) != n {
+			t.Errorf("%s: Shared with you lists %d, want %d", when, len(rows), n)
+		}
+	}
+	report := func(path string) *legal.Report {
+		t.Helper()
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonPhishing, Path: path, Name: "Bao", Email: "bao@example.com",
+			Details: "asks for passwords", Status: legal.ReportReceived, CreatedAt: fixtureNow}
+		must(t, s.Legal().CreateReport(ctx, r))
+		return r
+	}
+	set := func(r *legal.Report, status string) {
+		t.Helper()
+		from := r.Status
+		r.Status, r.DecidedAt = status, fixtureNow
+		must(t, s.Legal().UpdateReport(ctx, r, from))
+	}
+	set(report("/s/slug-"+id+"/files/abc"), legal.ReportDisabled)
+	r := report("/s/slug-" + id)
+	want("reported", 1)
+	for _, status := range []string{legal.ReportDisabled, legal.ReportCountered, legal.ReportUpheld} {
+		set(r, status)
+		want(status, 0)
+	}
+	set(r, legal.ReportRestored)
+	want("restored", 1)
+
+	_, err := s.Account().SetSuspended(ctx, "o_sender", &fixtureNow)
+	must(t, err)
+	want("sender suspended", 0)
+	_, err = s.Account().SetSuspended(ctx, "o_sender", nil)
+	must(t, err)
+	want("suspension ended", 1)
+}

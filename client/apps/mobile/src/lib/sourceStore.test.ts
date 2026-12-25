@@ -145,6 +145,16 @@ describe("who signs in to a source", () => {
     expect(left).toEqual(["home", "home"]);
   });
 
+  it("takes the person before a sign-in that can't be named for someone else when they come back", async () => {
+    const { mem, store } = setup();
+    expect(await store.signedInAs("home", "ana", true)).toBe(true);
+    expect(await store.signedInAs("home", "", true)).toBe(true);
+    // What the unnamed person chose must not be there for Ana.
+    mem.data.set(syncNewCopiesKey("home"), "1");
+    expect(await store.signedInAs("home", "ana", true)).toBe(true);
+    expect(mem.data.has(syncNewCopiesKey("home"))).toBe(false);
+  });
+
   it("says when a person signed out, until told to stop", async () => {
     const { store, left } = setup();
     const heard: [string, boolean][] = [];

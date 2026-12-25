@@ -92,7 +92,8 @@ func New(t testing.TB) *Env {
 	e.wireSharing()
 	legalSvc, err := legal.NewService(context.Background(), legal.Deps{CheckTarget: e.Sharing.CheckReportTarget, Store: st.Legal(), Clock: e.Clock,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}, TellTakenDown: e.Sharing.TellTakenDown,
-		PageOwner: e.Sharing.PageOwner, OtherAdmin: e.Accounts.OtherAdmin})
+		PageOwner: e.Sharing.PageOwner, OtherAdmin: e.Accounts.OtherAdmin,
+		TellReaders: e.Sharing.TellReaders})
 	if err != nil {
 		t.Fatal(err)
 	}

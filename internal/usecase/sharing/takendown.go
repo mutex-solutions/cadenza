@@ -68,8 +68,35 @@ func (s *Service) artifactHere(c *Copy) string {
 }
 
 // TakenDown reports whether an admin took down c's page after a report.
-func (s *Service) TakenDown(c *Copy) bool {
-	return s.down != nil && s.down(s.d.BaseURL+c.path())
+func (s *Service) TakenDown(c *Copy) bool { return s.isDown(c.path()) }
+
+// isDown reports whether an admin took down path, an address on this server.
+func (s *Service) isDown(path string) bool { return s.down != nil && s.down(s.d.BaseURL+path) }
+
+// TellReaders tells the people the copy at path was sent to that an admin took
+// it, or one of its files, down or restored it, so what they have open is
+// read again. It never notifies.
+func (s *Service) TellReaders(ctx context.Context, path string) error {
+	c, err := s.copyAt(ctx, path)
+	if err != nil {
+		return err
+	}
+	now := s.d.Clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		rcs, err := r.ListRecipients(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		for i := range rcs {
+			if !rcs[i].Visible() {
+				continue
+			}
+			if err := rec.add(ctx, rcs[i].Person, sharingdomain.EventSharedChanged, "", c.ID, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // takenDown marks a public copy on this server an admin took down.

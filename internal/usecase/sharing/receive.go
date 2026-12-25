@@ -295,20 +295,31 @@ func (s *Service) safe(c CopyContent) CopyContent {
 	return c
 }
 
-// viewable is a copy's content for the app's viewer. Template data from
-// another server was rendered there, so it is left out; the copy's page
-// shows it as plain text.
+// viewable is a copy's content for the app's viewer: what it shows, without
+// the Markdown it was made from. Template data from another server was
+// rendered there, so it is left out; the copy's page shows it as plain text.
 func viewable(c *Copy) CopyContent {
 	out := c.Content
-	if c.KeyID == "" {
-		return out
-	}
+	out.Summary, out.Post.Summary = "", ""
 	out.Post.Attachments = make([]library.AttachmentView, 0, len(c.Content.Post.Attachments))
 	for _, a := range c.Content.Post.Attachments {
 		if a.Data != nil {
-			a.Data = json.RawMessage(nil)
+			a.Data = shownData(c, a.Data)
 		}
 		out.Post.Attachments = append(out.Post.Attachments, a)
 	}
 	return out
+}
+
+// shownData is template data rendered on this server without its Markdown
+// source, or nothing.
+func shownData(c *Copy, data json.RawMessage) json.RawMessage {
+	if c.KeyID != "" {
+		return nil
+	}
+	shown, err := template.WithoutSource(data)
+	if err != nil {
+		return nil
+	}
+	return shown
 }

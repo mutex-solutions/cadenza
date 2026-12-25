@@ -56,7 +56,8 @@ type LegalPorts struct {
 func NewLegal(ctx context.Context, s Settings, p LegalPorts) (*legal.Service, error) {
 	svc, err := legal.NewService(ctx, legal.Deps{Store: p.Store, CheckTarget: p.Sharing.CheckReportTarget, Clock: p.Clock, Log: p.Log,
 		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Notify: p.Notify, TellTakenDown: p.Sharing.TellTakenDown,
-		PageOwner: p.Sharing.PageOwner, OtherAdmin: p.Accounts.OtherAdmin})
+		PageOwner: p.Sharing.PageOwner, OtherAdmin: p.Accounts.OtherAdmin,
+		TellReaders: p.Sharing.TellReaders})
 	if err != nil {
 		return nil, err
 	}

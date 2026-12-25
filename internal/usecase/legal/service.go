@@ -35,6 +35,9 @@ type Deps struct {
 	// With both, DecideAs keeps an admin from deciding about their own page.
 	PageOwner  func(ctx context.Context, path string) (kernel.OwnerID, error)
 	OtherAdmin func(ctx context.Context, admin kernel.OwnerID) (bool, error)
+	// TellReaders, when set, tells the apps of the people the content at the
+	// path was sent to that it went down or came back.
+	TellReaders func(ctx context.Context, path string) error
 }
 
 // Service runs reports, takedowns and terms acceptance.
@@ -165,7 +168,17 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 	if from == ReportReceived && r.Status == ReportDisabled {
 		s.tellTakenDown(context.WithoutCancel(ctx), *r)
 	}
+	if s.d.TellReaders != nil && isDown(from) != isDown(r.Status) {
+		if err := s.d.TellReaders(context.WithoutCancel(ctx), r.Path); err != nil {
+			s.d.Log.Error("telling the readers about a takedown failed", "report", r.ID, "err", err)
+		}
+	}
 	return toSpec(*r), nil
+}
+
+// isDown reports whether a report with this status keeps its content down.
+func isDown(status string) bool {
+	return status == ReportDisabled || status == ReportCountered || status == ReportUpheld
 }
 
 // tellTakenDown tells the account whose content went down: a notice in

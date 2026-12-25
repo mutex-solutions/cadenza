@@ -306,7 +306,7 @@ func TestConsentRequestsAndAccepting(t *testing.T) {
 	w.host.mustCall(t, "POST", "/api/v1/shared/"+req+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, &it)
 	var cp spec.SharedCopy
 	w.host.mustCall(t, "GET", "/api/v1/shared/"+req, w.bao, nil, &cp)
-	if cp.Content.Title != "Checkout redesign" || !strings.Contains(cp.Content.Post.SummaryHTML, "stays") || cp.Origin.ArtifactID != w.thread {
+	if cp.Content.Title != "Checkout redesign" || !strings.Contains(cp.Content.Post.SummaryHTML, "stays") || cp.Origin != (spec.CopyOrigin{Version: 1, At: cp.Origin.At}) {
 		t.Fatalf("accepted copy: %+v", cp)
 	}
 

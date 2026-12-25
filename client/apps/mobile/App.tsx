@@ -16,6 +16,7 @@ import { phoneRecent } from "./src/app/recent";
 import { publishers, useAlso } from "./src/app/useAlso";
 import { useKeptWords } from "./src/app/useKeptWords";
 import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
+import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
@@ -96,6 +97,13 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   }, []);
   useForgetPeople(sourceStore, sources.conns, recent);
   useSaveUnsaved(wordsBack, sources.conns, showToast);
+  useOwedSignOuts(
+    sourceStore,
+    Object.values(sources.conns)
+      .filter((c) => c.signedIn)
+      .map((c) => c.source.id)
+      .join(" "),
+  );
   const shell = useMemo<Shell>(
     () => ({
       sources,

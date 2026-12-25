@@ -148,6 +148,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   also when an agent changed your canvas. It used to say that the agent wants your OK.
 - The notification for a request, and its switch in Settings, say that an agent wants to read, edit or publish something.
 - Phone: **Comment on a part** shows only on a version that has a part to pick, not on one that is only text.
+- A copy's page and the app of the person it was sent to are given the text as it is shown, without the Markdown it
+  was made from. Markdown that draws nothing, such as a comment, no longer travels with a public page.
+- The person a copy was sent to is no longer told the address of the sender's own server or the original's id there.
+  No app showed them.
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
 - CLI: `cadenza <command> --help` explains every flag and has notes on what goes wrong most. `--json`, `--session`,
   `--agent-name` and `--server` also work before the command.
@@ -282,6 +286,17 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Sharing: a public link that an admin of another source took down shows **Taken down** after the next update.
 - Sharing: two sends of one artifact to one person at the same moment make one copy, and so do two tries at one link.
 - Web: a long address in an error no longer pushes buttons off a narrow screen.
+- Phone: when the server could not say who signed in, the next person to sign in no longer gets that person's choice
+  for Keep new public copies up to date.
+- Phone: signing out or removing a source while its server can't be reached now ends the sign-in there later: the app
+  tries again when it starts, when you come back to it and when you sign in to a source. Before, the sign-in stayed in the
+  account's list of devices until it ran out.
+- Web: the same for the other servers you added. The web app tries again when it opens and when the browser is back
+  online. Signing out while your own server fails also ends the session on the next visit.
+- A copy an admin took down after a report is gone for the person it was sent to as well, until the admin restores it:
+  from Shared with you, the library, its search and its counts. A page that shows it is loaded again. One file that was
+  taken down no longer opens in the apps either.
+- The library no longer lists copies from a sender whose account is suspended. They could not be opened.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.

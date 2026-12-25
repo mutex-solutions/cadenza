@@ -2,10 +2,12 @@ package sharing
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -53,7 +55,12 @@ func TestReadableKeepsPages(t *testing.T) {
 		{Template: "@pages", Data: view(`[{"id":"start","title":"Start","slots":["intro","nowhere"]},{"id":"plan","title":"<b>","slots":["intro"]}]`)}}}}}
 	a := s.Readable(c).Post.Attachments
 	good, bad := string(a[0].Data), string(a[1].Data)
-	if !strings.Contains(good, `"pages":[{"id":"start","title":"Start","slots":["intro"]},{"id":"plan","title":"Plan","slots":["risks"]}]`) ||
+	var shown struct{ Pages []template.Page }
+	if err := json.Unmarshal(a[0].Data, &shown); err != nil {
+		t.Fatal(err)
+	}
+	want := []template.Page{{ID: "start", Title: "Start", Slots: []string{"intro"}}, {ID: "plan", Title: "Plan", Slots: []string{"risks"}}}
+	if !reflect.DeepEqual(shown.Pages, want) ||
 		!strings.Contains(good, `"folded":true`) || !strings.Contains(good, "<p>here: y</p>") || strings.Contains(good, "<script") {
 		t.Errorf("a copy must keep its pages and folded parts: %s", good)
 	}

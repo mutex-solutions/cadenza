@@ -5,7 +5,11 @@ import type { ApiError, Client } from "@cadenza/app-transport";
 import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { dropOldAnswers } from "./unsentWords.ts";
 
-const offline = (e: unknown) => (e as Partial<ApiError>).offline;
+/** True when the server's answer settles nothing: out of reach, failing, or asking to try again later. */
+const unheard = (e: unknown) => {
+  const status = (e as Partial<ApiError>).status ?? -1;
+  return status === 0 || status === 429 || status >= 500;
+};
 
 /**
  * Follows what another tab did. Tabs share one session, and each holds things in memory: when another signs out this one
@@ -62,7 +66,7 @@ export async function signOut(client: Client, csrf: string | undefined): Promise
   try {
     await client.call("logout");
   } catch (e) {
-    if (offline(e)) write(OWED_KEY, csrf ?? null);
+    if (unheard(e)) write(OWED_KEY, csrf ?? null);
   }
 }
 
@@ -76,7 +80,7 @@ export async function endOwedSession(client: Client, csrf: string | undefined): 
     try {
       await client.call("logout");
     } catch (e) {
-      if (offline(e)) return false;
+      if (unheard(e)) return false;
     }
   }
   write(OWED_KEY, null);

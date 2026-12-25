@@ -30,7 +30,8 @@ func (b *sqlBuilder) jsonInt(col, key string) string {
 // sees, from one sender or from anyone (""), the id and state of the one to
 // show. An accepted copy comes before a request, and of accepted copies the
 // newest version. Then the first received wins, and then the lowest id: a
-// request keeps its id whatever is sent or updated after it.
+// request keeps its id whatever is sent or updated after it. A copy an admin
+// took down, or whose sender is suspended, is not seen until that ends.
 func (b *sqlBuilder) shown(person, from string) string {
 	artifact := b.json("c.origin", "artifact_id")
 	accepted := "r.state = '" + sharingdomain.ShareAccepted + "'"
@@ -41,6 +42,8 @@ func (b *sqlBuilder) shown(person, from string) string {
       r.created_at, ` + b.byteOrder("c.id") + `) AS place
   FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
   WHERE r.person_id = ` + b.arg(person) + ` AND c.removed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM reports d WHERE d.path = '/s/' || c.slug AND d.status IN ('disabled', 'countered', 'upheld'))
+    AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = c.owner_id AND a.suspended_at IS NOT NULL)
     AND r.state IN ('` + sharingdomain.ShareRequest + `', '` + sharingdomain.ShareAccepted + `')`
 	if from != "" {
 		sql += " AND c.owner_id = " + b.arg(from)

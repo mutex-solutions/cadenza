@@ -174,3 +174,39 @@ func TestNoTermsMeansNothingToAccept(t *testing.T) {
 		t.Fatalf("recorded without terms: %v, %v", err, repo.terms)
 	}
 }
+
+// The readers are told when content goes down and when it comes back, not
+// when it stays as it was; a takedown stands when telling them fails.
+func TestReadersAreToldWhenContentGoesDownOrComesBack(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t, "")
+	var told []string
+	s.d.TellReaders = func(_ context.Context, path string) error {
+		told = append(told, path)
+		return kernel.NotFound("no such page")
+	}
+	step := func(id, action string, want int) {
+		t.Helper()
+		if _, err := s.Decide(ctx, id, DecideReportInput{Action: action}); err != nil {
+			t.Fatal(err)
+		}
+		if len(told) != want {
+			t.Fatalf("after %s: told %v, want %d times", action, told, want)
+		}
+	}
+	report := func() string {
+		t.Helper()
+		out, err := s.Report(ctx, abuse())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.ID
+	}
+	step(report(), ActionReject, 0)
+	id := report()
+	step(id, ActionDisable, 1)
+	step(id, ActionRestore, 2)
+	id = report()
+	step(id, ActionDisable, 3)
+	step(id, ActionUphold, 3)
+}

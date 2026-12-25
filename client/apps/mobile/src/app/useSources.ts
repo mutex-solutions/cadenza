@@ -16,6 +16,7 @@ import {
 } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
+import { oweSignOut, unreached } from "../lib/owedSignOuts";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { versionOlder } from "../lib/versionOlder";
 import { connect, type SourceConn } from "./connections";
@@ -74,6 +75,8 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
     [store, setSaved, tokens],
   );
 
+  const endSignIn = (id: string) => endOnServer(store, conns[id], () => tokens.current[id]);
+
   return {
     list,
     conns,
@@ -106,8 +109,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
     },
     rename: (id, name) => persist(renameSource(saved?.sources ?? [], id, name)),
     async remove(id) {
-      // Sign out on the server too, so the app's sign-in and its push stop there.
-      await conns[id]?.client.call("logout").catch(() => undefined);
+      await endSignIn(id);
       await store.signOut(id);
       delete tokens.current[id];
       await forget(conns[id], diskOf(id));
@@ -115,13 +117,23 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
       onRemoved?.(id);
     },
     async signOut(id) {
-      await conns[id]?.client.call("logout").catch(() => undefined);
+      await endSignIn(id);
       const gone = signedOut(id, false);
       await forget(conns[id], diskOf(id));
       await gone;
     },
     onChange: changes.onChange,
   };
+}
+
+/** Signs out on the server too, so the app's sign-in and its push stop there. Out of reach, the sign-out is owed. */
+async function endOnServer(store: SourceStore, conn: SourceConn | undefined, tokenNow: () => SourceToken | undefined): Promise<void> {
+  try {
+    await conn?.client.call("logout");
+  } catch (e) {
+    const token = tokenNow();
+    if (token && conn && unreached(e)) await oweSignOut(store, conn.source.url, token, Date.now()).catch(() => undefined);
+  }
 }
 
 /** The account a new sign-in is for, or "" when the server doesn't say. */

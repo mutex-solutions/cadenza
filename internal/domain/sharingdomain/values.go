@@ -105,4 +105,5 @@ const (
 	EventPublishDecided = "publish.decided" // the owner answered it
 	EventPublishChanged = "publish.changed" // the owner took back a no, or the agent gave another reason
 	EventCopyTakenBack  = "copy.taken_back" // the sender took back a copy the person had in Shared with you
+	EventSharedChanged  = "shared.changed"  // an admin took down or restored something in the person's Shared with you
 )

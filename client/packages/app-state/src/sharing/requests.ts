@@ -7,9 +7,9 @@ export function shareRequests(items: SharedItem[]): SharedItem[] {
   return items.filter((i) => i.state === "request").sort((a, b) => b.created_at - a.created_at);
 }
 
-const SHARE_EVENTS = new Set(["share.requested", "share.decided", "copy.shared"]);
+const SHARE_EVENTS = new Set(["share.requested", "share.decided", "copy.shared", "shared.changed"]);
 
-/** Whether an event may change the share requests: one arrived, or one was answered. */
+/** Whether an event may change the share requests: one arrived or was answered, or an admin took one down. */
 export function shareEvent(kind: string): boolean {
   return SHARE_EVENTS.has(kind);
 }

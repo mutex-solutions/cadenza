@@ -31,6 +31,8 @@ export const STORE_KEYS = {
   newPlace: "cadenza.new.place",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
+  /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
+  signOutsOwed: "cadenza.signout-owed",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
 } as const;

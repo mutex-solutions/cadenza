@@ -41,9 +41,10 @@ interface Stream {
 
 /**
  * Follows changes to a copy sent to the signed-in reader (/s/), so the page drops its content as soon as the
- * sender takes it back. Null on a page with nothing to follow.
+ * sender takes it back, and is loaded again when an admin takes it or one of its files down. Null on a page with
+ * nothing to follow.
  */
-export function watchPage(doc: Document, open: (url: string) => Stream): Stream | null {
+export function watchPage(doc: Document, open: (url: string) => Stream, reload: () => void): Stream | null {
   const box = doc.getElementById("cz-view");
   const copy = box?.dataset.copy;
   if (!box || !copy) return null;
@@ -55,9 +56,12 @@ export function watchPage(doc: Document, open: (url: string) => Stream): Stream 
     } catch {
       return;
     }
-    if (ev.kind !== "copy.taken_back" || ev.ref !== copy) return;
+    if (ev.ref !== copy || (ev.kind !== "copy.taken_back" && ev.kind !== "shared.changed")) return;
     stream.close();
-    takenBack(doc);
+    if (ev.kind === "copy.taken_back") return takenBack(doc);
+    // Not left on the screen while the page loads, or when it can't.
+    doc.querySelector("main")?.replaceChildren();
+    reload();
   });
   return stream;
 }

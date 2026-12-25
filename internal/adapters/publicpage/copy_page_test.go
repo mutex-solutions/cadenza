@@ -31,6 +31,12 @@ const reportData = `{"headline":[{"label":"Weekly signups","value":1240,"before"
 // as Bao, and returns it with its slug.
 func templateCopyPage(t *testing.T) (*httptest.ResponseRecorder, string) {
 	t.Helper()
+	return copyPage(t, reportData)
+}
+
+// copyPage is that page for a data-report post with the given data.
+func copyPage(t *testing.T, data string) (*httptest.ResponseRecorder, string) {
+	t.Helper()
 	e := testkit.New(t)
 	ctx := context.Background()
 	ana, _ := e.Public(t)
@@ -38,7 +44,7 @@ func templateCopyPage(t *testing.T) (*httptest.ResponseRecorder, string) {
 	bao, baoToken := e.Person(t, "bao")
 	_, actor := e.Session(t, e.Machine(t, "vm"), "session-1")
 	out, err := e.Library.Show(ctx, actor, library.ShowInput{Title: "Signups report", Summary: "x", RetryID: kernel.NewID("r"),
-		Attachments: []library.AttachmentInput{{Template: "data-report", Data: json.RawMessage(reportData)}}})
+		Attachments: []library.AttachmentInput{{Template: "data-report", Data: json.RawMessage(data)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,5 +183,23 @@ func TestPublicPageNamesNobody(t *testing.T) {
 		if strings.Contains(body, name) {
 			t.Errorf("the page says %q", name)
 		}
+	}
+}
+
+// The page holds what a reader sees and no more: each text once, as it
+// was rendered, without the Markdown it was made from.
+func TestCopyPageSourceHoldsNoMarkdownSource(t *testing.T) {
+	w, _ := templateCopyPage(t)
+	body := w.Body.String()
+	m := regexp.MustCompile(`(?s)<script type="application/json" id="cz-post">(.*?)</script>`).FindStringSubmatch(body)
+	if w.Code != http.StatusOK || m == nil {
+		t.Fatalf("page %d: %s", w.Code, body)
+	}
+	if strings.Contains(m[1], `"md"`) || !strings.Contains(m[1], `"html"`) {
+		t.Errorf("post data: %s", m[1])
+	}
+	// Drawn without script once, and once in the data for the viewer.
+	if n := strings.Count(body, "Product analytics, 2 weeks."); n != 2 {
+		t.Errorf("the method is in the page %d times: %s", n, body)
 	}
 }
