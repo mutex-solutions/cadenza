@@ -2,14 +2,7 @@
 import type { Client } from "@cadenza/app-transport";
 
 type Feature =
-  | "delete-with-copies"
-  | "editing"
-  | "put-back"
-  | "undo-deny"
-  | "questions"
-  | "agent-publishing"
-  | "one-setting"
-  | "remove-received";
+  "delete-with-copies" | "editing" | "put-back" | "undo-deny" | "questions" | "agent-publishing" | "one-setting" | "remove-received";
 
 const known = new WeakMap<object, readonly string[]>();
 
