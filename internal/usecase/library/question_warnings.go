@@ -52,22 +52,66 @@ func (s *Service) asked(ctx context.Context, r Repo, a Actor, p *Post, out *Show
 	return nil
 }
 
+// posted is a post stored in this transaction: its artifact as it was before
+// the post, and the questions the post brought.
+type posted struct {
+	t    *Thread
+	p    *Post
+	sent []*Question
+}
+
+// askedNow is asked for a post stored in this transaction: sent are the
+// questions it brought, and t says whether the artifact had open questions
+// before it. So a post to an artifact where nothing waits reads nothing, and
+// any other reads only what still waits on earlier versions.
+func (s *Service) askedNow(ctx context.Context, r Repo, a Actor, in posted, out *ShowOutput) error {
+	t, p := in.t, in.p
+	var missing []string
+	for _, q := range in.sent {
+		out.QuestionIDs = append(out.QuestionIDs, q.ID)
+		if q.Detail.unplaced() {
+			missing = append(missing, fmt.Sprintf("question %d: no part %q; it shows at the top", q.Ordinal, q.Detail.At))
+		}
+	}
+	if len(missing) > 0 {
+		out.Warnings = append(out.Warnings, strings.Join(missing, "; ")+". "+partsHint(p.Attachments))
+	}
+	if t.OpenQuestions == 0 {
+		return nil
+	}
+	earlier, err := r.OpenQuestionsBefore(ctx, a.Owner, t.ID, p.Seq)
+	if err != nil {
+		return err
+	}
+	out.Warnings = append(out.Warnings, waitingOnEarlier(a, earlier)...)
+	return nil
+}
+
 // stillWaiting tells the session about the questions among qs on versions
 // before p: its own, which it can take back, and another session's, which it
 // can't.
 func stillWaiting(a Actor, p *Post, posts []Post, qs []Question) []string {
-	earlier := map[string]bool{}
+	before := map[string]bool{}
 	for i := range posts {
-		earlier[posts[i].ID] = posts[i].Seq < p.Seq
+		before[posts[i].ID] = posts[i].Seq < p.Seq
 	}
+	var earlier []Question
+	for i := range qs {
+		if before[qs[i].PostID] {
+			earlier = append(earlier, qs[i])
+		}
+	}
+	return waitingOnEarlier(a, earlier)
+}
+
+// waitingOnEarlier words stillWaiting for the questions on earlier versions.
+func waitingOnEarlier(a Actor, qs []Question) []string {
 	var mine []string
 	others := 0
 	for i := range qs {
-		switch {
-		case !earlier[qs[i].PostID]:
-		case qs[i].SessionID == a.SessionID:
+		if qs[i].SessionID == a.SessionID {
 			mine = append(mine, qs[i].ID)
-		default:
+		} else {
 			others++
 		}
 	}

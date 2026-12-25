@@ -49,6 +49,9 @@ func (x *reader) gets(ctx context.Context, threadID string) (bool, error) {
 // kept are the replies of reps the session still gets, and whether some
 // were left out.
 func (x *reader) kept(ctx context.Context, reps []Reply) ([]Reply, bool, error) {
+	if err := x.own(ctx, reps); err != nil {
+		return nil, false, err
+	}
 	out := make([]Reply, 0, len(reps))
 	for i := range reps {
 		ok, err := x.gets(ctx, reps[i].ThreadID)
@@ -60,6 +63,40 @@ func (x *reader) kept(ctx context.Context, reps []Reply) ([]Reply, bool, error) 
 		}
 	}
 	return out, len(out) != len(reps), nil
+}
+
+// own decides the artifacts of reps the session made itself with two reads
+// for all of them: it gets their replies while it lives (see writes). The
+// others, few, are asked one by one.
+func (x *reader) own(ctx context.Context, reps []Reply) error {
+	var ids []string
+	asked := map[string]bool{}
+	for i := range reps {
+		id := reps[i].ThreadID
+		if _, seen := x.thread[id]; !seen && !asked[id] {
+			asked[id] = true
+			ids = append(ids, id)
+		}
+	}
+	made, err := x.r.MadeBy(ctx, x.a.Owner, x.a.SessionID, ids)
+	if err != nil || len(made) == 0 {
+		return err
+	}
+	var live bool
+	for _, id := range ids {
+		if made[id] {
+			p, err := x.r.SessionPolicy(ctx, x.a.Owner, x.a.SessionID, id, liveSince(x.now))
+			if err != nil {
+				return err
+			}
+			live = p != nil
+			break
+		}
+	}
+	for id := range made {
+		x.thread[id] = live
+	}
+	return nil
 }
 
 // lostEditing refuses a session reading the answers of what it asked in an

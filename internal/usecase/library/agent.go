@@ -148,7 +148,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		return ShowOutput{}, err
 	}
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: keptName(post, pl.in.Title)}
-	asked, _, err := s.postQuestions(ctx, r, rec, a, t, pl)
+	asked, sent, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
 	}
@@ -163,7 +163,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		keep: pl.in.replaces, now: now}); err != nil {
 		return ShowOutput{}, err
 	}
-	return out, s.asked(ctx, r, a, post, &out)
+	return out, s.askedNow(ctx, r, a, posted{t: t, p: post, sent: sent}, &out)
 }
 
 type earlierReviews struct {

@@ -69,6 +69,9 @@ type Repo interface {
 	// CreateAnswerReceipt records a send; a conflict when its id was used.
 	CreateAnswerReceipt(ctx context.Context, x *AnswerReceipt) error
 	GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*AnswerReceipt, error)
+	// OpenQuestionsBefore lists the questions still open on the posts of a
+	// thread numbered below seq, reviews left out, in ListQuestions' order.
+	OpenQuestionsBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) ([]Question, error)
 	// ListOpenReviews lists the open review questions of one thread.
 	ListOpenReviews(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
 
@@ -101,6 +104,13 @@ type Repo interface {
 	// one artifact; nil, which allows nothing, when the session is revoked,
 	// its machine removed, or it was not used after usedSince.
 	SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error)
+	// MadeBy says which of the artifacts ids the session made itself (an
+	// agent's work it holds, not the owner's canvas), in one read.
+	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string) (map[string]bool, error)
+	// UnreadForOthers reports whether a reply nobody picked up waits for a
+	// session other than sessionID that made an artifact, not archived, on
+	// the machine.
+	UnreadForOthers(ctx context.Context, owner kernel.OwnerID, machineID, sessionID string) (bool, error)
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).
 	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)

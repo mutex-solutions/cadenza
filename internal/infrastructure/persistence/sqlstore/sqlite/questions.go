@@ -97,6 +97,14 @@ func (r *repo) ListOpenReviews(ctx context.Context, owner kernel.OwnerID, thread
 	return questionsOf(qs)
 }
 
+func (r *repo) OpenQuestionsBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) ([]library.Question, error) {
+	qs, err := r.q.OpenQuestionsBefore(ctx, db.OpenQuestionsBeforeParams{OwnerID: string(owner), ThreadID: threadID, Seq: int64(seq)})
+	if err != nil {
+		return nil, wrap(err, "list open questions of earlier versions")
+	}
+	return questionsOf(qs)
+}
+
 func (r *repo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
 	qs, err := r.q.ListQuestions(ctx, db.ListQuestionsParams{OwnerID: string(owner), ThreadID: threadID})
 	if err != nil {

@@ -3,6 +3,7 @@ package storetest
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -18,17 +19,20 @@ import (
 
 func editingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
-		"EditGrants":      testEditGrants,
-		"EditRequests":    testEditRequests,
-		"VersionsSeen":    testVersionsSeen,
-		"AgentsEdit":      testAgentsEdit,
-		"EditRefusals":    testEditRefusals,
-		"LiveSessions":    testLiveSessions,
-		"SessionPolicy":   testSessionPolicy,
-		"ThreadSessions":  testThreadSessions,
-		"EditRemoveRaces": testEditRemoveRaces,
-		"EditPostRaces":   testEditPostRaces,
-		"UndeleteEditors": testUndeleteEditors,
+		"EditGrants":          testEditGrants,
+		"EditRequests":        testEditRequests,
+		"VersionsSeen":        testVersionsSeen,
+		"AgentsEdit":          testAgentsEdit,
+		"EditRefusals":        testEditRefusals,
+		"LiveSessions":        testLiveSessions,
+		"SessionPolicy":       testSessionPolicy,
+		"MadeBy":              testMadeBy,
+		"UnreadForOthers":     testUnreadForOthers,
+		"OpenQuestionsBefore": testOpenQuestionsBefore,
+		"ThreadSessions":      testThreadSessions,
+		"EditRemoveRaces":     testEditRemoveRaces,
+		"EditPostRaces":       testEditPostRaces,
+		"UndeleteEditors":     testUndeleteEditors,
 	}
 }
 
@@ -321,5 +325,137 @@ func testEditPostRaces(t *testing.T, s Store) {
 		if stored[1].ByGrant != wantBy || stored[1].BaseSeq != 1 {
 			t.Fatalf("pair %d: version 2 is %+v", p, stored[1])
 		}
+	}
+}
+
+// MadeBy names the artifacts a session made itself among the ones asked
+// for: not another session's, not another account's, not one that is gone.
+func testMadeBy(t *testing.T, s Store) {
+	w := newEditWork(t, s, "Plan")
+	other := newAgentWork(t, s, "Notes", false)
+	ids := []string{w.thread, other.thread, "t_gone", w.thread}
+	made := func(o kernel.OwnerID, sessionID string) map[string]bool {
+		t.Helper()
+		got, err := s.Library().MadeBy(ctx, o, sessionID, ids)
+		must(t, err)
+		return got
+	}
+	if got := made(owner, w.a.SessionID); len(got) != 1 || !got[w.thread] {
+		t.Fatalf("the maker's artifacts: %v", got)
+	}
+	w.allow(t, s)
+	if got := made(owner, w.ed.SessionID); len(got) != 0 {
+		t.Fatalf("a session the owner lets edit made none of them: %v", got)
+	}
+	if got := made("o_2", w.a.SessionID); len(got) != 0 {
+		t.Fatalf("another account: %v", got)
+	}
+	if got, err := s.Library().MadeBy(ctx, owner, w.a.SessionID, nil); err != nil || len(got) != 0 {
+		t.Fatalf("no ids: %v %v", got, err)
+	}
+	must(t, s.Library().InTx(ctx, func(r library.Repo) error {
+		got, err := r.MadeBy(ctx, owner, other.a.SessionID, ids)
+		if err == nil && (len(got) != 1 || !got[other.thread]) {
+			t.Errorf("in a transaction: %v", got)
+		}
+		return err
+	}))
+}
+
+// UnreadForOthers is true only while a reply nobody picked up waits for
+// another session that made an artifact, not archived, on the machine.
+func testUnreadForOthers(t *testing.T, s Store) {
+	w := newEditWork(t, s, "Plan")
+	r := s.Library()
+	unread := func(o kernel.OwnerID, machineID, sessionID string) bool {
+		t.Helper()
+		got, err := r.UnreadForOthers(ctx, o, machineID, sessionID)
+		must(t, err)
+		return got
+	}
+	if unread(owner, w.a.MachineID, "s_next") {
+		t.Fatal("nothing was sent yet")
+	}
+	reply := func(id, sessionID string) {
+		t.Helper()
+		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: w.thread, PostID: w.post, SessionID: sessionID,
+			Kind: librarydomain.ReplyNote, Text: "note", Seq: 1, CreatedAt: t0}))
+	}
+	reply("r_editor", w.ed.SessionID)
+	if unread(owner, w.a.MachineID, "s_next") {
+		t.Fatal("a reply for a session that did not make the artifact counts")
+	}
+	reply("r_maker", w.a.SessionID)
+	for name, c := range map[string]struct {
+		o                kernel.OwnerID
+		machine, session string
+		want             bool
+	}{
+		"another session on the machine": {owner, w.a.MachineID, "s_next", true},
+		"the session it is for":          {owner, w.a.MachineID, w.a.SessionID, false},
+		"another machine":                {owner, "m_other", "s_next", false},
+		"another account":                {"o_2", w.a.MachineID, "s_next", false},
+	} {
+		if got := unread(c.o, c.machine, c.session); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	if ok, err := r.MarkReplyDelivered(ctx, owner, "r_maker", t0); err != nil || !ok {
+		t.Fatalf("pick up: %v %v", ok, err)
+	}
+	if unread(owner, w.a.MachineID, "s_next") {
+		t.Fatal("a reply that was picked up counts")
+	}
+}
+
+// OpenQuestionsBefore lists what still waits on the versions before one: no
+// review, no closed question, none of that version or a later one, none of
+// another artifact or account.
+func testOpenQuestionsBefore(t *testing.T, s Store) {
+	w := newEditWork(t, s, "Plan")
+	other := newAgentWork(t, s, "Notes", false)
+	r := s.Library()
+	post := func(id, threadID string, seq int) {
+		t.Helper()
+		must(t, r.CreatePost(ctx, &library.Post{ID: id, Owner: owner, ThreadID: threadID, Seq: seq, Title: "t", SessionID: w.a.SessionID,
+			RetryID: id, CreatedAt: t0}))
+	}
+	post("p_v2", w.thread, 2)
+	post("p_v3", w.thread, 3)
+	for _, q := range []library.Question{
+		{ID: "q_late", PostID: "p_v2", Ordinal: 2}, {ID: "q_first", PostID: w.post, Ordinal: 1}, {ID: "q_early", PostID: "p_v2", Ordinal: 1},
+		{ID: "q_review", PostID: w.post, Review: true}, {ID: "q_closed", PostID: w.post, Ordinal: 2, Status: librarydomain.QuestionAnswered},
+		{ID: "q_now", PostID: "p_v3", Ordinal: 1}, {ID: "q_elsewhere", PostID: other.post, ThreadID: other.thread, Ordinal: 1},
+	} {
+		if q.Status == "" {
+			q.Status = librarydomain.QuestionOpen
+		}
+		if q.ThreadID == "" {
+			q.ThreadID = w.thread
+		}
+		q.Owner, q.SessionID, q.RetryID, q.Text, q.CreatedAt = owner, w.a.SessionID, q.ID, "OK?", t0
+		must(t, r.CreateQuestion(ctx, &q))
+	}
+	ids := func(o kernel.OwnerID, seq int) string {
+		t.Helper()
+		qs, err := r.OpenQuestionsBefore(ctx, o, w.thread, seq)
+		must(t, err)
+		var got []string
+		for i := range qs {
+			// The fixture's own question has an id made for it.
+			if len(qs[i].ID) < 12 {
+				got = append(got, qs[i].ID)
+			}
+		}
+		return strings.Join(got, " ")
+	}
+	if got := ids(owner, 3); got != "q_first q_early q_late" {
+		t.Fatalf("open before version 3: %q", got)
+	}
+	if got := ids(owner, 2); got != "q_first" {
+		t.Fatalf("open before version 2: %q", got)
+	}
+	if got := ids(owner, 1) + ids("o_2", 3); got != "" {
+		t.Fatalf("before the first version, or for another account: %q", got)
 	}
 }

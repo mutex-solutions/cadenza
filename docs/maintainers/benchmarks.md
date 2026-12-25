@@ -69,6 +69,10 @@ go run ./cmd/cadenza-bench prune                  # drop cached data sets unused
 `run` exits 1 when a budget or health check fails. `-only thread-view,library`
 limits the actions.
 
+**Finding a cause.** `CADENZA_BENCH_TRACE=<folder>` makes `run` also write, for each action, its CPU profile
+(`<action>.pprof`, for `go tool pprof`) and its SQL statements with calls and time per call (`<action>.sql`),
+taken while the action is called alone. The trace costs time: don't judge latency on such a run.
+
 **Postgres is destructive.** The Postgres engine drops the database's entire
 `public` schema and rebuilds the data set in it. Point `CADENZA_TEST_POSTGRES`
 only at a disposable database (never a real or shared one): use a database

@@ -42,6 +42,10 @@ type leftReply struct {
 // computer and in its folder or repository, that hold a reply nobody picked
 // up. Hidden work is not named.
 func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, error) {
+	// Nearly every empty inbox ends here, after one read.
+	if any, err := s.store.UnreadForOthers(ctx, a.Owner, a.MachineID, a.SessionID); err != nil || !any {
+		return nil, err
+	}
 	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
 	if err != nil {
 		return nil, err

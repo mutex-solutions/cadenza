@@ -62,6 +62,9 @@ func hold(ctx context.Context, r Repo, owner kernel.OwnerID, in holding) (held, 
 	w := held{machines: map[string]string{}}
 	machines := []string{t.MachineID}
 	for _, sid := range in.sessions {
+		if sid == t.SessionID {
+			continue // on the artifact's machine: machineOf knows it
+		}
 		m, err := sessionMachine(ctx, r, owner, sid)
 		if err != nil {
 			return held{}, err

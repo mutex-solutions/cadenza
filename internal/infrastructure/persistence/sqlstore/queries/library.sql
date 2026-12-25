@@ -162,6 +162,14 @@ SELECT q.* FROM questions q LEFT JOIN posts p ON p.id = q.post_id
 WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(thread_id)
 ORDER BY COALESCE(p.seq, 0), q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id;
 
+-- name: OpenQuestionsBefore :many
+-- The questions still open on the versions of a thread before one, reviews
+-- left out, in the order of ListQuestions.
+SELECT q.* FROM questions q JOIN posts p ON p.id = q.post_id AND p.owner_id = q.owner_id AND p.thread_id = q.thread_id
+WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(thread_id) AND q.status = 'open' AND NOT q.review
+  AND p.seq < sqlc.arg(seq)
+ORDER BY p.seq, q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id;
+
 -- name: OpenReviewQuestions :many
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
   AND status = 'open' AND review ORDER BY created_at, id;
@@ -209,6 +217,15 @@ SELECT * FROM replies
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND seq > sqlc.arg(after_seq) AND delivered_at IS NULL
 ORDER BY seq, created_at, id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: UnreadForOthers :many
+-- One artifact, if any, that another session made on the machine, not
+-- archived, with a reply for that session nobody picked up.
+SELECT t.id FROM threads t
+WHERE t.owner_id = sqlc.arg(owner_id) AND t.machine_id = sqlc.arg(machine_id) AND t.status <> 'archived' AND t.author = 'agent'
+  AND t.session_id <> '' AND t.session_id <> sqlc.arg(session_id)
+  AND EXISTS (SELECT 1 FROM replies r WHERE r.thread_id = t.id AND r.session_id = t.session_id AND r.delivered_at IS NULL)
+LIMIT 1;
 
 -- name: MarkDelivered :execrows
 UPDATE replies SET delivered_at = sqlc.arg(delivered_at)

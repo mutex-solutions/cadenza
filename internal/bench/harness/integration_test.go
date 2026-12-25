@@ -221,3 +221,20 @@ func (s stepCounter) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// With the samples a benchmark run takes, the session that asks never has
+// more questions open than the server lets one session have: the actions
+// that ask after the first two hundred still work.
+func TestAsksOfAWholeRunStayUnderTheSessionLimit(t *testing.T) {
+	o := smallOptions(t)
+	o.Only, o.Samples, o.ProfileCalls, o.GrowthArtifacts = []string{"ask", "ask-decision", "dismiss", "wait"}, 200, 20, 0
+	r, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range r.Engines[0].Actions {
+		if a.Errors > 0 || a.SetupError != "" || a.Latency.N != 200 {
+			t.Errorf("%s: %d samples, %d errors (%s), setup: %s", a.Name, a.Latency.N, a.Errors, a.FirstError, a.SetupError)
+		}
+	}
+}

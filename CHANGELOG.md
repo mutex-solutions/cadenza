@@ -397,6 +397,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   already gone takes it off the list instead of showing an error, on the phone too.
 - Web: **Add a passkey** and the notice that agents can make public links lie in a corner over the library instead of
   pushing the page down. **Add a passkey** waits while you read, write or answer.
+- Server: asking a question, an agent's inbox and a page of the library no longer read every question you ever got.
+- Server: an agent's inbox no longer reads each artifact of its replies on its own, and a post no longer reads all the
+  questions of its artifact.
+- Server: the access panel of an artifact no longer goes through every agent session on the server.
+- Server: an agent's empty inbox looks for what another session left unread only when something is left.
 
 ## v0.3.4
 

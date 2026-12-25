@@ -1353,6 +1353,64 @@ func (q *Queries) MarkDelivered(ctx context.Context, arg MarkDeliveredParams) (i
 	return result.RowsAffected()
 }
 
+const openQuestionsBefore = `-- name: OpenQuestionsBefore :many
+SELECT q.id, q.owner_id, q.thread_id, q.post_id, q.session_id, q.text, q.text_html, q.choices, q.waiting, q.notify_title, q.status, q.replaced_by, q.retry_id, q.created_at, q.closed_at, q.review, q.by_grant, q.ordinal, q.details FROM questions q JOIN posts p ON p.id = q.post_id AND p.owner_id = q.owner_id AND p.thread_id = q.thread_id
+WHERE q.owner_id = $1 AND q.thread_id = $2 AND q.status = 'open' AND NOT q.review
+  AND p.seq < $3
+ORDER BY p.seq, q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id
+`
+
+type OpenQuestionsBeforeParams struct {
+	OwnerID  string
+	ThreadID string
+	Seq      int64
+}
+
+// The questions still open on the versions of a thread before one, reviews
+// left out, in the order of ListQuestions.
+func (q *Queries) OpenQuestionsBefore(ctx context.Context, arg OpenQuestionsBeforeParams) ([]Question, error) {
+	rows, err := q.db.QueryContext(ctx, openQuestionsBefore, arg.OwnerID, arg.ThreadID, arg.Seq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Question{}
+	for rows.Next() {
+		var i Question
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ThreadID,
+			&i.PostID,
+			&i.SessionID,
+			&i.Text,
+			&i.TextHtml,
+			&i.Choices,
+			&i.Waiting,
+			&i.NotifyTitle,
+			&i.Status,
+			&i.ReplacedBy,
+			&i.RetryID,
+			&i.CreatedAt,
+			&i.ClosedAt,
+			&i.Review,
+			&i.ByGrant,
+			&i.Ordinal,
+			&i.Details,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openReviewQuestions = `-- name: OpenReviewQuestions :many
 SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, by_grant, ordinal, details FROM questions WHERE owner_id = $1 AND thread_id = $2
   AND status = 'open' AND review ORDER BY created_at, id
@@ -1556,6 +1614,45 @@ func (q *Queries) Undelivered(ctx context.Context, arg UndeliveredParams) ([]Rep
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unreadForOthers = `-- name: UnreadForOthers :many
+SELECT t.id FROM threads t
+WHERE t.owner_id = $1 AND t.machine_id = $2 AND t.status <> 'archived' AND t.author = 'agent'
+  AND t.session_id <> '' AND t.session_id <> $3
+  AND EXISTS (SELECT 1 FROM replies r WHERE r.thread_id = t.id AND r.session_id = t.session_id AND r.delivered_at IS NULL)
+LIMIT 1
+`
+
+type UnreadForOthersParams struct {
+	OwnerID   string
+	MachineID string
+	SessionID string
+}
+
+// One artifact, if any, that another session made on the machine, not
+// archived, with a reply for that session nobody picked up.
+func (q *Queries) UnreadForOthers(ctx context.Context, arg UnreadForOthersParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, unreadForOthers, arg.OwnerID, arg.MachineID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
