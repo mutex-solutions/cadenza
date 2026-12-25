@@ -54,3 +54,35 @@ func TestAReasonGivenWhileTheReportClosesIsANewReport(t *testing.T) {
 		}
 	}
 }
+
+// An admin somebody reported doesn't learn who did it: not from the name, nor
+// from what they wrote. The admins who can handle it see both, and so does an
+// admin with nobody else to handle it.
+func TestAReportedAdminDoesNotSeeWhoReportedThem(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	mai, _ := e.Member(t, "mai@acme.dev", account.RoleAdmin)
+	chi, _ := e.Member(t, "chi@acme.dev", account.RoleMember)
+	_, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportAccount, AccountID: owner, TargetRef: "c_1",
+		Title: "A copy sent to a person", Reason: "I am Chi, she wrote to me", Reporter: "Chi", By: chi})
+	must(t, err)
+	seenBy := func(admin kernel.OwnerID) account.ReportSummary {
+		t.Helper()
+		list, err := e.Accounts.Reports(ctx, admin)
+		must(t, err)
+		if len(list.Reports) != 1 {
+			t.Fatalf("reports = %+v", list.Reports)
+		}
+		return list.Reports[0]
+	}
+	if r := seenBy(owner); r.Reporter != "" || r.Reason != "" || !r.Own {
+		t.Errorf("the reported admin sees %+v", r)
+	}
+	if r := seenBy(mai); r.Reporter != "Chi" || r.Reason != "I am Chi, she wrote to me" || r.Own {
+		t.Errorf("another admin sees %+v", r)
+	}
+	must(t, e.Accounts.Suspend(ctx, owner, mai, account.SuspendInput{Suspended: true, Reason: "test"}))
+	if r := seenBy(owner); r.Reporter != "Chi" || r.Own {
+		t.Errorf("the only admin who can act sees %+v", r)
+	}
+}

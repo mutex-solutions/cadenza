@@ -27,7 +27,7 @@ const (
 	// CopyUnconfirmed is a copy sent to another source whose answer never
 	// arrived: it may be there or not. Sending it again or removing it settles it.
 	CopyUnconfirmed = "unconfirmed"
-	// CopyTakenDown is a public copy on this server an admin took down after
+	// CopyTakenDown is a copy an admin of its server took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
 )
@@ -101,7 +101,7 @@ const (
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventPublishChanged   = "publish.changed"   // you took back a no, or the agent gave another reason
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
-	EventSharedChanged    = "shared.changed"    // an admin took down or restored something in your Shared with you: read it again
+	EventSharedChanged    = "shared.changed"    // an admin hid or brought back something in your Shared with you: read it again
 	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 
@@ -336,6 +336,8 @@ type ShareDecisionInput struct {
 // read it with the report. Optional.
 type ShareReportInput struct {
 	Reason string `json:"reason,omitempty"`
+	// Version is the version of the copy the person had open.
+	Version int `json:"version,omitempty"`
 }
 
 // PeopleSettings is Settings → People.

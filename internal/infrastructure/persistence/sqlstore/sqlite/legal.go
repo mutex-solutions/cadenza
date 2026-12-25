@@ -21,7 +21,9 @@ var _ legal.Repo = (*repo)(nil)
 
 func (r *repo) CreateReport(ctx context.Context, x *legal.Report) error {
 	return wrap(r.q.CreateReport(ctx, db.CreateReportParams{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name,
-		Email: x.Email, Details: x.Details, Signature: x.Signature, Status: x.Status, CreatedAt: ms(x.CreatedAt)}), "create report")
+		Email: x.Email, Details: x.Details, Signature: x.Signature, Status: x.Status, CreatedAt: ms(x.CreatedAt),
+		ShownTitle: x.Shown.Title, ShownSummary: x.Shown.Summary, ShownVersion: int64(x.Shown.Version), ShownAt: msOrZero(x.Shown.At),
+		SeenVersion: int64(x.SeenVersion)}), "create report")
 }
 
 func (r *repo) GetReport(ctx context.Context, id string) (*legal.Report, error) {
@@ -97,9 +99,26 @@ func (r *repo) AcceptedTerms(ctx context.Context, subject string) (string, time.
 	return x.Version, tm(x.AcceptedAt), nil
 }
 
+// msOrZero is t in milliseconds, and 0 for a time that was not recorded.
+func msOrZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return ms(t)
+}
+
+// tmOrZero is the inverse of msOrZero.
+func tmOrZero(v int64) time.Time {
+	if v == 0 {
+		return time.Time{}
+	}
+	return tm(v)
+}
+
 func toReport(x db.Report) legal.Report {
 	out := legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name, Email: x.Email, Details: x.Details,
-		Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: tm(x.CreatedAt)}
+		Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: tm(x.CreatedAt),
+		Shown: legal.Shown{Title: x.ShownTitle, Summary: x.ShownSummary, Version: int(x.ShownVersion), At: tmOrZero(x.ShownAt)}, SeenVersion: int(x.SeenVersion)}
 	if t := nullTime(x.DecidedAt); t != nil {
 		out.DecidedAt = *t
 	}

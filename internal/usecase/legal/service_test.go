@@ -4,13 +4,16 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-func liveTarget(context.Context, string) error { return nil }
+var page = Shown{Title: "Prize", Summary: "Type your password", Version: 3, At: monday.Add(-time.Hour)}
+
+func liveTarget(context.Context, string) (Shown, error) { return page, nil }
 
 func newService(t *testing.T, terms string) (*Service, *memRepo, *kernel.FakeClock) {
 	t.Helper()
@@ -209,4 +212,31 @@ func TestReadersAreToldWhenContentGoesDownOrComesBack(t *testing.T) {
 	id = report()
 	step(id, ActionDisable, 3)
 	step(id, ActionUphold, 3)
+}
+
+// A second tab, or another admin, that makes the decision a report already
+// has is told it stands and changes nothing; any other is told in words where
+// the report stands.
+func TestTheSameDecisionTwiceIsOneDecision(t *testing.T) {
+	ctx := context.Background()
+	s, n, told, _ := newTold(t, nil, nil)
+	out, err := s.Report(ctx, abuse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ action, status string }{{ActionDisable, ReportDisabled}, {ActionRestore, ReportRestored}} {
+		for _, note := range []string{"first", "second"} {
+			got, err := s.Decide(ctx, out.ID, DecideReportInput{Action: step.action, Note: note})
+			if err != nil || got.Status != step.status || got.Note != "first" {
+				t.Fatalf("%s, %s time: %+v, %v", step.action, note, got, err)
+			}
+		}
+	}
+	if len(*told) != 1 || len(n.down) != 1 {
+		t.Errorf("one takedown was told %d times and emailed %d times", len(*told), len(n.down))
+	}
+	_, err = s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable})
+	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "the content was restored already") {
+		t.Fatalf("taking down a restored page: %v", err)
+	}
 }

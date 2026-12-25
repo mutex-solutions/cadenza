@@ -122,6 +122,12 @@ func checkRecipients(t *testing.T, st sharing.Store, copyID string) {
 	if to, err := st.ListRecipients(ctx, "c_missing"); err != nil || len(to) != 0 {
 		t.Fatalf("recipients of a missing copy: %+v %v", to, err)
 	}
+	if to, err := st.ListReached(ctx, owner); err != nil || len(to) != 1 || to[0].CopyID != copyID || to[0].Person != "bao" {
+		t.Fatalf("who the account's copies reached: %+v %v", to, err)
+	}
+	if to, err := st.ListReached(ctx, "bao"); err != nil || len(to) != 0 {
+		t.Fatalf("reached by an account that sent nothing: %+v %v", to, err)
+	}
 }
 
 // createDueSent stores a sent copy whose original is two posts ahead of it.
@@ -159,6 +165,9 @@ func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdo
 	must(t, st.RemoveCopy(ctx, c.ID, at))
 	if rows, _ := st.ListShared(ctx, "bao", "", nil, 10); len(rows) != 0 {
 		t.Fatalf("a removed copy is still shared: %+v", rows)
+	}
+	if to, err := st.ListReached(ctx, c.Owner); err != nil || len(to) != 0 {
+		t.Fatalf("a removed copy still reaches %+v %v", to, err)
 	}
 	sent.Remove(at)
 	must(t, st.RemoveSent(ctx, sent.Owner, sent.ID, at))

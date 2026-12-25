@@ -40,6 +40,8 @@ type ReportInput struct {
 	GoodFaith bool   `json:"good_faith,omitempty"` // believes in good faith the use is not authorised
 	Accurate  bool   `json:"accurate,omitempty"`   // the notice is accurate, under penalty of perjury, and they may act for the owner
 	Signature string `json:"signature,omitempty"`
+	// Version is the version the reporter had open, when they came from the page.
+	Version int `json:"version,omitempty"`
 }
 
 // ReportOutput is what the reporter gets back.
@@ -92,6 +94,21 @@ type OperatorReport struct {
 	DecidedAt int64  `json:"decided_at,omitempty"`
 	// Counter is the counter-notice, once one arrives.
 	Counter *OperatorCounter `json:"counter,omitempty"`
+	// Shown is what the address showed when the report arrived; nil on
+	// reports from before this was kept.
+	Shown *ShownPage `json:"shown,omitempty"`
+	// Own is a report about a page of the admin who asks, for another admin to decide:
+	// who sent it and their words are left out.
+	Own bool `json:"own,omitempty"`
+}
+
+// ShownPage is what a reported address showed when the report arrived.
+type ShownPage struct {
+	Title       string `json:"title,omitempty"` // empty, like Summary, for a copy sent to a person
+	Summary     string `json:"summary,omitempty"`
+	Version     int    `json:"version"`
+	At          int64  `json:"at"`                     // ms; since when it showed that version
+	SeenVersion int    `json:"seen_version,omitempty"` // the older version the reporter had open
 }
 
 // OperatorCounter is a counter-notice as the operator sees it.

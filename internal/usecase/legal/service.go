@@ -14,7 +14,9 @@ const listLimit = 500
 
 // Deps are what the service needs.
 type Deps struct {
-	CheckTarget func(context.Context, string) error
+	// CheckTarget is what the address shows now, and KindNotFound when it
+	// shows nothing.
+	CheckTarget func(ctx context.Context, path string) (Shown, error)
 	Store       Repo
 	Clock       kernel.Clock
 	Log         *slog.Logger
@@ -66,12 +68,14 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 	if s.d.CheckTarget == nil {
 		return ReportOutput{}, kernel.Unavailable("reporting is unavailable")
 	}
-	if err := s.d.CheckTarget(ctx, r.Path); err != nil {
+	shown, err := s.d.CheckTarget(ctx, r.Path)
+	if err != nil {
 		if kernel.Is(err, kernel.KindNotFound) {
 			return ReportOutput{}, kernel.Invalid("there is no content at this address").WithFix("paste the link to the copy or file")
 		}
 		return ReportOutput{}, err
 	}
+	r.keepShown(shown, in.Version)
 	if err := s.d.Store.CreateReport(ctx, r); err != nil {
 		return ReportOutput{}, err
 	}
@@ -129,22 +133,37 @@ func (s *Service) DecideAs(ctx context.Context, admin kernel.OwnerID, id string,
 	if err != nil {
 		return OperatorReport{}, err
 	}
-	if s.d.PageOwner != nil && s.d.OtherAdmin != nil {
-		owner, err := s.d.PageOwner(ctx, r.Path)
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+	other, err := s.otherAdmin(ctx, admin)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	if other {
+		own, err := s.ownPage(ctx, admin, r.Path)
+		if err != nil {
 			return OperatorReport{}, err
 		}
-		if err == nil && owner == admin {
-			other, err := s.d.OtherAdmin(ctx, admin)
-			if err != nil {
-				return OperatorReport{}, err
-			}
-			if other {
-				return OperatorReport{}, kernel.Forbidden("this report is about your own page").WithFix("another admin of this server decides it")
-			}
+		if own {
+			return OperatorReport{}, kernel.Forbidden("this report is about your own page").WithFix("another admin of this server decides it")
 		}
 	}
 	return s.Decide(ctx, id, in)
+}
+
+// otherAdmin reports whether an admin besides this one can decide.
+func (s *Service) otherAdmin(ctx context.Context, admin kernel.OwnerID) (bool, error) {
+	if s.d.PageOwner == nil || s.d.OtherAdmin == nil {
+		return false, nil
+	}
+	return s.d.OtherAdmin(ctx, admin)
+}
+
+// ownPage reports whether the page at path belongs to admin.
+func (s *Service) ownPage(ctx context.Context, admin kernel.OwnerID, path string) (bool, error) {
+	owner, err := s.d.PageOwner(ctx, path)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	return err == nil && owner == admin, err
 }
 
 // Decide applies the operator's decision and takes the content down or
@@ -155,6 +174,10 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		return OperatorReport{}, err
 	}
 	from := r.Status
+	if r.Decided(in.Action) {
+		// Decided so in another tab or by another admin: that decision stands.
+		return toSpec(*r), s.reload(ctx)
+	}
 	if err := r.Decide(in.Action, in.Note, s.d.Clock.Now()); err != nil {
 		return OperatorReport{}, err
 	}
@@ -225,6 +248,35 @@ func (s *Service) List(ctx context.Context) (ReportList, error) {
 	return out, nil
 }
 
+// ListAs is List for one admin. Of a report about that admin's own page,
+// while another admin can decide it, it leaves out who sent it and their
+// words, which can say it too.
+func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID) (ReportList, error) {
+	out, err := s.List(ctx)
+	if err != nil {
+		return ReportList{}, err
+	}
+	other, err := s.otherAdmin(ctx, admin)
+	if err != nil || !other {
+		return out, err
+	}
+	own := map[string]bool{} // by path: a page is often reported more than once
+	for i := range out.Reports {
+		r := &out.Reports[i]
+		mine, known := own[r.Path]
+		if !known {
+			if mine, err = s.ownPage(ctx, admin, r.Path); err != nil {
+				return ReportList{}, err
+			}
+			own[r.Path] = mine
+		}
+		if mine {
+			r.Own, r.Name, r.Email, r.Details, r.Signature = true, "", "", "", ""
+		}
+	}
+	return out, nil
+}
+
 // Counts are the reports waiting for a decision and the countered takedowns
 // due for restoring (for metrics and alerts).
 func (s *Service) Counts(ctx context.Context) (open, restoreDue int, err error) {
@@ -278,6 +330,10 @@ func toSpec(r Report) OperatorReport {
 		Signature: r.Signature, Status: r.Status, Note: r.Note, CreatedAt: kernel.Millis(r.CreatedAt)}
 	if !r.DecidedAt.IsZero() {
 		out.DecidedAt = kernel.Millis(r.DecidedAt)
+	}
+	if r.Shown.Version > 0 {
+		out.Shown = &ShownPage{Title: r.Shown.Title, Summary: r.Shown.Summary, Version: r.Shown.Version,
+			At: kernel.Millis(r.Shown.At), SeenVersion: r.SeenVersion}
 	}
 	if c := r.Counter; c != nil {
 		out.Counter = &OperatorCounter{Name: c.Name, Email: c.Email, Address: c.Address, Details: c.Details,

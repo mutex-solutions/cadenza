@@ -97,9 +97,11 @@ SELECT COUNT(*) FROM invite_stops WHERE email = sqlc.arg(email);
 INSERT INTO invite_stops (email, created_at) VALUES (sqlc.arg(email), sqlc.arg(created_at)) ON CONFLICT (email) DO NOTHING;
 
 -- name: CreateAccountReport :exec
-INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
+INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at,
+  shown_at, seen_version)
 VALUES (sqlc.arg(id), sqlc.arg(kind), sqlc.arg(account_id), sqlc.arg(target_ref), sqlc.arg(title), sqlc.arg(reason),
-  sqlc.arg(reporter), sqlc.arg(snapshot), 'open', '', '', sqlc.arg(created_at), NULL);
+  sqlc.arg(reporter), sqlc.arg(snapshot), 'open', '', '', sqlc.arg(created_at), NULL,
+  sqlc.arg(shown_at), sqlc.arg(seen_version));
 
 -- name: GetAccountReport :one
 SELECT * FROM account_reports WHERE id = sqlc.arg(id);

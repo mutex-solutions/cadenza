@@ -22,6 +22,7 @@ import (
 type requestPage struct {
 	*testkit.Env
 	bao                kernel.OwnerID
+	anaToken           string
 	baoToken, chiToken string
 	slug               string
 	open               func(token string) (int, string)
@@ -38,9 +39,9 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 	t.Helper()
 	e := testkit.New(t)
 	ctx := context.Background()
-	ana, _ := e.Public(t)
+	ana, anaToken := e.Public(t)
 	e.Handle(t, ana, "ana")
-	rp := &requestPage{Env: e}
+	rp := &requestPage{Env: e, anaToken: anaToken}
 	rp.bao, rp.baoToken = e.Person(t, "bao")
 	_, rp.chiToken = e.Person(t, "chi")
 	_, actor := e.Session(t, e.Machine(t, "vm"), "session-1")
@@ -142,5 +143,29 @@ func TestPersonPageOverHTTPS(t *testing.T) {
 	}
 	if code, _ := rp.open(""); code != http.StatusUnauthorized {
 		t.Fatalf("signed out: %d", code)
+	}
+}
+
+// The person a copy was sent to can report it from its page, once accepted;
+// the sender sees no such link on their own copy.
+func TestAcceptedCopyPageLinksToReport(t *testing.T) {
+	rp := newRequestPage(t)
+	const link = "https://app.cadenza.test/shared?report="
+	if _, body := rp.open(rp.baoToken); strings.Contains(body, link) {
+		t.Fatalf("a waiting request offers Report: %s", body)
+	}
+	items, err := rp.Sharing.Shared(context.Background(), rp.bao, "")
+	if err != nil || len(items.Items) != 1 {
+		t.Fatalf("shared %+v %v", items, err)
+	}
+	id := items.Items[0].ID
+	if _, err := rp.Sharing.Decide(context.Background(), rp.bao, id, sharingdomain.ShareAcceptOnce); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := rp.open(rp.baoToken); code != 200 || !strings.Contains(body, `<a href="`+link+id+`&amp;version=1" rel="nofollow">Report this page</a>`) {
+		t.Fatalf("the accepted copy's page %d lacks Report: %s", code, body)
+	}
+	if code, body := rp.open(rp.anaToken); code != 200 || strings.Contains(body, link) {
+		t.Fatalf("the sender's page %d: %s", code, body)
 	}
 }

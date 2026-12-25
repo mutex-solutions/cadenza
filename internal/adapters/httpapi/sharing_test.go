@@ -148,7 +148,7 @@ func (w *world) publishChecked(t *testing.T) spec.SentCopy {
 		strings.Contains(scripts, "<script") {
 		t.Fatalf("public page %d: %s", code, body)
 	}
-	if report := `href="/report?url=` + url.QueryEscape(pub.Link) + `"`; !strings.Contains(body, report) {
+	if report := `href="/report?url=` + url.QueryEscape(pub.Link) + `&amp;version=1"`; !strings.Contains(body, report) {
 		t.Fatalf("the public page lacks %s: %s", report, body)
 	}
 	if got := fileBytes(t, w.host.srv.URL+strings.TrimPrefix(pub.Link, w.host.BaseURL)+"/files/"+w.file.SHA256); got != "pixels" {
@@ -175,7 +175,8 @@ func TestPublicCopyIsFrozenUntilYouUpdateIt(t *testing.T) {
 		t.Fatalf("the copy changed on its own: %s", body)
 	}
 	w.home.mustCall(t, "POST", "/api/v1/copies/"+pub.ID+"/update", w.owner, nil, &pub)
-	if _, body := w.page(t, pub.Link, ""); pub.Behind != 0 || !strings.Contains(body, "Version 2") {
+	if _, body := w.page(t, pub.Link, ""); pub.Behind != 0 || !strings.Contains(body, "Version 2") ||
+		!strings.Contains(body, `&amp;version=2"`) {
 		t.Fatalf("updated %+v: %s", pub, body)
 	}
 }

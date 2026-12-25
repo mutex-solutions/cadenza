@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { dayText, timeAgo } from "@cadenza/app-state";
-import type { Report } from "@cadenza/app-transport/api";
+import type { Report, ShownPage } from "@cadenza/app-transport/api";
 import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { apiUrl } from "../../app/config.ts";
 
@@ -22,6 +22,26 @@ const STATUSES: Record<string, string> = {
 /** The statuses that still need a decision: waiting, or down and able to come back. */
 export const PENDING = new Set(Object.keys(STATUSES));
 
+/** What the page showed when the report arrived: it can be another by now. Reports from older servers don't have it. */
+function Shown({ page, personal }: { page: ShownPage; personal: boolean }) {
+  const version = `version ${page.version} from ${dayText(page.at)}`;
+  return (
+    <>
+      <small>
+        {personal
+          ? `A copy sent to a person, ${version}. Its title and text are not kept here.`
+          : `Reported: “${page.title || "Untitled"}”, ${version}`}
+        {page.seen_version ? `. The reporter had version ${page.seen_version} open.` : ""}
+      </small>
+      {page.summary && (
+        <pre className="set-box snapshot" aria-label="Text when it was reported">
+          {page.summary}
+        </pre>
+      )}
+    </>
+  );
+}
+
 /** One content report waiting for a decision: what, who, and the actions its status allows. */
 export function ContentReportRow({ report: r, decide }: { report: Report; decide: (id: string, action: string) => Promise<void> }) {
   const [confirming, setConfirming] = useState<"disable" | "uphold" | null>(null);
@@ -36,37 +56,44 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
           </a>
           {` · ${STATUSES[r.status] ?? r.status} · ${timeAgo(r.created_at)}`}
         </small>
-        <small>
-          From {r.name}, <a href={`mailto:${r.email}`}>{r.email}</a>
-        </small>
+        {r.own ? (
+          <small>This is about your own page, so another admin decides it. You can't see who sent it or what they wrote.</small>
+        ) : (
+          <small>
+            From {r.name}, <a href={`mailto:${r.email}`}>{r.email}</a>
+          </small>
+        )}
         {r.details && <pre className="set-box snapshot">{r.details}</pre>}
+        {r.shown && <Shown page={r.shown} personal={r.path.startsWith("/s/")} />}
         {r.counter && (
           <small>
             Counter-notice from {r.counter.name}; it can be restored from {dayText(r.counter.restore_after)}. “{r.counter.details}”
           </small>
         )}
       </span>
-      <span className="set-actions">
-        {r.status === "received" ? (
-          <>
-            <Button small busy={act.busy} onClick={() => void act.run("reject")}>
-              Nothing to take down
-            </Button>
-            <Button small variant="danger" disabled={act.busy} onClick={() => setConfirming("disable")}>
-              Take down
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button small busy={act.busy} onClick={() => void act.run("restore")}>
-              Restore
-            </Button>
-            <Button small variant="danger" disabled={act.busy} onClick={() => setConfirming("uphold")}>
-              Keep down for good
-            </Button>
-          </>
-        )}
-      </span>
+      {!r.own && (
+        <span className="set-actions">
+          {r.status === "received" ? (
+            <>
+              <Button small busy={act.busy} onClick={() => void act.run("reject")}>
+                Nothing to take down
+              </Button>
+              <Button small variant="danger" disabled={act.busy} onClick={() => setConfirming("disable")}>
+                Take down
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button small busy={act.busy} onClick={() => void act.run("restore")}>
+                Restore
+              </Button>
+              <Button small variant="danger" disabled={act.busy} onClick={() => setConfirming("uphold")}>
+                Keep down for good
+              </Button>
+            </>
+          )}
+        </span>
+      )}
       <ErrorText error={act.error} />
       {confirming === "disable" && (
         <Confirm

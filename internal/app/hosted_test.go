@@ -202,6 +202,9 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 		if res.StatusCode != http.StatusUnavailableForLegalReasons || !strings.Contains(body, `<a href="`+webURL+"/report/counter?id="+rep.ID) {
 			t.Fatalf("%s: %d %s", p, res.StatusCode, body)
 		}
+		if !strings.Contains(body, `<meta name="color-scheme" content="light dark">`) {
+			t.Fatalf("%s is a white page in dark mode: %s", p, body)
+		}
 	}
 	// Another server that sent the page tells it from one that is up or gone.
 	if state, err := hostclient.New(nil, "test").CheckLink(ctx, srv.URL+"/p/abc", ""); err != nil || state != sharing.LinkTakenDown {

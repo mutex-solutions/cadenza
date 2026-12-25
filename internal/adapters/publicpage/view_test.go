@@ -32,13 +32,13 @@ func TestCopyView(t *testing.T) {
 	}
 }
 
-// A public copy links to the report form with its full address filled in;
+// A public copy links to the report form with its full address and version filled in;
 // without a public URL the form opens empty.
 func TestReportLink(t *testing.T) {
-	if got := reportLink("https://cadenza.example.com/", "/p/a b"); got != "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fa+b" {
+	if got := reportLink("https://cadenza.example.com/", "/p/a b", 3); got != "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fa+b&version=3" {
 		t.Errorf("link = %q", got)
 	}
-	if got := reportLink("", "/p/abc"); got != "/report" {
+	if got := reportLink("", "/p/abc", 3); got != "/report" {
 		t.Errorf("without a public URL: %q", got)
 	}
 }

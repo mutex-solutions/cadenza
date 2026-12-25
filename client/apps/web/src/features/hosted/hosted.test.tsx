@@ -84,6 +84,26 @@ describe("report pages", () => {
     });
   });
 
+  it("sends the version the page showed, but not with another address", async () => {
+    history.replaceState(null, "", "/report?url=https%3A%2F%2Fc.test%2Fp%2Fabc&version=3");
+    const { services, f } = makeServices({
+      "POST /api/v1/reports": () => ({ status: 500, body: { error: { kind: "internal", message: "down" } } }),
+    });
+    renderWith(<App />, services);
+    const url = await screen.findByLabelText("Address of the content");
+    fireEvent.change(screen.getByLabelText("What is wrong"), { target: { value: "malware" } });
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "bad file" } });
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "ana@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByText("Down.");
+    expect(f.of("POST", "/api/v1/reports")[0]!.body).toMatchObject({ url: "https://c.test/p/abc", version: 3 });
+    fireEvent.change(url, { target: { value: "https://c.test/p/other" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/reports")).toHaveLength(2));
+    expect(f.of("POST", "/api/v1/reports")[1]!.body).not.toHaveProperty("version");
+  });
+
   it("sends the human check's token when the server uses Turnstile", async () => {
     history.replaceState(null, "", "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fabc");
     const rendered: Record<string, unknown>[] = [];

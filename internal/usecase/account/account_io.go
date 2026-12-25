@@ -145,6 +145,9 @@ type ReportSummary struct {
 	Status      string `json:"status"`
 	HandledBy   string `json:"handled_by,omitempty"` // the admin handling it
 	CreatedAt   int64  `json:"created_at"`
+	// Own is a report about the admin who asks, for another admin to handle:
+	// who sent it and their words are left out.
+	Own bool `json:"own,omitempty"`
 }
 
 // ReportList is the reports, open first.
@@ -162,6 +165,10 @@ type ReportView struct {
 	CopyState string `json:"copy_state,omitempty"`
 	// CopyNow is the text of a changed copy as it is now, made as Snapshot was.
 	CopyNow string `json:"copy_now,omitempty"`
+	// ShownAt is since when the copy held that text (ms); 0 when not kept.
+	ShownAt int64 `json:"shown_at,omitempty"`
+	// SeenVersion is the older version the reporter had open, or 0.
+	SeenVersion int `json:"seen_version,omitempty"`
 }
 
 // ReportResolveInput closes a report: dismiss, remove or suspend.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { firstName, timeAgo } from "@cadenza/app-state";
+import { dayText, firstName, timeAgo } from "@cadenza/app-state";
 import type { ReportView as Report } from "@cadenza/app-transport/api";
 import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -58,6 +58,12 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
       </small>
       {report.reason && <small>“{report.reason}”</small>}
       <pre className="set-box snapshot">{report.snapshot}</pre>
+      {report.shown_at ? (
+        <small>
+          The copy held this since {dayText(report.shown_at)}.
+          {report.seen_version ? ` The reporter had version ${report.seen_version} open.` : ""}
+        </small>
+      ) : null}
       <CopySince report={report} />
       {report.status === "open" && (
         <div className="btn-row">

@@ -23,7 +23,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public copy · read-only")
-	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug)
+	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug, c.Content.Version)
 	v.App = p.appBar(r)
 	if p.mayRemove(r, c) {
 		v.Remove = "/p/" + c.Slug + "/remove"
@@ -118,6 +118,9 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.By = sender(from)
+	if c.Owner != viewer {
+		v.Report = personReportLink(p.d.AppURL, c)
+	}
 	v.Live = c.ID
 	v.App = p.appBar(r)
 	p.render(w, http.StatusOK, v)

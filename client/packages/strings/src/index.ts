@@ -175,12 +175,12 @@ export const S = {
     decline: "Decline",
     block: "Block and report",
     report: "Report",
+    reportTitle: (title: string) => `Report “${title || "Untitled"}”?`,
     reportHint: "Tell this server's admins",
     reportHow:
       "The server's admins get your reason, your name, and the artifact's title and text, but not its files. If the sender is an admin, they can see the report too. The artifact stays, and nobody is blocked.",
     reportWhy: "Why? (optional, the admins read it)",
     reported: "Reported to the server's admins",
-    reportOld: "This server is too old to take reports. Ask its admin to update it.",
   },
   settings: {
     mutedRequests: "Muted requests",

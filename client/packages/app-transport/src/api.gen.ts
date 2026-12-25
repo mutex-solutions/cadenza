@@ -1419,6 +1419,8 @@ export interface Report {
   created_at: number;
   decided_at?: number;
   counter?: Counter;
+  shown?: ShownPage;
+  own?: boolean;
 }
 
 export interface ReportInput {
@@ -1430,6 +1432,7 @@ export interface ReportInput {
   good_faith?: boolean;
   accurate?: boolean;
   signature?: string;
+  version?: number;
   turnstile?: string;
 }
 
@@ -1458,12 +1461,15 @@ export interface ReportSummary {
   status: string;
   handled_by?: string;
   created_at: number;
+  own?: boolean;
 }
 
 export interface ReportView extends ReportSummary {
   snapshot: string;
   copy_state?: string;
   copy_now?: string;
+  shown_at?: number;
+  seen_version?: number;
 }
 
 export interface Response {
@@ -1705,6 +1711,7 @@ export interface ShareHostSettings {
 
 export interface ShareReportInput {
   reason?: string;
+  version?: number;
 }
 
 export interface ShareTitle {
@@ -1769,6 +1776,14 @@ export interface ShowOutput {
   questions?: string[];
   warnings?: string[];
   version?: number;
+}
+
+export interface ShownPage {
+  title?: string;
+  summary?: string;
+  version: number;
+  at: number;
+  seen_version?: number;
 }
 
 export interface SigninDevice {

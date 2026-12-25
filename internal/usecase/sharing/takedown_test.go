@@ -32,8 +32,8 @@ func TestTakedownRemovesTheReportedCopy(t *testing.T) {
 func TestOpenReportSaysWhatBecameOfTheCopy(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@chi")
-	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, "rude"))
-	reports, err := f.Accounts.Reports(ctx)
+	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, "rude", 0))
+	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)
 	id := reports.Reports[0].ID
 	open := func(state string) account.ReportView {
@@ -68,8 +68,8 @@ func TestOpenReportSaysWhatBecameOfTheCopy(t *testing.T) {
 func TestOpenReportSeesAnUpdateWithTheSameText(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@chi")
-	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, ""))
-	reports, err := f.Accounts.Reports(ctx)
+	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, "", 0))
+	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)
 	f.Clock.Advance(time.Minute)
 	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
@@ -149,8 +149,8 @@ func TestOpenReportWithATitleOfTwoLines(t *testing.T) {
 		RetryID: kernel.NewID("r"), Attachments: []library.AttachmentInput{{File: &f.file}}})
 	must(t, err)
 	f.sendOf(t, out.ThreadID, "@chi")
-	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, ""))
-	reports, err := f.Accounts.Reports(ctx)
+	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, "", 0))
+	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)
 	v, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)

@@ -191,3 +191,91 @@ func TestATakenDownCopyIsGoneForThePersonItWasSentTo(t *testing.T) {
 		t.Fatalf("restored: %v, %+v", err, f.shared(t, f.bao))
 	}
 }
+
+// An admin whose own page was reported sees that it was and why, not who did
+// it, while another admin can decide. That one sees everything.
+func TestAnAdminDoesNotSeeWhoReportedTheirPage(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	sent, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	_, err = f.Legal.Report(ctx, legal.ReportInput{URL: sent.Link, Reason: legal.ReasonCopyright, Name: "Mallory",
+		Email: "m@example.com", Details: "I, Mallory, drew this", Signature: "Mallory M", GoodFaith: true, Accurate: true})
+	must(t, err)
+	seenBy := func(admin kernel.OwnerID) string {
+		t.Helper()
+		list, err := f.Legal.ListAs(ctx, admin)
+		must(t, err)
+		r := list.Reports[0]
+		if r.Reason != legal.ReasonCopyright || r.Path == "" {
+			t.Fatalf("the report itself is missing: %+v", r)
+		}
+		return strings.Join([]string{r.Name, r.Email, r.Details, r.Signature}, "|")
+	}
+	all := "Mallory|m@example.com|I, Mallory, drew this|Mallory M"
+	if got := seenBy(f.ana); got != all {
+		t.Fatalf("the only admin sees %q", got)
+	}
+	other, _ := f.Member(t, "second-admin@acme.dev", account.RoleAdmin)
+	if got := seenBy(f.ana); got != "|||" {
+		t.Errorf("the admin whose page it is sees %q", got)
+	}
+	if got := seenBy(other); got != all {
+		t.Errorf("another admin sees %q", got)
+	}
+}
+
+// The sender's list says that a copy sent to a person was taken down, until
+// the admin restores it.
+func TestATakenDownCopyToAPersonShowsInTheSendersList(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@chi")
+	was := sent.State
+	id := f.takeDown(t, sent.Link).ID
+	if got := copiesOf(t, f.Sharing, f)[0].State; got != sharingdomain.CopyTakenDown {
+		t.Fatalf("taken down: state = %q", got)
+	}
+	_, err := f.Legal.Decide(ctx, id, legal.DecideReportInput{Action: legal.ActionRestore})
+	must(t, err)
+	if got := copiesOf(t, f.Sharing, f)[0].State; got != was {
+		t.Fatalf("restored: state = %q, want %q", got, was)
+	}
+}
+
+// A copy sent to a person on another source: that source says it is down
+// when the sender updates it.
+func TestUpdateLearnsThatAPersonsCopyWasTakenDown(t *testing.T) {
+	f, home, _, host := twoServers(t)
+	sent, err := home.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@chi", HostID: host.ID})
+	must(t, err)
+	down := true
+	f.Sharing.UseTakedowns(func(string) bool { return down })
+	for _, want := range []string{sharingdomain.CopyTakenDown, sharingdomain.CopySent} {
+		f.publish(t, f.artifact)
+		_, err = home.UpdateCopy(ctx, f.ana, sent.ID)
+		must(t, err)
+		if got := copiesOf(t, home, f)[0].State; got != want {
+			t.Fatalf("state = %q, want %q", got, want)
+		}
+		down = false
+	}
+}
+
+// An agent is never told "sent" of a copy an admin took down, when it waits
+// for the owner's answer or asks again.
+func TestAnAgentHearsThatThePersonsCopyWasTakenDown(t *testing.T) {
+	const word = "took this page down after a report"
+	f := setup(t)
+	ask := f.ask(t, f.agent, "")
+	must(t, f.allow(t, ask.RequestID, 1))
+	f.takeDown(t, copiesOf(t, f.Sharing, f)[0].Link)
+	out, err := f.Sharing.PublishRequestState(ctx, f.agent, ask.RequestID)
+	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), word) {
+		t.Errorf("waiting for the answer: %+v, %v", out, err)
+	}
+	out, err = f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), word) {
+		t.Errorf("asking again: %+v, %v", out, err)
+	}
+}

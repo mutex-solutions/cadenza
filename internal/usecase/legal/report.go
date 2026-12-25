@@ -1,6 +1,7 @@
 package legal
 
 import (
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -12,6 +13,7 @@ const (
 	maxURL     = 2048  // the reported address
 	maxDetails = 10000 // the description
 	maxAddress = 1000  // a postal address
+	maxShown   = 16000 // bytes kept of the reported page's summary
 )
 
 // WaitBusinessDays is how long a counter-noticed takedown stays down before
@@ -33,6 +35,40 @@ type Report struct {
 	CreatedAt time.Time // when it arrived
 	DecidedAt time.Time // zero until the operator decides
 	Counter   *Counter  // nil until a counter-notice arrives
+	// Shown is what the address showed when the report arrived. Its Version
+	// is 0 on reports from before this was kept.
+	Shown Shown
+	// SeenVersion is the older version the reporter had open, or 0 when it
+	// was the one in Shown or they didn't say.
+	SeenVersion int
+}
+
+// Shown is what a reported address showed: the one piece of the page kept
+// with the report. Title and Summary are empty for a copy sent to a person,
+// which only its recipient may show to the admins.
+type Shown struct {
+	Title, Summary string
+	Version        int
+	At             time.Time // since when it showed that version
+}
+
+// keepShown records what the reported address shows now, and the version the
+// reporter says they had open when that was an older one.
+func (r *Report) keepShown(now Shown, seen int) {
+	if len(now.Summary) > maxShown {
+		now.Summary = strings.ToValidUTF8(now.Summary[:maxShown], "")
+	}
+	r.Shown, r.SeenVersion = now, OlderVersion(seen, now.Version)
+}
+
+// OlderVersion is seen, the version a reporter says they had open, when it
+// is older than the one kept with the report, and 0 otherwise: nothing checks
+// what they say, so a number that can't be right is dropped.
+func OlderVersion(seen, kept int) int {
+	if seen < 1 || seen >= kept {
+		return 0
+	}
+	return seen
 }
 
 // Counter is a counter-notice from the person whose content was taken down.
@@ -132,6 +168,14 @@ func (r *Report) Decide(action, note string, now time.Time) error {
 	return nil
 }
 
+// Decided reports whether action is the decision the report already has.
+func (r *Report) Decided(action string) bool {
+	return action == ActionDisable && r.Status == ReportDisabled ||
+		action == ActionReject && r.Status == ReportRejected ||
+		action == ActionRestore && r.Status == ReportRestored ||
+		action == ActionUphold && r.Status == ReportUpheld
+}
+
 // next is the state action moves the report to, or why it can't.
 func (r *Report) next(action string, now time.Time) (string, error) {
 	switch {
@@ -154,7 +198,8 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 	if !validAction(action) {
 		return "", kernel.Invalid("unknown action %q", action).WithFix("use disable, reject, restore or uphold")
 	}
-	return "", kernel.Conflict("report %s is %s; it can't be %s", r.ID, r.Status, pastTense(action))
+	return "", kernel.Conflict("report %s can't be %s: %s", r.ID, pastTense(action), standing(r.Status)).
+		WithFix("reload the reports to see where it stands")
 }
 
 // DateText is a day as every screen and email writes it: 5 Jan 2027, in UTC.
@@ -187,10 +232,27 @@ func validAction(a string) bool {
 	return false
 }
 
+// standing says where a report stands, for an admin whose list is old.
+func standing(status string) string {
+	switch status {
+	case ReportReceived:
+		return "nobody has decided it yet"
+	case ReportDisabled:
+		return "the content is taken down already"
+	case ReportCountered:
+		return "the content is taken down, and a counter-notice arrived"
+	case ReportRejected:
+		return "it was rejected already"
+	case ReportRestored:
+		return "the content was restored already"
+	}
+	return "the content is down for good"
+}
+
 func pastTense(action string) string {
 	switch action {
 	case ActionDisable:
-		return "disabled"
+		return "used to take the content down"
 	case ActionReject:
 		return "rejected"
 	case ActionRestore:

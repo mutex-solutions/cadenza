@@ -42,6 +42,29 @@ describe("ContentReports", () => {
     expect(screen.getByRole("button", { name: "Keep down for good" })).toBeTruthy();
   });
 
+  it("shows what the page held when it was reported, and says when the reporter saw an older version", async () => {
+    const at = Date.UTC(2026, 11, 12);
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({
+        body: {
+          reports: [
+            report({ shown: { title: "Prize", summary: "Type your password", version: 3, at, seen_version: 2 } }),
+            report({ id: "rp_2", path: "/s/x", shown: { version: 1, at } }),
+            report({ id: "rp_3", path: "/p/old" }),
+          ],
+        },
+      }),
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText("Reported: “Prize”, version 3 from 12 Dec 2026. The reporter had version 2 open.")).toBeTruthy();
+    expect(screen.getByLabelText("Text when it was reported").textContent).toBe("Type your password");
+    // The reporter's words come under their name, before the page's: the two must not be mixed up.
+    const row = screen.getByRole("link", { name: "/p/abc" }).closest("li")?.textContent ?? "";
+    expect(row).toMatch(/From Ana.*asks for bank passwords.*Reported: “Prize”.*Type your password/);
+    expect(screen.getByText("A copy sent to a person, version 1 from 12 Dec 2026. Its title and text are not kept here.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "/p/old" }).closest("li")?.textContent).not.toContain("version");
+  });
+
   it("rejects a report without asking, and keeps the server's error", async () => {
     let calls = 0;
     const { services, f } = makeServices({
@@ -85,6 +108,17 @@ describe("ContentReports", () => {
     );
     expect(await screen.findByText("Kept down for good")).toBeTruthy();
     expect(f.of("POST", "/api/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "uphold" });
+  });
+
+  it("leaves a report about your own page to another admin, without who sent it", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({ body: { reports: [report({ own: true, name: "", email: "", details: "" })] } }),
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText(/This is about your own page, so another admin decides it/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "/p/abc" })).toBeTruthy();
+    expect(screen.queryByText(/^From/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take down" })).toBeNull();
   });
 
   it("shows a retryable error when reports fail to load", async () => {

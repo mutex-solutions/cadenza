@@ -14,7 +14,8 @@ func testReports(t *testing.T, s Store) {
 	repo := s.Legal()
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonCopyright, Path: "/p/abc", Name: "Ana", Email: "ana@example.com",
-		Details: "my photo", Signature: "Ana Example", Status: legal.ReportReceived, CreatedAt: at}
+		Details: "my photo", Signature: "Ana Example", Status: legal.ReportReceived, CreatedAt: at,
+		Shown: legal.Shown{Title: "Photos", Summary: "All mine", Version: 4, At: at.Add(-time.Hour)}, SeenVersion: 3}
 	must(t, repo.CreateReport(ctx, r))
 	if open, due, err := repo.CountReports(ctx, at); err != nil || open != 1 || due != 0 {
 		t.Fatalf("counts = %d, %d, %v", open, due, err)
@@ -48,6 +49,9 @@ func checkCounter(t *testing.T, repo legal.Repo, r *legal.Report, at time.Time) 
 		got.Counter == nil || got.Counter.Address != "1 Road" || !got.Counter.RestoreAfter.Equal(restore) {
 		t.Fatalf("stored = %+v (counter %+v), %v", got, got.Counter, err)
 	}
+	if got.Shown != r.Shown || got.SeenVersion != 3 {
+		t.Fatalf("what the page showed = %+v, seen %d; want %+v, seen 3 (a decision keeps it)", got.Shown, got.SeenVersion, r.Shown)
+	}
 	if open, due, _ := repo.CountReports(ctx, restore); open != 0 || due != 1 {
 		t.Fatalf("counts after the wait = %d, %d", open, due)
 	}
@@ -68,7 +72,8 @@ func testReportList(t *testing.T, s Store) {
 		ids = append(ids, r.ID)
 	}
 	list, err := repo.ListReports(ctx, 2)
-	if err != nil || len(list) != 2 || list[0].ID != ids[2] || list[1].ID != ids[1] || list[0].Counter != nil {
+	if err != nil || len(list) != 2 || list[0].ID != ids[2] || list[1].ID != ids[1] || list[0].Counter != nil ||
+		list[0].Shown != (legal.Shown{}) {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
 }

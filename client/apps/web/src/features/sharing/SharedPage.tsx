@@ -1,16 +1,34 @@
 /** Shared with you: accepted copies, share requests (which never notify) and agents' publish requests. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CopyToReport } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { navigate, useSearch } from "../../app/router.tsx";
 import { useRowKeys } from "../../app/rowKeys.ts";
 import { useServices } from "../../app/services.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
+import { SHARED_PATH } from "./path.ts";
 import { PublishRequests } from "./PublishRequests.tsx";
+import { ReportDialog } from "./ReportDialog.tsx";
 import { RequestRow } from "./RequestRow.tsx";
 import { SharedRow } from "./SharedRow.tsx";
 // Shared with you sits on the Settings layout; its styles load with it (they are not in the first bundle).
 import "../settings/settings.css";
 import "./sharing.css";
+
+/** The copy a link asks to report (?report=, see reportPath). The question opens once and leaves the address. */
+function useReporting() {
+  const search = useSearch();
+  const [reporting, setReporting] = useState<CopyToReport | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(search);
+    const id = q.get("report");
+    if (!id) return;
+    setReporting({ id, version: Number(q.get("version")) || undefined });
+    navigate(SHARED_PATH, { replace: true });
+  }, [search]);
+  return [reporting, setReporting] as const;
+}
 
 export default function SharedPage() {
   const { client } = useServices();
@@ -19,6 +37,7 @@ export default function SharedPage() {
   const [last, setLast] = useState<SharedItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const [reporting, setReporting] = useReporting();
   const seq = useRef(0);
   const load = useCallback(() => {
     const n = ++seq.current;
@@ -88,7 +107,7 @@ export default function SharedPage() {
         )}
         <ul ref={list} className="set-cells" aria-label="Shared with you" data-keylist>
           {accepted.map((i) => (
-            <SharedRow key={i.id} item={i} onFilter={setFrom} />
+            <SharedRow key={i.id} item={i} onFilter={setFrom} onReport={setReporting} />
           ))}
           {items !== null && !error && accepted.length === 0 && requests.length === 0 && (
             <li className="set-cell">
@@ -96,6 +115,9 @@ export default function SharedPage() {
             </li>
           )}
         </ul>
+        {reporting && items && (
+          <ReportDialog copy={reporting} title={items.find((i) => i.id === reporting.id)?.title ?? ""} onClose={() => setReporting(null)} />
+        )}
       </div>
     </>
   );

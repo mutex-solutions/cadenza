@@ -153,7 +153,7 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 	if err != nil {
 		return AgentShareOutput{}, err
 	}
-	if sent != nil && req.Dest == sharingdomain.DestHost && s.pageState(ctx, sent) == LinkTakenDown {
+	if sent != nil && s.pageState(ctx, sent) == LinkTakenDown {
 		return AgentShareOutput{}, errTakenDown()
 	}
 	out, found, err := s.recordedOutput(ctx, req, sent)
@@ -232,8 +232,7 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return AgentShareOutput{}, err
 	}
 	if done != nil {
-		out, _, err := s.recordedOutput(ctx, done, there)
-		return out, err
+		return s.doneOutput(ctx, done, there)
 	}
 	if there != nil {
 		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: there.Link, Sync: there.Sync == sharingdomain.SyncAuto}, nil
@@ -242,6 +241,16 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: undoable.ID}, nil
 	}
 	return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: waits.ID}, nil
+}
+
+// doneOutput is what an agent hears of the copy an earlier request made. Of a
+// public link closedPages looked already whether it was taken down.
+func (s *Service) doneOutput(ctx context.Context, done *sharingdomain.PublishRequest, there *sharingdomain.Sent) (AgentShareOutput, error) {
+	if done.Dest == sharingdomain.DestPerson && s.pageState(ctx, there) == LinkTakenDown {
+		return AgentShareOutput{}, errTakenDown()
+	}
+	out, _, err := s.recordedOutput(ctx, done, there)
+	return out, err
 }
 
 // askOnce is the request that waits for the owner now: an earlier one that

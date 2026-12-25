@@ -1,7 +1,9 @@
 -- name: CreateReport :exec
-INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at)
+INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
+  shown_title, shown_summary, shown_version, shown_at, seen_version)
 VALUES (sqlc.arg(id), sqlc.arg(reason), sqlc.arg(path), sqlc.arg(name), sqlc.arg(email), sqlc.arg(details),
-  sqlc.arg(signature), sqlc.arg(status), sqlc.arg(created_at));
+  sqlc.arg(signature), sqlc.arg(status), sqlc.arg(created_at),
+  sqlc.arg(shown_title), sqlc.arg(shown_summary), sqlc.arg(shown_version), sqlc.arg(shown_at), sqlc.arg(seen_version));
 
 -- name: GetReport :one
 SELECT * FROM reports WHERE id = sqlc.arg(id);

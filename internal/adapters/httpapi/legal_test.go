@@ -35,7 +35,7 @@ func TestReportMustNameExistingContent(t *testing.T) {
 func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	h := newHarness(t)
 	id, owner := h.Public(t)
-	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Summary: "Log in here", Version: 3}, sharing.CopyOrigin{}, testkit.Start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,9 @@ func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	}
 	agent, _ := h.Session(t, h.Machine(t, "vm0"), "a1")
 	var rep spec.ReportOutput
-	h.mustCall(t, "POST", "/api/v1/reports", "", phishing(), &rep)
+	in := phishing()
+	in.Version = 2
+	h.mustCall(t, "POST", "/api/v1/reports", "", in, &rep)
 	if rep.Status != spec.ReportReceived {
 		t.Fatalf("report = %+v", rep)
 	}
@@ -54,6 +56,10 @@ func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	h.mustCall(t, "GET", "/api/v1/reports", owner, nil, &list)
 	if len(list.Reports) != 1 || list.Reports[0].Path != "/p/abc" || list.Reports[0].Email != "ana@example.com" {
 		t.Fatalf("list = %+v", list)
+	}
+	want := spec.ShownPage{Title: "Plan", Summary: "Log in here", Version: 3, At: kernel.Millis(testkit.Start), SeenVersion: 2}
+	if got := list.Reports[0].Shown; got == nil || *got != want {
+		t.Fatalf("shown = %+v, want %+v", got, want)
 	}
 	takeDownAndCounter(t, h, rep.ID, owner)
 }

@@ -43,7 +43,7 @@ func (a *API) peopleHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, sh.ReportShared(r.Context(), p.Owner, r.PathValue("id"), in.Reason))
+			return done(w, sh.ReportShared(r.Context(), p.Owner, r.PathValue("id"), in.Reason, in.Version))
 		},
 		"invite-claim": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.InviteTokenInput

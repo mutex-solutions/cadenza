@@ -25,7 +25,7 @@ const (
 	// CopyUnconfirmed is a copy sent to another source whose answer never
 	// arrived: it may be there or not. Sending it again or removing it settles it.
 	CopyUnconfirmed = "unconfirmed"
-	// CopyTakenDown is a public copy on this server an admin took down after
+	// CopyTakenDown is a copy an admin of its server took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
 )
@@ -105,5 +105,5 @@ const (
 	EventPublishDecided = "publish.decided" // the owner answered it
 	EventPublishChanged = "publish.changed" // the owner took back a no, or the agent gave another reason
 	EventCopyTakenBack  = "copy.taken_back" // the sender took back a copy the person had in Shared with you
-	EventSharedChanged  = "shared.changed"  // an admin took down or restored something in the person's Shared with you
+	EventSharedChanged  = "shared.changed"  // an admin hid or brought back something in the person's Shared with you
 )

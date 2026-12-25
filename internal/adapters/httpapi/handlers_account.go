@@ -166,8 +166,8 @@ func (a *API) inviteHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.StopInvites(r.Context(), in.Token))
 		},
-		"account-reports": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			out, err := a.d.Accounts.Reports(r.Context())
+		"account-reports": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			out, err := a.d.Accounts.Reports(r.Context(), p.Owner)
 			return reply(w, specmap.AccountReportListToSpec(out), err)
 		},
 		"account-report": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {

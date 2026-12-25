@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
@@ -26,9 +27,7 @@ func TestDisablingAnAccountEndsItsSignInsAndKeys(t *testing.T) {
 	e := testkit.New(t)
 	owner, ownerTok := e.Public(t)
 	h := harnessFor(t, e, nil)
-	e.Accounts.OnDisable(func(ctx context.Context, id kernel.OwnerID) error {
-		return errors.Join(e.Signin.EndAll(ctx, id), e.Access.EndAgents(ctx, id))
-	})
+	e.Accounts.OnDisable(usecase.OnDisable(e.Signin, e.Access, e.Sharing))
 	id, tok := e.Member(t, "mai@acme.dev", account.RoleMember)
 	start, err := e.Access.PairStart(ctx, "laptop", access.PairOrigin{Private: true, Addr: "192.168.1.20"})
 	must(t, err)

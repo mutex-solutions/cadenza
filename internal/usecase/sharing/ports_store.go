@@ -140,6 +140,9 @@ type CopyRepo interface {
 	UpdateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
 	// ListRecipients lists everyone here a copy reached.
 	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)
+	// ListReached lists everyone here who has a copy owner sent, removed
+	// copies left out.
+	ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Recipient, error)
 	// ListReceived lists every copy sender sent person that is not removed,
 	// declined and blocked ones too, oldest first.
 	ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]Received, error)

@@ -35,6 +35,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: tapping the pin of a comment opens **Reply** at that comment.
 - Phone: a switch also reacts to a tap on its words, in menus and in Settings.
 - Phone (Android): notifications show Cadenza's mark instead of a plain ring or square. It needs the new app from the store.
+- Server, Web, Phone: the list of copies you sent says when an admin took down a copy sent to a person, not only a public one.
+- Phone: a copy you have open leaves the screen as soon as its sender takes it back or an admin takes it down, as on the web.
+- Web: **Report** on a copy someone sent you, also after you accepted it: in Shared with you, in the row's menu and on the copy's own page. The phone had it already.
 
 ### For admins and self-hosters
 
@@ -59,6 +62,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `up.sh` changes its `.env` whole or not at all. A full disk or a stop in the middle no longer empties it, and no copy of its passwords is readable by others.
 - Server: `cadenza-server upgrade` says that the new version is running only once that version answers. If it doesn't within 30 seconds, the command fails and names the log and the way back to the version before.
 - For contributors: a phone test shares a file from Android's Files app into Cadenza, with the app open and closed (#70).
+- Server, Web: an admin somebody reported no longer sees who sent the report or what they wrote, while another admin can handle it. The report says so in their list.
+- Server, Web: a reason for **Block and report** or **Report** may hold 1,000 characters in every language. A longer one is refused before anybody is blocked, instead of losing its end.
+- Server: deciding a report the same way twice, in two tabs or by two admins, is no longer an error. A different decision says where the report stands.
+- Server, Web, Phone: suspending an account also closes what people have open of the things it shared with them. When the suspension ends, it all comes back.
+- Server: the page "This content was taken down" is dark in dark mode and readable on a phone.
 
 ### Agents and the CLI
 
@@ -79,6 +87,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   50 sessions on that computer.
 - **Who can read this** opens faster: the sessions that can edit are read only when one could.
 - Server, CLI: two agents that post the same picture at the same moment both get through. The CLI uploads the file once more when the other upload replaced its own.
+- Server: an agent that sent a copy to a person hears when an admin took it down, instead of "sent". For public links it already did.
 
 ### Fixed
 

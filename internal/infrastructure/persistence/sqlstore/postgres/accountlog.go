@@ -67,7 +67,7 @@ func (r *repo) AddInviteStop(ctx context.Context, email string, at time.Time) er
 func (r *repo) CreateAccountReport(ctx context.Context, rp *account.Report) error {
 	return wrap(r.q.CreateAccountReport(ctx, db.CreateAccountReportParams{ID: rp.ID, Kind: rp.Kind, AccountID: string(rp.AccountID),
 		TargetRef: rp.TargetRef, Title: rp.Title, Reason: rp.Reason, Reporter: rp.Reporter, Snapshot: rp.Snapshot,
-		CreatedAt: ms(rp.CreatedAt)}), "create report")
+		CreatedAt: ms(rp.CreatedAt), ShownAt: msOrZero(rp.ShownAt), SeenVersion: int64(rp.SeenVersion)}), "create report")
 }
 
 func (r *repo) GetAccountReport(ctx context.Context, id string) (*account.Report, error) {
@@ -77,7 +77,7 @@ func (r *repo) GetAccountReport(ctx context.Context, id string) (*account.Report
 	}
 	return &account.Report{ID: x.ID, Kind: x.Kind, AccountID: kernel.OwnerID(x.AccountID), TargetRef: x.TargetRef, Title: x.Title,
 		Reason: x.Reason, Reporter: x.Reporter, Snapshot: x.Snapshot, Status: x.Status, HandledBy: kernel.OwnerID(x.HandledBy),
-		Note: x.Note, CreatedAt: tm(x.CreatedAt), ClosedAt: nullTime(x.ClosedAt)}, nil
+		Note: x.Note, CreatedAt: tm(x.CreatedAt), ClosedAt: nullTime(x.ClosedAt), ShownAt: tmOrZero(x.ShownAt), SeenVersion: int(x.SeenVersion)}, nil
 }
 
 func (r *repo) ListAccountReports(ctx context.Context) ([]account.Report, error) {

@@ -48,9 +48,10 @@ export function Reports() {
                 {r.account_name}
                 {r.handled_by ? ` · handled by ${r.handled_by}` : ""}
               </small>
+              {r.own && <small>This is about you, so another admin handles it. You can't see who sent it or what they wrote.</small>}
               {openID === r.id && <ReportView id={r.id} onClosed={closed} />}
             </span>
-            {openID !== r.id && (
+            {openID !== r.id && !r.own && (
               <button type="button" className="set-link" onClick={() => setOpenID(r.id)}>
                 Open
               </button>

@@ -29,6 +29,26 @@ guideCase(
   peopleTest,
 );
 
+// The copy's own page is drawn by the server and the question by the web app: only a browser sees both.
+peopleTest("a copy someone sent you can be reported from its page after you accepted it", async ({ page, cadenza }) => {
+  await page.goto("/shared");
+  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
+  await expect(row.getByRole("button", { name: "Report Onboarding flow v2" })).toBeVisible();
+  await row.getByRole("link").click();
+  await page.getByRole("link", { name: "Report this page" }).click();
+  const dialog = page.getByRole("dialog", { name: "Report “Onboarding flow v2”?" });
+  await dialog.getByRole("textbox").fill("Asks for my password");
+  await dialog.getByRole("button", { name: "Report" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toBeVisible();
+  const { reports } = await cadenza.owner.client.call("account-reports");
+  const mine = reports.find((r) => r.reason.endsWith("Asks for my password"));
+  const seen = await cadenza.owner.client.call("account-report", { params: { id: mine!.id } });
+  expect(seen.snapshot).toContain("Onboarding flow v2\nVersion ");
+  expect(seen.shown_at).toBeGreaterThan(0);
+  expect(seen.seen_version).toBeUndefined();
+});
+
 guideGap(
   "pl-shared",
   "Remove from my library, with Undo",
@@ -79,6 +99,7 @@ guideCase(
     await expect(app.toast(/isn't told/)).toBeVisible();
     await app.undo();
     await card.getByRole("button", { name: "Always accept" }).click();
+    await expect(app.toast(/can now share with you directly/)).toBeVisible();
     await app.settings("people");
     await expect(page.getByRole("listitem").filter({ hasText: "Alex Le" })).toBeVisible();
   },

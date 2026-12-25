@@ -9,6 +9,7 @@ import { artifactAction, type ArtifactAction } from "../../app/actions.ts";
 import { copyText } from "../../app/clipboard.ts";
 import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { reportPath } from "../sharing/path.ts";
 import { rowLink } from "./rowLink.ts";
 import { useArchive } from "./useArchive.ts";
 import { useStar } from "./useLibrary.ts";
@@ -59,6 +60,11 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
       {item.author !== "shared" && (
         <MenuItem icon={<Icon name="archive" size={15} />} onSelect={run(() => archive(!archived))}>
           {archived ? S.menu.restore : S.menu.archive}
+        </MenuItem>
+      )}
+      {item.author === "shared" && !source && (
+        <MenuItem danger icon={<Icon name="needs" size={15} />} onSelect={run(() => navigate(reportPath(item.id)))}>
+          {S.sharing.report}
         </MenuItem>
       )}
       {own && (

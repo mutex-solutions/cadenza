@@ -132,8 +132,8 @@ func (a *API) legalHandlers() map[string]handler {
 			}
 			return ok(w, specmap.CounterOutputToSpec(out))
 		},
-		"reports": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			out, err := a.d.Legal.List(r.Context())
+		"reports": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			out, err := a.d.Legal.ListAs(r.Context(), p.Owner)
 			if err != nil {
 				return err
 			}
