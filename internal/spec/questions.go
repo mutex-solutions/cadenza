@@ -108,6 +108,9 @@ type QueuedComment struct {
 	// SessionID sends it to this agent session instead of the one that made
 	// the version.
 	SessionID string `json:"session_id,omitempty"`
+	// SendID names this comment, made by the app when it was queued: the same
+	// comment again with it, also in another send, is stored once.
+	SendID string `json:"send_id,omitempty"`
 }
 
 // QueuedReview is the verdict that goes with the collected comments.

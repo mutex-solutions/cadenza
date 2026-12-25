@@ -8,7 +8,7 @@ import type { SendQueue } from "./send.ts";
 
 const review = { questionId: "q_r", verdict: "approve" } as const;
 
-/** A server that stores a send once per id, as the real one does, and can hold or lose its answer. */
+/** A server that stores a send and a comment once per id, as the real one does, and can hold or lose its answer. */
 function world() {
   const kept = new Map<string, Words>();
   const store: WordsStore = { read: (key) => kept.get(key) ?? {}, keep: (key, words) => void kept.set(key, words) };
@@ -39,7 +39,13 @@ function world() {
     o,
     store,
     at,
-    comments: () => sent().flatMap((b) => (b.comments ?? []).map((c) => c.text)),
+    comments: () => {
+      const all = sent().flatMap((b) => b.comments ?? []);
+      return all
+        .filter((c, i) => !c.send_id || all.findIndex((x) => x.send_id === c.send_id && x.text === c.text) === i)
+        .map((c) => c.text);
+    },
+    sends: () => stored.size,
     verdicts: () => sent().filter((b) => b.review).length,
   };
 }
@@ -112,6 +118,24 @@ it("sends a comment once from two tabs of a browser without locks, while the fir
   await all;
   expect(w.comments()).toEqual(["Only once"]);
   expect(w.verdicts()).toBe(1);
+});
+
+it("sends a comment under one id from two tabs when the second hasn't heard yet that it went", async () => {
+  const w = world();
+  keepComment(w.store, "p_1", { text: "Only once" });
+  // A browser passes storage on to its other tabs a moment later, and may give them the lock before that.
+  const queue = w.store.read(wordsKey.comments("p_1"));
+  const alone = lock();
+  await (
+    await tab()
+  )({ ...w.o, alone });
+  const behind = new Map<string, Words>([[wordsKey.comments("p_1"), queue]]);
+  const store: WordsStore = { read: (key) => behind.get(key) ?? {}, keep: (key, words) => void behind.set(key, words) };
+  await (
+    await tab()
+  )({ ...w.o, alone, store });
+  expect(w.sends()).toBe(2);
+  expect(w.comments()).toEqual(["Only once"]);
 });
 
 it("sends again with its own id what may still be on its way, and only the rest with a new one", async () => {

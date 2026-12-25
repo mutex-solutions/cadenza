@@ -208,8 +208,8 @@ describe("a review", () => {
     await waitFor(() => expect(f.of("POST", SEND)).toHaveLength(1));
     expect(f.of("POST", SEND)[0]?.body).toMatchObject({
       comments: [
-        { post_id: "p_1", kind: "note", text: "Shorter title" },
-        { post_id: "p_1", kind: "note", text: "Drop the last line" },
+        { post_id: "p_1", kind: "note", text: "Shorter title", send_id: expect.any(String) },
+        { post_id: "p_1", kind: "note", text: "Drop the last line", send_id: expect.any(String) },
       ],
       review: { question_id: "q_r", verdict: "approve", post_id: "p_1" },
     });
