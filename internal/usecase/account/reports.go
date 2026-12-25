@@ -263,46 +263,77 @@ func (s *Service) copySince(ctx context.Context, rep *Report) (state, now string
 
 // ResolveReport closes a report the admin handles: dismiss it, remove the
 // copy (through the share host's Remover) or suspend the account behind it.
+// Closing it and what that does are stored together, so of two answers at the
+// same moment only one does anything. The same answer again is no error.
 func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id string, in ReportResolveInput) error {
-	rep, err := s.d.Store.GetAccountReport(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := mayHandle(ctx, s.d.Store, admin, rep); err != nil {
-		return err
-	}
-	if rep.HandledBy != admin {
-		return kernel.Forbidden("open the report first; only the admin handling it can close it")
-	}
-	if rep.Status != ReportOpen {
-		return kernel.Conflict("this report is closed")
-	}
-	if err := s.act(ctx, admin, rep, in.Action); err != nil {
-		return err
-	}
-	return s.d.Store.InTx(ctx, func(r Repo) error {
-		ok, err := r.CloseAccountReport(ctx, id, in.Action, kernel.ClipChars(strings.TrimSpace(in.Note), maxReason), s.d.Clock.Now())
-		if err == nil && !ok {
-			err = kernel.Conflict("this report is closed")
-		}
+	var suspended kernel.OwnerID
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		rep, err := r.GetAccountReport(ctx, id)
 		if err != nil {
 			return err
 		}
+		if err := mayHandle(ctx, r, admin, rep); err != nil {
+			return err
+		}
+		if rep.Status != ReportOpen {
+			return answered(rep, in.Action)
+		}
+		if rep.HandledBy != admin {
+			return kernel.Forbidden("open the report first; only the admin handling it can close it")
+		}
+		if in.Action != ReportDismissed && in.Action != ReportRemoved && in.Action != ReportSuspended {
+			return kernel.Invalid("the action is dismissed, removed or suspended, not %q", in.Action)
+		}
+		won, err := r.CloseAccountReport(ctx, id, in.Action, kernel.ClipChars(strings.TrimSpace(in.Note), maxReason), s.d.Clock.Now())
+		if err != nil {
+			return err
+		}
+		if !won {
+			if rep, err = r.GetAccountReport(ctx, id); err != nil {
+				return err
+			}
+			return answered(rep, in.Action)
+		}
+		if err := s.act(ctx, r, admin, rep, in.Action); err != nil {
+			return err
+		}
+		if in.Action == ReportSuspended {
+			suspended = rep.AccountID
+		}
 		return s.log(ctx, r, admin, "report-"+in.Action, id, rep.Title)
 	})
+	if err != nil || suspended == "" {
+		return err
+	}
+	return s.applySuspended(ctx, suspended, true)
 }
 
-func (s *Service) act(ctx context.Context, admin kernel.OwnerID, rep *Report, action string) error {
-	switch action {
-	case ReportDismissed:
+// answered is what an admin hears who answers a closed report: nothing when
+// it was closed with the same answer, else where it stands.
+func answered(rep *Report, action string) error {
+	if rep.Status == action {
 		return nil
+	}
+	stands := "it was dismissed already"
+	switch rep.Status {
+	case ReportRemoved:
+		stands = "the copy was removed already"
+	case ReportSuspended:
+		stands = "the account was suspended already"
+	}
+	return kernel.Conflict("this report is closed: %s", stands).WithFix("reload the reports to see where it stands")
+}
+
+// act stores what an answer does, in the transaction that closes the report.
+func (s *Service) act(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report, action string) error {
+	switch action {
 	case ReportRemoved:
 		if s.d.Remover == nil {
 			return kernel.Unavailable("this server can't remove copies yet").WithFix("dismiss the report or suspend the account")
 		}
-		return s.d.Remover.RemoveReported(ctx, *rep)
+		return s.d.Remover.RemoveReported(ctx, r, *rep)
 	case ReportSuspended:
-		return s.Suspend(ctx, admin, rep.AccountID, SuspendInput{Suspended: true, Reason: "report " + rep.ID})
+		return s.storeSuspended(ctx, r, admin, rep.AccountID, SuspendInput{Suspended: true, Reason: "report " + rep.ID})
 	}
-	return kernel.Invalid("the action is dismissed, removed or suspended, not %q", action)
+	return nil
 }

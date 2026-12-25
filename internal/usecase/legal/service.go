@@ -189,6 +189,9 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		return OperatorReport{}, err
 	}
 	if err := s.d.Store.UpdateReport(ctx, r, from); err != nil {
+		if kernel.Is(err, kernel.KindConflict) {
+			return s.overtaken(ctx, id, from, in.Action, err)
+		}
 		return OperatorReport{}, err
 	}
 	s.d.Log.Info("report decided", "report", r.ID, "action", in.Action, "status", r.Status)
@@ -205,6 +208,24 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		}
 	}
 	return toSpec(*r), nil
+}
+
+// overtaken answers a decision that another one, or a counter-notice, came
+// before: the same decision stands and nobody is told again, any other says
+// where the report is now.
+func (s *Service) overtaken(ctx context.Context, id, from, action string, lost error) (OperatorReport, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	if r.Decided(action) {
+		return toSpec(*r), s.reload(context.WithoutCancel(ctx))
+	}
+	if r.Status == from {
+		return OperatorReport{}, lost
+	}
+	return OperatorReport{}, kernel.Conflict("report %s changed meanwhile: %s", id, standing(r.Status)).
+		WithFix("reload the reports to see where it stands")
 }
 
 // isDown reports whether a report with this status keeps its content down.

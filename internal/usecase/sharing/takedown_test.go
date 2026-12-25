@@ -19,11 +19,11 @@ func TestTakedownRemovesTheReportedCopy(t *testing.T) {
 	f.send(t, "@bao")
 	items := f.shared(t, f.bao)
 	td := sharing.NewTakedowns(f.Store.Sharing(), f.Clock)
-	must(t, td.RemoveReported(ctx, account.Report{TargetRef: items[0].ID}))
+	must(t, td.RemoveReported(ctx, f.Store.Account(), account.Report{TargetRef: items[0].ID}))
 	if left := f.shared(t, f.bao); len(left) != 0 {
 		t.Fatalf("still shared %+v", left)
 	}
-	must(t, td.RemoveReported(ctx, account.Report{TargetRef: "c_missing"}))
+	must(t, td.RemoveReported(ctx, f.Store.Account(), account.Report{TargetRef: "c_missing"}))
 	_, err := f.Sharing.SharedTitle(ctx, f.bao, items[0].ID)
 	wantKind(t, err, kernel.KindNotFound, "a removed copy")
 }
