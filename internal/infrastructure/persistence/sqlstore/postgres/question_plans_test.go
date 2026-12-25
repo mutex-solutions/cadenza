@@ -49,7 +49,7 @@ func TestOpenQuestionsOfASessionAreCountedFromTheirIndex(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(plan, "\n"); !strings.Contains(got, "questions_open_session") {
-		t.Fatalf("the count does not use questions_open_session:\n%s", got)
+	if got := strings.Join(plan, "\n"); !strings.Contains(got, "questions_session") {
+		t.Fatalf("the count does not use questions_session:\n%s", got)
 	}
 }

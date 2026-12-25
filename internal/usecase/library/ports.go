@@ -104,13 +104,17 @@ type Repo interface {
 	// one artifact; nil, which allows nothing, when the session is revoked,
 	// its machine removed, or it was not used after usedSince.
 	SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error)
+	// SessionLiveSince is whether SessionPolicy would give a policy at all: all
+	// that matters for the session that made an artifact.
+	SessionLiveSince(ctx context.Context, owner kernel.OwnerID, sessionID string, usedSince time.Time) (bool, error)
 	// MadeBy says which of the artifacts ids the session made itself (an
-	// agent's work it holds, not the owner's canvas), in one read.
-	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string) (map[string]bool, error)
-	// UnreadForOthers reports whether a reply nobody picked up waits for a
-	// session other than sessionID that made an artifact, not archived, on
-	// the machine.
-	UnreadForOthers(ctx context.Context, owner kernel.OwnerID, machineID, sessionID string) (bool, error)
+	// agent's work it holds, not the owner's canvas) and, when it made any,
+	// whether it is live as for SessionLiveSince, in one read.
+	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (made map[string]bool, live bool, err error)
+	// LeftUnread is what an empty inbox looks through, in one read: of the
+	// window latest changed artifacts on a's computer that are not archived,
+	// those another agent session made, the latest changed first.
+	LeftUnread(ctx context.Context, a Actor, window int) ([]LeftCandidate, error)
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).
 	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
@@ -160,6 +164,24 @@ type Repo interface {
 type AskingSession struct {
 	ID, Cwd, Repo      string
 	CreatedAt, AskedAt time.Time
+}
+
+// LeftCandidate is an artifact another agent session made, with that session
+// and what waits for it there.
+type LeftCandidate struct {
+	ThreadID, Title, SessionID string
+	CreatedAt                  time.Time
+	Unpublished                bool
+	// Found is false when the session is gone; else Agent, Cwd, Repo and
+	// SessionCreatedAt are its.
+	Found            bool
+	Agent, Cwd, Repo string
+	SessionCreatedAt time.Time
+	// Sent is when the latest reply for that session nobody picked up was
+	// sent; zero for none.
+	Sent time.Time
+	// OwnCwd and OwnRepo are where the asking session works.
+	OwnCwd, OwnRepo string
 }
 
 // ReadVersion is a version of an artifact a session knows.
@@ -235,6 +257,9 @@ type Permissions interface {
 type Sessions interface {
 	// Session returns one agent session, revoked or not, or a NotFound error.
 	Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
+	// SessionNamed is Session with the name of the session's machine, "" when
+	// the machine is gone.
+	SessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error)
 	// MachineName is a machine's name, for notifications.
 	MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error)
 }

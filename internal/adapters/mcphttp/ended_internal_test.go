@@ -24,6 +24,12 @@ func (s policyRead) SessionPolicy(ctx context.Context, owner kernel.OwnerID, ses
 	return p, err
 }
 
+func (s policyRead) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
+	made, live, err := s.Store.MadeBy(ctx, owner, sessionID, ids, used)
+	s.after()
+	return made, live, err
+}
+
 // One of a post's two questions is answered when the session ends: its wait
 // says that the session ended and gives nothing, however it finds out.
 func TestASessionEndedWithOneAnswerInGetsNothing(t *testing.T) {

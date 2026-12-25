@@ -80,6 +80,16 @@ func (r *repo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionI
 	return permissiondomain.NewPolicy(v, d), nil
 }
 
+// SessionLiveSince reports whether a session is live and was used after
+// usedSince.
+func (r *repo) SessionLiveSince(ctx context.Context, owner kernel.OwnerID, sessionID string, usedSince time.Time) (bool, error) {
+	_, err := r.q.LiveSessionMachine(ctx, db.LiveSessionMachineParams{OwnerID: string(owner), SessionID: sessionID, Since: ms(usedSince)})
+	if err = notFound(err, "agent session"); kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (r *repo) LiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time) ([]permission.LiveSession, error) {
 	rows, err := r.q.ListLiveSessions(ctx, db.ListLiveSessionsParams{OwnerID: string(owner), Since: ms(since)})
 	if err != nil {

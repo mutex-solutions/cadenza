@@ -7,9 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // What the owner sends goes to the session it is for. When that session
@@ -30,12 +28,13 @@ const (
 // leftArtifact is an artifact with a reply another session has not read.
 type leftArtifact struct{ id, title string }
 
-// leftReply is where a reply waits unread: the artifact, the session it is
-// for, and when the latest such reply was sent.
+// leftReply is where a reply waits unread: the artifact, when the session it
+// is for started, and when the latest such reply was sent.
 type leftReply struct {
-	t    *Thread
-	from *accessdomain.AgentSession
-	sent time.Time
+	art     permissiondomain.Artifact
+	title   string
+	started time.Time
+	sent    time.Time
 }
 
 // leftUnread finds the open artifacts of other sessions of a's agent, on its
@@ -52,11 +51,10 @@ func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, erro
 	}
 	var out []leftArtifact
 	for _, h := range held {
-		t := h.t
-		if policy.Decide(t.Artifact()) == permissiondomain.Unseen {
+		if policy.Decide(h.art) == permissiondomain.Unseen {
 			continue
 		}
-		out = append(out, leftArtifact{id: t.ID, title: t.Title})
+		out = append(out, leftArtifact{id: h.art.ID, title: h.title})
 		if len(out) == maxLeftNamed {
 			break
 		}
@@ -65,32 +63,43 @@ func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, erro
 }
 
 // heldElsewhere is the replies leftUnread names, before it is asked what a
-// may see.
+// may see. One read brings the artifacts with their sessions; the limits of
+// the search are counted here, in the order of the artifacts.
 func (s *Service) heldElsewhere(ctx context.Context, a Actor) ([]leftReply, error) {
-	// Nearly every empty inbox ends here, after one read.
-	if waits, err := s.store.UnreadForOthers(ctx, a.Owner, a.MachineID, a.SessionID); err != nil || !waits {
+	rows, err := s.store.LeftUnread(ctx, a, maxAgentThreads)
+	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
-	if err != nil {
-		return nil, err
-	}
-	unread := unreadElsewhere{s: s, a: a, near: map[string]*accessdomain.AgentSession{}, bySession: map[string]map[string]time.Time{}}
+	own := workplace{cwd: rows[0].OwnCwd, repo: rows[0].OwnRepo}
+	near, asked := map[string]bool{}, map[string]bool{}
 	var held []leftReply
-	for i := range rows {
-		t := &rows[i].Thread
-		if t.owns(a) || t.Author != permissiondomain.AuthorAgent || t.SessionID == "" {
+	for _, c := range rows {
+		is, known := near[c.SessionID]
+		if !known {
+			if len(near) == maxLeftLookups {
+				continue
+			}
+			// A session that is gone, or another agent's, is not this agent's earlier one.
+			is = c.Found && c.Agent == a.Agent && own.near(workplace{cwd: c.Cwd, repo: c.Repo})
+			near[c.SessionID] = is
+		}
+		if !is {
 			continue
 		}
-		sent, err := unread.in(ctx, t)
-		if err != nil {
-			return nil, err
+		if !asked[c.SessionID] {
+			if len(asked) == maxLeftSessions {
+				continue
+			}
+			asked[c.SessionID] = true
 		}
-		if !sent.IsZero() {
-			held = append(held, leftReply{t: t, from: unread.near[t.SessionID], sent: sent})
+		if c.Sent.IsZero() {
+			continue
 		}
+		held = append(held, leftReply{title: c.Title, started: c.SessionCreatedAt, sent: c.Sent, art: permissiondomain.Artifact{ID: c.ThreadID,
+			Owner: a.Owner, Author: permissiondomain.AuthorAgent, MachineID: a.MachineID, SessionID: c.SessionID, CreatedAt: c.CreatedAt,
+			Unpublished: c.Unpublished, Editable: true}})
 	}
-	return unread.notAskedAgain(ctx, held)
+	return s.notAskedAgain(ctx, a, own, held)
 }
 
 // workplace is where a session works; both are empty when it didn't say.
@@ -105,20 +114,10 @@ func (w workplace) near(o workplace) bool {
 	return w.repo != "" && w.repo == o.repo || w.cwd != "" && w.cwd == o.cwd
 }
 
-// unreadElsewhere asks each session of a's agent near a's once which
-// artifacts hold a reply it has not read.
-type unreadElsewhere struct {
-	s         *Service
-	a         Actor
-	own       *workplace
-	near      map[string]*accessdomain.AgentSession // nil for one that isn't
-	bySession map[string]map[string]time.Time
-}
-
 // notAskedAgain leaves out what a later session near a's already went on
 // from: it asked its human something after the reply was sent. Which question
 // takes up which reply can't be known, so any does.
-func (u *unreadElsewhere) notAskedAgain(ctx context.Context, held []leftReply) ([]leftReply, error) {
+func (s *Service) notAskedAgain(ctx context.Context, a Actor, own workplace, held []leftReply) ([]leftReply, error) {
 	if len(held) == 0 {
 		return nil, nil
 	}
@@ -128,78 +127,15 @@ func (u *unreadElsewhere) notAskedAgain(ctx context.Context, held []leftReply) (
 			first = h.sent
 		}
 	}
-	asked, err := u.s.store.AskedSince(ctx, u.a, first)
+	asked, err := s.store.AskedSince(ctx, a, first)
 	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(held, func(h leftReply) bool {
 		return slices.ContainsFunc(asked, func(x AskingSession) bool {
-			return x.CreatedAt.After(h.from.CreatedAt) && x.AskedAt.After(h.sent) && u.own.near(workplace{cwd: x.Cwd, repo: x.Repo})
+			return x.CreatedAt.After(h.started) && x.AskedAt.After(h.sent) && own.near(workplace{cwd: x.Cwd, repo: x.Repo})
 		})
 	}), nil
-}
-
-// in is when the latest reply in t that its session has not read was sent;
-// zero for none.
-func (u *unreadElsewhere) in(ctx context.Context, t *Thread) (time.Time, error) {
-	if near, err := u.nearby(ctx, t.SessionID); err != nil || near == nil {
-		return time.Time{}, err
-	}
-	in, asked := u.bySession[t.SessionID]
-	if !asked {
-		if len(u.bySession) == maxLeftSessions {
-			return time.Time{}, nil
-		}
-		reps, err := u.s.store.Undelivered(ctx, u.a.Owner, t.SessionID, 0, 200)
-		if err != nil {
-			return time.Time{}, err
-		}
-		in = map[string]time.Time{}
-		for i := range reps { // oldest first
-			in[reps[i].ThreadID] = reps[i].CreatedAt
-		}
-		u.bySession[t.SessionID] = in
-	}
-	return in[t.ID], nil
-}
-
-// nearby is the session if it is an earlier one of a's agent that works where
-// a does, else nil.
-func (u *unreadElsewhere) nearby(ctx context.Context, sessionID string) (*accessdomain.AgentSession, error) {
-	if near, known := u.near[sessionID]; known {
-		return near, nil
-	}
-	if len(u.near) == maxLeftLookups {
-		return nil, nil
-	}
-	if u.own == nil {
-		own, err := u.workplace(ctx, u.a.SessionID)
-		if err != nil {
-			return nil, err
-		}
-		u.own = &own
-	}
-	as, err := u.s.sessions.Session(ctx, u.a.Owner, sessionID)
-	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return nil, err
-	}
-	// A session that is gone from the list, or another agent's, is not this agent's earlier one.
-	if err != nil || as.Agent != u.a.Agent || !u.own.near(workplace{cwd: as.Cwd, repo: as.Repo}) {
-		as = nil
-	}
-	u.near[sessionID] = as
-	return u.near[sessionID], nil
-}
-
-func (u *unreadElsewhere) workplace(ctx context.Context, sessionID string) (workplace, error) {
-	as, err := u.s.sessions.Session(ctx, u.a.Owner, sessionID)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return workplace{}, nil
-	}
-	if err != nil {
-		return workplace{}, err
-	}
-	return workplace{cwd: as.Cwd, repo: as.Repo}, nil
 }
 
 // withLeftUnread is an empty inbox's sentence, or, when something waits for

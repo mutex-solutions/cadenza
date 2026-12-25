@@ -72,6 +72,9 @@ type Repo interface {
 	AgentSessionRevoked(ctx context.Context, machineID, agent, externalID string) (bool, error)
 	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)
 	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
+	// GetAgentSessionNamed is GetAgentSession with the name of the session's
+	// machine, "" when the machine is gone, in one read.
+	GetAgentSessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error)
 	CreateAgentSession(ctx context.Context, s *accessdomain.AgentSession) error
 	// TouchAgentSession records when a session was last used; nothing once it is revoked.
 	TouchAgentSession(ctx context.Context, id string, at time.Time) error

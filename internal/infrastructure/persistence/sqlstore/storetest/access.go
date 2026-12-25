@@ -81,6 +81,13 @@ func testAgentSessions(t *testing.T, a access.Store) {
 	testSessionChanges(t, a)
 	_, err = a.GetAgentSession(ctx, owner, "s_missing")
 	wantNotFound(t, err)
+	_, _, err = a.GetAgentSessionNamed(ctx, owner, "s_missing")
+	wantNotFound(t, err)
+	_, _, err = a.GetAgentSessionNamed(ctx, "o_2", "s_1")
+	wantNotFound(t, err)
+	if named, machine, err := a.GetAgentSessionNamed(ctx, owner, "s_1"); err != nil || named.ID != "s_1" || named.Cwd != "/w" || machine != "alpha" {
+		t.Fatalf("session with its machine = %+v %q %v", named, machine, err)
+	}
 	rows, _ := a.ListMachines(ctx, owner)
 	if rows[0].Sessions != 0 {
 		t.Fatal("revoked sessions must not count")
