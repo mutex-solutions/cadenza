@@ -13,13 +13,20 @@ const unheard = (e: unknown) => {
 
 /**
  * Follows what another tab did. Tabs share one session, and each holds things in memory: when another signs out this one
- * does too, and when it lets someone else in, this one starts over.
+ * does too, when it lets someone else in, this one starts over, and when it signs in, one that waits at sign-in (the
+ * only one with a check) follows.
  */
-export function changedElsewhere(e: StorageEvent, sync: { clear(): Promise<void> }, resetSession: () => Promise<void>): void {
+export function changedElsewhere(
+  e: StorageEvent,
+  sync: { clear(): Promise<void> },
+  resetSession: () => Promise<void>,
+  check?: () => Promise<void>,
+): void {
   if (e.key === ACCOUNT_KEY && e.oldValue && e.newValue !== e.oldValue) {
     dropOldAnswers();
     void sync.clear().finally(() => location.reload());
   } else if (e.key === SIGNED_IN && e.oldValue && !e.newValue) void resetSession();
+  else if (e.key === SIGNED_IN && e.newValue) void check?.();
 }
 
 export function dropTraces(): Promise<void> {

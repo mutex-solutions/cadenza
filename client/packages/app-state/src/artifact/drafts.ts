@@ -466,7 +466,7 @@ export class DraftHold {
 
   /** Goes on from the draft as it is now if this editor knows its text; otherwise the person has to choose. */
   private meet(saved: SavedDraft, mine?: DraftText): void {
-    const matches = !mine && this.canvas && saved.id === this.id ? sameBodyAndFiles : sameText;
+    const matches = !mine && this.canvas && saved.id === (this.id ?? this.newId) ? sameBodyAndFiles : sameText;
     if (![mine, this.seen, ...this.unanswered].some((t) => t && matches(saved.text, t))) {
       this.theirs = saved;
       throw new DraftConflict();

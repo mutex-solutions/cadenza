@@ -1,3 +1,4 @@
+import type { MermaidConfig } from "mermaid";
 import type { PagePlace } from "@cadenza/app-state";
 import type { AttachmentView, FileRef, Spot } from "@cadenza/app-transport/api";
 
@@ -151,7 +152,7 @@ export interface ChartModule {
   renderChart(el: HTMLElement, spec: unknown): Promise<void>;
 }
 export interface DiagramModule {
-  renderDiagram(el: HTMLElement, source: string, id: string): Promise<void>;
+  renderDiagram(el: HTMLElement, source: string, id: string, rules: MermaidConfig, clean: (drawn: ParentNode) => void): Promise<void>;
 }
 
 /** One paged attachment on screen. */

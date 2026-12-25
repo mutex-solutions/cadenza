@@ -410,6 +410,7 @@ button.set-cell {
   overflow: hidden;
 }
 .set-dialog[open] {
+  position: fixed; /* .dlg is relative on a small screen, inside its scrim; this one has none */
   display: flex;
 }
 .set-dialog::backdrop {

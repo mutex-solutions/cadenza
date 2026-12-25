@@ -1,5 +1,6 @@
 import { deleteArtifact, exportTitle, shareVersions, showDeleted } from "@cadenza/app-state";
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
+import { land, LIBRARY_ROW } from "../../app/land.ts";
 import { navigate } from "../../app/router.tsx";
 import { ShareDialog } from "../sharing/index.ts";
 import { useServices } from "../../app/services.tsx";
@@ -106,6 +107,7 @@ export function ArtifactDialogs({
             });
             library.removed(id);
             navigate("/");
+            land(LIBRARY_ROW);
             showDeleted(
               deleted,
               (text, undo) => toaster.show(text, undo),

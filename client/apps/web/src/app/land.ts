@@ -2,6 +2,9 @@
 
 const LAND_FOR = 2500;
 
+/** The library's row that Tab reaches, once the list is loaded. */
+export const LIBRARY_ROW = ".lib-main .lib-list:not([aria-busy='true']) [data-row][tabindex='0']";
+
 /**
  * Puts focus on the first of the selectors that is on the page, waiting for the screen a jump leads to. A better
  * match that shows up later takes over; it stops as soon as the reader presses a key, clicks or moves focus.

@@ -402,4 +402,18 @@ describe("post layout", () => {
     range.dispatchEvent(new Event("input"));
     expect(el.querySelector<HTMLElement>(".cz-compare-after")!.style.clipPath).toBe("inset(0 0 0 20%)");
   });
+
+  it("gives attachments side by side a Tab stop with a name", () => {
+    vi.stubGlobal("ResizeObserver", undefined); // without it the box counts as one that scrolls
+    try {
+      const el = document.createElement("div");
+      const viewer = renderPost(el, [{ index: 0 }, { index: 1 }], options());
+      const track = el.querySelector<HTMLElement>(".cz-track")!;
+      expect([track.tabIndex, track.getAttribute("aria-label")]).toEqual([0, "Attachments"]);
+      viewer.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+      installIO();
+    }
+  });
 });

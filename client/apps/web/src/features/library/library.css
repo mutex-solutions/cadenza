@@ -418,6 +418,7 @@
   outline-offset: -2px;
 }
 .ttl {
+  unicode-bidi: plaintext;
   font-weight: 600;
   font-size: 0.9062rem;
   overflow-wrap: anywhere;

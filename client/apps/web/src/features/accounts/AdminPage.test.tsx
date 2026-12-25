@@ -54,7 +54,7 @@ describe("/admin", () => {
   it("is not found for a section that doesn't exist", async () => {
     screenWidth(true);
     open("nope");
-    expect(await screen.findByText("There's no page at /admin/nope.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "There's no page at /admin/nope." })).toBeTruthy();
   });
 
   it("shows the section menu beside Users on a wide window", async () => {

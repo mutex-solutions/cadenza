@@ -394,6 +394,8 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     ".cz-host-post{margin:0;counter-reset:blk}",
     `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
     ".cz-host-summary p{margin:0 0 10px}",
+    ".cz-host-summary pre{overflow-x:auto}",
+    ".cz-host-summary :is(p,li,h1,h2,h3,h4,h5,h6,th,td){unicode-bidi:plaintext}",
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-pickbar{display:none}",

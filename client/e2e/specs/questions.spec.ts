@@ -62,7 +62,7 @@ test("answers wait in the queue and reach the agent together", async ({ app, pag
   await expect(app.toast("Sent to Claude Code")).toBeVisible();
 
   // A plan also asks for your OK, and the agent waits for that too.
-  await page.getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
   const got = await agent.run(["wait", posted.post, "--timeout", "5s", "--json"]);
   expect(got.code, got.stderr).toBe(0);
   const items = (JSON.parse(got.stdout) as { items: { key: string; answer: Record<string, unknown> }[] }).items;
@@ -87,7 +87,7 @@ test("comments collected in a review go with Approve", async ({ app, page }) => 
     await app.dialog().getByRole("button", { name: "Add to queue" }).click();
   }
   await expect(review).toContainText("Sends 2 comments");
-  await review.getByRole("button", { name: "Approve" }).click();
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(app.toast("Sent to Claude Code")).toBeVisible();
   const inbox = await agent.run(["inbox", "--json"]);
   expect(inbox.stdout).toContain("Shorter title");

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   DraftConflict,
   draftConflictWords,
@@ -15,6 +15,7 @@ import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { draftPath, navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
+import "../ui/ui.css";
 import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
@@ -30,6 +31,7 @@ const tab: InFront = {
   },
 };
 
+const MODES = ["write", "preview"] as const;
 const CHOICES: DraftChoice[] = ["both", "mine", "theirs"];
 
 const STATUS: Record<DraftStatus, string> = {
@@ -53,13 +55,26 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
+  const top = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
   const { title, body } = draft.content;
   const ready = draft.status !== "loading" && draft.status !== "load-error";
   const { question } = draft;
 
   useLayoutEffect(() => {
-    if (!id && ready) titleBox.current?.focus();
+    // A new canvas starts at its title; an edit starts at the top, so a phone's keyboard doesn't cover the text.
+    // Whoever is on Preview or Cancel by the time it has loaded stays there.
+    if (ready && !root.current?.contains(document.activeElement)) (id ? top : titleBox).current?.focus();
   }, [id, ready]);
+
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = { ArrowLeft: 0, Home: 0, ArrowRight: 1, End: 1 }[e.key];
+    if (at === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    setMode(MODES[at] ?? "write");
+    tabs.current?.querySelectorAll<HTMLElement>("[role=tab]")[at]?.focus();
+  };
 
   const apply = (f: (e: Edit) => Edit) => {
     const t = area.current;
@@ -110,12 +125,14 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;
 
   return (
-    <div className="cz-editor">
+    <div className="cz-editor" ref={root}>
       <header className="cz-art-nav">
         <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void close()}>
           Cancel
         </button>
-        <span className="cz-mid">{draft.canvas ? "Edit canvas" : "New canvas"}</span>
+        <span className="cz-mid" role="heading" aria-level={1} tabIndex={-1} ref={top}>
+          {draft.canvas ? "Edit canvas" : "New canvas"}
+        </span>
         <button
           type="button"
           className="cz-btn primary"
@@ -150,13 +167,13 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           disabled={locked}
           onChange={(e) => draft.change({ title: e.target.value })}
         />
-        <div className="cz-rounds" role="tablist" aria-label="Write or preview">
-          <button type="button" role="tab" aria-selected={mode === "write"} onClick={() => setMode("write")}>
-            Write
-          </button>
-          <button type="button" role="tab" aria-selected={mode === "preview"} onClick={() => setMode("preview")}>
-            Preview
-          </button>
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its tabs take focus, one at a time */}
+        <div className="cz-rounds" role="tablist" aria-label="Write or preview" ref={tabs} onKeyDown={onTabKey}>
+          {MODES.map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={mode === m} tabIndex={mode === m ? 0 : -1} onClick={() => setMode(m)}>
+              {m === "write" ? "Write" : "Preview"}
+            </button>
+          ))}
         </div>
         {mode === "write" ? (
           <>

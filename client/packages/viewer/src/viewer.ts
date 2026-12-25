@@ -6,7 +6,7 @@ import { isPaged, PagedSection, pageMoves } from "./paged.ts";
 import { placeAfter } from "./place.ts";
 import { MarkerLayer, spotFor } from "./spots.ts";
 import { injectStyles } from "./styles.ts";
-import { prepareMarkdownTables } from "./table-scroll.ts";
+import { prepareMarkdownTables, watchTableScroll } from "./table-scroll.ts";
 import type { AttachmentView, Ctx, Marker, PostViewer, Spot, View, ViewerOptions, ViewSlot } from "./types.ts";
 
 export const VERSION = "0.1.0";
@@ -70,6 +70,7 @@ function drawSections(track: HTMLElement, attachments: AttachmentView[], base: O
     track.append(s);
     return s;
   });
+  if (sections.length > 1) base.cleanups.push(watchTableScroll(track, "Attachments"));
   return { sections, paged };
 }
 

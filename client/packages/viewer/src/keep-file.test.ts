@@ -159,9 +159,11 @@ describe("a post with several files that gets another width", () => {
   it("stops with the post", () => {
     const p = post();
     p.resize(900);
+    const watching = resized.length;
+    expect(watching).toBe(2); // the file you are on, and whether the row scrolls
     p.viewer.destroy();
-    expect(stopped).toBe(1);
+    expect(stopped).toBe(watching);
     p.scrollPage(1100);
-    expect(resized).toHaveLength(1);
+    expect(resized).toHaveLength(watching);
   });
 });

@@ -14,8 +14,9 @@ export function Notice({ message, onDone }: { message: NoticeMessage | null; onD
   useEffect(() => {
     raise(ref.current, !!message);
     if (!message) return;
-    const t = setTimeout(onDone, 5000);
-    return () => clearTimeout(t);
+    // It waits for someone who is on its Undo.
+    const t = setInterval(() => !ref.current?.contains(document.activeElement) && onDone(), 5000);
+    return () => clearInterval(t);
     // host: the notice moved in or out of a dialog and is shown again there.
   }, [message, onDone, host]);
   const notice = (

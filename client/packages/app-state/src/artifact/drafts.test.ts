@@ -222,6 +222,17 @@ describe("taking another title", () => {
     expect(s.bodies()).toEqual([]);
   });
 
+  it("discards a draft whose first save lost its answer and that was renamed elsewhere", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    s.state.loseAnswers = true;
+    await expect(a.save(text)).rejects.toMatchObject({ offline: true });
+    s.state.loseAnswers = false;
+    Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
+    await a.discard();
+    expect(s.bodies()).toEqual([]);
+  });
+
   it.each(["before", "after"])("recognizes a rename %s a first save whose answer was lost", async (when) => {
     const s = draftServer(false);
     const a = await s.editor("t_1");

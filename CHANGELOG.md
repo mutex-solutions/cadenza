@@ -311,6 +311,32 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   draft is kept.
 - Web: the arrow keys move between the choices in Settings → Access, and focus stays on the choice you made.
 - When you widen what agents can read, the requests that this answers go away and the waiting agents hear it.
+- Web and phone: a long line of code in a canvas scrolls in its own box instead of moving the whole page.
+- Web and phone: Arabic and Hebrew text reads from the right, in the right order also next to numbers and English words.
+  On the web also while you type it, and in the canvas editor's Preview.
+- Web: a choice or an answer without spaces wraps inside its card, and headline numbers stay in their own box.
+- Web and phone: a wide diagram keeps a size you can read and scrolls. One with a mistake shows only its source, without a
+  "Syntax error" picture at the end of the page. A picture in a diagram's label is no longer asked for.
+- Web and phone: a very long axis title no longer squeezes the chart.
+- Web: a page you typed something in no longer reloads by itself for a picture of an added server. It asks you to reload.
+- Web and phone: an error page from a proxy in front of the server counts as "the server is away". The app shows what it
+  kept, and screens recover by themselves instead of showing a technical message.
+- Web and phone: a library that could not load because the server was away loads by itself once the server is back.
+- Web: more than six tabs of one server open on plain `http://`. A tab in the background asks for changes once a minute.
+- Web: an emailed link (an invite or a sign-in link) works when somebody else is signed in in that browser. It signs its own
+  person in; before, it did nothing. Text of a canvas open in another tab that was not saved yet is forgotten,
+  not saved into that person's account.
+- Web: a tab that waits at sign-in goes in by itself when you sign in in another tab.
+- Web: on a small screen, a Settings dialog opened from a scrolled page is in view.
+- Web: the canvas editor opened by its address has its button styles, and Preview shows tables, quotes and code as the
+  published canvas does.
+- Web: a table in a question has space between its columns, and a share request's buttons have space between their rows.
+- Web: the arrow keys choose what agents may read, also when pressed fast, scroll the list of keys, a picture gallery and
+  attachments side by side, and move between choices and between Write and Preview.
+- Web: focus lands somewhere after a control saves, closes or goes away, and a Settings message with Undo waits while its
+  Undo has focus. A search no longer reads out a count before its answer is in, or when it failed.
+- Web: key hints in menus, search and the command bar are easier to read.
+- Phone: Discard on a canvas draft works right away when the first save got no answer and the canvas was renamed elsewhere.
 - Web: text keeps its place while the fonts load, also in Vietnamese; now and then a line still breaks differently. The
   main font starts loading with the page.
 - `cadenza open` and the text inside a `.cadenza` file show a report's figures: tables, key numbers, checklists and chart data

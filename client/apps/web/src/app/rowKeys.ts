@@ -17,7 +17,9 @@ export function useRowKeys(root: RefObject<HTMLElement | null>, selector: string
     const items = el ? [...el.querySelectorAll<HTMLElement>(selector)] : [];
     const active = document.activeElement;
     const inside = !!el?.contains(active);
-    if (!items.length || !(inside || (opts.main && !inKeyList(active)))) return false;
+    // In a radio group the arrows choose.
+    const free = !inKeyList(active) && !active?.matches("input[type='radio']");
+    if (!items.length || !(inside || (opts.main && free))) return false;
     const at = items.findIndex((it) => it === active || it.contains(active));
     const start = at >= 0 ? at : items.findIndex((it) => it.matches("[aria-current]"));
     items[clamp(pick(Math.max(0, start), items.length), items.length)]?.focus();

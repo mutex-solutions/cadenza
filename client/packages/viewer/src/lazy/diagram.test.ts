@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { DIAGRAM_RULES } from "../blocks/diagramRules.ts";
+import { stripExternal } from "../blocks/svgsafe.ts";
 import { renderDiagram } from "./diagram.ts";
 
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div><img src="https://evil.test/pixel.png">Label</div></foreignObject><image href="https://evil.test/i.png"></image></svg>`;
@@ -17,7 +19,7 @@ describe("renderDiagram", () => {
       for (const n of nodes) added.push(typeof n === "string" ? n : new XMLSerializer().serializeToString(n));
       replace(...nodes);
     };
-    await renderDiagram(el, "graph TD; A-->B", "d1");
+    await renderDiagram(el, "graph TD; A-->B", "d1", DIAGRAM_RULES, stripExternal);
     expect(setHtml).not.toHaveBeenCalled();
     expect(added.join("")).toContain("Label");
     expect(added.join("")).not.toContain("evil.test");

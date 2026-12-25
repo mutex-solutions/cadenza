@@ -66,6 +66,31 @@ describe("the library after the server restarts", () => {
     services.sync.stop();
     services.library.stop();
   });
+
+  it("loads by itself when the server was away only for the first moment", async () => {
+    let down = true;
+    const up = (body: unknown) => () => {
+      if (down) throw new TypeError("connection refused");
+      return { body };
+    };
+    const stream = new Stream();
+    const { services } = makeServices(
+      { "GET /api/v1/threads": up({ threads: [] }), "GET /api/v1/library": up(libPage([libItem("t1")]).body) },
+      { eventSource: () => stream as unknown as EventSource, pollMs: 1000 },
+    );
+    await services.sync.start();
+    await services.library.reload();
+    expect(services.library.getState().error?.offline).toBe(true);
+    stream.onerror?.();
+    down = false;
+    // The browser asks again by itself.
+    stream.emit("open");
+    stream.emit("ready");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t1"]);
+    services.sync.stop();
+    services.library.stop();
+  });
 });
 
 describe("the library when this device opens", () => {

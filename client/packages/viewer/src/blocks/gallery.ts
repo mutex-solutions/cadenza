@@ -1,13 +1,14 @@
 /** The gallery block: numbered images with optional captions. */
 import { h } from "../dom.ts";
 import { image, isFileRef } from "../media.ts";
+import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx, ViewSlot } from "../types.ts";
 import { arr, obj, str } from "./values.ts";
 
 /** Draws a gallery; an image without a caption is named after the slot and its number. */
 export function gallery(ctx: Ctx, slot: ViewSlot): HTMLElement {
   const d = ctx.doc;
-  return h(
+  const el = h(
     d,
     "div",
     { class: "cz-gallery" },
@@ -23,4 +24,6 @@ export function gallery(ctx: Ctx, slot: ViewSlot): HTMLElement {
       );
     }),
   );
+  ctx.cleanups.push(watchTableScroll(el, slot.label || "Pictures"));
+  return el;
 }

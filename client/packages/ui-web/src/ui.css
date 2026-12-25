@@ -146,7 +146,7 @@
 }
 kbd.kh {
   font: 500 0.6875rem/1 var(--mono);
-  color: var(--muted);
+  color: var(--text2);
   padding: 0.1875rem 0.3125rem;
   border-radius: 0.25rem;
   background: var(--sheet3);

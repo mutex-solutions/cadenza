@@ -15,7 +15,7 @@ export interface SavedCopy {
 const CACHE_KEY = "sync:v1";
 
 /** The saved copy, or undefined when there is none or it can't be read. */
-export async function loadSavedCopy(storage: KV): Promise<SavedCopy | undefined> {
+async function loadSavedCopy(storage: KV): Promise<SavedCopy | undefined> {
   const saved = await storage.get<SavedCopy>(CACHE_KEY).catch(() => undefined);
   return saved && saved.v === 1 ? saved : undefined;
 }
@@ -37,10 +37,62 @@ export function underWhatShows(
 }
 
 /** Writes the saved copy; a failed write only costs the next cold start. */
-export function writeSavedCopy(storage: KV, copy: SavedCopy): Promise<void> {
+function writeSavedCopy(storage: KV, copy: SavedCopy): Promise<void> {
   return storage.set(CACHE_KEY, copy).catch(() => undefined);
 }
 
-export function deleteSavedCopy(storage: KV): Promise<void> {
+function deleteSavedCopy(storage: KV): Promise<void> {
   return storage.delete(CACHE_KEY);
+}
+
+/** Reads, writes and drops the saved copy of one engine. */
+export class CopyKeeper {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private saving: Promise<void> | null = null;
+  /** How many loads are still reading; nothing is written meanwhile, or it would replace what is being read. */
+  private reading = 0;
+
+  constructor(
+    private storage: KV,
+    private copy: () => SavedCopy,
+  ) {}
+
+  async load(): Promise<SavedCopy | undefined> {
+    this.reading++;
+    const saved = await loadSavedCopy(this.storage);
+    this.reading--;
+    return saved;
+  }
+
+  /** Saves once for all changes made in the same moment. */
+  saveSoon(): void {
+    this.timer ??= setTimeout(() => this.saveNow(), 0);
+  }
+
+  saveNow(): void {
+    this.cancel();
+    if (this.reading > 0) return;
+    const saving = writeSavedCopy(this.storage, this.copy());
+    this.saving = saving;
+    void saving.finally(() => {
+      if (this.saving === saving) this.saving = null;
+    });
+  }
+
+  /** Saves what still waits to be saved. */
+  finish(): void {
+    if (this.timer) this.saveNow();
+  }
+
+  /** Deletes the copy, after a save still on its way. */
+  async drop(): Promise<void> {
+    this.cancel();
+    await this.saving;
+    await deleteSavedCopy(this.storage);
+  }
+
+  private cancel(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
 }

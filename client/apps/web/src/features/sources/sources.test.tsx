@@ -230,6 +230,13 @@ describe("several sources in the library", () => {
     services.sources.stop();
   });
 
+  it("says there is no page for a source you don't have, as the page's heading", async () => {
+    history.replaceState(null, "", "/sources/gone.example/a/t1");
+    const { services } = makeServices(routes);
+    renderWith(<SourceArtifact params={{ source: "gone.example", id: "t1" }} />, services);
+    expect(screen.getByRole("heading", { level: 1, name: "There's no page at /sources/gone.example/a/t1." })).toBeTruthy();
+  });
+
   it("names the source in an artifact's path and in Who can read, and shows only that source from the path", async () => {
     withWork();
     history.replaceState(null, "", "/sources/work.example/a/t1");

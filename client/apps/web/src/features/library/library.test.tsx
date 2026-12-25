@@ -94,6 +94,40 @@ describe("full-page library", () => {
     expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find an artifact" }));
   });
 
+  it("keeps the last count until the answer to a search is in", async () => {
+    let answer: (() => void) | undefined;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        const q = new URL(c.url, "http://x").searchParams.get("q");
+        const page = libPage([libItem("t1", { title: "Checkout redesign" })], { matching: q ? 1 : 2, total: 2 });
+        return q ? new Promise((ok) => (answer = () => ok(page))) : page;
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "check" } });
+    await waitFor(() => expect(answer).toBeTruthy());
+    expect(screen.getByRole("status").textContent).not.toMatch(/of 2/);
+    act(() => answer!());
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/1 of 2 match “check”/));
+  });
+
+  it("reads out no count for a search that failed", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        if (new URL(c.url, "http://x").searchParams.get("q")) throw new TypeError("offline");
+        return routes["GET /api/v1/library"]();
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "missing" } });
+    await waitFor(() => expect(services.library.getState().error).toBeTruthy());
+    expect(document.querySelector(".lt-sub[role=status]")!.textContent).not.toMatch(/match “missing”/);
+  });
+
   it("folds a machine group from its heading, and keeps it folded", async () => {
     const { services } = makeServices(routes);
     const view = renderWith(<LibraryPage />, services);

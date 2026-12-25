@@ -29,6 +29,19 @@
 .cz-file-title {
   overflow-wrap: anywhere;
 }
+/* Each paragraph reads in the direction of its own first letter, so Arabic and Hebrew start on the right. */
+.cz-col h1,
+.post-head h2,
+.cz-choice-text,
+.cz-answered-text,
+.reply > div,
+.agent-reply > div,
+:is(.post-summary, .cz-md, .cz-ask-q, .cz-asked, .cz-about) :is(p, li, blockquote, h1, h2, h3, h4, h5, h6, th, td) {
+  unicode-bidi: plaintext;
+}
+.cz-ask .cz-choice-text {
+  text-align: start;
+}
 .cz-col h1 {
   margin: 1rem 0 0.25rem;
   font-size: 2rem;
@@ -430,6 +443,8 @@ video.cz-inline-img {
 }
 .cz-answered-text {
   flex: 1 1 13.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .cz-deliv {
   display: flex;
@@ -654,6 +669,7 @@ video.cz-inline-img {
 .cz-md {
   line-height: 1.6;
 }
+.post-summary pre,
 .cz-md pre {
   overflow-x: auto;
   padding: 0.75rem;
@@ -858,7 +874,15 @@ video.cz-inline-img {
   font-size: 1rem;
   line-height: 1.65;
 }
-.post-summary blockquote {
+/* Preview shows the draft outside the viewer's root, which names the colors and the font its Markdown rules use. */
+.cz-editor .cz-md {
+  --_line: var(--line);
+  --_surface: var(--sheet2);
+  --_accent: var(--pencil);
+  --_mono: var(--mono);
+}
+.post-summary blockquote,
+.cz-editor .cz-md blockquote {
   margin: 0.5rem 0;
   padding-left: 0.875rem;
   border-left: 3px solid var(--line);
@@ -877,19 +901,22 @@ video.cz-inline-img {
   min-width: 0;
 }
 .post-summary table,
+:is(.cz-ask-q, .cz-asked, .cz-about) table,
 .cz-md table {
   font-size: 0.9375rem;
 }
 .post-summary th,
 .post-summary td,
+:is(.cz-ask-q, .cz-asked, .cz-about) :is(th, td),
 .cz-md th,
 .cz-md td {
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 .post-summary th,
+:is(.cz-ask-q, .cz-asked, .cz-about) th,
 .cz-md th {
   background: var(--sheet2);
   font-weight: 600;

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { filterTags, NO_FILTERS, removeTag, resultCount, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
@@ -9,9 +10,12 @@ export function ResultWords({ state, counts }: { state: LibraryState; counts: Al
   const { library } = useServices();
   const machineName = useMachineName(state);
   const f = state.filters;
+  // Until this search is answered, also when it failed, the last count stays, or a wrong one would be read out.
+  const said = useRef("");
+  if (!state.loading && !state.error) said.current = resultCount(counts, f.q);
   return (
     <>
-      <span className="cnt">{resultCount(counts, f.q)}</span>
+      <span className="cnt">{said.current}</span>
       {filterTags(f, machineName).map((t) => (
         <span key={t.key} className="tag">
           {" · "}

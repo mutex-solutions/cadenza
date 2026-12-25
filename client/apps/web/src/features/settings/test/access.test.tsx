@@ -36,6 +36,54 @@ describe("Settings → Access", () => {
     expect(screen.queryByText(/still readable through/)).toBeNull();
   });
 
+  it("saves the last of several quick picks, and Undo goes back to the first", async () => {
+    const answers: (() => void)[] = [];
+    let level = 2;
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/access": () => ({ body: { level } }),
+        "POST /api/v1/access/level": (c) =>
+          new Promise((ok) =>
+            answers.push(() => {
+              level = (c.body as { level: number }).level;
+              ok({ body: { level, grants: [] } });
+            }),
+          ),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    const at = (n: number) => screen.getAllByRole<HTMLInputElement>("radio")[n - 1]!;
+    await screen.findByRole("radio", { name: /2\. Same computer/ });
+    await waitFor(() => expect(at(2).checked).toBe(true));
+    const sent = () => f.of("POST", "/api/v1/access/level").map((c) => (c.body as { level: number }).level);
+    fireEvent.click(at(3));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(at(3).matches(":disabled")).toBe(false);
+    fireEvent.click(at(4));
+    fireEvent.click(at(1));
+    expect(at(1).checked).toBe(true);
+    answers[0]!();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]!();
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent()).toEqual([3, 1, 2]));
+  });
+
+  it("shows the server's level again when a pick can't be saved", async () => {
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/access": () => ({ body: { level: 2 } }),
+        "POST /api/v1/access/level": () => ({ status: 500, body: { error: { kind: "internal", message: "No room" } } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    const same = await screen.findByRole<HTMLInputElement>("radio", { name: /2\. Same computer/ });
+    await waitFor(() => expect(same.checked).toBe(true));
+    fireEvent.click(screen.getByRole("radio", { name: /1\. Own work/ }));
+    expect(await screen.findByText(/No room/)).toBeTruthy();
+    expect(same.checked).toBe(true);
+  });
+
   it("chooses whether agents edit each other's work, and undoes", async () => {
     let agents_edit = "own";
     const { services, f } = makeServices(

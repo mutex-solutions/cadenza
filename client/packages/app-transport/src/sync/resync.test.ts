@@ -87,6 +87,56 @@ describe("SyncEngine catching up", () => {
     sync.stop();
   });
 
+  it.each([
+    ["stream", 0],
+    ["stream", 3],
+    ["polling", 3],
+  ])("tells once the server answers when it was away at the start (%s, saved change %i)", async (how, cursor) => {
+    const f = fakeFetch({ ...threads, "GET /api/v1/events": () => ({ body: { events: [], last: cursor } }) });
+    const { server, fetchFn } = restartable(f.fetch);
+    server.down = true;
+    const onResync = vi.fn();
+    const sync = new SyncEngine({
+      client: createClient({ fetch: fetchFn }),
+      storage: memoryStorage(cursor ? { "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor } } : {}),
+      eventSource: how === "stream" ? (u) => new FakeES(u) : null,
+      pollMs: 1000,
+      onResync,
+    });
+    await sync.start();
+    // The browser asks for the stream until it gives up.
+    for (let i = 0; i < 3; i++) FakeES.last?.onerror?.({} as never);
+    await flush(10);
+    expect(sync.getState().connection).toBe("offline");
+    expect(onResync).not.toHaveBeenCalled();
+    server.down = false;
+    await flush(2000);
+    expect(onResync).toHaveBeenCalledTimes(1);
+    await flush(5000);
+    expect(onResync).toHaveBeenCalledTimes(1);
+    sync.stop();
+  });
+
+  it("tells once when the first stream failed and the browser's own retry opened it", async () => {
+    const f = fakeFetch(threads);
+    const onResync = vi.fn();
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: (u) => new FakeES(u),
+      onResync,
+    });
+    await sync.start();
+    const es = FakeES.last!;
+    es.onerror?.({} as never);
+    es.emit("open");
+    es.emit("ready");
+    await flush();
+    expect(sync.getState().connection).toBe("live");
+    expect(onResync).toHaveBeenCalledTimes(1);
+    sync.stop();
+  });
+
   it("tells when the stream cannot replay what was missed", async () => {
     const f = fakeFetch(threads);
     const onResync = vi.fn();

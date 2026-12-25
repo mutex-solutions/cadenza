@@ -73,7 +73,9 @@ export default function SettingsPage({ params }: RouteProps) {
   if (key && !picked && show)
     return (
       <div className="lib-msg">
-        <p>{S.app.notFound(`/settings/${params["*"]}`)}</p>
+        <p role="heading" aria-level={1}>
+          {S.app.notFound(`/settings/${params["*"]}`)}
+        </p>
         <Link to="/">{S.app.goLibrary}</Link>
       </div>
     );

@@ -20,9 +20,11 @@ const CSS = `
 .cz-place{margin:0 0 28px}.cz-slot+.cz-place{margin-top:-8px}.cz-place:empty{display:none}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
 .cz-md,.cz-root p,.cz-root li{overflow-wrap:anywhere;min-width:0}
+.cz-md,.cz-root :is(p,li,h1,h2,h3,h4,h5,h6,th,td,figcaption,.cz-metric-label){unicode-bidi:plaintext}
+.cz-md pre{overflow-x:auto}
 .cz-md-scroll{overflow-x:auto;margin:12px 0}
 .cz-md-scroll table{border-collapse:collapse;overflow-wrap:normal}
-.cz-md th,.cz-md td{padding:6px 12px;border:1px solid var(--_line);text-align:left;vertical-align:top}
+.cz-md th,.cz-md td{padding:6px 12px;border:1px solid var(--_line);text-align:start;vertical-align:top}
 .cz-md th{background:var(--_surface);font-weight:600}
 .cz-md a,.cz-links a{color:var(--_accent)}
 .cz-md pre,.cz-md code{font-family:var(--_mono);font-size:.9em}
@@ -61,15 +63,15 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-chart-canvas,.cz-chart-canvas.vega-embed{display:block;width:100%;box-sizing:border-box;padding:16px 16px 10px;border:1px solid var(--_line);border-radius:var(--_r)}
 .cz-chart-canvas svg,.cz-diagram-canvas svg{max-width:100%;height:auto}
 .cz-table-wrap{overflow-x:auto;border:1px solid var(--_line);border-radius:var(--_r)}
-.cz-table-wrap:focus-visible,.cz-md-scroll:focus-visible{outline:2px solid var(--cz-accent,var(--pencil,var(--_accent)));outline-offset:-2px}
+.cz-table-wrap:focus-visible,.cz-md-scroll:focus-visible,.cz-diagram-canvas:focus-visible{outline:2px solid var(--cz-accent,var(--pencil,var(--_accent)));outline-offset:-2px}
 .cz-table{border-collapse:collapse;width:100%;font:13px/1.5 var(--_mono)}
-.cz-table th,.cz-table td{padding:9px 12px;border-bottom:1px solid var(--_line);text-align:left;vertical-align:top}
+.cz-table th,.cz-table td{padding:9px 12px;border-bottom:1px solid var(--_line);text-align:start;vertical-align:top}
 .cz-table th{background:var(--_surface);font-weight:500;font-size:12px;color:var(--_muted)}
 .cz-table tr:last-child td{border-bottom:0}
 .cz-text-file pre{margin:0 0 8px;padding:12px;max-height:480px;overflow:auto;border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);font:13px/1.55 var(--_mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .cz-table .cz-num{text-align:right;font-variant-numeric:tabular-nums}
 .cz-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);overflow:hidden}
-.cz-metric{padding:14px 12px 14px 14px;box-shadow:-1px 0 0 var(--_line),0 -1px 0 var(--_line);display:flex;flex-direction:column;gap:2px;min-width:0}
+.cz-metric{padding:14px 12px 14px 14px;box-shadow:-1px 0 0 var(--_line),0 -1px 0 var(--_line);display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 .cz-metric-label{font-size:12px;color:var(--_muted)}
 .cz-metric-value{font-size:27px;line-height:34px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .cz-unit{font-size:14px;font-weight:500;color:var(--_muted)}

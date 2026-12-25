@@ -64,6 +64,11 @@ select {
   color: inherit;
   text-rendering: inherit;
 }
+/* Typed text reads in the direction of its own first letter, as it will once it is shown. */
+input,
+textarea {
+  unicode-bidi: plaintext;
+}
 button {
   cursor: pointer;
   background: none;

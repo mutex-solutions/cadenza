@@ -8,7 +8,7 @@ import { S } from "@cadenza/strings";
 import { SHARED_PATH } from "../../features/sharing/path.ts";
 import { setCommandBar, setKeysHelp } from "../help.ts";
 import type { KeyHandlers } from "../keyHandlers.ts";
-import { land } from "../land.ts";
+import { land, LIBRARY_ROW } from "../land.ts";
 import { sidebarPref } from "../prefs.ts";
 import { artifactPath, canGoBack, navigate } from "../router.tsx";
 import { inKeyList } from "../keyList.ts";
@@ -33,7 +33,6 @@ export interface ShellKeysFor extends ShellScreen, Pick<Services, "toaster" | "l
 const LINE = 64;
 
 // Where focus lands after a jump: the first that is on the page.
-const ROW = ".lib-main .lib-list:not([aria-busy='true']) [data-row][tabindex='0']";
 const TITLE = "#main h1[tabindex='-1']";
 const SECTION = "#main [data-keylist] a[aria-current='page']";
 const SECTIONS = "#main nav[data-keylist] a";
@@ -83,7 +82,7 @@ function leave(reading: boolean): boolean | void {
   if (bar) bar.click();
   else if (reading) navigate("/");
   else return false;
-  const arrive = () => land(was, ROW, SECTIONS);
+  const arrive = () => land(was, LIBRARY_ROW, SECTIONS);
   // A back link that uses the browser's Back leaves later: landing now would take a link on this screen.
   if (location.pathname === before) window.addEventListener("popstate", arrive, { once: true });
   else arrive();
@@ -143,11 +142,11 @@ export function shellKeys({ reading, editing, rows, currentId, toaster, library,
       if (!canGoBack()) return leave(reading);
       const was = cameFrom();
       history.back();
-      land(was, ROW, SECTION, TITLE);
+      land(was, LIBRARY_ROW, SECTION, TITLE);
     },
 
-    "go-library": () => toLibrary(false, false, ROW),
-    "go-inbox": () => toLibrary(true, false, ROW, ".lib-main .chip.need"),
+    "go-library": () => toLibrary(false, false, LIBRARY_ROW),
+    "go-inbox": () => toLibrary(true, false, LIBRARY_ROW, ".lib-main .chip.need"),
     "go-recent": () => toLibrary(false, true, ".lib-main .recent a.row", ".lib-main .recent-chip"),
     "go-shared": () => go(SHARED_PATH, "#main [data-keylist] a", TITLE),
     settings: () => go("/settings", SECTION, SECTIONS),

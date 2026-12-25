@@ -170,11 +170,12 @@ test("Send all and then Approve while it is on its way sends a comment once", as
   });
   await page.locator(".cz-qbar").getByRole("button", { name: "Send all" }).click();
   await page.waitForTimeout(100);
-  await page.getByRole("button", { name: "Approve" }).click();
-  await page.waitForTimeout(3500);
-  const v = await replies(cadenza.owner, p.thread);
-  console.log("OBS approve during send:", JSON.stringify(v.replies));
-  expect(v.replies.filter((r) => r.text === "Only once please")).toHaveLength(1);
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  const sent = async () => (await replies(cadenza.owner, p.thread)).replies.filter((r) => r.text === "Only once please").length;
+  await expect.poll(sent, { timeout: 15_000 }).toBe(1);
+  // Time for a second one to come.
+  await page.waitForTimeout(2000);
+  expect(await sent()).toBe(1);
 });
 
 test("two tabs: both show the queue, and both sending gives one answer each", async ({ app, page, context, cadenza }) => {

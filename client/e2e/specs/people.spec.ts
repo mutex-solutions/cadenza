@@ -70,6 +70,9 @@ guideCase(
     // A Public server where Alex Le sent you a canvas (seed-people.ts).
     const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem").filter({ hasText: "Alex Le" });
     await expect(card).not.toContainText("Launch checklist");
+    // Rows of buttons keep a space between them when they wrap.
+    const buttons = card.getByRole("button", { name: "Decline" }).locator("..");
+    expect(await buttons.evaluate((el) => parseFloat(getComputedStyle(el).rowGap))).toBeGreaterThan(4);
     await card.getByRole("button", { name: "Show title" }).click();
     await expect(card).toContainText("Launch checklist");
     await card.getByRole("button", { name: "Decline" }).click();

@@ -159,6 +159,16 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
   return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
 }
 
+/** What a proxy says while the server behind it is away; Traefik answers 404, Cloudflare 520 to 530. */
+const isAway = (status: number) => status === 404 || (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+
+/** Something in between answered, not Cadenza: like no answer at all, so the apps show what they kept and try again. */
+const answeredByAnother = (name: EndpointName) =>
+  // The proxy may have passed a change on before it gave up.
+  endpoints[name].method === "GET"
+    ? new ApiError("offline", "The Cadenza server isn't answering right now", 0, "try again in a moment")
+    : noAnswer(name);
+
 /** Seconds from a Retry-After header given in seconds; undefined when missing or unreadable. */
 function retryAfterHeader(h: string | null): number | undefined {
   if (!h || !/^\s*\d+\s*$/.test(h)) return undefined;
@@ -276,13 +286,18 @@ export function createClient(opts: ClientOptions = {}): Client {
         csrf.learn(undefined);
         opts.onUnauthorized?.();
       }
-      throw err;
+      throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
     }
     const text = await res.text().catch((err: unknown) => {
       throw isAbort(err) ? err : noAnswer(name);
     });
     if (!text) return undefined as Output<N>;
-    const out = JSON.parse(text) as Output<N>;
+    let out: Output<N>;
+    try {
+      out = JSON.parse(text) as Output<N>;
+    } catch {
+      throw answeredByAnother(name);
+    }
     if (name === "me") csrf.learn((out as { csrf?: string }).csrf || undefined);
     return out;
   }

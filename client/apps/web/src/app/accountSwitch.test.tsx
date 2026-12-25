@@ -316,6 +316,37 @@ it("tells the other sources of missed sign-outs when the browser is back online"
   expect(retry).toHaveBeenCalledTimes(1);
 });
 
+describe("an emailed link while someone is signed in", () => {
+  const finish = "POST /api/v1/auth/email/finish";
+  beforeEach(() => history.replaceState(null, "", "/signin/email#token=tok1"));
+
+  it("signs its own person in, and keeps nothing of the one before", async () => {
+    localStorage.setItem("cadenza.account", "ana");
+    localStorage.setItem(RECENT_KEY, serializeRecent([opened("Ana's salary review")]));
+    const w = world("ana");
+    w.routes[finish] = () => {
+      w.at.account = "ben";
+      return { body: { token: "t", expires: 1 } };
+    };
+    const { services, f } = makeServices(w.routes);
+    renderWith(<App />, services);
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    expect(f.of("POST", "/api/v1/auth/email/finish").map((c) => c.body)).toEqual([{ token: "tok1" }]);
+    expect(localStorage.getItem("cadenza.account")).toBe("ben");
+    expect(localStorage.getItem(RECENT_KEY) ?? "").not.toContain("salary");
+    expect(location.hash).toBe("");
+  });
+
+  it("says so when the link no longer works, and leaves that person signed in", async () => {
+    const { at } = start({
+      [finish]: () => ({ status: 401, body: { error: { kind: "unauthorized", message: "This link no longer works" } } }),
+    });
+    expect(await screen.findByText(/This link no longer works/)).toBeTruthy();
+    expect(at.account).toBe("ana");
+    expect(localStorage.getItem("cadenza.signout-owed")).toBeNull();
+  });
+});
+
 describe("another tab", () => {
   const tell = (key: string, oldValue: string | null, newValue: string | null) =>
     act(async () => void window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue })));
@@ -325,6 +356,25 @@ describe("another tab", () => {
     await screen.findByText(/Nothing here yet/);
     await tell("cadenza.signedIn", "1", null);
     expect(await screen.findByLabelText("Password")).toBeTruthy();
+  });
+
+  it("signing in signs in this one, when it waits at sign-in", async () => {
+    const { at } = start();
+    await screen.findByText(/Nothing here yet/);
+    await tell("cadenza.signedIn", "1", null);
+    await screen.findByLabelText("Password");
+    at.account = "ana";
+    await tell("cadenza.signedIn", null, "1");
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+  });
+
+  it("signing in leaves this one's page alone when it is signed in already", async () => {
+    const { f } = start();
+    await screen.findByText(/Nothing here yet/);
+    const asked = f.of("GET", "/api/v1/me").length;
+    await tell("cadenza.signedIn", null, "1");
+    expect(f.of("GET", "/api/v1/me")).toHaveLength(asked);
   });
 
   it("letting someone else in starts this one over, without the offline copy or half-written answers", async () => {
@@ -340,5 +390,24 @@ describe("another tab", () => {
     expect(storage.dump()["sync:v1"]).toBeUndefined();
     expect(sessionStorage.getItem("cadenza.answer.q1")).toBeNull();
     expect(words.read(HOME, "answer", "q2")).toBe("Ben's");
+  });
+
+  it("letting someone else in saves nothing of an open canvas into their account", async () => {
+    // The page goes with the reload, and an editor saves then.
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => void window.dispatchEvent(new Event("pagehide")));
+    const { f } = start({ "POST /api/v1/drafts": offline });
+    await screen.findByText(/Nothing here yet/);
+    await openCanvas("Ana's plan");
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1));
+    await screen.findByText(/Not saved/);
+    // The other tab forgets this person's words before it names the next one, whose own words stay.
+    localStorage.setItem("cadenza.unsent-mark/", "ben is here");
+    localStorage.setItem("cadenza.unsent/home/draft/ben", "{}");
+    await tell("cadenza.account", "ana", "ben");
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((ok) => setTimeout(ok)));
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    expect(localStorage.getItem("cadenza.unsent/home/draft/ben")).toBe("{}");
   });
 });

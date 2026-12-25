@@ -35,7 +35,9 @@ function useWide(): boolean {
 function NotFound({ path }: { path: string }) {
   return (
     <div className="lib-msg">
-      <p>{S.app.notFound(path)}</p>
+      <p role="heading" aria-level={1}>
+        {S.app.notFound(path)}
+      </p>
       <Link to="/">{S.app.goLibrary}</Link>
     </div>
   );

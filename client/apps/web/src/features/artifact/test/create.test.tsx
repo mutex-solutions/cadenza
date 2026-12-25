@@ -281,6 +281,24 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(location.pathname).toBe("/a/t9"));
   });
 
+  it("leaves focus on the tab picked while the draft loads", async () => {
+    let answer: (() => void) | undefined;
+    const { services } = makeServices({
+      "GET /api/v1/drafts": () => new Promise((ok) => (answer = () => ok(noDrafts["GET /api/v1/drafts"]()))),
+      "GET /api/v1/threads/t1": () => ({ body: ownView("canvas") }),
+    });
+    renderWith(<CanvasEditor id="t1" />, services);
+    const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Title" });
+    const write = screen.getByRole("tab", { name: "Write" });
+    act(() => write.focus());
+    fireEvent.keyDown(write, { key: "ArrowRight" });
+    await waitFor(() => expect(answer).toBeTruthy());
+    expect(title.disabled).toBe(true);
+    answer!();
+    await waitFor(() => expect(title.disabled).toBe(false));
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Preview" }));
+  });
+
   it("picks up your saved draft of a canvas", async () => {
     const { services } = makeServices({
       "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d_3", artifact_id: "t1", title: "Rules", updated_at: 1 }] } }),

@@ -172,6 +172,16 @@ describe("Dialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("with nothing to press in it, puts focus on what it says, so the arrows can scroll it", () => {
+    render(
+      <Dialog title="Keys" onClose={() => {}}>
+        <p>A long list</p>
+      </Dialog>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Keys" }));
+    expect(document.activeElement?.textContent).toBe("A long list");
+  });
+
   it("returns focus to its opener also when a field in it takes focus by itself", () => {
     const page = (open: boolean) => (
       <>

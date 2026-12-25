@@ -4,7 +4,7 @@
 export class ApiError extends Error {
   readonly kind: string;
   readonly fix: string | undefined;
-  /** HTTP status; 0 when the server could not be reached. */
+  /** HTTP status; 0 when the server could not be reached, also when a proxy says so. */
   readonly status: number;
   /** Existing artifact a conflict is about, when the server names one. */
   readonly artifactId: string | undefined;
