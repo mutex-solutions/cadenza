@@ -9,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -377,60 +376,6 @@ func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, o
 	}
 	_, err = rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, q.ThreadID, old.ID, now))
 	return err
-}
-
-// QuestionState is what `cadenza wait` reports. It does not block; the HTTP
-// layer waits for events and calls it again. Handing over an answer does not
-// pick it up: the agent acknowledges it (responses-ack) once its files are
-// saved, and an answer the owner took back meanwhile is then "not found".
-func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (WaitOutput, *Question, error) {
-	q, err := s.store.GetQuestion(ctx, a.Owner, questionID)
-	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return WaitOutput{}, nil, err
-	}
-	rep, aerr := s.currentAnswer(ctx, q)
-	if aerr != nil {
-		return WaitOutput{}, nil, aerr
-	}
-	// An answer for this session is its own to read, as in its inbox.
-	mine := rep != nil && rep.SessionID == a.SessionID
-	if mine {
-		if mine, err = newReader(s.store, a).gets(ctx, rep.ThreadID); err != nil {
-			return WaitOutput{}, nil, err
-		}
-		if !mine {
-			return WaitOutput{}, nil, lostEditing(rep.ThreadID)
-		}
-	}
-	if !mine {
-		n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true,
-			asker: q != nil && q.SessionID == a.SessionID}
-		if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
-			return s.inThread(ctx, s.store, a, g, n)
-		}); err != nil {
-			return WaitOutput{}, nil, s.askedInDeleted(ctx, a, q, err)
-		}
-		if rep, err = s.answerAsHistory(ctx, rep); err != nil {
-			return WaitOutput{}, nil, err
-		}
-	}
-	out := WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
-	if q.Status != librarydomain.QuestionAnswered {
-		return out, q, nil
-	}
-	if rep == nil {
-		// Taken back between the two reads: the question is open again.
-		out.Status = librarydomain.QuestionOpen
-		return out, q, nil
-	}
-	resp, err := s.toResponse(ctx, a.Owner, rep, q)
-	if err != nil {
-		return out, q, err
-	}
-	// Only a session that got the first answer has something to redo.
-	resp.Correction = resp.Correction && mine
-	out.Answer = &resp
-	return out, q, nil
 }
 
 // plannedAsk is a question and the decision version it gets, if any.

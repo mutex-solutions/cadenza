@@ -43,53 +43,16 @@ type Store interface {
 // Run runs every test against stores made by open. Each call to open must
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
-	for name, fn := range storeTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	groups := []func() map[string]func(*testing.T, Store){
+		storeTests, jointEditTests, filePurgeTests, copyPurgeTests,
+		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
+		draftTests, fileKeepingTests, undeleteTests, editingTests,
+		permissionTests, archiveTests, sharingTests, clientTests,
 	}
-	for name, fn := range jointEditTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range filePurgeTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range copyPurgeTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range fileLossTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range exportFileTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range askEndTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range agentArchiveTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range draftTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range fileKeepingTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range undeleteTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range editingTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range permissionTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range archiveTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range sharingTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
-	}
-	for name, fn := range clientTests() {
-		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	for _, tests := range groups {
+		for name, fn := range tests() {
+			t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+		}
 	}
 	Search(t, open)
 }

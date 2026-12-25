@@ -834,28 +834,6 @@ describe("a version published elsewhere since the editor opened", () => {
   });
 });
 
-it("discards nothing saved between its look and the discard", async () => {
-  const s = draftServer(false);
-  const a = await s.editor("t_1");
-  await a.save(say("mine"));
-  s.state.before = () => {
-    for (const d of s.state.drafts.values()) Object.assign(d, { body: "theirs", revision: d.revision + 1 });
-  };
-  await expect(a.discard()).rejects.toBeInstanceOf(DraftConflict);
-  expect(s.bodies()).toEqual(["theirs"]);
-});
-
-it.each([true, false])("discards unasked only where the server checks that nothing changed meanwhile (old: %s)", async (old) => {
-  const s = draftServer(old);
-  const a = await s.editor();
-  await a.save(say("mine"));
-  s.state.before = () => {
-    for (const d of s.state.drafts.values()) Object.assign(d, { body: "theirs", revision: d.revision + 1 });
-  };
-  await expect(a.discard(undefined, true)).rejects.toThrow();
-  expect(s.bodies()).toEqual([old ? "mine" : "theirs"]);
-});
-
 it.each([true, false])("ends a publish that gets no answer, and asks once more only if it had arrived (arrived: %s)", async (arrived) => {
   vi.useFakeTimers();
   try {

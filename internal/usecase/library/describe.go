@@ -47,24 +47,8 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 		}
 		info.Agent, info.Machine = asker.Agent, asker.Machine
 	case eventlogdomain.EventQuestionAsked:
-		q, err := s.store.GetQuestion(ctx, e.Owner, e.RefID)
-		if err != nil {
+		if err := s.describeQuestion(ctx, e, &info); err != nil {
 			return info, err
-		}
-		info.Waiting, info.Review = q.Waiting, q.Review
-		if q.ByGrant {
-			// Another agent than the one that made the artifact asks.
-			if info.Agent, info.Machine, err = s.sessionLabel(ctx, e.Owner, q.SessionID); err != nil {
-				return info, err
-			}
-		}
-		if q.NotifyTitle != "" {
-			info.Title = q.NotifyTitle
-		}
-		if q.Ordinal > 0 {
-			if info.Questions, err = s.sentWith(ctx, q); err != nil {
-				return info, err
-			}
 		}
 	case eventlogdomain.EventPostAdded:
 		p, err := s.store.GetPost(ctx, e.Owner, e.RefID)
@@ -84,6 +68,30 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 		}
 	}
 	return info, nil
+}
+
+// describeQuestion fills in who asks, what the notification is titled and what was sent with the question.
+func (s *Service) describeQuestion(ctx context.Context, e eventlogdomain.Event, info *EventInfo) error {
+	q, err := s.store.GetQuestion(ctx, e.Owner, e.RefID)
+	if err != nil {
+		return err
+	}
+	info.Waiting, info.Review = q.Waiting, q.Review
+	if q.ByGrant {
+		// Another agent than the one that made the artifact asks.
+		if info.Agent, info.Machine, err = s.sessionLabel(ctx, e.Owner, q.SessionID); err != nil {
+			return err
+		}
+	}
+	if q.NotifyTitle != "" {
+		info.Title = q.NotifyTitle
+	}
+	if q.Ordinal > 0 {
+		if info.Questions, err = s.sentWith(ctx, q); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // describeAsk fills in the question a post asks: a question post (a

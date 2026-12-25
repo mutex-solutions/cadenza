@@ -170,7 +170,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		return ShowOutput{}, err
 	}
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version()}
-	asked, _, err := s.postQuestions(ctx, r, rec, a, t, pl, to.hand == handEdit)
+	asked, _, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
 	}

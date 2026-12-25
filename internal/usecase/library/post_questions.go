@@ -206,8 +206,10 @@ func adviceLine(d QuestionDetail) string {
 // postQuestions asks what a post asks, in the post's transaction: its
 // template's question or review, then the questions sent with it. It returns
 // the first, if any, and the ids of the others.
-func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, pl postPlan, byGrant bool) (*Question, []string, error) {
+func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, pl postPlan) (*Question, []string, error) {
 	now, post := pl.post.CreatedAt, pl.post
+	// Another agent than the one that made the artifact posts by a grant, and so asks by it.
+	byGrant := post.ByGrant
 	n := len(pl.in.Questions)
 	if pl.question != nil {
 		n++

@@ -54,6 +54,21 @@ export interface LibraryScreenProps {
 }
 
 /** The library: every source merged, with filters, share requests, pull to refresh and a row menu on long-press. */
+/** What a group's head and foot do: fold, show more or fewer, sign in. */
+function useBoxActions(fold: BoxActions["fold"], { onSignIn, selected }: Pick<LibraryScreenProps, "onSignIn" | "selected">): BoxActions {
+  const { library } = useShell().sources;
+  return useMemo<BoxActions>(
+    () => ({
+      signIn: onSignIn,
+      fold,
+      toggle: (source, box) => library.toggleBox(source, box),
+      more: (source, box) => void library.showMore(source, box),
+      fewer: (source, box) => library.showFewer(source, box, selected?.source === source ? selected.id : undefined),
+    }),
+    [library, fold, onSignIn, selected],
+  );
+}
+
 export function LibraryScreen(props: LibraryScreenProps) {
   const { colors } = useTheme();
   const { sources, toast, recent } = useShell();
@@ -71,7 +86,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
     },
     [recent, setFilter],
   );
-  const { selected, onSignIn } = props;
+  const { selected } = props;
   const { folded, toggle } = useFolded();
   const { always, fold, showNew, forget } = useAlwaysShown(state, selected, toggle);
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
@@ -85,16 +100,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const hidden = signedOut.length > 0;
   const rows = useMemo(() => (hidden ? [] : listedRows(view.rows, state.filter)), [hidden, view.rows, state.filter]);
   const into = useBringIntoView(list, rows);
-  const boxes = useMemo<BoxActions>(
-    () => ({
-      signIn: onSignIn,
-      fold,
-      toggle: (source, box) => sources.library.toggleBox(source, box),
-      more: (source, box) => void sources.library.showMore(source, box),
-      fewer: (source, box) => sources.library.showFewer(source, box, selected?.source === source ? selected.id : undefined),
-    }),
-    [sources.library, fold, onSignIn, selected],
-  );
+  const boxes = useBoxActions(fold, props);
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
 

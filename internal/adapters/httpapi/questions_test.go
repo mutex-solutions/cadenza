@@ -62,6 +62,34 @@ func wantQuestionFields(t *testing.T, q1, q2 spec.QuestionView) {
 	}
 }
 
+// answerEach is one send with an answer to each question: a choice, a
+// decision on every second one, and the last skipped.
+func answerEach(ids []string) spec.SendAnswersInput {
+	send := spec.SendAnswersInput{SendID: "send-0001"}
+	for i, id := range ids {
+		a := spec.QueuedAnswer{QuestionID: id, Choice: "A"}
+		if i%2 == 1 {
+			a = spec.QueuedAnswer{QuestionID: id, Decision: spec.DecisionApprove}
+		}
+		send.Answers = append(send.Answers, a)
+	}
+	last := len(ids) - 1
+	send.Answers[last] = spec.QueuedAnswer{QuestionID: ids[last], Skip: true}
+	return send
+}
+
+// wantSameReceipt: sending the same answers again returns the first receipt, replayed.
+func wantSameReceipt(t *testing.T, receipt, again spec.SendAnswersOutput) {
+	t.Helper()
+	if len(receipt.Replies) != 60 || receipt.Open != 0 || receipt.Replayed || !again.Replayed || len(again.Replies) != 60 || again.Replies[0].ReplyID != receipt.Replies[0].ReplyID {
+		t.Fatalf("receipt %+v, retry %+v", receipt, again)
+	}
+	// The receipt names who got each answer, the first time and again.
+	if to, re := receipt.Replies[0].To, again.Replies[0].To; to == nil || re == nil || to.SessionID == "" || *to != *re {
+		t.Fatalf("who got it: %+v, on the retry %+v", to, re)
+	}
+}
+
 // sendAllAnswers sends an answer to each of the 60 questions in one call,
 // twice, and then the same id with other answers.
 func sendAllAnswers(t *testing.T, h *harness, owner, agent string, out spec.ShowOutput) {
@@ -71,15 +99,7 @@ func sendAllAnswers(t *testing.T, h *harness, owner, agent string, out spec.Show
 	if st.Status != spec.AnswersOpen || st.Open != 60 {
 		t.Fatalf("before answers: %+v", st)
 	}
-	send := spec.SendAnswersInput{SendID: "send-0001"}
-	for i, id := range out.QuestionIDs {
-		a := spec.QueuedAnswer{QuestionID: id, Choice: "A"}
-		if i%2 == 1 {
-			a = spec.QueuedAnswer{QuestionID: id, Decision: spec.DecisionApprove}
-		}
-		send.Answers = append(send.Answers, a)
-	}
-	send.Answers[59] = spec.QueuedAnswer{QuestionID: out.QuestionIDs[59], Skip: true}
+	send := answerEach(out.QuestionIDs)
 	sendPath := "/api/v1/threads/" + out.ThreadID + "/answers"
 	if code, _ := h.call(t, "POST", sendPath, agent, send, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
 		t.Fatalf("an agent sent answers for the owner: %d", code)
@@ -87,13 +107,7 @@ func sendAllAnswers(t *testing.T, h *harness, owner, agent string, out spec.Show
 	var receipt, again spec.SendAnswersOutput
 	h.mustCall(t, "POST", sendPath, owner, send, &receipt)
 	h.mustCall(t, "POST", sendPath, owner, send, &again)
-	if len(receipt.Replies) != 60 || receipt.Open != 0 || receipt.Replayed || !again.Replayed || len(again.Replies) != 60 || again.Replies[0].ReplyID != receipt.Replies[0].ReplyID {
-		t.Fatalf("receipt %+v, retry %+v", receipt, again)
-	}
-	// The receipt names who got each answer, the first time and again.
-	if to, re := receipt.Replies[0].To, again.Replies[0].To; to == nil || re == nil || to.SessionID == "" || *to != *re {
-		t.Fatalf("who got it: %+v, on the retry %+v", to, re)
-	}
+	wantSameReceipt(t, receipt, again)
 	send.Answers = send.Answers[:1]
 	if code, e := h.call(t, "POST", sendPath, owner, send, nil); code != http.StatusConflict {
 		t.Fatalf("a send id reused for other answers: %d %+v", code, e)

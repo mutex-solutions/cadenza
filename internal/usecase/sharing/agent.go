@@ -198,15 +198,8 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		if done, err = answered(ctx, r, earlier, req); err != nil || done != nil {
 			return err
 		}
-		refused := sharingdomain.RefusedLast(earlier)
-		if i := slices.IndexFunc(earlier, func(e sharingdomain.PublishRequest) bool { return e.Undoable(req.CreatedAt) }); refused && i >= 0 {
-			// The owner can still press Undo: the agent is told it waits.
-			undoable = &earlier[i]
-			return nil
-		}
-		if refused {
-			return kernel.Forbidden("your human said no to sharing this there").
-				WithFix("don't ask again; they can share it themselves in the app")
+		if undoable, err = refusedBefore(earlier, req); err != nil || undoable != nil {
+			return err
 		}
 		if err := holdsNone(ctx, r, req); err != nil {
 			return err
@@ -220,17 +213,7 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 			req = waiting
 			return mergeReason(ctx, r, rec, waiting, repeat)
 		}
-		open, err := r.ListOpenPublishRequests(ctx, req.Owner)
-		if err != nil {
-			return err
-		}
-		if err := sharingdomain.CheckOpen(open, req.SessionID); err != nil {
-			return err
-		}
-		if err := r.CreatePublishRequest(ctx, req); err != nil {
-			return err
-		}
-		return rec.add(ctx, req.Owner, eventlogdomain.EventPublishRequested, req.ArtifactID, req.ID, req.CreatedAt)
+		return askAnew(ctx, r, rec, req)
 	})
 	if err != nil {
 		return AgentShareOutput{}, err
@@ -243,6 +226,35 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: undoable.ID}, nil
 	}
 	return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: req.ID}, nil
+}
+
+// askAnew stores a new request and tells the owner, if the session may have one more open.
+func askAnew(ctx context.Context, r Repo, rec *recorder, req *sharingdomain.PublishRequest) error {
+	open, err := r.ListOpenPublishRequests(ctx, req.Owner)
+	if err != nil {
+		return err
+	}
+	if err := sharingdomain.CheckOpen(open, req.SessionID); err != nil {
+		return err
+	}
+	if err := r.CreatePublishRequest(ctx, req); err != nil {
+		return err
+	}
+	return rec.add(ctx, req.Owner, eventlogdomain.EventPublishRequested, req.ArtifactID, req.ID, req.CreatedAt)
+}
+
+// refusedBefore says no again when the owner's last answer was no. While the
+// owner can still press Undo, it returns that request instead: the agent is
+// told it waits.
+func refusedBefore(earlier []sharingdomain.PublishRequest, req *sharingdomain.PublishRequest) (*sharingdomain.PublishRequest, error) {
+	if !sharingdomain.RefusedLast(earlier) {
+		return nil, nil
+	}
+	if i := slices.IndexFunc(earlier, func(e sharingdomain.PublishRequest) bool { return e.Undoable(req.CreatedAt) }); i >= 0 {
+		return &earlier[i], nil
+	}
+	return nil, kernel.Forbidden("your human said no to sharing this there").
+		WithFix("don't ask again; they can share it themselves in the app")
 }
 
 // stillCovered is the waiting request whose answer settles req too. The
