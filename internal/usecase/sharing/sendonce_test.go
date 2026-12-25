@@ -40,6 +40,24 @@ func TestSendAgainUnderTheSameIDReturnsTheFirstCopy(t *testing.T) {
 	}
 }
 
+// The answer to a send was lost, and the sender's handle changed before they
+// asked again: they get the copy that went out, under the handle shown then.
+func TestSendAgainAfterAChangedHandleReturnsTheFirstCopy(t *testing.T) {
+	f := setup(t)
+	in := sharing.SendInput{To: "@bao", SendID: "s_0123456789", As: "ana"}
+	first, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
+	must(t, err)
+	must(t, f.choose(f.ana, "ana.new"))
+	again, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
+	must(t, err)
+	if again.ID != first.ID || len(f.shared(t, f.bao)) != 1 {
+		t.Fatalf("sent again: %+v, want the first %+v", again, first)
+	}
+	in.To = "@chi"
+	_, err = f.Sharing.Send(ctx, f.ana, f.artifact, in)
+	changed(t, err, "ana.new")
+}
+
 // One id is one send: for somebody else, another artifact or another version
 // it is no receipt, and one address still gets one copy of each artifact.
 func TestASendIDStandsForOneSend(t *testing.T) {
