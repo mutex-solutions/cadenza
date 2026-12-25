@@ -21,7 +21,8 @@ export const answerWords = {
   unsent: {
     newVersion: "A new version arrived before you sent this. Your words are still here to copy.",
     answered: "This was already answered. Your words are still here to copy.",
-    closed: "The question was closed before you sent this. Your words are still here to copy.",
+    closed: "This question was closed before your answer arrived. Your words are still here to copy.",
+    withdrawn: "The agent took this question back before you sent this. Your words are still here to copy.",
     ended: "The agent's session ended before you sent this. Your words are still here to copy.",
   },
 };
@@ -30,6 +31,9 @@ export const answerWords = {
 export function notPickedUp(r: Pick<ReplyView, "correction" | "session_ended">): string {
   return r.correction && r.session_ended ? "Not picked up: the agent's session has ended" : "Not picked up yet";
 }
+
+/** What you can say to a proposal. */
+export const decisionNames = { approve: "Approve", change: "Change", reject: "Reject" };
 
 /** The canvas editor's line about who can read it. */
 export function readersLine(n: number): string {

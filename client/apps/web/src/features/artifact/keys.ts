@@ -33,11 +33,18 @@ export function focusRequest(root: ParentNode = document): boolean {
   return true;
 }
 
+/** Focus is in a card that is answered or waits: a second press must not land on another card, say an approval. */
+function inDoneCard(): boolean {
+  const card = document.activeElement?.closest(".cz-ask");
+  return !!card && !card.matches(OPEN);
+}
+
 /**
- * Presses the button a card shows this key on (a Approve or Allow, n Don't allow, c Ask for changes): in the card
+ * Presses the button a card shows this key on (a Approve or Allow, n Don't allow or Reject, c Ask for changes, q Add to queue): in the card
  * focus is in, else in the first that has one. Focus stays where it was. Returns false when no card takes the key.
  */
 export function pressRequest(key: string, root: ParentNode = document): boolean {
+  if (inDoneCard()) return false;
   for (const card of openCards(root)) {
     const button = card.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts~="${key}"]:not(:disabled)`);
     if (!button) continue;

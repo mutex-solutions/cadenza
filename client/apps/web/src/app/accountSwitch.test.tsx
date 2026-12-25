@@ -249,6 +249,20 @@ describe("signing out", () => {
     expect(document.title).toBe("Cadenza");
   });
 
+  it.each([
+    ["", false],
+    [" without a connection", true],
+  ])("forgets answers that weren't sent%s", async (_name, away) => {
+    settings();
+    start(away ? { "POST /api/v1/auth/logout": offline } : {});
+    const out = await screen.findByRole("button", { name: "Sign out" });
+    for (const key of ["q_1", "p_1.comments", "t_1.send"])
+      localStorage.setItem(`cadenza.unsent/home/answer/${key}`, JSON.stringify({ note: "Ana's" }));
+    fireEvent.click(out);
+    await screen.findByLabelText("Password");
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("cadenza.unsent/"))).toEqual([]);
+  });
+
   it("without a connection, ends the session on the next visit instead of opening the account again", async () => {
     document.cookie = "cadenza_csrf=ana-session";
     settings();

@@ -635,7 +635,7 @@ describe("reviews", () => {
     const p1 = base.posts[0]!;
     const view = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
     const { f } = openArtifact(view, { "POST /api/v1/questions/q_r/dismiss": ok });
-    fireEvent.click(await screen.findByRole("button", { name: "Show it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show" }));
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
     expect(within(card).getByRole("status").textContent).toContain("A new version arrived");
     expect((within(card).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);

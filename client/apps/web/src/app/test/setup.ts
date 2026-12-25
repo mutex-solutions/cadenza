@@ -17,6 +17,7 @@ afterEach(() => {
   try {
     localStorage.clear();
     sessionStorage.clear();
+    history.replaceState(null, "");
   } catch {
     /* node environment */
   }

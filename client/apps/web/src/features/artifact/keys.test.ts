@@ -146,3 +146,11 @@ describe("a with nothing to approve, and 1 to 9", () => {
     expect(pickAnswer(1)).toBe(false);
   });
 });
+
+it("a key pressed in a card that is done never presses a button of another card", () => {
+  page(ANSWERED + REVIEW);
+  const approve = clicked('#review [aria-keyshortcuts="a"]');
+  el("#done button").focus();
+  expect(pressRequest("a")).toBe(false);
+  expect(approve).not.toHaveBeenCalled();
+});

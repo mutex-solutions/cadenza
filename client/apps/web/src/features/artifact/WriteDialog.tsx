@@ -17,6 +17,7 @@ export function WriteDialog({
   about,
   warning,
   disabled = false,
+  optional = false,
   parts = [],
   onClose,
   onSend,
@@ -32,6 +33,8 @@ export function WriteDialog({
   /** What changed since it opened. */
   warning?: string;
   disabled?: boolean;
+  /** Sends without words too: something else goes with it. */
+  optional?: boolean;
   /** The parts of the version the text can point at; a second press on the picked one lets go of it. */
   parts?: PostPart[];
   onClose: () => void;
@@ -49,7 +52,7 @@ export function WriteDialog({
     const words = { text, part: part?.key };
     await sendWords(answers.whileSending(keepAs, words), words, () => onSend(text.trim(), part));
   });
-  const ok = !!text.trim() && !send.busy && !disabled;
+  const ok = (optional || !!text.trim()) && !send.busy && !disabled;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ok) void send.run();

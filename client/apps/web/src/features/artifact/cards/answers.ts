@@ -38,8 +38,10 @@ function keep(source: string, key: string, answer: Words): void {
     mine.set(mineKey(source, key), { mark: markOf(source), words: answer });
     store(source, key, answer);
   } else {
+    // What another tab wrote under this key meanwhile is not this page's to throw away.
+    const own = mine.get(mineKey(source, key));
     mine.delete(mineKey(source, key));
-    words.drop(source, "answer", key);
+    if (!own || sameWords(parse(words.read(source, "answer", key)), own.words)) words.drop(source, "answer", key);
   }
   dropOldAnswer(key);
   for (const f of listeners) f();
@@ -58,6 +60,10 @@ function goneElsewhere(e: StorageEvent): void {
   }
 }
 window.addEventListener("storage", goneElsewhere);
+// What another tab keeps, for example in its queue, shows here too.
+window.addEventListener("storage", (e) => {
+  if (e.key?.includes("/answer/")) for (const f of listeners) f();
+});
 
 /** The answers written in the source on screen. */
 export interface Answers {
@@ -87,6 +93,11 @@ export function useAnswers(): Answers {
     };
     return answers;
   }, [source]);
+}
+
+/** Runs one send at a time over all tabs, where the browser can (not on plain http). */
+export function aloneInBrowser<T>(name: string, run: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request(name, run) : run();
 }
 
 export function subscribeAnswers(f: () => void): () => void {

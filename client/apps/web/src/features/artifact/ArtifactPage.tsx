@@ -10,7 +10,7 @@ import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useSourceHere } from "../sources/useSources.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
-import { ArtifactBody, RoundTabs } from "./ArtifactBody.tsx";
+import { RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
@@ -19,7 +19,7 @@ import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { OriginLine } from "./OriginLine.tsx";
 import { artifactPath, editPath } from "./paths.ts";
-import { RequestCards } from "./RequestCards.tsx";
+import { Reading } from "./Reading.tsx";
 import { jumpSection } from "./sections.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
@@ -69,6 +69,7 @@ function requestKeys(menu: KeyHandlers): KeyHandlers {
     deny: or(() => pressRequest("n")),
     comment: or(() => pressRequest("c"), menu.comment),
     pick: inPane((e) => (pickAnswer(Number(e.key)) ? undefined : false)),
+    queue: or(() => pressRequest("q")),
     request: or(() => focusRequest(), menu.comment ?? menu.request),
   };
 }
@@ -101,14 +102,15 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { client, library, toaster, source } = useServices();
   const sourceHere = useSourceHere();
   const base = useContext(PathBase);
-  const { view, error, refresh } = useArtifactView(id);
+  const { view, error, refresh, saved } = useArtifactView(id);
   const { items, starred } = useSyncExternalStore(library.subscribe, library.getState);
   const listed = [...items, ...starred].find((it) => it.id === id);
   const access = useArtifactAccess(id);
   useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: (keyboard?: boolean) => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
-  const { round, pick } = useShownPost(view, dialog !== null);
+  const shown = useShownPost(view, dialog !== null, saved);
+  const { round, pick } = shown;
   const setRound = (at: number) => pick(view?.posts[at]?.id);
   const heading = useRef<HTMLHeadingElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -309,16 +311,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         {t.kind !== "canvas" && (
           <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
         )}
-        <RequestCards view={view} postId={view.posts[round]?.id} onShowPost={pick} access={access} agent={agent} notify={notify} />
-        <ArtifactBody
-          title={t.title}
-          posts={view.posts}
-          replies={view.replies}
-          round={round}
-          onRound={setRound}
-          keys={!dialog}
-          attempt={attempt}
-        />
+        <Reading view={view} shown={shown} access={access} agent={agent} notify={notify} keys={!dialog} attempt={attempt} />
       </div>
       <ArtifactDialogs
         open={dialog}

@@ -30,9 +30,18 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   `--proposal`.
 - An account export carries the receipts of answers sent together.
 
+- Web: questions an agent asks together show at the part of the version they are about, or one at a time at the top. A
+  bar stays on top with how many are left and arrows to the next one (`] q` and `[ q`).
+- Web: **Add to queue** (`q`) keeps an answer in this browser until you press **Send all**. The list of questions shows
+  what waits, only the open ones, and **Use recommended for the rest**.
+- Web: **Skip** a question, and approve, change or reject wording an agent proposes. A question an agent took back says so.
+- Web: collect comments on a version while you review it, and send them together with **Approve** or **Ask for changes**.
 
 ### Changed
 
+- Web: a version with open questions or unsent words stays on screen when a newer one arrives, with a line that shows it.
+- Web: half-written answers and comments stay in the browser, not only in the tab, until you send them or sign out.
+- Web: Back and a reload return to the version and the question you were at.
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
 - CLI: `cadenza <command> --help` explains every flag and has notes on what goes wrong most. `--json`, `--session`,
   `--agent-name` and `--server` also work before the command.

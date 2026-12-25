@@ -31,16 +31,47 @@ export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
-export { serverHas } from "./serverFeatures.ts";
+export { askServer, serverHas } from "./serverFeatures.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
 export { correctionArrived, keepWhileSending, sameWords, sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
+export { askedOn, askedText, barOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
+export type { Asked, AskedSpot, Place } from "./questions/order.ts";
+export {
+  answerBody,
+  canSend,
+  changeWaiting,
+  commentPart,
+  commentsOf,
+  dropComment,
+  keepComment,
+  queueAnswer,
+  queueRecommended,
+  recommendedRest,
+  takeOut,
+  waitingAnswer,
+} from "./questions/queue.ts";
+export type { ProposalDecision, QueuedComment } from "./questions/queue.ts";
+export { sendQueue, settleSend } from "./questions/send.ts";
+export type { ReviewDecision } from "./questions/send.ts";
+export {
+  askedLine,
+  doneLine,
+  elsewhereLine,
+  questionWords,
+  recommendedNote,
+  sendsLine,
+  sentLine,
+  tooMuchLine,
+  waitingLine,
+  withdrawnLine,
+} from "./questions/wording.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
 export type { Original } from "./artifact/origin.ts";
-export { exportTitle, versionTabs, workVersion } from "./artifact/versions.ts";
+export { exportTitle, newerLine, versionTabs, workVersion } from "./artifact/versions.ts";
 export type { Crumb } from "./artifact/heading.ts";
 export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";

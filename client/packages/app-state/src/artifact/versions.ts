@@ -121,3 +121,9 @@ export function exportTitle(current: string, posts: readonly (VersionPost & { se
 export function workVersion(posts: readonly VersionPost[], id: string | undefined): number | undefined {
   return versionTabs(posts).find((t) => t.id === id)?.n;
 }
+
+/** Says that a newer version arrived while you stay on the one with your questions. */
+export function newerLine(posts: readonly VersionPost[], id: string): string {
+  const n = workVersion(posts, id);
+  return n ? `Version ${n} is here` : "A new question is here";
+}

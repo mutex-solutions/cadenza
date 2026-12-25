@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportTitle, versionTabs, workVersion } from "./versions.ts";
+import { exportTitle, newerLine, versionTabs, workVersion } from "./versions.ts";
 
 const work = (id: string, title = "Checkout", summary?: string) => ({ id, title, summary, attachments: [] });
 const decision = (id: string, title: string) => ({ id, title, attachments: [{ template: "decision" }] as never });
@@ -127,5 +127,13 @@ describe("versionTabs", () => {
       ],
     );
     expect(tabs.map((t) => t.label)).toEqual(["✓ Should the checkout k…", "? Question"]);
+  });
+});
+
+describe("the line about a newer version", () => {
+  it("names a work version by its number, and a decision as a question", () => {
+    const posts = [{ id: "a" }, { id: "d", question_only: true }, { id: "b" }];
+    expect(newerLine(posts, "b")).toBe("Version 2 is here");
+    expect(newerLine(posts, "d")).toBe("A new question is here");
   });
 });

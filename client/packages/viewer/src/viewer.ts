@@ -1,6 +1,7 @@
 import { renderBlock } from "./blocks/renderBlock.ts";
 import { h } from "./dom.ts";
 import { plainFile } from "./media.ts";
+import { placeAfter } from "./place.ts";
 import { MarkerLayer, spotFor } from "./spots.ts";
 import { injectStyles } from "./styles.ts";
 import { prepareMarkdownTables } from "./table-scroll.ts";
@@ -46,6 +47,17 @@ export function renderAttachment(att: AttachmentView, opts: ViewerOptions): HTML
   return el;
 }
 
+/** What shows while you pick a spot: what to do, and Cancel. */
+function pickBar(doc: Document, cancelBtn: HTMLElement): HTMLElement {
+  return h(
+    doc,
+    "div",
+    { class: "cz-pickbar", attrs: { role: "status" } },
+    h(doc, "span", { text: "Tap the spot you want to comment on · Esc to cancel" }),
+    cancelBtn,
+  );
+}
+
 /** Draws a post's attachments into `container`, with spot picking and pinned-comment markers. */
 export function renderPost(container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions): PostViewer {
   const doc = opts.document ?? container.ownerDocument;
@@ -54,13 +66,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   const root = h(doc, "div", { class: "cz-root cz-post", attrs: { "data-count": String(attachments.length) } });
 
   const cancelBtn = h(doc, "button", { text: "Cancel", attrs: { type: "button" } });
-  const pickbar = h(
-    doc,
-    "div",
-    { class: "cz-pickbar", attrs: { role: "status" } },
-    h(doc, "span", { text: "Tap the spot you want to comment on · Esc to cancel" }),
-    cancelBtn,
-  );
+  const pickbar = pickBar(doc, cancelBtn);
 
   // Shown on narrow screens only, by CSS.
   const prev = h(doc, "button", { text: "‹", attrs: { type: "button", "aria-label": "Previous attachment" } });
@@ -157,6 +163,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
 
   return {
     element: root,
+    placeAfter: (attachment, block) => placeAfter(doc, sections, attachment, block),
     pickSpot() {
       if (pending) finish(null);
       root.classList.add("cz-picking");

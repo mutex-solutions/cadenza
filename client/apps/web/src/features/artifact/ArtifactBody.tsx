@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { pinnedReplies, versionTabs, workVersion } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
+import type { PostViewer } from "@cadenza/viewer";
 import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
 import { PostCard } from "./post/PostCard.tsx";
-
-const noViewer = () => {};
 
 /** The artifact, one version at a time, latest first; h and l step through the versions and say which one shows. */
 export function ArtifactBody({
@@ -17,6 +16,7 @@ export function ArtifactBody({
   keys,
   title,
   attempt = 0,
+  onViewer,
 }: {
   /** Goes up on Try again or back online: the post is drawn anew, so files that failed load again. */
   attempt?: number;
@@ -27,6 +27,8 @@ export function ArtifactBody({
   round: number;
   onRound: (i: number) => void;
   keys: boolean;
+  /** The drawn version, and null when it goes: questions show at its parts. */
+  onViewer: (postId: string, viewer: PostViewer | null) => void;
 }) {
   const [said, setSaid] = useState("");
   const step = (d: number) => (e: globalThis.KeyboardEvent) => {
@@ -50,7 +52,7 @@ export function ArtifactBody({
         post={post}
         version={workVersion(posts, post.id)}
         replies={replies.filter((r) => r.post === post.id && (!r.question || pinned.has(r.id)))}
-        onViewer={noViewer}
+        onViewer={onViewer}
         threadTitle={title}
       />
     </div>

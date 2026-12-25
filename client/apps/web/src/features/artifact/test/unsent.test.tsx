@@ -291,7 +291,7 @@ describe("two answers on one version", () => {
   });
 
   it("does not reopen a correction that was picked up after the response was lost", async () => {
-    sessionStorage.setItem("cadenza.answer.q_2.again", JSON.stringify({ choice: "No", failed: "1" }));
+    localStorage.setItem("cadenza.answer.q_2.again", JSON.stringify({ choice: "No", failed: "1" }));
     open({ ...view, replies: [...view.replies, reply({ id: "r_3", question: "q_2", choice: "No", correction: true })] });
 
     const card = await screen.findByRole("region", { name: "Your answer Show annotations?" });
@@ -325,7 +325,7 @@ describe("words changed while they are being sent", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
     type(form.getByRole("textbox"), "next");
     await settle();
-    expect(JSON.parse(kept("q_1") ?? "")).toEqual({ choice: null, note: "next" });
+    expect(JSON.parse(kept("q_1") ?? "")).toEqual({ note: "next" });
   });
 
   it.each(ends)("stay in a comment when the send before %s", async (_name, end) => {

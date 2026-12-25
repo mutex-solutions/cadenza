@@ -76,6 +76,11 @@ export interface PostViewer {
   pickSpot(): Promise<Spot | null>;
   cancelPick(): void;
   setMarkers(markers: Marker[]): void;
+  /**
+   * The empty box right after a part (a slot, or a whole attachment without one), where the app puts what belongs
+   * there; the same box each time. Null when the post has no such part.
+   */
+  placeAfter(attachment: number, block?: string): HTMLElement | null;
   /** Scrolls attachment `index` into view. */
   show(index: number): void;
   destroy(): void;

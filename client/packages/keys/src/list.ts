@@ -59,9 +59,12 @@ export const KEYS = {
   delete: ["d"],
 
   request: ["r"],
+  "question-next": ["] then q"],
+  "question-prev": ["[ then q"],
   pick: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
   approve: ["a"],
   deny: ["n"],
+  queue: ["q"],
   "send-note": ["ctrl enter"],
 } as const satisfies Record<string, readonly string[]>;
 

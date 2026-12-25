@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { answerWords, type Unsent } from "@cadenza/app-state";
+import { answerWords, askedText, type Unsent } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { copyKeysHint, copyText, selectText } from "../../../app/clipboard.ts";
 import { useServices } from "../../../app/services.tsx";
@@ -15,7 +15,7 @@ export function UnsentCard({ unsent }: { unsent: Unsent }) {
   const answers = useAnswers();
   const { key, question, text, why } = unsent;
   const box = useRef<HTMLTextAreaElement>(null);
-  const [typedIn] = useState(() => document.activeElement?.closest(".cz-cards form"));
+  const [typedIn] = useState(() => document.activeElement?.closest(".cz-ask form"));
   useEffect(() => {
     if (typedIn && !typedIn.isConnected) box.current?.focus();
   }, [typedIn]);
@@ -29,7 +29,7 @@ export function UnsentCard({ unsent }: { unsent: Unsent }) {
       <div className="cz-ask-who">
         <span>{answerWords.notSent}</span>
       </div>
-      <Html className="cz-ask-q" id={`unsent-q-${key}`} html={question.text_html} />
+      <Html className="cz-ask-q" id={`unsent-q-${key}`} html={askedText(question)} />
       <p className="cz-hint" role="status">
         {why}
       </p>
