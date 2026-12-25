@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { AdminSection } from "@cadenza/app-state";
+import type { AdminSection } from "@cadenza/app-state/web";
 import { Icon } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
 import { useRowKeys } from "../../app/rowKeys.ts";

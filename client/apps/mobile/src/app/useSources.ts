@@ -48,11 +48,14 @@ export interface Sources {
   onChange(f: (id: string, kind?: string, e?: ChangeEvent) => void): () => void;
 }
 
+type Heard = (id: string) => void;
+
 /**
  * useSources keeps the sources in secure storage and one connection per source. diskOf gives each source's kept
- * files; it must be the same function on every render. onRemoved hears of each source removed from this phone.
+ * files; it must be the same function on every render. on.removed hears of each source removed from this phone;
+ * on.left of each one the person signed out of or removed, or that someone else signed in to: not of a sign-in that ran out.
  */
-export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onRemoved?: (id: string) => void): Sources {
+export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on: { removed?: Heard; left?: Heard } = {}): Sources {
   const savedSources = useSavedSources(store);
   const { saved, setSaved, tokens, signedOut } = savedSources;
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
@@ -97,6 +100,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
       const someoneElse = await store.signedInAs(added.source.id, await accountOf(added.source.url, token), !!existing);
       // What the last person searched for goes too.
       if (someoneElse) void library.setFilter(EMPTY_FILTER);
+      if (someoneElse) on.left?.(added.source.id);
       tokens.current[added.source.id] = token;
       await store.setToken(added.source.id, token);
       await persist(added.list);
@@ -116,13 +120,14 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
       delete tokens.current[id];
       await forget(conns[id], diskOf(id));
       await persist(removeSource(saved?.sources ?? [], id));
-      onRemoved?.(id);
+      for (const f of [on.left, on.removed]) f?.(id);
     },
     async signOut(id, comingBack = false) {
       await endSignIn(id);
       const gone = signedOut(id, comingBack);
       await forget(conns[id], diskOf(id));
       await gone;
+      on.left?.(id);
     },
     onChange: changes.onChange,
   };

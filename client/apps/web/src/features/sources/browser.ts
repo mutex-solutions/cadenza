@@ -1,5 +1,5 @@
 /** The browser parts of the sources: where their tokens are kept, and the note when one needs you. */
-import type { TokenShelf } from "@cadenza/app-state";
+import type { TokenShelf } from "@cadenza/app-state/web";
 import type { Toaster } from "@cadenza/ui-web";
 
 /** Browser storage, or memory when the browser blocks it (the sources last until a reload). */

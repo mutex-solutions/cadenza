@@ -4,7 +4,7 @@ import { uploadFiles } from "@cadenza/app-transport";
 import type { Locator, Page } from "@playwright/test";
 import { jsCall, type HostPost } from "../../apps/mobile/src/lib/bridge.ts";
 import { buildHostHtml } from "../../apps/mobile/src/lib/hostHtml.ts";
-import { makeCanvas } from "../src/canvas.ts";
+import { canvasText, makeCanvas, writeCanvas } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 const columns = Array.from({ length: 8 }, (_, i) => `Column ${i + 1}`);
@@ -99,16 +99,13 @@ test("a wide Markdown table in a canvas can be read with the keyboard", async ({
   await expect(link).toHaveAttribute("data-activated", "true");
 });
 
-test("the canvas editor contains wide tables in Preview", async ({ app, page }) => {
+test("a wide table in a canvas being written never widens the page", async ({ app, page }) => {
   await app.gotoLibrary();
   await app.add("New canvas");
-  await page.getByRole("textbox", { name: "Title" }).fill("Draft tables");
-  await page.getByRole("textbox", { name: "Body" }).fill(`${wideMarkdown}\n\n${wideMarkdown}`);
-  await page.getByRole("tab", { name: "Preview" }).click();
-  await expect(page.getByRole("table")).toHaveCount(2);
-  await expectKeyboardScroll(page, page.getByRole("table").first(), "Table 1");
-  await expect(page.getByRole("group", { name: "Table 2" })).toHaveAttribute("tabindex", "0");
+  await writeCanvas(page, `Draft tables\n${wideMarkdown}\n\n${wideMarkdown}`);
+  await expect(canvasText(page)).toContainText("Draft tables");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.getByRole("button", { name: "Delete" }).click();
 });
 
 for (const width of [390, 1280]) {

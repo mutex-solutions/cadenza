@@ -29,6 +29,14 @@ export const STORE_KEYS = {
   folded: "cadenza.library.folded",
   /** Where new notes and uploads go (lib/newPlace.ts); none: ask every time. */
   newPlace: "cadenza.new.place",
+  /** Notes: whether new ones start for you only ("owner"), and that the notice about access level Everything was seen. */
+  notesStart: "cadenza.notes.start",
+  /** New notes are kept on this phone only. */
+  notesOnPhone: "cadenza.notes.onPhone",
+  notesNoticeSeen: "cadenza.notes.notice-seen",
+  /** Notes: Vim keys on ("1"), and that a keyboard with real keys was used on this phone ("1"). */
+  notesVim: "cadenza.notes.vim",
+  hardwareKeyboard: "cadenza.notes.hardware-keyboard",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
   /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
@@ -68,6 +76,8 @@ export const WORDS_KEYS: readonly ((sourceId: string) => string)[] = [unsentKey,
 
 /** Whether a key must not move to another phone with a backup. */
 export const staysHere = (key: string): boolean => WORDS_KEYS.some((k) => key.startsWith(k("")));
+/** "1" once one source said that its canvases save themselves (the server feature "notes"). */
+export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;
 
 /** Every key kept per source; a wipe removes each for every source it finds. */
 export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
@@ -77,4 +87,5 @@ export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   syncNewCopiesKey,
   shareDestKey,
   ...WORDS_KEYS,
+  notesFeatureKey,
 ];

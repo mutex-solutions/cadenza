@@ -1,5 +1,5 @@
 // Where a pasted link leads: asked of the source it is on, when that is one of yours, and otherwise of this server.
-import { NOT_A_LINK, linkOutcome, parseLink } from "@cadenza/app-state";
+import { NOT_A_LINK, linkOutcome, parseLink } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import { artifactPath } from "../../app/router.tsx";
 import type { Services } from "../../app/services.tsx";

@@ -1,0 +1,125 @@
+// A note's versions: the line that names the one the text was made from, and the list behind it, where an earlier
+// version can be read and put back.
+import { useCallback, useEffect, useState } from "react";
+import { olderVersion, putBackWords, putVersionBack, versionLine, type DraftText } from "@cadenza/app-state";
+import type { ThreadView } from "@cadenza/app-transport/api";
+import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useServices } from "../../../app/services.tsx";
+import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
+
+function useVersions(artifactId: string, version: number) {
+  const { client } = useServices();
+  const [view, setView] = useState<ThreadView>();
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    client.call("thread-view", { params: { id: artifactId } }).then(
+      (v) => live && setView(v),
+      (e: unknown) => live && setError(e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, artifactId, version, attempt]);
+  const again = useCallback(() => {
+    setError(null);
+    setAttempt((n) => n + 1);
+  }, []);
+  return { view, error, again };
+}
+
+/** "v7 · you" in the page's top line; it opens the list. */
+function Line({ artifactId, version, onOpen }: { artifactId: string; version: number; onOpen: () => void }) {
+  const { view } = useVersions(artifactId, version);
+  const by = view?.posts.find((p) => p.seq === version)?.made_by;
+  return (
+    <button type="button" className="cz-link cz-note-version" onClick={onOpen} aria-label={`Versions, now ${versionLine(version, by)}`}>
+      {view ? versionLine(version, by) : `v${version}`}
+    </button>
+  );
+}
+
+interface Props {
+  artifactId: string;
+  /** The version to read, or the list. */
+  show: number | "list";
+  onClose: () => void;
+  /** Runs before a version is put back: what was typed is saved and kept first, or it throws. Gives that text. */
+  before: () => Promise<DraftText | undefined>;
+  /** Runs after: the editor takes the text now. */
+  after: () => void;
+}
+
+export function NoteVersions({ artifactId, show, onClose, before, after }: Props) {
+  const { client, toaster, resolveFile } = useServices();
+  const [at, setAt] = useState(show);
+  const { view, error, again } = useVersions(artifactId, 0);
+  const posts = [...(view?.posts ?? [])].sort((a, b) => b.seq - a.seq);
+  const post = posts.find((p) => p.seq === at);
+  const put = useAction(async (postId: string) => {
+    const seen = posts[0]?.seq ?? 0;
+    const mine = await before();
+    // Read again: saving may have added a version of what was typed here. Any other new one the person hasn't seen.
+    const now = await client.call("thread-view", { params: { id: artifactId } });
+    if (now.posts.some((p) => p.seq > seen && (p.made_by?.kind === "agent" || (p.summary ?? "") !== mine?.body))) {
+      again();
+      throw new Error(putBackWords.newer);
+    }
+    const older = olderVersion(now, postId);
+    if (!older) {
+      toaster.show("This version is the text now.");
+      return;
+    }
+    await putVersionBack(client, older);
+    toaster.show(putBackWords.done(older));
+    after();
+    onClose();
+  });
+  return (
+    <section className="cz-note-versions" aria-label="Versions">
+      <p className="cz-older">
+        <button type="button" className="cz-link" onClick={onClose}>
+          ‹ Back to writing
+        </button>
+        {post && (
+          <button type="button" className="cz-link" onClick={() => setAt("list")}>
+            All versions
+          </button>
+        )}
+      </p>
+      {!view && !error && <p className="cz-hint">Loading…</p>}
+      <ErrorText error={error} onRetry={again} />
+      {view && !post && (
+        <ul className="cz-note-vlist">
+          {posts.map((p) => (
+            <li key={p.id}>
+              <button type="button" className="cz-link" onClick={() => setAt(p.seq)}>
+                {versionLine(p.seq, p.made_by)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {post && (
+        <>
+          <p className="cz-older">
+            <span>{versionLine(post.seq, post.made_by)}</span>
+            <button type="button" className="cz-link" disabled={put.busy} onClick={() => void put.run(post.id)}>
+              {putBackWords.action}
+            </button>
+          </p>
+          <ErrorText error={put.error} />
+          <h2 className="cz-note-vtitle">{post.title}</h2>
+          <MarkdownPreview
+            body={post.summary ?? ""}
+            files={post.attachments.flatMap((a) => (a.file ? [a.file] : []))}
+            resolveFile={resolveFile}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+NoteVersions.Line = Line;

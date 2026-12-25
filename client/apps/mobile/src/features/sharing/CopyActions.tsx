@@ -1,7 +1,7 @@
 /** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or share one again that was not confirmed. */
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { shareAgain, type CopyWords } from "@cadenza/app-state";
+import { copyWaitLine, shareAgain, type CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -25,6 +25,8 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const changes = !words.disconnected && !words.unconfirmed;
   const params = { id: copy.id };
   const newest = copy.version + copy.behind;
+  // A canvas's copy takes new text ten quiet minutes after the last change.
+  const waits = copy.sync === "auto" && copyWaitLine(copy).updateNow;
   const remove = copy.audience === "public" ? "Remove link" : "Remove copy";
   const sync = (on: boolean) => void act.run(() => client.call("copy-sync", { params, body: { sync: on } }));
   const answer = (yes: boolean) => {
@@ -44,7 +46,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         >
           <View style={styles.tx}>
             <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
-            <Text style={[styles.small, { color: colors.muted }]}>{KEEP_HINT}</Text>
+            <Text style={[styles.small, { color: colors.muted }]}>{waits ? "Updates 10 min after the last change." : KEEP_HINT}</Text>
           </View>
         </Switch>
       )}
@@ -72,9 +74,9 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
               onPress={() => void act.run(() => shareAgain(client, copy))}
             />
           ) : null}
-          {copy.behind > 0 && changes ? (
+          {(waits || copy.behind > 0) && changes ? (
             <LinkButton
-              label={`Update to version ${newest}`}
+              label={waits ? "Update now" : `Update to version ${newest}`}
               disabled={act.busy}
               onPress={() => void act.run(() => client.call("copy-update", { params }))}
             />

@@ -29,39 +29,115 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	}
 	now := s.clock.Now()
 	var to draftSave
+	var late *Draft
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
 		}
 		var err error
-		if to, err = s.draftFor(ctx, r, owner, in, now); err != nil {
+		// Committed with the refusal: the text a late save would have
+		// covered is a version before its editor hears of it.
+		if late, err = s.keepBeforeLateSave(ctx, r, rec, owner, in, now); late != nil || err != nil {
 			return err
 		}
-		if err := keepFiles(ctx, r, owner, withPreviews(in.Files)); err != nil {
-			return err
-		}
-		if to.aside != nil {
-			if err := createDraft(ctx, r, rec, to.aside, now); err != nil {
-				return err
-			}
-		}
-		if to.created {
-			return createDraft(ctx, r, rec, to.draft, now)
-		}
-		if err := r.UpdateDraft(ctx, to.draft); err != nil {
-			return err
-		}
-		_, err = rec.add(ctx, draftEvent(to.draft, to.draft.ArtifactID, now))
+		to, err = s.saveDraftIn(ctx, r, rec, owner, in, now)
 		return err
 	})
 	if err != nil {
 		return DraftOutput{}, err
 	}
+	if late != nil {
+		return DraftOutput{}, movedOn(late)
+	}
 	d := to.draft
 	if in.Revision == nil {
 		s.unversioned.note(d, in.ClientID, to.moved(in))
 	}
-	return DraftOutput{ID: d.ID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision, OtherDraft: to.other}, nil
+	return DraftOutput{ID: d.ID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision, OtherDraft: to.other,
+		ArtifactID: d.ArtifactID, BaseVersion: d.BaseVersion}, nil
+}
+
+// saveDraftIn stores the save inside the transaction.
+func (s *Service) saveDraftIn(ctx context.Context, r Repo, rec *recorder, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
+	to, err := s.draftFor(ctx, r, owner, in, now)
+	if err != nil {
+		return draftSave{}, err
+	}
+	if err := keepFiles(ctx, r, owner, withPreviews(in.Files)); err != nil {
+		return draftSave{}, err
+	}
+	if to.aside != nil {
+		if err := createDraft(ctx, r, rec, to.aside, now); err != nil {
+			return draftSave{}, err
+		}
+	}
+	if to.created {
+		return to, createDraft(ctx, r, rec, to.draft, now)
+	}
+	if err := r.UpdateDraft(ctx, to.draft); err != nil {
+		return draftSave{}, err
+	}
+	_, err = rec.add(ctx, draftEvent(to.draft, to.draft.ArtifactID, now))
+	return to, err
+}
+
+// keepBeforeLateSave keeps a live draft's text as a version when the save
+// was made from an older revision, or without knowing that the canvas has a
+// draft by now, and returns that draft: the save is refused.
+func (s *Service) keepBeforeLateSave(ctx context.Context, r Repo, rec *recorder, owner kernel.OwnerID, in DraftInput, now time.Time) (*Draft, error) {
+	if in.Revision == nil {
+		return nil, nil
+	}
+	read, err := draftBefore(ctx, r, owner, in)
+	late := func(d *Draft) bool { return d.Dirty() && (in.ID == "" || d.Revision != *in.Revision) }
+	if read == nil || err != nil || !late(read) {
+		return nil, err
+	}
+	t, d, err := lockNote(ctx, r, owner, read.ID)
+	if err != nil || !late(d) {
+		return nil, err
+	}
+	if _, err := s.keepIn(ctx, r, rec, t, d, now); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// draftBefore is the draft a save may cover: the one it names, or for a first
+// save of an app that knows live drafts the one its canvas has. An older app
+// finds that draft in its list and asks the person. Nil when there is none.
+func draftBefore(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput) (d *Draft, err error) {
+	switch {
+	case in.ID != "":
+		d, err = r.GetDraft(ctx, owner, in.ID)
+	case in.ArtifactID != "" && in.Live:
+		d, err = r.ArtifactDraft(ctx, owner, in.ArtifactID)
+	}
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, nil
+	}
+	return d, err
+}
+
+// goLive checks a save that makes d a draft the server keeps. On a canvas
+// its text must have been made from the latest version, or keeping it would
+// cover one its writer has not seen. A draft from before, of no canvas yet,
+// stays for the owner only once it becomes one.
+func goLive(t *Thread, d *Draft, in DraftInput) error {
+	if t == nil {
+		d.OnlyOwner = true
+		return nil
+	}
+	if in.BaseVersion != t.Version() {
+		return notFromLatest(t, in.BaseVersion)
+	}
+	return nil
+}
+
+func notFromLatest(t *Thread, base int) error {
+	return kernel.Conflict("the canvas is at version %d now; your text was made from version %d", t.Version(), base).
+		WithFix("read the latest version, bring its changes into yours, then save with base_version %d", t.Version()).
+		WithArtifact(t.ID)
 }
 
 func (in DraftInput) check() error {
@@ -119,16 +195,28 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 	artifactID, other := in.ArtifactID, ""
 	if artifactID != "" {
 		var err error
-		if other, err = canvasDraft(ctx, r, owner, &in); err != nil && !startAnew(err) {
+		var rest *Draft
+		if rest, other, err = canvasDraft(ctx, r, owner, &in); err != nil && !startAnew(err) {
 			return draftSave{}, err
 		}
-		if other != "" && in.Revision != nil {
-			return draftSave{}, draftMovedOn()
-		}
-		if other != "" || err != nil {
+		switch {
+		case rest != nil:
+			// An app from before 0.3.7 doesn't list the draft of a canvas
+			// at rest, which holds the canvas's own text.
+			return draftSave{draft: rest}, rest.takeFromOlderApp(in, now)
+		case other != "" && in.Revision != nil:
+			return draftSave{}, draftMovedOn().WithArtifact(artifactID)
+		case other != "" || err != nil:
 			artifactID = ""
 		}
 	}
+	ds, err := s.startDraft(ctx, r, owner, in, artifactID, now)
+	ds.other = other
+	return ds, err
+}
+
+// startDraft is a save that begins a draft, of canvas artifactID or of none.
+func (s *Service) startDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, artifactID string, now time.Time) (draftSave, error) {
 	d, err := newDraft(ctx, r, owner, artifactID, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}, now)
 	if err != nil {
 		return draftSave{}, err
@@ -139,7 +227,8 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 		}
 	}
 	d.ClientID, d.ClientName, d.BaseVersion = in.ClientID, in.ClientName, in.BaseVersion
-	return draftSave{draft: d, created: true, other: other}, nil
+	d.Live, d.OnlyOwner = in.Live, in.Live && in.OnlyYou && artifactID == ""
+	return draftSave{draft: d, created: true}, nil
 }
 
 // nameAs gives a new draft the id its editor made up. The id is taken when an
@@ -160,36 +249,90 @@ func (d *Draft) nameAs(ctx context.Context, r Repo, id string) error {
 
 // canvasDraft finds the existing draft or takes the title for a new one
 // under the same lock as Rename.
-func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in *DraftInput) (string, error) {
+//
+// rest is the canvas's live draft when it holds nothing but the latest
+// version and the save comes from an app that can't know of it: the save
+// goes into it.
+func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in *DraftInput) (rest *Draft, other string, err error) {
 	t, err := r.GetThreadForUpdate(ctx, owner, in.ArtifactID)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if !t.OwnerMade() || t.Kind != librarydomain.KindCanvas {
-		return "", kernel.Invalid("%s is not one of your canvases; only canvases have drafts", in.ArtifactID)
+		return nil, "", kernel.Invalid("%s is not one of your canvases; only canvases have drafts", in.ArtifactID)
+	}
+	if in.BaseTitle != nil && librarydomain.DraftFollowsRename(in.Title, *in.BaseTitle) {
+		in.Title = t.Title
 	}
 	d, err := r.ArtifactDraft(ctx, owner, in.ArtifactID)
 	if kernel.Is(err, kernel.KindNotFound) {
-		if in.BaseTitle != nil && librarydomain.DraftFollowsRename(in.Title, *in.BaseTitle) {
-			in.Title = t.Title
+		if in.Live && in.BaseVersion != t.Version() {
+			return nil, "", notFromLatest(t, in.BaseVersion)
 		}
-		return "", nil
+		return nil, "", nil
 	}
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	return d.ID, nil
+	if rest, err = restingDraft(ctx, r, d, in); rest != nil || err != nil {
+		return rest, "", err
+	}
+	return nil, d.ID, nil
+}
+
+// restingDraft is d locked, when it is a live draft with nothing but the
+// latest version in it and the save is one of an app that knows no live
+// drafts. Such an app doesn't list the draft, so refusing would leave it no
+// way to save; the text it covers is a version. When it was made from an
+// earlier one, its Publish says so (unseen).
+func restingDraft(ctx context.Context, r Repo, d *Draft, in *DraftInput) (*Draft, error) {
+	atRest := func(d *Draft) bool { return d.Live && !d.Dirty() }
+	if !atRest(d) || in.Live {
+		return nil, nil
+	}
+	d, err := r.GetDraftForUpdate(ctx, d.Owner, d.ID)
+	if err != nil || !atRest(d) {
+		return nil, err
+	}
+	return d, nil
+}
+
+// takeFromOlderApp puts the save of an app from before 0.3.7 into the draft
+// of a canvas at rest. The draft is private from then on.
+func (d *Draft) takeFromOlderApp(in DraftInput, now time.Time) error {
+	d.Live = false
+	if in.BaseVersion != 0 {
+		d.BaseVersion = in.BaseVersion
+	}
+	if in.ClientID != "" {
+		d.ClientID, d.ClientName = in.ClientID, in.ClientName
+	}
+	return d.Update(DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}, now)
 }
 
 // updatedDraft is a save into the draft it names.
 func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
-	// Compare the revision under the same lock as a canvas rename.
-	d, err := r.GetDraftForUpdate(ctx, owner, in.ID)
+	// Compare the revision under the same lock as a canvas rename. A save
+	// the server may keep also holds the canvas, as everything does that
+	// adds a version to it.
+	var t *Thread
+	var d *Draft
+	var err error
+	if in.Live {
+		t, d, err = lockNote(ctx, r, owner, in.ID)
+	} else {
+		d, err = r.GetDraftForUpdate(ctx, owner, in.ID)
+	}
 	if err != nil {
 		return draftSave{}, err
 	}
 	if in.Revision != nil && *in.Revision != d.Revision {
-		return draftSave{}, draftMovedOn()
+		return draftSave{}, movedOn(d)
+	}
+	if in.Live && !d.Live {
+		if err := goLive(t, d, in); err != nil {
+			return draftSave{}, err
+		}
 	}
 	to, c := draftSave{draft: d}, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	if in.Revision == nil && !s.unversioned.wrote(d, in.ClientID) && !d.holds(c) {
@@ -201,19 +344,36 @@ func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID
 		to.aside.ClientID, to.aside.ClientName = d.ClientID, d.ClientName
 		to.other = to.aside.ID
 	}
-	if in.BaseVersion != 0 {
+	// A live draft's base is the server's: every version added since was
+	// kept from it or put into it.
+	if in.BaseVersion != 0 && (!in.Live || !d.Live) {
 		d.BaseVersion = in.BaseVersion
 	}
+	d.Live = in.Live
 	return to, d.Update(c, now)
 }
 
-func draftMovedOn() error {
+// movedOn is draftMovedOn naming the draft's canvas, where the editor finds
+// the text now.
+func movedOn(d *Draft) *kernel.Error {
+	err := draftMovedOn()
+	if d.ArtifactID == "" {
+		return err
+	}
+	return err.WithArtifact(d.ArtifactID)
+}
+
+func draftMovedOn() *kernel.Error {
 	return kernel.Conflict("the draft was changed somewhere else since you opened it").
 		WithFix("read the draft again, then save your text with its revision")
 }
 
-// newDraft starts a draft, if the owner has fewer than spec.MaxDrafts.
+// newDraft starts a draft. Of no canvas yet, the owner may have at most
+// MaxDrafts.
 func newDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string, c DraftContent, now time.Time) (*Draft, error) {
+	if artifactID != "" {
+		return NewDraft(owner, artifactID, c, now)
+	}
 	n, err := r.CountDrafts(ctx, owner)
 	if err != nil {
 		return nil, err
@@ -243,7 +403,12 @@ func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, 
 	}
 	out := DraftList{Drafts: make([]DraftSummary, 0, len(ds)), Revisions: true}
 	for _, d := range ds {
-		sum := DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt)}
+		if d.Live && !d.Dirty() && d.ArtifactID != "" {
+			// A canvas at rest: its draft is the latest version's text.
+			continue
+		}
+		sum := DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt),
+			Live: d.Live, Dirty: d.Dirty()}
 		if d.ClientName != "" {
 			sum.ClientID, sum.ClientName = d.ClientID, d.ClientName
 		}

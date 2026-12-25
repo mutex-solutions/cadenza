@@ -17,6 +17,9 @@ describe("where something new goes", () => {
   it("isn't asked with one place, signed-out sources aside", () => {
     expect(startPlace(phone({ home: true }), "")).toBe("home");
     expect(startPlace(phone({ home: true, old: false }), "")).toBe("home");
+    // A note could also stay on this phone only.
+    expect(startPlace(phone({ home: true }), "", true)).toBeUndefined();
+    expect(startPlace(phone({ home: true }), placeOfSource("home"), true)).toBe("home");
   });
   it("is asked again when the chosen source is signed out, even with one other left", () => {
     expect(startPlace(phone({ home: true, lab: true, work: false }), placeOfSource("work"))).toBeUndefined();

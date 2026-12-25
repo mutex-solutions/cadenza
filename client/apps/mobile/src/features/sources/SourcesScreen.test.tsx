@@ -3,11 +3,15 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { DraftHold, HOSTED_URL } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { unsent } from "../../lib/unsent";
+import { noteMocks } from "../../test/noteMocks";
 import { aSource, shellOf } from "../../test/shellSources";
 import { tap, withClock } from "../../test/tap";
 import { forgetUnsavedCanvases, unsavedCanvases } from "../canvas/unsavedCanvases";
 import { SourcesScreen } from "./SourcesScreen";
 import { screenReaderProblems } from "../../test/a11y";
+
+type Mocks = typeof import("../../test/noteMocks");
+jest.mock("../note/notes", () => jest.requireActual<Mocks>("../../test/noteMocks").notesModule);
 
 const HOME = aSource("http://cz.local:8080", "Home");
 const HOSTED = aSource(HOSTED_URL, "Cadenza");
@@ -106,6 +110,20 @@ describe("SourcesScreen", () => {
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Signed out"));
     expect(sources.signOut).toHaveBeenCalledWith(HOME.id);
     await Promise.all([unsent.forget(HOME.id), forgetUnsavedCanvases(HOME.id)]);
+  });
+
+  it("counts a note the source has not got, and none it has", async () => {
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+    const text = { title: "Idea", body: "typed on a train", files: [] };
+    await noteMocks.notes.of(HOME.id).put({ key: "n1", text, updatedAt: 1, unsent: true });
+    await noteMocks.notes.of(HOME.id).put({ key: "n2", text, updatedAt: 1 });
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    await waitFor(async () => {
+      await fireEvent.press(screen.getByTestId("source-sign-out"));
+      expect(screen.getByText(/^Not sent yet: text in 1 canvas\. Signing out deletes it from this phone\./)).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Stay signed in" }));
+    noteMocks.reset();
   });
 
   it("confirms before removing, saying so", async () => {

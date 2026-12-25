@@ -236,6 +236,17 @@ describe("kept files", () => {
     expect([...disk.files.keys()]).toEqual([`f-${A}`, `f-${B}`, `f-${C}`]);
   });
 
+  it("gives an image as a data: link for a page that loads nothing itself, a big one as its preview", async () => {
+    const { files, disk, state } = setup({ limits: { file: 10, download: 100, total: 1000 } });
+    disk.remote = { [link(A)]: "full", [link(B)]: "pre" };
+    const image = { sha256: A, name: "a.png", type: "image/png", size: 4 };
+    expect(await files.picture(image)).toBe(`data:image/png;base64,${btoa("full")}`);
+    expect(await files.picture({ ...image, sha256: C, size: 11, preview_sha256: B })).toBe(`data:image/webp;base64,${btoa("pre")}`);
+    state.offline = true;
+    expect(await files.picture(image)).toBe(`data:image/png;base64,${btoa("full")}`);
+    expect(await files.picture({ ...image, sha256: "d".repeat(64) })).toBeUndefined();
+  });
+
   it("gives the kept copy when the server can't be reached, with the file's type", async () => {
     const { files, disk, state } = setup();
     disk.remote = { [link(A)]: "full", [link(B)]: "pre" };

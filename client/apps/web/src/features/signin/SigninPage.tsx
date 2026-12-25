@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { appRequest, signinButtons } from "@cadenza/app-state";
+import { signinButtons } from "@cadenza/app-state";
+import { appRequest } from "@cadenza/app-state/web";
 import type { Output } from "@cadenza/app-transport";
 import type { SigninMethods } from "@cadenza/app-transport/api";
 import { AuthPage, Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";

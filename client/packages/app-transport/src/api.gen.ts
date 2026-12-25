@@ -539,6 +539,8 @@ export interface Draft {
   updated_at: number;
   revision: number;
   base_version?: number;
+  live?: boolean;
+  dirty?: boolean;
 }
 
 export interface DraftInput {
@@ -551,6 +553,8 @@ export interface DraftInput {
   revision?: number;
   base_version?: number;
   base_title?: string;
+  live?: boolean;
+  only_you?: boolean;
 }
 
 export interface DraftList {
@@ -564,6 +568,8 @@ export interface DraftOutput {
   updated_at: number;
   revision: number;
   other_draft?: string;
+  artifact_id?: string;
+  base_version?: number;
 }
 
 export interface DraftSummary {
@@ -573,6 +579,8 @@ export interface DraftSummary {
   updated_at: number;
   client_id?: string;
   client_name?: string;
+  live?: boolean;
+  dirty?: boolean;
 }
 
 export interface Editor {
@@ -1006,6 +1014,15 @@ export interface MuteList {
   mutes: Mute[];
 }
 
+export interface NoteDraft {
+  id: string;
+  revision: number;
+  base_version?: number;
+  live?: boolean;
+  dirty?: boolean;
+  updated_at: number;
+}
+
 export interface NotificationEntry {
   id: string;
   device: string;
@@ -1247,6 +1264,7 @@ export interface PublishDecisionInput {
 export interface PublishDraftQuery {
   revision?: number;
   base_version?: number;
+  keep?: boolean;
 }
 
 export interface PublishInput {
@@ -1600,6 +1618,7 @@ export interface SentCopy {
   machine_id?: string;
   created_at: number;
   updated_at: number;
+  waits_until?: number;
 }
 
 export interface SentCopyList {
@@ -1917,6 +1936,7 @@ export interface ThreadView {
   replies: ReplyView[];
   origin?: FileOrigin;
   archived_by?: ArchivedBy;
+  draft?: NoteDraft;
 }
 
 export interface TrustedDevice {
@@ -2100,7 +2120,7 @@ export const endpoints = {
   "logout": { method: "POST", path: "/api/v1/auth/logout", auth: "owner" },
   /** The logged-in owner. */
   "me": { method: "GET", path: "/api/v1/me", auth: "owner" },
-  /** The settings your phones and browsers sync through this source: appearance, notifications or sources. */
+  /** The settings your phones and browsers sync through this source: appearance, notifications, sources or notes. */
   "synced-settings": { method: "GET", path: "/api/v1/settings-sync/{category}", auth: "owner" },
   /** Send changed settings; each key keeps its newest value, and the merged settings come back. */
   "synced-settings-merge": { method: "POST", path: "/api/v1/settings-sync/{category}", auth: "owner" },

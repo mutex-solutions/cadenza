@@ -24,6 +24,8 @@ import { placesOf, startPlace } from "../lib/newPlace";
 import type { ReadingPlace } from "../lib/readingPlace";
 import { pickFiles } from "../native/files";
 import { savedPlace } from "../native/newPlace";
+import { notePrefs } from "../native/notePrefs";
+import { PHONE } from "../lib/notes/store";
 import { pickMedia } from "../native/photos";
 import { useTheme } from "../theme";
 import { EdgeSwipe, useWideSwipe } from "../ui/EdgeSwipe";
@@ -34,7 +36,7 @@ import { useLinkOpener } from "./useLinkOpener";
 
 /** The library or an artifact; on a Fold or tablet the library can also show as a sidebar beside the artifact. */
 export function Home(props: {
-  open: { source: string; id: string; at?: AddressPlace; place?: ReadingPlace } | null;
+  open: { source: string; id: string; at?: AddressPlace; version?: number; place?: ReadingPlace } | null;
   upload: PendingUpload | null;
   setUpload: (u: PendingUpload | null) => void;
 }) {
@@ -79,7 +81,9 @@ export function Home(props: {
     setSheet("file");
   };
   const makeNew = async (what: "canvas" | "file") => {
-    const at = startPlace(sources, await savedPlace());
+    // A note needs no source: without one, or when the person keeps new notes here, it starts on this phone.
+    if (what === "canvas" && (!firstSignedIn || (await notePrefs.flag("notesOnPhone")))) return make(what, PHONE);
+    const at = startPlace(sources, await savedPlace(), what === "canvas");
     if (at) make(what, at);
     else setAsking(what);
   };
@@ -107,7 +111,7 @@ export function Home(props: {
   if (!props.open) {
     body = (
       <View style={styles.fill}>
-        <AppBar onAdd={() => setSheet("create")} onMore={() => setSheet("menu")} />
+        <AppBar onAdd={() => setSheet("create")} onMore={() => setSheet("menu")} onNote={() => void makeNew("canvas")} />
         {sources.updateFor && shell.dismissUpdate ? (
           <UpdateNotice sourceName={sources.updateFor.name} onDismiss={shell.dismissUpdate} />
         ) : null}
@@ -120,10 +124,10 @@ export function Home(props: {
     const artifact = (
       <SourceScope sourceId={o.source}>
         <ArtifactScreen
-          key={`${o.source}/${o.id}`}
+          key={`${o.source}/${o.id}/${o.version ?? ""}`}
           id={o.id}
           sourceName={name}
-          at={o.at}
+          at={o.at ?? o.version}
           place={o.place}
           onFullScreen={setFull}
           bar={{ onBack: () => nav({ type: "pop" }), sidebar }}
@@ -161,7 +165,7 @@ export function Home(props: {
       <CreateSheet
         visible={sheet === "create"}
         onClose={() => setSheet(null)}
-        onCanvas={firstSignedIn ? () => void makeNew("canvas") : undefined}
+        onCanvas={() => void makeNew("canvas")}
         onCamera={() => addMedia("camera")}
         onLibrary={() => addMedia("library")}
         onFiles={() =>
@@ -219,6 +223,14 @@ export function Home(props: {
       <PlaceSheet
         visible={asking !== null}
         onClose={() => setAsking(null)}
+        onPhone={
+          asking === "canvas"
+            ? () => {
+                setAsking(null);
+                make("canvas", PHONE);
+              }
+            : undefined
+        }
         onPlace={(source) => {
           const what = asking;
           setAsking(null);

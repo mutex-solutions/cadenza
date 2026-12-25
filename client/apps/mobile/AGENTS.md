@@ -15,13 +15,20 @@ signing are in `README.md`.
   the list, the sheet to write in). A question at a part of the post is drawn
   by the page (`src/lib/hostQuestions.ts`) from the same description
   (`src/lib/questionCard.ts`).
+- `src/features/note/`: the note page (a canvas that saves itself): `NoteScreen`, the editor of
+  `@cadenza/note-editor` in a WebView (`NoteEditorView`; its page is the built file `assets/note/editor.html`), toolbar,
+  strips and sheets. `features/canvas/CanvasPage` shows it for a source with the feature "notes" and for a note of
+  this phone only; an older source keeps `CanvasScreen` with drafts and Publish.
+- `src/lib/notes/`: the rules behind it, plain TypeScript: note files (`store`), one open note (`session`: phone
+  first, then the source), the link to the editor's page, moving to a source, sending what waited (`outbox`),
+  library rows.
 - `src/ui/`: small primitives, one per file (Button, Field, Sheet, Toast, …).
 - `src/lib/`: plain TypeScript with no React Native import (WebView bridge,
   layout and fold rules, LAN discovery rules, source storage, push routing).
 - `src/native/`: thin wrappers over Expo modules, mocked in tests.
-- `modules/cadenza-fold`, `modules/cadenza-discovery`, `modules/cadenza-share`:
+- `modules/cadenza-fold`, `modules/cadenza-discovery`, `modules/cadenza-share`, `modules/cadenza-keyboard`:
   local native modules (foldable hinge; UDP multicast server discovery; what
-  Android apps share into Cadenza); `plugins/`: config plugins.
+  Android apps share into Cadenza; the keyboard for a new note); `plugins/`: config plugins.
 - `assets/fonts/`: Geist Mono (regular, bold; SIL OFL), embedded by the
   expo-font plugin in `app.json` as the family `MONO` names on both platforms.
 
@@ -31,10 +38,16 @@ signing are in `README.md`.
 pnpm --filter @cadenza/mobile test        # Vitest for *.test.ts, then jest-expo for *.test.tsx
 pnpm --filter @cadenza/mobile typecheck
 pnpm --filter @cadenza/mobile android     # needs the Android SDK
+pnpm --filter @cadenza/mobile editor-page # after a change to packages/note-editor: writes assets/note/editor.html
 ```
 
 ## Traps
 
+- The note editor's page is committed as `assets/note/editor.html`, a file and not a module: the app's own code has a
+  size budget. After a change to `packages/note-editor` run `editor-page` and commit it; `editor-page:check` fails
+  when it is stale. `src/native/editorPage.ts` reads it.
+- In a component test the editor's page is `src/test/notePage.tsx` (mock `native/editorPage` and `native/fontFiles`), note files and remembered choices are
+  `src/test/noteMocks.ts`, and the server is `@cadenza/app-state/test/notes`.
 - `*.test.ts` run in Node (Vitest) and must not import react-native;
   component tests are `*.test.tsx` (Jest, React Native Testing Library).
 - To fake the server in a component test, mock `@cadenza/app-transport`'s

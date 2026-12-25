@@ -1,0 +1,50 @@
+# "This phone only": an empty new note changes its place, is written to the phone, has a row in the library, and
+# moves to a source when asked. Inputs: SERVER_URL, PASSWORD.
+appId: solutions.mutex.cadenza
+---
+- runFlow: steps/sign-in.yaml
+- runFlow: steps/new-note.yaml
+- tapOn:
+    id: "note-place"
+- takeScreenshot: note-phone-1-places
+- tapOn:
+    id: "note-place-phone"
+- extendedWaitUntil:
+    visible: "This phone only"
+    timeout: 10000
+- tapOn:
+    id: "note-editor"
+- inputText: "Only here"
+- extendedWaitUntil:
+    visible: "Saved on this phone"
+    timeout: 20000
+- takeScreenshot: note-phone-2-written
+- tapOn:
+    id: "note-back"
+- extendedWaitUntil:
+    visible: "Only here"
+    timeout: 20000
+- assertVisible: "This phone only"
+- takeScreenshot: note-phone-3-library
+- tapOn: "Only here"
+- extendedWaitUntil:
+    visible:
+      id: "note-status"
+    timeout: 20000
+- tapOn:
+    id: "note-more"
+- tapOn:
+    id: "note-move"
+- extendedWaitUntil:
+    visible: "On .*, your agents .*"
+    timeout: 10000
+- takeScreenshot: note-phone-4-move
+- tapOn:
+    id: "note-move-go"
+- extendedWaitUntil:
+    visible: "In .*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Saved"
+    timeout: 30000
+- takeScreenshot: note-phone-5-moved

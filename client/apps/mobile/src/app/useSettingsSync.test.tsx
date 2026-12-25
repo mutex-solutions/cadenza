@@ -3,6 +3,7 @@ import { act, render } from "@testing-library/react-native";
 import { SYNC_OFF, type Source } from "@cadenza/app-state";
 import { useSettingsSync, type SettingsSync } from "./useSettingsSync";
 import type { Sources } from "./useSources";
+import { notePrefs } from "../native/notePrefs";
 import type { LookPrefs } from "../lib/palette";
 
 jest.mock("../native/secureStore", () => {
@@ -27,13 +28,14 @@ const PREFS = {
 };
 
 /** A sync source in memory: newest value per key wins, as on the server. */
-function fakeServer(held: Record<string, Doc> = {}) {
-  const docs: Record<string, Doc> = { appearance: {}, notifications: {}, sources: {}, ...held };
+function fakeServer(held: Record<string, Doc> = {}, features: string[] = []) {
+  const docs: Record<string, Doc> = { appearance: {}, notes: {}, notifications: {}, sources: {}, ...held };
   let prefs = { ...PREFS };
   const sent: Record<string, Doc[]> = {};
   const who = { account: "ana" };
   const call = jest.fn(async (name: string, opts?: { params?: { category: string }; body?: unknown }) => {
     const cat = opts?.params?.category ?? "";
+    if (name === "version") return { features };
     if (name === "me") return { owner_id: who.account };
     if (name === "synced-settings") return { settings: docs[cat] };
     if (name === "synced-settings-merge") {
@@ -186,5 +188,32 @@ describe("useSettingsSync", () => {
     await act(() => ref.current!.syncNow());
     expect(server.prefs().publish).toBe(false);
     await view.unmount();
+  });
+
+  it("takes how new notes start from another device, and gives a newer choice made here", async () => {
+    const server = fakeServer({ notes: { notes_start: { v: "owner", t: 5, by: "browser" } } }, ["notes"]);
+    const { ref, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      await ref.current!.turnOn(home.url, ["notes"]);
+      await ref.current!.join("theirs");
+    });
+    await act(async () => ref.current!.syncNow());
+    expect(await notePrefs.start()).toBe("owner");
+    await notePrefs.setStart("level");
+    await act(async () => ref.current!.syncNow());
+    expect(server.docs.notes!.notes_start).toMatchObject({ v: "level", by: "phone" });
+  });
+
+  it("sends nothing about notes to a source older than notes, which would refuse it", async () => {
+    const server = fakeServer();
+    const { ref, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      await ref.current!.turnOn(home.url, ["appearance", "notes"]);
+    });
+    await act(async () => ref.current!.syncNow());
+    expect(server.sent.appearance).toBeDefined();
+    expect(server.call.mock.calls.filter(([, o]) => o?.params?.category === "notes")).toEqual([]);
   });
 });

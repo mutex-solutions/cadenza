@@ -1,6 +1,7 @@
 // The keyboard keeps its place: focus lands somewhere after what had it saves, closes or goes away, and the arrows work
 // in every group of choices. Browser rules decide most of this, so it is tested in one.
 import type { Locator, Page, Response } from "@playwright/test";
+import { canvasText } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 
@@ -98,13 +99,12 @@ test("the canvas editor, who can read, and deleting keep the keyboard's place", 
   await page.goto(`/a/${id}`);
   await expect(page.locator("#main h1").first()).toBeFocused();
   await page.keyboard.press("e");
-  await expect(page.getByRole("heading", { name: "Edit canvas" })).toBeFocused();
-  const write = page.getByRole("tab", { name: "Write" });
-  await write.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Preview" })).toBeFocused();
-  await expect(page.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(canvasText(page)).toContainText("Some text");
+  // Tab leaves the text for the page's controls: it is not kept in the editor.
+  await canvasText(page).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(canvasText(page)).not.toBeFocused();
+  await page.getByRole("button", { name: /Back/ }).press("Enter");
   await expect(page.locator("#main h1").first()).toBeVisible();
 
   await page.keyboard.press("w");

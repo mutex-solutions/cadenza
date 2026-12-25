@@ -1,0 +1,11 @@
+// Local Expo module: brings the keyboard up for a WebView. Autolinked from client/apps/mobile/modules.
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'dev.cadenza.keyboard'
+version = '0.1.0'
+
+android {
+  namespace "dev.cadenza.keyboard"
+}

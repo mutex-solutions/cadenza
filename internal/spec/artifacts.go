@@ -90,6 +90,13 @@ type DraftInput struct {
 	// BaseTitle is the title the editor started from. A new draft with
 	// that title takes the canvas's current name under the canvas lock.
 	BaseTitle *string `json:"base_title,omitempty"`
+	// Live says that the canvas saves itself: the server keeps this text as
+	// a version after a pause, when asked, and before an agent reads it. A
+	// save without it makes the draft private again.
+	Live bool `json:"live,omitempty"`
+	// OnlyYou, on the first save of a new canvas: it starts hidden and for
+	// you only when it gets its first version.
+	OnlyYou bool `json:"only_you,omitempty"`
 }
 
 // DraftOutput is the draft just saved.
@@ -104,6 +111,10 @@ type DraftOutput struct {
 	// the save named no draft and became a new canvas's draft instead, or a
 	// new draft the text was moved to before the save replaced it.
 	OtherDraft string `json:"other_draft,omitempty"`
+	// ArtifactID is the canvas, once the draft has one.
+	ArtifactID string `json:"artifact_id,omitempty"`
+	// BaseVersion is the version the draft's text counts as made from.
+	BaseVersion int `json:"base_version,omitempty"`
 }
 
 // PublishDraftQuery names the draft's text to publish. It is a query so that
@@ -119,6 +130,10 @@ type PublishDraftQuery struct {
 	// is unknown too, nothing is published if a version was added since the
 	// draft was begun.
 	BaseVersion int `json:"base_version,omitempty"`
+	// Keep adds the text as a version and leaves the draft, for a canvas
+	// that saves itself (a live draft). Text the latest version holds adds
+	// nothing. Without it the draft is deleted after the publish.
+	Keep bool `json:"keep,omitempty"`
 }
 
 // DiscardDraftQuery names the draft's text to discard.
@@ -145,6 +160,10 @@ type Draft struct {
 	// BaseVersion is the published version of the canvas the text was made
 	// from; left out when the app that saved it didn't say.
 	BaseVersion int `json:"base_version,omitempty"`
+	// Live: the server keeps this draft's text as versions by itself. Dirty:
+	// it holds text that is no version yet.
+	Live  bool `json:"live,omitempty"`
+	Dirty bool `json:"dirty,omitempty"`
 }
 
 // DraftSummary is a draft as the library lists it: what it is called and
@@ -158,6 +177,10 @@ type DraftSummary struct {
 	// empty when that isn't known.
 	ClientID   string `json:"client_id,omitempty"`
 	ClientName string `json:"client_name,omitempty"`
+	// Live: the server keeps this draft's text as versions by itself. Dirty:
+	// it holds text that is no version yet.
+	Live  bool `json:"live,omitempty"`
+	Dirty bool `json:"dirty,omitempty"`
 }
 
 // DraftList is the owner's drafts, newest change first.

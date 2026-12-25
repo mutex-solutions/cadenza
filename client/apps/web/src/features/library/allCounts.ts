@@ -1,4 +1,4 @@
-import type { LibraryState } from "@cadenza/app-state";
+import type { LibraryState } from "@cadenza/app-state/web";
 import { useSources } from "../sources/useSources.ts";
 import type { SourcesState } from "../sources/sourceModel.ts";
 

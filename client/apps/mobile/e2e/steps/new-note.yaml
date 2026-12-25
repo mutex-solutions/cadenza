@@ -1,0 +1,18 @@
+# Sub-flow: from the library, the pencil opens a new note on the source signed in to. The phone asks where it goes, for
+# it could stay on this phone only.
+appId: solutions.mutex.cadenza
+---
+- tapOn:
+    id: "new-note"
+- extendedWaitUntil:
+    visible:
+      id: "place-phone"
+    timeout: 20000
+- tapOn:
+    id: "source-.*"
+- tapOn:
+    id: "place-go"
+- extendedWaitUntil:
+    visible:
+      id: "note-status"
+    timeout: 20000

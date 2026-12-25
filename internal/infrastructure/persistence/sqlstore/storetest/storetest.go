@@ -48,7 +48,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, sharingTests, clientTests,
-		unconfirmedSentTests, signinTests,
+		unconfirmedSentTests, signinTests, noteTests,
 	}
 	for _, tests := range groups {
 		for name, fn := range tests() {

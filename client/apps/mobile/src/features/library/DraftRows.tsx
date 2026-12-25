@@ -1,19 +1,48 @@
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { shortAgo, sourceHint } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
+import { draftRowWords, shownDrafts } from "../../lib/notes/rows";
+import { PHONE } from "../../lib/notes/store";
+import { sourceHasNotes } from "../../native/notePrefs";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { usePhoneNotes } from "../note/usePhoneNotes";
 import { useNewDrafts } from "./useNewDrafts";
 
-const UNTITLED = "Untitled canvas";
+/** The sources among `ids` (joined by a space) whose canvases save themselves: nothing there is called a draft. */
+function useNoteSources(ids: string): ReadonlySet<string> {
+  const { sources } = useShell();
+  const [has, setHas] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    const asked = ids.split(" ").filter(Boolean);
+    void Promise.all(
+      asked.map(async (id) => {
+        const client = sources.conns[id]?.client;
+        return !!client && (await sourceHasNotes(id, client).catch(() => false));
+      }),
+    ).then((yes) => live && setHas(new Set(asked.filter((_, i) => yes[i]))));
+    return () => {
+      live = false;
+    };
+  }, [ids, sources.conns]);
+  return has;
+}
 
-/** A draft row at the top of the library: an unpublished new canvas whose name has the query; tap goes on writing. */
+/**
+ * The rows at the top of the library for writing that is no canvas yet and whose name has the query: the notes only
+ * this phone has, and each source's drafts of new canvases. Tap goes on writing.
+ */
 export function DraftRows(props: { now: number; again?: number; query?: string }) {
   const { colors } = useTheme();
   const { nav, sources } = useShell();
   const query = (props.query ?? "").trim().toLowerCase();
-  const drafts = useNewDrafts(props.again ?? 0).filter((d) => (d.title.trim() || UNTITLED).toLowerCase().includes(query));
+  const phone = usePhoneNotes();
+  // A note the phone's row stands for, or that has become a canvas, needs no row as a draft.
+  const drafts = shownDrafts(useNewDrafts(props.again ?? 0), phone.withRow);
+  const notes = useNoteSources([...new Set(drafts.map((d) => d.sourceId))].sort().join(" "));
   const list = sources.list ?? [];
   /** With several sources, two drafts of the same name are told apart by where they are. */
   const place = (id: string) => {
@@ -22,16 +51,38 @@ export function DraftRows(props: { now: number; again?: number; query?: string }
     const at = sourceHint(list, s);
     return ` in ${s.name}${at ? ` (${at})` : ""}`;
   };
-  if (!drafts.length) return null;
+  const rows = [
+    ...phone.rows.map((r) => ({
+      id: `note-${r.key}`,
+      title: r.title,
+      kind: undefined as string | undefined,
+      label: `${r.title}, ${r.line}`,
+      line: r.line,
+      lock: r.place === PHONE,
+      screen: { name: "canvas" as const, source: r.place, note: r.key },
+    })),
+    ...drafts.map(({ sourceId, id, title, updatedAt, unsaved }) => {
+      const words = draftRowWords({ title }, notes.has(sourceId), place(sourceId));
+      return {
+        id: `draft-${id ?? "unsaved"}`,
+        ...words,
+        label: `${words.label}${unsaved ? ", only on this phone, not saved yet" : ""}`,
+        line: unsaved ? "Only on this phone · not saved yet" : `Only you · saved ${shortAgo(updatedAt, props.now)}`,
+        lock: true,
+        screen: { name: "canvas" as const, source: sourceId, ...(id ? { draft: id } : {}) },
+      };
+    }),
+  ].filter((row) => row.title.toLowerCase().includes(query));
+  if (!rows.length) return null;
   return (
     <View style={[styles.group, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
-      {drafts.map(({ sourceId, id, title, updatedAt, unsaved }, i) => (
+      {rows.map((row, i) => (
         <Pressable
-          key={`${sourceId}/${id ?? ""}`}
-          testID={`draft-${id ?? "unsaved"}`}
+          key={`${row.screen.source}/${row.id}`}
+          testID={row.id}
           accessibilityRole="button"
-          accessibilityLabel={`${title.trim() || UNTITLED}, draft${place(sourceId)}, not published${unsaved ? ", only on this phone, not saved yet" : ""}`}
-          onPress={() => nav({ type: "push", screen: { name: "canvas", source: sourceId, ...(id ? { draft: id } : {}) } })}
+          accessibilityLabel={row.label}
+          onPress={() => nav({ type: "push", screen: row.screen })}
           style={({ pressed }) => [
             styles.row,
             i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
@@ -43,14 +94,12 @@ export function DraftRows(props: { now: number; again?: number; query?: string }
           </View>
           <View style={styles.text}>
             <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
-              {title.trim() || UNTITLED}
+              {row.title}
             </Text>
-            <Text style={[styles.small, { color: colors.muted }]}>Draft{place(sourceId)} · not published</Text>
+            {row.kind ? <Text style={[styles.small, { color: colors.muted }]}>{row.kind}</Text> : null}
             <View style={styles.meta}>
-              <Icon name="lock" size={14} color={colors.muted} />
-              <Text style={[styles.small, { color: colors.muted }]}>
-                {unsaved ? "Only on this phone · not saved yet" : `Only you · saved ${shortAgo(updatedAt, props.now)}`}
-              </Text>
+              {row.lock ? <Icon name="lock" size={14} color={colors.muted} /> : null}
+              <Text style={[styles.small, { color: colors.muted }]}>{row.line}</Text>
             </View>
           </View>
         </Pressable>

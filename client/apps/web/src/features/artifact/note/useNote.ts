@@ -1,0 +1,262 @@
+// The note page's link between the editor, which loads late, and the saving (NoteSession): starts both, hears the
+// server's changes, and saves on every way out of the page.
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { retryDelay } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
+import type { FileRef } from "@cadenza/app-transport/api";
+import type { NoteEditor, NoteSelection, VimMode } from "@cadenza/note-editor";
+import { draftsChanged } from "../../../app/drafts.ts";
+import { useServices, type Services } from "../../../app/services.tsx";
+import { loadEditor } from "./loadEditor.ts";
+import { notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
+import { NoteSession, startNote, type NotePaper, type NoteStart, type NoteView } from "./noteSession.ts";
+
+/** The server's news that may change an open note. */
+const NEWS = new Set(["draft.changed", "post.added", "artifact.published", "thread.created"]);
+
+export interface Note {
+  phase: "loading" | "load-error" | "ready";
+  error: unknown;
+  view: NoteView | undefined;
+  /** The element the editor fills. */
+  host: RefObject<HTMLDivElement | null>;
+  editor: NoteEditor | undefined;
+  session: NoteSession | undefined;
+  vimMode: VimMode;
+  task: NoteSelection["task"];
+  reload: () => void;
+  /** Uploads pictures and puts them at the caret. */
+  addPictures: (files: File[]) => Promise<void>;
+}
+
+/** A name no other attached file has: "photo.png", then "photo-2.png". */
+function freeName(name: string, taken: Set<string>): string {
+  if (!taken.has(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 2; ; n++) if (!taken.has(`${stem}-${n}${ext}`)) return `${stem}-${n}${ext}`;
+}
+
+/**
+ * Follows the pictures' addresses as files come and go: the editor draws a picture only from here. The server gives a
+ * file only once the text that has it is saved, so what it refused is asked for again then.
+ */
+function usePictures(files: FileRef[] | undefined, editor: NoteEditor | undefined, urls: Map<string, string>, saved: boolean): void {
+  const { resolveFile } = useServices();
+  useEffect(() => {
+    let live = true;
+    for (const f of files ?? []) {
+      const key = `${f.sha256} ${f.name}`;
+      if (urls.has(key)) continue;
+      void resolveFile(f.sha256, f.name).then(
+        (url) => {
+          if (!live) return;
+          urls.set(key, url);
+          urls.set(f.name, url);
+          editor?.refreshPictures();
+        },
+        () => undefined,
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, [files, editor, urls, resolveFile, saved]);
+}
+
+/** No connection, or a proxy answering for a server that is starting. */
+const isAway = (e: unknown) => e instanceof ApiError && (e.offline || [502, 503, 504].includes(e.status));
+
+interface Live {
+  editor: NoteEditor;
+  session: NoteSession;
+}
+
+interface PageParts {
+  scope: string;
+  host: HTMLElement;
+  start: NoteStart;
+  mod: typeof import("@cadenza/note-editor");
+  urls: Map<string, string>;
+  show: (view: NoteView) => void;
+  onSelection: (s: NoteSelection) => void;
+  onVimMode: (mode: VimMode) => void;
+  leave: () => void;
+}
+
+/** The editor as saving needs it. Once `end` was called the editor may go: saving goes on with the text it had. */
+function paperOf(editor: NoteEditor, mod: PageParts["mod"]): NotePaper & { end: () => void } {
+  let last: { title: string; body: string } | undefined;
+  const text = () => last ?? mod.splitNote(editor.text());
+  return {
+    text,
+    apply: (next, from) => {
+      // The very text of the editor: a title without a line after it is not the same as one with an empty line.
+      const raw = last ? "" : editor.text();
+      const { title, body } = text();
+      if (title !== from.title || body !== from.body) return Promise.resolve(false);
+      if (!last) return editor.applyVersion(mod.joinNote(next.title, next.body), raw);
+      // The page is gone, and what it had is still saved from here: the other side's lines go in all the same.
+      last = { title: next.title, body: next.body };
+      return Promise.resolve(true);
+    },
+    setReadOnly: (ro) => editor.setReadOnly(ro),
+    end: () => void (last = text()),
+  };
+}
+
+/** Makes the editor and the saving behind it. */
+function makePage(p: PageParts): Live & { stop: () => void } {
+  const { mod, start, urls } = p;
+  // The editor is made first and tells the session of every change.
+  const late: { session?: NoteSession } = {};
+  const editor = mod.createNoteEditor({
+    parent: p.host,
+    text: mod.joinNote(start.text.title, start.text.body),
+    titleLine: true,
+    vim: notesVimPref.get(),
+    pictureUrl: (name) => urls.get(name) ?? null,
+    onChange: (c) => {
+      if (!c.fromVersion) late.session?.changed();
+    },
+    onSelection: p.onSelection,
+    onVimMode: p.onVimMode,
+    onVimCommand: (c) => (c === "save" ? void late.session?.leave() : p.leave()),
+  });
+  const paper = paperOf(editor, mod);
+  const session = new NoteSession({ scope: p.scope, paper, show: p.show, onSaved: draftsChanged }, start);
+  late.session = session;
+  const stop = () => {
+    paper.end();
+    void session.leave();
+    session.close();
+    editor.destroy();
+  };
+  return { editor, session, stop };
+}
+
+/** Hears the server's changes, and saves on every way out of the page and when the network is back. */
+function useWaysOut(session: NoteSession | undefined, onChange: Services["onChange"]): void {
+  useEffect(() => {
+    if (!session) return undefined;
+    const off = onChange((e) => {
+      // A new note is known by its draft until it has a version.
+      const { artifactId: note, draftId: draft } = session.hold;
+      const mine = note ? !e?.thread || e.thread === note : !!draft && e?.ref === draft;
+      // No event: the app was away and caught up, so anything may have changed.
+      if (!e ? !!(note ?? draft) : NEWS.has(e.kind) && mine) session.heard();
+    });
+    const back = () => void session.flush().catch(() => undefined);
+    const going = () => void session.leave();
+    const hidden = () => (document.visibilityState === "hidden" ? going() : back());
+    const asks = (e: BeforeUnloadEvent) => {
+      if (session.wouldLose()) e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", going);
+    window.addEventListener("beforeunload", asks);
+    window.addEventListener("online", back);
+    return () => {
+      off();
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", going);
+      window.removeEventListener("beforeunload", asks);
+      window.removeEventListener("online", back);
+    };
+  }, [session, onChange]);
+}
+
+/** Uploads pictures, attaches them under names of their own, and puts them at the caret. */
+async function putPictures({ editor, session }: Live, picked: File[], upload: Services["upload"]): Promise<void> {
+  const refs = await upload(picked);
+  // Asked for now: another picture may have come in while this one went up.
+  const files = [...session.attached()];
+  const taken = new Set(files.map((f) => f.name));
+  for (const ref of refs) {
+    const name = freeName(ref.name, taken);
+    taken.add(name);
+    files.push({ ...ref, name });
+  }
+  session.setFiles(files);
+  for (const { name } of files.slice(-refs.length)) editor.insertPicture(name);
+}
+
+export function useNote(artifactId: string | undefined, draftId: string | undefined, onLeave: () => void): Note {
+  const { client, source, onChange, upload } = useServices();
+  const scope = source?.id ?? "home";
+  const host = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<Note["phase"]>("loading");
+  const [error, setError] = useState<unknown>(null);
+  const [view, setView] = useState<NoteView>();
+  const [attempt, setAttempt] = useState(0);
+  const [live, setLive] = useState<Live>();
+  const [vimMode, setVimMode] = useState<VimMode>("off");
+  const [task, setTask] = useState<NoteSelection["task"]>(null);
+  const [urls] = useState(() => new Map<string, string>());
+  const leaveRef = useRef(onLeave);
+  leaveRef.current = onLeave;
+
+  useEffect(() => {
+    let on = true;
+    let stop = () => undefined as void;
+    const begin = async () => {
+      const onlyYou = !artifactId && !draftId && notesStartPref.get() === "owner";
+      const [start, mod] = await Promise.all([startNote(client, scope, { artifactId, draftId, onlyYou }), loadEditor()]);
+      if (!on || !host.current) return start.release();
+      const page = makePage({
+        scope,
+        host: host.current,
+        start,
+        mod,
+        urls,
+        show: (v) => on && setView(v),
+        onSelection: (s) => setTask(s.task),
+        onVimMode: setVimMode,
+        leave: () => leaveRef.current(),
+      });
+      stop = page.stop;
+      setVimMode(page.editor.vimMode());
+      setLive(page);
+      setPhase("ready");
+    };
+    begin().catch((e: unknown) => {
+      if (!on) return;
+      setError(e);
+      setPhase("load-error");
+    });
+    return () => {
+      on = false;
+      setLive(undefined);
+      stop();
+    };
+  }, [client, scope, artifactId, draftId, attempt, urls]);
+
+  // A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again.
+  const tries = useRef(0);
+  useEffect(() => {
+    if (phase === "ready") tries.current = 0;
+    if (phase !== "load-error" || !isAway(error)) return;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), retryDelay(tries.current++));
+    return () => clearTimeout(timer);
+  }, [phase, error]);
+
+  // A new canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
+  const fresh = phase === "ready" && !artifactId ? live?.editor : undefined;
+  useEffect(() => fresh?.focus(), [fresh]);
+  useWaysOut(live?.session, onChange);
+  usePictures(view?.files, live?.editor, urls, view?.status === "saved");
+
+  const addPictures = useCallback(
+    async (picked: File[]) => {
+      if (live && picked.length) await putPictures(live, picked, upload);
+    },
+    [live, upload],
+  );
+  const reload = useCallback(() => {
+    setError(null);
+    setPhase("loading");
+    setAttempt((n) => n + 1);
+  }, []);
+
+  return { phase, error, view, host, editor: live?.editor, session: live?.session, vimMode, task, reload, addPictures };
+}

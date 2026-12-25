@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { lazy } from "../../app/lazy.ts";
-import { menuFilterCount, type LibraryState } from "@cadenza/app-state";
+import { menuFilterCount } from "@cadenza/app-state";
+import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { Icon, Menu } from "@cadenza/ui-web";
 

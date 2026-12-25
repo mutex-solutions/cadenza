@@ -1,5 +1,6 @@
 /** The Filter ▾ menu's choices, split out so they load when the menu first opens. */
-import { ALSO_OPTIONS, NO_FILTERS, toggleAlso, WHO_OPTIONS, type LibraryState } from "@cadenza/app-state";
+import { ALSO_OPTIONS, NO_FILTERS, toggleAlso, WHO_OPTIONS } from "@cadenza/app-state";
+import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { MenuItem } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";

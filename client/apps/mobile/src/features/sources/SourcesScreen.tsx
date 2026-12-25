@@ -4,6 +4,7 @@ import { Text, TextInput } from "../../ui/Text";
 import { countWaiting, HOSTED_LINK_HOST, HOSTED_URL, leavingWords, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
+import { useWaitingNotes } from "../note/useWaitingNotes";
 import { errorText } from "../../context";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { unsent } from "../../lib/unsent";
@@ -39,9 +40,9 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
   );
 }
 
-/** What leaving a source deletes from this phone, in words; empty when nothing waits. */
-const lostHere = (doing: "Signing out" | "Removing it", id: string) =>
-  leavingWords.lost(countWaiting(unsent.all(id), unsavedCanvases.count(id)), doing, "phone");
+/** What leaving a source deletes from this phone, in words; empty when nothing waits. notes: those it has not got. */
+const lostHere = (doing: "Signing out" | "Removing it", id: string, notes: number) =>
+  leavingWords.lost(countWaiting(unsent.all(id), unsavedCanvases.count(id) + notes), doing, "phone");
 
 function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => void; toast: (t: string) => void }) {
   const { colors } = useTheme();
@@ -51,6 +52,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
   const [signingOut, setSigningOut] = useState(false);
   /** What waited when the question was asked. */
   const [lost, setLost] = useState("");
+  const waitingNotes = useWaitingNotes(props.source.id);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
   const opening = useOpeningTap(props.signedIn); // Sign out becomes Sign in
@@ -67,7 +69,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       .finally(() => setBusy(false));
   };
   const askSignOut = () => {
-    const waits = lostHere("Signing out", s.id);
+    const waits = lostHere("Signing out", s.id, waitingNotes);
     setLost(waits);
     if (waits) setSigningOut(true);
     else signOut();
@@ -116,7 +118,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
           disabled={busy}
           onPress={() => {
             setRemoveError("");
-            setLost(lostHere("Removing it", s.id));
+            setLost(lostHere("Removing it", s.id, waitingNotes));
             setConfirming(true);
           }}
         />

@@ -118,7 +118,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "logout", Method: "POST", Path: "/api/v1/auth/logout", Auth: AuthOwner, Guard: GuardOwnerOnly, Summary: "Log out."},
 	{Name: "me", Method: "GET", Path: "/api/v1/me", Auth: AuthOwner, Guard: GuardOwnerOnly, Summary: "The logged-in owner.", Output: Me{}},
 	{Name: "synced-settings", Method: "GET", Path: "/api/v1/settings-sync/{category}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "The settings your phones and browsers sync through this source: appearance, notifications or sources.", Output: SyncedSettings{}},
+		Summary: "The settings your phones and browsers sync through this source: appearance, notifications, sources or notes.", Output: SyncedSettings{}},
 	{Name: "synced-settings-merge", Method: "POST", Path: "/api/v1/settings-sync/{category}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Send changed settings; each key keeps its newest value, and the merged settings come back.", Input: SyncedSettings{}, Output: SyncedSettings{}},
 	{Name: "synced-settings-clear", Method: "DELETE", Path: "/api/v1/settings-sync", Auth: AuthOwner, Guard: GuardOwnerOnly,
