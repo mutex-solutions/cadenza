@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,4 +64,71 @@ func TestSingleJobReleaseWorkflowsCheckTrustedTag(t *testing.T) {
 			t.Errorf("%s must run the tag check from the default branch before checking out the release", name)
 		}
 	}
+}
+
+// Which releases are out decides what a tag may move: a patch for an older
+// line must take nobody back.
+func TestReleaseLine(t *testing.T) {
+	for _, c := range []struct{ tag, out, want string }{
+		{"v0.3.4", "v0.3.3 v0.3.2", "branch=release/v0.3 newest=true latest=true"},
+		{"v0.3.10", "v0.3.9 v0.3.2", "branch=release/v0.3 newest=true latest=true"},
+		{"v0.4.0-rc.1", "v0.3.5", "branch=release/v0.4 newest=true latest=false"},
+		{"v0.4.0", "v0.3.5 v0.4.0-rc.1", "branch=release/v0.4 newest=true latest=true"},
+		{"v0.4.0", "v0.4.0 v0.3.5", "branch=release/v0.4 newest=true latest=true"}, // run again
+		{"v0.4.0-rc.2", "v0.4.0 v0.3.5", "branch=release/v0.4 newest=false latest=false"},
+		{"v0.3.6", "v0.4.0 v0.3.5", "branch=release/v0.3 newest=false latest=false"},
+		{"v0.1.0", "", "branch=release/v0.1 newest=true latest=true"},
+	} {
+		got, err := runScript(t, c.out, "TAG="+c.tag, "release-line.sh")
+		if err != nil || strings.Join(strings.Fields(got), " ") != c.want {
+			t.Errorf("%s with %q out: %q, %v; want %q", c.tag, c.out, got, err, c.want)
+		}
+	}
+	for _, tag := range []string{"v0.3", "v0.3.4; true", "main"} {
+		if got, err := runScript(t, "", "TAG="+tag, "release-line.sh"); err == nil {
+			t.Errorf("%q passed: %q", tag, got)
+		}
+	}
+}
+
+func TestUpdateTagRuntime(t *testing.T) {
+	for _, c := range []struct{ ref, version, runtime, want string }{
+		{"v0.3.5", "0.3.5", `"0.3.3"`, "0.3.3"},
+		{"v0.4.0-rc.1", "0.4.0", `"0.4.0"`, "0.4.0"},
+		{"v0.3.3-ota.1", "0.3.3", `{"policy": "appVersion"}`, "0.3.3"}, // a tag from before
+		{"v0.3.5", "0.3.4", `"0.3.3"`, ""},                             // the version was not raised
+		{"v0.4.0", "0.4.0", `"0.3.3"`, ""},                             // a new minor on the old native side
+		{"v0.3.5", "0.3.5", `"0.3.6"`, ""},
+		{"v0.3.5", "0.3.5", `"0.3"`, ""},
+		{"v0.3.5", "0.3.5", `{"policy": "fingerprint"}`, ""},
+	} {
+		dir := t.TempDir()
+		file := filepath.Join(dir, "client/apps/mobile/app.json")
+		if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		app := `{"expo": {"version": "` + c.version + `", "runtimeVersion": ` + c.runtime + `}}`
+		if err := os.WriteFile(file, []byte(app), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := runScript(t, "", "REF="+c.ref, "check-update-tag.sh", "runtime", dir)
+		if strings.TrimSpace(got) != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%+v: %q, %v", c, got, err)
+		}
+	}
+}
+
+// runScript runs a script of scripts/ with one variable and a gh that answers
+// with the releases in out, and returns what it prints.
+func runScript(t *testing.T, out, env, name string, args ...string) (string, error) {
+	t.Helper()
+	bin := t.TempDir()
+	gh := "#!/bin/sh\nprintf '%s\\n' " + out + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o755); err != nil { //nolint:gosec // a program for this test
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", append([]string{filepath.Join("../../scripts", name)}, args...)...) //nolint:gosec // scripts of this repository
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", env)
+	body, err := cmd.Output()
+	return string(body), err
 }

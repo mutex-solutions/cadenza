@@ -1,8 +1,8 @@
 name: iOS to TestFlight
 
 # Builds the signed iOS release IPA and sends it to internal TestFlight
-# testers. Runs after the Release workflow succeeds for a version tag, and by
-# hand. Pull requests build the simulator app (ios.yml); they do not run this
+# testers. Runs after the Release workflow succeeds for a version tag of the
+# newest line, and by hand. Pull requests build the simulator app (ios.yml); they do not run this
 # macOS pipeline. A rejected tag never distributes.
 # Needs the secrets listed in docs/maintainers/ios-testflight-setup.md; without them it
 # stops with a notice instead of failing.
@@ -25,14 +25,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ipa:
-    name: Build, sign and upload to TestFlight
+  # A patch for an older line (v0.3.6 once v0.4.0 is out) goes to phones over the air; as a build it would
+  # move testers back.
+  line:
+    name: Newest release line
     if: >-
-      ${{ github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
+      ${{ github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      startsWith(github.event.workflow_run.head_branch, 'v')) }}
+      startsWith(github.event.workflow_run.head_branch, 'v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      newest: ${{ steps.line.outputs.newest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          line=$(sh scripts/release-line.sh)
+          echo "$line" | tee -a "$GITHUB_OUTPUT"
+
+  ipa:
+    name: Build, sign and upload to TestFlight
+    needs: line
+    if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.line.outputs.newest == 'true') }}
     environment: distribution  # holds the signing secrets; jobs from main only
     runs-on: xcode-27  # iOS 27 SDK: App Store Connect requires it from April 2027 (90725)
     timeout-minutes: 90
@@ -82,6 +105,7 @@ jobs:
           if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
           if [ -n "$tag" ]; then
             name="${tag#v}"
+            name="${name%%-*}"  # a candidate is a build of its release: 0.4.0-rc.1 is 0.4.0
           else
             name="$(python3 -c 'import json; print(json.load(open("client/apps/mobile/app.json"))["expo"]["version"])')"
           fi
