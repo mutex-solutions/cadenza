@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -104,20 +105,24 @@ func TestLeftUnreadKeepsTheUpdates(t *testing.T) {
 	}
 }
 
+// sessionAt is a session of the same agent on f's computer that works in cwd
+// and repo.
+func sessionAt(t *testing.T, f *fixture, id, cwd, repo string) library.Actor {
+	t.Helper()
+	m, err := f.Access.Authenticate(ctx, f.mk)
+	mustOK(t, err)
+	out, err := f.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: id, Cwd: cwd, Repo: repo})
+	mustOK(t, err)
+	p, err := f.Access.Authenticate(ctx, out.SessionKey)
+	mustOK(t, err)
+	return library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
+}
+
 // A chat in another project is not told of work that isn't its own; one in
 // the same repository, another folder of it, is.
 func TestLeftUnreadIsOnlyForTheSameFolderOrRepository(t *testing.T) {
 	f := setup(t)
-	session := func(id, cwd, repo string) library.Actor {
-		t.Helper()
-		m, err := f.Access.Authenticate(ctx, f.mk)
-		mustOK(t, err)
-		out, err := f.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: id, Cwd: cwd, Repo: repo})
-		mustOK(t, err)
-		p, err := f.Access.Authenticate(ctx, out.SessionKey)
-		mustOK(t, err)
-		return library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
-	}
+	session := func(id, cwd, repo string) library.Actor { return sessionAt(t, f, id, cwd, repo) }
 	f.a = session("shop-1", "/w/shop", "git@example.test:acme/shop")
 	asked := askedAndAnswered(t, f)
 	for name, c := range map[string]struct {
@@ -350,5 +355,108 @@ func TestRepeatedPostSaysItsQuestionIsClosed(t *testing.T) {
 	mustOK(t, err)
 	if again.PostID != first.PostID || again.QuestionID != first.QuestionID || again.QuestionStatus != librarydomain.QuestionAnswered {
 		t.Fatalf("after the answer: %+v", again)
+	}
+}
+
+// A later session that asked somewhere else did not go on from this work: a
+// session that doesn't say where it works is still told of it.
+func TestLeftUnreadStaysWhenTheLaterAskerWorksElsewhere(t *testing.T) {
+	f := setup(t)
+	session := func(id, cwd, repo string) library.Actor { return sessionAt(t, f, id, cwd, repo) }
+	f.a = session("shop-1", "/w/shop", "git@example.test:acme/shop")
+	asked := askedAndAnswered(t, f)
+	f.Clock.Advance(time.Minute)
+	other := session("blog", "/w/blog", "blog")
+	_, err := f.Library.Ask(ctx, other, library.AskInput{Text: "Blog?", Why: "test", IfYes: "yes", IfNo: "no", RetryID: "again"})
+	mustOK(t, err)
+	resp, err := f.Library.Responses(ctx, session("mcp", "", ""))
+	mustOK(t, err)
+	if !strings.Contains(resp.NextStep, asked.ThreadID) {
+		t.Fatalf("a question in another repository ended the note: %s", resp.NextStep)
+	}
+	f.Clock.Advance(time.Minute)
+	_, err = f.Library.Ask(ctx, session("shop-2", "/w/shop", ""), library.AskInput{Text: "Shop?", Why: "test", IfYes: "yes", IfNo: "no", RetryID: "shop again"})
+	mustOK(t, err)
+	if resp, err = f.Library.Responses(ctx, session("mcp", "", "")); err != nil || strings.Contains(resp.NextStep, asked.ThreadID) {
+		t.Fatalf("a later session asked again in the same folder, still told: %q %v", resp.NextStep, err)
+	}
+}
+
+// The note comes back when the owner writes again, however many replies
+// already wait in the artifact.
+func TestLeftUnreadReturnsAfterManyUnreadReplies(t *testing.T) {
+	f := setup(t)
+	f.Clock.Advance(time.Minute)
+	_, next := f.Session(t, f.mk, "session-2")
+	told := func(when string, a library.Actor, thread string, want bool) {
+		t.Helper()
+		resp, err := f.Library.Responses(ctx, a)
+		mustOK(t, err)
+		if strings.Contains(resp.NextStep, thread) != want {
+			t.Fatalf("%s: told %v, want %v: %q", when, !want, want, resp.NextStep)
+		}
+	}
+	asked := askedAndAnswered(t, f)
+	v, err := f.Library.ThreadView(ctx, f.owner, asked.ThreadID)
+	mustOK(t, err)
+	note := func(text string) {
+		t.Helper()
+		_, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: v.Posts[0].ID, Kind: librarydomain.ReplyNote, Text: text})
+		mustOK(t, err)
+	}
+	for range 199 {
+		note("more")
+	}
+	f.Clock.Advance(time.Minute)
+	_, err = f.Library.Ask(ctx, next, library.AskInput{Text: "Still Monday?", Why: "My earlier session ended", IfYes: "I ship", IfNo: "I wait", RetryID: "again"})
+	mustOK(t, err)
+	f.Clock.Advance(time.Minute)
+	told("asked again", next, asked.ThreadID, false)
+	_, third := f.Session(t, f.mk, "session-3")
+	told("a third session", third, asked.ThreadID, false)
+	note("Tuesday is fine too")
+	told("the owner wrote again", third, asked.ThreadID, true)
+}
+
+// An answer for a session that was let edit somebody else's artifact is
+// named too, when that session ended before it read it.
+func TestLeftUnreadNamesWhatWaitsForAnEditor(t *testing.T) {
+	f := setupTogether(t)
+	_, f.ed = f.Session(t, f.mk, "editor")
+	f.allowEdit(t, f.ed)
+	q, err := f.Library.Ask(ctx, f.ed, library.AskInput{ThreadID: f.art, Text: "Blue?", RetryID: "byeditor"})
+	mustOK(t, err)
+	_, err = f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Text: "yes"})
+	mustOK(t, err)
+	f.Clock.Advance(time.Minute)
+	_, next := f.Session(t, f.mk, "next")
+	resp, err := f.Library.Responses(ctx, next)
+	mustOK(t, err)
+	if !strings.Contains(resp.NextStep, f.art) || strings.Count(resp.NextStep, f.art) != 1 {
+		t.Fatalf("the editor's unread answer is named once: %s", resp.NextStep)
+	}
+}
+
+// A session knows its own folder also when more sessions started after it
+// than an empty inbox looks through.
+func TestLeftUnreadKnowsItsFolderBesideManyLaterSessions(t *testing.T) {
+	f := setup(t)
+	blog, shop := sessionAt(t, f, "blog", "/w/blog", "blog"), sessionAt(t, f, "shop-0", "/w/shop", "shop")
+	f.Clock.Advance(time.Minute)
+	f.a = sessionAt(t, f, "shop-1", "/w/shop", "shop")
+	asked := askedAndAnswered(t, f)
+	for i := range 49 {
+		f.Clock.Advance(time.Second)
+		sessionAt(t, f, "later-"+strconv.Itoa(i), "/w/notes", "notes")
+	}
+	for name, c := range map[string]struct {
+		a    library.Actor
+		told bool
+	}{"the same folder": {shop, true}, "another project": {blog, false}} {
+		resp, err := f.Library.Responses(ctx, c.a)
+		mustOK(t, err)
+		if strings.Contains(resp.NextStep, asked.ThreadID) != c.told {
+			t.Errorf("%s: told %v, want %v: %q", name, !c.told, c.told, resp.NextStep)
+		}
 	}
 }

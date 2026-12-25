@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -13,76 +12,6 @@ import (
 
 // What agents editing together read: unread replies, what they picked up and
 // the questions still open.
-
-// LeftUnread lists the artifacts other sessions made on the computer with
-// their session, and says when the latest reply for that session nobody
-// picked up was sent.
-func testLeftUnread(t *testing.T, s Store) {
-	w := newEditWork(t, s, "Plan")
-	r := s.Library()
-	next := library.Actor{Owner: owner, MachineID: w.a.MachineID, SessionID: "s_next", Agent: w.a.Agent}
-	left := func(a library.Actor, window int) []library.LeftCandidate {
-		t.Helper()
-		got, err := r.LeftUnread(ctx, a, window)
-		must(t, err)
-		return got
-	}
-	got := left(next, 100)
-	if len(got) != 1 || got[0].ThreadID != w.thread || got[0].SessionID != w.a.SessionID || !got[0].Found || got[0].Title != "Plan" ||
-		!got[0].Sent.IsZero() || got[0].OwnCwd != "" {
-		t.Fatalf("with nothing sent: %+v", got)
-	}
-	made, err := s.Access().GetAgentSession(ctx, owner, w.a.SessionID)
-	must(t, err)
-	if c := got[0]; c.Agent != made.Agent || c.Cwd != made.Cwd || c.Repo != made.Repo || !c.SessionCreatedAt.Equal(made.CreatedAt) {
-		t.Fatalf("the session of the artifact: %+v, want %+v", c, made)
-	}
-	testLeftUnreadReplies(t, s, w, next)
-}
-
-func testLeftUnreadReplies(t *testing.T, s Store, w editWork, next library.Actor) {
-	r := s.Library()
-	left := func(a library.Actor, window int) []library.LeftCandidate {
-		t.Helper()
-		got, err := r.LeftUnread(ctx, a, window)
-		must(t, err)
-		return got
-	}
-	reply := func(id, sessionID string, seq int64, at time.Time) {
-		t.Helper()
-		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: w.thread, PostID: w.post, SessionID: sessionID,
-			Kind: librarydomain.ReplyNote, Text: "note", Seq: seq, CreatedAt: at}))
-	}
-	reply("r_editor", w.ed.SessionID, 1, t0)
-	if got := left(next, 100); len(got) != 1 || !got[0].Sent.IsZero() {
-		t.Fatalf("a reply for a session that did not make the artifact counts: %+v", got)
-	}
-	reply("r_maker", w.a.SessionID, 2, t0.Add(time.Minute))
-	reply("r_maker2", w.a.SessionID, 3, t0.Add(time.Hour))
-	if got := left(next, 100); len(got) != 1 || !got[0].Sent.Equal(t0.Add(time.Hour)) {
-		t.Fatalf("the latest unread reply: %+v", got)
-	}
-	for name, a := range map[string]library.Actor{
-		"the session it is for": w.a,
-		"another computer":      {Owner: owner, MachineID: "m_other", SessionID: "s_next"},
-		"another account":       {Owner: "o_2", MachineID: w.a.MachineID, SessionID: "s_next"},
-	} {
-		if got := left(a, 100); len(got) != 0 {
-			t.Errorf("%s: %+v", name, got)
-		}
-	}
-	if got := left(next, 0); len(got) != 0 {
-		t.Fatalf("a window of no artifacts: %+v", got)
-	}
-	for _, id := range []string{"r_maker", "r_maker2"} {
-		if ok, err := r.MarkReplyDelivered(ctx, owner, id, t0); err != nil || !ok {
-			t.Fatalf("pick up: %v %v", ok, err)
-		}
-	}
-	if got := left(next, 100); len(got) != 1 || !got[0].Sent.IsZero() {
-		t.Fatalf("replies that were picked up count: %+v", got)
-	}
-}
 
 // PickedUp lists only what the agent picked up, the latest limit of them
 // oldest first, each with its question and whom it was for.
