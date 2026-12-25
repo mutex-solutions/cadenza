@@ -51,6 +51,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-tag-after{justify-self:end}
 .cz-compare-range{width:100%;margin:8px 0 0;accent-color:var(--_accent)}
 .cz-video-wrap video{display:block;width:100%;max-height:70vh;border-radius:var(--_r);background:#000}
+.cz-video-bar{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-top:8px}
 .cz-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .cz-source{font-family:var(--_mono);font-size:12px;background:var(--_surface);border:1px solid var(--_line);border-radius:var(--_r);padding:10px;overflow:auto;max-height:320px;margin:0;white-space:pre}
 .cz-note{font-size:12px;color:var(--_muted);margin:4px 0}

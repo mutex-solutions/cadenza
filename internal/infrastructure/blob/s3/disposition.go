@@ -27,13 +27,14 @@ func servedType(ct string) string {
 	return media.TypeOctetStream
 }
 
-// disposition is "inline" for kinds the apps show in place (image, video,
-// PDF) and "attachment" for everything else, including HTML pages: a page
-// opened directly must download, not run scripts on the storage origin.
+// disposition is "inline" for images and PDFs, which a browser shows by
+// themselves, and "attachment" for everything else. The apps play a video
+// either way; its link then saves the file. An HTML page opened directly must
+// download, not run scripts on the storage origin.
 func disposition(ct, name string) string {
 	kind := "attachment"
 	switch media.KindOf(contentType(ct)) {
-	case media.KindImage, media.KindVideo, media.KindDocument:
+	case media.KindImage, media.KindDocument:
 		kind = "inline"
 	}
 	if name == "" || media.ValidName(name) != nil {

@@ -9,7 +9,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
   can dismiss it until the app starts again, and nothing is blocked.
-
+- A video in an artifact has a **Download** button, also on the phone and on shared pages
+  ([#469](https://github.com/mutex-solutions/cadenza/issues/469)).
 
 ### Changed
 
