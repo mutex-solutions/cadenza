@@ -8,9 +8,9 @@ publishes. The shape, the settings and what the manifests must respect are in
 ## From a release to production
 
 1. A `v*` tag runs `.github/workflows/release.yml` (see [RELEASING.md](../../RELEASING.md)). After checking that the
-   tag is on `main` and CI passed there, it pushes `ghcr.io/mutex-solutions/cadenza:<tag>` (and
-   `cadenza-web:<tag>` for self-hosters who split the two). Stable `vX.Y.Z` tags also move `latest`; prereleases
-   do not. Nothing is pushed for commits on `main`.
+   tag is on its release branch and CI passed on that commit, it pushes `ghcr.io/mutex-solutions/cadenza:<tag>` (and
+   `cadenza-web:<tag>` for self-hosters who split the two). The newest stable `vX.Y.Z` also moves
+   `latest`; prereleases and patches for an older line do not. Nothing is pushed for commits on `main`.
 2. **GHCR → Argo CD.** Argo CD Image Updater sees the new semver tag and updates the manifests in the
    infrastructure repository; Argo CD rolls it out. The server is one replica with the `Recreate` strategy: the
    old server stops before the new one starts, because only one server may hold the database lock. If the old pod

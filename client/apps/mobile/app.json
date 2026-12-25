@@ -2,13 +2,11 @@
   "expo": {
     "name": "Cadenza",
     "slug": "cadenza",
-    "version": "0.3.3",
+    "version": "0.3.4",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "0.3.3",
     "updates": {
       "enabled": true,
       "url": "https://updates.mutex.solutions/manifest",

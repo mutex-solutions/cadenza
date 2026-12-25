@@ -2,8 +2,8 @@ name: Android to Firebase App Distribution
 
 # Builds the Android APK signed with your own upload key and sends it to your
 # testers through Firebase App Distribution (they install it from the
-# "App Tester" app). Runs after the Release workflow succeeds for a version tag,
-# and by hand from main. A rejected tag never distributes.
+# "App Tester" app). Runs after the Release workflow succeeds for a version tag
+# of the newest line, and by hand from main. A rejected tag never distributes.
 # Needs the secrets listed in docs/maintainers/android-firebase-setup.md; without them it
 # stops with a notice instead of failing. Google Cloud access uses Workload
 # Identity Federation from this GitHub Actions job: no service account key
@@ -29,17 +29,40 @@ env:
   FIREBASE_TOOLS_VERSION: "15.34.2"
 
 jobs:
+  # A patch for an older line (v0.3.6 once v0.4.0 is out) goes to phones over the air; as a build it would
+  # move testers back.
+  line:
+    name: Newest release line
+    if: >-
+      ${{ github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      newest: ${{ steps.line.outputs.newest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          line=$(sh scripts/release-line.sh)
+          echo "$line" | tee -a "$GITHUB_OUTPUT"
+
   apk:
     name: Build, sign and distribute the APK
     permissions:
       contents: read
       id-token: write
-    if: >-
-      ${{ github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      startsWith(github.event.workflow_run.head_branch, 'v')) }}
+    needs: line
+    if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.line.outputs.newest == 'true') }}
     environment: distribution  # holds the upload key and Firebase's; jobs from main only
     runs-on: ubuntu-latest
     timeout-minutes: 45

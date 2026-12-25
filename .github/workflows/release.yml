@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   verify:
-    name: Verify the tag is on main and CI passed
+    name: Verify the tag is on its release branch and CI passed
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -31,46 +31,58 @@ jobs:
       - name: Actions are pinned to full commit SHAs
         run: sh scripts/check-action-pins.sh
 
-      - name: Tagged commit is an ancestor of main
+      - name: Release line
+        id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          git fetch --no-tags origin main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Tag $GITHUB_REF_NAME points to $GITHUB_SHA, which is not on main. Merge it first."
+          line=$(sh scripts/release-line.sh)
+          echo "$line" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Tagged commit is on its release branch
+        env:
+          BRANCH: ${{ steps.line.outputs.branch }}
+        run: |
+          if ! git fetch --no-tags origin "$BRANCH:refs/remotes/origin/$BRANCH"; then
+            echo "::error::There is no branch $BRANCH. Tags are made on release branches (RELEASING.md)."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$BRANCH"; then
+            echo "::error::Tag $GITHUB_REF_NAME points to $GITHUB_SHA, which is not on $BRANCH. Cherry-pick it there first (RELEASING.md)."
             exit 1
           fi
 
       # A store build takes its version from the tag, an update for it from
       # app.json: if they differ, no update can ever reach that build.
-      - name: The phone app's version is the tag's
-        run: |
-          version=$(python3 -c 'import json; print(json.load(open("client/apps/mobile/app.json"))["expo"]["version"])')
-          tag="${GITHUB_REF_NAME#v}"
-          if [ "${tag%%-*}" != "$version" ]; then
-            echo "::error::client/apps/mobile/app.json has expo.version $version, the tag is $GITHUB_REF_NAME. Set expo.version first."
-            exit 1
-          fi
+      - name: The phone app's versions fit the tag
+        env:
+          REF: ${{ github.ref_name }}
+        run: sh scripts/check-update-tag.sh runtime .
 
       - name: CI passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.line.outputs.branch }}
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=50" \
-            --jq '.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success") | .html_url' | head -n 1)
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
+            --jq '.workflow_runs[] | select(.event != "pull_request" and (.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | head -n 1)
           if [ -z "$passed" ]; then
-            echo "::error::No successful CI run for $GITHUB_SHA on main. Merge through the queue and wait for CI passed before tagging."
+            echo "::error::No successful CI run for $GITHUB_SHA on $BRANCH. Wait for CI passed there before tagging."
             exit 1
           fi
-          echo "CI passed on main: $passed"
+          echo "CI passed: $passed"
 
-      # macOS and iOS don't run on pushes to main, so ask for their run here.
+      # macOS and iOS don't run on pushes, so ask for their run here.
       - name: macOS and iOS passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.line.outputs.branch }}
         run: |
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/macos.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
-            --jq '.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success") | .html_url' | head -n 1)
+            --jq '.workflow_runs[] | select((.head_branch == env.BRANCH or .head_branch == "main") and .conclusion == "success") | .html_url' | head -n 1)
           if [ -z "$passed" ]; then
-            echo "::error::No successful macOS and iOS run for $GITHUB_SHA. Run it on main (gh workflow run macos.yml --ref main), wait for it to pass, then re-run this job."
+            echo "::error::No successful macOS and iOS run for $GITHUB_SHA. Run it (gh workflow run macos.yml --ref $BRANCH), wait for it to pass, then re-run this job."
             exit 1
           fi
           echo "macOS and iOS passed: $passed"
@@ -87,6 +99,18 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
+      # Whether this is the newest release: a patch for an older line must not
+      # become Latest. Asked here and not in verify, so that running this job
+      # again asks again.
+      - name: Release line
+        id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          line=$(sh scripts/release-line.sh)
+          echo "$line" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
@@ -114,6 +138,9 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Without it GoReleaser takes v0.4.0-rc.2 when v0.4.0 is on the same commit.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+          MAKE_LATEST: ${{ steps.line.outputs.latest }}
           # Developer ID Application certificate + App Store Connect API key:
           # signs and notarizes the darwin binaries before archiving.
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
@@ -122,15 +149,13 @@ jobs:
           MACOS_NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
-      # A stable vX.Y.Z tag is always the Latest release, also when the
-      # release was created or flagged as a pre-release by hand beforehand.
-      - name: Mark a stable release as Latest
+      # The newest stable release is always Latest, also when the release was
+      # created or flagged as a pre-release by hand beforehand.
+      - name: Mark the newest stable release as Latest
+        if: steps.line.outputs.latest == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
-          fi
+        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
 
       # A multi-platform push needs the docker-container builder.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -144,16 +169,14 @@ jobs:
 
       - name: Choose the image tags
         id: image
+        env:
+          LATEST: ${{ steps.line.outputs.latest }}
         run: |
-          # The server image and the web app image get the same tags.
-          # Only stable vX.Y.Z tags move latest; prereleases stay pinned to their tag.
-          stable=false
-          if printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            stable=true
-          fi
+          # The server image and the web app image get the same tags. Only the newest stable
+          # release moves latest; prereleases and patches of an older line stay pinned to their tag.
           for image in cadenza cadenza-web; do
             tags="ghcr.io/mutex-solutions/$image:${GITHUB_REF_NAME}"
-            if [ "$stable" = true ]; then
+            if [ "$LATEST" = true ]; then
               tags="$tags"$'\n'"ghcr.io/mutex-solutions/$image:latest"
             fi
             name=$([ "$image" = cadenza ] && echo tags || echo web_tags)
@@ -188,6 +211,7 @@ jobs:
           tags: ${{ steps.image.outputs.web_tags }}
 
       - name: Update Homebrew tap
+        if: steps.line.outputs.latest == 'true'
         env:
           TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
         run: |

@@ -7,8 +7,8 @@ const app = appJson as unknown as {
 };
 
 describe("app.json", () => {
-  it("carries the current release version for local builds (CI overrides it per tag)", () => {
-    expect(app.expo.version).toBe("0.3.3");
+  it("carries a release version for local builds (CI overrides it per tag)", () => {
+    expect(app.expo.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it("does not lock the orientation, so tablets and foldables can rotate", () => {
@@ -52,8 +52,9 @@ describe("app.json for iOS, links and sharing", () => {
 
 describe("app.json over-the-air updates", () => {
   const expo = appJson.expo as unknown as { runtimeVersion: unknown; updates: Record<string, unknown> };
-  it("reaches only builds of the same app version", () => {
-    expect(expo.runtimeVersion).toEqual({ policy: "appVersion" });
+  it("reaches every store build of this minor", () => {
+    const minor = appJson.expo.version.split(".").slice(0, 2).join(".");
+    expect(expo.runtimeVersion).toMatch(new RegExp(`^${minor}\\.\\d+$`));
   });
   it("checks the update service on launch without delaying the start", () => {
     expect(expo.updates).toMatchObject({

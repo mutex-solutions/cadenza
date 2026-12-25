@@ -1,6 +1,6 @@
 # Changelog
 
-Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
+Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.4 (unreleased)
@@ -13,6 +13,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Changed
 
+- Phone: a fix can now reach every store build of the same minor version over the air, so most fixes need no update from
+  the store. The version in Settings names both, for example `0.3.5, on 0.3.3`.
+- The Latest release, the `latest` images and the Homebrew formulas follow only the newest stable release. A release
+  candidate or a fix for an older version no longer moves them.
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
 - **A server that holds copies now permanently deletes the content of removed ones.** 7 days after a public link is
   removed or a copy is taken back, its text goes, and its files that nothing else uses. **This includes copies removed

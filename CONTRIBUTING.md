@@ -192,6 +192,8 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   system (`internal/cli` setup and file preparation, `_darwin`/`_unix` files, network addresses, disk storage,
   dependencies) or touches the phone app's native side. A failed nightly run opens an issue, and a release needs a
   run that passed on the tagged commit.
+- **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
+  `cadenza-check patch`: a patch release has no native change to the phone app and no migration.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
   surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). The
   merge queue also runs it for every Go change, so a server change that breaks the phone does not reach
@@ -223,6 +225,8 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 
 ## Pull requests
 
+- Open it against `main`, whatever is being released: `main` always takes changes, and they go out with the next minor.
+  Maintainers pick fixes to the release branches ([RELEASING.md](RELEASING.md#branches-and-tags)).
 - `make check` passes, and `cd client && pnpm -r test` if you touched `client/`.
 - Put no secrets in tests. Build synthetic keys by string concatenation so the secret scanner does not flag them.
 - Commit messages are a short plain sentence (`Server: …`, `CLI: …`, `Web: …`).

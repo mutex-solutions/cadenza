@@ -14,7 +14,7 @@
 //	                                         signed rollBackToEmbedded directive; plus a signed
 //	                                         noUpdateAvailable directive
 //
-// <runtime> is the app version (runtimeVersion policy "appVersion") and
+// <runtime> is the app's expo.runtimeVersion and
 // <platform> is "ios" or "android". Publishing uploads the assets, then the
 // manifest, then writes the pointer last, so a phone never sees a manifest
 // whose files are missing. Rolling back rewrites only the pointer.
