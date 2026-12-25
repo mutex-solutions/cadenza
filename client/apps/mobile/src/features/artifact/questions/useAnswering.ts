@@ -19,9 +19,10 @@ import {
   type ReviewDecision,
   type WordsStore,
 } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { ReplyOutput, ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../../app/shell";
-import { errorText, useApp } from "../../../context";
+import { errorText, useApp, useSync } from "../../../context";
 import type { QuestionAct } from "../../../lib/hostQuestions";
 import { choose } from "../../../lib/questionCard";
 import { haptics } from "../../../native/haptics";
@@ -65,24 +66,31 @@ function useOneSend() {
   // The ref stops a second tap before the first one shows as busy.
   const under = useRef(false);
   const [busy, setBusy] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState<{ id: string; error: unknown }>();
+  const { connection } = useSync();
+  useEffect(() => {
+    // "Can't reach the server" is over once it answers again.
+    if (connection === "live" || connection === "polling")
+      setFailed((f) => (f?.error instanceof ApiError && f.error.offline ? undefined : f));
+  }, [connection]);
   async function run(id: string, work: () => Promise<unknown>): Promise<boolean> {
     if (under.current) return false;
     under.current = true;
     setBusy(id);
-    setErrors({});
+    setFailed(undefined);
     try {
       await work();
       haptics.success();
       return true;
-    } catch (e) {
-      setErrors({ [id]: errorText(e) });
+    } catch (error) {
+      setFailed({ id, error });
       return false;
     } finally {
       under.current = false;
       setBusy("");
     }
   }
+  const errors: Record<string, string> = failed ? { [failed.id]: errorText(failed.error) } : {};
   return { busy, errors, run };
 }
 

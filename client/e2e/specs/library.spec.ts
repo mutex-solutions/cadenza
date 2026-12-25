@@ -87,8 +87,11 @@ guideCase("lib-star", "Star and fold", ["library", "artifact"], async ({ app, pa
   await expect(app.sidebar.getByRole("heading", { name: /Starred/ })).toBeHidden();
   await app.sidebar.getByRole("button", { name: /vm0/ }).click();
   await page.reload();
-  await expect(app.row(/Checkout redesign/, app.sidebar)).toBeHidden();
+  // The open artifact keeps its row; the rest of the folded group is away.
+  await expect(app.row(/Checkout redesign/, app.sidebar)).toBeVisible();
+  await expect(app.row(/Checkout tests/, app.sidebar)).toBeHidden();
   await app.sidebar.getByRole("button", { name: /vm0/ }).click();
+  await expect(app.row(/Checkout tests/, app.sidebar)).toBeVisible();
 });
 
 guideCase("lib-rowmenu", "A menu on each row", ["library"], async ({ app, page }) => {

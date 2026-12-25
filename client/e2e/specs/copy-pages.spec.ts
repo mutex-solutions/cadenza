@@ -240,6 +240,27 @@ for (const def of templates.filter((d) => !asksOnly(d))) {
   });
 }
 
+test("the bar of a public page with pages has the colour of the page, light and dark", async ({ browser }) => {
+  const data = JSON.stringify({
+    $pages: [
+      { id: "first", title: "First page", blocks: [{ name: "intro", block: "text", value: "One." }] },
+      { id: "second", title: "Second page", blocks: [{ name: "steps", block: "text", value: "Two." }] },
+    ],
+  });
+  const out = await machine.json<{ thread: string }>(session, ["post", "--new", "--title", "Two pages", "--data", data]);
+  const published = await owner.client.call("copy-publish", { params: { id: out.thread }, body: { host_id: hostId } });
+  for (const colorScheme of ["light", "dark"] as const) {
+    const ctx = await browser.newContext({ colorScheme });
+    const page = await ctx.newPage();
+    await page.goto(new URL(published.link!, host.url).href);
+    const bar = page.locator(".cz-pagebar");
+    await expect(bar).toBeVisible();
+    const behind = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await expect(bar, colorScheme).toHaveCSS("background-color", behind);
+    await ctx.close();
+  }
+});
+
 test("a web page with buttons says on its copies that they work only in Cadenza", async ({ browser }) => {
   test.setTimeout(60_000);
   const copies = async (title: string, html: string) => {

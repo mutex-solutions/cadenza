@@ -78,6 +78,28 @@ test("a double click on Show more stays in the library", async ({ calm, page }) 
   await expect(page).toHaveURL(`${calm.url}/`);
 });
 
+test("a row that needs you shows below the five newest", async ({ calm, page }) => {
+  const [asks] = await calm.post(claude, many(1, "Oldest report"));
+  await calm.post(claude, many(6, "Claude report"));
+  await calm.ask(claude, asks!);
+  // Asking is news: the six come after it again.
+  calm.age([asks!]);
+  await page.goto(calm.url);
+  await expect(row(page, asks!)).toBeVisible();
+  await expect(page.locator("[data-row]")).toHaveCount(6);
+  await page.getByRole("button", { name: /^Show 1 more/ }).click();
+  await expect(page.locator("[data-row]")).toHaveCount(7);
+});
+
+test("the icon of Needs you has the colour of its words, pressed too", async ({ calm, page }) => {
+  await calm.post(claude, ["Need one"], true);
+  await page.goto(calm.url);
+  await needsYou(page).click();
+  await expect(needsYou(page)).toHaveAttribute("aria-pressed", "true");
+  const colours = () => needsYou(page).evaluate((el) => [getComputedStyle(el.querySelector("svg")!).color, getComputedStyle(el).color]);
+  await expect.poll(async () => new Set(await colours()).size).toBe(1);
+});
+
 test("an old session that starts to need you comes into sight without a reload", async ({ calm, page }) => {
   const [id] = await calm.post(old, ["Old report"]);
   calm.age([id!]);

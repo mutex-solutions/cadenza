@@ -2,11 +2,11 @@ import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { BOX_ROWS, boxKey } from "./boxKeys.ts";
 import { boxTotal } from "./boxes.ts";
-import { fetchBox, fetchPages, fetchRow, fetchSettled, fetchStarred, leftLibrary } from "./fetchView.ts";
+import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
+import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from "./fetchView.ts";
 import { hasBoxes, isFiltered, NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
 import {
   addPage,
-  addRest,
   addStarred,
   dropRow,
   EMPTY_VIEW,
@@ -135,7 +135,7 @@ export class LibraryStore {
     // Ignore the previous search even during the debounce window.
     if (typing) this.seq++;
     this.resort = true;
-    this.show({ ...this.state.view, next: undefined, starred: [], waiting: [] }, { filters, loading: true });
+    this.show({ ...this.state.view, next: undefined, starred: [], needing: [], waiting: [] }, { filters, loading: true });
     if (typing) this.schedule();
     else void this.reload();
   }
@@ -146,6 +146,7 @@ export class LibraryStore {
     this.show(sortView({ ...this.state.view, rest: {}, whole: [] }, this.now()));
     // Only the list by client asks for the counts of its sessions.
     if (this.state.ready && groupBy === "client" && !this.state.view.sessions) this.schedule();
+    else void this.fill();
   }
 
   /** Brings what is loaded up to date. Rows keep their place; new ones wait until `sort`. */
@@ -172,6 +173,7 @@ export class LibraryStore {
       }
       if (had) keepBrought(fresh, had, v);
       fresh.starred = v.starred;
+      fresh.needing = v.needing;
       this.resort = false;
       const { gone, back } = this;
       const open = v.open && !gone.has(v.open.id) ? v.open : undefined;
@@ -186,8 +188,11 @@ export class LibraryStore {
       this.moved++;
       this.show(view, { ready: true, loading: false, error: undefined, ...(!had && { brought: undefined }) });
       // The page shows without waiting for these; when they fail, the next reload asks again.
-      const starred = await fetchStarred(this.client, toQuery(this.state.filters), fresh, v.starred);
-      if (seq === this.seq) this.show(addStarred(this.state.view, starred));
+      fresh.starred = await fetchStarred(this.client, toQuery(this.state.filters), fresh, v.starred);
+      const needing = isFiltered(this.state.filters) ? [] : await fetchNeeding(this.client, fresh, v.needing);
+      if (seq !== this.seq) return;
+      this.show({ ...addStarred(this.state.view, fresh.starred), needing });
+      void this.fill();
     } catch (e) {
       if (seq !== this.seq) return;
       this.set({ loading: false, ready: true, error: asApiError(e) });
@@ -199,6 +204,7 @@ export class LibraryStore {
     const first = this.state.view.waiting[0];
     const view = sortView(this.state.view, this.now());
     this.show(first ? revealRow(view, first.id, this.state.groupBy) : view, { brought: undefined });
+    void this.fill();
     return first;
   }
 
@@ -217,6 +223,7 @@ export class LibraryStore {
       const page = await this.client.call("library", { query: this.query(next, this.pageSize) });
       if (seq !== this.seq) return this.set({ loadingMore: false });
       this.show(addPage(this.state.view, page, this.now()), { loadingMore: false, error: undefined });
+      void this.fill();
     } catch (e) {
       if (life === this.life) this.set({ loadingMore: false, error: asApiError(e) });
     }
@@ -227,19 +234,34 @@ export class LibraryStore {
     const by = this.state.groupBy;
     const { life } = this;
     const { turn } = this.state.view;
-    const same = () => life === this.life && turn === this.state.view.turn;
     this.show(openBox(this.state.view, key, rows));
     const v = this.state.view;
-    const held = () => this.state.view.items.filter((i) => boxKey(i, by) === key);
-    const have = held().filter((i) => !i.starred).length;
+    const have = v.items.filter((i) => boxKey(i, by) === key && !i.starred).length;
     if (key.startsWith("old:") || have >= Math.min(rows, boxTotal(v, key, by))) return;
     try {
-      const ask = async () => (same() ? fetchBox(this.client, key, by, held(), rows + this.state.view.waiting.length) : undefined);
-      const box = await fetchSettled(ask, () => this.moved);
-      if (box && same()) this.show(addRest(this.state.view, key, box.rows, box.whole, this.now()), { error: undefined });
+      if (await bringRest(this.shown(), key, rows)) this.set({ error: undefined });
     } catch (e) {
-      if (same()) this.set({ error: asApiError(e) });
+      if (life === this.life && turn === this.state.view.turn) this.set({ error: asApiError(e) });
     }
+  }
+
+  private shown(): ShownView {
+    const { client, now, life } = this;
+    return {
+      client,
+      now,
+      by: this.state.groupBy,
+      view: () => (life === this.life ? this.state.view : undefined),
+      stamp: () => this.moved,
+      change: (f) => this.show(f(this.state.view)),
+    };
+  }
+
+  /** Each session shows its five newest, also those below the pages; an answer on its way asks for them itself, later. */
+  private async fill(): Promise<void> {
+    if (!hasBoxes(this.state.filters, this.state.groupBy)) return;
+    const s = this.shown();
+    await fillSessions({ ...s, view: () => (this.state.loading ? undefined : s.view()) });
   }
 
   /** Closes a box to five rows, or to as many as show the artifact that is open. */
@@ -250,6 +272,7 @@ export class LibraryStore {
   /** Folds or opens an old session, or a CLI's "Older sessions" line. */
   toggleBox(key: string): void {
     this.show(toggleBox(this.state.view, key));
+    void this.fill();
   }
 
   /** Opens the box of the artifact that is open far enough to show its row; a row that isn't loaded is fetched alone. */

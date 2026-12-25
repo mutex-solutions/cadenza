@@ -272,17 +272,22 @@ func TestAnAgentAddsACanvasVersion(t *testing.T) {
 	eq(t, "the agent's version", out.Version, 2)
 	v, err := f.Library.ThreadView(ctx, f.owner, f.art)
 	mustOK(t, err)
-	eq(t, "version 2", []any{len(v.Posts), v.Thread.Title, v.Posts[1].Summary, pictures(v.Posts[1])},
-		[]any{2, "Notes, checked", "the agent's text", []string{pic.SHA256}})
+	eq(t, "version 2", []any{len(v.Posts), v.Thread.Title, v.Posts[1].Title, v.Posts[1].Summary, pictures(v.Posts[1])},
+		[]any{2, "Notes", "Notes", "the agent's text", []string{pic.SHA256}})
+	kept := []string{`the canvas keeps its name "Notes"; only your human renames it, so your title was not used`}
+	eq(t, "what the agent hears about its title", out.Warnings, kept)
+	again, err := f.Library.Show(ctx, f.ed, library.ShowInput{Title: "Notes, checked", ThreadID: f.art, RetryID: "c2", BaseVersion: 1, Attachments: note("the agent's text")})
+	mustOK(t, err)
+	eq(t, "the same call again", []any{again.PostID, again.Warnings}, []any{out.PostID, kept})
 	one, two := v.Posts[0].MadeBy, v.Posts[1].MadeBy
 	if one == nil || two == nil {
 		t.Fatalf("made by %+v and %+v", one, two)
 	}
 	eq(t, "made by", []any{one.Kind, two.Kind, two.Machine}, []any{permissiondomain.AuthorOwner, permissiondomain.AuthorAgent, "macbook"})
 
-	kept, err := f.Library.Draft(ctx, f.owner, draft.ID)
+	saved, err := f.Library.Draft(ctx, f.owner, draft.ID)
 	mustOK(t, err)
-	eq(t, "the owner's draft", []any{kept.Body, kept.Revision}, []any{"the owner, typing", draft.Revision})
+	eq(t, "the owner's draft", []any{saved.Body, saved.Revision}, []any{"the owner, typing", draft.Revision})
 	_, err = f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: draft.ID, BaseVersion: 1})
 	wantKind(t, "the owner publishing over the agent's version", err, kernel.KindConflict, "")
 	pub, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: draft.ID, BaseVersion: 2})
@@ -297,7 +302,7 @@ func TestAnAgentAddsACanvasVersion(t *testing.T) {
 	out, err = f.Library.Show(ctx, f.ed, library.ShowInput{Title: "Notes", Summary: "with a chart", ThreadID: f.art, RetryID: "c4", BaseVersion: 3,
 		Attachments: []library.AttachmentInput{{File: &more}}})
 	mustOK(t, err)
-	eq(t, "a version with a picture", out.Version, 4)
+	eq(t, "a version with a picture, titled as the canvas", []any{out.Version, len(out.Warnings)}, []any{4, 0})
 	v, err = f.Library.ThreadView(ctx, f.owner, f.art)
 	mustOK(t, err)
 	eq(t, "version 4", []any{pictures(v.Posts[3]), v.Posts[3].Summary}, []any{append(pictures(v.Posts[2]), more.SHA256), "with a chart"})

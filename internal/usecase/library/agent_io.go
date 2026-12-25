@@ -92,7 +92,7 @@ type ShowOutput struct {
 	// QuestionIDs are the questions sent with the post, in the order sent.
 	QuestionIDs []string `json:"questions,omitempty"`
 	// Warnings say what was accepted but not as asked: a part that doesn't
-	// exist, or questions still open on an earlier version.
+	// exist, a title for a canvas, or questions still open on an earlier version.
 	Warnings []string `json:"warnings,omitempty"`
 	// Version is the number of the version the post became; left out for a
 	// post that is only a question, which is no version to build on.

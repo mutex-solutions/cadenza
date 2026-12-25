@@ -14,10 +14,11 @@ import {
   type QueuedComment,
   type ReviewDecision,
 } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import type { PostViewer } from "@cadenza/viewer";
 import { useAction } from "@cadenza/ui-web";
-import { useServices } from "../../../app/services.tsx";
+import { useServices, useSync } from "../../../app/services.tsx";
 import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.ts";
 import { keepHere, readHere } from "../here.ts";
 import type { Notify } from "../notify.ts";
@@ -90,6 +91,12 @@ function useSending(view: ThreadView, postId: string | undefined, agent: string,
     [client, sync, answers, view, postId, agent, notify],
   );
   const sending = useAction(useCallback(() => send(), [send]));
+  const { setError } = sending;
+  const { connection } = useSync();
+  useEffect(() => {
+    // "Can't reach the server" is over once it answers again.
+    if (connection === "live" || connection === "polling") setError((e: unknown) => (e instanceof ApiError && e.offline ? null : e));
+  }, [connection, setError]);
   return { send, sending };
 }
 

@@ -146,7 +146,7 @@ function pushBlock(c: Ctx, b: SessionBlock, base: string): void {
     });
   }
   if (b.old && !b.open) return;
-  for (const i of b.items) c.out.push(itemRow(c, i));
+  for (const i of [...b.items, ...(b.pins ?? [])]) c.out.push(itemRow(c, i));
   pushMore(c, base, b.key, "rows", b);
 }
 
@@ -156,7 +156,11 @@ function machineWords(c: Ctx, sec: Section): { title: string; detail: string; on
   const seen = m?.seenAgo ? `seen ${m.seenAgo === "now" ? "a moment" : m.seenAgo} ago` : "";
   // Without the server nobody knows whether it is offline, only when it was last seen.
   const away = c.lib.reachable && seen ? `offline · ${seen}` : seen || "offline";
-  return { title: m?.name ?? sec.title, detail: `${m?.online ? "online" : away} · ${sec.note}`, online: m?.online ?? false };
+  return {
+    title: m?.name ?? sec.title,
+    detail: [m?.online ? "online" : away, sec.note].filter(Boolean).join(" · "),
+    online: m?.online ?? false,
+  };
 }
 
 function pushSection(c: Ctx, sec: Section, groupBy: GroupBy): void {

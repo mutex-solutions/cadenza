@@ -68,6 +68,7 @@ describe("five rows, then more", () => {
     t.store.setFilters({ ...NO_FILTERS, q: "Artifact" });
     await vi.runAllTimersAsync();
     expect(t.shown()).toHaveLength(8);
+    for (const { id } of t.server.rows) t.server.put(id, { needs_you: false });
     t.store.setFilters(NO_FILTERS);
     await vi.runAllTimersAsync();
     expect(t.shown()).toHaveLength(5);

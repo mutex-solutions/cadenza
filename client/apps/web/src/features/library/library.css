@@ -179,7 +179,7 @@
   font-weight: 500;
   color: var(--muted);
 }
-.chip.need svg {
+.chip.need:not([aria-pressed="true"]) svg {
   color: var(--pencilText);
 }
 .chip[aria-pressed="true"],

@@ -9,7 +9,7 @@ export const GO = "data-go";
 // A track that scrolls sideways would keep the bar from sticking to the screen, so what comes with the pages sits below
 // them.
 const CSS = `
-.cz-pagebar{position:sticky;top:var(--cz-head,0px);z-index:15;display:flex;align-items:center;gap:8px;padding:8px 0;margin:0 0 14px;background:var(--_bg);border-bottom:1px solid var(--_line)}
+.cz-pagebar{position:sticky;top:var(--cz-head,0px);z-index:15;display:flex;align-items:center;gap:8px;padding:8px 0;margin:0 0 14px;background:var(--cz-page,var(--_bg));border-bottom:1px solid var(--_line)}
 .cz-has-pages .cz-nav{display:none}
 .cz-has-pages .cz-track{flex-direction:column;overflow:visible}
 .cz-has-pages .cz-attachment{flex:none}

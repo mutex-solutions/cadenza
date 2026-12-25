@@ -4,7 +4,9 @@ package e2e
 // session the owner let edit that artifact. Nothing else gives it.
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -221,6 +223,26 @@ func TestEditRequestsAreLimitedLikeReadRequests(t *testing.T) {
 		code, out := s.do(tm.outsider.key, "POST", "/api/v1/artifacts/"+w.thread+"/request", obj{"edit": true, "reason": "to help"})
 		if code < 400 || len(s.requestsFor(w.thread)) != 0 {
 			t.Fatalf("a sixth open request: %d %v", code, out)
+		}
+	})
+}
+
+// The name of your canvas is yours: a version an agent adds never renames it,
+// and the agent hears that its title was not used.
+func TestAnAgentsVersionNeverRenamesYourCanvas(t *testing.T) {
+	onEachDB(t, []string{fEditing}, func(t *testing.T, s *system) {
+		tm := s.team()
+		canvas := s.ownerCanvas()
+		s.allowEdit(tm.outsider, canvas)
+		in := obj{"title": "Copy rules, checked", "thread_id": canvas, "retry_id": "rename", "base_version": 1,
+			"attachments": []obj{{"template": "note", "data": obj{"body": "New text."}}}}
+		code, out := s.do(tm.outsider.key, "POST", "/api/v1/posts", in)
+		if code != http.StatusCreated || !strings.Contains(fmt.Sprint(out["warnings"]), `keeps its name "Copy rules"`) {
+			t.Fatalf("the agent's version: %d %v", code, out)
+		}
+		v := s.thread(canvas)
+		if thread, _ := v["thread"].(obj); str(thread, "title") != "Copy rules" || str(list(v, "posts")[1], "title") != "Copy rules" {
+			t.Fatalf("the canvas's name: %v", v)
 		}
 	})
 }

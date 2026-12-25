@@ -13,11 +13,12 @@ type Handlers = Record<string, (o: never) => unknown>;
 export async function openArtifact(view: ThreadView, handlers: Handlers = {}, features = ["questions"], place?: ReadingPlace) {
   const listeners = new Set<() => void>();
   let state = fakeSync({ t1: view }).getState();
-  const arrives = (next: ThreadView) =>
+  const becomes = (patch: Partial<typeof state>) =>
     act(async () => {
-      state = { ...state, threads: { t1: next } };
+      state = { ...state, ...patch };
       for (const f of listeners) f();
     });
+  const arrives = (next: ThreadView) => becomes({ threads: { t1: next } });
   const sync = { ...fakeSync(), getState: () => state, subscribe: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)) };
   const client = fakeClient({
     "access-requests": () => ({ requests: [] }),
@@ -34,7 +35,7 @@ export async function openArtifact(view: ThreadView, handlers: Handlers = {}, fe
     sync: sync as unknown as ReturnType<typeof fakeSync>,
   });
   await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-  return { client, shell, arrives, sent: (name: string) => client.call.mock.calls.filter(([n]) => n === name).map(([, o]) => o) };
+  return { client, shell, arrives, becomes, sent: (name: string) => client.call.mock.calls.filter(([n]) => n === name).map(([, o]) => o) };
 }
 
 /** What the page tells the app. */

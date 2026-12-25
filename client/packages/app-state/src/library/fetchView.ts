@@ -41,14 +41,49 @@ export interface FetchOptions {
 export async function fetchPages(client: Lists, o: FetchOptions): Promise<Fresh> {
   const held = o.had?.pages ?? [];
   const { items: pages, ...main } = await pagesOf(client, o.query, Math.max(o.pageSize, held.length), held);
-  const fresh: Fresh = { ...main, pages, starred: [], rest: {}, whole: [] };
+  const fresh: Fresh = { ...main, pages, starred: [], needing: [], rest: {}, whole: [], unsure: [] };
   if (!fresh.next) return fresh;
-  for (const [key, rows] of Object.entries(o.had?.rest ?? {})) {
-    const box = await fetchBox(client, key, o.by, [...held.filter((i) => boxKey(i, o.by) === key), ...rows]);
+  const { had } = o;
+  await eachOf(Object.entries(had?.rest ?? {}), async ([key, rows]) => {
+    const above = held.filter((i) => boxKey(i, o.by) === key);
+    const aboveIds = new Set(above.map((i) => i.id));
+    const box =
+      had && unchanged(had, fresh, key)
+        ? { rows, whole: had.whole.includes(key) }
+        : await fetchBox(client, key, o.by, [...above, ...rows.filter((i) => !aboveIds.has(i.id))]);
     fresh.rest[key] = box.rows;
     if (box.whole) fresh.whole.push(key);
-  }
+  });
   return fresh;
+}
+
+/** Whether a session is as it was: the same counts, and the same rows on the pages. What lies below them is the same too. */
+function unchanged(had: LibraryView, fresh: Fresh, key: string): boolean {
+  const id = key.startsWith("s:") ? key.slice(2) : "";
+  const a = had.sessions?.[id];
+  const b = fresh.sessions?.[id];
+  if (!a || !b || had.unsure.includes(key) || a.total !== b.total || a.unread !== b.unread || a.needs_you !== b.needs_you) return false;
+  const rows = (pages: LibraryItem[]) => pages.flatMap((i) => (i.session_id === id ? `${i.id} ${i.updated_at}` : [])).join();
+  return rows(had.pages) === rows(fresh.pages);
+}
+
+const REQUESTS_AT_ONCE = 4;
+
+/** Does something for each entry, a few at a time. */
+export async function eachOf<T>(list: readonly T[], f: (one: T) => Promise<void>): Promise<void> {
+  const left = [...list];
+  const worker = async () => {
+    for (let one = left.shift(); one !== undefined; one = left.shift()) await f(one);
+  };
+  await Promise.all(Array.from({ length: REQUESTS_AT_ONCE }, worker));
+}
+
+/** The rows that need you below the pages, of a list without a filter; when they can't be read, those known stay. */
+export async function fetchNeeding(client: Lists, fresh: Fresh, had: LibraryItem[] = []): Promise<LibraryItem[]> {
+  const here = new Set([...fresh.pages, ...fresh.starred].filter((i) => i.needs_you).map((i) => i.id));
+  if (!fresh.next || (fresh.counts?.needs_you ?? 0) <= here.size) return [];
+  const ask = client.call("library", { query: { need: true, limit: MAX_LIMIT } });
+  return ask.then((page) => page.items.filter((i) => !here.has(i.id))).catch(() => had);
 }
 
 /** The starred rows below the pages; when they can't be read, those known stay. */

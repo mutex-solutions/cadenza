@@ -155,6 +155,23 @@ describe("Send all", () => {
     expect(unsent.read("src1", "a")).toMatchObject({ choice: "Red", queued: "1" });
   });
 
+  it.each([
+    ["an outage goes", offline(), 0],
+    ["a refusal stays", new ApiError("conflict", "Not now", 409), 1],
+  ])("once the connection is back, the red line of %s", async (_, error, left) => {
+    await unsent.load(phone(), "src1");
+    const o = await openArtifact(asking([ask("a")]), { "send-answers": () => Promise.reject(error) });
+    await queueRed();
+    await press("question-send-all");
+    const lines = () => within(screen.getByTestId("question-bar")).queryAllByRole("alert");
+    expect(lines()).toHaveLength(1);
+    await o.becomes({ connection: "offline" });
+    expect(lines()).toHaveLength(1);
+    await o.becomes({ connection: "live" });
+    expect(lines()).toHaveLength(left);
+    expect(unsent.read("src1", "a")).toMatchObject({ queued: "1" });
+  });
+
   it("uses the same id after a lost answer and a restart, so nothing goes twice", async () => {
     const s = phone();
     await unsent.load(s, "src1");

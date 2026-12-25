@@ -27,7 +27,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   your answers once the agent they were for has picked them up: the words, never files or attached artifacts. What you
   attach opens for agents on the computer of the agent that gets the reply.
 - Server: on your canvas an agent can only add versions, of Markdown text and pictures. A new picture takes the place
-  of the one with its name.
+  of the one with its name. The canvas keeps the name you gave it.
 - CLI and MCP: `cadenza open` has `--edit`, prints `can_edit` and your human's earlier decisions, and remembers the
   version each agent session opened in `.cadenza/versions/`, which `cadenza post --artifact` sends by itself (MCP:
   `base_version`). When the last post is only a question, `open` gives the latest version and the question.
@@ -125,7 +125,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   can sign in.
 - Docs: what to do when someone loses their passkey or every way to sign in (server commands).
 - Library: each session and group shows its five newest artifacts. **Show 5 more** opens the next ones in the same
-  place. A search, a filter and Starred show everything.
+  place. What needs you always shows, below the five. A search, a filter and Starred show everything.
 - Library: sessions without news for three days fold into one line, "Older sessions", unless something needs you.
 - Library: headings and folded lines say what waits inside, like "12 artifacts · 3 unread · 2 need you".
 - Library: the artifact you have open always has its row in the list, also in a group you folded.
@@ -209,6 +209,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web and phone: what an agent posted in the first moments after you opened the app shows without a reload. The same
   goes for settings, share requests, signed-in devices and who can read an artifact, also when more is posted or one
   artifact can't be read in those moments.
+- Web: the icon of **Needs you** can be seen while the button is pressed.
+- Web and phone: a computer in the library says how many sessions it has once all are loaded. The number used to grow
+  while you scrolled.
 - Web and phone: an artifact that got a new version or an answer while it was opening shows it without a reload.
 - Phone: settings and **Who can read this** follow changes made elsewhere while they are open, as on the web.
 - A long title with accents, such as a Vietnamese one, can be published and sent: the limit of 200 counts characters, as

@@ -1,5 +1,5 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
-import { groupKey, olderKey } from "./boxKeys.ts";
+import { boxKey, groupKey, olderKey } from "./boxKeys.ts";
 import { addWaits, boxPart, boxTotal, boxWaits, countRows, groupWaits, type BoxPart, type Waits } from "./boxes.ts";
 import type { GroupBy } from "./filters.ts";
 import { starredRows } from "./starred.ts";
@@ -80,16 +80,36 @@ function plural(n: number, one: string, many: string): string {
 
 const pinned = (items: LibraryItem[], o: SectionOptions) => items.filter((i) => o.always?.includes(i));
 
+/** What shows below a box's first rows: what always shows, and what needs you. `counted`: how many the box's total has. */
+function pinsOf(key: string, items: LibraryItem[], shown: LibraryItem[], by: GroupBy, v: LibraryView, o: SectionOptions) {
+  const have = new Set(items.map((i) => i.id));
+  const below = v.needing.filter((i) => i.needs_you && !i.starred && !have.has(i.id) && boxKey(i, by) === key);
+  const pins = [...items.filter((i) => !shown.includes(i) && (o.always?.includes(i) || v.asked.includes(i.id))), ...below];
+  const counts = (i: LibraryItem) => !v.waiting.some((w) => w.id === i.id) && (!!v.next || !below.includes(i));
+  return { pins, counted: pins.filter(counts).length };
+}
+
 /** A block with its first rows, or all of them where nothing folds. */
 function block(key: string, items: LibraryItem[], by: GroupBy, o: SectionOptions, head?: SessionBlock["head"]): SessionBlock {
   const v = o.boxes ? o.view : undefined;
   if (!v) return { key, items, more: 0, fewer: false, ...(head && { head }) };
   const old = !!head && v.old.includes(head.sessionId);
   const opened = v.opened[key] ?? (old ? 0 : undefined);
-  const { shown, more, fewer } = boxPart(items, opened, boxTotal(v, key, by));
+  const total = boxTotal(v, key, by);
+  const { shown, more, fewer } = boxPart(items, opened, total);
   const waits = boxWaits(v, key, by);
-  const pins = pinned(items, o).filter((i) => !shown.includes(i));
-  return { key, items: shown, pins, more, fewer, waits, ...(head && { head }), ...(old && { old, open: opened !== 0 }) };
+  const { pins, counted } = pinsOf(key, items, shown, by, v, o);
+  const left = Math.max(0, Math.max(items.length, total) - shown.length - counted);
+  return {
+    key,
+    items: shown,
+    pins,
+    more: Math.min(more, left),
+    fewer,
+    waits,
+    ...(head && { head }),
+    ...(old && { old, open: opened !== 0 }),
+  };
 }
 
 /** Splits a CLI's rows into one block per agent session, in the order the list keeps, else as they first appear. */
@@ -148,7 +168,8 @@ function olderSessions(group: string, blocks: SessionBlock[], v: LibraryView, o:
 
 function machineSection(key: string, items: LibraryItem[], o: SectionOptions): Section {
   const all = bySession(key, items, o);
-  const note = plural(all.filter((b) => b.head).length, "session", "sessions");
+  // While the library has more pages, nobody knows how many there are.
+  const note = o.view?.next ? "" : plural(all.filter((b) => b.head).length, "session", "sessions");
   const sec: Section = { key, kind: key, title: clientName(key, items, o.counts), note, blocks: all };
   if (!o.boxes || !o.view) return sec;
   const old = all.filter((b) => b.old);

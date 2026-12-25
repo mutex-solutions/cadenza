@@ -16,10 +16,14 @@ export interface Fresh {
   sessions?: Record<string, LibrarySessionCount>;
   /** Starred rows further down than the pages go. */
   starred: LibraryItem[];
+  /** Rows that need you, further down than the pages go. */
+  needing: LibraryItem[];
   /** By box: rows further down than the pages go, fetched for that box alone. */
   rest: Record<string, LibraryItem[]>;
   /** The boxes whose every row is here. */
   whole: string[];
+  /** The boxes whose rows arrived while these pages were on their way: older than what the pages say, maybe. */
+  unsure: string[];
 }
 
 export interface LibraryView extends Fresh {
@@ -29,6 +33,8 @@ export interface LibraryView extends Fresh {
   waiting: LibraryItem[];
   /** Rows under Needs you that no longer do: they keep their place, as Done. */
   done: readonly string[];
+  /** Rows that needed you since the order was made: they show beyond the five of their box, answered or not. */
+  asked: readonly string[];
   /** The sessions in the order they keep, and those that were old when they were placed. */
   places: readonly string[];
   old: readonly string[];
@@ -49,11 +55,14 @@ export interface LibraryView extends Fresh {
 export const EMPTY_VIEW: LibraryView = {
   pages: [],
   starred: [],
+  needing: [],
   rest: {},
   whole: [],
+  unsure: [],
   items: [],
   waiting: [],
   done: [],
+  asked: [],
   places: [],
   old: [],
   stars: [],
@@ -111,7 +120,8 @@ function placed(v: LibraryView, now: number): LibraryView {
     const rows = all.filter((r) => r.session_id === id);
     if (!sessionNeeds(v, id) && rows.every((r) => now - r.updated_at >= OLD_AFTER_MS)) old.push(id);
   }
-  return { ...v, places, old, opened, stars: withStars(v) };
+  const asked = [...new Set([...v.asked, ...v.items.filter((i) => i.needs_you).map((i) => i.id)])];
+  return { ...v, asked, places, old, opened, stars: withStars(v) };
 }
 
 /** Everything loaded, in the server's order, with every box back to five rows. */
@@ -119,7 +129,10 @@ export function sortView(v: LibraryView, now: number): LibraryView {
   const have = new Set(v.pages.map((i) => i.id));
   const items = [...v.pages, ...Object.values(v.rest).flatMap((rows) => rows.filter((i) => !have.has(i.id)))];
   const stars = starredRows(items, v.starred).map((i) => i.id);
-  return placed({ ...v, items, stars, waiting: [], done: [], places: [], old: [], opened: {}, missed: {}, turn: v.turn + 1 }, now);
+  return placed(
+    { ...v, items, stars, waiting: [], done: [], asked: [], places: [], old: [], opened: {}, missed: {}, turn: v.turn + 1 },
+    now,
+  );
 }
 
 export interface HoldOptions {
@@ -220,6 +233,7 @@ export function keepBrought(fresh: Fresh, had: LibraryView | undefined, now: Lib
   for (const [key, rows] of Object.entries(now.rest)) {
     if (now.brought[key] === had?.brought[key]) continue;
     fresh.rest[key] = rows;
+    fresh.unsure.push(key);
     if (now.whole.includes(key)) fresh.whole.push(key);
   }
 }
@@ -239,7 +253,7 @@ export function withSessions(had: Fresh["sessions"], page: LibraryPage): Fresh["
 
 /** Changes one row wherever it is loaded, and its session's counts with it. */
 export function patchRow(v: LibraryView, id: string, patch: Partial<LibraryItem>): LibraryView {
-  const was = [...v.pages, ...v.items, ...v.waiting, ...v.starred, ...(v.open ? [v.open] : [])].find((i) => i.id === id);
+  const was = [...v.pages, ...v.items, ...v.waiting, ...v.starred, ...v.needing, ...(v.open ? [v.open] : [])].find((i) => i.id === id);
   if (!was) return v;
   const row = (list: LibraryItem[]) => list.map((i) => (i.id === id ? { ...i, ...patch } : i));
   const is = { ...was, ...patch };
@@ -259,14 +273,29 @@ export function patchRow(v: LibraryView, id: string, patch: Partial<LibraryItem>
   if (is.starred && !was.starred) stars = [id, ...stars.filter((s) => s !== id)];
   const rest = Object.fromEntries(Object.entries(v.rest).map(([key, rows]) => [key, row(rows)]));
   const open = v.open?.id === id ? { ...v.open, ...patch } : v.open;
-  return { ...v, pages: row(v.pages), items: row(v.items), waiting: row(v.waiting), starred: row(v.starred), rest, sessions, stars, open };
+  const lists = {
+    pages: row(v.pages),
+    items: row(v.items),
+    waiting: row(v.waiting),
+    starred: row(v.starred),
+    needing: row(v.needing),
+    rest,
+  };
+  return { ...v, ...lists, sessions, stars, open };
 }
 
 /** The view without a row you archived or deleted. */
 export function dropRow(v: LibraryView, id: string): LibraryView {
   const keep = (list: LibraryItem[]) => list.filter((i) => i.id !== id);
   const rest = Object.fromEntries(Object.entries(v.rest).map(([key, rows]) => [key, keep(rows)]));
-  const lists = { pages: keep(v.pages), items: keep(v.items), waiting: keep(v.waiting), starred: keep(v.starred), rest };
+  const lists = {
+    pages: keep(v.pages),
+    items: keep(v.items),
+    waiting: keep(v.waiting),
+    starred: keep(v.starred),
+    needing: keep(v.needing),
+    rest,
+  };
   return { ...v, ...lists, done: v.done.filter((d) => d !== id), open: v.open?.id === id ? undefined : v.open };
 }
 

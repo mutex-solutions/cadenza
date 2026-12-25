@@ -1,18 +1,18 @@
 // The merged library of every source; it keeps what it had when a source can't be reached.
-import type { LibraryCounts, LibraryItem, LibraryQuery, Machine } from "@cadenza/app-transport/api";
-import { ApiError } from "@cadenza/app-transport";
+import type { LibraryItem, LibraryQuery } from "@cadenza/app-transport/api";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import { BOX_ROWS, boxKey } from "./boxKeys.ts";
 import { boxPart, boxTotal } from "./boxes.ts";
-import { fetchBox, fetchPages, fetchRow, fetchSettled, fetchStarred, leftLibrary } from "./fetchView.ts";
+import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
+import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from "./fetchView.ts";
 import type { GroupBy } from "./filters.ts";
 import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import { OwnChanges } from "./ownChanges.ts";
 import type { SourceLibrary } from "./rows.ts";
-import { sourceLibrary, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
+import { sourceLibrary, type KeptLibraries, type KeptLibrary, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { filterSaved } from "./savedFilter.ts";
 import {
   addPage,
-  addRest,
   dropRow,
   EMPTY_VIEW,
   holdView,
@@ -40,23 +40,6 @@ export interface SourcesLibraryState {
   refreshing: boolean;
   error: string | null;
   filter: LibraryFilter;
-}
-
-/** A source's library as it last loaded, kept on the device so it shows when the source can't be reached. */
-export interface KeptLibrary {
-  items: LibraryItem[];
-  /** Starred rows further down than `items` goes. */
-  starred?: LibraryItem[];
-  counts?: LibraryCounts;
-  machines: Machine[];
-  /** When it loaded. */
-  at: number;
-}
-
-/** Where each source's last library is kept between runs of the app. */
-export interface KeptLibraries {
-  load(sourceId: string): Promise<KeptLibrary | undefined>;
-  save(sourceId: string, lib: KeptLibrary): Promise<void>;
 }
 
 export interface SourcesLibraryStoreOptions {
@@ -145,6 +128,7 @@ export class SourcesLibraryStore {
   sort(): void {
     for (const [id, l] of this.loaded) this.loaded.set(id, { ...l, view: sortView(l.view, this.now()) });
     this.publish();
+    for (const id of this.loaded.keys()) this.fill(id);
   }
 
   /** The New button: shows the rows that waited, in a new order, and names the newest of them. */
@@ -172,8 +156,7 @@ export class SourcesLibraryStore {
     const v = had.view;
     const older = box.startsWith("old:");
     const by = this.groupBy;
-    const held = (x: LibraryView) => x.items.filter((i) => boxKey(i, by) === box);
-    const rows = held(v).filter((i) => !i.starred);
+    const rows = v.items.filter((i) => boxKey(i, by) === box && !i.starred);
     const open = older ? (v.opened[box] ?? 0) : boxPart(rows, v.opened[box]).shown.length;
     const want = open + BOX_ROWS;
     this.change(id, (x) => openBox(x, box, want));
@@ -181,12 +164,8 @@ export class SourcesLibraryStore {
     const client = had.reachable || v.missed[box] ? conn?.client : undefined;
     const total = boxTotal(v, box, by);
     if (older || !client || rows.length >= Math.min(want, total)) return;
-    const now = () => this.loaded.get(id)?.view ?? v;
     try {
-      const ask = () => fetchBox(client, box, by, held(now()), want + now().waiting.length);
-      const got = await fetchSettled(ask, () => this.changed.get(id));
-      if (!got || now().turn !== v.turn) return;
-      this.change(id, (x) => addRest(x, box, got.rows, got.whole, this.now()));
+      if (!(await bringRest(this.shown(id, client), box, want))) return;
       if (this.state.error) this.set({ error: null });
       if (!had.reachable) void this.reload(id);
     } catch (err) {
@@ -194,6 +173,20 @@ export class SourcesLibraryStore {
       if (!cur || cur.view.turn !== v.turn) return;
       this.failed(id, { ...cur, view: { ...cur.view, missed: { ...cur.view.missed, [box]: total } } }, err);
     }
+  }
+
+  private shown(id: string, client: Client): ShownView {
+    const view = () => this.loaded.get(id)?.view;
+    return { client, by: this.groupBy, now: this.now, view, stamp: () => this.changed.get(id), change: (f) => this.change(id, f) };
+  }
+
+  /** Each session shows its five newest, also those below the pages; an answer on its way asks for them itself, later. */
+  private fill(id: string): void {
+    const client = this.conns.find((c) => c.source.id === id)?.client;
+    const l = this.loaded.get(id);
+    if (!client || !l?.reachable || l.fromKept || isFiltering(this.state.filter)) return;
+    const s = this.shown(id, client);
+    void fillSessions({ ...s, view: () => (this.own.awaits(id) ? undefined : s.view()) });
   }
 
   /** Closes a box to five rows, or to as many as show the artifact that is open (`keep`). */
@@ -204,6 +197,7 @@ export class SourcesLibraryStore {
   /** Folds or opens an old session, or a CLI's "Older sessions" line. */
   toggleBox(id: string, box: string): void {
     this.change(id, (v) => toggleBox(v, box));
+    this.fill(id);
   }
 
   /** Opens the box of the artifact that is open far enough to show its row; a row that isn't loaded is fetched alone. */
@@ -268,6 +262,7 @@ export class SourcesLibraryStore {
       this.loaded.set(id, { ...cur, view });
       if (queryKey === PLAIN) this.keep(id, { ...cur, view }, cur.lastOk ?? this.now());
       this.publish();
+      this.fill(id);
     } catch (err) {
       if (gen !== this.gen) return;
       this.failed(id, this.loaded.get(id) ?? had, err);
@@ -369,6 +364,7 @@ export class SourcesLibraryStore {
         conn.client.call("machines"),
       ]);
       fresh.starred = await fetchStarred(conn.client, query, fresh, same?.view.starred);
+      if (!isFiltering(this.state.filter)) fresh.needing = await fetchNeeding(conn.client, fresh, same?.view.needing);
       const { need, also } = this.state.filter;
       const missing = same ? unanswered(same.view, fresh, need) : [];
       const left = await leftLibrary(conn.client, missing, also.includes("archived"));
@@ -412,6 +408,7 @@ export class SourcesLibraryStore {
       if (current()) this.failed(id, base, err);
     } finally {
       this.own.answered(id);
+      this.fill(id);
     }
   }
 

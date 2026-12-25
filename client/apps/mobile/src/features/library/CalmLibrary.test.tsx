@@ -42,19 +42,22 @@ describe("five rows, then more", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("brings rows the phone hasn't loaded when you ask for them", async () => {
+  it("brings a session's five newest by itself, and further ones when you ask for them", async () => {
     const { server } = await setup([...session("s1", 8), ...session("s2", 1, {}, 20)], { pageSize: 4 });
-    expect(shown().filter((id) => id.startsWith("s1"))).toHaveLength(4);
+    expect(shown().filter((id) => id.startsWith("s1"))).toHaveLength(5);
     expect(screen.getByText("8 artifacts")).toBeTruthy();
-    await press(/^Show \d more in Claude Code/);
+    server.asked.length = 0;
+    await press(/^Show 3 more in Claude Code/);
     expect(server.asked.some((q) => q.session === "s1")).toBe(true);
-    expect(shown().filter((id) => id.startsWith("s1")).length).toBeGreaterThan(4);
+    expect(shown().filter((id) => id.startsWith("s1"))).toHaveLength(8);
   });
 
   it("limits Yours too, but never a search or a filter", async () => {
-    const yours = Array.from({ length: 7 }, (_, i) => yourItem(`y-${i + 1}`, { ...asks, updated_at: NOW - (i + 1) * HOUR }));
-    await setup(yours);
+    const yours = Array.from({ length: 7 }, (_, i) => yourItem(`y-${i + 1}`, { updated_at: NOW - (i + 1) * HOUR }));
+    const { server, store } = await setup(yours);
     expect(shown()).toHaveLength(5);
+    for (const { id } of yours) server.put(id, asks);
+    await quiet(store);
     await press("Needs you, 7");
     expect(shown()).toHaveLength(7);
     expect(screen.queryByText(/^Show/)).toBeNull();

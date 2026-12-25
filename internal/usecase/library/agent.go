@@ -16,7 +16,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 		return ShowOutput{}, err
 	}
 	if prev, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); err == nil {
-		return s.showOutput(ctx, a, prev)
+		return s.showOutput(ctx, a, prev, in.Title)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return ShowOutput{}, err
 	}
@@ -37,7 +37,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	if kernel.Is(err, kernel.KindConflict) {
 		// A concurrent retry with the same retry id won the unique index.
 		if prev, gerr := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
-			return s.showOutput(ctx, a, prev)
+			return s.showOutput(ctx, a, prev, in.Title)
 		}
 	}
 	return out, err
@@ -147,7 +147,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
 		return ShowOutput{}, err
 	}
-	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version()}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: keptName(post, pl.in.Title)}
 	asked, _, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
@@ -250,8 +250,9 @@ func (c *checked) withReview(asked bool) error {
 	return nil
 }
 
-func (s *Service) showOutput(ctx context.Context, a Actor, p *Post) (ShowOutput, error) {
-	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version()}
+// showOutput is what the call that made p with the title sent returned, for a retry.
+func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string) (ShowOutput, error) {
+	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version(), Warnings: keptName(p, sent)}
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
 		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()

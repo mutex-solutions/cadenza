@@ -1,6 +1,6 @@
 // One source's library as the phone's store holds it, and as the screen gets it.
 import type { Client } from "@cadenza/app-transport";
-import type { Machine } from "@cadenza/app-transport/api";
+import type { LibraryCounts, LibraryItem, Machine } from "@cadenza/app-transport/api";
 import { timeAgo } from "../format.ts";
 import { HOSTED_URL, sourceId, type Source } from "../sources/sources.ts";
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
@@ -28,6 +28,23 @@ export interface Loaded {
   fromKept?: boolean;
   /** The filter query these rows were loaded with, so a reload keeps the same rows. */
   query: string;
+}
+
+/** A source's library as it last loaded, kept on the device so it shows when the source can't be reached. */
+export interface KeptLibrary {
+  items: LibraryItem[];
+  /** Starred rows further down than `items` goes. */
+  starred?: LibraryItem[];
+  counts?: LibraryCounts;
+  machines: Machine[];
+  /** When it loaded. */
+  at: number;
+}
+
+/** Where each source's last library is kept between runs of the app. */
+export interface KeptLibraries {
+  load(sourceId: string): Promise<KeptLibrary | undefined>;
+  save(sourceId: string, lib: KeptLibrary): Promise<void>;
 }
 
 function hostOf(url: string): string {

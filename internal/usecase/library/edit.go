@@ -129,6 +129,7 @@ func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 
 // canvasVersion makes pl the next version of the owner's canvas t: its
 // Markdown text, the pictures it posts and those the version before had. The
+// canvas keeps its name, which is the owner's to change. The
 // owner's draft is not read or touched; it meets the new version when the
 // owner publishes.
 func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *postPlan) error {
@@ -155,12 +156,21 @@ func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *post
 			WithFix("post the text without new pictures")
 	}
 	p := pl.post
-	t.Title = p.Title
+	p.Title = t.Title
 	p.Summary, p.SummaryHTML = body, RenderWithFiles(s.render, body, files)
 	p.Attachments = version{files: files}.attachments()
 	pl.files = withPreviews(files)
 	p.Files = hashes(pl.files)
 	return nil
+}
+
+// keptName tells the agent that its title did not become the canvas's name:
+// p, the version it made, has another one than it sent.
+func keptName(p *Post, sent string) []string {
+	if p.Title == sent {
+		return nil
+	}
+	return []string{fmt.Sprintf("the canvas keeps its name %q; only your human renames it, so your title was not used", p.Title)}
 }
 
 // canvasContent reads a canvas's new text and pictures out of a post: the

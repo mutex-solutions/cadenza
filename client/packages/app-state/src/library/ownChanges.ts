@@ -20,6 +20,11 @@ export class OwnChanges {
     this.waiting.set(source, (this.waiting.get(source) ?? 0) + 1);
   }
 
+  /** Whether an answer of the source is on its way. */
+  awaits(source: string): boolean {
+    return !!this.waiting.get(source);
+  }
+
   /** It answered, or failed to. With no other request on its way, the next answer knows what is confirmed. */
   answered(source: string): void {
     const left = (this.waiting.get(source) ?? 1) - 1;

@@ -1,5 +1,6 @@
 // Answers and comments that wait, and sending them together.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { SyncState } from "@cadenza/app-transport";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import { describe, expect, it } from "vitest";
 import { forgetWords } from "../../../app/unsentWords.ts";
@@ -99,6 +100,28 @@ describe("the queue", () => {
     await waitFor(() => expect(f.of("POST", SEND)).toHaveLength(2));
     const [a, b] = f.of("POST", SEND).map((c) => c.body);
     expect(b).toEqual(a);
+  });
+
+  it.each([
+    ["an outage goes", 0, 0],
+    ["a refusal stays", 409, 1],
+  ])("once the connection is back, the red line of %s", async (_, status, left) => {
+    const { services } = openArtifact(view([ask(1), ask(2)]), {
+      ...version,
+      [`POST ${SEND}`]: () => {
+        if (!status) throw new TypeError("Failed to fetch");
+        return { status, body: { error: { kind: "conflict", message: "Not now" } } };
+      },
+    });
+    await queueOne();
+    fireEvent.click(button("Send all"));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const turns = (connection: SyncState["connection"]) => act(() => services.sync["set"]({ connection }));
+    turns("offline");
+    expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
+    turns("live");
+    expect(screen.queryAllByRole("alert")).toHaveLength(left);
+    expect(kept("q_1").queued).toBe("1");
   });
 
   it("keeps your words as Not sent when a question was closed meanwhile, and the rest still waits", async () => {

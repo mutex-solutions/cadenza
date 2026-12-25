@@ -173,8 +173,8 @@ describe("the open artifact", () => {
     await waitFor(() => expect(rows()).toContain("a7"));
     act(() => t.services.library.closeBox("s:s_a"));
     expect(rows()).toEqual(["a1", "a2", "a3", "a4", "a5", "a7"]);
-    // Five more are the next five, whatever shows below them.
-    press("Show 3 more in Codex shop-web");
+    // The button counts the rows that don't show yet.
+    press("Show 2 more in Codex shop-web");
     expect(rows()).toHaveLength(8);
   });
 });
