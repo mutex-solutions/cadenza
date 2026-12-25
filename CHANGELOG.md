@@ -20,12 +20,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web, Phone: a comment or note you send again after the connection dropped reaches the agent once. It needs both the server and the app updated.
 - Web, Phone: a comment that couldn't be sent keeps the part it was begun on, also from another page, and what you write while one is on its way stays.
 - Web, Phone: a double click or double tap on **Sign out**, or on any other button that opens a dialog, menu or sheet, no longer closes it at once, nor presses a button in it.
+- Web, Phone: a double click or double tap no longer answers a question that takes the place of the button, such as **Remove link** in **Share**, nor presses the button of the next row that moves up. Wait a moment and press again.
 - Web, Phone: a canvas you start on another device shows in the library without a reload, and goes when you publish or delete it there.
 - Server, Web, Phone: a library row names the same version as the artifact's tabs. Questions an agent asked no longer count as versions. It needs both the server and the app updated.
 - Server, Web, Phone: **Settings → Clients** follows a phone or browser that is signed out on another device.
 - Web: **Shared with you** follows changes while it is open. The buttons of a copy stand under its title, so long titles keep their width.
 - Server, Web, Phone: the list of copies you sent says when an admin took down a copy sent to a person, not only a public one.
 - Phone: a copy you have open leaves the screen as soon as its sender takes it back or an admin takes it down, as on the web.
+- Server, Web, Phone: something shared with you that is hidden or taken back while it opens, or while the connection is away, no longer stays on the screen.
 - Web: **Report** on a copy that was taken back says that it is no longer shared with you, instead of asking about "Untitled".
 - Server: Undo no longer brings back something you declined or removed when you blocked its sender since.
 - Web, Phone: a web page, text file, log or table in an artifact stops loading when the connection hangs. A web page then says that it is unavailable, and a file keeps its **Download**.
@@ -84,7 +86,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
   by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
 - Server, Web: a reason for **Block and report** or **Report** may hold 1,000 characters in every language. A longer one is refused before anybody is blocked, instead of losing its end.
-- Server: deciding a report the same way twice, in two tabs or by two admins, is no longer an error. A different decision says where the report stands.
+- Server: when your open report about something already holds several long reasons, a further one that doesn't fit is refused with a message. It was left out before, though the app said "Reported". With **Block and report**, nobody is blocked then.
+- Server: deciding a report the same way twice, in two tabs or by two admins, also at the same moment, is no longer an error, and nobody is told or suspended twice. A different decision says where the report stands.
 - Server, Web, Phone: suspending an account also closes what people have open of the things it shared with them. When the suspension ends, it all comes back.
 - Server: pressing **Update** on a copy with nothing new no longer makes its page look new, or changed, to the admin who reads a report about it.
 - Server: the page "This content was taken down" is dark in dark mode and readable on a phone.
