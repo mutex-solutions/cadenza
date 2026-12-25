@@ -49,13 +49,16 @@ type Service struct {
 	// down holds what is down, by path. The server is the database's only
 	// writer, so the copy here stays current.
 	down atomic.Pointer[map[string]Takedown]
+	// loading holds one token while down is loaded, so an older read never
+	// replaces a newer one.
+	loading chan struct{}
 	// mails limits the emails about reports people make while signed in.
 	mails mailLimit
 }
 
 // NewService loads which content is down, so Disabled answers from memory.
 func NewService(ctx context.Context, d Deps) (*Service, error) {
-	s := &Service{d: d}
+	s := &Service{d: d, loading: make(chan struct{}, 1)}
 	return s, s.reload(ctx)
 }
 
@@ -180,7 +183,7 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 	from := r.Status
 	if r.Decided(in.Action) {
 		// Decided so in another tab or by another admin: that decision stands.
-		return toSpec(*r), s.reload(ctx)
+		return toSpec(*r), s.reload(context.WithoutCancel(ctx))
 	}
 	if err := r.Decide(in.Action, in.Note, s.d.Clock.Now()); err != nil {
 		return OperatorReport{}, err
@@ -189,7 +192,8 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		return OperatorReport{}, err
 	}
 	s.d.Log.Info("report decided", "report", r.ID, "action", in.Action, "status", r.Status)
-	if err := s.reload(ctx); err != nil {
+	// The decision is stored: the caller hanging up must not leave the page as it was.
+	if err := s.reload(context.WithoutCancel(ctx)); err != nil {
 		return OperatorReport{}, err
 	}
 	if from == ReportReceived && r.Status == ReportDisabled {
@@ -348,7 +352,11 @@ func (s *Service) get(ctx context.Context, id string) (*Report, error) {
 	return r, err
 }
 
+// reload reads what is down and publishes it, one caller at a time from
+// before the read on: the last to read has seen every decision stored so far.
 func (s *Service) reload(ctx context.Context) error {
+	s.loading <- struct{}{}
+	defer func() { <-s.loading }()
 	downs, err := s.d.Store.DisablingReports(ctx)
 	if err != nil {
 		return err
