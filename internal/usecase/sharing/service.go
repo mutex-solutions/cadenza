@@ -37,6 +37,8 @@ type Service struct {
 	refused *refusals
 	// looks orders what sources say of the copies they hold.
 	looks *looks
+	// mails are the emails going out behind an answer.
+	mails sync.WaitGroup
 }
 
 // Deps are the Service's collaborators.

@@ -24,7 +24,19 @@ func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID 
 	if err := s.checkSyncVersion(ctx, owner, artifactID, in.Version, in.Sync); err != nil {
 		return SentCopy{}, err
 	}
-	return s.publish(ctx, h, outgoing{owner: owner, artifactID: artifactID, snap: snap, sync: in.Sync})
+	o := outgoing{owner: owner, artifactID: artifactID, snap: snap, sync: in.Sync}
+	if o.name, err = pageName(in.Name); err != nil {
+		return SentCopy{}, err
+	}
+	if err := o.page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, s.d.Clock.Now()); err != nil {
+		return SentCopy{}, err
+	}
+	if in.SendID != "" {
+		if o.sendID, err = pageSendID(owner, artifactID, in); err != nil {
+			return SentCopy{}, err
+		}
+	}
+	return s.publish(ctx, h, o)
 }
 
 // checkSyncVersion refuses Keep up to date on an older version: a sync would
@@ -57,6 +69,10 @@ type outgoing struct {
 	// sentID is the stable id of the sent copy for an owner-approved request
 	// that may be retried; empty for other copies.
 	sentID string
+	// sendID is the id of the page this press of Publish makes; empty without one.
+	sendID string
+	name   string
+	page   sharingdomain.Page
 	// unasked: an agent published it without asking, which notifies the
 	// owner (copy.published).
 	unasked bool
@@ -79,13 +95,28 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if o.sentID != "" {
 		sent.ID = o.sentID
 	}
-	sent.HostID = h.ID
+	sent.HostID, sent.Name, sent.Page = h.ID, o.name, o.page
 	sent.SentBy, sent.MachineID, sent.SyncSet = o.sentBy, o.machineID, !o.unasked
 	release, err := s.claimCopy(sent)
 	if err != nil {
 		return SentCopy{}, err
 	}
 	defer release()
+	if o.sendID != "" {
+		made, id, err := s.madeBefore(ctx, owner, o.sendID)
+		if err != nil {
+			return SentCopy{}, err
+		}
+		if made != nil {
+			return s.sentWire(ctx, made, h.Name)
+		}
+		sent.ID, sent.Pressed = id, true
+	}
+	if !o.page.EndsAt.IsZero() {
+		if err := s.checkSetsPages(ctx, h); err != nil {
+			return SentCopy{}, err
+		}
+	}
 	latest, err := s.latestVersion(ctx, owner, artifactID, snap.Version)
 	if err != nil {
 		return SentCopy{}, err
@@ -95,6 +126,7 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 		return SentCopy{}, err
 	}
 	in := s.incoming(sharingdomain.AudiencePublic, "", artifactID, snap)
+	in.EndsAt = endMillis(o.page)
 	if _, err := s.createOn(ctx, h, sent, in, keepsIDs, o.unasked); err != nil {
 		return SentCopy{}, err
 	}

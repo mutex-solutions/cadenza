@@ -73,6 +73,13 @@ func (s *Service) notRefused(ctx context.Context, req *sharingdomain.PublishRequ
 	return err
 }
 
+// errSwitchedOff refuses a new link in place of an agent's that the owner
+// switched off or let end: the owner decided who can open this there.
+func errSwitchedOff() error {
+	return kernel.Forbidden("your human switched off the link to this, or it ended").
+		WithFix("don't share it again; ask them to switch it on in Share")
+}
+
 func errSaidNo() error {
 	return kernel.Forbidden("your human said no to sharing this there").
 		WithFix("don't ask again; they can share it themselves in the app")
@@ -83,18 +90,23 @@ func errSaidNo() error {
 // version the agent opened, and kept up to date if req asks for that and the
 // owner did not choose otherwise. One whose page is gone from the host is
 // taken off the list. A link the owner made is never changed. When an admin
-// took the page down, no new one is made unasked: that is an error.
+// took the page down, or the owner switched an agent's off, no new one is made
+// unasked: that is an error.
 func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdomain.PublishRequest, snap library.Snapshot) (*sharingdomain.Sent, error) {
 	sent, err := s.d.Store.ListActiveSent(ctx, req.Owner, req.ArtifactID)
 	if err != nil {
 		return nil, err
 	}
 	var owners *sharingdomain.Sent
-	down := false
+	down, shut := false, false
 	for i := range sent {
 		c := &sent[i]
 		// One that was not confirmed has no link yet: publishing takes it up again.
 		if !c.PublicOn(hostID) || c.Unfinished() {
+			continue
+		}
+		if c.Page.Shut(s.d.Clock.Now()) {
+			shut = shut || c.ByAgent()
 			continue
 		}
 		if !c.ByAgent() && (owners != nil || !c.Shows(req.Version, req.Sync)) {
@@ -114,10 +126,22 @@ func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdoma
 			owners = c
 		}
 	}
-	if owners == nil && down {
-		return nil, errTakenDown()
+	if owners == nil {
+		return nil, mayMakeLink(down, shut)
 	}
 	return owners, nil
+}
+
+// mayMakeLink refuses a new link where an admin took the page down, or the
+// owner switched an agent's off.
+func mayMakeLink(down, shut bool) error {
+	switch {
+	case down:
+		return errTakenDown()
+	case shut:
+		return errSwitchedOff()
+	}
+	return nil
 }
 
 // usable is the state of c's page; an agent's link is first made what req

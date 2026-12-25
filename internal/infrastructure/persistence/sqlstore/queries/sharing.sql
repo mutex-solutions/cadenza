@@ -38,11 +38,11 @@ UPDATE host_keys SET last_used_at = sqlc.arg(last_used_at) WHERE id = sqlc.arg(i
 
 -- name: CreateSent :exec
 INSERT INTO sent_copies (id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id,
-  version, sync, sync_set, sent_by, machine_id, created_at, updated_at, removed_at)
+  version, sync, sync_set, sent_by, machine_id, created_at, updated_at, removed_at, name, ends_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(audience), sqlc.arg(host_id),
   sqlc.arg(remote_id), sqlc.arg(copy_id), sqlc.arg(link), sqlc.arg(to_person), sqlc.arg(recipient_id), sqlc.arg(version),
   sqlc.arg(sync), sqlc.arg(sync_set), sqlc.arg(sent_by), sqlc.arg(machine_id), sqlc.arg(created_at), sqlc.arg(updated_at),
-  sqlc.narg(removed_at));
+  sqlc.narg(removed_at), sqlc.arg(name), sqlc.arg(ends_at));
 
 -- name: GetSent :one
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -67,7 +67,8 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL
 -- The source answered: where the copy lives there. 0 rows means the copy was
 -- removed meanwhile, which is final.
 UPDATE sent_copies SET remote_id = sqlc.arg(remote_id), link = sqlc.arg(link), title = sqlc.arg(title), version = sqlc.arg(version),
-  sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down), updated_at = sqlc.arg(updated_at)
+  sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down),
+  ends_at = sqlc.arg(ends_at), updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: DropUnfinishedSent :exec
@@ -79,6 +80,13 @@ UPDATE sent_copies SET taken_down = sqlc.arg(taken_down) WHERE owner_id = sqlc.a
 
 -- name: RemoveSent :exec
 UPDATE sent_copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT), updated_at = CAST(sqlc.arg(removed_at) AS BIGINT)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: SetSentPage :execrows
+-- What the owner set on a public page, and its address. 0 rows means the page
+-- was removed meanwhile, which is final.
+UPDATE sent_copies SET name = sqlc.arg(name), ends_at = sqlc.arg(ends_at), off_at = sqlc.arg(off_at), link = sqlc.arg(link),
+  updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: SetSentSync :execrows
@@ -132,7 +140,7 @@ ORDER BY created_at DESC, id DESC;
 -- a slot, and failing ones cannot starve the rest.
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
   sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at,
-  sc.machine_id, sc.sync_set, sc.taken_down
+  sc.machine_id, sc.sync_set, sc.taken_down, sc.name, sc.ends_at, sc.off_at, sc.sync_paused
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
@@ -144,9 +152,9 @@ ORDER BY sc.updated_at, sc.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 SELECT COUNT(*) FROM copies WHERE owner_id = sqlc.arg(owner_id) AND audience = 'person' AND created_at >= sqlc.arg(since);
 
 -- name: CreateCopy :exec
-INSERT INTO copies (id, owner_id, slug, audience, content, origin, sent_by, key_id, created_at, updated_at, removed_at)
+INSERT INTO copies (id, owner_id, slug, audience, content, origin, sent_by, key_id, created_at, updated_at, removed_at, ends_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(slug), sqlc.arg(audience), sqlc.arg(content), sqlc.arg(origin), sqlc.arg(sent_by),
-  sqlc.arg(key_id), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(removed_at));
+  sqlc.arg(key_id), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(removed_at), sqlc.arg(ends_at));
 
 -- name: GetCopy :one
 SELECT * FROM copies WHERE id = sqlc.arg(id);
@@ -157,6 +165,12 @@ SELECT * FROM copies WHERE slug = sqlc.arg(slug);
 -- name: UpdateCopy :execrows
 -- 0 rows means the copy was removed meanwhile, which is final.
 UPDATE copies SET content = sqlc.arg(content), origin = sqlc.arg(origin), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: SetCopyPage :execrows
+-- The end, the switch and the address of a public page. 0 rows means it was
+-- removed meanwhile, which is final.
+UPDATE copies SET ends_at = sqlc.arg(ends_at), off_at = sqlc.arg(off_at), slug = sqlc.arg(slug)
 WHERE id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: RemoveCopy :exec
@@ -253,9 +267,9 @@ FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = sqlc.arg(owner_id) ORDER BY b.created_at, b.person_id;
 
 -- name: CreateShareInvite :exec
-INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at)
+INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only)
 VALUES (sqlc.arg(id), sqlc.arg(sender_id), sqlc.arg(email), sqlc.arg(copy_id), sqlc.arg(token_hash), sqlc.arg(created_at),
-  sqlc.arg(expires_at), sqlc.narg(claimed_at));
+  sqlc.arg(expires_at), sqlc.narg(claimed_at), sqlc.arg(email_only));
 
 -- name: ShareInviteByHash :one
 SELECT * FROM share_invites WHERE token_hash = sqlc.arg(token_hash);
@@ -269,6 +283,40 @@ SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND cre
 
 -- name: OpenShareInviteFor :one
 SELECT COUNT(*) FROM share_invites WHERE copy_id = sqlc.arg(copy_id) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
+
+-- name: OpenShareInviteTo :one
+SELECT COUNT(*) FROM share_invites
+WHERE copy_id = sqlc.arg(copy_id) AND email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
+
+-- name: SavePageReader :exec
+INSERT INTO shared_pages (copy_id, person_id, from_id, state, prev_state, created_at, updated_at)
+VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(from_id), sqlc.arg(state), sqlc.arg(prev_state), sqlc.arg(created_at),
+  sqlc.arg(updated_at))
+ON CONFLICT (copy_id, person_id) DO UPDATE SET from_id = excluded.from_id, state = excluded.state, prev_state = excluded.prev_state,
+  created_at = excluded.created_at, updated_at = excluded.updated_at;
+
+-- name: GetPageReader :one
+SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
+
+-- name: UpdatePageReader :exec
+UPDATE shared_pages SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), updated_at = sqlc.arg(updated_at)
+WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
+
+-- name: CountToldSince :one
+SELECT COUNT(*) FROM shared_pages WHERE from_id = sqlc.arg(from_id) AND created_at >= sqlc.arg(since);
+
+-- name: ListPageReaders :many
+SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;
+
+-- name: ListReadersOf :many
+-- Everyone here who was told about a page an account still has, whatever they answered.
+SELECT r.* FROM shared_pages r JOIN copies c ON c.id = r.copy_id
+WHERE r.from_id = sqlc.arg(from_id) AND c.removed_at IS NULL ORDER BY r.copy_id, r.person_id;
+
+-- name: ListPagesFrom :many
+-- Every page a sender told person about that is not removed, whatever the answer.
+SELECT r.* FROM shared_pages r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = sqlc.arg(person_id) AND r.from_id = sqlc.arg(from_id) AND c.removed_at IS NULL ORDER BY r.created_at, r.copy_id;
 
 -- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = sqlc.arg(now) WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);

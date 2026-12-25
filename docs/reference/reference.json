@@ -2810,6 +2810,16 @@
       "output": "ShareHost"
     },
     {
+      "name": "share-host-can",
+      "method": "GET",
+      "path": "/api/v1/share-hosts/{id}/can",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people.",
+      "output": "ShareHostCan"
+    },
+    {
       "name": "share-host-remove",
       "method": "DELETE",
       "path": "/api/v1/share-hosts/{id}",
@@ -2864,7 +2874,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version.",
+      "summary": "Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. Called again it makes another page there, with its own name and end.",
       "input": "PublishInput",
       "output": "SentCopy"
     },
@@ -2899,6 +2909,39 @@
       "summary": "Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first.",
       "input": "CopySyncInput",
       "output": "SentCopy"
+    },
+    {
+      "name": "copy-set",
+      "method": "POST",
+      "path": "/api/v1/copies/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its address stays.",
+      "input": "CopySetInput",
+      "output": "SentCopy"
+    },
+    {
+      "name": "copy-renew",
+      "method": "POST",
+      "path": "/api/v1/copies/{id}/renew",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Give a public page a new address. The old one stops for good.",
+      "input": "CopyRenewInput",
+      "output": "SentCopy"
+    },
+    {
+      "name": "publish-tell",
+      "method": "POST",
+      "path": "/api/v1/copies/{id}/tell",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Tell one person about a public page: an email with its address, and a row in their Shared with you. Tell several with one call each.",
+      "input": "PageTellInput",
+      "output": "PageTold"
     },
     {
       "name": "copy-remove",
@@ -2991,6 +3034,28 @@
       "guard": "host-key",
       "agent": false,
       "summary": "Remove a copy this key made."
+    },
+    {
+      "name": "incoming-copy-set",
+      "method": "POST",
+      "path": "/api/v1/incoming/copies/{id}/set",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "End a public page this key made, switch it off or on, or give it a new address.",
+      "input": "IncomingCopySet",
+      "output": "IncomingCopyOutput"
+    },
+    {
+      "name": "incoming-copy-tell",
+      "method": "POST",
+      "path": "/api/v1/incoming/copies/{id}/tell",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "Tell one person about a public page this key made.",
+      "input": "PageTellInput",
+      "output": "PageTold"
     },
     {
       "name": "shared",

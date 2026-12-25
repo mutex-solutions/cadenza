@@ -64,6 +64,7 @@ func rehearsal(ctx context.Context, o options, rep *report) error {
 	}
 	defer r.close()
 	defer func() { r.drop(context.WithoutCancel(ctx), r.site) }()
+	defer func() { r.closeTeam(context.WithoutCancel(ctx)) }()
 	engine := r.site.engine()
 
 	rep.section("Filling the old release (%s)", engine)
@@ -97,6 +98,7 @@ func rehearsal(ctx context.Context, o options, rep *report) error {
 	r.waitForDisk(ctx, false)
 	r.interrupt(ctx, b, whole, ran)
 	rep.section("The way back to the old release (%s)", engine)
+	r.listForTeam(ctx, r.site)
 	r.wayBack(ctx, b, r.site)
 	return nil
 }
@@ -112,6 +114,11 @@ func (r *run) fillOld(ctx context.Context) (*server, error) {
 		return nil, err
 	}
 	r.fill(ctx)
+	if err := r.openTeam(ctx); err != nil {
+		srv.kill()
+		return nil, err
+	}
+	r.invited = r.inviteStranger(ctx, "truoc@rehearsal.test")
 	if err := srv.stop(); err != nil {
 		return nil, err
 	}

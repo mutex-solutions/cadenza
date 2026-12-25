@@ -73,15 +73,34 @@ func SharedInboxSQL(d Dialect, person, from string, after *sharing.SharedCursor,
   r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
 FROM ` + received + ` JOIN copies c ON c.id = r.copy_id
 WHERE ` + b.shown(person, from)
+	return b.finish(sql + b.lastReceived(after, limit)), b.args
+}
+
+// SharedPagesSQL is SharedInboxSQL for the public pages person was told about.
+func SharedPagesSQL(d Dialect, person, from string, after *sharing.SharedCursor, limit int) (string, []any) {
+	b := &sqlBuilder{d: d}
+	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at,
+  r.state, r.prev_state, 0, 0, r.created_at, r.updated_at
+FROM shared_pages r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = ` + b.arg(person) + " AND r.state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + "') AND c.removed_at IS NULL"
+	if from != "" {
+		sql += " AND r.from_id = " + b.arg(from)
+	}
+	return b.finish(sql + b.lastReceived(after, limit)), b.args
+}
+
+// lastReceived is the end of a query for one page of what a person was sent
+// (r) with the copies (c), last received first.
+func (b *sqlBuilder) lastReceived(after *sharing.SharedCursor, limit int) string {
+	sql := ""
 	if after != nil {
 		at := kernel.Millis(after.ReceivedAt)
-		sql += " AND (r.created_at < " + b.arg(at) + " OR (r.created_at = " + b.arg(at) +
+		sql = " AND (r.created_at < " + b.arg(at) + " OR (r.created_at = " + b.arg(at) +
 			" AND " + b.byteOrder("c.id") + " < " + b.byteOrderArg(after.ID) + "))"
 	}
-	sql += `
+	return sql + `
 ORDER BY r.created_at DESC, ` + b.byteOrder("c.id") + ` DESC
 LIMIT ` + b.arg(limit)
-	return b.finish(sql), b.args
 }
 
 // SharedCountSQL counts the accepted copies person sees, for the library's

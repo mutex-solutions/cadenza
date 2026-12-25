@@ -15,6 +15,14 @@ type UploadResponse struct {
 	// KeepsIDs is true from a server that keeps the id another server sends
 	// with a copy (IncomingCopy.ID); only incoming-upload sets it.
 	KeepsIDs bool `json:"keeps_ids,omitempty"`
+	// SetsPages is true from a server that ends public copies and switches
+	// them off (incoming-copy-set); only incoming-upload sets it.
+	SetsPages bool `json:"sets_pages,omitempty"`
+	// TellsPeople is true from a server that tells people about a public copy
+	// (incoming-copy-tell), and MatchesEmail from one whose invites are for the
+	// invited address only; only incoming-upload sets them.
+	TellsPeople  bool `json:"tells_people,omitempty"`
+	MatchesEmail bool `json:"matches_email,omitempty"`
 }
 
 // Upload is one signed PUT, straight to object storage.

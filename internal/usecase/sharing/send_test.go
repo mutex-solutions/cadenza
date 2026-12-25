@@ -234,7 +234,7 @@ func TestSendNeedsTheSendersHandle(t *testing.T) {
 		_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})
 		wantKind(t, err, kernel.KindInvalid, "a send with no handle to "+to)
 	}
-	if len(f.shared(t, f.bao)) != 0 || len(f.Mail.Sent) != 0 {
+	if len(f.shared(t, f.bao)) != 0 || f.mails() != 0 {
 		t.Fatal("a send with no handle reached someone")
 	}
 	handle := "ana"

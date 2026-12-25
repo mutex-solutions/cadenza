@@ -268,6 +268,13 @@ Name exactly the previous release in the infrastructure repository, by a merge r
 back, confirm the previous release can run on the migrated schema (its release notes and migrations) or restore
 the database backup taken before the deploy; when in doubt, restore the pre-deployment backup.
 
+Schema 0069 (public pages with an end and a switch, invites for one address, people told about a page) can't be read by
+an older release. A restore opens again every page that was unpublished, switched off or ended since the backup, and every
+copy taken back. It doesn't reach other servers that hold pages for accounts here. Before the restore, run
+`host-copies <time of the backup>` with the running release and follow
+[Before you restore a backup](../reference/server-commands.md#before-you-restore-a-backup). Servers that use Hosted as their share host lose what they
+published here after the backup; their lists still show it.
+
 ## Restore drill (monthly)
 
 1. Take a backup with the release's server image and the API's database and R2 settings (`backup` is safe while

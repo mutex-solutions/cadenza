@@ -303,6 +303,7 @@ func (s *Server) Run(ctx context.Context) error {
 	defer cancel()
 	err := srv.Shutdown(shutdown) //nolint:contextcheck // ctx is done; shutdown gets its own deadline
 	workers.Wait()
+	s.sharing.FinishMail()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

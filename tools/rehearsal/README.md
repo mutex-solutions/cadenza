@@ -35,6 +35,9 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
 7. Measures the start, then kills the server inside each migration and starts it again.
 8. Goes back: the old release on the backup from before, and what is missing then.
 
+A second server, which holds pages for the first one, stays on the old release while the first is upgraded and follows
+later: its pages must open all the time, and what an older server can't do must be refused before anything is made.
+
 Which migrations there are is read from the database, so a new one needs no change here.
 
 ## When it finds a difference

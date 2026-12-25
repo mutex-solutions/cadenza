@@ -275,6 +275,9 @@ func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sen
 	case LinkHidden:
 		return kernel.Conflict("the copy was not removed: the account on %s that holds it is suspended. Nobody can open it now, but it comes back when the suspension ends", source).
 			WithFix("keep it listed; when %s works again, remove it there or connect %s again and remove it here", sent.Link, source)
+	case LinkShut:
+		return kernel.Conflict("the page was not removed: %s no longer takes calls from this server. The page is switched off or ended, but it is still there", source).
+			WithFix("open %s signed in to the account that holds it, press Remove this page, then remove the link here again", sent.Link)
 	case LinkTakenDown:
 		return kernel.Conflict("the copy was not removed: an admin of %s took it down after a report. Nobody can open it now, but they can restore it", source).
 			WithFix("keep it listed; if %s works again, try to remove it again", sent.Link)
@@ -358,6 +361,7 @@ func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host s
 		return SentCopy{}, err
 	}
 	v := sentView(sent, host, latest, seen)
+	v.Ended = sent.Page.Ended(s.d.Clock.Now())
 	if sent.Sync == sharingdomain.SyncAuto && !sent.Removed() {
 		st, err := s.d.Artifacts.NoteState(ctx, sent.Owner, sent.ArtifactID)
 		if err != nil && !kernel.Is(err, kernel.KindNotFound) {

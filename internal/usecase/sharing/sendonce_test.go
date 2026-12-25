@@ -19,14 +19,14 @@ func TestSendAgainUnderTheSameIDReturnsTheFirstCopy(t *testing.T) {
 		in := sharing.SendInput{To: to, SendID: "s_0123456789"}
 		first, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
 		must(t, err)
-		mails := len(f.Mail.Sent)
+		mails := f.mails()
 		in.To = " " + strings.ToUpper(to) + " "
 		again, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
 		must(t, err)
 		if again != first {
 			t.Fatalf("%s sent again: %+v, want the first %+v", to, again, first)
 		}
-		if n := len(f.Mail.Sent); n != mails {
+		if n := f.mails(); n != mails {
 			t.Fatalf("%s: %d emails after sending again, want %d", to, n, mails)
 		}
 	}

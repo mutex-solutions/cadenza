@@ -59,6 +59,21 @@ func (a *API) hostKeyHandlers() map[string]handler {
 			out, err := sh.ReceiveUpdate(r.Context(), hostKeyOf(p), r.PathValue("id"), specmap.IncomingCopyFromSpec(in))
 			return respond(w)(specmap.IncomingCopyOutputToSpec(out), err)
 		},
+		"incoming-copy-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.IncomingCopySet
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			out, err := sh.ReceiveSet(r.Context(), hostKeyOf(p), r.PathValue("id"), specmap.IncomingCopySetFromSpec(in))
+			return respond(w)(specmap.IncomingCopyOutputToSpec(out), err)
+		},
+		"incoming-copy-tell": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.PageTellInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.PageToldToSpec)(sh.ReceiveTell(r.Context(), hostKeyOf(p), r.PathValue("id"), in.To)))
+		},
 		"incoming-copy-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sh.ReceiveRemove(r.Context(), hostKeyOf(p), r.PathValue("id")))
 		},

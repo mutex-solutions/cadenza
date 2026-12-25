@@ -23,6 +23,13 @@ type SentCopy struct {
 	// WaitsUntil is when a copy of a canvas that keeps up to date takes the
 	// latest text, unless the canvas changes again before; 0 when it doesn't wait.
 	WaitsUntil int64 `json:"waits_until,omitempty"`
+	// Name, EndsAt, Ended and Off are what the owner set on a public page.
+	Name   string `json:"name,omitempty"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	Ended  bool   `json:"ended,omitempty"`
+	Off    bool   `json:"off,omitempty"`
+	// NoMail says, in the answer to a send, that its server sends no email.
+	NoMail bool `json:"no_mail,omitempty"`
 }
 
 // SentCopyList is the copies of one artifact. Left is nil where nothing is
@@ -45,6 +52,25 @@ type PublishInput struct {
 	HostID  string `json:"host_id"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// Name is only for the owner; EndsAt (Unix milliseconds) is 0 for never.
+	Name   string `json:"name,omitempty"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	// SendID names this publish: the same again returns the page it made.
+	SendID string `json:"send_id,omitempty"`
+}
+
+// CopySetInput sets a public page; nil fields stay as they are.
+type CopySetInput struct {
+	On     *bool   `json:"on,omitempty"`
+	EndsAt *int64  `json:"ends_at,omitempty"`
+	Name   *string `json:"name,omitempty"`
+}
+
+// PageTold is what became of telling one person about a public page.
+type PageTold struct {
+	To     string `json:"to"`
+	State  string `json:"state"`
+	NoMail bool   `json:"no_mail,omitempty"`
 }
 
 // SendInput sends a copy to a person, here or through a share host. Version
@@ -86,11 +112,23 @@ type IncomingCopy struct {
 	To       string      `json:"to,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
+	// EndsAt is a public copy's end, only for a host that sets pages.
+	EndsAt int64 `json:"ends_at,omitempty"`
+}
+
+// IncomingCopySet sets a public copy on its host; nil fields stay.
+type IncomingCopySet struct {
+	On     *bool  `json:"on,omitempty"`
+	EndsAt *int64 `json:"ends_at,omitempty"`
+	Renew  string `json:"renew,omitempty"`
 }
 
 // IncomingCopyOutput is the host's answer: the copy's id, link and state.
 type IncomingCopyOutput struct {
-	ID    string `json:"id"`
-	Link  string `json:"link"`
-	State string `json:"state"`
+	ID     string `json:"id"`
+	Link   string `json:"link"`
+	State  string `json:"state"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	OffAt  int64  `json:"off_at,omitempty"`
+	NoMail bool   `json:"no_mail,omitempty"`
 }

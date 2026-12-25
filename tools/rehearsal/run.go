@@ -51,7 +51,9 @@ type run struct {
 	waiting map[string]*agent
 	cli     *computer
 	share   agentShare
-	closed  publicLink    // removed after the upgrade
+	closed  publicLink // removed after the upgrade
+	team    *team
+	invited invite        // from before, not claimed yet
 	paired  byte          // computers so far
 	busy    time.Duration // how long SQLite is held inside a migration
 }

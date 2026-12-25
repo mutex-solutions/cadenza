@@ -11,6 +11,8 @@ type Person struct {
 
 // SharedItem is one copy sent to the owner. A request has no title.
 type SharedItem struct {
+	// What is sharingdomain.ItemCopy.
+	What      string `json:"what,omitempty"`
 	ID        string `json:"id"`
 	From      Person `json:"from"`
 	State     string `json:"state"`
