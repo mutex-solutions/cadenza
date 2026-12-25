@@ -20,6 +20,8 @@ import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
 import { useToast } from "./src/app/useToast";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
+import { notes } from "./src/features/note/notes";
+import { useNoteOutbox } from "./src/features/note/useNoteOutbox";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
@@ -76,14 +78,21 @@ function Checked() {
   );
 }
 
+// The notes written for a source go with its sign-in; the phone's own notes stay.
+const forgetNotes = (id: string) => void notes.forget(id);
+
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
   // Made after the install check, which may wipe the store it reads.
   const [recent] = useState(() => phoneRecent(secureStore));
-  const sources = useSources(sourceStore, sourceDisk, (id) => {
-    forgetSource(recent, id);
-    void forgetPlace(id);
-  });
+  const [heard] = useState(() => ({
+    removed: (id: string) => {
+      forgetSource(recent, id);
+      void forgetPlace(id);
+    },
+    left: forgetNotes,
+  }));
+  const sources = useSources(sourceStore, sourceDisk, heard);
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
@@ -99,6 +108,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       .map((c) => c.source.id)
       .join(" "),
   );
+  useNoteOutbox(sources.conns);
   const shell = useMemo<Shell>(
     () => ({
       sources,
@@ -237,7 +247,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
         </SourceScope>,
       );
     case "canvas":
-      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} />;
+      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} noteKey={top.note} />;
     case "welcome":
       return (
         <SignInScreen
@@ -251,7 +261,11 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     case "artifact":
       return (
         <AboveKeyboard>
-          <Home open={{ source: top.source, id: top.id, at: top.at, place: placeOn(top) }} upload={upload} setUpload={setUpload} />
+          <Home
+            open={{ source: top.source, id: top.id, at: top.at, version: top.version, place: placeOn(top) }}
+            upload={upload}
+            setUpload={setUpload}
+          />
         </AboveKeyboard>
       );
     case "library":

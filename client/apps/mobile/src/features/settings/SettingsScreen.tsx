@@ -18,6 +18,7 @@ import { SwatchPicker } from "../../ui/SwatchPicker";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { FontPicker } from "./FontPicker";
 import { NewPlaceSection } from "./NewPlaceSection";
+import { NotesSection } from "./NotesSection";
 import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
 
@@ -78,6 +79,7 @@ export function SettingsScreen() {
         <Segmented<Appearance> label="Appearance" options={APPEARANCES} value={appearance} onChange={setAppearance} testID="appearance" />
         <SettingsSyncSection />
         <NewPlaceSection />
+        <NotesSection />
 
         <View style={styles.srcHead}>
           <SectionLabel>Sources</SectionLabel>

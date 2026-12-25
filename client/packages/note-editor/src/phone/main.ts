@@ -4,7 +4,16 @@ import { THEME_ATTRS } from "@cadenza/tokens/look";
 import { createNoteEditor } from "../editor.ts";
 import type { NoteEditor } from "../types.ts";
 import { changesBetween } from "../version.ts";
-import { type PageAction, type PageLook, type ToHost, type ToPage, readToPage } from "./bridge.ts";
+import {
+  type PageAction,
+  type PageFont,
+  type PageLook,
+  type ToHost,
+  type ToPage,
+  fontFaceCss,
+  fromHardwareKeyboard,
+  readToPage,
+} from "./bridge.ts";
 
 declare global {
   interface Window {
@@ -26,6 +35,12 @@ function setLook(look: PageLook): void {
   }
   const scale = look.scale && look.scale > 0.5 && look.scale < 3 ? look.scale : 1;
   root.style.fontSize = `${scale * 100}%`;
+}
+
+function setFonts(fonts: PageFont[]): void {
+  const id = "cz-fonts";
+  const style = document.getElementById(id) ?? document.head.appendChild(Object.assign(document.createElement("style"), { id }));
+  style.textContent = fontFaceCss(fonts);
 }
 
 class Page {
@@ -91,6 +106,7 @@ class Page {
     const message = readToPage(value);
     if (!message) return;
     if (message.type === "look") return setLook(message.look);
+    if (message.type === "fonts") return setFonts(message.fonts);
     if (message.type === "open") return this.open(message);
     if (message.type === "pictures") this.pictures = message.urls;
     const editor = this.editor;
@@ -120,4 +136,10 @@ class Page {
 
 const page = new Page();
 window.CadenzaNoteEditor = { receive: (message) => page.receive(message) };
+const onKey = (event: KeyboardEvent): void => {
+  if (!fromHardwareKeyboard(event)) return;
+  window.removeEventListener("keydown", onKey, true);
+  send({ type: "hardwareKeyboard" });
+};
+window.addEventListener("keydown", onKey, true);
 send({ type: "ready" });

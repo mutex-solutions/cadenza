@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changesBetween } from "../version.ts";
-import { TextCopy, type ToHost, applyChanges, readToPage } from "./bridge.ts";
+import { TextCopy, type ToHost, applyChanges, fontFaceCss, fromHardwareKeyboard, readToPage } from "./bridge.ts";
 
 describe("the app's copy of the text", () => {
   it("follows the page change by change", () => {
@@ -77,5 +77,41 @@ describe("messages", () => {
     for (const message of broken) expect(readToPage(message), JSON.stringify(message)).toBeNull();
     for (const message of [{ type: "open", text: "" }, { type: "select", from: 0 }, { type: "picture", name: "a.png" }, { type: "text" }])
       expect(readToPage(message)).toEqual(message);
+  });
+});
+
+describe("the app's fonts in the page", () => {
+  it("gives each font file under the names the theme asks for", () => {
+    const css = fontFaceCss([
+      { family: "Geist Mono", weight: 400, data: "AAEC" },
+      { family: "Geist", weight: 700, data: "AAECAw==" },
+    ]);
+    expect(css).toBe(
+      '@font-face{font-family:"Geist Mono";font-weight:400;src:url(data:font/ttf;base64,AAEC)}' +
+        '@font-face{font-family:"Geist Mono Variable";font-weight:400;src:url(data:font/ttf;base64,AAEC)}' +
+        '@font-face{font-family:"Geist";font-weight:700;src:url(data:font/ttf;base64,AAECAw==)}' +
+        '@font-face{font-family:"Geist Variable";font-weight:700;src:url(data:font/ttf;base64,AAECAw==)}',
+    );
+  });
+
+  it("leaves out what could write other rules into the page", () => {
+    expect(fontFaceCss([{ family: 'x";}body{display:none}', weight: 400, data: "AAEC" }])).toBe("");
+    expect(fontFaceCss([{ family: "Geist", weight: 400, data: "AA)}body{display:none}" }])).toBe("");
+    expect(fontFaceCss([{ family: "Geist", weight: 450 as 400, data: "AAEC" }])).toBe("");
+  });
+});
+
+describe("a keyboard with real keys", () => {
+  it("is known by a key that has a name", () => {
+    expect(fromHardwareKeyboard({ key: "a", code: "KeyA" })).toBe(true);
+    expect(fromHardwareKeyboard({ key: "Escape", code: "Escape" })).toBe(true);
+  });
+
+  it("is not the keyboard on the screen", () => {
+    expect(fromHardwareKeyboard({ key: "Unidentified", code: "" })).toBe(false);
+    expect(fromHardwareKeyboard({ key: "Process", code: "KeyA" })).toBe(false);
+    expect(fromHardwareKeyboard({ key: "a", code: "KeyA", isComposing: true })).toBe(false);
+    expect(fromHardwareKeyboard({ key: "Enter", code: "Enter" })).toBe(false);
+    expect(fromHardwareKeyboard({ key: "Backspace", code: "Backspace" })).toBe(false);
   });
 });

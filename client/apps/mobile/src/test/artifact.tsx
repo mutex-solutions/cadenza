@@ -97,6 +97,7 @@ export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
       copy: jest.fn(async () => undefined),
       text: jest.fn(async () => undefined),
       notKept: jest.fn(async () => []),
+      picture: jest.fn(async () => undefined),
       ...opts.files,
     },
     viewer: { get: async () => opts.viewerJs, part: async () => undefined },

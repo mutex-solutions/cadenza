@@ -14,6 +14,15 @@ export interface PageLook {
   scale?: number;
 }
 
+/** One of the app's own font files, so the page writes with the faces the rest of the app has. */
+export interface PageFont {
+  /** The family as the theme names it, such as "Geist Mono". */
+  family: string;
+  weight: 400 | 500 | 600 | 700;
+  /** The TrueType file in base64. */
+  data: string;
+}
+
 export type PageAction = "undo" | "redo" | "tick" | "checklist" | "table" | "bold" | "italic" | "find" | "focus";
 
 export type ToPage =
@@ -22,6 +31,8 @@ export type ToPage =
   /** Another version of the open note, made from the text as it was at `count`. Answered by "applied". */
   | { type: "apply"; id: number; text: string; count: number }
   | { type: "look"; look: PageLook }
+  /** The app's fonts. The page loads none itself. */
+  | { type: "fonts"; fonts: PageFont[] }
   | { type: "readOnly"; on: boolean }
   | { type: "vim"; on: boolean }
   /** Where to draw the open note's attached pictures from, by the file's own name; before the first "open", that note's. */
@@ -42,7 +53,9 @@ export type ToHost =
   | { type: "selection"; selection: NoteSelection }
   | { type: "applied"; id: number; applied: boolean }
   | { type: "vimMode"; mode: VimMode }
-  | { type: "vimCommand"; command: "save" | "leave" };
+  | { type: "vimCommand"; command: "save" | "leave" }
+  /** A key came from a keyboard with real keys, once per page. */
+  | { type: "hardwareKeyboard" };
 
 /** The text after the changes of one "change" message. */
 export function applyChanges(text: string, changes: readonly TextChange[]): string {
@@ -91,6 +104,7 @@ const MESSAGES: Record<ToPage["type"], Record<string, Check>> = {
   open: { text: isText, titleLine: maybe(isSwitch), readOnly: maybe(isSwitch), vim: maybe(isSwitch), pictures: maybe(isUrls) },
   apply: { id: isNumber, text: isText, count: isNumber },
   look: { look: isObject },
+  fonts: { fonts: Array.isArray },
   readOnly: { on: isSwitch },
   vim: { on: isSwitch },
   pictures: { urls: isUrls },
@@ -101,6 +115,38 @@ const MESSAGES: Record<ToPage["type"], Record<string, Check>> = {
   text: {},
 };
 
+const FAMILY = /^[A-Za-z0-9 ]{1,40}$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * The style rules that give the page the app's fonts. Each file is given under its family's name and under
+ * "<family> Variable": the theme names the web's variable fonts, and the phone has the same faces as plain files.
+ * Anything that is no font name or no base64 is left out.
+ */
+export function fontFaceCss(fonts: readonly PageFont[]): string {
+  return fonts
+    .filter((f) => FAMILY.test(f.family) && [400, 500, 600, 700].includes(f.weight) && BASE64.test(f.data))
+    .flatMap((f) =>
+      [f.family, `${f.family} Variable`].map(
+        (family) => `@font-face{font-family:"${family}";font-weight:${f.weight};src:url(data:font/ttf;base64,${f.data})}`,
+      ),
+    )
+    .join("");
+}
+
+/**
+ * Whether a key press came from a keyboard with real keys. A keyboard on the screen names no key: Android sends
+ * "Unidentified" or "Process" for its letters.
+ */
+export function fromHardwareKeyboard(event: { key: string; code: string; isComposing?: boolean }): boolean {
+  if (event.isComposing || !event.code) return false;
+  return (
+    /^(Key[A-Z]|Digit[0-9]|Escape|Tab|Arrow(Up|Down|Left|Right)|(Control|Meta|Alt)(Left|Right))$/.test(event.code) &&
+    event.key !== "Unidentified" &&
+    event.key !== "Process"
+  );
+}
+
 /** A message for the page, or null for anything else that reaches it. */
 export function readToPage(value: unknown): ToPage | null {
   if (typeof value !== "object" || value === null) return null;
@@ -109,3 +155,6 @@ export function readToPage(value: unknown): ToPage | null {
   const checks = Object.entries(MESSAGES[fields.type as ToPage["type"]]);
   return checks.every(([name, check]) => check(fields[name])) ? (value as ToPage) : null;
 }
+
+export { joinNote, splitNote } from "../note.ts";
+export type { NoteSelection, VimMode } from "../types.ts";

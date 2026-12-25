@@ -1,0 +1,231 @@
+// The notes this phone keeps as files: one file per note, per place. A note is written here before it is sent, so
+// what was typed without a connection, or just before the app was closed, is still there. A note that lives on this
+// phone only is kept nowhere else. No call here reaches a server.
+import type { DraftText } from "@cadenza/app-state";
+
+/** The place of notes that live on this phone only. A source's notes are kept under the source's id. */
+export const PHONE = "phone";
+
+/** One place's folder of note files. Any call may reject. */
+export interface NoteDisk {
+  read(name: string): Promise<string | undefined>;
+  /** Replaces the file in one step: a write cut short leaves the file as it was. */
+  write(name: string, text: string): Promise<void>;
+  remove(name: string): Promise<void>;
+  list(): Promise<{ name: string }[]>;
+  clear(): Promise<void>;
+}
+
+/** A text of a phone-only note kept to go back to. */
+export interface LocalVersion {
+  at: number;
+  text: DraftText;
+}
+
+export interface NoteRecord {
+  /** The note's name on this phone: it never changes, also when the server gives the note an id. */
+  key: string;
+  text: DraftText;
+  /** When the text last changed here, in milliseconds. */
+  updatedAt: number;
+  /** The server has not confirmed this text. Never set on a note of this phone only. */
+  unsent?: boolean;
+  /** How to go on saving after a restart: the editor's hold on the note, as it gives it. */
+  state?: unknown;
+  /** The server's ids, once known: how a row of the library finds its file. */
+  artifactId?: string;
+  draftId?: string;
+  /** A move to a source that began: what its next try goes on from. */
+  moving?: unknown;
+  /** Earlier texts of a phone-only note, newest last. */
+  versions?: LocalVersion[];
+}
+
+const NAME = /^[A-Za-z0-9_-]{1,80}$/;
+const fileOf = (key: string) => `${key}.json`;
+
+function readRecord(text: string | undefined): NoteRecord | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const r = JSON.parse(text) as Partial<NoteRecord> | null;
+    if (!r || typeof r.key !== "string" || !NAME.test(r.key) || typeof r.text !== "object" || r.text === null) return undefined;
+    const t = r.text as Partial<DraftText>;
+    if (typeof t.title !== "string" || typeof t.body !== "string" || !Array.isArray(t.files)) return undefined;
+    return { ...(r as NoteRecord), updatedAt: typeof r.updatedAt === "number" ? r.updatedAt : 0 };
+  } catch {
+    return undefined;
+  }
+}
+
+/** One page's right to a note's file. It ends when the note is opened again, or when the place is emptied. */
+export type Claim = { readonly key: string };
+
+/** One place's notes. Reads come from memory after the first; writes of one note go to its file one after another. */
+export class NoteStore {
+  private all: Promise<Map<string, NoteRecord>> | undefined;
+  private writes = new Map<string, Promise<void>>();
+  /** Notes whose last write failed: the file is older than what memory has. */
+  private failed = new Set<string>();
+  private claims = new Map<string, Claim>();
+  private requests = new Map<string, Promise<void>>();
+  private listeners = new Set<() => void>();
+  /** Counts the times the place was emptied: a write that began before is not finished after. */
+  private cleared = 0;
+
+  constructor(private readonly disk: NoteDisk) {}
+
+  private load(): Promise<Map<string, NoteRecord>> {
+    this.all ??= (async () => {
+      const out = new Map<string, NoteRecord>();
+      const names = await this.disk.list().catch(() => []);
+      for (const { name } of names) {
+        if (!name.endsWith(".json")) continue;
+        // A file that can't be read is left alone: it may be read by a later version of the app.
+        const r = readRecord(await this.disk.read(name).catch(() => undefined));
+        if (r && fileOf(r.key) === name) out.set(r.key, r);
+      }
+      return out;
+    })();
+    return this.all;
+  }
+
+  /** Every note of the place, the one changed last first. */
+  async list(): Promise<NoteRecord[]> {
+    return [...(await this.load()).values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async get(key: string): Promise<NoteRecord | undefined> {
+    return (await this.load()).get(key);
+  }
+
+  /** The file of a note of the server, by one of its ids. */
+  async find(ids: { artifactId?: string; draftId?: string }): Promise<NoteRecord | undefined> {
+    const all = [...(await this.load()).values()];
+    return (
+      (ids.artifactId ? all.find((r) => r.artifactId === ids.artifactId) : undefined) ??
+      (ids.draftId ? all.find((r) => r.draftId === ids.draftId) : undefined)
+    );
+  }
+
+  /** Writes the note. It resolves once the file is on the phone. */
+  async put(record: NoteRecord): Promise<void> {
+    if (!NAME.test(record.key)) throw new Error("Not a note's name");
+    const at = this.cleared;
+    const all = await this.load();
+    if (at !== this.cleared) return;
+    all.set(record.key, record);
+    this.changed();
+    await this.toDisk(record.key, async () => {
+      if (at !== this.cleared) return;
+      this.failed.add(record.key);
+      await this.disk.write(fileOf(record.key), JSON.stringify(record));
+      this.failed.delete(record.key);
+    });
+  }
+
+  /** Takes over the note's file: whoever had it before writes nothing more, whatever still comes back to them. */
+  claim(key: string): Claim {
+    const claim = { key };
+    this.claims.set(key, claim);
+    return claim;
+  }
+
+  holds(claim: Claim): boolean {
+    return this.claims.get(claim.key) === claim;
+  }
+
+  /**
+   * Writes the note as `next` makes it from what is kept now; nothing when `next` gives that back and the file has
+   * it. False, and nothing is written, when the claim is over.
+   */
+  async write(claim: Claim, next: (kept: NoteRecord | undefined) => NoteRecord | undefined): Promise<boolean> {
+    const all = await this.load();
+    if (!this.holds(claim)) return false;
+    const kept = all.get(claim.key);
+    const record = next(kept);
+    if (record && (record !== kept || this.failed.has(claim.key))) await this.put(record);
+    return true;
+  }
+
+  /** Writes the note only while its file is still `kept`. False when somebody changed or removed it since. */
+  async replace(kept: NoteRecord, next: NoteRecord): Promise<boolean> {
+    if ((await this.load()).get(kept.key) !== kept) return false;
+    await this.put(next);
+    return true;
+  }
+
+  /** Removes the note only while its file is still `kept`. False when somebody changed it since. */
+  async removeKept(kept: NoteRecord): Promise<boolean> {
+    if ((await this.load()).get(kept.key) !== kept) return false;
+    await this.remove(kept.key);
+    return true;
+  }
+
+  /** Runs what talks to the source about one note after what talked about it before: two at once would answer each other. */
+  request(key: string, f: () => Promise<void>): Promise<void> {
+    const next = (this.requests.get(key) ?? Promise.resolve()).catch(() => undefined).then(f);
+    this.requests.set(key, next);
+    const done = () => this.requests.get(key) === next && this.requests.delete(key);
+    next.then(done, done);
+    return next;
+  }
+
+  async remove(key: string): Promise<void> {
+    const all = await this.load();
+    if (all.delete(key)) this.changed();
+    await this.toDisk(key, () => this.disk.remove(fileOf(key)));
+  }
+
+  /** Deletes every note of the place: the person left the source. */
+  async clear(): Promise<void> {
+    this.cleared++;
+    this.claims.clear();
+    this.failed.clear();
+    this.all = Promise.resolve(new Map());
+    this.changed();
+    // A write on its way would put its file back after the folder was emptied.
+    await Promise.all([...this.writes.values()].map((w) => w.catch(() => undefined)));
+    await this.disk.clear();
+  }
+
+  subscribe(f: () => void): () => void {
+    this.listeners.add(f);
+    return () => void this.listeners.delete(f);
+  }
+
+  private toDisk(key: string, f: () => Promise<void>): Promise<void> {
+    const next = (this.writes.get(key) ?? Promise.resolve()).catch(() => undefined).then(f);
+    this.writes.set(key, next);
+    return next;
+  }
+
+  private changed(): void {
+    for (const f of this.listeners) f();
+  }
+}
+
+/** Every place's notes on this phone. */
+export class Notes {
+  private stores = new Map<string, NoteStore>();
+
+  constructor(private readonly diskOf: (place: string) => NoteDisk) {}
+
+  of(place: string): NoteStore {
+    let s = this.stores.get(place);
+    if (!s) this.stores.set(place, (s = new NoteStore(this.diskOf(place))));
+    return s;
+  }
+
+  /** The person left a source, or somebody else signed in to it: its notes go. The phone's own notes never go this way. */
+  async forget(sourceId: string): Promise<void> {
+    if (sourceId === PHONE) return;
+    await this.of(sourceId)
+      .clear()
+      .catch(() => undefined);
+  }
+}
+
+/** A name for a new note on this phone. */
+export function newNoteKey(random: (n: number) => Uint8Array): string {
+  return "n" + [...random(12)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}

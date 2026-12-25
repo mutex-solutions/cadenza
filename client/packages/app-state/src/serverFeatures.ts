@@ -5,9 +5,12 @@ type Feature = "delete-with-copies" | "editing" | "notes" | "put-back" | "undo-d
 
 const known = new WeakMap<object, readonly string[]>();
 
-/** Whether the server names the feature. Throws when it can't be asked: for what is only safe once that is known. */
-export async function askServerHas(client: Pick<Client, "call">, feature: Feature): Promise<boolean> {
-  if (known.get(client)?.includes(feature)) return true;
+/**
+ * Whether the server names the feature. Throws when it can't be asked: for what is only safe once that is known.
+ * again: an earlier yes doesn't count, for the server may have been replaced by an older one since.
+ */
+export async function askServerHas(client: Pick<Client, "call">, feature: Feature, again = false): Promise<boolean> {
+  if (!again && known.get(client)?.includes(feature)) return true;
   const features = (await client.call("version")).features ?? [];
   // A no is asked again: the server may be updated while the app is open.
   known.set(client, features);

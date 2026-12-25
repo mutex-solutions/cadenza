@@ -13,6 +13,7 @@ import {
   knowSources,
   notificationValues,
   parseSyncChoice,
+  serverHas,
   sourceEntries,
   sourceId,
   stampChanges,
@@ -29,6 +30,7 @@ import {
 } from "@cadenza/app-state";
 import type { LookPrefs } from "../lib/palette";
 import { STORE_KEYS } from "../lib/storeKeys";
+import { notePrefs } from "../native/notePrefs";
 import { secureStore } from "../native/secureStore";
 import type { Appearance } from "../theme";
 import type { SourceConn } from "./connections";
@@ -203,6 +205,7 @@ function useFirstTime(p: {
         // Sources are always combined: nothing listed here is removed by joining.
         next[category] = joinStamps(category === "sources" ? "mine" : mode, local, remote, next[category] ?? {}, now);
         if (category === "notifications") next.seen = local;
+        if (category === "notes") next.notesSeen = local;
       }
       kept.current = next;
       await save(next);
@@ -230,11 +233,32 @@ function useFirstTime(p: {
   return { turnOn, join };
 }
 
+const syncsNotes = async (c: SourceConn, categories: SyncCategory[]) =>
+  categories.includes("notes") && (await serverHas(c.client, "notes"));
+
+/** The choices about notes as synced values; the web uses the same names. */
+const noteValues = async (): Promise<Values> => ({
+  notes_start: await notePrefs.start(),
+  everything_seen: await notePrefs.flag("notesNoticeSeen"),
+});
+
+/** The choices about notes change in several places, so what differs from the last sync is stamped as changed now. */
+async function syncNotes(c: SourceConn, k: Kept): Promise<Pick<Kept, "notes" | "notesSeen">> {
+  const here = await noteValues();
+  const own = k.notesSeen ? stampChanges(k.notesSeen, here, k.notes ?? {}, Date.now()) : (k.notes ?? {});
+  const r = await syncCategory(c.client, "notes", here, own, "phone");
+  const { notes_start: start, everything_seen: seen } = r.apply;
+  if (start === "owner" || start === "level") await notePrefs.setStart(start);
+  if (typeof seen === "boolean") await notePrefs.setFlag("notesNoticeSeen", seen);
+  return { notes: r.stamps, notesSeen: await noteValues() };
+}
+
 /** This phone's values for each chosen category. */
 async function localValues(c: SourceConn, categories: SyncCategory[], d: Deps, k: Kept): Promise<[SyncCategory, Values][]> {
   const out: [SyncCategory, Values][] = [];
   if (categories.includes("appearance")) out.push(["appearance", appearanceValues(d.appearance, d.look)]);
   if (categories.includes("notifications")) out.push(["notifications", notificationValues(await c.client.call("notification-settings"))]);
+  if (await syncsNotes(c, categories)) out.push(["notes", await noteValues()]);
   if (categories.includes("sources")) out.push(["sources", sourceEntries(d.sources.list ?? [], k.sources ?? {})]);
   return out;
 }
@@ -254,6 +278,7 @@ async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: 
     out.notifications = r.stamps;
     out.seen = r.seen;
   }
+  if (await syncsNotes(c, categories)) Object.assign(out, await syncNotes(c, k));
   if (categories.includes("sources")) {
     const list = d.sources.list ?? [];
     const r = await syncCategory(c.client, "sources", sourceEntries(list, k.sources ?? {}), k.sources ?? {}, "phone");

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { DraftHold } from "@cadenza/app-state";
 import { fakeDisk } from "../../test/disk";
@@ -6,12 +6,56 @@ import { fakeLibrary, shellWith, sourceLib } from "../../test/library";
 import { aSource, keptDrafts, shellOf } from "../../test/shellSources";
 import { fakeClient } from "../../test/source";
 import { canvasSaved, forgetUnsavedCanvases, unsavedCanvases } from "../canvas/unsavedCanvases";
+import { PHONE } from "../../lib/notes/store";
+import { noteMocks } from "../../test/noteMocks";
 import { DraftRows } from "./DraftRows";
 import { screenReaderProblems } from "../../test/a11y";
+
+type Mocks = typeof import("../../test/noteMocks");
+jest.mock("../note/notes", () => jest.requireActual<Mocks>("../../test/noteMocks").notesModule);
+jest.mock("../../native/secureStore", () => jest.requireActual<Mocks>("../../test/noteMocks").secureStoreModule);
 
 const HOME = aSource("http://cz.local", "Home");
 
 describe("DraftRows", () => {
+  beforeEach(() => noteMocks.reset());
+
+  it("lists the notes only this phone has, and not twice a new note the source lists too", async () => {
+    const text = (title: string) => ({ title, body: "", files: [] });
+    await noteMocks.notes.of(PHONE).put({ key: "n1", text: text("Secret"), updatedAt: 3 });
+    await noteMocks.notes.of(HOME.id).put({ key: "n2", text: text("Trip, newer"), updatedAt: 2, unsent: true, draftId: "d7" });
+    const { client } = fakeClient({
+      drafts: { drafts: [{ id: "d7", title: "Trip", updated_at: 1, live: true }] },
+      version: { features: ["notes"] },
+    });
+    const { shell, Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
+    await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    expect(await screen.findByRole("button", { name: "Secret, This phone only" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Trip, newer, Saved on this phone · goes to Home" })).toBeTruthy();
+    expect(screen.queryByTestId("draft-d7")).toBeNull();
+    await fireEvent.press(screen.getByTestId("note-n1"));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "canvas", source: PHONE, note: "n1" } });
+  });
+
+  it("calls nothing a draft on a source whose canvases save themselves", async () => {
+    const { client } = fakeClient({
+      drafts: {
+        drafts: [
+          { id: "d1", title: "New note", updated_at: 1, live: true },
+          { id: "d2", title: "From an older app", updated_at: 2 },
+          { id: "d3", artifact_id: "t1", title: "Kept", updated_at: 3, live: true },
+        ],
+      },
+      version: { features: ["notes"] },
+    });
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
+    await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    expect(await screen.findByRole("button", { name: "New note, note, only you" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "From an older app, note, only you" })).toBeTruthy();
+    expect(screen.queryByText("Kept")).toBeNull();
+    expect(screen.queryByText(/Draft|published/)).toBeNull();
+  });
+
   it("lists drafts of new canvases, not of published ones, and goes on writing on tap", async () => {
     const { client } = fakeClient({
       drafts: {
@@ -107,7 +151,8 @@ describe("DraftRows", () => {
     drafts = [PLAN, { id: "d2", title: "Made offline", updated_at: 2 }];
     await act(async () => library.emit({ libs: [sourceLib("home", [])] }));
     expect(await screen.findByText("Made offline")).toBeTruthy();
-    expect(call).toHaveBeenCalledTimes(2);
+    // Besides the one question whether the source's canvases save themselves.
+    expect(call.mock.calls.filter(([action]) => action === "drafts")).toHaveLength(2);
   });
 
   it("lists only the drafts whose name has the words searched for", async () => {

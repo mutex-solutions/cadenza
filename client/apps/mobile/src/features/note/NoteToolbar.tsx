@@ -1,0 +1,97 @@
+import { Pressable, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { NoteSelection, PageAction } from "@cadenza/note-editor/phone";
+import { MONO, useTheme } from "../../theme";
+import { Icon } from "../../ui/Icon";
+import { Text } from "../../ui/Text";
+
+const TOOLS: { label: string; mark: string; action: PageAction }[] = [
+  { label: "Checklist", mark: "☐", action: "checklist" },
+  { label: "Bold", mark: "B", action: "bold" },
+  { label: "Italic", mark: "I", action: "italic" },
+  { label: "Table", mark: "▦", action: "table" },
+  { label: "Undo", mark: "↶", action: "undo" },
+  { label: "Redo", mark: "↷", action: "redo" },
+];
+
+/**
+ * The bar above the keyboard. On a checklist line it starts with a button that ticks the line: the keyboard on the
+ * screen has no key for it.
+ */
+export function NoteToolbar(props: {
+  task: NoteSelection["task"];
+  disabled: boolean;
+  keyboardUp: boolean;
+  onAction: (action: PageAction) => void;
+  /** Absent for a note that can't take files. */
+  onPhoto?: () => void;
+  onAttach?: () => void;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const off = props.disabled;
+  return (
+    <View
+      testID={props.keyboardUp ? "note-toolbar-on-keyboard" : "note-toolbar"}
+      style={[
+        styles.bar,
+        { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: props.keyboardUp ? 8 : 8 + insets.bottom },
+      ]}
+    >
+      {props.task ? (
+        <Pressable
+          testID="note-tick"
+          accessibilityRole="button"
+          accessibilityLabel={props.task === "done" ? "Untick" : "Tick"}
+          accessibilityState={{ disabled: off }}
+          disabled={off}
+          onPress={() => props.onAction("tick")}
+          style={[styles.tick, { backgroundColor: colors.accentSoft }]}
+        >
+          <Icon name="check" size={16} color={colors.accentInk} />
+          <Text style={[styles.tickText, { color: colors.accentInk }]}>{props.task === "done" ? "Untick" : "Tick"}</Text>
+        </Pressable>
+      ) : null}
+      {TOOLS.map((t) => (
+        <Pressable
+          key={t.label}
+          accessibilityRole="button"
+          accessibilityLabel={t.label}
+          accessibilityState={{ disabled: off }}
+          disabled={off}
+          onPress={() => props.onAction(t.action)}
+          style={({ pressed }) => [styles.tb, pressed && { backgroundColor: colors.surface }]}
+        >
+          <Text style={[styles.mark, { color: off ? colors.muted : colors.text }]}>{t.mark}</Text>
+        </Pressable>
+      ))}
+      <View style={styles.fill} />
+      {props.onPhoto ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Take a photo" disabled={off} onPress={props.onPhoto} style={styles.tb}>
+          <Icon name="camera" size={20} color={colors.text} />
+        </Pressable>
+      ) : null}
+      {props.onAttach ? (
+        <Pressable
+          testID="note-attach"
+          accessibilityRole="button"
+          accessibilityLabel="Attach files"
+          disabled={off}
+          onPress={props.onAttach}
+          style={styles.tb}
+        >
+          <Icon name="clip" size={20} color={colors.text} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: { flexDirection: "row", alignItems: "center", paddingTop: 8, paddingHorizontal: 4, borderTopWidth: StyleSheet.hairlineWidth },
+  fill: { flex: 1 },
+  tb: { flexShrink: 1, minWidth: 36, height: 44, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  mark: { fontFamily: MONO, fontSize: 17, fontWeight: "700" },
+  tick: { flexDirection: "row", alignItems: "center", gap: 4, height: 36, paddingHorizontal: 10, borderRadius: 18, marginHorizontal: 4 },
+  tickText: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },
+});

@@ -236,6 +236,14 @@ describe("ArtifactScreen", () => {
     expect(screen.getByRole("tab", { name: "Version 1 · First draft" }).props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 1 of 2/);
   });
+  it("opens with the version it was asked for, and the person can go on to another", async () => {
+    const v = aView();
+    const s = setup({ ...v, posts: [v.posts[0]!, { ...v.posts[0]!, id: "p2", seq: 2, title: "Second draft" }] }, []);
+    await show(<ArtifactScreen id="t1" at={1} bar={bar} />, s);
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 1 of 2/);
+    await fireEvent.press(screen.getByRole("tab", { name: "Version 2 · Second draft" }));
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 2 of 2/);
+  });
   it("shows the done summary on a finished thread", async () => {
     const s = setup(aView({ thread: aThread({ status: "ready", summary: "Shipped the redesign" }) }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);

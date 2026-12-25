@@ -1,0 +1,8 @@
+{
+  "name": "cadenza-keyboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Brings the keyboard up for a WebView that was given the caret without a tap.",
+  "main": "index.ts",
+  "license": "Apache-2.0"
+}

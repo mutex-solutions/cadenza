@@ -114,4 +114,12 @@ describe("CopyActions", () => {
     expect(await screen.findByText(/The source is unreachable/)).toBeTruthy();
     expect(s.onChanged).not.toHaveBeenCalled();
   });
+
+  it("offers Update now while a canvas's copy waits for quiet minutes, also with no newer version yet", async () => {
+    const s = setup(copy({ sync: "auto", waits_until: Date.now() + 60_000 }));
+    await renderInApp(s.ui, s);
+    expect(screen.getByText("Updates 10 min after the last change.")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Update now"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-update", { params: { id: "c1" } }));
+  });
 });

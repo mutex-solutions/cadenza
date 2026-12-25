@@ -8,6 +8,7 @@ import type { Client } from "@cadenza/app-transport";
 import { pickFiles } from "../native/files";
 import { ASK_AGAIN, placeOfSource } from "../lib/newPlace";
 import { placeAnswered, savedPlace } from "../native/newPlace";
+import { notePrefs } from "../native/notePrefs";
 import { pickMedia } from "../native/photos";
 import { aSource, shellOf } from "../test/shellSources";
 import type { AccessSheet } from "../features/artifact/AccessSheet";
@@ -48,6 +49,7 @@ jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({}
 jest.mock("../native/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickMedia: jest.fn() }));
 jest.mock("../native/newPlace", () => ({ savedPlace: jest.fn(async () => ""), placeAnswered: jest.fn(async () => undefined) }));
+jest.mock("../native/notePrefs", () => ({ notePrefs: { flag: jest.fn(async () => false), setFlag: jest.fn() } }));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
 function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
   const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -151,6 +153,33 @@ describe("Home", () => {
       expect(screen.queryByTestId("place-sheet")).toBeNull();
     });
 
+    it("is one tap from the library for a note once a place was chosen for good", async () => {
+      const { shell } = await renderHome();
+      jest.mocked(savedPlace).mockResolvedValueOnce(placeOfSource(HOME.id));
+      await fireEvent.press(screen.getByRole("button", { name: "New note" }));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
+    });
+
+    it("is this phone only when the person keeps new notes here, or chooses it when asked", async () => {
+      const { shell } = await renderHome({ sources: [HOME, WORK] });
+      await fireEvent.press(screen.getByRole("button", { name: "New note" }));
+      await fireEvent.press(screen.getByTestId("place-phone"));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
+      expect(screen.queryByTestId("place-sheet")).toBeNull();
+      expect(notePrefs.setFlag).not.toHaveBeenCalled();
+      jest.mocked(shell.nav).mockClear();
+      jest.mocked(notePrefs.flag).mockResolvedValueOnce(true);
+      await fireEvent.press(screen.getByRole("button", { name: "New note" }));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
+    });
+
+    it("is this phone only while no source is signed in", async () => {
+      const s = shellOf([HOME], { signedIn: [] });
+      await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+      await fireEvent.press(screen.getByRole("button", { name: "New note" }));
+      expect(s.shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
+    });
+
     it("is asked after the default was removed, also with one source left", async () => {
       const { shell } = await renderHome();
       jest.mocked(savedPlace).mockResolvedValueOnce(ASK_AGAIN);
@@ -162,11 +191,22 @@ describe("Home", () => {
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
     });
 
-    it("isn't asked with one source", async () => {
+    it("is asked with one source too, for a note can stay on this phone only, and the tick keeps that", async () => {
       const { shell } = await renderHome();
       await newCanvas();
-      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
+      expect(shell.nav).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Don't ask again" }));
+      await fireEvent.press(screen.getByTestId("place-phone"));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
+      expect(notePrefs.setFlag).toHaveBeenCalledWith("notesOnPhone", true);
+      expect(placeAnswered).not.toHaveBeenCalled();
+    });
+
+    it("isn't asked for a .cadenza file with one source", async () => {
+      await renderHome();
+      await act(async () => last("Create").onOpenFile?.());
       expect(screen.queryByTestId("place-sheet")).toBeNull();
+      expect(screen.getByText(`OpenFile ${HOME.id}`)).toBeTruthy();
     });
 
     it("is asked for a .cadenza file too, which then opens on that source", async () => {
