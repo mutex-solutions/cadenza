@@ -11,7 +11,7 @@ import {
   wordsKey,
 } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import type { Notify } from "../notify.ts";
 import { useAnswers } from "./answers.ts";
@@ -75,6 +75,7 @@ export function AnsweredCard({
   const [whole, setWhole] = useState(false);
   const cut = useCut(box, asked);
   const again = opened && card.canAnswerAgain;
+  useOpeningClick(again); // Answer again becomes Cancel
   const ended = !!reply.session_ended;
   useEffect(() => {
     // The button that opened the form is gone: focus goes to the first answer.
