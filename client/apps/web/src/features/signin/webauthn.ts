@@ -1,4 +1,4 @@
-import { appRequest } from "@cadenza/app-state";
+import { appRequest } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 
 /** The JSON forms of WebAuthn (Level 3); not in every TypeScript DOM lib yet. */

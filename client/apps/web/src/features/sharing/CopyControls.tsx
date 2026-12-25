@@ -18,6 +18,8 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
   const changes = !words.disconnected && !words.unconfirmed;
   const synced = copy.sync === "auto";
   const newest = copy.version + copy.behind;
+  // A canvas's copy takes new text ten quiet minutes after the last change.
+  const waits = synced && !!copy.waits_until && copy.waits_until > Date.now();
   const remove = copy.audience === "public" ? "Remove link" : "Remove copy";
   const setSync = (sync: boolean) => void act.run(() => client.call("copy-sync", { params: { id }, body: { sync } }));
   const toggleSync = () => {
@@ -35,7 +37,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
         <div className="share-sync">
           <span>
             Keep up to date
-            <small>New versions go to the copy on their own.</small>
+            <small>{waits ? "Updates 10 min after the last change." : "New versions go to the copy on their own."}</small>
           </span>
           <Switch on={synced} label={`Keep the copy ${words.where} up to date`} onToggle={toggleSync} disabled={act.busy} />
         </div>
@@ -64,7 +66,12 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
               Share again
             </Button>
           )}
-          {copy.behind > 0 && changes && (
+          {waits && changes && (
+            <Button variant="link" disabled={act.busy} onClick={() => void act.run(() => client.call("copy-update", { params: { id } }))}>
+              Update now
+            </Button>
+          )}
+          {copy.behind > 0 && !waits && changes && (
             <Button variant="link" disabled={act.busy} onClick={() => void act.run(() => client.call("copy-update", { params: { id } }))}>
               Update to version {newest}
             </Button>

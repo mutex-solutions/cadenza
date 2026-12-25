@@ -17,10 +17,12 @@ export function placesOf(sources: { list: Source[] | undefined; conns: Record<st
 
 /**
  * The source something new goes to, or undefined when the phone has to ask. A chosen source that is signed out or gone is
- * asked about even when one other is left: another is never picked in its place.
+ * asked about even when one other is left: another is never picked in its place. A note can also stay on this phone
+ * only (`orPhone`), so with one source there is still something to choose.
  */
-export function startPlace(sources: Parameters<typeof placesOf>[0], saved: string): string | undefined {
+export function startPlace(sources: Parameters<typeof placesOf>[0], saved: string, orPhone = false): string | undefined {
   const places = placesOf(sources);
+  if (!saved && orPhone) return undefined;
   if (!saved) return places.length === 1 ? places[0]?.id : undefined;
   return places.find((s) => placeOfSource(s.id) === saved)?.id;
 }

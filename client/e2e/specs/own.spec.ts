@@ -1,3 +1,4 @@
+import { canvasText, writeCanvas } from "../src/canvas.ts";
 import { expect, guideCase } from "../src/fixtures.ts";
 
 // Test guide group "Your artifacts".
@@ -5,12 +6,13 @@ import { expect, guideCase } from "../src/fixtures.ts";
 guideCase("own-canvas", "New canvas", ["library", "canvas"], async ({ app, page }) => {
   await app.gotoLibrary();
   await app.add("New canvas");
-  await page.getByRole("textbox", { name: "Title" }).fill("E2E canvas");
-  await page.getByRole("textbox", { name: "Body" }).fill("# Hello\n\nWritten by the e2e run.");
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(app.row(/E2E canvas/)).toContainText(/Draft/);
-  await app.row(/E2E canvas/).click();
-  await page.getByRole("button", { name: "Publish" }).click();
+  await writeCanvas(page, "E2E canvas\n# Hello\n\nWritten by the e2e run.");
+  // Nothing to publish: what was typed is there after a reload, and leaving keeps it as the first version.
+  await page.reload();
+  await expect(canvasText(page)).toContainText("Written by the e2e run.");
+  await page.getByRole("button", { name: /^‹ (Back|Library)$/ }).click();
+  await app.gotoLibrary();
+  await app.row(/E2E canvas.*version 1/).click();
   await expect(app.crumbs).toContainText("E2E canvas");
   expect(page.url()).toMatch(/\/a\/[^/]+$/);
   await expect(app.artifact.getByRole("heading", { name: "Hello" })).toBeVisible();
@@ -19,8 +21,10 @@ guideCase("own-canvas", "New canvas", ["library", "canvas"], async ({ app, page 
 guideCase("own-edit", "Edit a shared canvas", ["artifact", "canvas"], async ({ app, page }) => {
   await app.open("u1");
   await app.button("Edit").click();
-  await expect(page.getByText(/Readable by \d+ agents?/)).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(canvasText(page)).toBeVisible();
+  await expect(page.locator(".cz-note-access")).toContainText(/can read|can edit|Only you|Agents see the title|Public link/);
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(app.button("Edit")).toBeVisible();
 });
 
 guideCase("own-manage", "Rename, unpublish, delete", ["artifact", "canvas"], async ({ app, page }) => {

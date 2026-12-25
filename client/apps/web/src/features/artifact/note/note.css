@@ -1,0 +1,72 @@
+/* The note page: one column to write on, with the saving state and the version in the top line. */
+.cz-note-status {
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.cz-note-version {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.cz-note-access {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.75rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.cz-note-link {
+  margin: 0 0 0.5rem;
+}
+.cz-note-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--sheet);
+  font-size: 0.875rem;
+}
+.cz-note-strip p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.cz-note-x {
+  margin-left: auto;
+}
+.cz-note-old {
+  flex: 1 1 100%;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0 0.5rem;
+  border-left: 2px solid var(--line);
+}
+.cz-note-text {
+  min-height: 60vh;
+  margin-top: 0.5rem;
+}
+.cz-note-vim {
+  position: sticky;
+  bottom: 0.5rem;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono, monospace);
+  font-size: 0.75rem;
+}
+.cz-note-vlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cz-note-vlist li {
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.cz-note-vtitle {
+  margin: 0.5rem 0;
+  font-size: 1.25rem;
+}

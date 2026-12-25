@@ -1,6 +1,6 @@
-import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { useTheme } from "../theme";
 import { ICONS, type IconName } from "./icons";
+import { Circle, Path, Rect, Svg } from "./svgShapes";
 
 /** A stroke icon, hidden from screen readers: the control around it carries the label. */
 export function Icon(props: { name: IconName; size?: number; color?: string; strokeWidth?: number; fill?: string }) {

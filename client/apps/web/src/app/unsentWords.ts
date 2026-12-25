@@ -54,5 +54,10 @@ export function onUnsaved(f: () => void): () => void {
 
 export const unsavedKept = () => listeners.forEach((f) => f());
 
+const waits = (kind: string) => kept(PREFIX).some((k) => k.split("/")[2] === kind);
+
 /** Whether canvas text waits to be saved, in any source. */
-export const hasUnsaved = () => kept(PREFIX).some((k) => k.split("/")[2] === "draft");
+export const hasUnsaved = () => waits("draft");
+
+/** Whether text of a canvas that saves itself waits to be sent, in any source. */
+export const hasUnsentNotes = () => waits("note");

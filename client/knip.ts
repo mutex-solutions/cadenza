@@ -54,6 +54,12 @@ const config: KnipConfig = {
       entry: ["src/iife.ts!", "src/page-iife.ts!", "src/lazy/*-iife.ts!", "scripts/*.mjs", "src/**/*.test.ts"],
       project: ["src/**/*.{ts,css}!", "scripts/**/*.mjs", ...notTestSupport],
     },
+    // The pages around the editor come later: until then its entry points
+    // (the web interface, the phone bridge, the chunk list) stand as entries.
+    "packages/note-editor": {
+      entry: ["src/phone/main.ts!", "scripts/*.mjs", "e2e/*.spec.ts", "src/**/*.test.ts"],
+      project: ["src/**/*.{ts,css}!", "scripts/**/*.mjs", "e2e/**/*.ts", ...notTestSupport],
+    },
     // The push relay deploys on its own (Cloudflare Workers); dev.ts runs it locally.
     "services/*": {
       entry: ["src/index.ts!", "src/dev.ts!", "test/**/*.test.ts"],

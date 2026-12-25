@@ -1,0 +1,44 @@
+# A note (a canvas that saves itself): the pencil in the library opens one; it has no Publish, says
+# Saved, shows Tick on a checklist line, and is in the library after Back. Inputs: SERVER_URL, PASSWORD.
+appId: solutions.mutex.cadenza
+---
+- runFlow: steps/sign-in.yaml
+- runFlow: steps/new-note.yaml
+- assertVisible: "In .*"
+- assertNotVisible: "Publish"
+# No tap: the caret waits in the title of a new note, with the keyboard up.
+- extendedWaitUntil:
+    visible:
+      id: "note-toolbar-on-keyboard"
+    timeout: 10000
+- inputText: "Phone note"
+- pressKey: Enter
+- inputText: "- [ ] milk"
+- extendedWaitUntil:
+    visible: "Saved"
+    timeout: 20000
+- assertVisible:
+    id: "note-tick"
+- takeScreenshot: note-write-1-checklist
+- tapOn:
+    id: "note-tick"
+- extendedWaitUntil:
+    visible: "Untick"
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Saved"
+    timeout: 20000
+- takeScreenshot: note-write-2-ticked
+- tapOn:
+    id: "note-more"
+- assertVisible: "Find"
+# No keyboard with real keys was used: Vim keys are not offered.
+- assertNotVisible: "Vim keys"
+- takeScreenshot: note-write-3-menu
+- back
+- tapOn:
+    id: "note-back"
+- extendedWaitUntil:
+    visible: "Phone note"
+    timeout: 30000
+- takeScreenshot: note-write-4-library

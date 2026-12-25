@@ -1,0 +1,57 @@
+import { noteServer } from "@cadenza/app-state/test/notes";
+import { screen, waitFor } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import EditScreen from "./EditScreen.tsx";
+import { made } from "./test/fakeEditor.ts";
+
+vi.mock("./loadEditor.ts", () => ({ loadEditor: () => import("./test/fakeEditor.ts") }));
+
+const other = { id: "other.example", name: "Other", url: "https://other.example", addedAt: 1 };
+
+it("opens the note page on this server without asking what it can do", async () => {
+  const server = noteServer();
+  const { services } = makeServices({}, { fetch: server.fetch });
+  const before = made.length;
+  renderWith(<EditScreen />, services);
+  await waitFor(() => expect(made.length).toBe(before + 1));
+  expect(server.calls.some((c) => c.path === "/api/v1/version")).toBe(false);
+  expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+});
+
+it("opens the note page on another source that keeps notes by itself", async () => {
+  const server = noteServer();
+  const { services } = makeServices({}, { fetch: server.fetch });
+  const before = made.length;
+  renderWith(<EditScreen />, { ...services, source: other });
+  await waitFor(() => expect(made.length).toBe(before + 1));
+});
+
+it("keeps drafts and Publish for another source whose server is older: it would publish where a newer one keeps", async () => {
+  const { services, f } = makeServices({
+    "GET /api/v1/version": () => ({ body: { server: "0.3.4", features: ["editing"] } }),
+    "GET /api/v1/access": () => ({ body: { level: 2, new_readers: 0 } }),
+  });
+  const before = made.length;
+  renderWith(<EditScreen />, { ...services, source: other });
+  expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+  expect(made.length).toBe(before);
+  expect(f.calls.some((c) => c.url.includes("keep=true"))).toBe(false);
+});
+
+it("opens nothing while that source can't say what it can do, and asks again", async () => {
+  let down = true;
+  const { services } = makeServices({
+    "GET /api/v1/version": () => {
+      if (down) throw new TypeError("network");
+      return { body: { server: "0.3.5", features: ["notes"] } };
+    },
+  });
+  const before = made.length;
+  renderWith(<EditScreen />, { ...services, source: other });
+  expect(await screen.findByText(/Couldn't reach Other\./)).toBeTruthy();
+  expect(made.length).toBe(before);
+  down = false;
+  screen.getByRole("button", { name: "Try again" }).click();
+  await waitFor(() => expect(made.length).toBe(before + 1));
+});

@@ -3,6 +3,9 @@ package sharing
 import (
 	"context"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Keep up to date: the server pushes each new version of an artifact to
@@ -10,6 +13,20 @@ import (
 
 // SyncEvery is how often the sync worker looks for copies behind their original.
 const SyncEvery = 30 * time.Second
+
+// CanvasQuiet is how long a canvas must have had no save and no new version
+// before its copies take the latest one: the owner writes in it, and a copy
+// shouldn't show half a sentence. Update sends at once.
+const CanvasQuiet = 10 * time.Minute
+
+// waitsUntil is when a copy of a canvas in state st may take its latest
+// version; zero for anything else.
+func waitsUntil(st library.NoteState) time.Time {
+	if !st.Canvas {
+		return time.Time{}
+	}
+	return st.ChangedAt.Add(CanvasQuiet)
+}
 
 // syncBatch is how many due copies one page looks at.
 const syncBatch = 500
@@ -36,25 +53,44 @@ func (s *Service) SyncDue(ctx context.Context) (int, error) {
 			nextAfter, nextID = last.UpdatedAt, last.ID
 		}
 		for i := range sent {
-			latest, err := s.d.Artifacts.LatestVersion(ctx, sent[i].Owner, sent[i].ArtifactID)
+			st, err := s.d.Artifacts.NoteState(ctx, sent[i].Owner, sent[i].ArtifactID)
 			if err != nil {
 				s.log.Warn("keep in sync: reading the original failed", "copy", sent[i].ID, "error", err)
 				continue
 			}
-			if !sent[i].Due(latest) {
+			if !sent[i].Due(st.Latest) || s.d.Clock.Now().Before(waitsUntil(st)) {
 				continue
 			}
-			if err := s.update(ctx, &sent[i]); err != nil {
+			updated, err := s.syncCopy(ctx, sent[i], st)
+			if err != nil {
 				s.log.Warn("keep in sync: updating a copy failed", "copy", sent[i].ID, "error", err)
 				continue
 			}
-			n++
+			if updated {
+				n++
+			}
 		}
 		if len(sent) < syncBatch {
 			return n, nil
 		}
 		after, afterID = nextAfter, nextID
 	}
+}
+
+// syncCopy updates a due copy to the version its original had in st, and
+// reports whether it did. A canvas may be written in since st was read: the
+// copy takes the version that was quiet, never the text now. An Update that
+// came first stays.
+func (s *Service) syncCopy(ctx context.Context, listed sharingdomain.Sent, st library.NoteState) (bool, error) {
+	sent, err := s.sent(ctx, listed.Owner, listed.ID)
+	if err != nil || sent.Removed() || !sent.Due(st.Latest) {
+		return false, err
+	}
+	version := 0
+	if st.Canvas {
+		version = st.Latest
+	}
+	return true, s.update(ctx, sent, version)
 }
 
 // RunSync runs SyncDue every SyncEvery until ctx ends.

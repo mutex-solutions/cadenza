@@ -17,7 +17,6 @@ export const FONT_FAMILIES: Record<FontPairId, { mono: string; sans: string }> =
 /**
  * The faces of the styles other than Terminal (@cadenza/tokens STYLES): they
  * set the interface in their sans and keep a mono for code.
- * @internal Exported for its tests.
  */
 export const STYLE_FAMILIES: Record<Exclude<StyleId, "terminal">, { mono: string; sans: string }> = {
   graphite: { mono: "Spline Sans Mono", sans: "Atkinson Hyperlegible Next" },

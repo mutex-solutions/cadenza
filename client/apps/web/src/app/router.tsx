@@ -11,7 +11,16 @@ export function draftPath(id: string): string {
 }
 
 const listeners = new Set<() => void>();
+/** The address was renamed under the screen that is open: it stays the screen it was until the next move. */
+let renamed: { to: string; shown: string } | undefined;
+let visits = 0;
+const shownPath = () => (renamed?.to === location.pathname ? renamed.shown : location.pathname);
 const notify = () => {
+  if (renamed && renamed.to !== location.pathname) {
+    // At the address the screen had before, e.g. New canvas once more: a new visit, not that screen.
+    if (renamed.shown === location.pathname) visits++;
+    renamed = undefined;
+  }
   for (const f of listeners) f();
 };
 
@@ -61,9 +70,20 @@ export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   notify();
 }
 
+/** Gives the open screen another address, which a reload opens, without drawing the screen anew. */
+export function renameHere(to: string): void {
+  renamed = { to, shown: shownPath() };
+  history.replaceState(history.state, "", to);
+}
+
 /** The current path; re-renders on navigation. */
 export function usePath(): string {
-  return useSyncExternalStore(subscribe, () => location.pathname);
+  return useSyncExternalStore(subscribe, shownPath);
+}
+
+/** Changes when a screen that was renamed is opened again under the path it had: part of its key. */
+export function useVisit(): number {
+  return useSyncExternalStore(subscribe, () => visits);
 }
 
 /** The current query string, e.g. "?do=share"; re-renders on navigation. */

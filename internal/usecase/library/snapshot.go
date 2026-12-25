@@ -25,7 +25,21 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string,
 	if err != nil {
 		return Snapshot{}, err
 	}
+	if version == 0 && row.OwnerMade() {
+		// A link or copy of a canvas that saves itself takes what is written.
+		if row, err = s.keptRow(ctx, owner, id); err != nil {
+			return Snapshot{}, err
+		}
+	}
 	return s.snapshot(ctx, row, version)
+}
+
+// keptRow keeps the owner's text in canvas id and reads the canvas again.
+func (s *Service) keptRow(ctx context.Context, owner kernel.OwnerID, id string) (*ThreadRow, error) {
+	if err := s.KeepNote(ctx, owner, id); err != nil {
+		return nil, err
+	}
+	return s.store.GetThreadRow(ctx, owner, id)
 }
 
 // AgentSnapshot is Snapshot for an agent, through the permission check:
@@ -48,6 +62,11 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapsh
 		return Snapshot{}, permission.NotFound(id)
 	case permissiondomain.Ask:
 		return Snapshot{}, permission.NotReadable(id)
+	}
+	if row.OwnerMade() {
+		if row, err = s.keptRow(ctx, a.Owner, id); err != nil {
+			return Snapshot{}, err
+		}
 	}
 	snap, err := s.snapshot(ctx, row, 0)
 	snap.Own = row.owns(a)

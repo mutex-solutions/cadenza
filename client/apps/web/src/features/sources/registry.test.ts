@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { NO_FILTERS, type TokenShelf } from "@cadenza/app-state";
+import { NO_FILTERS } from "@cadenza/app-state";
+import { type TokenShelf } from "@cadenza/app-state/web";
 import { SourceRegistry, CALLBACK_PATH } from "./registry.ts";
 import { signInBlock, sourceFilters, statusOf } from "./sourceModel.ts";
 import { finishSignIn } from "./finish.ts";
+import { forgottenMark, keepUnsentNote, unsentNotes } from "../../app/keptNotes.ts";
 import { words } from "../../app/unsentStore.ts";
 
 interface Sent {
@@ -496,5 +498,51 @@ describe("a page opened by plain http on the network", () => {
     r.add(A);
     await r.signIn("a.example");
     expect(opened).toHaveLength(1);
+  });
+});
+
+describe("canvas text kept here for a source that never got it", () => {
+  const note = (scope: string) => ({ scope, note: "a:t_1", kept: { text: "unsent" }, at: 1 });
+  const signedIn = async () => {
+    localStorage.clear();
+    const opts: Parameters<typeof servers>[0] = { me: "o_ana" };
+    const made = registry(servers(opts));
+    made.r.setEnabled(true);
+    made.r.add(A);
+    await signIn(made.r, made.opened, "a.example");
+    made.r.start();
+    keepUnsentNote("e1", note("a.example"));
+    keepUnsentNote("e2", note("b.example"));
+    return { ...made, opts };
+  };
+
+  it.each(["signOut", "remove"] as const)("goes on %s, and an editor still open there stops; other sources' stays", async (how) => {
+    const { r } = await signedIn();
+    const [here, there] = [forgottenMark("a.example"), forgottenMark("b.example")];
+    await r[how]("a.example");
+    r.stop();
+    expect(unsentNotes("a.example")).toEqual([]);
+    expect(forgottenMark("a.example")).not.toBe(here);
+    expect(unsentNotes("b.example")).toHaveLength(1);
+    expect(forgottenMark("b.example")).toBe(there);
+  });
+
+  it("waits for the same person to sign in again, and goes when it is somebody else", async () => {
+    const { r, opened, opts } = await signedIn();
+    await signIn(r, opened, "a.example");
+    expect(unsentNotes("a.example")).toHaveLength(1);
+    opts.me = "o_ben";
+    await signIn(r, opened, "a.example");
+    r.stop();
+    expect(unsentNotes("a.example")).toEqual([]);
+    expect(unsentNotes("b.example")).toHaveLength(1);
+  });
+
+  it("goes when the source can't say who signed in: it may be anyone", async () => {
+    const { r, opened, opts } = await signedIn();
+    opts.me = undefined;
+    await signIn(r, opened, "a.example");
+    r.stop();
+    expect(unsentNotes("a.example")).toEqual([]);
   });
 });

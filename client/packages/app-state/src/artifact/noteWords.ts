@@ -1,0 +1,90 @@
+// What a note that saves itself says, on the web and the phone: how far saving is, who can read it, and what happened
+// when two wrote at once.
+import type { ArtifactAccess, MadeBy } from "@cadenza/app-transport/api";
+import { agentLabel } from "../format.ts";
+import { agentOn } from "./editing.ts";
+
+export const noteStatusWords = {
+  saved: "Saved",
+  saving: "Saving…",
+  onPhone: "Saved on this phone",
+  failed: "Not saved — retry",
+} as const;
+
+export const noteWords = {
+  everything: "Your agents can read notes while you write them.",
+  makeOnlyYou: "Make new notes Only you",
+  startAs: "New notes start as",
+  followLevel: "Follow my access level",
+  onlyYou: "Only you",
+  useOld: "Use this text",
+  discardOld: "Discard",
+  show: "Show",
+} as const;
+
+/** The strip after a merge in which lines of both were changed. */
+export interface NoteStrip {
+  text: string;
+  /** "Show version 8". */
+  action: string;
+  version: number;
+}
+
+/** by is who made the other text: an agent, or the same person somewhere else. */
+export function mergeStrip(by: MadeBy | undefined, version: number): NoteStrip {
+  const action = `Show version ${version}`;
+  if (by?.kind !== "agent") return { text: "Also changed on another device.", action, version };
+  const who = by.agent ? agentOn(by) : "An agent";
+  return { text: `${who} changed lines you were writing. Yours stayed.`, action, version };
+}
+
+/** "v7 · you", "v8 · Codex on vm-03". */
+export function versionLine(version: number, by?: MadeBy): string {
+  const who = by?.kind === "agent" ? (by.agent ? agentOn(by) : "an agent") : "you";
+  return `v${version} · ${who}`;
+}
+
+/** The strip over a note whose earlier draft agents have not seen. */
+export function oldDraftLine(updatedAt: number, now = Date.now()): string {
+  const day = new Date(updatedAt);
+  const sameYear = day.getFullYear() === new Date(now).getFullYear();
+  const date = day.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+  return `Changes from ${date} that agents haven't seen.`;
+}
+
+type Access = Pick<ArtifactAccess, "rule" | "hidden" | "readers"> & {
+  grants?: readonly unknown[];
+  editors?: readonly { agent?: string; machine?: string; ended?: boolean }[];
+};
+
+/**
+ * The line under a note's title: who can read it, the widest first. A new note before its first version has no access
+ * yet and is only yours.
+ */
+export function accessLine(access: Access | undefined, o: { publicLink?: boolean } = {}): string {
+  if (o.publicLink) return "Public link";
+  if (!access) return noteWords.onlyYou;
+  const editors = [...new Set((access.editors ?? []).flatMap((e) => (e.agent && !e.ended ? [agentLabel(e.agent)] : [])))];
+  if (editors.length) return `${editors[0]}${editors.length > 1 ? ` and ${editors.length - 1} more` : ""} can edit`;
+  if (access.readers > 0) {
+    const all = access.rule === "agents" || (access.rule === "follow" && !access.grants?.length);
+    return all ? "All your agents can read this" : "Some agents can read this";
+  }
+  return access.hidden ? noteWords.onlyYou : "Agents see the title";
+}
+
+/**
+ * "Public link · updates 10 min after the last change" while a copy waits, "Public link · up to date" once the server
+ * says it is. A copy can also be behind with no wait left: its turn hasn't come, or its source is away.
+ */
+export function copyWaitLine(
+  copy: { waits_until?: number; behind?: number; state?: string },
+  now = Date.now(),
+): { text: string; updateNow: boolean } {
+  // Nobody knows whether this one arrived, and it can't be updated: it is shared again or removed under Share.
+  if (copy.state === "unconfirmed") return { text: "Public link · not confirmed", updateNow: false };
+  if (copy.waits_until && copy.waits_until > now) return { text: "Public link · updates 10 min after the last change", updateNow: true };
+  // The deadline passed on this screen, and the server hasn't said yet what came of it.
+  if (copy.behind || copy.waits_until) return { text: "Public link · not up to date yet", updateNow: true };
+  return { text: "Public link · up to date", updateNow: false };
+}

@@ -1,7 +1,7 @@
 // The download of an account export: its link, and in words how it went. The browser saves the file without telling the
 // page, so after a click this asks the server until the export ends.
 import { useEffect, useState, type MouseEvent } from "react";
-import { exportSummary } from "@cadenza/app-state";
+import { exportSummary } from "@cadenza/app-state/web";
 import { useServices } from "../../app/services.tsx";
 
 /** How often the page asks how the export goes. @internal exported for tests */

@@ -1,12 +1,12 @@
-/** Your drafts of new canvases, for their rows in Yours (they have no artifact until you publish). */
+/** Your canvases that have no version yet, for their rows in Yours: nobody else sees them. */
 import { useEffect, useState } from "react";
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { useDraftsVersion } from "../../app/drafts.ts";
 import { useServices, useSync } from "../../app/services.tsx";
 
 /**
- * Loads the drafts, and again after one is saved, discarded or published, here or on another device, or when the server
- * can be reached again.
+ * Loads the drafts, and again after one is saved, discarded or published or gets its first version, here or on another
+ * device, or when the server can be reached again.
  */
 export function useDrafts(): DraftSummary[] {
   const { client, onChange } = useServices();

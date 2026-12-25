@@ -24,6 +24,7 @@ export function SourcePicker(props: {
             hint={sourceHint(props.sources, s)}
             checked={props.value === s.id}
             onPress={() => props.onChange(s.id)}
+            testID={`source-${s.id}`}
           />
         ))}
       </CellGroup>

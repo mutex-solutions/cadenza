@@ -1,4 +1,4 @@
-import { methodsLabel, signupLabel } from "@cadenza/app-state";
+import { methodsLabel, signupLabel } from "@cadenza/app-state/web";
 import { ErrorText } from "@cadenza/ui-web";
 import { useAdminVersion } from "./useAdminVersion.ts";
 import { SigninMethodsPanel } from "../signin/index.ts";

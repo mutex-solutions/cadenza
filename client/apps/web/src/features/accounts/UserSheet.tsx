@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { needsFreshSignIn, signInAgain } from "@cadenza/app-state";
 import {
   accountActions,
   accountName,
@@ -6,13 +7,11 @@ import {
   firstName,
   isDisabled,
   lastActiveLabel,
-  needsFreshSignIn,
   quotaLabel,
   roleLabel,
-  signInAgain,
   type AdminUser,
   usageLabel,
-} from "@cadenza/app-state";
+} from "@cadenza/app-state/web";
 import type { Me } from "@cadenza/app-transport/api";
 import { Button, Confirm, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { QuotaDialog } from "./QuotaDialog.tsx";

@@ -1,4 +1,4 @@
-import type { AdminUser } from "@cadenza/app-state";
+import type { AdminUser } from "@cadenza/app-state/web";
 import type { Me } from "@cadenza/app-transport/api";
 
 /** Test data for the accounts screens. */

@@ -7,9 +7,10 @@ import { saveNotificationChanges } from "../notifications/preferences.ts";
  * Credentials never go in: callers pass only plain settings.
  */
 
-export type SyncCategory = "appearance" | "notifications" | "sources";
+/** "notes" only on a server with the feature "notes": an older one refuses it. */
+export type SyncCategory = "appearance" | "notifications" | "sources" | "notes";
 
-const CATEGORIES: SyncCategory[] = ["appearance", "notifications", "sources"];
+const CATEGORIES: SyncCategory[] = ["appearance", "notifications", "sources", "notes"];
 
 /** When each local setting last changed (ms), by key. */
 export type Stamps = Record<string, number>;

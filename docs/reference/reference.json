@@ -1409,7 +1409,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "The settings your phones and browsers sync through this source: appearance, notifications or sources.",
+      "summary": "The settings your phones and browsers sync through this source: appearance, notifications, sources or notes.",
       "output": "SyncedSettings"
     },
     {

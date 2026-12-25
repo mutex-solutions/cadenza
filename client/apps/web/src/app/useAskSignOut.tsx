@@ -4,6 +4,7 @@ import { countWaiting, leavingWords } from "@cadenza/app-state";
 import { Confirm } from "@cadenza/ui-web";
 import { allAnswers, writtenFor } from "../features/artifact/cards/answers.ts";
 import { unsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
+import { unsentNotes } from "./keptNotes.ts";
 import { words } from "./unsentStore.ts";
 import { HOME } from "./unsentWords.ts";
 
@@ -11,7 +12,8 @@ import { HOME } from "./unsentWords.ts";
 export function lostHere(doing: "Signing out" | "Removing it", source?: string): string {
   const drafts = unsavedDrafts();
   const sources = source ? [source] : [...new Set([HOME, ...words.sources(), ...writtenFor(), ...drafts.sources()])];
-  const canvases = sources.reduce((n, s) => n + drafts.count(s), 0);
+  // Text of a canvas that saves itself counts like the text of a draft.
+  const canvases = sources.reduce((n, s) => n + drafts.count(s) + unsentNotes(s).length, 0);
   const answers = sources.flatMap((s) => allAnswers(s).map(([key, w]) => [`${s}/${key}`, w] as const));
   return leavingWords.lost(countWaiting(answers, canvases), doing, "browser");
 }
