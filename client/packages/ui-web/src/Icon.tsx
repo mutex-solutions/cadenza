@@ -7,6 +7,8 @@ const PATHS = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   archive: "M4 5h16v4H4zM5 9v10h14V9M10 13h4",
+  bin: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+  flag: "M5 21V4h13l-3 4.5 3 4.5H5",
   send: "M4 12l16-8-6 16-2.5-6.5z",
   machine: "M4 5h16v11H4zM9 20h6M12 16v4",
   more: "M5 12h.01M12 12h.01M19 12h.01",
@@ -38,13 +40,16 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
+/** px at the normal text size, as rem: an icon grows with the words beside it. */
+const rem = (px: number) => `${px / 16}rem`;
+
 /** `filled` fills the shape (a set star). */
 export function Icon({ name, size = 16, filled = false }: { name: IconName; size?: number; filled?: boolean }) {
   return (
     <svg
       className="icon"
-      width={size}
-      height={size}
+      width={rem(size)}
+      height={rem(size)}
       viewBox="0 0 24 24"
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
@@ -64,8 +69,8 @@ export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg
       className="logo"
-      width={size}
-      height={size}
+      width={rem(size)}
+      height={rem(size)}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
