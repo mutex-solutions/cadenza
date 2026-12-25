@@ -11,12 +11,18 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 type perArtifactStore struct {
 	library.Store
-	threads, policies, lists int
+	threads, policies, lists, made int
+}
+
+func (s *perArtifactStore) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
+	s.made++
+	return s.Store.MadeBy(ctx, owner, sessionID, ids, used)
 }
 
 func (s *perArtifactStore) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, archived bool, limit int) ([]library.ThreadRow, error) {
@@ -49,8 +55,9 @@ func TestInboxReadsDoNotGrowWithItsArtifacts(t *testing.T) {
 	if len(got.Items) != 6 {
 		t.Fatalf("%d answers in the inbox, want 6", len(got.Items))
 	}
-	if store.threads != 0 || store.policies != 1 {
-		t.Fatalf("six artifacts of the session's own cost %d artifact reads and %d policy reads, want 0 and 1", store.threads, store.policies)
+	if store.threads != 0 || store.policies != 0 || store.made != 1 {
+		t.Fatalf("six artifacts of the session's own cost %d artifact reads, %d policy reads and %d reads of whose they are, want 0, 0 and 1",
+			store.threads, store.policies, store.made)
 	}
 }
 
@@ -73,4 +80,46 @@ func TestAnEmptyInboxSearchesOnlyWhenSomethingIsLeft(t *testing.T) {
 	if _, err := s.Responses(ctx, f.a); err != nil || store.lists != 1 {
 		t.Fatalf("with an answer left unread: %d lists, %v", store.lists, err)
 	}
+}
+
+// The session that made an artifact gets what is sent there while it lives:
+// an answer for it and its wait read no policy and no artifact for that.
+func TestTheMakersAnswerAndWaitReadNoPolicy(t *testing.T) {
+	f := setup(t)
+	store := &perArtifactStore{Store: f.Store.Library()}
+	s := library.NewService(library.Deps{Store: txCounted{store, store}, Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
+		Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission, Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL})
+	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{NewThread: true, Title: "Task", Text: "Go on?", RetryID: "q"})
+	mustOK(t, err)
+	out, err := s.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Text: "yes"})
+	mustOK(t, err)
+	if out.To == nil || out.To.SessionID != f.a.SessionID || store.policies != 0 {
+		t.Fatalf("the answer went to %+v after %d policy reads, want the maker and 0", out.To, store.policies)
+	}
+	state, _, err := s.QuestionState(ctx, f.a, ask.QuestionID)
+	mustOK(t, err)
+	if state.Answer == nil || store.policies != 0 || store.threads != 0 || store.made != 1 {
+		t.Fatalf("the wait got %+v after %d policy reads, %d artifact reads and %d reads of whose it is, want 0, 0 and 1",
+			state.Answer, store.policies, store.threads, store.made)
+	}
+}
+
+// txCounted counts the policy reads in transactions too.
+type txCounted struct {
+	library.Store
+	n *perArtifactStore
+}
+
+type txCountedRepo struct {
+	library.Repo
+	n *perArtifactStore
+}
+
+func (s txCounted) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	return s.n.InTx(ctx, func(r library.Repo) error { return fn(txCountedRepo{r, s.n}) })
+}
+
+func (r txCountedRepo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, used time.Time) (*permissiondomain.Policy, error) {
+	r.n.policies++
+	return r.Repo.SessionPolicy(ctx, owner, sessionID, artifactID, used)
 }

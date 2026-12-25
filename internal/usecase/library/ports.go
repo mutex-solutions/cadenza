@@ -104,9 +104,13 @@ type Repo interface {
 	// one artifact; nil, which allows nothing, when the session is revoked,
 	// its machine removed, or it was not used after usedSince.
 	SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error)
+	// SessionLiveSince is whether SessionPolicy would give a policy at all: all
+	// that matters for the session that made an artifact.
+	SessionLiveSince(ctx context.Context, owner kernel.OwnerID, sessionID string, usedSince time.Time) (bool, error)
 	// MadeBy says which of the artifacts ids the session made itself (an
-	// agent's work it holds, not the owner's canvas), in one read.
-	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string) (map[string]bool, error)
+	// agent's work it holds, not the owner's canvas) and, when it made any,
+	// whether it is live as for SessionLiveSince, in one read.
+	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (made map[string]bool, live bool, err error)
 	// UnreadForOthers reports whether a reply nobody picked up waits for a
 	// session other than sessionID that made an artifact, not archived, on
 	// the machine.

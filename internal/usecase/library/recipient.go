@@ -63,11 +63,14 @@ func liveSince(now time.Time) time.Time { return now.Add(-accessdomain.SessionKe
 // writes reports whether the session can take a reply in t: it is live, and
 // it made t or the owner lets it edit t.
 func writes(ctx context.Context, r Repo, t *Thread, now time.Time, sessionID string) (bool, error) {
+	if !t.OwnerMade() && sessionID == t.SessionID {
+		return r.SessionLiveSince(ctx, t.Owner, sessionID, liveSince(now))
+	}
 	p, err := r.SessionPolicy(ctx, t.Owner, sessionID, t.ID, liveSince(now))
 	if err != nil || p == nil {
 		return false, err
 	}
-	return !t.OwnerMade() && sessionID == t.SessionID || p.MayEdit(t.Artifact()), nil
+	return p.MayEdit(t.Artifact()), nil
 }
 
 // refs looks agent sessions up once each, for one view.

@@ -44,7 +44,7 @@ func TestQuestionReadsUseTheirNarrowIndex(t *testing.T) {
 		facts = append(facts, id)
 	}
 	facts = append(facts, time.Now().UnixMilli())
-	made, madeArgs := sqlstore.MadeBySQL(dialect, "o", "s", ids)
+	made, madeArgs := sqlstore.MadeBySQL(dialect, "o", "s", 5, ids)
 	for _, c := range []struct {
 		name, plan, want string
 	}{

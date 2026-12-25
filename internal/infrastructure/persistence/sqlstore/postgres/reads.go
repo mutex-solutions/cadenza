@@ -79,26 +79,28 @@ func (a libraryStore) InboxQuestions(ctx context.Context, owner kernel.OwnerID, 
 	return out, wrap(rows.Err(), "read inbox questions")
 }
 
-// MadeBy reads which of ids the session made, in the transaction when there is one.
-func (r *repo) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string) (map[string]bool, error) {
+// MadeBy reads which of ids the session made and, when it made any, whether
+// it is live, in the transaction when there is one.
+func (r *repo) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (map[string]bool, bool, error) {
 	if len(ids) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
-	query, args := sqlstore.MadeBySQL(dialect, string(owner), sessionID, ids)
+	query, args := sqlstore.MadeBySQL(dialect, string(owner), sessionID, ms(usedSince), ids)
 	rows, err := r.read.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, wrap(err, "read the session's own artifacts")
+		return nil, false, wrap(err, "read the session's own artifacts")
 	}
 	defer rows.Close()
 	out := make(map[string]bool, len(ids))
+	var live int64
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, wrap(err, "scan the session's own artifacts")
+		if err := rows.Scan(&id, &live); err != nil {
+			return nil, false, wrap(err, "scan the session's own artifacts")
 		}
 		out[id] = true
 	}
-	return out, wrap(rows.Err(), "read the session's own artifacts")
+	return out, live > 0, wrap(rows.Err(), "read the session's own artifacts")
 }
 
 // UnreadForOthers reports whether a reply nobody picked up waits for another

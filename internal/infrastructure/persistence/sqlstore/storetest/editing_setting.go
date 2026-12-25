@@ -208,6 +208,9 @@ func testSessionPolicy(t *testing.T, s Store) {
 		if (p != nil) != want {
 			t.Fatalf("%s has a policy: %v, want %v", what, p != nil, want)
 		}
+		if live, err := s.Library().SessionLiveSince(ctx, o, sessionID, since); err != nil || live != want {
+			t.Fatalf("%s is live: %v %v, want %v", what, live, err, want)
+		}
 	}
 	before := t0.Add(-time.Hour)
 	has("a session of another account", "o_2", near, before, false)

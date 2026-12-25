@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -336,8 +337,11 @@ func testMadeBy(t *testing.T, s Store) {
 	ids := []string{w.thread, other.thread, "t_gone", w.thread}
 	made := func(o kernel.OwnerID, sessionID string) map[string]bool {
 		t.Helper()
-		got, err := s.Library().MadeBy(ctx, o, sessionID, ids)
+		got, live, err := s.Library().MadeBy(ctx, o, sessionID, ids, t0.Add(-time.Hour))
 		must(t, err)
+		if len(got) > 0 && !live {
+			t.Fatalf("session %s made %v but is not live", sessionID, got)
+		}
 		return got
 	}
 	if got := made(owner, w.a.SessionID); len(got) != 1 || !got[w.thread] {
@@ -350,11 +354,14 @@ func testMadeBy(t *testing.T, s Store) {
 	if got := made("o_2", w.a.SessionID); len(got) != 0 {
 		t.Fatalf("another account: %v", got)
 	}
-	if got, err := s.Library().MadeBy(ctx, owner, w.a.SessionID, nil); err != nil || len(got) != 0 {
+	if got, live, err := s.Library().MadeBy(ctx, owner, w.a.SessionID, ids, t0.Add(time.Hour)); err != nil || len(got) != 1 || live {
+		t.Fatalf("a session not used for long: %v %v %v", got, live, err)
+	}
+	if got, _, err := s.Library().MadeBy(ctx, owner, w.a.SessionID, nil, t0); err != nil || len(got) != 0 {
 		t.Fatalf("no ids: %v %v", got, err)
 	}
 	must(t, s.Library().InTx(ctx, func(r library.Repo) error {
-		got, err := r.MadeBy(ctx, owner, other.a.SessionID, ids)
+		got, _, err := r.MadeBy(ctx, owner, other.a.SessionID, ids, t0.Add(-time.Hour))
 		if err == nil && (len(got) != 1 || !got[other.thread]) {
 			t.Errorf("in a transaction: %v", got)
 		}
