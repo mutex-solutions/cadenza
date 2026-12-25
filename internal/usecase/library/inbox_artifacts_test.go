@@ -19,7 +19,7 @@ import (
 
 type perArtifactStore struct {
 	library.Store
-	threads, policies, lists, made, undelivered, left, askedSince, replies, questions, picked int
+	threads, policies, lists, made, undelivered, left, replies, questions, picked int
 }
 
 func (s *perArtifactStore) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
@@ -32,14 +32,9 @@ func (s *perArtifactStore) Undelivered(ctx context.Context, owner kernel.OwnerID
 	return s.Store.Undelivered(ctx, owner, sessionID, after, limit)
 }
 
-func (s *perArtifactStore) LeftUnread(ctx context.Context, a library.Actor, window int) ([]library.LeftCandidate, error) {
+func (s *perArtifactStore) LeftUnread(ctx context.Context, a library.Actor, sessions int) (library.LeftUnread, error) {
 	s.left++
-	return s.Store.LeftUnread(ctx, a, window)
-}
-
-func (s *perArtifactStore) AskedSince(ctx context.Context, a library.Actor, since time.Time) ([]library.AskingSession, error) {
-	s.askedSince++
-	return s.Store.AskedSince(ctx, a, since)
+	return s.Store.LeftUnread(ctx, a, sessions)
 }
 
 func (s *perArtifactStore) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {
@@ -114,9 +109,9 @@ func TestAnEmptyInboxBesideManySessionsReadsThemTogether(t *testing.T) {
 	if len(got.Items) != 0 || !strings.Contains(got.NextStep, "Another session of yours has not read") {
 		t.Fatalf("the empty inbox says %q with %d items", got.NextStep, len(got.Items))
 	}
-	if store.lists != 0 || store.undelivered != 1 || store.left != 1 || store.askedSince != 1 || named.apart != 0 {
-		t.Fatalf("beside 12 sessions: %d lists of artifacts, %d reads of unread replies, %d of what is left, %d of who asked again, %d of single sessions; want 0, 1, 1, 1, 0",
-			store.lists, store.undelivered, store.left, store.askedSince, named.apart)
+	if store.lists != 0 || store.undelivered != 1 || store.left != 1 || named.apart != 0 {
+		t.Fatalf("beside 12 sessions: %d lists of artifacts, %d reads of unread replies, %d of what is left, %d of single sessions; want 0, 1, 1, 0",
+			store.lists, store.undelivered, store.left, named.apart)
 	}
 }
 

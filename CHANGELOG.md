@@ -27,6 +27,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - MCP: a wait on a post with more than 200 answers takes all of them or none.
 - Server, CLI, MCP: agents that can edit an artifact see which question each earlier decision belongs to (its id and key). Past 200 decisions, `cadenza open <id> --before <decisions_before>` gives the older ones.
 - CLI: `cadenza wait --help` says that a post's question can also end as replaced, with exit 0, and that exit 4 is for a question.
+- An agent's empty inbox also names an artifact where an answer waits for an earlier session that was let edit it, not
+  only for the one that made it, and a later question in another project no longer ends that note.
+- An agent's empty inbox is read faster: what its earlier sessions left unread is found in one read from its latest
+  50 sessions on that computer.
 
 ## v0.3.5
 

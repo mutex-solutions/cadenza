@@ -2,7 +2,10 @@
 
 package sqlstore
 
-import "github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+import (
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+)
 
 // InboxQuestionsSQL includes answers already delivered, even to a previous session.
 func InboxQuestionsSQL(d Dialect, owner string, ids []string) (string, []any) {
@@ -30,23 +33,23 @@ WHERE x.owner_id || '' = ` + b.arg(owner) + ` AND x.session_id || '' = ` + b.arg
 }
 
 // LeftUnreadSQL reads, in one statement, what an agent's empty inbox looks
-// through: the window latest artifacts on the session's computer that are not
-// archived, and of those another agent session made, its agent, folder and
-// repository (found is 0 when the session is gone), when the latest reply for
-// it that nobody picked up was sent (0 for none), and where the asking
-// session itself works. The latest changed come first.
-func LeftUnreadSQL(d Dialect, owner, machineID, sessionID string, window int) (string, []any) {
+// through: the latest sessions of the agent on the computer, each with where
+// it works, when it started and when it last asked something it didn't take
+// back (0 for never); once for each reply for that session nobody picked up
+// in an artifact that is not archived, with the artifact and when the reply
+// was sent. A session with none has one row with no artifact. The rows come
+// in no order, and the caller puts the replies of an artifact together:
+// grouping or sorting them here took SQLite longer than reading them.
+func LeftUnreadSQL(d Dialect, owner, machineID, agent string, sessions int) (string, []any) {
 	b := sqlBuilder{d: d}
-	query := `WITH w AS (SELECT t.id, t.title, t.session_id, t.author, t.created_at, t.unpublished, t.updated_at FROM threads t
-WHERE t.owner_id = ` + b.arg(owner) + ` AND t.machine_id = ` + b.arg(machineID) + ` AND t.status <> 'archived'
-ORDER BY t.updated_at DESC LIMIT ` + b.arg(window) + `)
-SELECT w.id, w.title, w.session_id, w.created_at, CASE WHEN w.unpublished THEN 1 ELSE 0 END,
-CASE WHEN s.id IS NULL THEN 0 ELSE 1 END, COALESCE(s.agent, ''), COALESCE(s.cwd, ''), COALESCE(s.repo, ''), COALESCE(s.created_at, 0),
-COALESCE((SELECT MAX(r.created_at) FROM replies r WHERE r.thread_id = w.id AND r.session_id = w.session_id AND r.delivered_at IS NULL), 0),
-COALESCE(me.cwd, ''), COALESCE(me.repo, '')
-FROM w LEFT JOIN agent_sessions s ON s.id = w.session_id AND s.owner_id = ` + b.arg(owner) + `
-LEFT JOIN agent_sessions me ON me.id = ` + b.arg(sessionID) + ` AND me.owner_id = ` + b.arg(owner) + `
-WHERE w.author = '` + permissiondomain.AuthorAgent + `' AND w.session_id <> '' AND w.session_id <> ` + b.arg(sessionID) + `
-ORDER BY w.updated_at DESC`
+	query := `SELECT s.id, s.cwd, s.repo, s.created_at, s.asked,
+COALESCE(t.id, ''), COALESCE(t.title, ''), COALESCE(t.author, ''), COALESCE(t.kind, ''), COALESCE(t.machine_id, ''), COALESCE(t.session_id, ''),
+COALESCE(t.created_at, 0), COALESCE(t.updated_at, 0), CASE WHEN t.unpublished THEN 1 ELSE 0 END, COALESCE(r.created_at, 0)
+FROM (SELECT l.id, l.cwd, l.repo, l.created_at,
+COALESCE((SELECT MAX(q.created_at) FROM questions q WHERE q.session_id = l.id AND q.status <> '` + librarydomain.QuestionWithdrawn + `'), 0) AS asked
+FROM agent_sessions l WHERE l.machine_id = ` + b.arg(machineID) + ` AND l.agent = ` + b.arg(agent) + ` AND l.owner_id = ` + b.arg(owner) + `
+ORDER BY l.created_at DESC LIMIT ` + b.arg(sessions) + `) s
+LEFT JOIN replies r ON r.owner_id = ` + b.arg(owner) + ` AND r.session_id = s.id AND r.delivered_at IS NULL
+LEFT JOIN threads t ON t.id = r.thread_id AND t.owner_id = ` + b.arg(owner) + ` AND t.status <> '` + librarydomain.ThreadArchived + `'`
 	return b.finish(query), b.args
 }
