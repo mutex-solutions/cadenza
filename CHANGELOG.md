@@ -29,6 +29,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
 - Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web: **Shared with you** is calmer. A row is the title, who sent it and its version; Only from, Report and Remove from my library are in the row's **…** menu, as in the library.
+- Web: share requests on Shared with you have space between them. Where their buttons don't fit in one row they stand in even rows, with Block and report below.
+- Web: a long title takes two lines at most at the top of **Share**.
+- Web, Phone: the status of a public link no longer says "kept up to date" beside the switch that says it.
+- Web, Phone: when an agent asks to publish, its version stands small under the request, not as its loudest line. On the phone a request to send to a person has the people sign, not the globe.
+- Public pages: the links at the foot of a copy have space between them and are easier to hit.
+- Web: no stray line on Shared with you while it loads.
 - Web: in Settings and Admin, names and labels are shown in full on a phone and with large text. A button or a value that does not fit beside them goes below. In Settings → Notes the text no longer runs one syllable a line.
 - Web: Admin looks like Settings: the same title row, menu and widths. On a phone, each person in Admin → Users takes less room.
 - Web: the sheet of a CLI on a phone no longer draws its handle through the name, and its sessions stay visible with large text.
