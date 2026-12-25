@@ -11,14 +11,27 @@ import (
 // layer waits for events and calls it again. Handing over an answer does not
 // pick it up: the agent acknowledges it (responses-ack) once its files are
 // saved, and an answer the owner took back meanwhile is then "not found".
-func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (WaitOutput, *Question, error) {
+func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string) (out WaitOutput, q *Question, err error) {
+	err = s.throughUndo(ctx, a, func() (*Question, error) {
+		out, q, err = s.questionState(ctx, a, questionID)
+		return q, err
+	})
+	if err != nil {
+		return WaitOutput{}, nil, err
+	}
+	return out, q, nil
+}
+
+// questionState is one read of the state. With an error it still returns the
+// question, if there is one.
+func (s *Service) questionState(ctx context.Context, a Actor, questionID string) (WaitOutput, *Question, error) {
 	q, err := s.store.GetQuestion(ctx, a.Owner, questionID)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return WaitOutput{}, nil, err
 	}
 	rep, mine, err := s.waitAnswer(ctx, a, q, questionID, err)
 	if err != nil {
-		return WaitOutput{}, nil, err
+		return WaitOutput{}, q, err
 	}
 	out := WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
 	if q.Status != librarydomain.QuestionAnswered {
@@ -65,7 +78,7 @@ func (s *Service) waitAnswer(ctx context.Context, a Actor, q *Question, question
 	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
 		return s.inThread(ctx, s.store, a, g, n)
 	}); err != nil {
-		return nil, false, s.askedInDeleted(ctx, a, q, err)
+		return nil, false, err
 	}
 	rep, err = s.answerAsHistory(ctx, rep)
 	return rep, false, err
