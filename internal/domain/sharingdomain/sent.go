@@ -26,6 +26,9 @@ type Sent struct {
 	Version   int
 	Sync      string
 	SentBy    string
+	// TakenDown is what the source last said of a public copy it holds: an
+	// admin there took it down after a report.
+	TakenDown bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	RemovedAt *time.Time
@@ -71,9 +74,13 @@ func (s *Sent) Remove(now time.Time) {
 // Removed reports whether the copy was removed.
 func (s *Sent) Removed() bool { return s.RemovedAt != nil }
 
+// Unfinished reports whether the copy was sent to a source whose answer
+// never arrived: it may be there or not, until it is sent again or removed.
+func (s *Sent) Unfinished() bool { return s.HostID != "" && s.RemoteID == "" && !s.Removed() }
+
 // Due reports whether Keep up to date must push a newer version.
 func (s *Sent) Due(latest int) bool {
-	return !s.Removed() && s.Sync == SyncAuto && latest > s.Version
+	return !s.Removed() && !s.Unfinished() && s.Sync == SyncAuto && latest > s.Version
 }
 
 // Behind is how many versions the copy is behind latest.
@@ -100,6 +107,10 @@ func (s *Sent) State(seen Seen) string {
 	switch {
 	case s.Removed():
 		return CopyRemoved
+	case s.Unfinished():
+		return CopyUnconfirmed
+	case s.Audience == AudiencePublic && s.TakenDown:
+		return CopyTakenDown
 	case s.Audience == AudiencePublic:
 		return CopyPublic
 	case seen.Invited:

@@ -286,7 +286,8 @@ export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersion
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
-export { connectSources } from "./sharing/connectSources.ts";
+export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
+export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
   connectionLine,

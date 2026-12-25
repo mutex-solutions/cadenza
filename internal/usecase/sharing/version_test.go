@@ -19,9 +19,9 @@ type recordingRemote struct {
 	files   []sharing.FileSource
 }
 
-func (r *recordingRemote) Upload(_ context.Context, _ sharing.Conn, files []sharing.FileSource) error {
+func (r *recordingRemote) Upload(_ context.Context, _ sharing.Conn, files []sharing.FileSource) (bool, error) {
 	r.files = append(r.files, files...)
-	return nil
+	return false, nil
 }
 
 func (r *recordingRemote) Create(_ context.Context, _ sharing.Conn, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {

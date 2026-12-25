@@ -86,7 +86,8 @@ func (s *Service) publicLink(ctx context.Context, owner kernel.OwnerID, artifact
 	}
 	for i := range sent {
 		c := &sent[i]
-		if c.Audience != sharingdomain.AudiencePublic || c.HostID != hostID {
+		// One that was not confirmed has no link yet: publishing takes it up again.
+		if c.Audience != sharingdomain.AudiencePublic || c.HostID != hostID || c.Unfinished() {
 			continue
 		}
 		if c.Version < version {
@@ -108,12 +109,13 @@ func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishReques
 		if e.Status != sharingdomain.RequestAllowed || !e.SameMode(req) {
 			continue
 		}
-		sent, err := r.GetSent(ctx, req.Owner, publishSentID(e.ID))
-		if kernel.Is(err, kernel.KindNotFound) || err == nil && sent.Removed() {
-			continue
-		}
+		sent, _, err := requestCopy(ctx, r, e)
 		if err != nil {
 			return nil, err
+		}
+		// One that was not confirmed is not there yet: the agent asks, and the yes finishes it.
+		if sent == nil || sent.Removed() || sent.Unfinished() {
+			continue
 		}
 		if synced := sent.Sync == sharingdomain.SyncAuto; synced != req.Sync {
 			now := "off"
@@ -149,7 +151,11 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 	case req.Status == sharingdomain.RequestExpired:
 		return AgentShareOutput{}, kernel.NotFound("request %s was closed without an answer", id).WithFix("share it again to ask again")
 	}
-	out, found, err := s.recordedOutput(ctx, req)
+	sent, _, err := requestCopy(ctx, s.d.Store, req)
+	if err != nil {
+		return AgentShareOutput{}, err
+	}
+	out, found, err := s.recordedOutput(ctx, req, sent)
 	if err != nil {
 		return AgentShareOutput{}, err
 	}
@@ -219,7 +225,11 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return AgentShareOutput{}, err
 	}
 	if done != nil {
-		out, _, err := s.recordedOutput(ctx, done)
+		sent, _, err := requestCopy(ctx, s.d.Store, done)
+		if err != nil {
+			return AgentShareOutput{}, err
+		}
+		out, _, err := s.recordedOutput(ctx, done, sent)
 		return out, err
 	}
 	if undoable != nil {

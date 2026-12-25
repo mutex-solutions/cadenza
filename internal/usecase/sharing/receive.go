@@ -15,12 +15,26 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// IncomingUpload signs uploads for a copy's files, to the key owner's storage.
-func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, refs []media.FileRef) (files.UploadResponse, error) {
+// IncomingUploadOutput is the uploads to make, from a server that keeps the
+// ids of the copies it is sent.
+type IncomingUploadOutput struct {
+	files.UploadResponse
+	KeepsIDs bool
+}
+
+// IncomingUpload signs uploads for a copy's files, to the key owner's
+// storage. A sender with no files asks too, to learn that ids are kept.
+func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, refs []media.FileRef) (IncomingUploadOutput, error) {
 	if err := s.checkActive(k.Owner); err != nil {
-		return files.UploadResponse{}, err
+		return IncomingUploadOutput{}, err
 	}
-	return s.d.Files.PrepareUpload(ctx, k.Owner, refs)
+	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true}
+	if len(refs) == 0 {
+		return out, nil
+	}
+	var err error
+	out.UploadResponse, err = s.d.Files.PrepareUpload(ctx, k.Owner, refs)
+	return out, err
 }
 
 // Receive stores a copy another server sent with k: public at /p/, or for
@@ -50,20 +64,27 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 		return IncomingCopyOutput{}, err
 	}
 	c.KeyID, c.SentBy = k.ID, in.SentBy
-	state := sharingdomain.CopyPublic
+	if in.ID != "" {
+		if !kernel.HasPrefix(in.ID, "sc") {
+			return IncomingCopyOutput{}, kernel.Invalid("the copy's id is not one a server makes")
+		}
+		c.ID = heldID(k, in.ID)
+	}
+	var state string
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		if c.Audience == sharingdomain.AudiencePublic {
-			if err := keepFiles(ctx, r, c); err != nil {
+		if in.ID != "" {
+			held, again, err := s.receiveAgain(ctx, r, k, c)
+			if err != nil {
 				return err
 			}
-			return r.CreateCopy(ctx, c)
+			if held != nil {
+				c, state = held, again
+				return nil
+			}
 		}
-		d, err := s.deliver(ctx, r, rec, c, to)
-		state, mail = sharingdomain.CopySent, d.mail
-		if mail != nil {
-			state = sharingdomain.CopyInvited
-		}
+		var err error
+		state, mail, err = s.receiveNew(ctx, r, rec, c, to)
 		return err
 	})
 	if err != nil {
@@ -71,6 +92,68 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	}
 	s.sendMail(ctx, mail)
 	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
+}
+
+// receiveNew stores a copy that is new here, and delivers one for a person.
+func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (state string, mail *account.Mail, err error) {
+	if c.Audience == sharingdomain.AudiencePublic {
+		if err := keepFiles(ctx, r, c); err != nil {
+			return "", nil, err
+		}
+		return sharingdomain.CopyPublic, nil, r.CreateCopy(ctx, c)
+	}
+	d, err := s.deliver(ctx, r, rec, c, to)
+	if d.mail != nil {
+		return sharingdomain.CopyInvited, d.mail, err
+	}
+	return sharingdomain.CopySent, nil, err
+}
+
+// receiveAgain answers a copy asked for a second time under one id with the
+// copy held, now with what was sent this time: the sender never got the
+// first answer. Nobody is told twice.
+// held is nil when sent's id is new here.
+func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.HostKey, sent *Copy) (held *Copy, state string, err error) {
+	// One at a time for a sender, so a repeat finds the first.
+	if err := r.LockOwner(ctx, k.Owner); err != nil {
+		return nil, "", err
+	}
+	held, err = r.GetCopy(ctx, sent.ID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if held.KeyID != k.ID || held.Removed() || held.Audience != sent.Audience {
+		return nil, "", kernel.NotFound("this copy was removed").WithFix("remove it from your list too, then share it again")
+	}
+	if err := held.Replace(sent.Content, sent.Origin, s.d.Clock.Now()); err != nil {
+		return nil, "", err
+	}
+	if err := keepFiles(ctx, r, held); err != nil {
+		return nil, "", err
+	}
+	if err := r.UpdateCopy(ctx, held); err != nil {
+		return nil, "", err
+	}
+	if held.Audience == sharingdomain.AudiencePublic {
+		return held, s.publicState(held), nil
+	}
+	invited, err := r.OpenShareInviteFor(ctx, held.ID, s.d.Clock.Now())
+	if invited {
+		return held, sharingdomain.CopyInvited, err
+	}
+	return held, sharingdomain.CopySent, err
+}
+
+// publicState is what a sender is told of a public copy: up, or taken down
+// by an admin after a report.
+func (s *Service) publicState(c *Copy) string {
+	if s.TakenDown(c) {
+		return sharingdomain.CopyTakenDown
+	}
+	return sharingdomain.CopyPublic
 }
 
 // ReceiveUpdate replaces a copy k made with a newer version.
@@ -109,7 +192,13 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: sharingdomain.CopySent}, nil
+	// "sent" for an update is what every server answered before; only a page
+	// that is down says so.
+	state := sharingdomain.CopySent
+	if c.Audience == sharingdomain.AudiencePublic && s.TakenDown(c) {
+		state = sharingdomain.CopyTakenDown
+	}
+	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
 }
 
 // ReceiveRemove removes a copy k made: its link stops working.
@@ -117,11 +206,20 @@ func (s *Service) ReceiveRemove(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := s.checkActive(k.Owner); err != nil {
 		return err
 	}
+	// A sender that got no answer asks by its own id: nothing there under it
+	// is an answer too, so it can stop listing the copy.
+	bySender := kernel.HasPrefix(id, "sc")
+	if bySender {
+		id = heldID(k, id)
+	}
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.LockOwner(ctx, k.Owner); err != nil {
 			return err
 		}
 		c, err := s.keyCopy(ctx, r, k, id)
+		if bySender && kernel.Is(err, kernel.KindNotFound) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

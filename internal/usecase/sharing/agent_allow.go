@@ -34,7 +34,10 @@ func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, d
 		if err := req.Decide(decision, now); err != nil {
 			return AgentShareOutput{}, err
 		}
-		return AgentShareOutput{Status: req.Status}, s.recordDecision(ctx, owner, req)
+		if err := s.recordDecision(ctx, owner, req); err != nil {
+			return AgentShareOutput{}, err
+		}
+		return AgentShareOutput{Status: req.Status}, s.takeBackRefused(ctx, req)
 	}
 	return s.allowPublish(ctx, owner, req, version, now)
 }
@@ -51,9 +54,17 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 		return AgentShareOutput{}, kernel.Conflict("this request is already being answered")
 	}
 	defer s.unclaim(req.ID)
-	out, sent, err := s.recordedOutput(ctx, req)
+	copied, sentID, err := requestCopy(ctx, s.d.Store, req)
 	if err != nil {
 		return AgentShareOutput{}, err
+	}
+	// A copy that was not confirmed goes out again under its id, and its source finishes it.
+	sent := copied != nil && !copied.Removed() && !copied.Unfinished()
+	var out AgentShareOutput
+	if sent {
+		if out, _, err = s.recordedOutput(ctx, req, copied); err != nil {
+			return AgentShareOutput{}, err
+		}
 	}
 	var snap library.Snapshot
 	if !sent {
@@ -79,7 +90,7 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 		req.DecidedAt = now
 	}
 	if !sent {
-		if out, err = s.carryOut(ctx, req, snap); err != nil {
+		if out, err = s.carryOut(ctx, req, snap, sentID); err != nil {
 			return AgentShareOutput{}, errors.Join(err, s.afterFailedSend(ctx, owner, req, err))
 		}
 	}
@@ -127,19 +138,11 @@ func (s *Service) unclaim(id string) {
 	s.claimsMu.Unlock()
 }
 
-// publishSentID is the copy's stable id for one request, so a retried
-// side effect finds the copy its first attempt recorded.
-func publishSentID(reqID string) string { return kernel.DerivedID("sc", reqID) }
-
-// recordedOutput returns the output of the copy an earlier attempt of req
-// already recorded, if any.
-func (s *Service) recordedOutput(ctx context.Context, req *sharingdomain.PublishRequest) (AgentShareOutput, bool, error) {
-	sent, err := s.d.Store.GetSent(ctx, req.Owner, publishSentID(req.ID))
-	if kernel.Is(err, kernel.KindNotFound) {
+// recordedOutput returns what the agent is told of sent, the copy req made
+// (requestCopy); false while there is none or it was not confirmed.
+func (s *Service) recordedOutput(ctx context.Context, req *sharingdomain.PublishRequest, sent *sharingdomain.Sent) (AgentShareOutput, bool, error) {
+	if sent == nil || sent.Unfinished() {
 		return AgentShareOutput{}, false, nil
-	}
-	if err != nil {
-		return AgentShareOutput{}, false, err
 	}
 	if req.Dest == sharingdomain.DestHost {
 		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: sent.Link}, true, nil
@@ -215,9 +218,8 @@ func (s *Service) finishRequest(ctx context.Context, owner kernel.OwnerID, req *
 }
 
 // carryOut sends snap, the version the owner allowed.
-func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishRequest, snap library.Snapshot) (AgentShareOutput, error) {
+func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishRequest, snap library.Snapshot, sentID string) (AgentShareOutput, error) {
 	by := accessdomain.AgentLabel(req.Agent)
-	sentID := publishSentID(req.ID)
 	if req.Dest == sharingdomain.DestHost {
 		h, err := s.host(ctx, s.d.Store, req.Owner, req.HostID)
 		if err != nil {

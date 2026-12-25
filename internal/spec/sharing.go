@@ -24,6 +24,9 @@ const (
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
+	// CopyUnconfirmed is a copy sent to another source whose answer never
+	// arrived: it may be there or not. Sending it again or removing it settles it.
+	CopyUnconfirmed = "unconfirmed"
 	// CopyTakenDown is a public copy on this server an admin took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
@@ -249,6 +252,10 @@ type CopyOrigin struct {
 // IncomingCopy is a copy another server sends with a host key: public, or
 // to a person with an account here.
 type IncomingCopy struct {
+	// ID is the sender's own id for the copy (sc_…), made before it asks. A
+	// repeated id is answered with the copy already held, so a sender whose
+	// answer was lost can ask again or remove the copy by this id.
+	ID       string      `json:"id,omitempty"`
 	Audience string      `json:"audience"`
 	To       string      `json:"to,omitempty"`
 	SentBy   string      `json:"sent_by,omitempty"`

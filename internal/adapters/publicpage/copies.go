@@ -15,6 +15,11 @@ import (
 func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 	c, err := p.d.Sharing.PublicCopy(r.Context(), r.PathValue("slug"))
 	if err != nil {
+		// The server that sent the copy names its id here, which no visitor
+		// knows: it alone learns that the page is hidden, not gone.
+		if id := r.Header.Get("Cadenza-Copy"); id != "" && p.d.Sharing.HiddenPublic(r.Context(), r.PathValue("slug"), id) {
+			w.Header().Set("Cadenza-Copy-State", "hidden")
+		}
 		p.fail(w, err)
 		return
 	}

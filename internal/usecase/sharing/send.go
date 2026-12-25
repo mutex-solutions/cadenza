@@ -47,6 +47,14 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	if err := s.chooseHost(ctx, &m); err != nil {
 		return SentCopy{}, err
 	}
+	// One at a time for an address: a second send at the same moment would
+	// pass the check for a copy the first has not recorded yet.
+	release, err := s.claimCopy(&sharingdomain.Sent{Owner: m.owner, ArtifactID: m.artifactID, HostID: m.in.HostID,
+		Audience: sharingdomain.AudiencePerson, To: to})
+	if err != nil {
+		return SentCopy{}, err
+	}
+	defer release()
 	if m.in.HostID != "" {
 		return s.sendRemote(ctx, m)
 	}
@@ -128,7 +136,8 @@ var errHasCopy = errors.New("one copy for each address")
 
 // notSentYet refuses a second copy of one artifact for the same address:
 // it has one copy, which the sender updates or removes. A retried
-// owner-approved request finds its own record and goes on.
+// owner-approved request finds its own record and goes on, and a copy that
+// was never confirmed is sent again.
 func notSentYet(ctx context.Context, copies CopyRepo, m sending, same func(*sharingdomain.Sent) bool) error {
 	sent, err := copies.ListActiveSent(ctx, m.owner, m.artifactID)
 	if err != nil {
@@ -136,7 +145,7 @@ func notSentYet(ctx context.Context, copies CopyRepo, m sending, same func(*shar
 	}
 	for i := range sent {
 		x := &sent[i]
-		if x.Audience != sharingdomain.AudiencePerson || x.ID == m.sentID || x.HostID != m.in.HostID || !same(x) {
+		if x.Audience != sharingdomain.AudiencePerson || x.ID == m.sentID || x.Unfinished() || x.HostID != m.in.HostID || !same(x) {
 			continue
 		}
 		has := kernel.Conflict("%s already has a copy of this", strings.TrimSpace(m.in.To)).
@@ -213,13 +222,8 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err
 	}
-	// Nothing locks the host, so one send at a time goes to an address there.
+	// Nothing locks the host: send lets one at a time go to an address there.
 	address := sharingdomain.Address(m.in.To)
-	busy := strings.Join([]string{"send", string(m.owner), m.artifactID, h.ID, address}, "\n")
-	if !s.claim(busy) {
-		return SentCopy{}, kernel.Conflict("a copy is on its way to %s", strings.TrimSpace(m.in.To)).WithFix("try again in a moment")
-	}
-	defer s.unclaim(busy)
 	if err := notSentYet(ctx, s.d.Store, m, func(x *sharingdomain.Sent) bool {
 		return sharingdomain.Address(x.To) == address
 	}); err != nil {
@@ -229,11 +233,7 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	conn := Conn{URL: h.URL, Key: h.Key}
-	if err := s.pushFiles(ctx, m.owner, conn, m.snap.Files); err != nil {
-		return SentCopy{}, err
-	}
-	out, err := s.remote(conn).Create(ctx, conn, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.sentBy, m.artifactID, m.snap))
+	keepsIDs, err := s.pushFiles(ctx, m.owner, Conn{URL: h.URL, Key: h.Key}, m.snap.Files)
 	if err != nil {
 		return SentCopy{}, err
 	}
@@ -241,8 +241,9 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if m.sentID != "" {
 		sent.ID = m.sentID
 	}
-	sent.HostID, sent.RemoteID, sent.Link, sent.To, sent.SentBy = h.ID, out.ID, out.Link, m.in.To, m.sentBy
-	if err := s.keepSent(ctx, sent, h.Name, false); err != nil {
+	sent.HostID, sent.To, sent.SentBy = h.ID, m.in.To, m.sentBy
+	out, err := s.createOn(ctx, h, sent, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.sentBy, m.artifactID, m.snap), keepsIDs, false)
+	if err != nil {
 		return SentCopy{}, err
 	}
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil

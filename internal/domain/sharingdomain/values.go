@@ -22,6 +22,9 @@ const (
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
+	// CopyUnconfirmed is a copy sent to another source whose answer never
+	// arrived: it may be there or not. Sending it again or removing it settles it.
+	CopyUnconfirmed = "unconfirmed"
 	// CopyTakenDown is a public copy on this server an admin took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"

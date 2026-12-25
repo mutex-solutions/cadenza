@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice, type ShareSource } from "./destinations.ts";
+import { copyStateLabel } from "./wording.ts";
 
 const home: ShareSource = { name: "Home", url: "http://192.168.100.102:7380", mode: "local" };
 const hosted: ShareSource = { name: "Home", url: "https://cadenza.mutex.solutions", mode: "public" };
@@ -159,6 +160,28 @@ describe("shareRows", () => {
       status: "version 3 · taken down",
       line: "An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.",
     });
+  });
+  it("says a link its source never confirmed is not confirmed, and what to do", () => {
+    const [, link] = shareRows(home, [host()], [copy({ version: 3, link: "", state: "unconfirmed" })]);
+    expect(link).toMatchObject({
+      kind: "link",
+      status: "version 3 · not confirmed: share it again or remove it",
+      line: "Cadenza Hosted did not answer when this was shared, so a copy may be there or not. Share it again to finish it, or remove it.",
+    });
+    const sent = copy({ audience: "person", to: "@bao", state: "unconfirmed", link: "" });
+    expect(personCopy(sent, home, [host()]).status).toContain("not confirmed: share it again or remove it");
+    expect(copyStateLabel(sent)).toBe("Not confirmed");
+    expect([link, personCopy(sent, home, [host()])]).toMatchObject([{ unconfirmed: true }, { unconfirmed: true }]);
+  });
+  it("doesn't say to share again where the source is not connected any more", () => {
+    const gone = host({ disconnected: true });
+    const link = shareRows(home, [gone], [copy({ version: 3, link: "", state: "unconfirmed" })]).find((r) => r.kind === "link");
+    expect(link).toMatchObject({
+      status: "version 3 · not confirmed · source not connected any more",
+      line: "Cadenza Hosted did not answer when this was shared, so a copy may be there or not.",
+    });
+    const sent = copy({ audience: "person", to: "@bao", state: "unconfirmed", link: "" });
+    expect(personCopy(sent, home, [gone]).status).toMatch(/^not confirmed · version 2 · source not connected any more/);
   });
   it("starts on the first place a public link can be made until one was used on this device", () => {
     const starts = (last?: string) =>

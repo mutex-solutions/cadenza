@@ -397,6 +397,21 @@ func (q *Queries) DeleteShareHost(ctx context.Context, arg DeleteShareHostParams
 	return err
 }
 
+const dropUnfinishedSent = `-- name: DropUnfinishedSent :exec
+DELETE FROM sent_copies WHERE owner_id = $1 AND id = $2 AND host_id <> '' AND remote_id = ''
+`
+
+type DropUnfinishedSentParams struct {
+	OwnerID string
+	ID      string
+}
+
+// A copy its source refused: it was never there.
+func (q *Queries) DropUnfinishedSent(ctx context.Context, arg DropUnfinishedSentParams) error {
+	_, err := q.db.ExecContext(ctx, dropUnfinishedSent, arg.OwnerID, arg.ID)
+	return err
+}
+
 const emptyCopy = `-- name: EmptyCopy :exec
 UPDATE copies SET content = '{}' WHERE id = $1 AND removed_at IS NOT NULL
 `
@@ -445,6 +460,46 @@ func (q *Queries) FinishPublishRequest(ctx context.Context, arg FinishPublishReq
 		arg.Status,
 		arg.DecidedAt,
 		arg.Version,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const finishSent = `-- name: FinishSent :execrows
+UPDATE sent_copies SET remote_id = $1, link = $2, title = $3, version = $4,
+  sync = $5, sent_by = $6, taken_down = $7, updated_at = $8
+WHERE owner_id = $9 AND id = $10 AND removed_at IS NULL
+`
+
+type FinishSentParams struct {
+	RemoteID  string
+	Link      string
+	Title     string
+	Version   int64
+	Sync      string
+	SentBy    string
+	TakenDown int64
+	UpdatedAt int64
+	OwnerID   string
+	ID        string
+}
+
+// The source answered: where the copy lives there. 0 rows means the copy was
+// removed meanwhile, which is final.
+func (q *Queries) FinishSent(ctx context.Context, arg FinishSentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishSent,
+		arg.RemoteID,
+		arg.Link,
+		arg.Title,
+		arg.Version,
+		arg.Sync,
+		arg.SentBy,
+		arg.TakenDown,
+		arg.UpdatedAt,
 		arg.OwnerID,
 		arg.ID,
 	)
@@ -575,7 +630,7 @@ func (q *Queries) GetRecipient(ctx context.Context, arg GetRecipientParams) (Cop
 }
 
 const getSent = `-- name: GetSent :one
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, taken_down FROM sent_copies WHERE owner_id = $1 AND id = $2
 `
 
 type GetSentParams struct {
@@ -604,6 +659,7 @@ func (q *Queries) GetSent(ctx context.Context, arg GetSentParams) (SentCopy, err
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.RemovedAt,
+		&i.TakenDown,
 	)
 	return i, err
 }
@@ -684,7 +740,7 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 }
 
 const listActiveSent = `-- name: ListActiveSent :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, taken_down FROM sent_copies
 WHERE owner_id = $1 AND removed_at IS NULL
   AND (CAST($2 AS TEXT) = '' OR artifact_id = $2)
 ORDER BY created_at DESC, id DESC
@@ -724,6 +780,7 @@ func (q *Queries) ListActiveSent(ctx context.Context, arg ListActiveSentParams) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -790,7 +847,7 @@ func (q *Queries) ListArtifactPublishRequests(ctx context.Context, arg ListArtif
 
 const listAutoSync = `-- name: ListAutoSync :many
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
-  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at
+  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at, sc.taken_down
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
@@ -835,6 +892,7 @@ func (q *Queries) ListAutoSync(ctx context.Context, arg ListAutoSyncParams) ([]S
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -1115,7 +1173,7 @@ func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyReci
 }
 
 const listSent = `-- name: ListSent :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE owner_id = $1 AND artifact_id = $2
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, taken_down FROM sent_copies WHERE owner_id = $1 AND artifact_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT 1000
 `
@@ -1153,6 +1211,7 @@ func (q *Queries) ListSent(ctx context.Context, arg ListSentParams) ([]SentCopy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -1168,7 +1227,7 @@ func (q *Queries) ListSent(ctx context.Context, arg ListSentParams) ([]SentCopy,
 }
 
 const listSentTo = `-- name: ListSentTo :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE owner_id = $1 AND recipient_id = $2
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, taken_down FROM sent_copies WHERE owner_id = $1 AND recipient_id = $2
 ORDER BY created_at DESC, id DESC
 `
 
@@ -1204,6 +1263,7 @@ func (q *Queries) ListSentTo(ctx context.Context, arg ListSentToParams) ([]SentC
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RemovedAt,
+			&i.TakenDown,
 		); err != nil {
 			return nil, err
 		}
@@ -1530,6 +1590,21 @@ func (q *Queries) SetSentSync(ctx context.Context, arg SetSentSyncParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setSentTakenDown = `-- name: SetSentTakenDown :exec
+UPDATE sent_copies SET taken_down = $1 WHERE owner_id = $2 AND id = $3
+`
+
+type SetSentTakenDownParams struct {
+	TakenDown int64
+	OwnerID   string
+	ID        string
+}
+
+func (q *Queries) SetSentTakenDown(ctx context.Context, arg SetSentTakenDownParams) error {
+	_, err := q.db.ExecContext(ctx, setSentTakenDown, arg.TakenDown, arg.OwnerID, arg.ID)
+	return err
 }
 
 const shareInviteByHash = `-- name: ShareInviteByHash :one

@@ -383,7 +383,8 @@ CAST(g.created_at AS BIGINT), CAST(g.id AS TEXT) FROM grants g
 LEFT JOIN agent_sessions s ON g.scope = '` + permissiondomain.ScopeSession + `' AND s.id = g.subject_id
 LEFT JOIN machines m ON g.scope = '` + permissiondomain.ScopeMachine + `' AND m.id = g.subject_id
 WHERE g.owner_id = ` + owner + ` AND g.artifact_id IN (` + in + `)`,
-		`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT), CAST(sent_by AS TEXT), CAST(created_at AS TEXT),
+		`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT),
+CAST(CASE WHEN host_id <> '' AND remote_id = '' THEN '' ELSE sent_by END AS TEXT), CAST(created_at AS TEXT),
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM sent_copies
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND removed_at IS NULL`,
 		`SELECT 4, ar.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,

@@ -90,6 +90,17 @@ describe("ShareDialog", () => {
     expect(within(acts).getByRole("button", { name: "Remove link" })).toBeTruthy();
   });
 
+  it("lets a link its source never confirmed be shared again, as its card says", async () => {
+    const { f } = open({
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [hosted] } }),
+      "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [sent({ link: "", state: "unconfirmed" })] } }),
+      "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }),
+    });
+    expect(await screen.findByText(/Share it again to finish it, or remove it\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /share again|create link/i }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1));
+  });
+
   it("refreshes an open Share window when a copy is removed elsewhere", async () => {
     const source = host();
     let copy = sent();

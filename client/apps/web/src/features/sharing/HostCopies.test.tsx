@@ -22,6 +22,13 @@ describe("HostCopies", () => {
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
 
+  it("says that a copy was not confirmed", () => {
+    const { services } = makeServices({});
+    renderWith(<HostCopies copies={[sent({ link: "", state: "unconfirmed" })]} name="Mutex" onChanged={vi.fn()} />, services);
+    fireEvent.click(screen.getByText("Copies on Mutex"));
+    expect(screen.getByText("Public link on Mutex · not confirmed")).toBeTruthy();
+  });
+
   it("shows nothing for a source without copies", () => {
     renderWith(<HostCopies copies={[]} name="Mutex" onChanged={vi.fn()} />, makeServices({}).services);
     expect(screen.queryByText(/Copies on/)).toBeNull();

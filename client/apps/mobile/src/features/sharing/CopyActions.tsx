@@ -1,7 +1,7 @@
-/** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it. */
+/** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or share one again that was not confirmed. */
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { CopyWords } from "@cadenza/app-state";
+import { shareAgain, type CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -17,6 +17,8 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const act = useAct(onChanged);
   // Removing a copy, and turning Keep up to date on for one that is behind, each ask first.
   const [asking, setAsking] = useState<"sync" | "remove">();
+  // Only a confirmed copy on a connected source takes changes.
+  const changes = !words.disconnected && !words.unconfirmed;
   const params = { id: copy.id };
   const newest = copy.version + copy.behind;
   const remove = copy.audience === "public" ? "Remove link" : "Remove copy";
@@ -29,7 +31,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   };
   return (
     <>
-      {words.disconnected ? null : (
+      {!changes ? null : (
         <View style={styles.row}>
           <View style={styles.tx}>
             <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
@@ -59,7 +61,15 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         </View>
       ) : (
         <View style={styles.acts}>
-          {copy.behind > 0 && !words.disconnected ? (
+          {words.unconfirmed && !words.disconnected ? (
+            <LinkButton
+              label="Share again"
+              disabled={act.busy}
+              accessibilityLabel={`Share again: the copy ${words.where}`}
+              onPress={() => void act.run(() => shareAgain(client, copy))}
+            />
+          ) : null}
+          {copy.behind > 0 && changes ? (
             <LinkButton
               label={`Update to version ${newest}`}
               disabled={act.busy}

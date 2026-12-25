@@ -132,7 +132,7 @@ func toSent(s db.SentCopy) sharingdomain.Sent {
 	return sharingdomain.Sent{ID: s.ID, Owner: kernel.OwnerID(s.OwnerID), ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience,
 		HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, To: s.ToPerson, Recipient: kernel.OwnerID(s.RecipientID),
 		Version: int(s.Version), Sync: s.Sync, SentBy: s.SentBy, CreatedAt: tm(s.CreatedAt), UpdatedAt: tm(s.UpdatedAt),
-		RemovedAt: nullTime(s.RemovedAt)}
+		RemovedAt: nullTime(s.RemovedAt), TakenDown: s.TakenDown != 0}
 }
 
 func toSents(rows []db.SentCopy) []sharingdomain.Sent {
@@ -163,6 +163,24 @@ func (r *repo) UpdateSent(ctx context.Context, s *sharingdomain.Sent) error {
 	n, err := r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version),
 		RecipientID: string(s.Recipient), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
 	return updated(n, err, "copy", s.ID)
+}
+
+func (r *repo) FinishSent(ctx context.Context, s *sharingdomain.Sent) error {
+	n, err := r.q.FinishSent(ctx, db.FinishSentParams{RemoteID: s.RemoteID, Link: s.Link, Title: s.Title, Version: int64(s.Version),
+		Sync: s.Sync, SentBy: s.SentBy, TakenDown: flag(s.TakenDown), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
+	return updated(n, err, "copy", s.ID)
+}
+
+func (r *repo) DropUnfinishedSent(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return wrap(r.q.DropUnfinishedSent(ctx, db.DropUnfinishedSentParams{OwnerID: string(owner), ID: id}), "drop a refused copy")
+}
+
+func (r *repo) SetSentTakenDown(ctx context.Context, owner kernel.OwnerID, id string, down bool) error {
+	var v int64
+	if down {
+		v = 1
+	}
+	return wrap(r.q.SetSentTakenDown(ctx, db.SetSentTakenDownParams{TakenDown: v, OwnerID: string(owner), ID: id}), "record a taken-down copy")
 }
 
 func (r *repo) RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {

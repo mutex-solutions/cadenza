@@ -75,7 +75,17 @@ export function PublicCopiesSection({
     toast("Connected. Share now offers it");
     load();
   }, [toast, load]);
-  const { conn, hosted: toHosted, start, busy: starting, error: connectError, failed, checkAgain, reset } = useConnect(onConnected, pollMs);
+  const {
+    conn,
+    hosted: toHosted,
+    start,
+    busy: starting,
+    error: connectError,
+    failed,
+    ended,
+    checkAgain,
+    reset,
+  } = useConnect(onConnected, pollMs);
   // Cadenza Hosted never offers to connect to itself.
   const onHosted = isHostedAddress(useApp().serverUrl);
   return (
@@ -189,8 +199,9 @@ export function PublicCopiesSection({
         <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />
       </Sheet>
       <Sheet visible={!!conn} title="Confirm on the source" onClose={reset} testID="connect-sheet">
-        {conn ? <ConnectSteps conn={conn} hosted={toHosted} failed={failed} onCheck={checkAgain} /> : null}
+        {conn && !ended ? <ConnectSteps conn={conn} hosted={toHosted} failed={failed} onCheck={checkAgain} /> : null}
         {conn && connectError ? <Note tone="error">{connectError}</Note> : null}
+        {ended ? <Button title="Start again" onPress={reset} testID="connect-again" /> : null}
       </Sheet>
     </View>
   );

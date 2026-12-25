@@ -171,8 +171,8 @@ type countingRemote struct {
 	creates int
 }
 
-func (r *countingRemote) Upload(context.Context, sharing.Conn, []sharing.FileSource) error {
-	return nil
+func (r *countingRemote) Upload(context.Context, sharing.Conn, []sharing.FileSource) (bool, error) {
+	return false, nil
 }
 
 func (r *countingRemote) Create(context.Context, sharing.Conn, sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {

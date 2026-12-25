@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -54,8 +55,12 @@ func (c *Copy) path() string {
 }
 
 func checkContent(c CopyContent) error {
-	if err := kernel.CheckText("title", c.Title, 200); err != nil {
+	if err := kernel.CheckText("title", c.Title, library.MaxTitle*utf8.UTFMax); err != nil {
 		return err
+	}
+	// In characters, as the library counts a title.
+	if n := utf8.RuneCountInString(c.Title); n > library.MaxTitle {
+		return kernel.Invalid("title is too long (%d characters; the limit is %d)", n, library.MaxTitle)
 	}
 	if c.Version < 1 {
 		return kernel.Invalid("a copy holds a published version (1 or more), not %d", c.Version)

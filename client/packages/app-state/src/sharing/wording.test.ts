@@ -59,6 +59,10 @@ describe("sent copies", () => {
     expect(copyWhere(sent({ to: "@bao" }))).toBe("@bao");
     expect(copyWhere(sent({ to: "@bao", host: "Mutex" }))).toBe("@bao via Mutex");
   });
+  it("say where they went that their source never confirmed them", () => {
+    expect(copyWhere(sent({ audience: "public", host: "Mutex", state: "unconfirmed" }))).toBe("Public link on Mutex · not confirmed");
+    expect(copyWhere(sent({ to: "@bao", host: "Mutex", state: "unconfirmed" }))).toBe("@bao via Mutex · not confirmed");
+  });
 });
 
 describe("people and requests", () => {

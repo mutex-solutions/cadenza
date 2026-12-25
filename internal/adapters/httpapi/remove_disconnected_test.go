@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -88,5 +89,44 @@ func (w *world) wantCopyState(t *testing.T, state string) {
 	w.home.mustCall(t, "GET", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &list)
 	if len(list.Copies) != 1 || list.Copies[0].State != state {
 		t.Errorf("copies %+v, want one %s", list.Copies, state)
+	}
+}
+
+// A page hidden because its account is suspended answers "not found" like a
+// removed one, but it comes back: the server that sent it, no longer
+// connected, keeps its link listed. A visitor can't tell the two apart.
+func TestRemoveLinkOfASuspendedAccountStaysListed(t *testing.T) {
+	w := newWorld(t)
+	pub := w.publishChecked(t)
+	admin, _ := w.host.Owner(t)
+	ctx := context.Background()
+	suspend := func(on bool) {
+		t.Helper()
+		if err := w.host.Accounts.Suspend(ctx, admin, w.anaID, account.SuspendInput{Suspended: on}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	suspend(true)
+	w.home.mustCall(t, "DELETE", "/api/v1/share-hosts/"+w.hostID, w.owner, nil, nil)
+	req, _ := http.NewRequest("GET", w.host.srv.URL+strings.TrimPrefix(pub.Link, w.host.BaseURL), nil)
+	req.Header.Set("Cadenza-Copy", "c_"+strings.Repeat("a", 26))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusNotFound || res.Header.Get("Cadenza-Copy-State") != "" {
+		t.Fatalf("a visitor who guesses an id gets %d, state %q", res.StatusCode, res.Header.Get("Cadenza-Copy-State"))
+	}
+
+	home := w.homeSharing(t)
+	err = home.RemoveCopy(ctx, w.ownerID, pub.ID)
+	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "suspended") {
+		t.Fatalf("removing the link of a hidden page: %v", err)
+	}
+	w.wantCopyState(t, spec.CopyPublic)
+	suspend(false)
+	if code, _ := w.page(t, pub.Link, ""); code != http.StatusOK {
+		t.Fatalf("the page answers %d after the suspension ended", code)
 	}
 }

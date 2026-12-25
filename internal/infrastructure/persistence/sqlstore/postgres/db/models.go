@@ -563,6 +563,7 @@ type SentCopy struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	RemovedAt   sql.NullInt64
+	TakenDown   int64
 }
 
 type SessionCursor struct {

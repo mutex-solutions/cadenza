@@ -201,7 +201,7 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 		}
 	}
 	// Another server that sent the page tells it from one that is up or gone.
-	if state, err := hostclient.New(nil, "test").CheckLink(ctx, srv.URL+"/p/abc"); err != nil || state != sharing.LinkTakenDown {
+	if state, err := hostclient.New(nil, "test").CheckLink(ctx, srv.URL+"/p/abc", ""); err != nil || state != sharing.LinkTakenDown {
 		t.Fatalf("the taken-down page reads as %d %v", state, err)
 	}
 	keptDownForGood(t, s, srv.URL+"/p/abc", rep.ID)
@@ -226,7 +226,7 @@ func keptDownForGood(t *testing.T, s *Server, link, reportID string) {
 		strings.Contains(body, "send a counter-notice") || !strings.Contains(body, reportID) {
 		t.Fatalf("kept down for good: %d %s", res.StatusCode, body)
 	}
-	if state, err := hostclient.New(nil, "test").CheckLink(ctx, link); err != nil || state != sharing.LinkTakenDown {
+	if state, err := hostclient.New(nil, "test").CheckLink(ctx, link, ""); err != nil || state != sharing.LinkTakenDown {
 		t.Fatalf("the page kept down for good reads as %d %v", state, err)
 	}
 }

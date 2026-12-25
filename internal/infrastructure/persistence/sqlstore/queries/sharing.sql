@@ -54,6 +54,20 @@ UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), rec
   updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
+-- name: FinishSent :execrows
+-- The source answered: where the copy lives there. 0 rows means the copy was
+-- removed meanwhile, which is final.
+UPDATE sent_copies SET remote_id = sqlc.arg(remote_id), link = sqlc.arg(link), title = sqlc.arg(title), version = sqlc.arg(version),
+  sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down), updated_at = sqlc.arg(updated_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: DropUnfinishedSent :exec
+-- A copy its source refused: it was never there.
+DELETE FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND host_id <> '' AND remote_id = '';
+
+-- name: SetSentTakenDown :exec
+UPDATE sent_copies SET taken_down = sqlc.arg(taken_down) WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
 -- name: RemoveSent :exec
 UPDATE sent_copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT), updated_at = CAST(sqlc.arg(removed_at) AS BIGINT)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
@@ -85,7 +99,7 @@ ORDER BY created_at DESC, id DESC;
 -- version, after (updated_at, id) for paging. Up-to-date copies never take
 -- a slot, and failing ones cannot starve the rest.
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
-  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at
+  sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at, sc.taken_down
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version

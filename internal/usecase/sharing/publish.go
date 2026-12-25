@@ -74,24 +74,26 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err
 	}
-	latest, err := s.latestVersion(ctx, owner, artifactID, snap.Version)
-	if err != nil {
-		return SentCopy{}, err
-	}
-	conn := Conn{URL: h.URL, Key: h.Key}
-	if err := s.pushFiles(ctx, owner, conn, snap.Files); err != nil {
-		return SentCopy{}, err
-	}
-	out, err := s.remote(conn).Create(ctx, conn, s.incoming(sharingdomain.AudiencePublic, "", sentBy, artifactID, snap))
-	if err != nil {
-		return SentCopy{}, err
-	}
 	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePublic, sync, s.d.Clock.Now())
 	if o.sentID != "" {
 		sent.ID = o.sentID
 	}
-	sent.HostID, sent.RemoteID, sent.Link, sent.SentBy = h.ID, out.ID, out.Link, sentBy
-	if err := s.keepSent(ctx, sent, h.Name, o.ownWork); err != nil {
+	sent.HostID, sent.SentBy = h.ID, sentBy
+	release, err := s.claimCopy(sent)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	defer release()
+	latest, err := s.latestVersion(ctx, owner, artifactID, snap.Version)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	keepsIDs, err := s.pushFiles(ctx, owner, Conn{URL: h.URL, Key: h.Key}, snap.Files)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	in := s.incoming(sharingdomain.AudiencePublic, "", sentBy, artifactID, snap)
+	if _, err := s.createOn(ctx, h, sent, in, keepsIDs, o.ownWork); err != nil {
 		return SentCopy{}, err
 	}
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{}), nil
@@ -104,18 +106,21 @@ func (s *Service) incoming(audience, to, sentBy, artifactID string, snap library
 }
 
 // pushFiles copies the version's files to the host, reading them here
-// through short-lived signed links.
-func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, refs []media.FileRef) error {
-	if len(refs) == 0 {
-		return nil
-	}
+// through short-lived signed links, and reports whether the host keeps the
+// ids of the copies it is sent. It asks with no files too, to learn that:
+// a host that keeps no ids refuses an empty list.
+func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, refs []media.FileRef) (keepsIDs bool, err error) {
 	srcs := make([]FileSource, 0, len(refs))
 	for _, ref := range refs {
 		u, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)
 		if err != nil {
-			return err
+			return false, err
 		}
 		srcs = append(srcs, FileSource{Ref: ref, URL: u.URL})
 	}
-	return s.remote(c).Upload(ctx, c, srcs)
+	keepsIDs, err = s.remote(c).Upload(ctx, c, srcs)
+	if len(refs) == 0 && kernel.Is(err, kernel.KindInvalid) {
+		return false, nil
+	}
+	return keepsIDs, err
 }

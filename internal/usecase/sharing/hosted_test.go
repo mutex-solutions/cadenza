@@ -22,9 +22,9 @@ type wire struct {
 	removed int
 }
 
-func (w *wire) Upload(context.Context, sharing.Conn, []sharing.FileSource) error {
+func (w *wire) Upload(context.Context, sharing.Conn, []sharing.FileSource) (bool, error) {
 	w.t.Error("files left for Cadenza Hosted")
-	return nil
+	return false, nil
 }
 
 func (w *wire) Create(context.Context, sharing.Conn, sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {

@@ -12,6 +12,9 @@ type UploadRequest struct {
 type UploadResponse struct {
 	Uploads  []Upload `json:"uploads"`
 	Existing []string `json:"existing"`
+	// KeepsIDs is true from a server that keeps the id another server sends
+	// with a copy (IncomingCopy.ID); only incoming-upload sets it.
+	KeepsIDs bool `json:"keeps_ids,omitempty"`
 }
 
 // Upload is one signed PUT, straight to object storage.

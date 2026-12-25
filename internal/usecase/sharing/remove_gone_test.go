@@ -70,7 +70,9 @@ type links struct {
 	err   error
 }
 
-func (l links) CheckLink(context.Context, string) (sharing.LinkState, error) { return l.state, l.err }
+func (l links) CheckLink(context.Context, string, string) (sharing.LinkState, error) {
+	return l.state, l.err
+}
 
 // A page held by a source that is gone here is only off the list once its
 // link stopped working. Nobody else's page is touched.

@@ -171,6 +171,24 @@ test("Clear search sits in the middle under its message", async ({ app, page }) 
   expect(Math.abs((await message.evaluate(middle)) - (await clear.evaluate(middle)))).toBeLessThan(2);
 });
 
+test("an error with a long address leaves Send on the screen", async ({ app, cadenza, page }) => {
+  const id = await makeCanvas(cadenza.owner.client, "Lost answer", "# Lost answer");
+  const message = `can't reach the source: Post "http://${"sharingserver".repeat(4)}.test/api/v1/incoming/copies": EOF`;
+  await page.route(`**/api/v1/artifacts/${id}/send`, (route) =>
+    route.fulfill({ status: 503, json: { error: { kind: "unavailable", message } } }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/a/${id}`);
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("@bao");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(/can't reach the source/i);
+  const send = await dialog.getByRole("button", { name: "Send", exact: true }).boundingBox();
+  const box = await dialog.boundingBox();
+  expect(send!.x + send!.width).toBeLessThanOrEqual(box!.x + box!.width);
+});
+
 test("a title of one long word wraps in Shared with you, and its empty box keeps a gap", async ({ page }) => {
   const title = "Quarterly".repeat(16);
   const at = Date.now();

@@ -737,6 +737,7 @@ export interface ImportQuery {
 }
 
 export interface IncomingCopy {
+  id?: string;
   audience: string;
   to?: string;
   sent_by?: string;
@@ -1882,6 +1883,7 @@ export interface UploadRequest {
 export interface UploadResponse {
   uploads: Upload[];
   existing: string[];
+  keeps_ids?: boolean;
 }
 
 export interface Usage {

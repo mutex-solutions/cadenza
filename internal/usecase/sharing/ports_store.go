@@ -85,6 +85,13 @@ type CopyRepo interface {
 	// changes sync, which SetSentSync owns. A NotFound error if the copy was
 	// removed since it was read: removal is final.
 	UpdateSent(ctx context.Context, s *sharingdomain.Sent) error
+	// FinishSent records where a copy lives on its source, once the source
+	// answered; a copy removed meanwhile is "not found".
+	FinishSent(ctx context.Context, s *sharingdomain.Sent) error
+	// DropUnfinishedSent forgets a copy its source refused.
+	DropUnfinishedSent(ctx context.Context, owner kernel.OwnerID, id string) error
+	// SetSentTakenDown records what the source said: an admin took the copy down, or not.
+	SetSentTakenDown(ctx context.Context, owner kernel.OwnerID, id string, down bool) error
 	// RemoveSent marks a sent copy removed; the first removal's time stays.
 	RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
 	// SetSentSync changes only the copy's sync setting and update time.

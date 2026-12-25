@@ -8,6 +8,7 @@ export function ConnectionSteps({
   here = "this source",
   hosted,
   error,
+  ended,
   onCheck,
   onReset,
 }: {
@@ -16,13 +17,20 @@ export function ConnectionSteps({
   here?: string;
   hosted?: boolean;
   error: unknown;
+  /** The last check says the connection can't finish: its code is no use any more. */
+  ended?: boolean;
   onCheck?: () => void;
   onReset: () => void;
 }) {
   const there = hosted ? "Cadenza Hosted" : "the source";
   return (
     <>
-      {conn.status === "pending" && (
+      {conn.status === "pending" && ended && (
+        <div className="set-connect-body">
+          <ErrorText error={error} onRetry={onReset} retryLabel="Start again" />
+        </div>
+      )}
+      {conn.status === "pending" && !ended && (
         <div className="set-connect-body">
           <p>
             Confirm code <b className="mono">{conn.code}</b> on {there}, signed in to the account you want to use. Once connected,{" "}

@@ -9,6 +9,7 @@ const COPY_STATES: Record<string, string> = {
   invited: "Invited",
   removed: "Removed",
   taken_down: "Taken down",
+  unconfirmed: "Not confirmed",
 };
 
 /**
@@ -26,10 +27,11 @@ export function behindLabel(c: SentCopy): string {
   return c.behind === 1 ? "1 version behind" : `${c.behind} versions behind`;
 }
 
-/** Where a copy went: its host for a public link, the person for a send. */
+/** Where a copy went: its host for a public link, the person for a send; and that its source never confirmed it. */
 export function copyWhere(c: SentCopy): string {
-  if (c.audience === "public") return c.host ? `Public link on ${c.host}` : "Public link";
-  return c.host ? `${c.to ?? ""} via ${c.host}` : (c.to ?? "");
+  const via = c.host ? ` via ${c.host}` : "";
+  const where = c.audience !== "public" ? `${c.to ?? ""}${via}` : c.host ? `Public link on ${c.host}` : "Public link";
+  return c.state === "unconfirmed" ? `${where} · not confirmed` : where;
 }
 
 /** A person as others see them: their name, or @handle on its server. */

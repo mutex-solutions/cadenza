@@ -223,6 +223,20 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   other open windows.
 - Server: an email counts as sent once the mail server took it, also when that server then hangs up. Until now the app
   could say that an invite was not emailed although it had arrived.
+- Sharing: when a source's answer is lost, the copy is listed as **Not confirmed** instead of not at all. **Share
+  again** finishes it without a second copy, also when an agent sent it first, or remove it. Both servers need this
+  version; with an older source nothing changes.
+- Sharing: **Don't allow** on an agent's request also takes back a copy that an earlier **Allow** may have sent.
+- Sharing: closing the page while a link is being made no longer loses the link.
+- Sharing: a title of up to 200 characters can be shared in any language. The limit counted bytes, so long Vietnamese
+  titles were refused. The source needs this version too.
+- Sharing: connecting by code says so and offers **Start again** when it can't finish, instead of an error about host keys.
+  Two tabs that wait for one connection both end connected.
+- Sharing: removing the link of a page that is hidden because its account is suspended no longer records it as
+  removed after the source was disconnected.
+- Sharing: a public link that an admin of another source took down shows **Taken down** after the next update.
+- Sharing: two sends of one artifact to one person at the same moment make one copy, and so do two tries at one link.
+- Web: a long address in an error no longer pushes buttons off a narrow screen.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.

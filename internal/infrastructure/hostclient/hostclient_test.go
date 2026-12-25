@@ -73,13 +73,31 @@ func (h *host) record(r *http.Request) {
 	h.auth = r.Header.Get("Authorization")
 }
 
+// A host that keeps the ids of copies says so when asked what to upload,
+// also with no files; one that doesn't say it keeps none.
+func TestUploadTellsWhetherTheHostKeepsIDs(t *testing.T) {
+	for body, want := range map[string]bool{`{"uploads":[],"existing":[],"keeps_ids":true}`: true, `{"uploads":[],"existing":[]}`: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if b, _ := io.ReadAll(r.Body); string(b) != `{"files":[]}` {
+				t.Errorf("asked %s", b)
+			}
+			_, _ = w.Write([]byte(body))
+		}))
+		got, err := New(nil, "test").Upload(context.Background(), sharing.Conn{URL: srv.URL, Key: "k"}, nil)
+		srv.Close()
+		if err != nil || got != want {
+			t.Fatalf("%s: keeps ids %v, %v", body, got, err)
+		}
+	}
+}
+
 // Calls go to the host's incoming paths with the key, in the contract's JSON.
 func TestCallsTheHost(t *testing.T) {
 	h := newHost(t)
 	c := New(nil, "test")
 	conn := sharing.Conn{URL: h.URL + "/", Key: "cz_hk_k"}
 	ctx := context.Background()
-	if err := c.Upload(ctx, conn, []sharing.FileSource{{Ref: media.FileRef{SHA256: "ab"}, URL: h.URL + "/src"}}); err != nil {
+	if _, err := c.Upload(ctx, conn, []sharing.FileSource{{Ref: media.FileRef{SHA256: "ab"}, URL: h.URL + "/src"}}); err != nil {
 		t.Fatal(err)
 	}
 	if h.put != "bytes" || !strings.Contains(h.got["POST /api/v1/incoming/uploads"], `"sha256":"ab"`) {
@@ -137,7 +155,7 @@ func TestUploadListIsCapped(t *testing.T) {
 	defer h.Close()
 	base = h.URL
 	src := sharing.FileSource{Ref: media.FileRef{SHA256: "ab"}, URL: h.URL + "/src"}
-	err := New(nil, "test").Upload(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, []sharing.FileSource{src})
+	_, err := New(nil, "test").Upload(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, []sharing.FileSource{src})
 	if !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("more uploads than files offered: %v", err)
 	}
@@ -194,6 +212,7 @@ func TestCheckLink(t *testing.T) {
 		want   sharing.LinkState
 	}{
 		"removed":        {http.StatusNotFound, own, "", sharing.LinkGone},
+		"hidden":         {http.StatusNotFound, http.Header{"X-Robots-Tag": own["X-Robots-Tag"], "Cadenza-Copy-State": {"hidden"}}, "", sharing.LinkHidden},
 		"online":         {http.StatusOK, own, "", sharing.LinkUnknown},
 		"for a person":   {http.StatusUnauthorized, own, "", sharing.LinkUnknown},
 		"taken down":     {http.StatusUnavailableForLegalReasons, nil, `<a href="https://h.test/report/counter?id=rp_1">`, sharing.LinkTakenDown},
@@ -207,19 +226,22 @@ func TestCheckLink(t *testing.T) {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
+			if r.Header.Get("Cadenza-Copy") != "c_1" {
+				t.Errorf("%s: the copy was named %q", name, r.Header.Get("Cadenza-Copy"))
+			}
 			for k, v := range c.header {
 				w.Header()[k] = v
 			}
 			w.WriteHeader(c.status)
 			_, _ = w.Write([]byte(c.body))
 		}))
-		got, err := New(nil, "test").CheckLink(context.Background(), h.URL+"/p/x")
+		got, err := New(nil, "test").CheckLink(context.Background(), h.URL+"/p/x", "c_1")
 		h.Close()
 		if err != nil || got != c.want {
 			t.Errorf("%s: %d %v, want %d", name, got, err, c.want)
 		}
 	}
-	if got, err := New(nil, "test").CheckLink(context.Background(), "http://127.0.0.1:1/p/x"); got != sharing.LinkUnknown || !kernel.Is(err, kernel.KindUnavailable) {
+	if got, err := New(nil, "test").CheckLink(context.Background(), "http://127.0.0.1:1/p/x", ""); got != sharing.LinkUnknown || !kernel.Is(err, kernel.KindUnavailable) {
 		t.Errorf("unreachable: %d %v", got, err)
 	}
 }

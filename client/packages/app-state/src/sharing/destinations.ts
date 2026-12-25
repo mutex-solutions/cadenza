@@ -31,6 +31,8 @@ export interface CopyWords {
   removeAsk: string;
   /** Its source is not connected any more: the copy can't be updated from here, only removed. */
   disconnected?: boolean;
+  /** Its source never confirmed it: share it again (shareAgain) or remove it, nothing else. */
+  unconfirmed?: boolean;
 }
 
 /** What a row that holds a link carries besides its words. */
@@ -84,6 +86,14 @@ function place(name: string, address: string): string {
   return address && address !== name ? `${name} (${address})` : name;
 }
 
+/** The source never answered when the copy was sent: it may be there or not. */
+const UNCONFIRMED = "not confirmed";
+const UNCONFIRMED_ASK = `${UNCONFIRMED}: share it again or remove it`;
+
+function unconfirmed(c: SentCopy): boolean {
+  return c.state === "unconfirmed";
+}
+
 function livePublic(c: SentCopy): boolean {
   return c.audience === "public" && c.state !== "removed";
 }
@@ -96,6 +106,8 @@ function takenDown(c: SentCopy): boolean {
 /** "version 2 · 1 version behind" or "version 3 · up to date", then "kept up to date" and the agent that sent it. */
 function copyStatus(c: SentCopy, disconnected: boolean): string {
   if (takenDown(c)) return `version ${c.version} · taken down`;
+  if (unconfirmed(c) && !disconnected) return `version ${c.version} · ${UNCONFIRMED_ASK}`;
+  if (unconfirmed(c)) return `version ${c.version} · ${UNCONFIRMED} · source not connected any more`;
   if (disconnected) return `version ${c.version} · source not connected any more`;
   const parts = [`version ${c.version}`, behindLabel(c) || "up to date"];
   if (c.sync === "auto") parts.push("kept up to date");
@@ -113,8 +125,11 @@ function linkRow(copy: SentCopy, name: string, address: string, disconnected = f
     dest: address,
     line: takenDown(copy)
       ? `An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.`
-      : `A copy lives on ${place(name, address)}. ${ANYONE}`,
+      : unconfirmed(copy)
+        ? `${name} did not answer when this was shared, so a copy may be there or not.${disconnected ? "" : " Share it again to finish it, or remove it."}`
+        : `A copy lives on ${place(name, address)}. ${ANYONE}`,
     status: copyStatus(copy, disconnected),
+    ...(unconfirmed(copy) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
     where: `on ${name}`,
     removeAsk: `Remove the copy from ${name}? The link stops working. People who already opened it may have kept what they saw.`,
@@ -234,8 +249,9 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
   const h = hosts.find((x) => x.id === c.host_id);
   const via = h ? hostName(h, here) : c.host && c.host !== "This server" ? c.host : "";
   // The row is already titled with the person: a request needs no second "to …".
-  const parts = [c.state === "pending" ? "Sent as a request" : copyStateLabel(c), `version ${c.version}`];
   const disconnected = !!c.host_id && (!h || !!h.disconnected);
+  const waiting = disconnected ? UNCONFIRMED : UNCONFIRMED_ASK;
+  const parts = [c.state === "pending" ? "Sent as a request" : unconfirmed(c) ? waiting : copyStateLabel(c), `version ${c.version}`];
   if (disconnected) parts.push("source not connected any more");
   else if (c.behind > 0) parts.push(behindLabel(c));
   if (via) parts.push(`via ${via}`);
@@ -246,6 +262,7 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
     status: parts.join(" · "),
     where: `sent to ${title}`,
     removeAsk: `Remove the copy sent to ${title}?`,
+    ...(unconfirmed(c) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
   };
 }

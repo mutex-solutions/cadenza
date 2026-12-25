@@ -65,6 +65,9 @@ type CopyOrigin struct {
 
 // IncomingCopy is a copy another server sends with a host key.
 type IncomingCopy struct {
+	// ID is the sender's own id for the copy; a repeated one is answered
+	// with the copy already held. Empty from a server that sends none.
+	ID       string      `json:"id,omitempty"`
 	Audience string      `json:"audience"`
 	To       string      `json:"to,omitempty"`
 	SentBy   string      `json:"sent_by,omitempty"`
