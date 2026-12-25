@@ -325,6 +325,17 @@ func TestUpdateTagRuntime(t *testing.T) {
 	}
 }
 
+// Nothing is built or published before the tag's version was found in app.json.
+// The whole step is compared, so that no condition can skip it.
+func TestReleaseStopsWhenTheAppHasAnotherVersion(t *testing.T) {
+	jobs := workflowJobs(t, "release.yml")
+	requireAll(t, "release.yml verify", jobs["verify"], "\n      - name: The phone app's versions fit the tag\n"+
+		"        env:\n          REF: ${{ github.ref_name }}\n        run: sh scripts/check-update-tag.sh runtime .\n\n")
+	for _, first := range []string{"web", "images"} {
+		requireAll(t, "release.yml "+first, jobs[first], "    needs: verify\n")
+	}
+}
+
 // An update goes to phones only from a stable release.
 func TestUpdateTagName(t *testing.T) {
 	for ref, want := range map[string]bool{"v0.3.5": true, "v0.4.0-rc.1": false, "v0.3.3-ota.1": false, "main": false, "v0.3": false} {
