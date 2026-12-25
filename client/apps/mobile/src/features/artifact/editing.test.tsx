@@ -74,7 +74,7 @@ describe("several agents on one artifact", () => {
     expect(screen.getByRole("menuitem", { name: "Reply" })).toBeTruthy();
     expect(screen.queryByTestId("menu-comment")).toBeNull();
   });
-  it("shows and asks nothing of it on a server before 0.4.0", async () => {
+  it("shows and asks nothing of it on a server before 0.3.5", async () => {
     const s = await show({ posts: [post(1)], questions: [asked(undefined)] });
     expect(screen.queryByTestId("artifact-made-by")).toBeNull();
     expect(screen.queryByTestId("recipient")).toBeNull();

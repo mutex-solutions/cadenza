@@ -71,7 +71,7 @@ func OpenFor(ctx context.Context, o Opener, in Ask) (Opened, error) {
 	}
 	if req.Wants != spec.WantsEdit {
 		return Opened{}, kernel.Forbidden("this server can't let agents edit together yet").
-			WithFix("it needs Cadenza 0.4.0 or newer; until then post without --artifact, which starts a new artifact")
+			WithFix("it needs Cadenza 0.3.5 or newer; until then post without --artifact, which starts a new artifact")
 	}
 	if req.Status == spec.OpenWaiting && in.Wait > 0 {
 		if req, err = o.RequestState(ctx, req.RequestID, in.Wait); err != nil {

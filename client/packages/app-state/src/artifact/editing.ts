@@ -1,5 +1,5 @@
 // Several agents on one artifact, on the web and the phone: who may edit it, who made a version, and who gets what you
-// write. A server before 0.4.0 sends none of it, and then the apps show none of it.
+// write. A server before 0.3.5 sends none of it, and then the apps show none of it.
 import type { AccessRequest, ArtifactAccess, Grant, PostView, Session, ThreadSummary } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { machineName, type Names } from "./access.ts";
@@ -127,7 +127,7 @@ export function stillReadsLine(sessionId: string, access: EditAccess, level: num
  */
 export function surelyOut(sessionId: string, access: EditAccess, level: number | undefined, names: Names): boolean {
   if (!names.sessions.some((s) => s.id === sessionId) || stillReadsLine(sessionId, access, level ?? 0, names)) return false;
-  // From level 2 up it matters who made the artifact, and a server before 0.4.0 doesn't say.
+  // From level 2 up it matters who made the artifact, and a server before 0.3.5 doesn't say.
   return access.rule !== "follow" || access.hidden || (level !== undefined && (level < 2 || !!access.maker));
 }
 

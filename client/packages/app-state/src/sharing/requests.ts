@@ -29,7 +29,7 @@ export function shareAnswerLine(it: SharedItem, decision: string): string {
   }
 }
 
-/** Which version an agent's request sends, numbered as the tabs are, and whether the copy keeps up to date. A server before v0.4.0 names none and sends the latest. */
+/** Which version an agent's request sends, numbered as the tabs are, and whether the copy keeps up to date. A server before v0.3.5 names none and sends the latest. */
 export function publishScope(r: PublishRequest): string {
   const mode = r.sync ? "Keeps up to date" : "Once";
   return `${r.version ? `Version ${r.number ?? r.version}` : "Latest version"} · ${mode}`;

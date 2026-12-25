@@ -160,7 +160,7 @@ func TestNoticeIsJSONWithJSON(t *testing.T) {
 	}
 }
 
-// done says which artifact it marked; a server before 0.4.0 says nothing,
+// done says which artifact it marked; a server before 0.3.5 says nothing,
 // and the command still ends well.
 func TestDonePrintsWhatItMarked(t *testing.T) {
 	f := newFakeAPI(t)
@@ -327,7 +327,7 @@ func TestStatusWithoutASessionTellsAnAgentWhatToPass(t *testing.T) {
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
 	delete(h.env, "CLAUDE_CODE_SESSION_ID")
-	f.answer("GET /api/v1/version", spec.Version{Server: "0.4.0"})
+	f.answer("GET /api/v1/version", spec.Version{Server: "0.3.5"})
 	f.refuse("POST /api/v1/sessions", http.StatusBadRequest, "invalid", "no session named", "")
 	out, errOut, code := h.run("status")
 	if code != 0 || !strings.Contains(out, "--session <id> and --agent-name <name> with every command") {

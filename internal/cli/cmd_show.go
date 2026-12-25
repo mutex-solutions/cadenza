@@ -210,7 +210,7 @@ func localPaths(res template.Result) []string {
 }
 
 // pagesSince is the first server release that shows pages.
-const pagesSince = "0.4.0"
+const pagesSince = "0.3.5"
 
 // checkLayout checks pages laid out with no template, before anything is
 // uploaded. A server from before pages would refuse them only after the

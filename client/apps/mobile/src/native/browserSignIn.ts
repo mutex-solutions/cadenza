@@ -8,7 +8,7 @@ import { DEV_APP } from "./devApp";
 
 /**
  * Where the browser comes back to. On Android the address picks the app, so the development app has its own, which
- * servers before v0.4.0 refuse. iOS gives the return to the app that asked, so there the usual one works everywhere.
+ * servers before v0.3.5 refuse. iOS gives the return to the app that asked, so there the usual one works everywhere.
  */
 const redirect = () => (DEV_APP && Platform.OS === "android" ? "cadenza-dev://signin" : APP_REDIRECT);
 

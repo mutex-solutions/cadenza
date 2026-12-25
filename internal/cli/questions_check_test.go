@@ -104,7 +104,7 @@ func TestWaitOnAPostNeedsANewServer(t *testing.T) {
 	if res := f.run("", "wait", "p_1", "--timeout", "1"); res.code != spec.ExitError || !strings.Contains(res.errOut.String(), "too old") {
 		t.Fatalf("exit %d, stderr %s", res.code, res.errOut.String())
 	}
-	f.answer("GET /api/v1/version", spec.Version{Server: "0.4.0", API: 1, Features: []string{spec.FeatureQuestions}})
+	f.answer("GET /api/v1/version", spec.Version{Server: "0.3.5", API: 1, Features: []string{spec.FeatureQuestions}})
 	if res := f.run("", "wait", "p_1", "--timeout", "1"); res.code != spec.ExitNotFound {
 		t.Fatalf("a missing post: exit %d, stderr %s", res.code, res.errOut.String())
 	}
@@ -113,7 +113,7 @@ func TestWaitOnAPostNeedsANewServer(t *testing.T) {
 // A wait that ends without printing leaves every answer it saw to the inbox.
 func TestWaitOnAPostPicksUpNothingItDoesNotPrint(t *testing.T) {
 	f := newFakeAPI(t)
-	f.answer("GET /api/v1/version", spec.Version{Server: "0.4.0", API: 1, Features: []string{spec.FeatureQuestions}})
+	f.answer("GET /api/v1/version", spec.Version{Server: "0.3.5", API: 1, Features: []string{spec.FeatureQuestions}})
 	f.answer(ackCall, struct{}{})
 	f.polls(stillOpen(answered("1")))
 	if res := f.run("", "wait", "p_1"); f.called(postAnswersCall) != 2 || f.called(ackCall) != 0 || res.code != spec.ExitNotFound {

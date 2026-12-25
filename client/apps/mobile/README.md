@@ -162,7 +162,7 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 
 For an iPhone, run `.github/workflows/ios-dev.yml` by hand (**Actions → iOS development app**). It keeps an unsigned
 `.ipa`, which you sign with your own development certificate and profiles. On Android, signing in with the browser needs
-a server of v0.4.0 or later; the other ways to sign in work with every server.
+a server of v0.3.5 or later; the other ways to sign in work with every server.
 
 ## Links
 

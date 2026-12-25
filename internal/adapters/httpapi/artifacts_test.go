@@ -121,7 +121,7 @@ func TestDraftRevisionsOverHTTP(t *testing.T) {
 }
 
 // An editor names the published version it began on. Its draft keeps that number for whoever opens it next, and a
-// version published since stops the publish, also from an app from before 0.4.0, which names none.
+// version published since stops the publish, also from an app from before 0.3.5, which names none.
 func TestPublishStopsOnANewerVersionOverHTTP(t *testing.T) {
 	h, owner, _, _ := libraryHarness(t)
 	save := func(in map[string]any) (d spec.DraftOutput) {

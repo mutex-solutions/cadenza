@@ -15,7 +15,7 @@ publishes. The shape, the settings and what the manifests must respect are in
    `internal/infrastructure/persistence/sqlstore/schema/postgres`). The infrastructure repository has the steps.
 3. **The version it may take.** The infrastructure repository names it (`cadenza.versionConstraint`). With a range, the
    newest stable tag that fits goes live by itself, so make the dump before you push the tag. With one exact version
-   (`0.4.0`, without the `v`) nothing changes until a merge request names the next one; that is the safer setting.
+   (`0.3.5`, without the `v`) nothing changes until a merge request names the next one; that is the safer setting.
 4. **GHCR → Argo CD.** Argo CD Image Updater takes that version and Argo CD rolls it out. The
    server is one replica with the `Recreate` strategy: the old server stops before the new one starts, because only
    one server may hold the database lock. If the old pod died without closing its database session, the new server

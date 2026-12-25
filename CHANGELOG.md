@@ -3,7 +3,7 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.4.0 (unreleased)
+## v0.3.5 (unreleased)
 
 ### Added
 
@@ -155,7 +155,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: an agent no longer takes its artifact over after `/clear`. A new session, also the same agent on the same
   computer, asks before it edits (`cadenza open <id> --edit`), also for its own earlier work; the refusal says how.
   Questions and comments that waited stay with the session that asked: you see that it is gone and choose who gets them.
-  A resumed session is the same session and goes on as before. CLIs before 0.4.0 can't ask to edit: update them.
+  A resumed session is the same session and goes on as before. CLIs before 0.3.5 can't ask to edit: update them.
 - Server: your **Don't allow** to an agent that asked to edit stays when you change the access level.
 - With private titles on, the official phone app's alert for a new version says "An agent posted work or wants your OK",
   also when an agent changed your canvas. It used to say that the agent wants your OK.
@@ -191,7 +191,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   that reads as a link is left out of the email.
 - The agent guide tells agents to send several questions with their post, not on a web page, and in a long post each at
   its part.
-- Update the phone apps and CLIs with the server: an app from before v0.4.0 shows a skipped question or a rejected
+- Update the phone apps and CLIs with the server: an app from before v0.3.5 shows a skipped question or a rejected
   proposal as an answer without words. An older CLI gets both in words.
 - Library: rows stay where they are until you reload. New artifacts wait behind a button, "3 new · Show".
 - Library: under **Needs you**, what you answered stays in its place as **Done**.
@@ -217,12 +217,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   up to date could hide behind a request for a single copy.
 - **Allow** can be pressed a second after its card appeared or changed, so a double tap never allows what just moved
   under your finger.
-- An app from before v0.4.0 can allow only a single copy of the version the agent asked about. For anything else it
+- An app from before v0.3.5 can allow only a single copy of the version the agent asked about. For anything else it
   says to answer in the web app or update. **Don't allow** works as before.
 - After you say no, an agent can't ask again for the same place with a newer version or by writing the person's name
   another way. Once you allow sending something to a person, other requests to send it to them close.
 - An agent's request to send a copy to a handle nobody has no longer waits for ever: when you allow it, the request
-  closes, and the agent hears why. Through a connected source this needs v0.4.0 there too.
+  closes, and the agent hears why. Through a connected source this needs v0.3.5 there too.
 - CLI: a question without choices is refused with a message that says it is read as yes/no and how to give choices.
   `cadenza open` no longer points to `cadenza wait`, which can't wait for a read request. `cadenza wait` on another
   session's question no longer advises a new artifact. Text over 100,000 characters is no longer advised to be posted

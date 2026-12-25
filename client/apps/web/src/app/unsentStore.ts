@@ -22,7 +22,7 @@ export const words = {
   },
 };
 
-/** What a tab opened before 0.4.0 holds of an answer. */
+/** What a tab opened before 0.3.5 holds of an answer. */
 export function oldAnswer(key: string): string | null {
   try {
     return sessionStorage.getItem(OLD_ANSWERS + key);

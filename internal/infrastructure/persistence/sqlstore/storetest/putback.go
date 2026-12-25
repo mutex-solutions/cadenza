@@ -51,7 +51,7 @@ func testPutBack(t *testing.T, s Store) {
 	}
 }
 
-// testOldAppPublish: an app from before 0.4.0 names no version when it saves
+// testOldAppPublish: an app from before 0.3.5 names no version when it saves
 // or publishes. Its draft is not published over a version added since the
 // draft was begun, also after a restart, and stays; the app's user hears to
 // update. With nothing newer it is published as before.

@@ -42,7 +42,7 @@ func TestEditOnReadOnlyServer(t *testing.T) {
 	a := h.app(&out, &stderr)
 	a.HTTP = &http.Client{Transport: beforeEditing{}}
 	code := a.Run([]string{"open", openID, "--edit"})
-	if code != spec.ExitNotAllowed || !strings.Contains(stderr.String()+out.String(), "0.4.0") {
+	if code != spec.ExitNotAllowed || !strings.Contains(stderr.String()+out.String(), "0.3.5") {
 		t.Fatalf("want exit 3 and the required server version, got %d: %s %s", code, &out, &stderr)
 	}
 }

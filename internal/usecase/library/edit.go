@@ -90,7 +90,7 @@ func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, bas
 		at = fmt.Sprintf("is at version %d; version %d was added by %s", newest, seen.Others, who)
 	}
 	return kernel.Conflict("artifact %s %s; %s", t.ID, at, made).
-		WithFix("run `cadenza open %s` (CLI 0.4.0 or newer), bring that version's changes into yours, then post again", t.ID).
+		WithFix("run `cadenza open %s` (CLI 0.3.5 or newer), bring that version's changes into yours, then post again", t.ID).
 		WithArtifact(t.ID)
 }
 

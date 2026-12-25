@@ -10,7 +10,7 @@ const (
 const QuestionWithdrawn = "withdrawn"
 
 // WithdrawSince is the first release whose CLI knows the withdrawn status.
-const WithdrawSince = "0.4.0"
+const WithdrawSince = "0.3.5"
 
 // Decisions on a proposal.
 const (

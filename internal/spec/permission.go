@@ -83,7 +83,7 @@ type AccessSettings struct {
 	// yours at this level, counted as ArtifactAccess.Readers.
 	NewReaders int `json:"new_readers"`
 	// AgentsEdit is what your agents may edit without asking: AgentsEditOwn
-	// or AgentsEditEachOther. A server before 0.4.0 leaves it out.
+	// or AgentsEditEachOther. A server before 0.3.5 leaves it out.
 	AgentsEdit string `json:"agents_edit"`
 }
 
