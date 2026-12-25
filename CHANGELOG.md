@@ -5,6 +5,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.4.0 (unreleased)
 
+### Added
+
+- An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
+  by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
+
 ## v0.3.4 (unreleased)
 
 ### Added
