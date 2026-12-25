@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -62,7 +63,31 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 	if _, seekable := r.(io.Seeker); s.plainHTTP && !seekable {
 		return s.writeStreamBlob(ctx, in, size)
 	}
-	return s.putBlob(ctx, in)
+	damage := &damageReader{r: r}
+	if _, seekable := r.(io.Seeker); !seekable {
+		in.Body = damage
+	}
+	err = s.putBlob(ctx, in)
+	if invalid := damage.found.Load(); err != nil && invalid != nil {
+		return invalid
+	}
+	return err
+}
+
+// damageReader keeps the reader's word that the file is damaged. The store
+// may answer the broken-off upload first, and its error says nothing of it.
+type damageReader struct {
+	r     io.Reader
+	found atomic.Pointer[kernel.Error]
+}
+
+func (d *damageReader) Read(p []byte) (int, error) {
+	n, err := d.r.Read(p)
+	var invalid *kernel.Error
+	if errors.As(err, &invalid) && invalid.Kind == kernel.KindInvalid {
+		d.found.Store(invalid)
+	}
+	return n, err
 }
 
 func (s *Store) putBlob(ctx context.Context, in *s3.PutObjectInput) error {

@@ -38,6 +38,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   50 sessions on that computer.
 - **Who can read this** opens faster: the sessions that can edit are read only when one could.
 
+### Fixed
+
+- A damaged `.cadenza` file is always called damaged, also on a server that keeps files in S3 storage.
+
 ## v0.3.5
 
 ### What you notice

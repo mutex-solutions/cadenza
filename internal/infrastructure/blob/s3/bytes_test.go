@@ -189,6 +189,27 @@ func TestWriteBlobOverHTTPSPreservesDamagedAttachmentError(t *testing.T) {
 	}
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The store's answer to the broken-off upload comes before the client's own
+// error here, as it sometimes does on a real connection.
+func TestWriteBlobNamesTheDamageWhenTheStoreAnswersFirst(t *testing.T) {
+	cfg := testConfig("https://s3.example.com")
+	cfg.HTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if _, err := io.Copy(io.Discard, r.Body); err == nil {
+			t.Error("the damaged body was read to its end")
+		}
+		return &http.Response{StatusCode: http.StatusBadRequest, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+	})}
+	invalid := kernel.Invalid("not a valid Cadenza file: file cannot be read")
+	input := blobReaderFunc(func([]byte) (int, error) { return 0, invalid })
+	if err := newStore(t, cfg).WriteBlob(context.Background(), shaHex([]byte("abc")), 3, input); !errors.Is(err, invalid) {
+		t.Fatalf("want the damaged-file error, got %v", err)
+	}
+}
+
 func TestWriteBlobLimitsConcurrentStaging(t *testing.T) {
 	store := noBlobPUT(t)
 	sha := shaHex([]byte("abc"))
