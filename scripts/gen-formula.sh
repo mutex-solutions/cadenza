@@ -72,6 +72,7 @@ class $class < Formula
 
   def install
     bin.install "$name"
+    prefix.install Dir["THIRD_PARTY_LICENSES"]
   end
 FORMULA
 

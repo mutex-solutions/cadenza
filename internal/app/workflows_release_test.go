@@ -84,6 +84,23 @@ func TestReleaseToolsAreLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireAll(t, "RELEASING.md", string(notes), "goreleaser/v2@"+pinned[1])
+	requireAll(t, "ci.yml archives", workflowJobs(t, "ci.yml")["archives"], "version: "+pinned[1])
+}
+
+// What is packed is what gets checked for its licences: every archive and both
+// images in CI, and the release's own archives before they are signed.
+func TestPackagedLicencesAreChecked(t *testing.T) {
+	const archives = "cadenza-check contents dist/*.tar.gz dist/*.zip"
+	ci := workflowJobs(t, "ci.yml")
+	requireAll(t, "ci.yml archives", ci["archives"], archives)
+	requireAll(t, "ci.yml docker", ci["docker"], "docker export", "cadenza-check contents")
+	requireAll(t, "ci.yml web-image", ci["web-image"], "docker export", "cadenza-check contents")
+	requireAll(t, "ci.yml lint-repo", ci["lint-repo"], "cadenza-check notices")
+	builder := workflowJobs(t, "release.yml")["goreleaser"]
+	pack, check, upload := strings.Index(builder, "goreleaser-action@"), strings.Index(builder, archives), strings.Index(builder, "name: checksums")
+	if pack < 0 || check < pack || upload < check {
+		t.Error("release.yml must check the archives after they are packed and before their checksums are signed")
+	}
 }
 
 func TestReleaseBuildsTheWebAppWithoutKeys(t *testing.T) {

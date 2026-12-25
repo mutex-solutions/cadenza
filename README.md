@@ -291,7 +291,8 @@ issue for one.
 
 ## License
 
-[Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE). The programs, libraries and fonts Cadenza ships with, and their licences, are in
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
 
 ## About and contact
 

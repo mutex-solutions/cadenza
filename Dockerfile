@@ -41,6 +41,7 @@ FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c86
 COPY --from=server /cadenza-server /cadenza-server
 COPY --from=server /cadenza-updates /cadenza-updates
 COPY --from=server --chown=65532:65532 /data /data
+COPY LICENSE NOTICE THIRD_PARTY_LICENSES /licenses/
 ENV CADENZA_ADDR=:8080 CADENZA_DATA_DIR=/data
 VOLUME /data
 EXPOSE 8080

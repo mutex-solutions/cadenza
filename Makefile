@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web ui ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline notices fmt gen check bench bench-server web ui ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -51,11 +51,16 @@ lint-dead:
 	./scripts/deadcode.sh
 
 # File and function sizes, baselines that only shrink (compared with
-# origin/main) and dependency licences.
+# origin/main), dependency licences and the file that passes them on.
 lint-repo:
 	go run ./cmd/cadenza-check size
 	go run ./cmd/cadenza-check baselines -against origin/main
 	go run ./cmd/cadenza-check licenses
+	go run ./cmd/cadenza-check notices
+
+# Write THIRD_PARTY_LICENSES again after a dependency changed.
+notices:
+	go run ./cmd/cadenza-check notices -update
 
 lint-web:
 	cd client && pnpm lint

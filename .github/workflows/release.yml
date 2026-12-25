@@ -327,6 +327,10 @@ jobs:
           MACOS_NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
+      # Before anything is signed: a release without them stays a draft.
+      - name: The archives hold the licences of what is in them
+        run: go run ./cmd/cadenza-check contents dist/*.tar.gz dist/*.zip
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: checksums
