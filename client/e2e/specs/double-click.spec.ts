@@ -6,6 +6,8 @@ import { expect, test } from "../src/fixtures.ts";
 
 /** A double click whose second half comes once `opened` is there. */
 async function doubleClick(page: Page, button: Locator, opened: Locator) {
+  // A button that stands in while its menu loads is off, and hover doesn't wait for that.
+  await expect(button).toBeEnabled();
   await button.hover();
   await page.mouse.down({ clickCount: 1 });
   await page.mouse.up({ clickCount: 1 });
