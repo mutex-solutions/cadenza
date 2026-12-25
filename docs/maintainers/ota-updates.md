@@ -8,14 +8,17 @@ Expo account or EAS is involved.
 ## How it works
 
 - **The app** (`client/apps/mobile/app.json`) has `expo-updates` with `updates.url`
-  `https://updates.mutex.solutions/manifest`, `runtimeVersion` policy `appVersion`, `checkAutomatically: ON_LOAD`
+  `https://updates.mutex.solutions/manifest`, a fixed `runtimeVersion`, `checkAutomatically: ON_LOAD`
   and `fallbackToCacheTimeout: 0`. On every start it asks for an update in the background and starts at once with
   what it has; a downloaded update runs from the **next** start. The native projects are made by `expo prebuild`
   in each store workflow, which applies the `expo-updates` config, so every store build has it.
-- **Runtime version.** An update reaches only builds whose app version (`expo.version`, or the tag's version in
-  CI builds) equals the update's runtime. A build of 0.2.10 never gets an update published for 0.2.11.
-  An Android build run by hand between releases is named like 0.3.2-dev.35, so it gets no updates at all; test an
-  update on a release build.
+- **Runtime version.** `expo.runtimeVersion` names the native side of the app: the version of the first release that had
+  it. An update reaches only builds with the same one. All releases of a minor share it (0.3.4 and 0.3.5 carry `0.3.3`),
+  and a new minor gets a new one, so a build of 0.3 never gets an update made for 0.4. Up to v0.3.3 it was the app's own
+  version. An Android build run by hand between releases is named like 0.3.2-dev.35 and gets that as its runtime, so it
+  gets no updates at all; test an update on a release build.
+- **Version shown.** Settings → About names both: `0.3.5, on 0.3.3 (1000037)` is release 0.3.5 on the store build of
+  0.3.3. The notice that a server needs a newer app compares with the first.
 - **Signing.** The app embeds `client/apps/mobile/certs/updates-certificate.pem` and rejects any manifest or
   directive that is not signed by its key (`codeSigningMetadata` keyid `main`, alg `rsa-v1_5-sha256`). The private
   key is the `EXPO_UPDATES_PRIVATE_KEY` secret; only the publisher has it. The service stores and sends the
@@ -43,13 +46,12 @@ Expo account or EAS is involved.
 
 ## Publish an update
 
-1. Make the JavaScript change and merge it as usual.
+1. Release the fix as a patch from the release branch ([RELEASING.md](../../RELEASING.md)).
 2. In Actions, run **Phone app update (OTA)** (`.github/workflows/ota.yml`) from `main`. Its secrets live in
-   the GitHub environment `updates`, which only `main` may use. It exports the tag given as
-   **ref**, and that tag's `app.json` `expo.version` is the runtime. `main` itself is never exported: it carries
-   the *next* version and changes nobody has released. To fix the released 0.2.10, commit the fix on a branch
-   made from `v0.2.10` (keeping `expo.version` 0.2.10), tag it `v0.2.10-ota.1`, push the tag, and give that tag
-   as **ref**. A `-ota.` tag starts no release. Pick the platform and write a message.
+   the GitHub environment `updates`, which only `main` may use. It exports the release tag given as
+   **ref**, such as `v0.3.5`, and that tag's `expo.runtimeVersion` says which builds get it. `main` itself is never
+   exported: it carries the *next* minor and changes nobody has released. Pick the platform and write a message.
+   Every phone with that runtime gets it: there is no test channel.
 3. One job runs `npx expo export` on the tag and holds no secret. A second one signs the result with `cadenza-updates
    publish`, with the runtime from the tag's `app.json`, and prints each platform's update id. Phones pick it up on their next two starts (one to download, one to run).
 
@@ -58,14 +60,14 @@ By hand, with the bucket variables set:
 ```sh
 (cd client/apps/mobile && npx expo export --platform all --output-dir /tmp/dist &&
   npx expo config --type public --json > /tmp/app-config.json)
-go run ./cmd/cadenza-updates publish --dist /tmp/dist --runtime 0.2.10 --platform all \
+go run ./cmd/cadenza-updates publish --dist /tmp/dist --runtime 0.3.3 --platform all \
   --key ~/.config/cadenza-ota/private-key.pem --cert client/apps/mobile/certs/updates-certificate.pem \
   --app-config /tmp/app-config.json --message "Fix the reply sheet"
 ```
 
 ## Roll back
 
-Run the same workflow with **rollback** set and a tag of the version to roll back as **ref**, or
+Run the same workflow with **rollback** set and any release tag of that minor as **ref**, or
 `cadenza-updates rollback` by hand:
 
 - `embedded`: phones go back to the bundle built into their store build (`--embedded`).
@@ -92,7 +94,9 @@ is needed for:
 - anything in `app.json` or `app.config.js` that ends up in the native projects: permissions, plugins, icons,
   splash, the scheme, linked domains, `expo-font` fonts, the update settings themselves;
 - the files under `modules/` or `plugins/`;
-- a change of `expo.version` (that starts a new runtime: the new builds get only updates published for it).
+- a change of `expo.runtimeVersion` (the new builds get only updates published for it).
+
+`cadenza-check patch` refuses these in a pull request to a release branch whose first release is out.
 
 An update that needs native code the build lacks crashes on start. expo-updates tries to fall back to the
 previous bundle, but do not rely on it: roll back at once.
@@ -113,5 +117,6 @@ Copy `certificate.pem` (never the key) to `client/apps/mobile/certs/updates-cert
 
 ## Not automatic after a release
 
-The workflow does not run after a release tag: the store builds of that tag already embed the same bundle, so an
-update would only make every phone download what it has.
+The workflow does not run after a release tag. A new minor needs no update, because its store builds embed the same
+bundle. A patch does, and somebody decides when: it goes to every phone at once, and not while a store is reviewing the
+line's first build.
