@@ -25,6 +25,8 @@ function withVersion(config, env) {
   return {
     ...config,
     version: name || config.version,
+    // A build between releases (0.3.4-dev.35) takes no updates made for released builds.
+    ...(name?.includes("-dev.") ? { runtimeVersion: name } : {}),
     android: { ...config.android, versionCode: code ? Number(code) : (config.android?.versionCode ?? 1) },
     ios: { ...config.ios, buildNumber: code || config.ios?.buildNumber || "1" },
   };

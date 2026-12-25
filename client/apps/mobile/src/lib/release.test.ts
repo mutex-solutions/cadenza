@@ -69,6 +69,11 @@ describe("app.config version", () => {
     const c = appConfig.withVersion(base, { CADENZA_VERSION_NAME: "0.1.5", CADENZA_VERSION_CODE: "1000042" });
     expect(c).toMatchObject({ version: "0.1.5", android: { versionCode: 1000042, package: "solutions.mutex.cadenza" } });
   });
+  it("gives a build between releases a runtime of its own, so it takes no updates", () => {
+    const config = { ...base, runtimeVersion: "0.1.0" };
+    expect(appConfig.withVersion(config, { CADENZA_VERSION_NAME: "0.1.5-dev.7" }).runtimeVersion).toBe("0.1.5-dev.7");
+    expect(appConfig.withVersion(config, { CADENZA_VERSION_NAME: "0.1.5-rc.1" }).runtimeVersion).toBe("0.1.0");
+  });
   it("refuses a version code that is not a positive whole number", () => {
     for (const bad of ["0", "-1", "1.5", "abc", "12345678901"]) {
       expect(() => appConfig.withVersion(base, { CADENZA_VERSION_CODE: bad })).toThrow(/positive whole number/);
