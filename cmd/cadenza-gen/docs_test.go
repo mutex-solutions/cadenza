@@ -60,6 +60,63 @@ func TestDocProblemsCatchesUnknownNames(t *testing.T) {
 	}
 }
 
+// Directions to a page of the server's admin area, in the docs and in the server's messages, use the name its menu has.
+func TestServerAdminPagesAreCalledWhatTheMenuCallsThem(t *testing.T) {
+	root := filepath.Join("..", "..")
+	menu, err := os.ReadFile(filepath.Join(root, "client", "packages", "app-state", "src", "accounts", "admin.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var labels []string
+	for _, m := range adminLabel.FindAllStringSubmatch(string(menu), -1) {
+		labels = append(labels, m[1])
+	}
+	seen := 0
+	for _, dir := range []string{"docs", "cmd", "internal"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			ext := filepath.Ext(path)
+			if err != nil || d.IsDir() || strings.HasSuffix(path, "_test.go") || (ext != ".md" && ext != ".go") {
+				return err
+			}
+			text, err := os.ReadFile(path) //nolint:gosec // the repository's own files
+			n, problems := adminDirections(string(text), labels)
+			seen += n
+			for _, p := range problems {
+				t.Errorf("%s: %s", path, p)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(labels) == 0 || seen == 0 {
+		t.Fatalf("nothing checked: %d menu names, %d directions", len(labels), seen)
+	}
+}
+
+// adminDirections counts the directions to a server admin page in text, and lists the wrong ones.
+func adminDirections(text string, labels []string) (seen int, problems []string) {
+	for _, m := range settingsPath.FindAllStringSubmatch(strings.Join(strings.Fields(text), " "), -1) {
+		switch m[1] {
+		case "Sign-in":
+			problems = append(problems, "Settings has no page Sign-in; the server's is Settings → Server admin → Sign-up and sign-in")
+		case "Server admin":
+			seen++
+			if !slices.Contains(labels, m[2]) {
+				problems = append(problems, fmt.Sprintf("Server admin has no page %q; it has %q", m[2], labels))
+			}
+		}
+	}
+	return seen, problems
+}
+
+var (
+	adminLabel = regexp.MustCompile(`key: "[a-z]+", label: "([^"]+)"`)
+	// "Settings → Clients", "Settings → Server admin → Server".
+	settingsPath = regexp.MustCompile(`Settings → ([A-Za-z][A-Za-z -]*[a-z])(?: → ([A-Za-z][A-Za-z -]*[a-z]))?`)
+)
+
 var (
 	// A command is `cadenza` at the start of a code line or of inline code,
 	// not an image name (ghcr.io/…/cadenza) or prose ("this cadenza is 0.1.7").

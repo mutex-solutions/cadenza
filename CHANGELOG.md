@@ -49,6 +49,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: a version with open questions or unsent words stays on screen when a newer one arrives, with a line that shows it.
 - Web: half-written answers and comments stay in the browser, not only in the tab, until you send them or sign out.
 - Web: Back and a reload return to the version and the question you were at.
+- The server warns when it starts if the web app's address (`CADENZA_WEB_URL`) is on an unrelated domain, where nobody
+  can sign in.
+- Docs: what to do when someone loses their passkey or every way to sign in (server commands).
+
+### Changed
+
+- Web and phone: **Private titles** says who carries the titles when you turn it off, such as our relay and Apple or
+  Google.
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
 - CLI: `cadenza <command> --help` explains every flag and has notes on what goes wrong most. `--json`, `--session`,
   `--agent-name` and `--server` also work before the command.
@@ -150,6 +158,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A closed report stays with the admin who handled it: opening it later no longer changes that or shows its content.
 - Files that storage is slow to delete no longer keep every later file from being deleted.
 - An artifact you archive again while the server clears old archived ones is no longer deleted.
+- Web and phone: turning **Private titles** off waits until the app knows who will carry the titles on this server.
+- Web and phone: changing one notification setting no longer undoes what you changed in another tab or on another device.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.

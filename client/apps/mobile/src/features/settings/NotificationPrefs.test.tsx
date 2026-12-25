@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { aSource, shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
@@ -16,10 +16,13 @@ const DEFAULTS: NotificationSettings = {
   quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
 };
 
+const OWN_RELAY = { providers: ["relay"], relay_url: "https://push.example.com" };
+
 /** A server that keeps what it is sent. */
-function setup(start: NotificationSettings | Error = DEFAULTS) {
+function setup(start: NotificationSettings | Error = DEFAULTS, pushConfig: () => unknown = () => OWN_RELAY) {
   let kept = start;
   const { client, call } = fakeClient({
+    "push-config": pushConfig,
     "notification-settings": () => {
       if (kept instanceof Error) throw kept;
       return kept;
@@ -32,7 +35,7 @@ function setup(start: NotificationSettings | Error = DEFAULTS) {
       <InSource client={client}>{children}</InSource>
     </Wrapper>
   );
-  return { call, shell, wrapper, kept: () => kept };
+  return { call, shell, wrapper, kept: () => kept, elsewhere: (s: NotificationSettings) => (kept = s) };
 }
 
 describe("NotificationPrefs", () => {
@@ -49,11 +52,47 @@ describe("NotificationPrefs", () => {
   it("turns Private titles off and says titles now show", async () => {
     const s = setup();
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
-    await fireEvent.press(await screen.findByRole("switch", { name: /^Private titles/ }));
+    const before = /^Private titles, .* If you turn this off, titles pass through this server's relay and Apple or Google\.$/;
+    await fireEvent.press(await screen.findByRole("switch", { name: before }));
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Titles show on the lock screen"));
     expect(s.kept()).toMatchObject({ private_titles: false });
     expect(screen.getByRole("switch", { name: /^Private titles/ })).not.toBeChecked();
-    expect(screen.getByText("Titles show on the lock screen: the agent's short title, never its work.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Titles show on the lock screen: the agent's short title, never its work. They pass through this server's relay and Apple or Google.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("can't turn Private titles off before it says who carries the titles", async () => {
+    let answer!: (cfg: unknown) => void;
+    const s = setup(DEFAULTS, () => new Promise((r) => (answer = r)));
+    await render(<NotificationPrefs />, { wrapper: s.wrapper });
+    const waiting = await screen.findByRole("switch", { name: /^Private titles, .* never what it wrote\.$/ });
+    expect(waiting).toBeDisabled();
+    await fireEvent.press(waiting);
+    expect(s.call).not.toHaveBeenCalledWith("notification-settings-set", expect.anything());
+    await act(async () => answer(OWN_RELAY));
+    await fireEvent.press(screen.getByRole("switch", { name: /^Private titles, .* pass through this server's relay/ }));
+    await waitFor(() => expect(s.kept()).toMatchObject({ private_titles: false }));
+  });
+
+  it("names our relay and still works when the server can't say who carries the titles", async () => {
+    const s = setup(DEFAULTS, () => Promise.reject(new Error("no answer")));
+    await render(<NotificationPrefs />, { wrapper: s.wrapper });
+    await fireEvent.press(await screen.findByRole("switch", { name: /^Private titles, .* pass through our relay/ }));
+    await waitFor(() => expect(s.kept()).toMatchObject({ private_titles: false }));
+  });
+
+  it("changing one switch keeps what another device changed meanwhile", async () => {
+    const s = setup({ ...DEFAULTS, private_titles: false });
+    await render(<NotificationPrefs />, { wrapper: s.wrapper });
+    const quiet = await screen.findByRole("switch", { name: "Quiet hours, Off" });
+    s.elsewhere({ ...DEFAULTS, publish: false });
+    await fireEvent.press(quiet);
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Quiet hours on: 22:00 to 07:00"));
+    expect(s.kept()).toMatchObject({ private_titles: true, publish: false, quiet: { on: true } });
+    expect(screen.getByRole("switch", { name: /^Private titles/ })).toBeChecked();
   });
 
   it("checks and saves both quiet times", async () => {

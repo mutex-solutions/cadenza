@@ -44,7 +44,7 @@ func (c *providerCache) get(ctx context.Context, issuer string) (*gooidc.Provide
 	p, err := gooidc.NewProvider(gooidc.ClientContext(ctx, c.client), issuer)
 	if err != nil {
 		e := kernel.Unavailable("could not reach the SSO provider at %s", issuer).
-			WithFix("check the issuer URL in Settings → Sign-in → Company SSO, and that the provider is up")
+			WithFix("check the issuer URL in Settings → Server admin → Sign-up and sign-in → Company SSO, and that the provider is up")
 		e.Err = err
 		return nil, e
 	}

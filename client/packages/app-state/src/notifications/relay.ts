@@ -36,6 +36,19 @@ export function relayProbeUrl(cfg: PushConfig): string | null {
   return cfg.relay_url.replace(/\/+$/, "") === OFFICIAL_RELAY ? OFFICIAL_RELAY + "/" : null;
 }
 
+/**
+ * Who can read a notification's title on its way to a phone, or "" when nobody can: only browsers are notified,
+ * and their pushes are encrypted. When the server can't say how it sends (null), it is the official relay, as on most
+ * servers; before it answers (undefined), nobody is named, as it could be the wrong one.
+ */
+export function titleCarriers(cfg: PushConfig | null | undefined): string {
+  if (cfg === undefined) return "";
+  if (!cfg) return "our relay and Apple or Google";
+  if (cfg.providers.includes("relay")) return `${relayProbeUrl(cfg) ? "our" : "this server's"} relay and Apple or Google`;
+  if (cfg.providers.includes("expo")) return "Expo and Apple or Google";
+  return cfg.providers.includes("fcm") ? "Google" : "";
+}
+
 /** The relay's answer to the handle request, checked; what the app registers with the server as the "relay" token. */
 export function relayDeviceToken(answer: unknown): { handle: string } {
   const handle = (answer as { handle?: unknown } | null)?.handle;

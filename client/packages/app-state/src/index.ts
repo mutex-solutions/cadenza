@@ -100,7 +100,16 @@ export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
 export type { VisibleSettings } from "./settings/visible.ts";
 export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
 export type { Capabilities } from "./sources/capabilities.ts";
-export { KIND_SWITCHES, privateTitlesLine, quietLine, quietTimeError, settingsToast, withQuietHours } from "./notifications/preferences.ts";
+export {
+  changeNotificationSettings,
+  KIND_SWITCHES,
+  privateTitlesLine,
+  privateTitlesWait,
+  quietLine,
+  quietTimeError,
+  settingsToast,
+  withQuietHours,
+} from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
   RELAY_HANDLE_TTL_MS,

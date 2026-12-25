@@ -15,13 +15,49 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server address [--wait N]` | Prints the running server's addresses, the setup token while it has no owner, and the QR code for your phone. |
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk); safe while the server runs. |
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. |
-| `cadenza-server owner reset-password` | Sets the owner password, read from stdin. |
+| `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |
 | `cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]` | Saves an artifact as a signed `.cadenza` file. If it fails, a file already at that path stays as it was. |
 | `cadenza-server open <file.cadenza> [--accept] [--again]` | Opens a `.cadenza` file read-only. One you already have is named instead of added; `--again` adds another copy. |
 | `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz`. |
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
 | `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. |
+
+## When someone can't sign in
+
+On a Public server, someone who lost their passkey can use any of these:
+
+- **A recovery code.** They got ten with their first passkey, and each works once: **Use a recovery code** on the
+  sign-in page.
+- **An email code**, sent to the address of their account. If the server can't send email yet, set
+  `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, restart it and turn on **Email code** in **Settings → Server admin →
+  Sign-up and sign-in**. It then works for everyone who has confirmed an address.
+- **Company sign-in**, if they used it with this account before.
+- **A code from a signed-in device**, if a phone or browser of theirs is still signed in: **Use a code from a signed-in
+  device** on the sign-in page, approved on that device in **Settings → Clients**. This sign-in ends no later than the
+  one that approved it, and it can't add a passkey.
+
+If the server allows **company sign-in only**, recovery codes, email codes and passkeys work for nobody but the
+server's owner. Everyone else uses company sign-in, or a code from a signed-in device.
+
+After signing in with a recovery code, an email code or company sign-in, they remove the lost passkey in **Settings →
+Account**, within 10 minutes of signing in. If the server lets them sign in with a passkey, they also add a new one and
+make new recovery codes there.
+
+An admin can't reset someone's sign-in, and inviting the same address again is refused. Without any of the ways above,
+the account can't be opened again. What is left is a new, empty account: delete the old one, with everything in it, and
+let the person join again. Before you delete it:
+
+- If they are still signed in anywhere, they
+  [export the account](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/) there. Nobody else can.
+- Make sure they can come back. An invite needs a server that sends email, with **Email code** on. With company sign-in,
+  they need no invite if your rules for who may join allow them.
+- An admin can delete a member's account. Only the server's owner can delete an admin's.
+
+**The server's owner** can use the same ways. `cadenza-server owner reset-password` (stop the server first) doesn't
+replace a lost passkey: on a Public server, an owner with a passkey can't sign in with the password alone. So keep the
+recovery codes, or confirm an email address on a server that can send email. On a Local server,
+`cadenza-server device approve <code>` lets a browser or phone in again.
 
 ## Update the server
 

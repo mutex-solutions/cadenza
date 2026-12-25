@@ -1,5 +1,7 @@
 /** Settings → Notifications: kinds, private titles and quiet hours, and the words the apps show for them. */
-import type { NotificationSettings } from "@cadenza/app-transport/api";
+import type { Client } from "@cadenza/app-transport";
+import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
+import { titleCarriers } from "./relay.ts";
 
 /** The switches for kinds of notification, in the order Settings shows them. */
 export const KIND_SWITCHES = [
@@ -31,11 +33,35 @@ export function quietLine(s: NotificationSettings): string {
   return s.quiet.on ? `${s.quiet.start} to ${s.quiet.end}. You get one summary when they end.` : "Off";
 }
 
-/** The line under the Private titles switch. */
-export function privateTitlesLine(s: NotificationSettings): string {
-  return s.private_titles
-    ? "Lock screens show “An agent asks a question”, never what it wrote."
-    : "Titles show on the lock screen: the agent's short title, never its work.";
+/**
+ * The line under the Private titles switch: what shows, and who carries the titles once it is off. push is undefined
+ * until the server says how it sends, and null when it can't.
+ */
+export function privateTitlesLine(s: NotificationSettings, push: PushConfig | null | undefined): string {
+  const carriers = titleCarriers(push);
+  if (s.private_titles)
+    return (
+      "Lock screens show “An agent asks a question”, never what it wrote." +
+      (carriers && ` If you turn this off, titles pass through ${carriers}.`)
+    );
+  return "Titles show on the lock screen: the agent's short title, never its work." + (carriers && ` They pass through ${carriers}.`);
+}
+
+/** Whether the Private titles switch must wait: nobody turns it off before the app can say who carries the titles then. */
+export function privateTitlesWait(s: NotificationSettings, push: PushConfig | null | undefined): boolean {
+  return s.private_titles && push === undefined;
+}
+
+/**
+ * Makes one change on top of what the server holds now: a save carries every setting, so one built from what this
+ * screen last read would undo what another tab or device changed since.
+ */
+export async function changeNotificationSettings(
+  client: Client,
+  change: (now: NotificationSettings) => NotificationSettings,
+): Promise<{ before: NotificationSettings; after: NotificationSettings }> {
+  const before = await client.call("notification-settings");
+  return { before, after: await client.call("notification-settings-set", { body: change(before) }) };
 }
 
 /** Turns quiet hours on or off; turning them on uses this device's time zone, so they follow the owner. */

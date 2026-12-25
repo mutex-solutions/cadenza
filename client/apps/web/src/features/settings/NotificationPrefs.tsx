@@ -1,7 +1,16 @@
 /** Settings → Notifications: which kinds notify, private titles and quiet hours. */
 import { useCallback, useEffect, useState } from "react";
-import { KIND_SWITCHES, privateTitlesLine, quietLine, quietTimeError, settingsToast, withQuietHours } from "@cadenza/app-state";
-import type { NotificationSettings } from "@cadenza/app-transport/api";
+import {
+  changeNotificationSettings,
+  KIND_SWITCHES,
+  privateTitlesLine,
+  privateTitlesWait,
+  quietLine,
+  quietTimeError,
+  settingsToast,
+  withQuietHours,
+} from "@cadenza/app-state";
+import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
 import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import type { Say } from "./Notice.tsx";
@@ -11,19 +20,21 @@ export function NotificationPrefs({ say }: { say: Say }) {
   const { client } = useServices();
   const [times, setTimes] = useState<Pick<NotificationSettings["quiet"], "start" | "end"> | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
+  const [push, setPush] = useState<PushConfig | null>();
   const [loadError, setLoadError] = useState<unknown>(null);
   const load = useCallback(() => {
     setLoadError(null);
     client.call("notification-settings").then(setPrefs, setLoadError);
+    // A server that can't say gets the words for the usual route.
+    client.call("push-config").then(setPush, () => setPush(null));
   }, [client]);
   useEffect(load, [load]);
 
-  const save = useAction(async (next: NotificationSettings) => {
-    if (!prefs) return;
-    const saved = await client.call("notification-settings-set", { body: next });
-    say(settingsToast(prefs, saved));
-    if (!saved.quiet.on || next.quiet.start !== prefs.quiet.start || next.quiet.end !== prefs.quiet.end) setTimes(null);
-    setPrefs(saved);
+  const save = useAction(async (change: (now: NotificationSettings) => NotificationSettings) => {
+    const { before, after } = await changeNotificationSettings(client, change);
+    say(settingsToast(before, after));
+    if (!after.quiet.on || (times?.start === after.quiet.start && times.end === after.quiet.end)) setTimes(null);
+    setPrefs(after);
   });
 
   if (!prefs) return <ErrorText error={loadError} onRetry={load} />;
@@ -43,7 +54,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
               on={prefs[k.key]}
               label={k.label}
               disabled={save.busy}
-              onToggle={() => void save.run({ ...prefs, [k.key]: !prefs[k.key] })}
+              onToggle={() => void save.run((now) => ({ ...now, [k.key]: !prefs[k.key] }))}
             />
           </li>
         ))}
@@ -52,13 +63,13 @@ export function NotificationPrefs({ say }: { say: Say }) {
         <li className="set-cell">
           <span className="set-tx">
             Private titles
-            <small>{privateTitlesLine(prefs)}</small>
+            <small>{privateTitlesLine(prefs, push)}</small>
           </span>
           <Switch
             on={prefs.private_titles}
             label="Private titles"
-            disabled={save.busy}
-            onToggle={() => void save.run({ ...prefs, private_titles: !prefs.private_titles })}
+            disabled={save.busy || privateTitlesWait(prefs, push)}
+            onToggle={() => void save.run((now) => ({ ...now, private_titles: !prefs.private_titles }))}
           />
         </li>
         <li className="set-cell">
@@ -70,7 +81,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
             on={prefs.quiet.on}
             label="Quiet hours"
             disabled={save.busy}
-            onToggle={() => void save.run(withQuietHours(prefs, !prefs.quiet.on, zone))}
+            onToggle={() => void save.run((now) => withQuietHours(now, !prefs.quiet.on, zone))}
           />
         </li>
       </ul>
@@ -100,7 +111,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
             type="button"
             className="set-link"
             disabled={save.busy || !!issue || !times}
-            onClick={() => void save.run({ ...prefs, quiet: { ...prefs.quiet, start, end } })}
+            onClick={() => void save.run((now) => ({ ...now, quiet: { ...now.quiet, start, end } }))}
           >
             Save times
           </button>
