@@ -47,19 +47,23 @@ new in each request, so it is not a copy of the last one.
 - **The first time after a whole day with a switch that works.** The day begins when a server with the check on listens
   for the first time, for a new server and for an update. It is over when the server has been running for 24 hours *and*
   the clock is 24 hours further, whichever takes longer. Time while the server is stopped, can't take its address or has
-  lost its database does not count, and setting the clock does not shorten it. The server counts in steps of 10 minutes,
-  so a restart can add up to that.
+  lost its database does not count, and setting the clock does not shorten this day. The server counts in steps of 10
+  minutes, so a restart can add up to that.
 - **The day begins again** when the check is switched from off to on, after a start with the check off, in `log` mode or
-  without a key, after a [restore](#backups-and-copies), and in another database.
+  without a key, after a [restore](#backups-and-copies), and in another database. A server that starts with the check off
+  stores that before it listens. When its database can't store it, the server does not start, so that no later start takes
+  up the old day.
 - At the beginning the server makes its id and writes the earliest time of the first request to its log. **Admin →
   Server → Updates** shows the time with the switch, and the **Admin** item of the library's menu names the check once in
-  each admin's browser. The install scripts say it too, before the first start that has the check on. The day also runs
+  each admin's browser. The install scripts say it too, before the first start that has the check on. Two ways of updating
+  from a version before v0.3.8 don't: `./up.sh update` in a Compose folder, and `cadenza-server upgrade`. The day also runs
   while nobody has set up the server yet.
 - Then **once every 24 hours**, plus up to 30 minutes at random and up to 10 minutes until the server looks. It is one
   request per database: of several servers on one Postgres database only one runs at a time, and the others wait. After
-  the first request the day goes by the server's clock. A clock that is set back delays the next request by a day.
+  the first request the day goes by the server's clock alone: setting the clock can bring the next request forward, also
+  after one that failed, or delay it by up to a day.
 - A request ends after 10 seconds at the latest. It is written down before it leaves, so when it fails, or the server
-  stops during it, there is no retry before the next day.
+  stops during it, the next try is a day later by that clock.
 - It never delays the start of the server or a request of a person. Only the switch in the web app waits for it.
 
 The server keeps the id in its database only. It shows it to its admins in **Admin → Server**, and in [`log`
@@ -102,8 +106,8 @@ database, set it for each, or use the switch, which is kept in the database.
 
 The switch in the web app holds at once. A request leaves only after it is written down in the database, in one step with
 a look at the switch. When one is already on its way, from this server or from the one that had the database just before,
-the switch waits until it is over. Once it shows off, no request leaves any more. If the answer to the switch gets
-lost, the page asks the server again and shows what holds.
+the switch waits until it is over, and until then the page does not say off. Once it shows off, no request leaves any more.
+If the answer to the switch gets lost, the page shows no switch until the server has said what holds.
 
 ### Before the first start
 
@@ -116,8 +120,9 @@ curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/instal
 CADENZA_UPDATE_CHECK=off ./up.sh    # a new server, with the Compose stacks of v0.3.8 or later
 ```
 
-The scripts save the choice before the new version is in place. `up.sh` also asks Compose which value the server will
-get, from every file and variable Compose reads, and stops before it starts anything when that would be on.
+The scripts save the choice before the new version is in place. `up.sh` also asks Compose which value the server gets now
+and will get with the new version, from every file and variable Compose reads. When off would be lost, it stops before it
+pulls or starts anything. Whatever fails before the start, `.env` keeps the version from before, and your choice.
 
 With Homebrew, `docker run -e CADENZA_UPDATE_CHECK=off …` or a server of your own, use the table above before the start.
 
@@ -229,4 +234,6 @@ not see, because it stopped. The server knows only what came back, so these are 
   uses `HTTPS_PROXY` and `NO_PROXY` of its environment. Other calls of the server may read the same two variables, so list
   your S3 storage and other services in your network in `NO_PROXY`.
 - `http_401`: the clock of the server is more than an hour off, or the receiver does not know the key of this version.
+- `bad_answer`: something answered, but not with what the server takes for a version, such as the sign-in page of a network.
+- Any other `http_` with a number: the receiver, or a proxy on the way, had trouble or refused the request.
 - `http_409`: the clock went back to before the last request, or another server runs on a copy of this database.

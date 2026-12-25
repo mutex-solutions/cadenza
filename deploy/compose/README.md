@@ -105,8 +105,8 @@ both called `cadenza` are one stack: set `COMPOSE_PROJECT_NAME` in each folder's
 
 After its first whole day of running the server asks the project once a day for the newest version, and the project counts
 servers by it. **Admin → Server** turns that off, and so does `CADENZA_UPDATE_CHECK=off ./up.sh`, which keeps it in
-`.env`. `up.sh` asks Compose what the server will get, and starts nothing when `.env` says off and another file says
-on. A folder from before v0.3.8 passes neither variable to the server until it has the new stack files
+`.env`. `up.sh` asks Compose what the server will get, and pulls and starts nothing when your settings say off and the
+server would not see it. A folder from before v0.3.8 passes neither variable to the server until it has the new stack files
 ([Upgrade](#upgrade-stop-remove)).
 
 The RustFS stacks also set `CADENZA_S3_CORS=1`: at every start Cadenza sets the bucket's CORS rule so browsers on
