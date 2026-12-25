@@ -2,6 +2,7 @@ package library
 
 import (
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -69,10 +70,14 @@ func rowFiles(files []media.FileRef) *RowFiles {
 	return out
 }
 
+// nameEnding is an ending that says what a file is, as on its card
+// (fileKind in the apps): "report.2026" has none.
+var nameEnding = regexp.MustCompile(`^\.[0-9]*[a-z][a-z0-9]*$`)
+
 // fileExt is a file's extension without the dot, from its name, else its type.
 func fileExt(f media.FileRef) string {
-	if e := strings.TrimPrefix(path.Ext(f.Name), "."); e != "" && len(e) <= 8 {
-		return strings.ToLower(e)
+	if e := strings.ToLower(path.Ext(f.Name)); len(e) <= 9 && nameEnding.MatchString(e) {
+		return e[1:]
 	}
 	if _, sub, ok := strings.Cut(f.Type, "/"); ok && sub != "octet-stream" {
 		return sub

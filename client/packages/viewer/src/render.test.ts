@@ -297,6 +297,14 @@ describe("files", () => {
     expect(other.querySelector(".cz-file-status")!.textContent).toMatch(/unavailable/);
   });
 
+  it("a file card says what the file is, not how it is stored", () => {
+    const line = (name: string, type: string) =>
+      renderAttachment({ index: 0, file: ref(name, type) }, options()).querySelector(".cz-file-meta")!.textContent;
+    expect(line("notes.md", "application/octet-stream")).toBe("MD · 1.2 KB");
+    expect(line("spec.pdf", "application/pdf")).toBe("PDF · 1.2 KB");
+    expect(line("Makefile", "application/octet-stream")).toBe("File · 1.2 KB");
+  });
+
   it("says Download and downloads the signed file, with no blank tab, where files don't open in the app", async () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

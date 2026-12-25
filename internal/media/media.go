@@ -135,11 +135,18 @@ func ValidSHA256(s string) bool {
 	return err == nil
 }
 
+// maxNameBytes is the longest name most file systems take, so a downloaded
+// file can keep it.
+const maxNameBytes = 255
+
 // ValidName checks a display file name: a base name, no path parts.
 func ValidName(name string) error {
-	if name == "" || len(name) > 255 || name != filepath.Base(name) || name == "." || name == ".." ||
-		strings.ContainsAny(name, "/\\\x00") {
+	if name == "" || name != filepath.Base(name) || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
 		return kernel.Invalid("file name %q is not allowed", name).WithFix("use a plain file name without folders")
+	}
+	if len(name) > maxNameBytes {
+		return kernel.Invalid("file name %q is too long", name).
+			WithFix("shorten it to %d bytes; a letter with an accent takes two or three", maxNameBytes)
 	}
 	return nil
 }

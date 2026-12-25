@@ -28,6 +28,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: the Preview of a canvas shows a picture attached a moment ago as soon as the draft is saved.
 - Web, Phone: a computer you haven't used for long is "seen 2026-01-05", not "seen 2026-01-05 ago".
 - Server: a shared page names the server once for a sender without a name.
+- Server, CLI, Web, Phone: a file says what it is: its card shows "MD · 1 KB" instead of "application/octet-stream", and agents read `text/markdown`. A picture you upload is titled without its ending, so no more "IMG_0005.JPG".
 
 ### For admins and self-hosters
 

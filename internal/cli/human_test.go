@@ -196,7 +196,7 @@ func TestHumanAttachments(t *testing.T) {
 	var b strings.Builder
 	_ = human(&b, opened{Status: "readable", Version: 1, Post: &spec.PostView{ID: "p_1", Title: "Notes", Attachments: []spec.AttachmentView{
 		{Index: 0, Template: "note", Version: 1, Data: json.RawMessage(`{"template":"note","version":1,"slots":[{"name":"body","label":"Text","block":"text","value":{"md":"**Goal:** one step.\n\n**Next:** test."}}]}`)},
-		{Index: 1, File: &media.FileRef{SHA256: shaA, Name: "rules.md", Type: "text/markdown"}}}}})
+		{Index: 1, File: &media.FileRef{SHA256: shaA, Name: "rules.md", Type: media.TypeOctetStream}}}}})
 	want := `    Attachments:
       - note
         Text

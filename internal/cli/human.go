@@ -317,7 +317,7 @@ func writeAttachments(w io.Writer, indent string, list []any) {
 			continue
 		}
 		if a.File != nil {
-			fmt.Fprintf(w, "%s- %s (%s)\n", indent, orDefault(a.File.Name, a.File.SHA256), a.File.Type)
+			fmt.Fprintf(w, "%s- %s (%s)\n", indent, orDefault(a.File.Name, a.File.SHA256), a.File.Shown().Type)
 			continue
 		}
 		name := a.Template

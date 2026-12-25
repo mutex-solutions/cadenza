@@ -108,3 +108,17 @@ func TestOverLimit(t *testing.T) {
 		}
 	}
 }
+
+// A name can be too long though it has no folders; the message says which.
+func TestALongNameIsCalledLong(t *testing.T) {
+	if err := ValidName(strings.Repeat("ế", 85)); err != nil {
+		t.Errorf("255 bytes: %v", err)
+	}
+	err := ValidName(strings.Repeat("ế", 86))
+	if err == nil || !strings.Contains(err.Error(), "too long") {
+		t.Errorf("258 bytes: %v, want too long", err)
+	}
+	if err := ValidName("a/" + strings.Repeat("b", 300)); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Errorf("a path: %v, want not allowed", err)
+	}
+}

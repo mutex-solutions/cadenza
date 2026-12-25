@@ -1,4 +1,4 @@
-import { fileSize } from "@cadenza/app-state";
+import { fileKind, fileSize } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { connectPageLinks, sandboxSrcdoc, sendPage } from "./sandbox.ts";
@@ -116,7 +116,7 @@ function fileButton(ctx: Ctx, f: FileRef, text: string): { btn: HTMLButtonElemen
   return { btn, status };
 }
 
-/** A card with the file's name and size and a button to open or download it. */
+/** A card with the file's name, kind and size and a button to open or download it. */
 export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   const isPdf = f.type === "application/pdf";
   // Where the app opens files itself (the phone) a PDF opens; in a browser every file downloads, and the button says so.
@@ -132,7 +132,7 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
       "span",
       { class: "cz-file-info" },
       h(ctx.doc, "strong", { class: "cz-file-name", text: f.name }),
-      h(ctx.doc, "span", { class: "cz-file-meta", text: `${fileSize(f.size)} · ${f.type}` }),
+      h(ctx.doc, "span", { class: "cz-file-meta", text: `${fileKind(f)} · ${fileSize(f.size)}` }),
     ),
     btn,
     status,
