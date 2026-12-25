@@ -26,6 +26,9 @@ type PlaceMatch struct {
 	Repos      []string
 }
 
+// Empty is whether the word matches no name.
+func (m PlaceMatch) Empty() bool { return len(m.MachineIDs)+len(m.Agents)+len(m.Repos) == 0 }
+
 // Match returns stored keys for each word, even when it matches an agent's display name.
 func (p Places) Match(words []string, lower, agentLabel func(string) string) []PlaceMatch {
 	machines := make([]string, len(p.Machines))

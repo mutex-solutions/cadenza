@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"sync"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -38,10 +39,21 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 	// it, so a client following them misses nothing (it may see a change
 	// twice, which it applies once).
 	out := Page{AsOf: s.pub.Released(), Items: make([]Item, 0, limit)}
+	var counts func() ([]CountRow, error)
+	pageRead := func() {}
 	if after == nil {
-		f.Received = &ReceivedCount{}
+		// The counts are read beside the rows, as two statements and not one
+		// snapshot (see Pages): neither needs the other, but for the number of
+		// received copies, which the page hands over.
+		read := make(chan struct{})
+		pageRead = sync.OnceFunc(func() { close(read) })
+		f.Received = &ReceivedCount{PageRead: read}
+		var stop func()
+		counts, stop = beside(ctx, func(ctx context.Context) ([]CountRow, error) { return s.store.LibraryCounts(ctx, owner, f) })
+		defer stop()
 	}
 	rows, err := s.store.LibraryPage(ctx, owner, PageQuery{Filter: f, After: after, Limit: limit + 1})
+	pageRead()
 	if err != nil {
 		return Page{}, err
 	}
@@ -58,16 +70,39 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 			return Page{}, err
 		}
 	}
-	if after == nil {
-		// A second statement, not one snapshot with the rows (see Pages).
-		counts, err := s.store.LibraryCounts(ctx, owner, f)
+	if counts != nil {
+		rows, err := counts()
 		if err != nil {
 			return Page{}, err
 		}
-		c := FoldCounts(counts)
+		c := FoldCounts(rows)
 		out.Counts = &c
 	}
 	return out, nil
+}
+
+// beside runs read while the caller goes on. The caller gets its result from
+// wait, and a panic of it too, so that one request fails and not the server.
+// stop ends it early and returns when it has ended.
+func beside[T any](ctx context.Context, read func(context.Context) (T, error)) (wait func() (T, error), stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	var out T
+	var err error
+	var panicked any
+	go func() {
+		defer close(done)
+		defer func() { panicked = recover() }()
+		out, err = read(ctx)
+	}()
+	wait = func() (T, error) {
+		<-done
+		if panicked != nil {
+			panic(panicked)
+		}
+		return out, err
+	}
+	return wait, func() { cancel(); <-done }
 }
 
 // sessionIDs are the agent sessions with a row on the page, each once.

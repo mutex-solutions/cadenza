@@ -124,15 +124,19 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 // block names (the full-text index), or part of the name of the machine,
 // the agent or the repo (matched in Go beforehand: places[i] is word i's).
 // Every subquery is independent of the row, so the engine builds each set
-// once per query and a row costs a lookup per set.
+// once per query and a row costs a lookup per set. The words that match no
+// name share one set on SQLite.
 func (b *sqlBuilder) search(owner string, words []string, places []librarydomain.PlaceMatch) string {
-	conds := make([]string, len(words))
+	var conds, textOnly []string
 	for i, w := range words {
-		c := b.textMatch(owner, w)
-		if i < len(places) {
-			c += b.placeMatch(owner, places[i])
+		if i < len(places) && !places[i].Empty() {
+			conds = append(conds, "("+b.textMatch(owner, w)+b.placeMatch(owner, places[i])+")")
+			continue
 		}
-		conds[i] = "(" + c + ")"
+		textOnly = append(textOnly, w)
+	}
+	if len(textOnly) > 0 {
+		conds = append(conds, b.textMatch(owner, textOnly...))
 	}
 	return strings.Join(conds, " AND ")
 }
@@ -166,33 +170,38 @@ func (b *sqlBuilder) list(values []string) string {
 	return strings.Join(marks, ", ")
 }
 
-// textMatch is a title or block-name word starting with word, through each
-// engine's full-text index. The service only passes words SearchWords made,
-// but the store does not rely on it: word is split the same way, every part
-// must match, and a word with no letter or digit matches nothing. So no
-// quote, operator or column name in word ever reaches the engine's search
-// syntax.
-func (b *sqlBuilder) textMatch(owner, word string) string {
-	parts := library.SearchWords(word)
-	if len(parts) == 0 {
-		return "1 = 0"
+// textMatch is, for each of words, a title or block-name word starting with
+// it, through each engine's full-text index. The service only passes words
+// SearchWords made, but the store does not rely on it: a word is split the
+// same way, every part must match, and a word with no letter or digit matches
+// nothing. So no quote, operator or column name in it ever reaches the
+// engine's search syntax.
+func (b *sqlBuilder) textMatch(owner string, words ...string) string {
+	var parts []string
+	for _, w := range words {
+		p := library.SearchWords(w)
+		if len(p) == 0 {
+			return "1 = 0"
+		}
+		parts = append(parts, p...)
+	}
+	return b.indexMatch(owner, parts)
+}
+
+// indexMatch is a title or block-name word starting with each of parts, which
+// hold no ASCII but letters and digits, so they cannot end the quotes around
+// them.
+func (b *sqlBuilder) indexMatch(owner string, parts []string) string {
+	if b.d == SQLite {
+		// Each thread's index row is numbered with threads.search_key.
+		return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(`"`+strings.Join(parts, `"* AND "`)+`"*`) + ")"
 	}
 	conds := make([]string, len(parts))
 	for i, p := range parts {
-		conds[i] = b.indexMatch(owner, p)
+		conds[i] = "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.arg(owner) + " AND " + SearchVector +
+			" @@ CAST(" + b.arg("'"+p+"':*") + " AS tsquery))"
 	}
 	return "(" + strings.Join(conds, " AND ") + ")"
-}
-
-// indexMatch is a title or block-name word starting with part, which holds
-// no ASCII but letters and digits, so it cannot end the quotes around it.
-func (b *sqlBuilder) indexMatch(owner, part string) string {
-	if b.d == Postgres {
-		return "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.arg(owner) + " AND " + SearchVector +
-			" @@ CAST(" + b.arg("'"+part+"':*") + " AS tsquery))"
-	}
-	// SQLite numbers each thread's index row with threads.search_key.
-	return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(`"`+part+`"*`) + ")"
 }
 
 // SearchVector is the Postgres search document. It must stay exactly the

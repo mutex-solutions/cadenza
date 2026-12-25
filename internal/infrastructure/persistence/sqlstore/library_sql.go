@@ -25,6 +25,8 @@ const (
 	factApproved = `(t.status = '` + librarydomain.ThreadApproved + `')`
 	// factUnread: changed since the owner last looked (library.Thread.Unread).
 	factUnread = `(t.updated_at > t.read_at)`
+	// factAsked: a question on it is open.
+	factAsked = `t.open_questions > 0`
 	// factPublic: a public copy on a share host that was not removed.
 	factPublic = `EXISTS (SELECT 1 FROM sent_copies sc WHERE sc.owner_id = t.owner_id AND sc.artifact_id = t.id
   AND sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL)`
@@ -56,29 +58,59 @@ LIMIT ` + b.arg(q.Limit)
 }
 
 // LibraryCountsSQL is the query that counts the library per machine, client
-// and author, with and without the filter. The whole library is one pass
-// over the owner's rows, in machine order on an index that holds every
-// column it reads; with a filter, the matching rows are a second pass. Each
-// pass is grouped on its own and the machines joined to the groups, not the rows;
-// the caller adds up the rows of the same group (library.FoldCounts). It
-// runs as its own statement, not with LibraryPageSQL in one snapshot (see
+// and author, with and without the filter: one pass over the owner's rows, in
+// machine order on an index that holds every column it reads, asking the
+// filter once a row. The machines are joined to the groups, not the rows; the
+// caller adds up the rows of the same group (library.FoldCounts). It runs as
+// its own statement, not with LibraryPageSQL in one snapshot (see
 // library.Pages).
 func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any) {
 	b := &sqlBuilder{d: d}
-	fb := &sqlBuilder{d: d}
-	filter := fb.filter(owner, f)
-	// Arguments follow their marks, in the order the text is written.
-	all := counts{total: "COUNT(*)", needsYou: sum(b.needsYou(owner, f.Now)), starred: sum(b.starred(owner)), matching: "0", matchingNeedsYou: "0"}
-	// Unfiltered, every row matches: one pass counts both.
-	all.everyMatches = filter == ""
-	sql := all.pass(b.base(owner, f.Archived))
-	if filter != "" {
-		matches := counts{total: "0", needsYou: "0", starred: "0", matching: "COUNT(*)", matchingNeedsYou: sum(b.needsYou(owner, f.Now))}
-		sql += "\nUNION ALL\n" + matches.pass(b.base(owner, f.Archived)+filter)
-		b.args = append(b.args, fb.args...)
+	needsYou := func() string {
+		return "(" + factAsked + " OR " + anyOf(func() string { return b.wantsReadIDs(owner, f.Now) }) + ")"
 	}
-	return b.finish(sql), b.args
+	keptRow := func() string { return "CASE WHEN " + needsYou() + " THEN " + oneNeedsYou + " + 1 ELSE 1 END" }
+	where := func() string { return b.base(owner, f.Archived) }
+	// Arguments follow their marks, in the order the text is written.
+	totals := "COUNT(*) AS total, " + count(needsYou()) + " AS needs_you, " + count(anyOf(func() string { return b.starredIDs(owner) })) + " AS starred"
+	matching := "g.kept & (" + oneNeedsYou + " - 1), g.kept / " + oneNeedsYou
+	var passes string
+	switch {
+	case (&sqlBuilder{d: d}).filter(owner, f) == "":
+		matching = "g.total, g.needs_you" // every row matches
+		passes = countPass(totals+", 0 AS kept", where())
+	case f.MachineID != "" || f.SessionID != "":
+		// An index finds these rows: reading them on their own costs less
+		// than asking every row.
+		passes = countPass(totals+", 0 AS kept", where()) + "\nUNION ALL\n" +
+			countPass("0 AS total, 0 AS needs_you, 0 AS starred, "+addUp(keptRow()), where()+b.filter(owner, f))
+	default:
+		passes = countPass(totals+", "+addUp("CASE WHEN 1 = 1"+b.filter(owner, f)+" THEN "+keptRow()+" ELSE 0 END"), where())
+	}
+	return b.finish(`SELECT g.machine_id, COALESCE(m.name, ''), COALESCE(m.created_at, 0), g.client_name, g.author, g.total, g.needs_you,
+  g.starred, ` + matching + `
+FROM (` + passes + `) g
+LEFT JOIN machines m ON m.id = g.machine_id`), b.args
 }
+
+// oneNeedsYou is one row that needs the owner in the column kept, which holds
+// two counts so that a pass asks the filter once a row: the rows kept, and
+// from this bit up those of them that need the owner.
+const oneNeedsYou = "4294967296"
+
+// countPass groups the owner's rows where holds by machine, client and author,
+// in the order of the index threads_owner_counts (no sort).
+func countPass(columns, where string) string {
+	return `SELECT t.machine_id, t.client_name, ` + factAuthor + ` AS author, ` + columns + `
+  FROM threads t WHERE ` + where + ` GROUP BY t.machine_id, t.client_name, ` + factAuthor
+}
+
+func addUp(kept string) string { return "CAST(SUM(" + kept + ") AS BIGINT) AS kept" }
+
+// count is how many rows cond holds for; over many rows it costs less than sum.
+func count(cond string) string { return "COUNT(CASE WHEN " + cond + " THEN 1 END)" }
+
+func sum(cond string) string { return "SUM(" + boolean(cond) + ")" }
 
 // LibrarySessionCountsSQL is the query that counts the agents' unstarred
 // artifacts of each session in ids: how many, how many the owner has not
@@ -92,27 +124,3 @@ FROM threads t WHERE ` + b.base(owner, f.Archived) + ` AND ` + factAuthor + ` = 
 GROUP BY t.session_id`
 	return b.finish(sql), b.args
 }
-
-type counts struct {
-	total, needsYou, starred, matching, matchingNeedsYou string
-	// everyMatches: there is no filter, so the matching counts are the
-	// totals, read from them rather than worked out again.
-	everyMatches bool
-}
-
-// pass groups the owner's rows where holds by machine, client and author, in
-// the order of the index threads_owner_counts (no sort).
-func (c counts) pass(where string) string {
-	matching := "g.matching, g.matching_needs_you"
-	if c.everyMatches {
-		matching = "g.total, g.needs_you"
-	}
-	return `SELECT g.machine_id, COALESCE(m.name, ''), COALESCE(m.created_at, 0), g.client_name, g.author, g.total, g.needs_you,
-  g.starred, ` + matching + `
-FROM (SELECT t.machine_id, t.client_name, ` + factAuthor + ` AS author, ` + c.total + ` AS total, ` + c.needsYou + ` AS needs_you, ` +
-		c.starred + ` AS starred, ` + c.matching + ` AS matching, ` + c.matchingNeedsYou + ` AS matching_needs_you
-  FROM threads t WHERE ` + where + ` GROUP BY t.machine_id, t.client_name, ` + factAuthor + `) g
-LEFT JOIN machines m ON m.id = g.machine_id`
-}
-
-func sum(cond string) string { return "SUM(" + boolean(cond) + ")" }

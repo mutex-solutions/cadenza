@@ -47,9 +47,7 @@ func (q *Queries) GetBlockNames(ctx context.Context, arg GetBlockNamesParams) (s
 const libraryPlaces = `-- name: LibraryPlaces :many
 SELECT 'machine' AS kind, m.id AS value, m.name FROM machines m WHERE m.owner_id = ?1
 UNION ALL
-SELECT DISTINCT 'agent', s.agent, '' FROM agent_sessions s WHERE s.owner_id = ?1
-UNION ALL
-SELECT DISTINCT 'repo', r.repo, '' FROM agent_sessions r WHERE r.owner_id = ?1
+SELECT DISTINCT 'session', s.agent, s.repo FROM agent_sessions s WHERE s.owner_id = ?1
 `
 
 type LibraryPlacesRow struct {
@@ -58,7 +56,8 @@ type LibraryPlacesRow struct {
 	Name  string
 }
 
-// The owner's machine names, agents and repos, which search matches in Go.
+// The owner's machine names, and each agent with each repo it worked in
+// (value and name), which search matches in Go.
 func (q *Queries) LibraryPlaces(ctx context.Context, ownerID string) ([]LibraryPlacesRow, error) {
 	rows, err := q.db.QueryContext(ctx, libraryPlaces, ownerID)
 	if err != nil {

@@ -125,14 +125,14 @@ func (a libraryStore) LibrarySessionCounts(ctx context.Context, owner kernel.Own
 
 // countShares counts the accepted copies, and those the filter keeps.
 func (a libraryStore) countShares(ctx context.Context, owner kernel.OwnerID, f library.Filter) (library.ReceivedCount, error) {
-	if f.Received != nil && f.Received.Known {
-		return *f.Received, nil
+	if n, known, err := f.Received.Wait(ctx); known || err != nil {
+		return n, err
 	}
 	var n library.ReceivedCount
 	if couldHaveShares(f) && len(f.Words) > 0 {
 		err := a.eachShare(ctx, owner, nil, 0, func(r sharedRow) bool {
 			n.Total++
-			if titleHasWords(r.title, f.Words) {
+			if searchtext.StartsWords(r.title, f.Words) {
 				n.Matching++
 			}
 			return true
@@ -164,8 +164,12 @@ func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerI
 	}
 	err := a.eachShare(ctx, owner, q.After, limit, func(r sharedRow) bool {
 		if !search {
-			n.Total = r.total
-		} else if n.Total++; !titleHasWords(r.title, q.Filter.Words) {
+			n.Total, n.Matching = r.total, r.total
+			out = append(out, r.pageRow(owner))
+			return true
+		}
+		n.Total++
+		if !searchtext.StartsWords(r.title, q.Filter.Words) {
 			return true
 		}
 		n.Matching++
@@ -175,17 +179,13 @@ func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerI
 		return count || len(out) < q.Limit
 	})
 	if count && err == nil {
-		if !search {
-			n.Matching = n.Total
-		}
-		n.Known = true
-		*q.Filter.Received = n
+		q.Filter.Received.Total, q.Filter.Received.Matching, q.Filter.Received.Known = n.Total, n.Matching, true
 	}
 	return out, err
 }
 
-// sharedRow is what the library reads of a copy, and how many copies there are
-// (0 when all are read).
+// sharedRow is what the library reads of a copy, and how many copies there
+// are, which only a first page tells.
 type sharedRow struct {
 	id, slug, title, kind   string
 	posts, created, updated int64
@@ -237,18 +237,6 @@ func couldHaveShares(f library.Filter) bool {
 	return f.Who == "" || f.Who == librarydomain.WhoAll || f.Who == librarydomain.WhoShared
 }
 
-// titleHasWords is whether each word starts a word of title, as the search
-// index would find it.
-func titleHasWords(title string, words []string) bool {
-	index := " " + searchtext.Index(title)
-	for _, w := range words {
-		if !strings.Contains(index, " "+w) {
-			return false
-		}
-	}
-	return true
-}
-
 // LibraryPlaces lists the owner's machines, agents and repos.
 func (a libraryStore) LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error) {
 	rows, err := a.q.LibraryPlaces(ctx, string(owner))
@@ -256,14 +244,19 @@ func (a libraryStore) LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (
 		return librarydomain.Places{}, wrap(err, "list places")
 	}
 	var p librarydomain.Places
+	agents, repos := map[string]bool{}, map[string]bool{}
 	for _, r := range rows {
-		switch r.Kind {
-		case "machine":
+		if r.Kind == "machine" {
 			p.Machines = append(p.Machines, librarydomain.Place{ID: r.Value, Name: r.Name})
-		case "agent":
-			p.Agents = append(p.Agents, r.Value)
-		default:
-			p.Repos = append(p.Repos, r.Value)
+			continue
+		}
+		if agent := r.Value; !agents[agent] {
+			agents[agent] = true
+			p.Agents = append(p.Agents, agent)
+		}
+		if repo := r.Name; !repos[repo] {
+			repos[repo] = true
+			p.Repos = append(p.Repos, repo)
 		}
 	}
 	return p, nil
