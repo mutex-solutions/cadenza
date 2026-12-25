@@ -203,7 +203,7 @@ export class LibraryStore {
       const { gone, back } = this;
       const open = v.open && !gone.has(v.open.id) ? v.open : undefined;
       let view = had
-        ? holdView(v, fresh, { now: this.now(), need, gone: new Set([...gone, ...left]), back })
+        ? holdView(v, fresh, { now: this.now(), need, gone: new Set([...gone, ...left]), back, by: this.order() })
         : sortView({ ...EMPTY_VIEW, ...fresh, open, turn: v.turn }, this.now());
       // What was removed while this was asked for can still be in the answer: only the next one forgets it.
       for (const id of settled) gone.delete(id);
@@ -339,8 +339,12 @@ export class LibraryStore {
     this.show({ ...this.state.view, open: { ...row, unread: false } });
   }
 
-  /** Something changed on the server (the live stream): fetch again once things settle. */
-  changed(): void {
+  /**
+   * Something changed on the server (the live stream): fetch again once things settle. mine: the artifact, when it was
+   * written here: it doesn't wait behind the New button. One you removed since stays gone.
+   */
+  changed(mine?: string): void {
+    if (mine && !this.gone.has(mine)) this.back.add(mine);
     this.schedule();
   }
 
@@ -364,6 +368,11 @@ export class LibraryStore {
   archived(id: string, on: boolean): void {
     if (on === this.state.filters.also.includes("archived")) this.returned(id);
     else this.removed(id);
+  }
+
+  /** How the rows are grouped on screen: a search or a filter shows one flat list. */
+  private order(): GroupBy {
+    return hasBoxes(this.state.filters, this.state.groupBy) ? this.state.groupBy : "none";
   }
 
   private schedule(): void {

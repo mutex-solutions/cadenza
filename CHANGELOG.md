@@ -97,6 +97,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: pulling the library down without a connection ends with "Can't reach" and the source's name. "Up to date" shows only when every server answered.
 - Phone: a source is called Local or Public only once its server has said which. A Public one was called Local until then.
 - Phone: the library goes on loading by itself when a page lands in folded sessions, as on the web. Work older than three days waits for you.
+- Web, Phone: a note you write is in the library at once, at its place. It waited behind "1 new · Show", which is now only for what others and your other devices add. On the phone, rows that come in above the ones you read no longer push them down.
 - Phone: starring from a row's menu says "Starred" or "Unstarred", or that it did not work.
 - Web, Phone: when no answer comes after you star something, the message says that it may have gone through, and of several quick taps on the phone the last one counts.
 - Phone: with a screen reader, Back from an artifact returns to the row you opened.

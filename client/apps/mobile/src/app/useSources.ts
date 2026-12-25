@@ -170,8 +170,9 @@ function useConnections(
           void signedOut(id, true);
           void forget(out[id], diskOf(id));
         },
-        onChange: (id, kind, e) => {
-          void libraryRef.current?.reload(id);
+        onOwn: (id, artifactId) => void libraryRef.current?.reload(id, artifactId),
+        onChange: (id, kind, e, own) => {
+          void libraryRef.current?.reload(id, own);
           changes.notify(id, kind, e);
         },
         onResync: (id) => {

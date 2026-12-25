@@ -456,6 +456,30 @@ describe("SourceRegistry", () => {
     r.stop();
   });
 
+  it("shows a note written here on another source without the New button", async () => {
+    const net = servers();
+    let items: object[] = [{ id: "t1", updated_at: 1, groups: { client: "yours", author: "yours" } }];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/api/v1/library") return Response.json({ items });
+      if (pathname.endsWith("/publish")) return Response.json({ artifact_id: "note", post_id: "p1", version: 1 });
+      return net.fetch(input, init);
+    };
+    const s = shelf();
+    const { r } = registry({ ...net, fetch }, s);
+    r.setEnabled(true);
+    r.add(A);
+    s.setItem("cadenza.source-token.a.example", "a-refresh-0");
+    r.start();
+    const scope = await vi.waitFor(() => r.scope("a.example") ?? expect.fail("not connected"));
+    await vi.waitFor(() => expect(scope.library.getState().ready).toBe(true));
+    items = [{ id: "note", updated_at: 2, groups: { client: "yours", author: "yours" } }, ...items];
+    await scope.client.call("draft-publish", { params: { id: "d1" }, query: { keep: true } });
+    await vi.waitFor(() => expect(scope.library.getState().items.map((i) => i.id)).toEqual(["note", "t1"]));
+    expect(scope.library.getState().view.waiting).toEqual([]);
+    r.stop();
+  });
+
   it("gives other sources the search and chips, never this server's machine or session", () => {
     expect(sourceFilters({ ...NO_FILTERS, q: "plan", need: true, machine: "vm0", session: "s1" })).toEqual({
       ...NO_FILTERS,

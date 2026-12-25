@@ -350,9 +350,13 @@ export class SourcesLibraryStore {
     this.own.read(id, artifactId);
   }
 
-  /** Quietly brings one source (or every source) up to date: rows keep their place, new ones wait for the New button. */
-  async reload(id?: string): Promise<void> {
+  /**
+   * Quietly brings one source (or every source) up to date: rows keep their place, new ones wait for the New button.
+   * mine: an artifact written on this phone, which doesn't wait. One you removed since stays gone.
+   */
+  async reload(id?: string, mine?: string): Promise<void> {
     if (id === undefined) return void (await this.reloadAll());
+    if (mine && !this.gone.has(`${id}/${mine}`)) this.back.add(`${id}/${mine}`);
     const conn = this.conns.find((c) => c.source.id === id);
     if (conn) await this.loadFirst(conn, this.gen);
   }
@@ -434,6 +438,7 @@ export class SourcesLibraryStore {
       }
       if (current) keepBrought(fresh, same?.view, current.view);
       const at = this.now();
+      const by = isFiltering(this.state.filter) ? "none" : this.groupBy;
       const hold = !!current && !current.fromKept && !sort;
       const mine = (set: Set<string>) => new Set([...set].filter((k) => k.startsWith(`${id}/`)).map((k) => k.slice(id.length + 1)));
       const gone = new Set([...mine(this.gone), ...left]);
@@ -441,7 +446,7 @@ export class SourcesLibraryStore {
       const view = this.own.on(
         id,
         hold
-          ? holdView(current.view, fresh, { now: at, need, gone, back: mine(this.back) })
+          ? holdView(current.view, fresh, { now: at, need, gone, back: mine(this.back), by })
           : sortView({ ...EMPTY_VIEW, ...fresh, open, turn: now?.view.turn ?? 0 }, at),
       );
       // What was removed while this was asked for can still be in the answer: only the next one forgets it.
