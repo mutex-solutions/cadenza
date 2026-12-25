@@ -84,19 +84,8 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 			return AgentShareOutput{}, err
 		}
 	}
-	if req.Status == sharingdomain.RequestOpen {
-		if err := req.ClaimAllow(now); err != nil {
-			return AgentShareOutput{}, err
-		}
-		ok, err := s.d.Store.ClaimPublishRequest(ctx, owner, req.ID, now, req.Version)
-		if err != nil {
-			return AgentShareOutput{}, err
-		}
-		if !ok {
-			return AgentShareOutput{}, kernel.Conflict("this request was already answered")
-		}
-	} else if req.DecidedAt.IsZero() {
-		req.DecidedAt = now
+	if err := s.markAllowed(ctx, owner, req, now); err != nil {
+		return AgentShareOutput{}, err
 	}
 	if !sent {
 		if out, err = s.carryOut(ctx, req, snap, sentID); err != nil {
@@ -107,6 +96,28 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 		return AgentShareOutput{}, err
 	}
 	return out, nil
+}
+
+// markAllowed stores that an open request is being carried out; one a
+// crash left that way keeps its mark.
+func (s *Service) markAllowed(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest, now time.Time) error {
+	if req.Status != sharingdomain.RequestOpen {
+		if req.DecidedAt.IsZero() {
+			req.DecidedAt = now
+		}
+		return nil
+	}
+	if err := req.ClaimAllow(now); err != nil {
+		return err
+	}
+	ok, err := s.d.Store.ClaimPublishRequest(ctx, owner, req.ID, now, req.Version)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return kernel.Conflict("this request was already answered")
+	}
+	return nil
 }
 
 // shownVersion is the version an allow sends: the latest, when that is the

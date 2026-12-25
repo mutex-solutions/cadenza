@@ -67,11 +67,7 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 		return SentCopy{}, err
 	}
 	now := s.d.Clock.Now()
-	sent := sharingdomain.NewSent(original(m.owner, m.artifactID, m.snap), sharingdomain.AudiencePerson, m.in.Sync, now)
-	if m.sentID != "" {
-		sent.ID = m.sentID
-	}
-	sent.To, sent.SentBy, sent.MachineID, sent.SyncSet = to, m.sentBy, m.machineID, true
+	sent := m.toPerson(to, now)
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", m.artifactID, m.snap).Origin, now)
@@ -110,6 +106,17 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	}
 	s.sendMail(ctx, mail)
 	return s.sentWire(ctx, sent, "")
+}
+
+// toPerson is the record of a copy sent to a person here, under the id of
+// the copy it finishes when there is one.
+func (m sending) toPerson(to string, now time.Time) *sharingdomain.Sent {
+	sent := sharingdomain.NewSent(original(m.owner, m.artifactID, m.snap), sharingdomain.AudiencePerson, m.in.Sync, now)
+	if m.sentID != "" {
+		sent.ID = m.sentID
+	}
+	sent.To, sent.SentBy, sent.MachineID, sent.SyncSet = to, m.sentBy, m.machineID, true
+	return sent
 }
 
 // chooseHost names the source of a send that names none.

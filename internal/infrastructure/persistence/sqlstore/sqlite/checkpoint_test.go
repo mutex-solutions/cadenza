@@ -234,7 +234,11 @@ func scanUntil(ctx context.Context, t *testing.T, s *Store, slowest *atomic.Int6
 			return
 		}
 		took := int64(time.Since(began))
-		for old := slowest.Load(); took > old && !slowest.CompareAndSwap(old, took); old = slowest.Load() {
+		for {
+			old := slowest.Load()
+			if took <= old || slowest.CompareAndSwap(old, took) {
+				break
+			}
 		}
 	}
 }
