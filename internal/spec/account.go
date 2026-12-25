@@ -274,3 +274,34 @@ type ExportStatus struct {
 	// import leaves them out.
 	Missing int `json:"missing_files"`
 }
+
+// States of the daily update check (UpdateCheck.State).
+const (
+	UpdateCheckOn     = "on"
+	UpdateCheckOff    = "off"     // switched off in the web app
+	UpdateCheckEnvOff = "env_off" // CADENZA_UPDATE_CHECK or DO_NOT_TRACK
+	UpdateCheckLog    = "log"     // the request goes to the log only
+	UpdateCheckNoKey  = "no_key"  // not a release of the project: it never asks
+)
+
+// UpdateCheck is the daily question for the newest version. Only on and off
+// can be switched.
+type UpdateCheck struct {
+	State string `json:"state"`
+	// Request is what this server sends, a line per part.
+	Request []string `json:"request,omitempty"`
+	// LastAt is the last request in Unix milliseconds; 0 when it never asked.
+	LastAt int64 `json:"last_at,omitempty"`
+	// LastResult is ok, unreachable, bad_answer or http_<status>; empty while
+	// a request is on its way.
+	LastResult string `json:"last_result,omitempty"`
+	// NewVersion is set when a newer version than this server's is out, and
+	// NewVersionURL is its release page.
+	NewVersion    string `json:"new_version,omitempty"`
+	NewVersionURL string `json:"new_version_url,omitempty"`
+}
+
+// UpdateCheckInput switches the daily update check.
+type UpdateCheckInput struct {
+	On bool `json:"on"`
+}

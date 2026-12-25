@@ -17,12 +17,21 @@ export function LibraryMenu() {
   const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);
   const [admin, setAdmin] = useState(false);
+  // Told to admins only; the version is for the Admin item's hint.
+  const [newVersion, setNewVersion] = useState<string>();
   useEffect(() => {
     client.call("me").then(
       (me) => setAdmin(isAdmin(me)),
       () => setAdmin(false),
     );
   }, [client]);
+  useEffect(() => {
+    if (!admin) return;
+    client.call("update-check").then(
+      (c) => setNewVersion(c.new_version),
+      () => undefined, // a server from before the check
+    );
+  }, [client, admin]);
   const sidebar = sidebarPref.use();
   const look = useLook();
   const webSources = useSources().enabled;
@@ -71,7 +80,12 @@ export function LibraryMenu() {
               {S.menu.settings}
             </MenuItem>
             {admin && (
-              <MenuItem hotkey="a" icon={<Icon name="lock" size={15} />} onSelect={run(() => navigate("/admin"))}>
+              <MenuItem
+                hotkey="a"
+                icon={<Icon name="lock" size={15} />}
+                hint={newVersion && `Version ${newVersion} is out`}
+                onSelect={run(() => navigate(newVersion ? "/admin/server" : "/admin"))}
+              >
                 Admin
               </MenuItem>
             )}

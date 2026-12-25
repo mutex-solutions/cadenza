@@ -2,6 +2,7 @@ import { fileSize } from "@cadenza/app-state";
 import type { Check, ServerStatus } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { ServerMode } from "./ServerMode.tsx";
+import { UpdateCheckSection } from "./UpdateCheckSection.tsx";
 import { useAdminStatus } from "./useAdminStatus.ts";
 import { useAdminVersion } from "./useAdminVersion.ts";
 
@@ -89,6 +90,7 @@ export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
         }}
       />
       {version && atLeast(version.server, "0.2.7") && <Health reloadKey={version} />}
+      {version && atLeast(version.server, "0.3.7") && <UpdateCheckSection />}
       <section className="set-section" aria-labelledby="about-server-title">
         <h2 id="about-server-title" className="set-lbl">
           This server

@@ -30,4 +30,5 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(account.Renderer), new(*markdown.Renderer)),
 	NewHostClient,
 	NewDiscovery,
+	NewUpdates,
 )

@@ -30,6 +30,9 @@ type Config struct {
 	// ImportMaxBytes caps an import's upload below MaxImportBytes; 0 for
 	// no lower cap.
 	ImportMaxBytes int64
+	// UpdateCheck is CADENZA_UPDATE_CHECK, off when DO_NOT_TRACK is set:
+	// UpdateCheckOn or UpdateCheckLog; anything else is off.
+	UpdateCheck string
 }
 
 // Deps are the Service's collaborators. Archive, Blobs, Mailer and Remover
@@ -43,8 +46,10 @@ type Deps struct {
 	Sweeper  BlobSweeper
 	Remover  Remover
 	Renderer Renderer
-	Clock    kernel.Clock
-	Config   Config
+	// Updates is nil in a build that can't sign the update check's request.
+	Updates Updates
+	Clock   kernel.Clock
+	Config  Config
 	// Log is for what goes wrong after an action succeeded; nil drops it.
 	Log *slog.Logger
 }
@@ -70,6 +75,9 @@ type Service struct {
 	signedUp, invited atomic.Int64
 	// syncMu orders merges of synced settings (settings_sync.go).
 	syncMu sync.Mutex
+	// updateMu is held while an update check's request is on its way
+	// (updatecheck.go).
+	updateMu sync.Mutex
 	// importing are the accounts with an import running (StartImport).
 	importMu  sync.Mutex
 	importing map[kernel.OwnerID]bool

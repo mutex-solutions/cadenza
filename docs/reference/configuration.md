@@ -104,6 +104,9 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 |---|---|---|---|
 | `CADENZA_TRUSTED_PROXIES` | empty: none | Both | Comma-separated addresses or CIDR ranges of your reverse proxies. Only their `X-Forwarded-For` is believed, so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server. |
 | `CADENZA_METRICS_TOKEN` | empty: `/metrics` off | Both | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
+| `CADENZA_UPDATE_CHECK` | `on` | Both | `on`, `off` or `log`. Once a day, and when it first starts, a release asks the Cadenza project for the newest version; the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). `off` sends nothing and wins over the switch in **Admin → Server**. `log` writes the request to the log instead of sending it. Any other value is `off`. |
+| `DO_NOT_TRACK` |  | Both | `1` turns the update check off, whatever the other settings say. |
+| `CADENZA_INSTALL_METHOD` |  | Both | The Docker Compose stacks set it to `compose`, which the update check sends. Any other value is ignored. |
 | `CADENZA_LOG_FORMAT` | `text` | Both | `text` or `json` (one object per line, for log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | Both | `debug`, `info`, `warn` or `error`. |
 

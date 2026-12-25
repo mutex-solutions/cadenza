@@ -180,6 +180,8 @@ A signed-in person: the web and phone apps.
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
 | `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, invites, quotas, reports and mode changes. |  | `AdminLog` |
 | `admin-status` | `GET /api/v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |
+| `update-check` | `GET /api/v1/admin/update-check` | admin | The daily update check: whether it is on, exactly what it sends, and a newer version if one is out. |  | `UpdateCheck` |
+| `update-check-set` | `POST /api/v1/admin/update-check` | admin | Switch the daily update check. Refused when the server's environment sets it. | `UpdateCheckInput` | `UpdateCheck` |
 | `connection-start` | `POST /api/v1/connections` | owner-only | Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there. | `ConnectionStartInput` | `ConnectionStart` |
 | `connection-status` | `GET /api/v1/connections/{id}` | owner-only | Whether the source confirmed a connection this server started; connected adds it as a share host. |  | `ConnectionStart` |
 | `connection-pending` | `GET /api/v1/connections/pending/{code}` | owner-only | The server waiting with a code, for the confirm page. |  | `PendingConnection` |

@@ -261,6 +261,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	start(s.sweep)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
+	start(func(ctx context.Context) { s.accounts.RunUpdateCheck(ctx, s.log) })
 	if s.discovery != nil {
 		start(s.discovery.Run)
 	}
