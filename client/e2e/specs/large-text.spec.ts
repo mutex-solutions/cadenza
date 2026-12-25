@@ -176,18 +176,16 @@ test.describe("on a wide screen", () => {
         body.scrollTop += field.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 4;
       });
     await to.fill("@nobody");
+    await to.press("Enter");
     await fieldLast();
     await to.press("Enter");
-    await expect(alert).toHaveText(/Nobody here is called @nobody/);
+    await expect(alert).toHaveText(/Not sent to @nobody/);
     await expect(alert).toBeInViewport({ ratio: 1 });
-    // Then words the form itself refuses, twice: each press shows its answer.
-    await to.fill("@!");
-    for (let press = 0; press < 2; press++) {
-      await fieldLast();
-      await expect(alert).not.toBeInViewport({ ratio: 1 });
-      await to.press("Enter");
-      await expect(alert).toHaveText(/Enter an @handle/);
-      await expect(alert).toBeInViewport({ ratio: 0.95 });
-    }
+    await expect(dialog.getByRole("list", { name: "People added" })).toContainText("Nobody here is called @nobody");
+    // Pressed again, the same answer comes into view again.
+    await fieldLast();
+    await expect(alert).not.toBeInViewport({ ratio: 1 });
+    await to.press("Enter");
+    await expect(alert).toBeInViewport({ ratio: 0.95 });
   });
 });

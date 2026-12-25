@@ -108,7 +108,7 @@ export function ShareDialog({
           {rows.map(row)}
         </ul>
       </section>
-      {data && <SendSection id={id} here={here} hosts={data.hosts} copies={data.copies} version={version} onDone={load} />}
+      {data && <SendSection id={id} here={here} data={data} version={version} onDone={load} />}
       <ErrorText error={error} />
     </Dialog>
   );
