@@ -5,6 +5,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.4.0 (unreleased)
 
+### Added
+
+- `/metrics` shows signs of abuse: new accounts by how the person joined (`cadenza_accounts_created_total`), emails sent
+  and failed (`cadenza_emails_total`), the number of accounts (`cadenza_accounts`) and the bytes they store together
+  (`cadenza_stored_bytes`). `deploy/hosted/monitoring/alerts.yml` has example alerts, and the runbook says what to do.
+
 ## v0.3.4 (unreleased)
 
 ### Added
