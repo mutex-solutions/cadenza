@@ -17,7 +17,6 @@ func agentArchiveTests() map[string]func(*testing.T, Store) {
 		"AgentsArchiveOthers": testAgentsArchiveOthers,
 		"UnsentMarks":         testUnsentMarks,
 		"ShareRequestWaits":   testShareRequestWaits,
-		"AskedSince":          testAskedSince,
 	}
 }
 
@@ -145,35 +144,6 @@ func testShareRequestWaits(t *testing.T, s Store) {
 		if got, err := s.Library().ShareRequestWaits(ctx, "o_someone_else", id, t0.Add(-time.Second)); err != nil || got {
 			t.Errorf("%s, another account: %v %v", status, got, err)
 		}
-	}
-}
-
-// testAskedSince: each session of the agent on the computer that asked after
-// the time, with its last question; what it took back doesn't count.
-func testAskedSince(t *testing.T, s Store) {
-	mID, asked := seed(t, s)
-	_, withdrew := seedOn(t, s, mID)
-	_, early := seedOn(t, s, mID)
-	_, elsewhere := seed(t, s)
-	ask := func(session, id, status string, at time.Time) {
-		t.Helper()
-		must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: id, Owner: owner, ThreadID: "t_1", SessionID: session, Text: "OK?", Status: status,
-			RetryID: id, CreatedAt: at}))
-	}
-	ask(asked, "q_1", librarydomain.QuestionAnswered, t0.Add(time.Minute))
-	ask(asked, "q_2", librarydomain.QuestionOpen, t0.Add(2*time.Minute))
-	ask(withdrew, "q_3", librarydomain.QuestionWithdrawn, t0.Add(time.Minute))
-	ask(early, "q_4", librarydomain.QuestionOpen, t0)
-	ask(elsewhere, "q_5", librarydomain.QuestionOpen, t0.Add(time.Minute))
-	a := library.Actor{Owner: owner, MachineID: mID, Agent: "claude-code"}
-	got, err := s.Library().AskedSince(ctx, a, t0)
-	must(t, err)
-	if len(got) != 1 || got[0].ID != asked || !got[0].AskedAt.Equal(t0.Add(2*time.Minute)) || !got[0].CreatedAt.Equal(t0) {
-		t.Fatalf("asked since: %+v", got)
-	}
-	a.Agent = "codex"
-	if got, err = s.Library().AskedSince(ctx, a, t0); err != nil || len(got) != 0 {
-		t.Fatalf("another agent: %+v %v", got, err)
 	}
 }
 

@@ -5,7 +5,7 @@ import { uploadFiles } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
 import { downloadToShare, shareFile } from "../../native/shareFile";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
-import { cadenzaFileName, ExportSheet } from "./ExportSheet";
+import { ExportSheet } from "./ExportSheet";
 import { OpenFileSheet } from "./OpenFileSheet";
 import { SaveCopySheet } from "./SaveCopySheet";
 
@@ -30,13 +30,6 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe("cadenzaFileName", () => {
-  it("slugs the title", () => {
-    expect(cadenzaFileName("Launch plan: Q1!")).toBe("launch-plan-q1.cadenza");
-    expect(cadenzaFileName("!!!")).toBe("artifact.cadenza");
-  });
-});
-
 describe("ExportSheet", () => {
   const exported = () =>
     fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", version: 1, note: "" }) });
@@ -58,6 +51,12 @@ describe("ExportSheet", () => {
     jest.replaceProperty(Platform, "OS", os);
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
     expect(screen.getByText(ways)).toBeTruthy();
+  });
+
+  it("keeps the letters of the title's language in the file's name", async () => {
+    await renderInApp(<ExportSheet id="t1" title="Kế hoạch" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    await waitFor(() => expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "kế-hoạch.cadenza"));
   });
 
   it("names the version shown and exports that one", async () => {

@@ -52,6 +52,12 @@ func newHTTPClient() *http.Client {
 	}}
 }
 
+// foreignRefusal is a refusal that is not the server's own: a proxy's page.
+type foreignRefusal struct{ err *kernel.Error }
+
+func (f *foreignRefusal) Error() string { return f.err.Error() }
+func (f *foreignRefusal) Unwrap() error { return f.err }
+
 // client calls the server as one agent session.
 type client struct {
 	a          *App
@@ -191,8 +197,8 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		if res.StatusCode >= 500 {
 			return kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server)
 		}
-		return kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
-			WithFix("check that %s is a Cadenza server", server)
+		return &foreignRefusal{kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
+			WithFix("check that %s is a Cadenza server", server)}
 	}
 	// Nothing, or a web page: something in between answered, such as a proxy.
 	// The server has an answer to every call, {} when there is nothing to say.

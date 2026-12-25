@@ -74,3 +74,21 @@ func TestCopyViewPlacesInlineFiles(t *testing.T) {
 		t.Errorf("below the summary: %+v %+v", v.Parts, v.Post)
 	}
 }
+
+// Without scripts a Markdown table scrolls in its own box, in the summary
+// and in a template's text, and the words "<table>" stay words.
+func TestMarkdownTablesScrollInTheirOwnBox(t *testing.T) {
+	html := markdown.New().Render("| A | B |\n|---|---|\n| 1 | 2 |\n\n`<table>`")
+	value, err := json.Marshal(map[string]string{"html": html})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{
+		{Template: "notes", Data: json.RawMessage(`{"slots":[{"name":"n","block":"text","value":` + string(value) + `}]}`)}}}}
+	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	for where, got := range map[string]string{"summary": string(v.Summary), "text": string(v.Parts[0].Slots)} {
+		if strings.Count(got, `<div class="table"><table>`) != 1 || strings.Count(got, "</table></div>") != 1 || !strings.Contains(got, "<code>&lt;table&gt;</code>") {
+			t.Errorf("%s: %s", where, got)
+		}
+	}
+}

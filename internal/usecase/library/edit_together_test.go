@@ -85,7 +85,7 @@ func TestAReaderCannotAddAVersion(t *testing.T) {
 	mustOK(t, err)
 	_, near := f.Session(t, f.mk, "session-2")
 	for name, a := range map[string]library.Actor{"with a grant to read": f.ed, "on the maker's computer": near} {
-		if c, err := f.Library.ReadArtifact(ctx, a, f.art); err != nil || c.CanEdit || c.Decisions != nil {
+		if c, err := f.Library.ReadArtifact(ctx, a, f.art, ""); err != nil || c.CanEdit || c.Decisions != nil {
 			t.Fatalf("%s: reads %+v, %v", name, c, err)
 		}
 		_, err := f.post(a, "mine", 1)
@@ -111,7 +111,7 @@ func TestAnEditorAddsAVersion(t *testing.T) {
 	_, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: f.firstPost(t), Kind: librarydomain.ReplyNote, Text: "for the maker"})
 	mustOK(t, err)
 	f.allowEdit(t, f.ed)
-	c, err := f.Library.ReadArtifact(ctx, f.ed, f.art)
+	c, err := f.Library.ReadArtifact(ctx, f.ed, f.art, "")
 	mustOK(t, err)
 	eq(t, "the editor reads", []any{c.CanEdit, c.Version}, []any{true, 1})
 	out, err := f.post(f.ed, "two", c.Version)
@@ -158,6 +158,9 @@ func TestAStaleBaseIsRefused(t *testing.T) {
 	var ke *kernel.Error
 	if !errors.As(err, &ke) || ke.ArtifactID != f.art {
 		t.Fatalf("the refusal does not name the artifact: %v", err)
+	}
+	if !strings.Contains(ke.Fix, "(CLI 0.3.5 or newer; `cadenza upgrade` updates an older one)") {
+		t.Fatalf("an older CLI is not told that it needs an upgrade: %q", ke.Fix)
 	}
 	_, err = f.post(f.a, "three", 1)
 	wantKind(t, "the maker from version 1", err, kernel.KindConflict, "")
@@ -372,7 +375,7 @@ func TestAfterClearAskAgain(t *testing.T) {
 	if c, err := f.Library.RequestAccess(ctx, next, f.art, "", true); err != nil || c.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("it asks again: %+v, %v", c, err)
 	}
-	if c, err := f.Library.ReadArtifact(ctx, makerNext, f.art); err != nil || c.CanEdit {
+	if c, err := f.Library.ReadArtifact(ctx, makerNext, f.art, ""); err != nil || c.CanEdit {
 		t.Fatalf("the maker's new session reads it and can't edit: %+v, %v", c, err)
 	}
 	if f.versions(t) != 3 {

@@ -110,7 +110,7 @@ func TestTheAskerOpensAnAttachedUpload(t *testing.T) {
 	sent, err := f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Text: "guide", Artifacts: []string{up.ArtifactID}})
 	mustOK(t, err)
 	eq(t, "who gets the answer", sent.To.SessionID, f.ed.SessionID)
-	if _, err := f.Library.ReadArtifact(ctx, f.ed, up.ArtifactID); err != nil {
+	if _, err := f.Library.ReadArtifact(ctx, f.ed, up.ArtifactID, ""); err != nil {
 		t.Errorf("the one that asked can't open the attached upload: %v", err)
 	}
 }

@@ -47,7 +47,7 @@ func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error
 			if row.owns(a) || policy.Decide(row.Artifact()) != permissiondomain.Read {
 				continue
 			}
-			v := row.NextSeq - 1
+			v := row.LatestVersion
 			out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
 				Title: row.Title, Text: fmt.Sprintf("%s: version %d", row.Title, v)})
 			if len(out) == maxUpdates {

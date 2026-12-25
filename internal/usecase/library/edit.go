@@ -269,26 +269,40 @@ func joinFiles(kept, added []media.FileRef) []media.FileRef {
 }
 
 // maxDecisions is how many of the owner's answers and comments a session
-// that can edit reads back with the artifact.
+// that can edit reads back with the artifact at a time.
 const maxDecisions = 200
 
 // decisions are the owner's answers and comments in t that their agent has
-// picked up, oldest first: the latest maxDecisions.
-func (s *Service) decisions(ctx context.Context, a Actor, t *Thread, posts []Post) ([]Decision, error) {
-	picked, err := s.store.PickedUp(ctx, a.Owner, t.ID, maxDecisions)
+// picked up, oldest first: the latest maxDecisions of them, or of those before
+// the one with the id before. older is the id to pass for the ones before
+// these, "" when there are none.
+func (s *Service) decisions(ctx context.Context, a Actor, t *Thread, posts []Post, before string) (out []Decision, older string, err error) {
+	picked, err := s.store.PickedUp(ctx, a.Owner, t.ID, before, maxDecisions+1)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, "", kernel.Invalid("%q is no decision on this artifact", before).
+			WithFix("pass the decisions_before that opening it gave, or open it without")
+	}
 	if err != nil || len(picked) == 0 {
-		return nil, err
+		return nil, "", err
+	}
+	if len(picked) > maxDecisions {
+		picked = picked[1:]
+		older = picked[0].ID
 	}
 	version := map[string]int{}
 	for i := range posts {
 		version[posts[i].ID] = posts[i].Seq
 	}
-	out := make([]Decision, 0, len(picked))
+	out = make([]Decision, 0, len(picked))
 	for i := range picked {
 		r := &picked[i]
-		out = append(out, Decision{ID: r.ID, Kind: r.Kind, Question: r.Question, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict,
+		d := Decision{ID: r.ID, Kind: r.Kind, Question: r.Question, Key: r.Key, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict,
 			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, PostID: r.PostID, Version: version[r.PostID],
-			ForAgent: r.ForAgent, ForMachine: r.ForMachine, Mine: r.SessionID == a.SessionID, CreatedAt: kernel.Millis(r.CreatedAt)})
+			ForAgent: r.ForAgent, ForMachine: r.ForMachine, Mine: r.SessionID == a.SessionID, CreatedAt: kernel.Millis(r.CreatedAt)}
+		if r.Asked {
+			d.QuestionID = r.QuestionID
+		}
+		out = append(out, d)
 	}
-	return out, nil
+	return out, older, nil
 }

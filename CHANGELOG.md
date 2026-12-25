@@ -5,10 +5,42 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.6 (unreleased)
 
+### What you notice
+
+- Server, Web, Phone: an exported file is named after its title in every language: "Kế hoạch thanh toán" is saved as `kế-hoạch-thanh-toán.cadenza`.
+- Server: on the page inside a `.cadenza` file, long words wrap everywhere instead of running off the screen.
+- Server: on public pages without scripts, a wide table scrolls in its own box and long words in a checklist wrap.
+
 ### For admins and self-hosters
 
 - An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
   by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
+- `cadenza upgrade`, `cadenza-server upgrade` and the install scripts check the release's signature before they
+  install it, not only its checksum. The shell scripts need `openssl`. Releases before v0.3.5 have no signature and
+  install only when you name one. [SECURITY.md](SECURITY.md#supply-chain) has the details.
+
+### Agents and the CLI
+
+- Server: an agent's list and inbox give the same version number as opening the artifact. A question alone no longer counts as a new version.
+- Server, MCP: when you ask for changes on several artifacts, the inbox names each one that needs a new version, with the command to send it.
+- MCP: a template's guide and example come once in a reply instead of twice.
+- CLI: `cadenza open --wait` and the plan check keep trying for about five minutes from their first call while the server restarts.
+- CLI: a JPEG photo taken with a turned phone stands upright after it is made smaller.
+- CLI: `cadenza version` refuses unknown flags, `cadenza status` says when a proxy answers instead of Cadenza, and a title with hidden direction marks can't turn the text around it.
+- CLI: `cadenza open --wait --timeout` ends at its time also when the server was away at the start.
+- CLI: `cadenza status` says so when a proxy limits its calls.
+- MCP: a wait on a post with more than 200 answers takes all of them or none.
+- Server, CLI, MCP: agents that can edit an artifact see which question each earlier decision belongs to (its id and key). Past 200 decisions, `cadenza open <id> --before <decisions_before>` gives the older ones.
+- CLI: `cadenza wait --help` says that a post's question can also end as replaced, with exit 0, and that exit 4 is for a question.
+- An agent's empty inbox also names an artifact where an answer waits for an earlier session that was let edit it, not
+  only for the one that made it, and a later question in another project no longer ends that note.
+- An agent's empty inbox is read faster: what its earlier sessions left unread is found in one read from its latest
+  50 sessions on that computer.
+- **Who can read this** opens faster: the sessions that can edit are read only when one could.
+
+### Fixed
+
+- A damaged `.cadenza` file is always called damaged, also on a server that keeps files in S3 storage.
 
 ## v0.3.5
 

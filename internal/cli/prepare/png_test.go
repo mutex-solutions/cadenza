@@ -197,6 +197,49 @@ func TestTurnedPNGStaysUpright(t *testing.T) {
 	}
 }
 
+// A phone writes a photo as its sensor lies and notes how to turn it.
+func TestTurnedJPEGStandsUpright(t *testing.T) {
+	var plain bytes.Buffer
+	if err := jpeg.Encode(&plain, testImage(400, 100), nil); err != nil {
+		t.Fatal(err)
+	}
+	segment := func(marker byte, data []byte) []byte {
+		return append(binary.BigEndian.AppendUint16([]byte{0xff, marker}, uint16(len(data)+2)), data...) //nolint:gosec // short test data
+	}
+	photo := func(segments ...[]byte) []byte {
+		return append(append(plain.Bytes()[:2:2], bytes.Join(segments, nil)...), plain.Bytes()[2:]...)
+	}
+	jfif, xmp := segment(0xe0, []byte("JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00")), segment(0xe1, []byte("http://ns.adobe.com/xap/1.0/\x00<x/>"))
+	exif := func(order binary.AppendByteOrder) []byte {
+		return segment(0xe1, append([]byte("Exif\x00\x00"), turnedExif(order)...))
+	}
+	for name, c := range map[string]struct {
+		raw  []byte
+		w, h int
+	}{
+		"big endian":             {photo(exif(binary.BigEndian)), 50, 200},
+		"little endian":          {photo(exif(binary.LittleEndian)), 50, 200},
+		"after other notes":      {photo(jfif, xmp, exif(binary.BigEndian)), 50, 200},
+		"after a fill byte":      {photo([]byte{0xff}, exif(binary.BigEndian)), 50, 200},
+		"no EXIF":                {photo(jfif, xmp), 200, 50},
+		"EXIF that says nothing": {photo(segment(0xe1, []byte("Exif\x00\x00MM"))), 200, 50},
+	} {
+		p, err := File(context.Background(), writeFile(t, "photo.jpg", c.raw), smallOpts)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if w, h := webpSize(t, checkRef(t, p)); w != c.w || h != c.h {
+			t.Errorf("%s: %dx%d, want %dx%d", name, w, h, c.w, c.h)
+		}
+		if w, h := webpSize(t, p.Preview.Data); (w < h) != (c.w < c.h) {
+			t.Errorf("%s: the preview is %dx%d", name, w, h)
+		}
+	}
+	for n := range 60 { // cut short anywhere, it is only not turned
+		jpegExif(photo(jfif, exif(binary.BigEndian))[:n])
+	}
+}
+
 func TestTurnedShowsEveryOrientation(t *testing.T) {
 	// Two pixels wide, three high: 1 2 / 3 4 / 5 6.
 	img := image.NewGray(image.Rect(0, 0, 2, 3))

@@ -9,66 +9,6 @@ import (
 	"context"
 )
 
-const askedSince = `-- name: AskedSince :many
-SELECT s.id, s.cwd, s.repo, s.created_at, CAST(MAX(q.created_at) AS BIGINT) AS asked_at
-FROM agent_sessions s JOIN questions q ON q.session_id = s.id AND q.owner_id = s.owner_id
-WHERE s.owner_id = $1 AND s.machine_id = $2 AND s.agent = $3
-  AND q.status <> 'withdrawn' AND q.created_at > $4
-GROUP BY s.id, s.cwd, s.repo, s.created_at
-ORDER BY s.created_at, s.id
-`
-
-type AskedSinceParams struct {
-	OwnerID   string
-	MachineID string
-	Agent     string
-	Since     int64
-}
-
-type AskedSinceRow struct {
-	ID        string
-	Cwd       string
-	Repo      string
-	CreatedAt int64
-	AskedAt   int64
-}
-
-// The sessions of one agent on one computer that asked something after since
-// and didn't take it back, with when each last did.
-func (q *Queries) AskedSince(ctx context.Context, arg AskedSinceParams) ([]AskedSinceRow, error) {
-	rows, err := q.db.QueryContext(ctx, askedSince,
-		arg.OwnerID,
-		arg.MachineID,
-		arg.Agent,
-		arg.Since,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AskedSinceRow{}
-	for rows.Next() {
-		var i AskedSinceRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Cwd,
-			&i.Repo,
-			&i.CreatedAt,
-			&i.AskedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const createAnswerReceipt = `-- name: CreateAnswerReceipt :exec
 INSERT INTO answer_receipts (owner_id, send_id, thread_id, fingerprint, result, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)

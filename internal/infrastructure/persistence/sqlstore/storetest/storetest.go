@@ -122,6 +122,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"UploadDoubleSubmit":     testUploadDoubleSubmit,
 		"PickUpTakeBack":         testPickUpAndTakeBack,
 		"ReviewsAndReads":        testReviewsAndReads,
+		"QuestionsAreNoVersions": testQuestionsAreNoVersions,
 		"Accounts":               testAccounts,
 		"Invites":                testInvites,
 		"ReportsAndLog":          testReportsAndLog,

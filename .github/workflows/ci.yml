@@ -118,15 +118,18 @@ jobs:
       - name: A patch release changes nothing native without a build of its own
         if: startsWith(github.base_ref || github.ref_name, 'release/v')
         run: go run ./cmd/cadenza-check patch -against "origin/${GITHUB_BASE_REF:-main}"
-      # shellcheck comes with the ubuntu runner.
+      # shellcheck and pwsh come with the ubuntu runner.
       - name: Installers and the phone check
         run: |
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
+            scripts/test-signing.sh scripts/test-install-release.sh \
             scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
           sh scripts/test-install.sh
-          pwsh -NoProfile -File scripts/test-install.ps1
+          CADENZA_TEST_AS=darwin sh scripts/test-install.sh
+          pwsh -NoLogo -NoProfile -File scripts/test-install-older.ps1
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
+          pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
           sh scripts/test-compose-up.sh
           sh scripts/test-modes-android.sh
       - name: Hosted alert rules

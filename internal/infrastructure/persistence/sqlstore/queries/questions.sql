@@ -13,13 +13,3 @@ SELECT * FROM answer_receipts WHERE owner_id = sqlc.arg(owner_id) AND send_id = 
 
 -- name: PurgeAnswerReceipts :exec
 DELETE FROM answer_receipts WHERE thread_id = sqlc.arg(thread_id) AND owner_id = sqlc.arg(owner_id);
-
--- name: AskedSince :many
--- The sessions of one agent on one computer that asked something after since
--- and didn't take it back, with when each last did.
-SELECT s.id, s.cwd, s.repo, s.created_at, CAST(MAX(q.created_at) AS BIGINT) AS asked_at
-FROM agent_sessions s JOIN questions q ON q.session_id = s.id AND q.owner_id = s.owner_id
-WHERE s.owner_id = sqlc.arg(owner_id) AND s.machine_id = sqlc.arg(machine_id) AND s.agent = sqlc.arg(agent)
-  AND q.status <> 'withdrawn' AND q.created_at > sqlc.arg(since)
-GROUP BY s.id, s.cwd, s.repo, s.created_at
-ORDER BY s.created_at, s.id;

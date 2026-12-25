@@ -217,7 +217,7 @@ cadenza archive t_123
 cadenza artifacts
 ```
 
-The open artifacts you can continue with --artifact.
+Open artifacts you can continue with --artifact.
 
 ### list
 
@@ -225,7 +225,7 @@ The open artifacts you can continue with --artifact.
 cadenza list
 ```
 
-What exists at your access level, each marked read or ask. Never content.
+What exists at your access level, marked read or ask. Never content.
 
 ### open
 
@@ -245,6 +245,7 @@ cadenza open t_123 --reason "need the checkout copy rules"
 |---|---|
 | `--reason` | yes |
 | `--timeout` | yes |
+| `--before` | yes |
 | `--wait` | no |
 | `--html` | no |
 | `--edit` | no |
@@ -425,7 +426,7 @@ Print the version.
 cadenza upgrade [--version V] [--check]
 ```
 
-Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports. Installed with Homebrew: brew upgrade cadenza. Running install.sh again also updates it in place.
+Replace this cadenza with the latest release, or --version V, after checking its signature and checksum. It never goes back to an older release; install.sh with CADENZA_VERSION does. --check only reports. Installed with Homebrew: brew upgrade cadenza. Running install.sh again also updates it in place.
 
 | Flag | Takes a value |
 |---|---|

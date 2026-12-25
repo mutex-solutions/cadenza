@@ -18,8 +18,8 @@ import (
 // `cadenza plan-check` as a PreToolUse hook on ExitPlanMode. It posts the
 // plan for review and holds the agent until the owner approves or asks for
 // changes. Exit 0 lets the agent go on (with "allow" when approved); exit 2
-// blocks and Claude Code shows stderr to the agent. If Cadenza is
-// unreachable it fails like any command (exit 5), which Claude Code treats
+// blocks and Claude Code shows stderr to the agent. If Cadenza stays
+// unreachable for about five minutes it fails like any command (exit 5), which Claude Code treats
 // as a non-blocking error: Cadenza never decides for the agent.
 
 const (
@@ -67,15 +67,20 @@ func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
 		f.values["session"] = []string{in.SessionID}
 		f.values["agent-name"] = []string{agentClaude}
 	}
-	c, err := a.agentClient(ctx, f)
+	deadline := time.Now().Add(limit)
+	c, _, err := a.waitClient(ctx, f, limit, forever)
 	if err != nil {
 		return err
 	}
-	questionID, err := a.postPlan(ctx, c, f, in.ToolInput.Plan)
+	var questionID string
+	err = a.untilBack(ctx, "posting the plan", deadline, !forever, func() (err error) {
+		questionID, err = a.postPlan(ctx, c, f, in.ToolInput.Plan)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	out, err := c.waitAnswer(ctx, questionID, limit, forever)
+	out, err := c.waitAnswer(ctx, questionID, max(time.Until(deadline), 0), forever)
 	if err != nil {
 		return err
 	}

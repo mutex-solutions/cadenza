@@ -3,7 +3,9 @@ package library_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -481,7 +483,32 @@ func TestAckSpecificReplies(t *testing.T) {
 	if len(resp.Items) != 1 || resp.Items[0].Text != "later note" {
 		t.Fatalf("only the unacknowledged note should remain: %+v", resp.Items)
 	}
-	if err := f.Library.AckReplies(ctx, f.a, 0, make([]string, 201)); !kernel.Is(err, kernel.KindInvalid) {
+	if err := f.Library.AckReplies(ctx, f.a, 0, make([]string, 2001)); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("too many ids accepted")
+	}
+}
+
+// Over 200 replies fit in one acknowledgement, and one that is gone leaves all
+// of them unread.
+func TestAckManyRepliesIsAllOrNone(t *testing.T) {
+	const many = 201
+	f := setup(t)
+	show, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "x", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	mustOK(t, err)
+	ids := make([]string, many)
+	for i := range ids {
+		rep, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: show.PostID, Kind: librarydomain.ReplyNote, Text: fmt.Sprintf("note %d", i)})
+		mustOK(t, err)
+		ids[i] = rep.ReplyID
+	}
+	if err := f.Library.AckReplies(ctx, f.a, 0, append(slices.Clone(ids), "r_gone")); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("an acknowledgement with a reply that is gone: %v", err)
+	}
+	if resp, err := f.Library.Responses(ctx, f.a); err != nil || len(resp.Items) == 0 || resp.Items[0].ID != ids[0] {
+		t.Fatalf("the first reply is marked as read: %+v %v", resp.Items, err)
+	}
+	mustOK(t, f.Library.AckReplies(ctx, f.a, 0, ids))
+	if resp, err := f.Library.Responses(ctx, f.a); err != nil || len(resp.Items) != 0 {
+		t.Fatalf("still unread: %+v %v", resp.Items, err)
 	}
 }

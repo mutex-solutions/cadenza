@@ -25,6 +25,8 @@ const maxDownload = 200 << 20
 type Source struct {
 	HTTP    *http.Client
 	BaseURL string
+	// Signer is who must have signed a release (ReleaseSigner).
+	Signer Signer
 }
 
 // ErrNotFound means the release or the asset does not exist.

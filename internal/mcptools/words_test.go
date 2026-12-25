@@ -57,3 +57,27 @@ func TestOpenThatWaitsSaysHowToWait(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// A wait over MCP says how long one call holds, not what the server does; the
+// reply tool names the tool its id comes from.
+func TestWaitAndReplySayWhatAnAgentNeeds(t *testing.T) {
+	cs, _ := connect(t, false)
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[string]string{}
+	for _, tool := range res.Tools {
+		schema, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		said[tool.Name] = tool.Description + string(schema)
+	}
+	if !strings.Contains(said["wait"], "Each call waits at most 45 s; call again to keep waiting.") || strings.Contains(said["wait"], "30 s") {
+		t.Errorf("wait: %s", said["wait"])
+	}
+	if !strings.Contains(said["reply"], "the comment's id from inbox") {
+		t.Errorf("reply: %s", said["reply"])
+	}
+}

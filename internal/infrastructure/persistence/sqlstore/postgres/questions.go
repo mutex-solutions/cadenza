@@ -4,7 +4,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
@@ -158,16 +157,4 @@ func (r *repo) GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendI
 	out := library.AnswerReceipt{Owner: owner, SendID: sendID, ThreadID: x.ThreadID,
 		Fingerprint: x.Fingerprint, Result: x.Result, CreatedAt: tm(x.CreatedAt)}
 	return &out, nil
-}
-
-func (r *repo) AskedSince(ctx context.Context, a library.Actor, since time.Time) ([]library.AskingSession, error) {
-	rows, err := r.q.AskedSince(ctx, db.AskedSinceParams{OwnerID: string(a.Owner), MachineID: a.MachineID, Agent: a.Agent, Since: ms(since)})
-	if err != nil {
-		return nil, wrap(err, "look for who asked since")
-	}
-	out := make([]library.AskingSession, len(rows))
-	for i, x := range rows {
-		out[i] = library.AskingSession{ID: x.ID, Cwd: x.Cwd, Repo: x.Repo, CreatedAt: tm(x.CreatedAt), AskedAt: tm(x.AskedAt)}
-	}
-	return out, nil
 }

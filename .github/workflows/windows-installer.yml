@@ -1,0 +1,55 @@
+name: Windows installer
+
+# install.ps1 on a real Windows, with the PowerShell 5.1 that comes with it and
+# with PowerShell 7: its tests, then the real v0.3.5 from GitHub with its
+# signature checked. It runs for a pull request that changes install.ps1, its
+# test or this file, and by hand: Actions → Windows installer → Run workflow.
+on:
+  pull_request:
+    paths:
+      - install.ps1
+      - scripts/test-install.ps1
+      - .gitattributes
+      - .github/workflows/windows-installer.yml
+  workflow_dispatch:
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: install.ps1 (${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Installer tests
+        run: |
+          $PSVersionTable.PSVersion
+          & ./scripts/test-install.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # Also when the tests above failed, so one run shows both.
+      - name: Install the real v0.3.5
+        if: ${{ always() }}
+        env:
+          CADENZA_VERSION: v0.3.5
+          CADENZA_NO_GUIDE_REFRESH: "1"
+        run: |
+          $env:CADENZA_INSTALL_DIR = Join-Path $env:RUNNER_TEMP "bin"
+          & ./install.ps1 *>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "install.log")
+          if (-not (Select-String -Quiet -Path (Join-Path $env:RUNNER_TEMP "install.log") -Pattern "Signature verified")) { throw "the signature was not checked" }
+          & (Join-Path $env:CADENZA_INSTALL_DIR "cadenza.exe") version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

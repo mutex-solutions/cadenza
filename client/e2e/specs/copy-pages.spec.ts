@@ -343,3 +343,42 @@ test("a link sent to you opens after signing in from it", async ({ browser }) =>
   await expect(page.locator("#cz-view .cz-slot").first()).toBeVisible();
   await ctx.close();
 });
+
+test("without scripts a wide table and long words stay inside a phone's screen", async ({ browser }) => {
+  const word = "A".repeat(145);
+  const columns = Array.from({ length: 12 }, (_, i) => `Measurement${i}`);
+  const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  const table = [row(columns), row(columns.map(() => "---")), row(columns.map(() => "1240"))].join("\n");
+  const def = templates.find((d) => d.slots.some((s) => s.block === "checklist") && d.slots.some((s) => s.block === "text"))!;
+  const data = await postData(def);
+  data[def.slots.find((s) => s.block === "text")!.name] = table;
+  data[def.slots.find((s) => s.block === "checklist")!.name] = [{ text: word, done: true }];
+  const args = ["post", "--new", "--title", "No scripts", "--template", def.name, "--data", JSON.stringify(data)];
+  const { thread } = await machine.json<{ thread: string }>(session, args);
+  const { link } = await owner.client.call("copy-publish", { params: { id: thread }, body: { host_id: hostId } });
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(new URL(link!, host.url).href);
+  await expect(page.locator(".checklist")).toContainText(word);
+  const wide = page.locator(".md table");
+  await expect(wide).toBeVisible();
+  expect(await wide.evaluate((el) => el.scrollWidth)).toBeGreaterThan(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await ctx.close();
+});
+
+test("with scripts a table in the summary fills its box, with no empty strip", async ({ browser }) => {
+  const note = await machine.file(session, "note.txt", "hello");
+  const table = "| Name | Count |\n|---|---|\n| Mai | 12 |";
+  const { thread } = await machine.json<{ thread: string }>(session, ["post", "--new", "--title", "Boxed", "--summary", table, note]);
+  const { link } = await owner.client.call("copy-publish", { params: { id: thread }, body: { host_id: hostId } });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(new URL(link!, host.url).href);
+  await expect(page.locator(".summary .cz-md-scroll table")).toBeVisible();
+  const strip = await page.locator(".summary .table").evaluate((box) => {
+    const inner = box.querySelector("table")!.getBoundingClientRect();
+    return Math.round(inner.top - box.getBoundingClientRect().top - box.clientTop);
+  });
+  expect(strip).toBe(0);
+  await page.close();
+});
