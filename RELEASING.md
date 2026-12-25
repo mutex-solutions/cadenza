@@ -212,8 +212,9 @@ Plan a change of any of them ahead, because an installed program cannot learn it
 
 The installers are tried where they run: the nightly and pre-release macOS run (`.github/workflows/macos.yml`, job
 "Installers") runs the shell installers' tests and installs the real v0.3.5 with the system's LibreSSL, and
-`windows-installer.yml` does the same for `install.ps1` with Windows PowerShell 5.1 and PowerShell 7. Start the
-Windows one by hand after a change to `install.ps1`: `gh workflow run windows-installer.yml --ref <branch>`.
+`windows-installer.yml` does the same for `install.ps1` with Windows PowerShell 5.1 and PowerShell 7. The
+Windows one runs for every pull request that changes `install.ps1` or its test, and by hand:
+`gh workflow run windows-installer.yml --ref <branch>`.
 
 ## Android app
 
