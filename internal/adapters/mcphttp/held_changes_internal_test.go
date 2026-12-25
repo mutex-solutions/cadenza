@@ -124,7 +124,7 @@ func (w *askedWait) waitFor(id string, d time.Duration, steps func()) heard {
 	got := make(chan heard, 1)
 	began := time.Now()
 	go func() {
-		out, err := w.b.Wait(w.b.client, id, d)
+		out, err := w.b.Wait(w.b.client, id, d, noPictures)
 		h := heard{err: err, after: time.Since(began)}
 		switch x := out.(type) {
 		case spec.WaitOutput:
@@ -244,7 +244,7 @@ func TestAStoppedPostWaitGivesNoEarlierAnswer(t *testing.T) {
 		w.b.d.StreamContext = func(context.Context) (context.Context, func()) { return serving, func() {} }
 		out, err := any(nil), error(nil)
 		ended := make(chan struct{})
-		go func() { out, err = w.b.Wait(t.Context(), both.PostID, 20*time.Second); close(ended) }()
+		go func() { out, err = w.b.Wait(t.Context(), both.PostID, 20*time.Second, noPictures); close(ended) }()
 		synctest.Wait()
 		must(t, w.Library.TakeBack(t.Context(), w.owner, taken))
 		stop()

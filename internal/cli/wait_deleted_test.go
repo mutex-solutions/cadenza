@@ -86,7 +86,7 @@ func TestAWaitAsksOnceMoreAfterADelete(t *testing.T) {
 						if code != c.code || code == spec.ExitNotFound && !strings.Contains(errOut, "the owner deleted the artifact") {
 							t.Errorf("exit %d, want %d: %s", code, c.code, errOut)
 						}
-					} else if _, err := h.mcpBackend().Wait(t.Context(), wait.id, 10*time.Minute); (err == nil) != (c.code == spec.ExitAnswered) || err != nil && !kernel.Is(err, kernel.KindNotFound) {
+					} else if _, err := h.mcpBackend().Wait(t.Context(), wait.id, 10*time.Minute, nil); (err == nil) != (c.code == spec.ExitAnswered) || err != nil && !kernel.Is(err, kernel.KindNotFound) {
 						t.Errorf("over MCP: %v", err)
 					}
 					if n := f.called(wait.route); n != len(c.polls) || !slices.Equal(h.sleeps, c.pauses) {

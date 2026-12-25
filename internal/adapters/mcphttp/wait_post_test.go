@@ -31,7 +31,7 @@ func TestWaitPostPicksUpOnlyWhatItReturns(t *testing.T) {
 	}
 	b := &backend{d: Deps{Access: e.Access, Library: e.Library}, key: key, p: &accessdomain.Principal{Owner: owner, SessionID: a.SessionID, MachineID: a.MachineID}}
 	naps := 0
-	if out, err := b.waitPost(ctx, ctx, post.PostID, time.Now().Add(time.Hour), func(string) bool { naps++; return false }); out != nil || !kernel.Is(err, kernel.KindUnavailable) || naps != 1 {
+	if out, err := b.waitPost(ctx, ctx, post.PostID, time.Now().Add(time.Hour), noPictures, func(string) bool { naps++; return false }); out != nil || !kernel.Is(err, kernel.KindUnavailable) || naps != 1 {
 		t.Fatalf("%d naps, %+v, %v", naps, out, err)
 	}
 	if err := e.Library.TakeBack(ctx, owner, rep.ReplyID); err != nil {
@@ -41,7 +41,7 @@ func TestWaitPostPicksUpOnlyWhatItReturns(t *testing.T) {
 		t.Fatal(err)
 	}
 	// At the deadline the call returns what there is, and that is picked up.
-	out, err := b.waitPost(ctx, ctx, post.PostID, time.Now(), nil)
+	out, err := b.waitPost(ctx, ctx, post.PostID, time.Now(), noPictures, nil)
 	if st, ok := out.(spec.PostAnswers); err != nil || !ok || st.Open != 1 || st.Items[0].Answer == nil {
 		t.Fatalf("at the deadline: %+v %v", out, err)
 	} else if err := e.Library.TakeBack(ctx, owner, st.Items[0].Answer.ID); !kernel.Is(err, kernel.KindConflict) {

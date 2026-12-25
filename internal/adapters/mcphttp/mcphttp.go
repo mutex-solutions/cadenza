@@ -142,20 +142,28 @@ func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 }
 
 // Responses returns and acknowledges new replies; a cloud agent downloads
-// any files from the signed links itself.
-func (b *backend) Responses(ctx context.Context) (any, error) {
-	out, err := b.d.Library.Responses(ctx, b.actor())
-	if err != nil {
-		return nil, err
-	}
-	wire := specmap.ResponsesOutputToSpec(out)
-	if len(wire.Items) > 0 || len(wire.Updates) > 0 {
+// any files from the signed links itself. When the owner took one back before
+// it was picked up, the inbox is read again.
+func (b *backend) Responses(ctx context.Context, ready mcptools.Ready) (any, error) {
+	for try := 1; ; try++ {
+		out, err := b.d.Library.Responses(ctx, b.actor())
+		if err != nil {
+			return nil, err
+		}
+		wire := specmap.ResponsesOutputToSpec(out)
+		if len(wire.Items) == 0 && len(wire.Updates) == 0 {
+			return wire, nil
+		}
+		ready(ctx, wire)
 		// With the client's context: what nobody listens for any more stays new.
-		if err := b.d.Library.Acknowledge(b.client, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))); err != nil { //nolint:contextcheck // see client
+		err = b.d.Library.Acknowledge(b.client, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))) //nolint:contextcheck // see client
+		if err == nil {
+			return wire, nil
+		}
+		if !kernel.Is(err, kernel.KindNotFound) || try == mcptools.InboxReads {
 			return nil, err
 		}
 	}
-	return wire, nil
 }
 
 func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {

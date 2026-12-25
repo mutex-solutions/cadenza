@@ -110,11 +110,12 @@ func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	return out, c.call(ctx, "ask", nil, nil, in, &out)
 }
 
-func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
+func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration, ready mcptools.Ready) (any, error) {
 	c, d, err := b.a.waitClient(ctx, b.f, d, false)
 	if err != nil {
 		return nil, err
 	}
+	c.ready = ready
 	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
 		return c.waitShare(ctx, id, d, false)
 	}
@@ -124,11 +125,12 @@ func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (an
 	return c.waitAnswer(ctx, id, d, false)
 }
 
-func (b *localBackend) Responses(ctx context.Context) (any, error) {
+func (b *localBackend) Responses(ctx context.Context, ready mcptools.Ready) (any, error) {
 	c, err := b.client(ctx)
 	if err != nil {
 		return nil, err
 	}
+	c.ready = ready
 	return c.responses(ctx, true)
 }
 

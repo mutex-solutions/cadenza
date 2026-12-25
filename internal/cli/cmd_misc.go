@@ -36,7 +36,23 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 // responses fetches new replies, saves their files, then acknowledges them,
 // so nothing is lost if this process dies halfway. A reply
 // whose files cannot be saved is still printed and acknowledged.
+// When one was taken back while its files were saved, the inbox is read again.
 func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
+	for try := 1; ; try++ {
+		out, err := c.readInbox(ctx, ack)
+		if !errors.Is(err, errTakenBack) {
+			return out, err
+		}
+		if try == mcptools.InboxReads {
+			return out, kernel.Unavailable("the inbox changed while it was read").WithFix("run the same command again")
+		}
+	}
+}
+
+// errTakenBack says a reply was gone before it was acknowledged.
+var errTakenBack = errors.New("a reply was taken back")
+
+func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
 	var out spec.ResponsesOutput
 	if err := c.call(ctx, "inbox", nil, nil, nil, &out); err != nil {
 		return out, err
@@ -60,7 +76,13 @@ func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput,
 	}
 	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it
 	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
-		if err := c.call(ctx, "responses-ack", nil, nil, mcptools.Acknowledgement(out), nil); err != nil {
+		c.isReady(ctx, out)
+		in := mcptools.Acknowledgement(out)
+		err := c.call(ctx, "responses-ack", nil, nil, in, nil)
+		if kernel.Is(err, kernel.KindNotFound) && len(in.ReplyIDs) > 0 {
+			return out, errTakenBack
+		}
+		if err != nil {
 			return out, err
 		}
 	}

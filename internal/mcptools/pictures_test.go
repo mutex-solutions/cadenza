@@ -123,3 +123,62 @@ func TestFilesNeedsAReply(t *testing.T) {
 		t.Errorf("%s, calls %v", text(r), b.calls)
 	}
 }
+
+// Pictures are made before the answer counts as picked up: an agent that hangs
+// up while they are made has not got it. They are made once.
+func TestPicturesAreMadeBeforeTheAnswerIsPickedUp(t *testing.T) {
+	answer := &spec.Response{ID: "r_1", Files: sentFiles("a.webp", "broken.webp")}
+	for tool, out := range map[string]any{"wait": spec.WaitOutput{Answer: answer}, "inbox": spec.ResponsesOutput{Items: []spec.Response{*answer}}} {
+		cs, b := connect(t, true)
+		b.out = out
+		args := map[string]any{}
+		if tool == "wait" {
+			args["question_id"] = "q_1"
+		}
+		call(t, cs, tool, args)
+		if want := []string{tool, "picture a.webp", "picture broken.webp", "picked up"}; !slices.Equal(b.calls, want) {
+			t.Errorf("%s: %v", tool, b.calls)
+		}
+	}
+}
+
+// An agent calls wait on a post again and again until every question is
+// answered. The pictures come with the last call only, and until then the
+// result says how to get them.
+func TestAPostWithOpenQuestionsSaysWhereItsPicturesAre(t *testing.T) {
+	cs, b := connect(t, true)
+	b.out = spec.PostAnswers{Status: spec.AnswersOpen, NextStep: media.FilesStep(1), Items: []spec.PostAnswer{{}, {Answer: &spec.Response{Files: sentFiles("a.webp")}}}}
+	r := call(t, cs, "wait", map[string]any{"question_id": "p_1"})
+	if step := nextStep(t, r); len(r.Content) != 1 || !strings.HasPrefix(step, media.FilesStep(1)) || !strings.Contains(step, "the files tool gives those of one answer now") {
+		t.Errorf("%d contents, %q", len(r.Content), step)
+	}
+}
+
+// The line counts the pictures that came, and one that can't be shown takes
+// no other's place.
+func TestTheLineCountsWhatCame(t *testing.T) {
+	for _, c := range []struct {
+		files []string
+		shown int
+		says  string
+	}{
+		{[]string{"a.webp", "broken.webp", "c.webp", "d.webp"}, 3, "3 of 4 pictures follow, in the order listed, with a line"},
+		{[]string{"a.webp", "broken.webp", "c.webp", "d.webp", "e.webp"}, 4, "4 of 5 pictures follow"},
+		{[]string{"a.webp", "broken.webp", "c.webp", "d.webp", "e.webp", "f.webp"}, 4, "Get the others with the files tool"},
+		{[]string{"broken.webp"}, 0, "No picture can be shown here"},
+		{slices.Repeat([]string{"broken.webp"}, 20), 0, "No picture can be shown here"},
+	} {
+		cs, b := connect(t, true)
+		b.out = spec.WaitOutput{Answer: &spec.Response{Files: sentFiles(c.files...)}}
+		r := call(t, cs, "wait", map[string]any{"question_id": "q_1"})
+		shown := 0
+		for _, content := range r.Content {
+			if _, ok := content.(*mcp.ImageContent); ok {
+				shown++
+			}
+		}
+		if step := nextStep(t, r); shown != c.shown || !strings.Contains(step, c.says) || len(r.Content) > 1+maxTried {
+			t.Errorf("%v: %d pictures of %d contents, %q", c.files, shown, len(r.Content), step)
+		}
+	}
+}

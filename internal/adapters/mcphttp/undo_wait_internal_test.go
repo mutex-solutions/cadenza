@@ -64,7 +64,7 @@ func TestAWaitGoesOnWhenADeleteIsUndoneWhileItReads(t *testing.T) {
 			if on == "post" {
 				id = post.PostID
 			}
-			out, err := b.Wait(t.Context(), id, 0)
+			out, err := b.Wait(t.Context(), id, 0, noPictures)
 			if err != nil {
 				t.Fatalf("deleted and brought back: %v", err)
 			}

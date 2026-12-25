@@ -214,12 +214,14 @@ type Empty struct{}
 type Backend interface {
 	Show(ctx context.Context, in ShowArgs) (any, error)
 	Ask(ctx context.Context, in spec.AskInput) (any, error)
-	Wait(ctx context.Context, questionID string, d time.Duration) (any, error)
+	// Wait calls ready before it marks an answer as picked up, and marks none
+	// once the agent is gone.
+	Wait(ctx context.Context, questionID string, d time.Duration, ready Ready) (any, error)
 	// Withdraw takes back the session's own open questions.
 	Withdraw(ctx context.Context, ids []string) (any, error)
 	// Responses returns new replies and acknowledges them once they are
-	// safely delivered (files saved, for the local server).
-	Responses(ctx context.Context) (any, error)
+	// safely delivered (files saved, for the local server), after ready.
+	Responses(ctx context.Context, ready Ready) (any, error)
 	Reply(ctx context.Context, replyID, text string) (any, error)
 	// Files gets the files of a reply again.
 	Files(ctx context.Context, replyID string) (any, error)
@@ -311,12 +313,14 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.Withdraw(ctx, in.IDs)
 	})
 	waits := strings.Replace(desc("wait", ""), "The server holds the request up to 30 s;", "Each call waits at most 45 s;", 1)
-	addSeen(s, b, "wait", waits+picturesHelp, func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
-	addSeen(s, b, "inbox", desc("inbox", picturesHelp), func(ctx context.Context, _ Empty) (any, error) { return inbox(ctx, b) })
+	addSeen(s, b, "wait", waits+picturesHelp, func(ctx context.Context, in WaitArgs, ready Ready) (any, error) {
+		return wait(ctx, b, in, ready)
+	})
+	addSeen(s, b, "inbox", desc("inbox", picturesHelp), func(ctx context.Context, _ Empty, ready Ready) (any, error) { return inbox(ctx, b, ready) })
 	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) {
 		return b.Reply(ctx, in.ReplyID, media.Redact(in.Text))
 	})
-	addSeen(s, b, "files", desc("files", picturesHelp), func(ctx context.Context, in FilesArgs) (any, error) { return files(ctx, b, in) })
+	addSeen(s, b, "files", desc("files", picturesHelp), func(ctx context.Context, in FilesArgs, _ Ready) (any, error) { return files(ctx, b, in) })
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
 		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
 	})
@@ -357,8 +361,8 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 }
 
 // inbox is the inbox tool, with a next step in words of tools.
-func inbox(ctx context.Context, b Backend) (any, error) {
-	out, err := b.Responses(ctx)
+func inbox(ctx context.Context, b Backend, ready Ready) (any, error) {
+	out, err := b.Responses(ctx, ready)
 	if r, ok := out.(spec.ResponsesOutput); ok {
 		r.NextStep = toolFix(r.NextStep)
 		out = r
@@ -375,7 +379,7 @@ func files(ctx context.Context, b Backend, in FilesArgs) (any, error) {
 }
 
 // wait is the wait tool: for a question, a post's questions or a share request.
-func wait(ctx context.Context, b Backend, in WaitArgs) (any, error) {
+func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error) {
 	d := time.Duration(in.Seconds) * time.Second
 	if d <= 0 || d > MaxWait {
 		d = MaxWait
@@ -387,7 +391,7 @@ func wait(ctx context.Context, b Backend, in WaitArgs) (any, error) {
 		return nil, kernel.Invalid("%s is a request to open an artifact, not a question", in.QuestionID).
 			WithFix("call open with the same artifact again, " + WaitWithSeconds)
 	}
-	return b.Wait(ctx, in.QuestionID, d)
+	return b.Wait(ctx, in.QuestionID, d, ready)
 }
 
 func add[In any](s *mcp.Server, name, description string, fn func(context.Context, In) (any, error)) {

@@ -8,15 +8,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Wait holds the call until the question or request changes or d passes.
-func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
+func (b *backend) Wait(ctx context.Context, id string, d time.Duration, ready mcptools.Ready) (any, error) {
 	if strings.HasPrefix(id, postPrefix) {
-		return b.waitPosted(ctx, id, d)
+		return b.waitPosted(ctx, id, d, ready)
 	}
 	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
 		var out spec.AgentShareOutput
@@ -30,6 +31,9 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 	var out library.WaitOutput
 	err := b.hold(d, spec.EventQuestionChanged, id, func() (waiting bool, err error) { //nolint:contextcheck // hold follows the client, see backend.client
 		out, _, err = b.d.Library.QuestionState(ctx, b.actor(), id)
+		if err == nil && out.Answer != nil {
+			ready(ctx, specmap.WaitOutputToSpec(out))
+		}
 		return out.Status == spec.QuestionOpen, err
 	}, func(ctx context.Context) (taken bool, err error) {
 		out, taken, err = b.takeAnswer(ctx, out)
@@ -41,7 +45,7 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 // waitPosted is the wait for all answers of a post. It counts against the
 // account's open calls and ends when the client is gone or the server stops,
 // and then acknowledges nothing.
-func (b *backend) waitPosted(ctx context.Context, id string, d time.Duration) (any, error) { //nolint:contextcheck // the wait follows the client, see backend.client
+func (b *backend) waitPosted(ctx context.Context, id string, d time.Duration, ready mcptools.Ready) (any, error) { //nolint:contextcheck // the wait follows the client, see backend.client
 	if b.d.HoldOpen != nil {
 		leave, err := b.d.HoldOpen(b.p.Owner)
 		if err != nil {
@@ -57,7 +61,7 @@ func (b *backend) waitPosted(ctx context.Context, id string, d time.Duration) (a
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()
 	defer sub.close()
-	return b.waitPost(ctx, listening, id, deadline, func(thread string) bool {
+	return b.waitPost(ctx, listening, id, deadline, ready, func(thread string) bool {
 		return sub.napFor(listening, deadline, func(e eventlogdomain.Event) bool {
 			return e.Kind == spec.EventQuestionChanged && e.ThreadID == thread
 		})

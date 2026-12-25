@@ -237,6 +237,9 @@ func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers) error {
 		}
 	}
 	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it
+	if out.Status != spec.AnswersOpen {
+		c.isReady(ctx, *out)
+	}
 	ids := mcptools.PickedUp(*out)
 	err := c.acknowledge(ctx, ids, mcptools.MaxAckReplies)
 	if kernel.Is(err, kernel.KindInvalid) && len(ids) > mcptools.MaxAckRepliesOld {

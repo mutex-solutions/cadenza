@@ -48,17 +48,21 @@ func (f *fakeBackend) Ask(_ context.Context, in spec.AskInput) (any, error) {
 	f.ask = in
 	return spec.AskOutput{QuestionID: "q_1"}, nil
 }
-func (f *fakeBackend) Wait(_ context.Context, id string, d time.Duration) (any, error) {
+func (f *fakeBackend) Wait(ctx context.Context, id string, d time.Duration, ready Ready) (any, error) {
 	f.rec("wait")
 	f.waited = d
 	if f.out != nil {
+		ready(ctx, f.out)
+		f.rec("picked up")
 		return f.out, nil
 	}
 	return spec.WaitOutput{QuestionID: id, Status: "open"}, nil
 }
-func (f *fakeBackend) Responses(context.Context) (any, error) {
+func (f *fakeBackend) Responses(ctx context.Context, ready Ready) (any, error) {
 	f.rec("inbox")
 	if f.out != nil {
+		ready(ctx, f.out)
+		f.rec("picked up")
 		return f.out, nil
 	}
 	return spec.ResponsesOutput{NextStep: "Reply with `cadenza reply <id> <text>`."}, nil

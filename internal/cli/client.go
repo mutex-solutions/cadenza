@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -67,6 +68,9 @@ type client struct {
 	sessionKey string
 	// sent are the files of the post being made, for uploading them again.
 	sent []prepared
+	// ready, if set, gets an answer whose files are saved before it is marked
+	// as picked up.
+	ready mcptools.Ready
 }
 
 // agentClient loads the pairing and the agent session's key, minting one if

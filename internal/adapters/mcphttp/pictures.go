@@ -18,15 +18,17 @@ func (b *backend) Files(ctx context.Context, replyID string) (any, error) {
 
 // Picture is a file of an answer this call hands over, small enough for a
 // model. One with too many pixels is given as its preview. The server decodes
-// one picture at a time, so many calls at once don't take its memory.
+// one picture at a time, so many calls at once don't take its memory. It ends
+// with the client, too.
 func (b *backend) Picture(ctx context.Context, f spec.ResponseFile) (data []byte, contentType string, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(b.client, cancel)() //nolint:contextcheck // see backend.client
 	select {
 	case b.decoding <- struct{}{}:
 		defer func() { <-b.decoding }()
 	case <-ctx.Done():
 		return nil, "", ctx.Err()
-	case <-b.client.Done():
-		return nil, "", b.client.Err()
 	}
 	data, contentType, err = b.small(ctx, f.SHA256)
 	if errors.Is(err, smallpicture.ErrTooLarge) && f.PreviewSHA256 != "" {

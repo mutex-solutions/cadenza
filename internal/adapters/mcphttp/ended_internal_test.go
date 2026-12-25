@@ -43,18 +43,18 @@ func TestASessionEndedWithOneAnswerInGetsNothing(t *testing.T) {
 	never := func(string) bool { t.Error("the wait went on"); return false }
 	for name, wait := range map[string]func(b *backend, post, question string, afterRead *func(), revoke func()) (any, error){
 		"the wait is stopped": func(b *backend, post, _ string, _ *func(), revoke func()) (any, error) {
-			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), func(string) bool { revoke(); return false })
+			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), noPictures, func(string) bool { revoke(); return false })
 		},
 		"at the time-out": func(b *backend, post, _ string, afterRead *func(), revoke func()) (any, error) {
 			*afterRead = revoke
-			return b.waitPost(t.Context(), t.Context(), post, time.Now(), never)
+			return b.waitPost(t.Context(), t.Context(), post, time.Now(), noPictures, never)
 		},
 		"before the next read": func(b *backend, post, _ string, _ *func(), revoke func()) (any, error) {
-			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), func(string) bool { revoke(); return true })
+			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), noPictures, func(string) bool { revoke(); return true })
 		},
 		"a wait on the question": func(b *backend, _, question string, _ *func(), revoke func()) (any, error) {
 			revoke()
-			return b.Wait(t.Context(), question, time.Hour)
+			return b.Wait(t.Context(), question, time.Hour, noPictures)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -148,14 +148,14 @@ func TestAPostsManyAnswersArePickedUpTogether(t *testing.T) {
 	lib := library.NewService(library.Deps{Store: &hangUp{e.Store.Library(), all, end}, Files: e.Files, Templates: e.Catalog, Renderer: testkit.Markdown{},
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	b := &backend{d: Deps{Access: e.Access, Library: lib}, key: key, p: &accessdomain.Principal{Owner: owner, SessionID: a.SessionID, MachineID: a.MachineID}}
-	if _, err := b.waitPost(ctx, listening, post.PostID, time.Now(), nil); err == nil {
+	if _, err := b.waitPost(ctx, listening, post.PostID, time.Now(), noPictures, nil); err == nil {
 		t.Fatal("a wait whose caller hung up says nothing")
 	}
 	if err := e.Library.TakeBack(ctx, owner, replies[0]); err != nil {
 		t.Fatalf("an answer the agent never got can't be taken back: %v", err)
 	}
 	b.d.Library = e.Library
-	if _, err := b.waitPost(ctx, ctx, post.PostID, time.Now(), nil); err != nil {
+	if _, err := b.waitPost(ctx, ctx, post.PostID, time.Now(), noPictures, nil); err != nil {
 		t.Fatalf("the next wait: %v", err)
 	}
 	if err := e.Library.TakeBack(ctx, owner, replies[all-1]); !kernel.Is(err, kernel.KindConflict) {

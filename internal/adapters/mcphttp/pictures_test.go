@@ -7,15 +7,18 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -117,4 +120,146 @@ func TestManyCallsAtOnceGetTheirPictures(t *testing.T) {
 		})
 	}
 	all.Wait()
+}
+
+// heldBlobs stops the first read until release, and says when it began.
+type heldBlobs struct {
+	*testkit.Blobs
+	first            *sync.Once
+	entered, release chan struct{}
+}
+
+func (b heldBlobs) ReadBlob(ctx context.Context, sha string) (io.ReadCloser, error) {
+	b.first.Do(func() {
+		close(b.entered)
+		<-b.release
+	})
+	return b.Blobs.ReadBlob(ctx, sha)
+}
+
+func setupHeld(t *testing.T) (*testkit.Env, *mcp.ClientSession, heldBlobs) {
+	t.Helper()
+	held := heldBlobs{first: &sync.Once{}, entered: make(chan struct{}), release: make(chan struct{})}
+	e, srv, sk := setupDeps(t, func(e *testkit.Env, d *mcphttp.Deps) {
+		held.Blobs = e.Blobs
+		d.Files = files.NewService(e.Store.Files(), held, e.Clock)
+	})
+	return e, connect(t, srv.URL, sk), held
+}
+
+// postOf is the post question was asked on.
+func postOf(t *testing.T, e *testkit.Env, question string) string {
+	t.Helper()
+	owner, _ := e.Owner(t)
+	q, err := e.Store.Library().GetQuestion(context.Background(), owner, question)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return q.PostID
+}
+
+// An agent that hangs up while the pictures are made has not got the answer:
+// its human can still take it back, and else it comes with the next call.
+func TestHangingUpWhilePicturesAreMadeLeavesTheAnswerUnread(t *testing.T) {
+	for _, on := range []string{"question", "post", "inbox"} {
+		t.Run(on, func(t *testing.T) {
+			e, cs, held := setupHeld(t)
+			owner, _ := e.Owner(t)
+			question, reply := answeredWith(t, e, cs, e.Upload("one.png", media.TypePNG, drawn(t, 20, 20)))
+			tool, args := "wait", map[string]any{"question_id": question}
+			switch on {
+			case "post":
+				args["question_id"] = postOf(t, e, question)
+			case "inbox":
+				tool, args = "inbox", nil
+			}
+			ctx, hangUp := context.WithCancel(context.Background())
+			defer hangUp()
+			ended := make(chan error, 1)
+			go func() {
+				_, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
+				ended <- err
+			}()
+			select {
+			case <-held.entered:
+			case err := <-ended:
+				t.Fatalf("it ended before it read the picture: %v", err)
+			}
+			defer close(held.release)
+			hangUp()
+			if err := <-ended; err == nil {
+				t.Fatal("the agent got a result")
+			}
+			if err := e.Library.TakeBack(context.Background(), owner, reply); err != nil {
+				t.Errorf("the answer nobody read: %v", err)
+			}
+		})
+	}
+}
+
+// What the owner takes back while the pictures of the inbox are made is not
+// handed over.
+func TestTheInboxLeavesOutWhatWasTakenBackMeanwhile(t *testing.T) {
+	e, cs, held := setupHeld(t)
+	owner, _ := e.Owner(t)
+	question, kept := answeredWith(t, e, cs, e.Upload("one.png", media.TypePNG, drawn(t, 20, 20)))
+	note, err := e.Library.AddReply(context.Background(), owner, library.ReplyInput{PostID: postOf(t, e, question), Kind: spec.ReplyNote, Text: "never mind"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan *mcp.CallToolResult, 1)
+	go func() {
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "inbox"})
+		if err != nil {
+			t.Error(err)
+		}
+		got <- res
+	}()
+	<-held.entered
+	if err := e.Library.TakeBack(context.Background(), owner, note.ReplyID); err != nil {
+		t.Error(err)
+	}
+	close(held.release)
+	res := <-got
+	if res == nil || res.IsError || len(res.Content) != 2 {
+		t.Fatalf("%+v", res)
+	}
+	if text := res.Content[0].(*mcp.TextContent).Text; !strings.Contains(text, kept) || strings.Contains(text, "never mind") {
+		t.Errorf("%s", text)
+	}
+}
+
+// An agent that waits on a post calls wait again and again until every question
+// is answered. The pictures of an answer it has don't come with each call.
+func TestWaitingOnGivesPicturesOnce(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	out, isErr := call(t, cs, "post", map[string]any{"title": "Plan", "template": "note", "data": map[string]any{"body": "x"},
+		"new_thread": true, "questions": []map[string]any{{"text": "One?"}, {"text": "Two?"}}})
+	var post spec.ShowOutput
+	if err := json.Unmarshal([]byte(out), &post); isErr || err != nil || len(post.QuestionIDs) != 2 {
+		t.Fatalf("post: %s", out)
+	}
+	owner, _ := e.Owner(t)
+	answer := func(question string, files ...media.FileRef) {
+		if _, err := e.Library.Answer(context.Background(), owner, question, library.AnswerInput{Text: "as here", Files: files}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pictures := func(seconds int) (n int) {
+		for _, c := range contents(t, cs, "wait", map[string]any{"question_id": post.PostID, "seconds": seconds}).Content {
+			if _, ok := c.(*mcp.ImageContent); ok {
+				n++
+			}
+		}
+		return n
+	}
+	answer(post.QuestionIDs[0], e.Upload("shot.png", media.TypePNG, drawn(t, 30, 20)))
+	if n := pictures(1); n != 0 {
+		t.Errorf("%d pictures while a question is open", n)
+	}
+	answer(post.QuestionIDs[1])
+	if n := pictures(1); n != 1 {
+		t.Errorf("%d pictures once all are answered", n)
+	}
 }
