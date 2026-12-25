@@ -5,6 +5,7 @@ import { S } from "@cadenza/strings";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { MONO, useTheme } from "../../theme";
 import { OptionCard } from "../../ui/OptionCard";
+import { LiveText } from "../../ui/spoken";
 
 /**
  * Stop promising a scan when no native error arrives (e.g. iOS without multicast entitlement). The hint and Look
@@ -44,9 +45,9 @@ export function FoundOnNetwork(props: {
     if (!looking && !props.onRetry) return null;
     return (
       <View style={styles.wrap}>
-        <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
+        <LiveText style={[styles.label, { color: colors.muted }]}>
           {looking ? S.onboarding.looking : props.failed ? S.onboarding.discoveryOff : S.onboarding.noneFound}
-        </Text>
+        </LiveText>
         <Text style={[styles.hint, { color: colors.muted }]}>{S.onboarding.whereAddress}</Text>
         {props.onRetry ? (
           <OptionCard
@@ -62,9 +63,9 @@ export function FoundOnNetwork(props: {
   }
   return (
     <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.label, { color: colors.muted }]}>
+      <LiveText accessibilityRole="header" style={[styles.label, { color: colors.muted }]}>
         {S.onboarding.found}
-      </Text>
+      </LiveText>
       {props.servers.map((server) => (
         <OptionCard
           key={server.serverId}

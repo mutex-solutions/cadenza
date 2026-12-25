@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -134,7 +135,8 @@ func testInvites(t *testing.T, s Store) {
 	}
 }
 
-// An open report's reason can be replaced; a closed one keeps its own.
+// An open report's reason and the version seen can be replaced; a closed one
+// keeps its own.
 func testReportReason(t *testing.T, s Store) {
 	r := s.Account()
 	must(t, r.CreateAccountReport(ctx, &account.Report{ID: "rp_r", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_r",
@@ -143,21 +145,21 @@ func testReportReason(t *testing.T, s Store) {
 		t.Helper()
 		got, err := r.GetAccountReport(ctx, "rp_r")
 		must(t, err)
-		return got.Reason
+		return fmt.Sprintf("%s, seen %d", got.Reason, got.SeenVersion)
 	}
-	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "scam\n\nit asks for my bank password"); err != nil || !ok {
+	if ok, err := r.AddToAccountReport(ctx, "rp_r", "scam\n\nit asks for my bank password", 1); err != nil || !ok {
 		t.Fatalf("set the reason: %v %v", ok, err)
 	}
-	if got := reason(); got != "scam\n\nit asks for my bank password" {
+	if got := reason(); got != "scam\n\nit asks for my bank password, seen 1" {
 		t.Fatalf("reason = %q", got)
 	}
 	if ok, err := r.CloseAccountReport(ctx, "rp_r", account.ReportDismissed, "", t0); err != nil || !ok {
 		t.Fatalf("close: %v %v", ok, err)
 	}
-	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "later"); err != nil || ok {
+	if ok, err := r.AddToAccountReport(ctx, "rp_r", "later", 2); err != nil || ok {
 		t.Fatalf("set a closed report's reason: %v %v, want false", ok, err)
 	}
-	if got := reason(); got == "later" {
+	if got := reason(); got != "scam\n\nit asks for my bank password, seen 1" {
 		t.Fatal("a closed report's reason changed")
 	}
 }
@@ -165,7 +167,8 @@ func testReportReason(t *testing.T, s Store) {
 func testReportsAndLog(t *testing.T, s Store) {
 	r := s.Account()
 	rep := &account.Report{ID: "rp_1", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",
-		Reporter: "a visitor", Snapshot: "Connect your wallet", Status: account.ReportOpen, CreatedAt: t0}
+		Reporter: "a visitor", Snapshot: "Connect your wallet", Status: account.ReportOpen, CreatedAt: t0,
+		ShownAt: t0.Add(-time.Hour), SeenVersion: 2}
 	must(t, r.CreateAccountReport(ctx, rep))
 	list, err := r.ListAccountReports(ctx)
 	must(t, err)
@@ -192,6 +195,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if got.HandledBy != "o_admin" || got.Snapshot != "Connect your wallet" {
 		t.Fatalf("report = %+v (the first admin keeps it)", got)
 	}
+	wantSeen(t, got, rep)
 	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportDismissed, "fine", t0); !ok {
 		t.Fatal("close")
 	}
@@ -225,6 +229,13 @@ func testClosedReportKeepsItsHandler(t *testing.T, r account.Repo) {
 	must(t, r.ClaimAccountReport(ctx, "rp_own", "o_admin"))
 	if got, err := r.GetAccountReport(ctx, "rp_own"); err != nil || got.HandledBy != "o_2" {
 		t.Fatalf("closed report = %+v, %v; want it still handled by o_2", got, err)
+	}
+}
+
+func wantSeen(t *testing.T, got, want *account.Report) {
+	t.Helper()
+	if !got.ShownAt.Equal(want.ShownAt) || got.SeenVersion != want.SeenVersion {
+		t.Fatalf("shown at %v, seen version %d; want %v, %d", got.ShownAt, got.SeenVersion, want.ShownAt, want.SeenVersion)
 	}
 }
 

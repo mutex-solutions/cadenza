@@ -14,6 +14,13 @@ const keeper = (kept?: string) => ({
 const image = () => screen.getByTestId("row-thumb-image", { includeHiddenElements: true });
 
 describe("Thumb", () => {
+  it("keeps a file's type whole in its small picture; the row says it in large text too", async () => {
+    await render(
+      <Thumb item={libItem("a1", { title: "Plan", files: { count: 1, ext: "docx", type: "application/x", size: 9 } })} thumbs={keeper()} />,
+    );
+    expect(screen.getByText("DOCX", { includeHiddenElements: true }).props.maxFontSizeMultiplier).toBe(1);
+  });
+
   it("shows the source's picture when none is kept, and keeps it, once", async () => {
     const thumbs = keeper();
     const { rerender } = await render(<Thumb item={item(URL)} thumbs={thumbs} />);

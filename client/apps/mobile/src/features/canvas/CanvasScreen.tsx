@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSpokenOnIOS } from "../../ui/spoken";
 import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -326,6 +327,7 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
 
 /** What the person has to choose before the canvas can be published. */
 function Question({ text, busy, choose }: { text: string; busy: boolean; choose: (c: DraftChoice) => void }) {
+  useSpokenOnIOS(text);
   return (
     <View testID="canvas-conflict" accessibilityLiveRegion="polite" style={styles.stopped}>
       <Note tone="strong">{text}</Note>

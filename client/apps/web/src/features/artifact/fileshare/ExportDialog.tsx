@@ -1,21 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { cadenzaFileName } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
-
-/**
- * The file name an export gets, as the server names it.
- * @internal Exported for its tests.
- */
-export function cadenzaFileName(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "");
-  return `${slug || "artifact"}.cadenza`;
-}
 
 function download(url: string, name: string): void {
   const a = document.createElement("a");

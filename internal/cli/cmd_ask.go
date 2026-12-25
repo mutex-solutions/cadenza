@@ -140,6 +140,22 @@ func (r *pollRetry) ok() {
 	*r = pollRetry{delay: waitRetryInitial}
 }
 
+// untilBack makes a call of a wait that is not held, again while the server is
+// away, with the same pauses and limits as the wait itself. Only calls that
+// may run twice go through it.
+func (a *App) untilBack(ctx context.Context, what string, deadline time.Time, limited bool, call func() error) error {
+	retry := pollRetry{delay: waitRetryInitial}
+	for {
+		err := call()
+		if !kernel.Is(err, kernel.KindUnavailable) {
+			return err
+		}
+		if rerr := retry.fail(ctx, a, what, err, deadline, limited); rerr != nil {
+			return rerr
+		}
+	}
+}
+
 // poll makes one held call; status points at out's status. Servers up to
 // v0.3.1 end a held call with an empty answer when they stop: that is no
 // answer, so it is retried like an unreachable server.

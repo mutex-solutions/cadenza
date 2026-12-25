@@ -42,11 +42,11 @@ Pass file paths, never contents.
 - `cadenza archive t_123`
   Put away work you made.
 - `cadenza artifacts`
-  The open artifacts you can continue with --artifact.
+  Open artifacts you can continue with --artifact.
 - `cadenza list`
-  What exists at your access level, each marked read or ask. Never content.
+  What exists at your access level, marked read or ask. Never content.
 - `cadenza open t_123 --reason "need the checkout copy rules"`
-  Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed. Flags: --reason --timeout --wait --html --edit.
+  Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed. Flags: --reason --timeout --before --wait --html --edit.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to <host>`

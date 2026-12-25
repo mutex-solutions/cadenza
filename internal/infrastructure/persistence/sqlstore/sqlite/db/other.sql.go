@@ -457,41 +457,17 @@ func (q *Queries) GetTemplate(ctx context.Context, arg GetTemplateParams) (Templ
 	return i, err
 }
 
-const getUploadGrant = `-- name: GetUploadGrant :one
-SELECT size, upload_id FROM upload_grants
-WHERE owner_id = ?1 AND sha256 = ?2 AND created_at >= ?3
-`
-
-type GetUploadGrantParams struct {
-	OwnerID string
-	Sha256  string
-	Since   int64
-}
-
-type GetUploadGrantRow struct {
-	Size     int64
-	UploadID string
-}
-
-func (q *Queries) GetUploadGrant(ctx context.Context, arg GetUploadGrantParams) (GetUploadGrantRow, error) {
-	row := q.db.QueryRowContext(ctx, getUploadGrant, arg.OwnerID, arg.Sha256, arg.Since)
-	var i GetUploadGrantRow
-	err := row.Scan(&i.Size, &i.UploadID)
-	return i, err
-}
-
 const grantUpload = `-- name: GrantUpload :exec
-INSERT INTO upload_grants (owner_id, sha256, size, upload_id, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5)
-ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, upload_id = excluded.upload_id,
-  created_at = excluded.created_at
+INSERT INTO upload_grants (owner_id, sha256, upload_id, session_id, size, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6)
 `
 
 type GrantUploadParams struct {
 	OwnerID   string
 	Sha256    string
-	Size      int64
 	UploadID  string
+	SessionID string
+	Size      int64
 	CreatedAt int64
 }
 
@@ -499,8 +475,9 @@ func (q *Queries) GrantUpload(ctx context.Context, arg GrantUploadParams) error 
 	_, err := q.db.ExecContext(ctx, grantUpload,
 		arg.OwnerID,
 		arg.Sha256,
-		arg.Size,
 		arg.UploadID,
+		arg.SessionID,
+		arg.Size,
 		arg.CreatedAt,
 	)
 	return err
@@ -789,6 +766,47 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.CreatedAt,
 			&i.Kind,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUploadGrants = `-- name: ListUploadGrants :many
+SELECT size, upload_id, session_id FROM upload_grants
+WHERE owner_id = ?1 AND sha256 = ?2 AND created_at >= ?3
+ORDER BY created_at DESC, upload_id
+`
+
+type ListUploadGrantsParams struct {
+	OwnerID string
+	Sha256  string
+	Since   int64
+}
+
+type ListUploadGrantsRow struct {
+	Size      int64
+	UploadID  string
+	SessionID string
+}
+
+func (q *Queries) ListUploadGrants(ctx context.Context, arg ListUploadGrantsParams) ([]ListUploadGrantsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUploadGrants, arg.OwnerID, arg.Sha256, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUploadGrantsRow{}
+	for rows.Next() {
+		var i ListUploadGrantsRow
+		if err := rows.Scan(&i.Size, &i.UploadID, &i.SessionID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

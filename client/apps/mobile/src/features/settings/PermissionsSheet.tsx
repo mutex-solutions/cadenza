@@ -12,6 +12,7 @@ import { Note } from "../../ui/Note";
 import { useSourceChanges } from "../sources/useSourceChanges";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
+import { LiveText } from "../../ui/spoken";
 
 /** Settings → Access → Review all permissions: everything agents can read beyond the level, each with Remove. */
 export function PermissionsSheet(props: { visible: boolean; onClose: () => void; title?: string }) {
@@ -53,7 +54,13 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
 
   const groups = groupGrants(state.grants, state);
   return (
-    <Sheet visible={props.visible} title={props.title ?? "All permissions"} onClose={props.onClose} testID="permissions-sheet">
+    <Sheet
+      visible={props.visible}
+      title={props.title ?? "All permissions"}
+      onClose={props.onClose}
+      step={state.grants.map((g) => g.id).join()}
+      testID="permissions-sheet"
+    >
       <Text style={[styles.hint, { color: colors.text2 }]}>
         {props.title
           ? "Narrowing the level keeps permissions you gave. Remove one to stop it."
@@ -61,7 +68,7 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
       </Text>
       {removed ? (
         <View testID="permission-removed" style={[styles.removed, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
-          <Text style={[styles.removedText, { color: colors.text }]}>{grantRemovedMessage(removed.title, removed.still)}</Text>
+          <LiveText style={[styles.removedText, { color: colors.text }]}>{grantRemovedMessage(removed.title, removed.still)}</LiveText>
           <LinkButton label="Undo" accessibilityLabel={`Undo removing ${removed.title}`} onPress={() => void undo()} />
         </View>
       ) : null}

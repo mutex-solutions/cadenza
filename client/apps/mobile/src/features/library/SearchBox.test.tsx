@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { SearchBox } from "./SearchBox";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -16,6 +17,13 @@ describe("SearchBox", () => {
     await fireEvent.changeText(screen.getByLabelText("Find an artifact"), "check");
     expect(fns.onChange).toHaveBeenCalledWith("check");
     expect(screenReaderProblems()).toEqual([]);
+  });
+  it("grows with large text instead of cutting it", async () => {
+    await render(setup("").ui);
+    const field = StyleSheet.flatten(screen.getByLabelText("Find an artifact").props.style);
+    expect([field.height, field.minHeight]).toEqual([undefined, 44]);
+    const group = StyleSheet.flatten(screen.getByRole("button", { name: "Group by: Author" }).props.style);
+    expect([group.height, group.minHeight]).toEqual([undefined, 46]);
   });
   it("names the current Group by and opens it", async () => {
     const { fns, ui } = setup("");

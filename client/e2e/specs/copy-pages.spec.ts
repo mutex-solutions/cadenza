@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import type { Client } from "@cadenza/app-transport";
+import { uploadFiles, type Client } from "@cadenza/app-transport";
 import { Machine, type Session } from "../src/agent.ts";
 import { signInOwner, sessionCookie, type Owner } from "../src/owner.ts";
 import { repoRoot } from "../src/paths.ts";
+import { greyPng } from "../src/png.ts";
 import { exampleData } from "../src/seed.ts";
 import { signUpPerson } from "../src/seed-people.ts";
 import { startServer, startShareHost, type RunningServer } from "../src/server.ts";
@@ -261,6 +262,42 @@ test("the bar of a public page with pages has the colour of the page, light and 
   }
 });
 
+test("a picture in the text of a public page is drawn in its own size, and one below the text keeps the page still", async ({
+  browser,
+}) => {
+  const { client } = owner;
+  const item = (name: string, w: number, h: number, width: number, height: number) => {
+    return { data: new Blob([new Uint8Array(greyPng(w, h))]), name, type: "image/png", width, height };
+  };
+  const files = await uploadFiles(client, [item("wrong.png", 60, 40, 700, 500), item("right.png", 400, 1400, 400, 1400)]);
+  const body = "![Wrong](wrong.png)\n\nAfter";
+  const draft = await client.call("draft-save", { body: { title: "Public sizes", body, files } });
+  const { artifact_id } = await client.call("draft-publish", { params: { id: draft.id } });
+  const published = await client.call("copy-publish", { params: { id: artifact_id }, body: { host_id: hostId } });
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  let come = () => {};
+  const held = new Promise<void>((done) => (come = done));
+  await page.route("**/files/**", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(new URL(published.link!, host.url).href, { waitUntil: "domcontentloaded" });
+  const right = page.locator("#cz-view").getByRole("img", { name: "right.png" });
+  await right.scrollIntoViewIfNeeded();
+  const height = () => right.evaluate((i) => Math.round(i.getBoundingClientRect().height));
+  await expect.poll(height).toBeGreaterThan(1300);
+  const before = await height();
+  come();
+  const wrong = page.getByRole("img", { name: "Wrong" });
+  await expect.poll(() => wrong.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.clientWidth])).toEqual([60, 60]);
+  await expect.poll(() => right.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.getAttribute("width")])).toEqual([400, null]);
+  expect(await height()).toBe(before);
+  // The box a pin is placed in ends where the picture does.
+  expect(await right.evaluate((i) => i.closest(".cz-pick-area")!.clientWidth)).toBe(400);
+  await ctx.close();
+});
+
 test("a web page with buttons says on its copies that they work only in Cadenza", async ({ browser }) => {
   test.setTimeout(60_000);
   const copies = async (title: string, html: string) => {
@@ -342,4 +379,43 @@ test("a link sent to you opens after signing in from it", async ({ browser }) =>
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Read me signed out", { timeout: 10_000 });
   await expect(page.locator("#cz-view .cz-slot").first()).toBeVisible();
   await ctx.close();
+});
+
+test("without scripts a wide table and long words stay inside a phone's screen", async ({ browser }) => {
+  const word = "A".repeat(145);
+  const columns = Array.from({ length: 12 }, (_, i) => `Measurement${i}`);
+  const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  const table = [row(columns), row(columns.map(() => "---")), row(columns.map(() => "1240"))].join("\n");
+  const def = templates.find((d) => d.slots.some((s) => s.block === "checklist") && d.slots.some((s) => s.block === "text"))!;
+  const data = await postData(def);
+  data[def.slots.find((s) => s.block === "text")!.name] = table;
+  data[def.slots.find((s) => s.block === "checklist")!.name] = [{ text: word, done: true }];
+  const args = ["post", "--new", "--title", "No scripts", "--template", def.name, "--data", JSON.stringify(data)];
+  const { thread } = await machine.json<{ thread: string }>(session, args);
+  const { link } = await owner.client.call("copy-publish", { params: { id: thread }, body: { host_id: hostId } });
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(new URL(link!, host.url).href);
+  await expect(page.locator(".checklist")).toContainText(word);
+  const wide = page.locator(".md table");
+  await expect(wide).toBeVisible();
+  expect(await wide.evaluate((el) => el.scrollWidth)).toBeGreaterThan(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await ctx.close();
+});
+
+test("with scripts a table in the summary fills its box, with no empty strip", async ({ browser }) => {
+  const note = await machine.file(session, "note.txt", "hello");
+  const table = "| Name | Count |\n|---|---|\n| Mai | 12 |";
+  const { thread } = await machine.json<{ thread: string }>(session, ["post", "--new", "--title", "Boxed", "--summary", table, note]);
+  const { link } = await owner.client.call("copy-publish", { params: { id: thread }, body: { host_id: hostId } });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(new URL(link!, host.url).href);
+  await expect(page.locator(".summary .cz-md-scroll table")).toBeVisible();
+  const strip = await page.locator(".summary .table").evaluate((box) => {
+    const inner = box.querySelector("table")!.getBoundingClientRect();
+    return Math.round(inner.top - box.getBoundingClientRect().top - box.clientTop);
+  });
+  expect(strip).toBe(0);
+  await page.close();
 });

@@ -120,7 +120,7 @@ guideCase(
 
     await page.getByRole("link", { name: /reports/i }).click();
     const reports = page.getByRole("list", { name: "Open reports" });
-    const report = reports.getByRole("listitem").filter({ hasText: "A copy sent to a person" });
+    const report = reports.getByRole("listitem").filter({ hasText: "A copy sent to a person" }).filter({ hasText: "rio@acme.dev" });
     // Every admin sees the list, so the page's own title waits in the snapshot.
     await expect(report).not.toContainText("Free prizes");
     await report.getByRole("button", { name: "Open" }).click();

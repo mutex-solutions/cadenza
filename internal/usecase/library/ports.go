@@ -63,9 +63,6 @@ type Repo interface {
 	// ListPostQuestions lists the questions about one version: those sent
 	// with it first, in the agent's order, then the ones asked later.
 	ListPostQuestions(ctx context.Context, owner kernel.OwnerID, postID string) ([]Question, error)
-	// AskedSince is every session of a's agent on its computer that asked
-	// something after since and didn't take it back.
-	AskedSince(ctx context.Context, a Actor, since time.Time) ([]AskingSession, error)
 	// CreateAnswerReceipt records a send; a conflict when its id was used.
 	CreateAnswerReceipt(ctx context.Context, x *AnswerReceipt) error
 	GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*AnswerReceipt, error)
@@ -86,6 +83,8 @@ type Repo interface {
 	ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]SessionName, error)
 	// AnswerFor is the answer reply to a question.
 	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
+	// WaitedAnswer is AnswerFor with what a wait asks about it, in one read.
+	WaitedAnswer(ctx context.Context, owner kernel.OwnerID, questionID string, usedSince time.Time) (*WaitedAnswer, error)
 	// AnswerBefore is the answer rep, itself an answer, corrects: the one
 	// sent before it to the same question.
 	AnswerBefore(ctx context.Context, rep *Reply) (*Reply, error)
@@ -112,12 +111,13 @@ type Repo interface {
 	// whether it is live as for SessionLiveSince, in one read.
 	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (made map[string]bool, live bool, err error)
 	// PickedUp lists the latest limit replies in an artifact that their agent
-	// picked up, oldest first, in one read.
-	PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]PickedUp, error)
-	// LeftUnread is what an empty inbox looks through, in one read: of the
-	// window latest changed artifacts on a's computer that are not archived,
-	// those another agent session made, the latest changed first.
-	LeftUnread(ctx context.Context, a Actor, window int) ([]LeftCandidate, error)
+	// picked up, or of those before the reply with the id before (NotFound
+	// when that is none of them), oldest first, in one read.
+	PickedUp(ctx context.Context, owner kernel.OwnerID, threadID, before string, limit int) ([]PickedUp, error)
+	// LeftUnread is what an empty inbox looks through, in one read: the
+	// latest sessions of a's agent on its computer with the replies nobody
+	// picked up for them in artifacts that are not archived.
+	LeftUnread(ctx context.Context, a Actor, sessions int) (LeftUnread, error)
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).
 	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
@@ -163,35 +163,49 @@ type Repo interface {
 	AgentSessions
 }
 
-// AskingSession is an agent session and when it last asked something.
-type AskingSession struct {
+// LeftUnread is the sessions of an agent on its computer, in no order, and
+// what waits for them: one entry for each artifact and session.
+type LeftUnread struct {
+	Sessions []LeftSession
+	Waiting  []LeftReply
+}
+
+// LeftSession is an agent session: where it works, when it started and when
+// it last asked something it did not take back (zero for never).
+type LeftSession struct {
 	ID, Cwd, Repo      string
-	CreatedAt, AskedAt time.Time
+	StartedAt, AskedAt time.Time
 }
 
-// LeftCandidate is an artifact another agent session made, with that session
-// and what waits for it there.
-type LeftCandidate struct {
-	ThreadID, Title, SessionID string
-	CreatedAt                  time.Time
-	Unpublished                bool
-	// Found is false when the session is gone; else Agent, Cwd, Repo and
-	// SessionCreatedAt are its.
-	Found            bool
-	Agent, Cwd, Repo string
-	SessionCreatedAt time.Time
-	// Sent is when the latest reply for that session nobody picked up was
-	// sent; zero for none.
-	Sent time.Time
-	// OwnCwd and OwnRepo are where the asking session works.
-	OwnCwd, OwnRepo string
+// LeftReply is an artifact with a reply nobody picked up for the session
+// For; Sent is when the latest was sent. Kind and ChangedAt are the
+// artifact's.
+type LeftReply struct {
+	For             LeftSession
+	Artifact        permissiondomain.Artifact
+	Title           string
+	Kind            string
+	ChangedAt, Sent time.Time
 }
 
-// PickedUp is a reply its agent picked up, with the question it answers and
-// the agent and computer it was for ("" when gone).
+// WaitedAnswer is a question's answer as it stands, with the sequence of the
+// question's first answer (its own when it corrects none) and whether the
+// session it is for made the artifact itself, as MadeBy says it, and is live,
+// as SessionLiveSince says it.
+type WaitedAnswer struct {
+	Reply
+	FirstSeq int64
+	Made     bool
+	Live     bool
+}
+
+// PickedUp is a reply its agent picked up, with the question it answers
+// (Asked: there is one), that question's key, and the agent and computer it
+// was for ("" when gone).
 type PickedUp struct {
 	Reply
-	Question, ForAgent, ForMachine string
+	Asked                               bool
+	Question, Key, ForAgent, ForMachine string
 }
 
 // ReadVersion is a version of an artifact a session knows.
@@ -244,9 +258,11 @@ type Files interface {
 	// ConfirmAgent is Confirm for an agent's post, recording the session as
 	// the uploader of files confirmed for the first time.
 	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error
-	// DropUnused deletes the bytes of files no owner keeps a record of any
-	// more (after a purge forgot them).
-	DropUnused(ctx context.Context, sha256s []string) error
+	// DropEach deletes the bytes of files nothing uses any more (after a purge
+	// forgot them), reports each file to tried and stops when it returns false.
+	// It searches everything stored once per call, so call it for many files. The
+	// error is that of the search: the files not reported then stay marked.
+	DropEach(ctx context.Context, sha256s []string, tried func(sha256 string, err error) (goOn bool)) error
 }
 
 // Permissions decides what agents may read: the permission context's

@@ -22,11 +22,13 @@ export interface RowMenuActions {
   remove?: (item: LibraryItem) => void;
   /** Report a copy someone sent you to the server's admins. */
   report?: (item: LibraryItem) => void;
+  /** Take a copy someone sent you out of your library; absent on a server that can't. */
+  removeReceived?: (item: LibraryItem) => void;
   toast: (text: string) => void;
 }
 
 /**
- * A row's menu (long-press). A copy shared with you shows only Copy id and Report: it is someone else's artifact.
+ * A row's menu (long-press). A copy shared with you shows only Copy id, Report and Remove from my library: it is someone else's artifact.
  * One that only holds a question has no Share: there is nothing to share yet.
  */
 export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenuActions; onClose: () => void }) {
@@ -81,6 +83,16 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               label={S.sharing.report}
               hint={S.sharing.reportHint}
               onPress={run(() => props.actions.report?.(x))}
+            />
+          ) : null}
+          {shared && props.actions.removeReceived ? (
+            <SheetItem
+              icon="x"
+              danger
+              testID="row-remove-received"
+              label={S.sharing.remove}
+              hint={S.sharing.removeHint}
+              onPress={run(() => props.actions.removeReceived?.(x))}
             />
           ) : null}
           {!shared && props.actions.rename && isOwnArtifact(x) ? (

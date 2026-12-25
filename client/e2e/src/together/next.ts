@@ -1,6 +1,8 @@
+import type { Cadenza } from "../fixtures.ts";
 import type { Owner } from "../owner.ts";
 import type { RunningServer } from "../server.ts";
-import { test } from "./fixtures.ts";
+import type { Agent } from "./agent.ts";
+import { expect, test } from "./fixtures.ts";
 
 /** What a server says it can do (features of GET /api/v1/version), for the parts whose cases are written ahead of them. */
 export const upcoming = ["editing", "put-back", "agent-publishing", "questions"] as const;
@@ -35,4 +37,17 @@ export async function asOwner(
   });
   const text = await res.text();
   return { status: res.status, body: text ? (JSON.parse(text) as unknown) : undefined };
+}
+
+/** The agent asks to edit; the owner allows it through the API, as the button does. */
+export async function allowEditing(cadenza: Cadenza, agent: Agent, thread: string): Promise<void> {
+  const asked = await agent.run("open", thread, "--edit", "--reason", "I bring your answer in");
+  expect(asked.code, asked.stderr).toBe(2);
+  const { requests } = await cadenza.owner.client.call("access-requests");
+  const decided = await asOwner(cadenza.server, cadenza.owner, "POST", `access-requests/${requests[0]!.id}/decide`, {
+    decision: "allow-edit",
+  });
+  expect(decided.status).toBeLessThan(300);
+  const open = await agent.run("open", thread, "--edit");
+  expect(open.code, open.stderr).toBe(0);
 }

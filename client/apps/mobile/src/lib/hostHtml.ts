@@ -127,7 +127,10 @@ const BRIDGE = `
         child.removeAttribute("src");
         child.setAttribute("data-file", src.slice(13));
       }
-      if (tag === "input" && child.getAttribute("type") !== "checkbox") child.remove();
+      if (tag === "input") {
+        if (child.getAttribute("type") !== "checkbox") child.remove();
+        else child.setAttribute("aria-label", child.hasAttribute("checked") ? "Done" : "To do");
+      }
     });
   }
   function safeHtml(html) {
@@ -190,8 +193,10 @@ const BRIDGE = `
   var opts = {
     resolveFile: function (sha256) { return ask("resolve", sha256); },
     // The page can't read the phone's files: the text of a kept one comes from the app.
-    fetchText: function (url) {
+    fetchText: function (url, signal) {
       if (String(url).indexOf(KEPT) === 0) return ask("read", String(url).slice(KEPT.length));
+      // A viewer from an older server may not have this method yet.
+      if (V.fetchText) return V.fetchText(url, signal);
       return fetch(url).then(function (r) { return r.ok ? r.text() : Promise.reject(new Error(String(r.status))); });
     },
     openLink: function (url) { send({ type: "open", url: String(url) }); },
@@ -237,7 +242,17 @@ ${QUESTIONS_SCRIPT}
             var sha = img.getAttribute("data-file");
             var file = post.attachments.find(function (a) { return a.file && a.file.sha256 === sha; });
             if (!file || file.file.type.indexOf("image/") !== 0) { img.remove(); return; }
-            opts.resolveFile(sha).then(function (url) { img.setAttribute("src", url); }, function () {});
+            if (file.file.width && file.file.height) {
+              img.setAttribute("width", file.file.width);
+              img.setAttribute("height", file.file.height);
+            }
+            // Once it is there its own size counts; without a link it keeps no place.
+            var drop = function () {
+              img.removeAttribute("width");
+              img.removeAttribute("height");
+            };
+            img.addEventListener("load", drop);
+            opts.resolveFile(sha).then(function (url) { img.setAttribute("src", url); }, drop);
           });
           sec.appendChild(s);
         }

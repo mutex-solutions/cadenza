@@ -191,7 +191,10 @@ describe("app.config development app", () => {
     expect(c.android).not.toHaveProperty("googleServicesFile");
     expect(dev.ios?.infoPlist).not.toHaveProperty("UIBackgroundModes");
     expect(dev.ios?.infoPlist).toHaveProperty("NSLocalNetworkUsageDescription");
-    expect(dev.plugins).toContainEqual(["expo-notifications", { defaultChannel: "default", enableRemoteNotifications: false }]);
+    expect(dev.plugins).toContainEqual([
+      "expo-notifications",
+      expect.objectContaining({ defaultChannel: "default", enableRemoteNotifications: false }),
+    ]);
   });
 
   it("keeps every plugin, and names its share extension", () => {

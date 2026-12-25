@@ -23,7 +23,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public copy · read-only")
-	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug)
+	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug, c.Content.Version)
 	v.App = p.appBar(r)
 	if p.mayRemove(r, c) {
 		v.Remove = "/p/" + c.Slug + "/remove"
@@ -88,13 +88,11 @@ func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
 func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	viewer, err := p.viewer(r.Context(), r)
 	if kernel.Is(err, kernel.KindUnauthorized) {
-		if err := p.d.Sharing.CheckPersonLink(r.Context(), r.PathValue("slug")); err != nil {
-			p.fail(w, err)
-			return
-		}
+		// Every address gets this answer, also one that leads nowhere: a
+		// stranger must not learn which exist.
 		back := url.QueryEscape("/s/" + r.PathValue("slug"))
-		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "This was shared with one person. " +
-			"Sign in to Cadenza here as them, and it opens.", Link: &link{"/signin?return=" + back, "Sign in"}, App: p.appBar(r)})
+		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "Pages like this one are shared with one person. " +
+			"If that is you, sign in to Cadenza here.", Link: &link{"/signin?return=" + back, "Sign in"}, App: p.appBar(r)})
 		return
 	}
 	if err != nil {
@@ -102,6 +100,10 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slug := r.PathValue("slug")
+	var after int64
+	if p.d.LastChange != nil {
+		after = p.d.LastChange() // before the copy is read, so nothing falls between
+	}
 	c, err := p.d.Sharing.PersonCopy(r.Context(), viewer, slug)
 	if kernel.Is(err, kernel.KindNotFound) {
 		p.request(w, r, viewer, slug)
@@ -118,7 +120,11 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.By = sender(from)
-	v.Live = c.ID
+	if c.Owner != viewer {
+		v.Report = personReportLink(p.d.AppURL, c)
+		v.Leave = personRemoveLink(p.d.AppURL, c)
+	}
+	v.Live, v.After = c.ID, after
 	v.App = p.appBar(r)
 	p.render(w, http.StatusOK, v)
 }

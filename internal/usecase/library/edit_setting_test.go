@@ -51,7 +51,7 @@ func TestAgentsEditEachOthersWork(t *testing.T) {
 		t.Fatalf("only their own work: %v", err)
 	}
 	f.agentsEdit(t, permissiondomain.AgentsEditEachOther)
-	if c, err := f.Library.ReadArtifact(ctx, near, f.art); err != nil || !c.CanEdit {
+	if c, err := f.Library.ReadArtifact(ctx, near, f.art, ""); err != nil || !c.CanEdit {
 		t.Fatalf("it reads that it can edit: %+v, %v", c, err)
 	}
 	if req, err := f.Library.RequestAccess(ctx, near, f.art, "", true); err != nil || req.Status != permissiondomain.OpenEditable || req.RequestID != "" {
@@ -103,7 +103,7 @@ func TestEachOtherLeavesTheOwnersCanvas(t *testing.T) {
 	f, _ := canvasWith(t)
 	f.setLevel(t, permissiondomain.LevelEverything)
 	f.agentsEdit(t, permissiondomain.AgentsEditEachOther)
-	if c, err := f.Library.ReadArtifact(ctx, f.a, f.art); err != nil || c.CanEdit {
+	if c, err := f.Library.ReadArtifact(ctx, f.a, f.art, ""); err != nil || c.CanEdit {
 		t.Fatalf("a session that reads the canvas: %+v, %v", c, err)
 	}
 	_, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Notes", ThreadID: f.art, RetryID: "mine", BaseVersion: 1, Attachments: note("mine")})
@@ -135,7 +135,7 @@ func TestTheOwnersNoBeatsEachOther(t *testing.T) {
 			_, other := f.Session(t, f.mk, "session-3")
 			refuse(t, f, near)
 			f.agentsEdit(t, permissiondomain.AgentsEditEachOther)
-			if c, err := f.Library.ReadArtifact(ctx, near, f.art); err != nil || c.CanEdit {
+			if c, err := f.Library.ReadArtifact(ctx, near, f.art, ""); err != nil || c.CanEdit {
 				t.Fatalf("it still reads, and can't edit: %+v, %v", c, err)
 			}
 			if _, err := f.post(near, "two", 1); !kernel.Is(err, kernel.KindForbidden) {

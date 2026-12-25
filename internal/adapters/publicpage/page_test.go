@@ -20,7 +20,7 @@ func draw(t *testing.T, v view) string {
 // hostileCopy has the hostile text in every field a copy's page shows.
 func hostileCopy() view {
 	return view{
-		Title: hostile, By: hostile, Note: hostile, Base: hostile, Live: hostile, Report: hostile, Remove: hostile,
+		Title: hostile, By: hostile, Note: hostile, Base: hostile, Live: hostile, Report: hostile, Leave: hostile, Remove: hostile,
 		Copy:  &sharing.Copy{Content: sharing.CopyContent{Title: hostile}},
 		App:   &appBar{Open: hostile, Get: hostile},
 		Post:  []library.AttachmentView{{File: &media.FileRef{Name: hostile}}},

@@ -1,10 +1,21 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { SafeArea } from "../test/safeArea";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { screenReaderProblems } from "../test/a11y";
 
 describe("ConfirmSheet", () => {
+  it("wraps its buttons under each other when large text leaves no room beside", async () => {
+    const none = () => undefined;
+    await render(
+      <ConfirmSheet visible title="Remove?" message="" confirmLabel="Remove" cancelLabel="Keep it" onConfirm={none} onCancel={none} />,
+      {
+        wrapper: SafeArea,
+      },
+    );
+    expect(StyleSheet.flatten(screen.getByTestId("confirm-buttons").props.style).flexWrap).toBe("wrap");
+  });
   it("shows the question, what changes and Keep it / Remove, calling each action", async () => {
     const onConfirm = jest.fn();
     const onCancel = jest.fn();

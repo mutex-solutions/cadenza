@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { answerWords, sendWords, type PostPart } from "@cadenza/app-state";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { answerWords, lastTry, sendWords, TakenBackError, type Once, type PostPart } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useAnswers } from "./cards/answers.ts";
 import { Dialog } from "./ui/Dialog.tsx";
@@ -38,19 +38,36 @@ export function WriteDialog({
   /** The parts of the version the text can point at; a second press on the picked one lets go of it. */
   parts?: PostPart[];
   onClose: () => void;
-  onSend: (text: string, part?: PostPart) => Promise<void>;
+  /** once gives a comment its id, so that pressing again after a lost answer sends it once. */
+  onSend: (text: string, part: PostPart | undefined, once: Once) => Promise<void>;
 }) {
   const answers = useAnswers();
   const [text, setText] = useState(() => answers.read(keepAs).text ?? "");
   const [part, setPart] = useState(() => parts.find((p) => p.key === answers.read(keepAs).part));
+  // Also here: once the artifact shows that a comment arrived, its kept words go, while this dialog may still show them.
+  const tried = useRef(lastTry(answers.read(keepAs)));
   const change = (t: string, p: PostPart | undefined) => {
     setText(t);
     setPart(p);
-    answers.keep(keepAs, { text: t, part: p?.key });
+    // Emptied, it was thrown away: the same words written again are a new comment.
+    if (!t.trim()) tried.current = {};
+    answers.keep(keepAs, { text: t, part: p?.key, ...tried.current });
   };
   const send = useAction(async () => {
-    const words = { text, part: part?.key };
-    await sendWords(answers.whileSending(keepAs, words), words, () => onSend(text.trim(), part));
+    // Another tab may have sent the same words since this one opened.
+    const last = lastTry(answers.read(keepAs));
+    if (last.send_id) tried.current = last;
+    const words = { text, part: part?.key, ...tried.current };
+    await sendWords(answers.whileSending(keepAs, words), words, (once) =>
+      onSend(text.trim(), part, (body) => {
+        const sent = once(body);
+        tried.current = { send_id: sent.send_id, body: JSON.stringify(body) };
+        return sent;
+      }),
+    ).catch((e: unknown) => {
+      if (e instanceof TakenBackError) tried.current = {};
+      throw e;
+    });
   });
   const ok = (optional || !!text.trim()) && !send.busy && !disabled;
   const submit = (e: FormEvent) => {

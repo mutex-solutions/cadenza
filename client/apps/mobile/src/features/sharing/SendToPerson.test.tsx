@@ -1,7 +1,9 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { StyleSheet } from "react-native";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import { colorsFor } from "../../lib/palette";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { SendToPerson } from "./SendToPerson";
 
@@ -42,6 +44,13 @@ function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false, here: 
 }
 
 describe("SendToPerson", () => {
+  it("lets the address field grow with large text, with an example that can be read", async () => {
+    const s = setup([]);
+    await renderInApp(s.ui, s);
+    const field = StyleSheet.flatten(screen.getByTestId("share-to").props.style);
+    expect([field.height, field.minHeight]).toEqual([undefined, 44]);
+    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.mutedOnFill);
+  });
   it("shows a local error for an invalid recipient without sending", async () => {
     const s = setup([]);
     await renderInApp(s.ui, s);
@@ -49,6 +58,16 @@ describe("SendToPerson", () => {
     await fireEvent.press(screen.getByTestId("share-send"));
     expect(s.client.call).not.toHaveBeenCalled();
     expect(screen.getByText(/Enter an @handle/)).toBeTruthy();
+  });
+
+  it("forgets the server's refusal once the address changes", async () => {
+    const s = setup([], [], true);
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@nobody");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await waitFor(() => expect(screen.getByTestId("share-error")).toBeTruthy());
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
+    expect(screen.queryByTestId("share-error")).toBeNull();
   });
 
   it("sends a trimmed address and has no Via with one destination", async () => {
@@ -101,7 +120,9 @@ describe("SendToPerson", () => {
     await renderInApp(s.ui, s);
     expect(screen.getByText("@bao")).toBeTruthy();
     expect(screen.getByText("Opened · version 2")).toBeTruthy();
-    expect(screen.getAllByRole("switch", { name: "Keep the copy sent to @bao up to date" })).toHaveLength(1);
+    expect(
+      screen.getAllByRole("switch", { name: "Keep the copy sent to @bao up to date, New versions go to the copy on their own." }),
+    ).toHaveLength(1);
     expect(screen.queryByTestId("share-person-c3")).toBeNull();
   });
 });

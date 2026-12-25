@@ -173,7 +173,10 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, id s
 	}
 	out := ArtifactAccess{ArtifactAccess: acc, Editors: []Editor{}}
 	if acc.MadeBy != "" {
-		if out.Maker, err = s.refs(owner).of(ctx, acc.MadeBy); err != nil {
+		// The permission context read the maker's session when it listed who can edit.
+		if m := acc.Maker; m != nil {
+			out.Maker = &AgentRef{SessionID: m.SessionID, Agent: m.Agent, Machine: m.Machine}
+		} else if out.Maker, err = s.refs(owner).of(ctx, acc.MadeBy); err != nil {
 			return ArtifactAccess{}, err
 		}
 		out.Editors = append(out.Editors, Editor{AgentRef: *out.Maker, By: EditorMaker})

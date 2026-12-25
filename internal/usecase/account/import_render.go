@@ -22,39 +22,29 @@ func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 	defs := importedTemplateDefs(tables)
 	attached := importedFiles(tables)
 	left := int64(maxRenderedBytes)
-	for i := range tables {
-		col, src := "", ""
-		switch tables[i].Name {
-		case "posts":
-			col, src = "summary_html", "summary"
-		case "questions":
-			col, src = "text_html", "text"
-		case "attachments":
-		default:
+	for _, t := range tables {
+		if t.Name != "posts" && t.Name != "questions" && t.Name != "attachments" {
 			continue
 		}
-		for _, r := range tables[i].Rows {
+		for _, r := range t.Rows {
 			if ctx.Err() != nil {
 				return stopped(ctx)
 			}
-			if col == "" {
+			n, err := 0, error(nil)
+			switch t.Name {
+			case "posts":
+				n, err = s.renderImportedPost(r, attached)
+			case "questions":
+				n, err = s.renderImportedQuestion(r)
+			default:
 				s.renderImportedAttachment(r, defs)
 				view, _ := r["view"].(string)
-				left -= int64(len(view))
-			} else {
-				id, _ := r["id"].(string)
-				limit := maxImportedText
-				if tables[i].Name == "posts" && ownerPost(r) {
-					limit = library.MaxCanvasBody
-				}
-				html, err := s.renderSource(tables[i].Name, r[src], limit, attached[id])
-				if err != nil {
-					return err
-				}
-				r[col] = html
-				left -= int64(len(html))
+				n = len(view)
 			}
-			if left < 0 {
+			if err != nil {
+				return err
+			}
+			if left -= int64(n); left < 0 {
 				return errTooLarge()
 			}
 		}
@@ -98,16 +88,67 @@ func importedFiles(tables []Table) map[string][]media.FileRef {
 	return out
 }
 
-func (s *Service) renderSource(table string, v any, limit int, files []media.FileRef) (string, error) {
-	md, _ := v.(string)
-	if s.d.Renderer == nil || md == "" {
-		return "", nil
+// renderImportedPost makes a post's HTML from its text and the files attached
+// to it, and returns how many bytes that is.
+func (s *Service) renderImportedPost(r Row, attached map[string][]media.FileRef) (int, error) {
+	id, _ := r["id"].(string)
+	md, _ := r["summary"].(string)
+	limit := maxImportedText
+	if ownerPost(r) {
+		limit = library.MaxCanvasBody
 	}
+	if err := checkLength("posts", md, limit); err != nil {
+		return 0, err
+	}
+	html := ""
+	if s.d.Renderer != nil && md != "" {
+		html = library.RenderWithFiles(s.d.Renderer, md, attached[id])
+	}
+	r["summary_html"] = html
+	return len(html), nil
+}
+
+func checkLength(table, md string, limit int) error {
 	if len(md) > limit && utf8.RuneCountInString(md) > limit {
-		return "", kernel.Invalid("the export is damaged: a %s row has more than %d characters of text", table, limit).
+		return kernel.Invalid("the export is damaged: a %s row has more than %d characters of text", table, limit).
 			WithFix("export it again from the server it came from")
 	}
-	return library.RenderWithFiles(s.d.Renderer, md, files), nil
+	return nil
+}
+
+// renderImportedQuestion makes a question's HTML from its text and its
+// details, as asking it did, and returns how many bytes that is.
+func (s *Service) renderImportedQuestion(r Row) (int, error) {
+	text, _ := r["text"].(string)
+	stored, _ := r["details"].(string)
+	var d library.QuestionDetail
+	if stored != "" {
+		if err := json.Unmarshal([]byte(stored), &d); err != nil {
+			return 0, kernel.Invalid("the export is damaged: a question's details cannot be read").
+				WithFix("export it again from the server it came from")
+		}
+	}
+	for _, md := range []string{text, d.Proposal, d.Reason, d.Recommend} {
+		if err := checkLength("questions", md, maxImportedText); err != nil {
+			return 0, err
+		}
+	}
+	html := ""
+	if s.d.Renderer == nil || text == "" {
+		d.AskHTML, d.ProposalHTML = "", ""
+	} else {
+		d, html = library.RenderQuestion(s.d.Renderer, text, d)
+	}
+	r["text_html"] = html
+	if stored == "" {
+		return len(html), nil
+	}
+	details, err := json.Marshal(d)
+	if err != nil {
+		return 0, kernel.Internal(err, "encode question details")
+	}
+	r["details"] = string(details)
+	return len(html) + len(details), nil
 }
 
 func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]template.Definition) {

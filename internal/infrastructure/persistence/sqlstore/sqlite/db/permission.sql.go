@@ -513,6 +513,23 @@ func (q *Queries) ForgetDeniedRequests(ctx context.Context, arg ForgetDeniedRequ
 	return err
 }
 
+const getAccessChoices = `-- name: GetAccessChoices :one
+SELECT level, agents_edit FROM access_levels WHERE owner_id = ?1
+`
+
+type GetAccessChoicesRow struct {
+	Level      int64
+	AgentsEdit string
+}
+
+// The level and what agents may edit, which the owner's screens read together.
+func (q *Queries) GetAccessChoices(ctx context.Context, ownerID string) (GetAccessChoicesRow, error) {
+	row := q.db.QueryRowContext(ctx, getAccessChoices, ownerID)
+	var i GetAccessChoicesRow
+	err := row.Scan(&i.Level, &i.AgentsEdit)
+	return i, err
+}
+
 const getAccessRequest = `-- name: GetAccessRequest :one
 SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at, wants FROM access_requests WHERE owner_id = ?1 AND id = ?2
 `
@@ -539,17 +556,6 @@ func (q *Queries) GetAccessRequest(ctx context.Context, arg GetAccessRequestPara
 		&i.Wants,
 	)
 	return i, err
-}
-
-const getAgentsEdit = `-- name: GetAgentsEdit :one
-SELECT agents_edit FROM access_levels WHERE owner_id = ?1
-`
-
-func (q *Queries) GetAgentsEdit(ctx context.Context, ownerID string) (string, error) {
-	row := q.db.QueryRowContext(ctx, getAgentsEdit, ownerID)
-	var agents_edit string
-	err := row.Scan(&agents_edit)
-	return agents_edit, err
 }
 
 const getArtifactAccess = `-- name: GetArtifactAccess :one
@@ -785,7 +791,7 @@ func (q *Queries) ListGrants(ctx context.Context, arg ListGrantsParams) ([]Grant
 }
 
 const listLiveSessions = `-- name: ListLiveSessions :many
-SELECT s.id, s.machine_id, s.agent, m.name AS machine_name
+SELECT s.id, s.machine_id, s.agent, s.last_used_at, m.name AS machine_name
 FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
 WHERE s.owner_id = ?1 AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at >= ?2
 ORDER BY s.last_used_at DESC, s.id
@@ -800,6 +806,7 @@ type ListLiveSessionsRow struct {
 	ID          string
 	MachineID   string
 	Agent       string
+	LastUsedAt  int64
 	MachineName string
 }
 
@@ -817,6 +824,7 @@ func (q *Queries) ListLiveSessions(ctx context.Context, arg ListLiveSessionsPara
 			&i.ID,
 			&i.MachineID,
 			&i.Agent,
+			&i.LastUsedAt,
 			&i.MachineName,
 		); err != nil {
 			return nil, err

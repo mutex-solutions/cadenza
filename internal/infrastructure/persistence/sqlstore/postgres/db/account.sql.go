@@ -50,6 +50,25 @@ func (q *Queries) AddInviteStop(ctx context.Context, arg AddInviteStopParams) er
 	return err
 }
 
+const addToAccountReport = `-- name: AddToAccountReport :execrows
+UPDATE account_reports SET reason = $1, seen_version = $2
+WHERE id = $3 AND status = 'open'
+`
+
+type AddToAccountReportParams struct {
+	Reason      string
+	SeenVersion int64
+	ID          string
+}
+
+func (q *Queries) AddToAccountReport(ctx context.Context, arg AddToAccountReportParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addToAccountReport, arg.Reason, arg.SeenVersion, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const claimAccountReport = `-- name: ClaimAccountReport :execrows
 UPDATE account_reports SET handled_by = $1 WHERE id = $2 AND status = 'open'
 AND handled_by IN ('', account_id)
@@ -281,21 +300,25 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 }
 
 const createAccountReport = `-- name: CreateAccountReport :exec
-INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at)
+INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at,
+  shown_at, seen_version)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, 'open', '', '', $9, NULL)
+  $7, $8, 'open', '', '', $9, NULL,
+  $10, $11)
 `
 
 type CreateAccountReportParams struct {
-	ID        string
-	Kind      string
-	AccountID string
-	TargetRef string
-	Title     string
-	Reason    string
-	Reporter  string
-	Snapshot  string
-	CreatedAt int64
+	ID          string
+	Kind        string
+	AccountID   string
+	TargetRef   string
+	Title       string
+	Reason      string
+	Reporter    string
+	Snapshot    string
+	CreatedAt   int64
+	ShownAt     int64
+	SeenVersion int64
 }
 
 func (q *Queries) CreateAccountReport(ctx context.Context, arg CreateAccountReportParams) error {
@@ -309,6 +332,8 @@ func (q *Queries) CreateAccountReport(ctx context.Context, arg CreateAccountRepo
 		arg.Reporter,
 		arg.Snapshot,
 		arg.CreatedAt,
+		arg.ShownAt,
+		arg.SeenVersion,
 	)
 	return err
 }
@@ -393,7 +418,7 @@ func (q *Queries) GetAccountByEmail(ctx context.Context, email string) (Account,
 }
 
 const getAccountReport = `-- name: GetAccountReport :one
-SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at FROM account_reports WHERE id = $1
+SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at, shown_at, seen_version FROM account_reports WHERE id = $1
 `
 
 func (q *Queries) GetAccountReport(ctx context.Context, id string) (AccountReport, error) {
@@ -413,6 +438,8 @@ func (q *Queries) GetAccountReport(ctx context.Context, id string) (AccountRepor
 		&i.Note,
 		&i.CreatedAt,
 		&i.ClosedAt,
+		&i.ShownAt,
+		&i.SeenVersion,
 	)
 	return i, err
 }
@@ -756,23 +783,6 @@ func (q *Queries) OwnersWithoutAccount(ctx context.Context) ([]OwnersWithoutAcco
 		return nil, err
 	}
 	return items, nil
-}
-
-const setAccountReportReason = `-- name: SetAccountReportReason :execrows
-UPDATE account_reports SET reason = $1 WHERE id = $2 AND status = 'open'
-`
-
-type SetAccountReportReasonParams struct {
-	Reason string
-	ID     string
-}
-
-func (q *Queries) SetAccountReportReason(ctx context.Context, arg SetAccountReportReasonParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAccountReportReason, arg.Reason, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const setAccountRole = `-- name: SetAccountRole :execrows

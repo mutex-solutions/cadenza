@@ -97,7 +97,7 @@ export function AccountEmailSection(props: { canChange?: boolean }) {
           <Cell title={T.cancel} sub={`Keep ${me.email}`} role="button" disabled={busy} onPress={() => void keep()} />
         ) : null}
       </CellGroup>
-      {info ? <Note>{info}</Note> : null}
+      {info ? <Note tone="done">{info}</Note> : null}
       {error ? <Note tone="error">{error}</Note> : null}
       {stale ? <Button title={T.signInAgain} onPress={() => void signInAgain()} testID="email-signin" /> : null}
       <ChangeEmailSheet

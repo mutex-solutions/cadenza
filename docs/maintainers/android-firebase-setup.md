@@ -54,8 +54,9 @@ Android asks once to allow installs from App Tester.
 
 - After the Release workflow succeeds for a `v*` tag, and by hand from **Actions → Android to Firebase App
   Distribution → Run workflow** (with optional release notes): versionName from the tag, versionCode = 1000000 +
-  the run number; an arm64 APK signed with your upload key (the build fails if it would use the debug key); sent
-  to the tester group with firebase-tools. The job authenticates to Google Cloud with short-lived OIDC
+  the run number; an arm64 APK, built in a job that can read no secret and signed with your upload key in a second one (it fails
+  unless that is the only signature); sent to the tester group with firebase-tools, whose version and packages are locked in
+  `.github/tools/firebase-tools`. That last job authenticates to Google Cloud with short-lived OIDC
   credentials; no service account key file exists. A rejected tag never distributes.
 - It runs from `main` only; pull requests build a debug-signed APK in CI.
-- The key files are written to the runner's temp folder only for the build and deleted afterwards.
+- The key file is written to the runner's temp folder only while signing and deleted afterwards.

@@ -5,7 +5,7 @@ import { keepWhileSending, sameWords, unsentWords, type Unsent, type Words } fro
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { dropOldAnswer, oldAnswer, words } from "../../../app/unsentStore.ts";
-import { HOME, markOf } from "../../../app/unsentWords.ts";
+import { HOME, markOf, OLD_ANSWERS, oldAnswers } from "../../../app/unsentWords.ts";
 
 const listeners = new Set<() => void>();
 
@@ -45,6 +45,22 @@ function keep(source: string, key: string, answer: Words): void {
   }
   dropOldAnswer(key);
   for (const f of listeners) f();
+}
+
+/** The sources this page wrote something for, also where the browser had no room for it. */
+export const writtenFor = (): string[] => [...new Set([...mine.keys()].map((at) => at.slice(0, at.indexOf("/"))))];
+
+/** Everything written for a source and not sent. A key comes twice when this page and the browser's storage both have words. */
+export function allAnswers(source: string): [string, Words][] {
+  const at = mineKey(source, "");
+  const mark = markOf(source);
+  const own = [...mine].filter(([k, o]) => k.startsWith(at) && o.mark === mark);
+  const old = source === HOME ? oldAnswers().map((k) => k.slice(OLD_ANSWERS.length)) : [];
+  return [
+    ...own.map(([k, o]): [string, Words] => [k.slice(at.length), o.words]),
+    ...words.all(source, "answer").map(([key, text]): [string, Words] => [key, parse(text)]),
+    ...old.map((key): [string, Words] => [key, parse(oldAnswer(key))]),
+  ];
 }
 
 /** Another tab sent or threw away its words: this page's own stay, unless they were the same. */

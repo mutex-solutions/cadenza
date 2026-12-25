@@ -74,12 +74,18 @@ async function pictures(app: App, browser: Browser, key: SessionKey): Promise<{ 
 const note = (app: App, key: SessionKey, body: string, to: string[] = ["--new"]) =>
   app.agent(key).json<{ thread: string }>(["post", ...to, "--title", "Note", "--template", "note", "--data", JSON.stringify({ body })]);
 
-/** Every picture has come, so nothing changes its size any more. */
+/** Every picture `pictures` posted is drawn in full, so nothing changes its size any more. */
 async function loaded(page: Page) {
+  const all = page.locator(".cz-slot img");
+  await expect(all).toHaveCount(8); // before that the page may show none, and none of none is missing
+  for (const img of await all.all()) {
+    await img.evaluate((i) => i.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
+    // A preview comes first and has its own size; data-full names the picture itself.
+    await expect
+      .poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0 && i.getAttribute("src") === i.dataset.full))
+      .toBe(true);
+  }
   for (const slot of await page.locator(".cz-slot").all()) await slot.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() => page.locator(".cz-slot img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0)))
-    .toBe(true);
 }
 
 test("a comparison ends with its pictures, names both, and an agent's page can't choose the width", async ({ app, page, browser }) => {
@@ -132,20 +138,34 @@ test("real pins stay on the same spot of their pictures", async ({ app, page, br
   const where = () =>
     page.locator(".cz-pin").evaluateAll((pins) =>
       pins.map((p) => {
-        const img = (p.closest(".cz-image") ?? p.closest(".cz-slot")!).querySelector("img")!;
+        const slot = p.closest<HTMLElement>(".cz-slot")!;
+        const img = (p.closest(".cz-image") ?? slot).querySelector("img")!;
         const [a, b] = [p.getBoundingClientRect(), img.getBoundingClientRect()];
-        return [(a.left + a.width / 2 - b.left) / b.width, (a.top + a.height / 2 - b.top) / b.height] as const;
+        return {
+          slot: slot.dataset.slot,
+          x: (a.left + a.width / 2 - b.left) / b.width,
+          y: (a.top + a.height / 2 - b.top) / b.height,
+        };
       }),
     );
-  const normal = await where();
+  const check = async (width: string) => {
+    for (const { slot, x, y } of await where()) {
+      expect(Math.abs(x - 0.9), `${width} ${slot} across`).toBeLessThan(0.03);
+      expect(Math.abs(y - 0.8), `${width} ${slot} down`).toBeLessThan(0.03);
+    }
+  };
+  await check("Normal");
   for (const w of ["Medium", "Full"]) {
     await chooser(page).click();
     await expect(chooser(page)).toHaveText(w);
-    for (const [i, [x, y]] of (await where()).entries()) {
-      expect(Math.abs(x - normal[i]![0]), `${w} ${spots[i]![0]} across`).toBeLessThan(0.03);
-      expect(Math.abs(y - normal[i]![1]), `${w} ${spots[i]![0]} down`).toBeLessThan(0.03);
-    }
+    await check(w);
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(chooser(page)).toHaveCount(0);
+  await check("phone-size screen");
+  // Beside a small picture there is nothing to point at.
+  const small = page.locator('.cz-slot[data-slot="small"] .cz-image');
+  expect(await small.evaluate((el) => el.clientWidth - el.querySelector("img")!.clientWidth)).toBe(0);
 });
 
 test("a second tab takes the width over; back, offline and a new version keep it", async ({ app, page, context }) => {

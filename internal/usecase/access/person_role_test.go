@@ -54,6 +54,8 @@ func TestMemberCannotChangeSigninSettings(t *testing.T) {
 		ClientID: "c", ClientSecret: "s"}}
 	_, err := e.sg.SetSettings(ctx, member, in)
 	wantKind(t, err, kernel.KindForbidden)
+	_, err = e.sg.ChangeSettings(ctx, member, access.SigninSettingsChange{SSO: in.SSO})
+	wantKind(t, err, kernel.KindForbidden)
 	if _, err := e.sg.SetSettings(ctx, e.owner, in); err != nil {
 		t.Fatalf("the owner: %v", err)
 	}

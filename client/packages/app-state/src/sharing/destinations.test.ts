@@ -161,6 +161,13 @@ describe("shareRows", () => {
       line: "An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.",
     });
   });
+  it("says a copy sent to a person was taken down by an admin", () => {
+    const sent = copy({ audience: "person", host_id: "", host: "", to: "@bao", version: 3, behind: 1, state: "taken_down" });
+    expect(personCopies([sent])).toEqual([sent]);
+    expect(personCopy(sent, home, []).status).toBe(
+      "Taken down by an admin after a report, so they can't open it · version 3 · 1 version behind",
+    );
+  });
   it("says a link its source never confirmed is not confirmed, and what to do", () => {
     const [, link] = shareRows(home, [host()], [copy({ version: 3, link: "", state: "unconfirmed" })]);
     expect(link).toMatchObject({

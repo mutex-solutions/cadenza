@@ -12,22 +12,33 @@ import (
 // public pages go offline; its content stays. The changeOther role rules
 // keep an owner who can always sign in.
 func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in SuspendInput) error {
-	err := s.changeOther(ctx, actor, id, func(r Repo, _, _ *Account) error {
-		var at = s.d.Clock.Now()
-		atp := &at
-		action := "suspend"
-		if !in.Suspended {
-			atp, action = nil, "unsuspend"
-		}
-		if ok, err := r.SetSuspended(ctx, id, atp); err != nil || !ok {
-			return orOwner(err, ok)
-		}
-		return s.log(ctx, r, actor, action, string(id), clip(in.Reason, maxReason))
-	})
+	err := s.d.Store.InTx(ctx, func(r Repo) error { return s.storeSuspended(ctx, r, actor, id, in) })
 	if err != nil {
 		return err
 	}
-	s.setSuspended(id, in.Suspended)
+	return s.applySuspended(ctx, id, in.Suspended)
+}
+
+// storeSuspended is Suspend's change in r's transaction; once that is
+// committed, applySuspended makes it count.
+func (s *Service) storeSuspended(ctx context.Context, r Repo, actor, id kernel.OwnerID, in SuspendInput) error {
+	if _, _, err := mayChange(ctx, r, actor, id); err != nil {
+		return err
+	}
+	var at = s.d.Clock.Now()
+	atp := &at
+	action := "suspend"
+	if !in.Suspended {
+		atp, action = nil, "unsuspend"
+	}
+	if ok, err := r.SetSuspended(ctx, id, atp); err != nil || !ok {
+		return orOwner(err, ok)
+	}
+	return s.log(ctx, r, actor, action, string(id), clip(in.Reason, maxReason))
+}
+
+func (s *Service) applySuspended(ctx context.Context, id kernel.OwnerID, on bool) error {
+	s.setSuspended(id, on)
 	if s.onDisable != nil {
 		// On enable too: a sign-in or pairing that raced the disable and
 		// slipped in after its cleanup ends here.

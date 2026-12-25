@@ -27,7 +27,7 @@ const (
 	// CopyUnconfirmed is a copy sent to another source whose answer never
 	// arrived: it may be there or not. Sending it again or removing it settles it.
 	CopyUnconfirmed = "unconfirmed"
-	// CopyTakenDown is a public copy on this server an admin took down after
+	// CopyTakenDown is a copy an admin of its server took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
 )
@@ -96,12 +96,12 @@ const (
 	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated or removed, or its Keep up to date changed
 	EventCopyShared       = "copy.shared"       // a contact sent you something: it notifies
 	EventShareRequested   = "share.requested"   // someone new sent you something: it never pushes
-	EventShareDecided     = "share.decided"     // you answered a share request or undid it
+	EventShareDecided     = "share.decided"     // you answered a share request, removed a copy sent to you, or undid either
 	EventPublishRequested = "publish.requested" // an agent asks to publish or send
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventPublishChanged   = "publish.changed"   // you took back a no, or the agent gave another reason
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
-	EventSharedChanged    = "shared.changed"    // an admin took down or restored something in your Shared with you: read it again
+	EventSharedChanged    = "shared.changed"    // an admin hid or brought back something in your Shared with you: read it again
 	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 
@@ -336,6 +336,8 @@ type ShareDecisionInput struct {
 // read it with the report. Optional.
 type ShareReportInput struct {
 	Reason string `json:"reason,omitempty"`
+	// Version is the version of the copy the person had open.
+	Version int `json:"version,omitempty"`
 }
 
 // PeopleSettings is Settings → People.
@@ -416,6 +418,9 @@ type PublishRequest struct {
 	// Number is Version as the apps' tabs count it, without the posts that
 	// are only a question. Show this one.
 	Number int `json:"number,omitempty"`
+	// Pages is how many pages Version has: Allow sends them all. 0 without
+	// pages, and from a server that doesn't count them.
+	Pages int `json:"pages,omitempty"`
 	// Reason is why, in the agent's own words; nothing checks it.
 	Reason    string `json:"reason,omitempty"`
 	Status    string `json:"status"`

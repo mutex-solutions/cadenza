@@ -35,60 +35,70 @@ func (s *Service) presignPut(ctx context.Context, uploadID string, ref media.Fil
 
 // uploadMatchesGrant is blobMatchesGrant, checked by the server itself on a
 // store that takes any bytes under a hash: bytes the grant put under the
-// file's key are kept only if they have its hash, and bytes it put at the
-// spare key (the file was already stored) count if they have the hash too.
+// file's key are kept only if they have its hash, and bytes the session put at
+// a spare key (the file was already stored) count if they have the hash too.
 // Either way the bytes are read once, so the answer and its timing are the
 // same whether or not another account had the file.
-func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, grant Grant) (int64, bool, error) {
-	size, matched, err := s.blobMatchesGrant(ctx, ref, grant)
+func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, grants []Grant, sessionID string) (Grant, bool, error) {
+	grant, matched, err := s.blobMatchesGrant(ctx, ref, grants)
 	if err != nil || s.blobs.VerifiesHash() {
-		return size, matched, err
+		return grant, matched, err
 	}
 	u, ok := s.blobs.(UncheckedStore)
 	if !ok {
-		return 0, false, nil
+		return Grant{}, false, nil
 	}
 	if !matched {
-		return s.stagedMatchesGrant(ctx, u, ref, grant)
+		own := ownGrants(grants, sessionID)
+		for _, g := range own[:min(len(own), maxSpareKeys)] {
+			if ok, err := s.stagedMatchesGrant(ctx, u, ref, g); err != nil || ok {
+				return g, ok, err
+			}
+		}
+		return Grant{}, false, nil
 	}
-	same, err := hasHash(func() (io.ReadCloser, error) { return u.ReadBlob(ctx, ref.SHA256) }, ref.SHA256, size)
+	same, err := hasHash(func() (io.ReadCloser, error) { return u.ReadBlob(ctx, ref.SHA256) }, ref.SHA256, grant.Size)
 	if err != nil || same {
-		return size, same, err
+		return grant, same, err
 	}
 	// This grant wrote other bytes under the hash: drop them unless someone
 	// holds the file (a race the store can't prevent), so the hash is free
 	// for its real bytes.
 	if n, err := s.repo.FileHolders(ctx, ref.SHA256); err != nil || n > 0 {
-		return 0, false, err
+		return Grant{}, false, err
 	}
 	if err := s.dropper.delete(ctx, ref.SHA256); err != nil {
-		return 0, false, kernel.Unavailable("file storage is not reachable")
+		return Grant{}, false, kernel.Unavailable("file storage is not reachable")
 	}
-	return 0, false, nil
+	return Grant{}, false, nil
 }
+
+// maxSpareKeys is how many of a session's latest uploads of one file are
+// looked for at their spare keys.
+const maxSpareKeys = 4
 
 // stagedMatchesGrant reports whether the grant's spare key holds the file's
 // bytes at the size granted while the file is still stored, and removes the
 // spare key: the stored copy already has those bytes.
-func (s *Service) stagedMatchesGrant(ctx context.Context, u UncheckedStore, ref media.FileRef, grant Grant) (int64, bool, error) {
+func (s *Service) stagedMatchesGrant(ctx context.Context, u UncheckedStore, ref media.FileRef, grant Grant) (bool, error) {
 	if grant.Size <= 0 || !sizeMatches(ref.Size, grant.Size) {
-		return 0, false, nil
+		return false, nil
 	}
 	same, err := hasHash(func() (io.ReadCloser, error) { return u.ReadStaged(ctx, grant.UploadID) }, ref.SHA256, grant.Size)
 	if err != nil {
-		return 0, false, err
+		return false, err
 	}
 	if err := u.DeleteStaged(ctx, grant.UploadID); err != nil {
-		return 0, false, kernel.Unavailable("file storage is not reachable")
+		return false, kernel.Unavailable("file storage is not reachable")
 	}
 	if !same {
-		return 0, false, nil
+		return false, nil
 	}
 	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
 	if err != nil {
-		return 0, false, kernel.Unavailable("file storage is not reachable")
+		return false, kernel.Unavailable("file storage is not reachable")
 	}
-	return size, exists && size == grant.Size, nil
+	return exists && size == grant.Size, nil
 }
 
 // hasHash reports whether the bytes open returns are exactly size long and

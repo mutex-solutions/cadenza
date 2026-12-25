@@ -169,7 +169,7 @@ type ackClock struct {
 }
 
 func (c *ackClock) Now() time.Time {
-	if strings.Contains(string(debug.Stack()), ".AckReplies(") {
+	if strings.Contains(string(debug.Stack()), ".ackAll(") {
 		c.once.Do(func() { c.reached <- struct{}{}; <-c.goOn })
 	}
 	return c.Clock.Now()

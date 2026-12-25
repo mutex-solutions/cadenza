@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -90,4 +91,113 @@ func TestFailedExportIsNotADownload(t *testing.T) {
 		}
 	}()
 	_ = a.export(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/v1/account/export?id=x", nil), p)
+}
+
+// oneAccount stores an account and nothing else.
+type oneAccount struct{ account.Store }
+
+func (oneAccount) GetAccount(_ context.Context, id kernel.OwnerID) (*account.Account, error) {
+	return &account.Account{ID: id}, nil
+}
+
+// duringExport is an account's empty archive that runs a function while it is
+// exported.
+type duringExport struct {
+	account.Archive
+	run func()
+}
+
+func (d *duringExport) Export(context.Context, kernel.OwnerID, func(string, account.Row) error, func(account.Row) error) error {
+	d.run()
+	return nil
+}
+
+// writeDeadlineRecorder notes the last write deadline.
+type writeDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (r *writeDeadlineRecorder) SetWriteDeadline(t time.Time) error {
+	r.deadline = t
+	return nil
+}
+
+// One export of an account runs at a time, for a client that keeps reading.
+// A second one is refused, and its page can tell why; the next one after it
+// works.
+func TestOneExportAtATimeForAClientThatReads(t *testing.T) {
+	archive := &duringExport{}
+	a := API{d: Deps{Accounts: account.NewService(account.Deps{Store: oneAccount{}, Archive: archive,
+		Blobs: struct{ account.Blobs }{}, Clock: kernel.SystemClock{}}), Log: slog.New(slog.DiscardHandler)}}
+	export := func(owner kernel.OwnerID, id string) (*writeDeadlineRecorder, error) {
+		w := &writeDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		err := a.export(w, httptest.NewRequest("GET", "/api/v1/account/export?id="+id, nil), &accessdomain.Principal{Owner: owner})
+		return w, err
+	}
+	archive.run = func() {
+		archive.run = func() {}
+		if _, err := export("o_1", "two"); !kernel.Is(err, kernel.KindConflict) {
+			t.Errorf("a second export at once: %v", err)
+		}
+		if st := a.d.Accounts.ExportStatus("o_1", "two"); st.State != account.ExportBusy {
+			t.Errorf("the refused export is %q", st.State)
+		}
+		if st := a.d.Accounts.ExportStatus("o_1", "one"); st.State != account.ExportRunning {
+			t.Errorf("the first export is %q", st.State)
+		}
+		if _, err := export("o_2", "one"); err != nil {
+			t.Errorf("another account's export: %v", err)
+		}
+	}
+	w, err := export("o_1", "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := time.Until(w.deadline); left <= 0 || left > pacedStall {
+		t.Fatalf("the client has %v to read, want at most %v", left, pacedStall)
+	}
+	if _, err := export("o_1", "three"); err != nil {
+		t.Fatalf("after the first ended: %v", err)
+	}
+}
+
+// A page asks every two seconds how its download went. When it was refused, it
+// still hears so after the export that was in its way has ended, and an export
+// nobody asked for is never called refused.
+func TestARefusedExportSaysSoAfterTheOtherEnded(t *testing.T) {
+	archive := &duringExport{}
+	a := API{d: Deps{Accounts: account.NewService(account.Deps{Store: oneAccount{}, Archive: archive,
+		Blobs: struct{ account.Blobs }{}, Clock: kernel.SystemClock{}}), Log: slog.New(slog.DiscardHandler)}}
+	export := func(id string) error {
+		return a.export(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/v1/account/export?id="+id, nil), &accessdomain.Principal{Owner: "o_1"})
+	}
+	want := func(id, state string) {
+		t.Helper()
+		if st := a.d.Accounts.ExportStatus("o_1", id); st.State != state {
+			t.Errorf("export %q is %q, want %q", id, st.State, state)
+		}
+	}
+	archive.run = func() {
+		want("never", account.ExportUnknown)
+		// More refusals than are remembered don't push out the running one.
+		for _, id := range []string{"r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "one"} {
+			if err := export(id); !kernel.Is(err, kernel.KindConflict) {
+				t.Errorf("a second export at once: %v", err)
+			}
+		}
+		want("one", account.ExportRunning)
+	}
+	if err := export("one"); err != nil {
+		t.Fatal(err)
+	}
+	want("one", account.ExportDone)
+	want("r8", account.ExportBusy)
+	want("r9", account.ExportBusy)
+	want("r1", account.ExportUnknown)
+	archive.run = func() { want("one", account.ExportDone) }
+	if err := export("r9"); err != nil {
+		t.Fatal(err)
+	}
+	want("r9", account.ExportDone)
 }

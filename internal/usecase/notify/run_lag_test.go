@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,6 +44,8 @@ func (r *lagRepo) ListActiveDevices(context.Context, kernel.OwnerID) ([]notifydo
 // lagEvents is the stored event log covering every owner.
 type lagEvents struct {
 	events []eventlogdomain.Event
+	mu     sync.Mutex
+	fails  int // how many ListEvents calls fail first
 }
 
 func (l *lagEvents) ListEventsAfter(_ context.Context, after int64, limit int) ([]eventlogdomain.Event, error) {
@@ -53,6 +56,22 @@ func (l *lagEvents) ListEventsAfter(_ context.Context, after int64, limit int) (
 			if len(out) == limit {
 				break
 			}
+		}
+	}
+	return out, nil
+}
+
+func (l *lagEvents) ListEvents(_ context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlogdomain.Event, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.fails > 0 {
+		l.fails--
+		return nil, kernel.Unavailable("the database is busy")
+	}
+	var out []eventlogdomain.Event
+	for _, e := range l.events {
+		if e.Seq > after && e.Owner == owner && len(out) < limit {
+			out = append(out, e)
 		}
 	}
 	return out, nil
@@ -127,10 +146,9 @@ func TestNotificationsCatchUpFromTheLogAfterBusLag(t *testing.T) {
 	}
 }
 
-// A catch-up replay for one owner more than ownerQueue events long waits for
-// its blocked worker instead of dropping the overflow while advancing the
-// cursor.
-func TestNotificationsCatchUpWaitsForABlockedOwner(t *testing.T) {
+// A catch-up replay for one owner more than ownerQueue events long loses none
+// of them while that owner's worker is blocked.
+func TestNotificationsCatchUpKeepsABlockedOwnersEvents(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	const total = 200

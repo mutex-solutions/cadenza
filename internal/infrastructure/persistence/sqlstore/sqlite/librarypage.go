@@ -53,11 +53,7 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range shares {
-		if sharedRowMatches(q.Filter, r) && afterCursor(q.After, r) {
-			out = append(out, r)
-		}
-	}
+	out = append(out, shares...)
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if !a.UpdatedAt.Equal(b.UpdatedAt) {
@@ -92,26 +88,12 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	if err := wrap(rows.Err(), "count library"); err != nil {
 		return nil, err
 	}
-	query, args = sqlstore.SharedCountSQL(dialect, string(owner))
-	var total int64
-	if err := a.s.p.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
-		return nil, wrap(err, "count accepted shares")
+	shares, err := a.countShares(ctx, owner, f)
+	if err != nil {
+		return nil, err
 	}
-	matching := 0
-	if couldHaveShares(f) {
-		matching = int(total)
-		if len(f.Words) > 0 {
-			matching = 0
-			if err := a.eachMatchingShare(ctx, owner, f, nil, sharedBatch, func(library.PageRow) bool {
-				matching++
-				return true
-			}); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if total > 0 {
-		out = append(out, library.CountRow{Author: permissiondomain.AuthorShared, Total: int(total), Matching: matching})
+	if shares.Total > 0 {
+		out = append(out, library.CountRow{Author: permissiondomain.AuthorShared, Total: shares.Total, Matching: shares.Matching})
 	}
 	return out, nil
 }
@@ -141,77 +123,110 @@ func (a libraryStore) LibrarySessionCounts(ctx context.Context, owner kernel.Own
 	return out, wrap(rows.Err(), "count sessions")
 }
 
-// sharedBatch is how many shared rows a search reads at once.
-const sharedBatch = 1000
-
-// sharedRowsForPage reads accepted copies for one page. Without search
-// words the SQL LIMIT is the page bound; with words it reads on until it has
-// enough matching rows, so newer non-matches do not hide an older match.
-func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.PageRow, error) {
-	if len(q.Filter.Words) == 0 {
-		return a.shareRows(ctx, owner, q.After, q.Limit)
+// countShares counts the accepted copies, and those the filter keeps.
+func (a libraryStore) countShares(ctx context.Context, owner kernel.OwnerID, f library.Filter) (library.ReceivedCount, error) {
+	if f.Received != nil && f.Received.Known {
+		return *f.Received, nil
 	}
-	out := make([]library.PageRow, 0, q.Limit)
-	err := a.eachMatchingShare(ctx, owner, q.Filter, q.After, q.Limit, func(r library.PageRow) bool {
-		out = append(out, r)
-		return len(out) < q.Limit
+	var n library.ReceivedCount
+	if couldHaveShares(f) && len(f.Words) > 0 {
+		err := a.eachShare(ctx, owner, nil, 0, func(r sharedRow) bool {
+			n.Total++
+			if titleHasWords(r.title, f.Words) {
+				n.Matching++
+			}
+			return true
+		})
+		return n, err
+	}
+	query, args := sqlstore.SharedCountSQL(dialect, string(owner))
+	if err := a.s.p.QueryRowContext(ctx, query, args...).Scan(&n.Total); err != nil {
+		return n, wrap(err, "count accepted shares")
+	}
+	if couldHaveShares(f) {
+		n.Matching = n.Total
+	}
+	return n, nil
+}
+
+// sharedRowsForPage reads accepted copies for one page. A search goes on
+// through all of them until it has enough, so newer non-matches do not hide an
+// older match. When the filter asks for their count, the first page gives it:
+// a search goes to the end for it.
+func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.PageRow, error) {
+	var out []library.PageRow
+	var n library.ReceivedCount
+	count := q.Filter.Received != nil && q.After == nil
+	search := len(q.Filter.Words) > 0
+	limit := q.Limit
+	if search {
+		limit = 0
+	}
+	err := a.eachShare(ctx, owner, q.After, limit, func(r sharedRow) bool {
+		if !search {
+			n.Total = r.total
+		} else if n.Total++; !titleHasWords(r.title, q.Filter.Words) {
+			return true
+		}
+		n.Matching++
+		if len(out) < q.Limit {
+			out = append(out, r.pageRow(owner))
+		}
+		return count || len(out) < q.Limit
 	})
+	if count && err == nil {
+		if !search {
+			n.Matching = n.Total
+		}
+		n.Known = true
+		*q.Filter.Received = n
+	}
 	return out, err
 }
 
-// eachMatchingShare calls fn with the accepted copies after the cursor that
-// f keeps, newest first, until fn returns false or there are no more. It
-// reads first rows, then sharedBatch at a time: every batch ranks all copies
-// again, so a search that finds little must not take small steps.
-func (a libraryStore) eachMatchingShare(ctx context.Context, owner kernel.OwnerID, f library.Filter, after *library.Cursor, first int,
-	fn func(library.PageRow) bool) error {
-	for batch := first; ; batch = sharedBatch {
-		rows, err := a.shareRows(ctx, owner, after, batch)
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			if sharedRowMatches(f, r) && !fn(r) {
-				return nil
-			}
-		}
-		if len(rows) < batch {
-			return nil
-		}
-		last := rows[len(rows)-1]
-		after = &library.Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}
-	}
+// sharedRow is what the library reads of a copy, and how many copies there are
+// (0 when all are read).
+type sharedRow struct {
+	id, slug, title, kind   string
+	posts, created, updated int64
+	total                   int
 }
 
-// shareRows are the copies accepted by owner, as Shared with you rows,
-// reading only the fields a row shows.
-func (a libraryStore) shareRows(ctx context.Context, owner kernel.OwnerID, after *library.Cursor, limit int) ([]library.PageRow, error) {
+// pageRow is r as a Shared with you row.
+func (r sharedRow) pageRow(owner kernel.OwnerID) library.PageRow {
+	if r.posts < 1 {
+		r.posts = 1
+	}
+	if r.kind == "" {
+		r.kind = librarydomain.KindPost
+	}
+	return library.PageRow{ThreadRow: library.ThreadRow{
+		Thread: library.Thread{ID: r.id, Owner: owner, Author: permissiondomain.AuthorShared, Kind: r.kind, Title: r.title,
+			Status: librarydomain.ThreadActive, NextSeq: int(r.posts) + 1, CreatedAt: tm(r.created), UpdatedAt: tm(r.updated),
+			ReadAt: tm(r.updated)},
+		Posts: int(r.posts)}, SharedSlug: r.slug}
+}
+
+// eachShare calls fn with the copies accepted by owner after the cursor,
+// newest first, until fn returns false or there are no more. At most limit are
+// read; 0 is all.
+func (a libraryStore) eachShare(ctx context.Context, owner kernel.OwnerID, after *library.Cursor, limit int, fn func(sharedRow) bool) error {
 	query, args := sqlstore.SharedPageSQL(dialect, string(owner), after, limit)
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, wrap(err, "list accepted shares")
+		return wrap(err, "list accepted shares")
 	}
 	defer rows.Close()
-	out := make([]library.PageRow, 0, limit)
 	for rows.Next() {
-		var id, slug, title, kind string
-		var version, created, updated int64
-		if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated); err != nil {
-			return nil, wrap(err, "read accepted share")
+		var r sharedRow
+		if err := rows.Scan(&r.id, &r.slug, &r.title, &r.kind, &r.posts, &r.created, &r.updated, &r.total); err != nil {
+			return wrap(err, "read accepted share")
 		}
-		if version < 1 {
-			version = 1
+		if !fn(r) {
+			return nil
 		}
-		if kind == "" {
-			kind = librarydomain.KindPost
-		}
-		out = append(out, library.PageRow{ThreadRow: library.ThreadRow{
-			Thread: library.Thread{ID: id, Owner: owner, Author: permissiondomain.AuthorShared, Kind: kind, Title: title,
-				Status: librarydomain.ThreadActive, NextSeq: int(version) + 1, CreatedAt: tm(created), UpdatedAt: tm(updated),
-				ReadAt: tm(updated)},
-			Posts: int(version)}, SharedSlug: slug})
 	}
-	return out, wrap(rows.Err(), "list accepted shares")
+	return wrap(rows.Err(), "list accepted shares")
 }
 
 // couldHaveShares reports whether a filter can keep an accepted share.
@@ -220,19 +235,6 @@ func couldHaveShares(f library.Filter) bool {
 		return false
 	}
 	return f.Who == "" || f.Who == librarydomain.WhoAll || f.Who == librarydomain.WhoShared
-}
-
-// sharedRowMatches applies the filter to a Shared with you row. Shares are
-// not public copies, grants, approved work, starred or waiting on the owner;
-// search matches their title.
-func sharedRowMatches(f library.Filter, r library.PageRow) bool {
-	if f.NeedsYou || f.Starred || f.MachineID != "" || f.SessionID != "" || len(f.Also) > 0 {
-		return false
-	}
-	if f.Who != "" && f.Who != librarydomain.WhoAll && f.Who != librarydomain.WhoShared {
-		return false
-	}
-	return len(f.Words) == 0 || titleHasWords(r.Title, f.Words)
 }
 
 // titleHasWords is whether each word starts a word of title, as the search
@@ -245,15 +247,6 @@ func titleHasWords(title string, words []string) bool {
 		}
 	}
 	return true
-}
-
-// afterCursor reports whether r comes after the page cursor (newest first).
-func afterCursor(c *library.Cursor, r library.PageRow) bool {
-	if c == nil {
-		return true
-	}
-	ms := kernel.Millis(r.UpdatedAt)
-	return ms < c.UpdatedAt || (ms == c.UpdatedAt && r.ID < c.ID)
 }
 
 // LibraryPlaces lists the owner's machines, agents and repos.

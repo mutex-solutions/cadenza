@@ -17,6 +17,39 @@ describe("SendSection", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/@handle/);
   });
 
+  it("brings its refusal into view at every press, and forgets the server's once the address changes", async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+    try {
+      const { services } = makeServices({
+        "POST /api/v1/artifacts/t_1/send": () => ({
+          status: 404,
+          body: { error: { kind: "not_found", message: "nobody is called @bao" } },
+        }),
+      });
+      renderWith(
+        <div role="dialog" aria-label="Share">
+          <SendSection id="t_1" here={here} hosts={[]} copies={[]} onDone={vi.fn()} />
+        </div>,
+        services,
+      );
+      const type = (value: string) => fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value } });
+      const press = () => fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      type("@bao");
+      press();
+      expect((await screen.findByRole("alert")).textContent).toBe("Nobody is called @bao.");
+      expect(scroll).toHaveBeenCalledTimes(1);
+      type("@!");
+      expect(screen.queryByRole("alert")).toBeNull();
+      press();
+      expect(screen.getByRole("alert").textContent).toMatch(/^Enter an @handle/);
+      expect(scroll).toHaveBeenCalledTimes(2);
+      press();
+      expect(scroll).toHaveBeenCalledTimes(3);
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   it("sends to a handle from this source, with no Via when there is one place", async () => {
     const { services, f } = makeServices(route);
     const done = vi.fn();

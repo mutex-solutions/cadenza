@@ -43,9 +43,8 @@
   max-width: 100cqi;
 }
 
-/* A pin sits at a share of the box around its picture. The box ends where the picture does, and is never narrower
-   than in Normal, so every pin stays on the same spot. A comparison ends with its pictures in the same way. */
-.cz-col[data-width] :is(.cz-compare-block, .cz-image:not(.cz-compare > *, .cz-gallery-item > *)) {
+/* A comparison ends with its pictures and is never narrower than in Normal, so every pin stays on the same spot. */
+.cz-col[data-width] .cz-compare-block {
   width: fit-content;
   min-width: min(100%, var(--line-length));
 }

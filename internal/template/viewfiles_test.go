@@ -100,3 +100,43 @@ func TestReplacePathsLeavesChartsAlone(t *testing.T) {
 		t.Fatalf("replaced: %s", out)
 	}
 }
+
+// Data is stored with the types its View has, wherever a block shows a file,
+// also one shown twice; a chart's rows and data that is right already stay
+// as they were sent.
+func TestStoredData(t *testing.T) {
+	stored := `{"file": {"sha256": "` + sha + `", "size": 9, "type": "application/octet-stream", "name": "a.md"}}`
+	read := strings.Replace(stored, "application/octet-stream", "text/markdown", 1)
+	d := Definition{Name: "t", Slots: []Slot{{Name: "one", Block: BlockFile, Label: "A"}, {Name: "two", Block: BlockFile, Label: "B"}, {Name: "sizes", Block: BlockChart, Label: "C"}}}
+	chart := `"sizes": {"mark": "bar", "data": {"values": [` + read + `, {"n": 12345678901234567890}]}}`
+	data := raw(`{"one": ` + read + `, "two": ` + read + `, ` + chart + `}`)
+	view, err := d.Render(data, upperRenderer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := StoredData(view, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := oneForm(t, out), oneForm(t, raw(`{"one": `+stored+`, `+chart+`, "two": `+stored+`}`)); got != want {
+		t.Errorf("stored data\n%s, want\n%s", got, want)
+	}
+	same := raw(`{ "two": ` + stored + `, ` + chart + ` }`)
+	if out, err := StoredData(view, same); err != nil || string(out) != string(same) {
+		t.Errorf("data that is right already became %s, %v", out, err)
+	}
+}
+
+// oneForm is data in one form: keys sorted, no spaces, numbers exact.
+func oneForm(t *testing.T, data json.RawMessage) string {
+	t.Helper()
+	v, err := decodeJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := encode(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}

@@ -39,7 +39,8 @@ describe("ConnectDest", () => {
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
     );
-    expect(await screen.findByText("Connected. Public links from this source can now go to Cadenza Hosted.")).toBeTruthy();
+    const done = await screen.findByText("Connected. Public links from this source can now go to Cadenza Hosted.");
+    expect(done.props.accessibilityLiveRegion).toBe("polite");
     expect(s.onConnected).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText("Done"));
     expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
@@ -50,7 +51,8 @@ describe("ConnectDest", () => {
     const s = setup(HOSTED);
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: NAME }));
-    expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    const how = await screen.findByText(/confirm code KQ7-4XM/);
+    expect(how.props.accessibilityLabel).toMatch(/confirm code K Q 7, 4 X M\. It works/);
     expect(screen.getByText(connectionLine("this source"), { exact: false })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("connect-open"));
     expect(open).toHaveBeenCalledWith(PENDING.confirm_url);

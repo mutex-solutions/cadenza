@@ -30,7 +30,7 @@ export function SignedInDevices() {
     error,
     setError,
     act,
-  } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices, "device.signed_in");
+  } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices, "device.signed_in", "device.changed");
   const [confirm, setConfirm] = useState<SigninDevice | "others">();
   const [approving, setApproving] = useState(false);
 
@@ -48,7 +48,9 @@ export function SignedInDevices() {
       sub={deviceSubtitle(d, Date.now(), devices)}
       right={
         d.current ? (
-          <Text style={[styles.mono, { color: colors.muted }]}>this one</Text>
+          <Text accessible style={[styles.mono, { color: colors.muted }]}>
+            this one
+          </Text>
         ) : (
           <LinkButton label="Sign out" danger disabled={busy} accessibilityLabel={`Sign out ${d.name}`} onPress={() => ask(d)} />
         )

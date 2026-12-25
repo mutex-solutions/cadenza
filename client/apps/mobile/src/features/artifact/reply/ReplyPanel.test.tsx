@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { useState, type ComponentProps } from "react";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { Pressable } from "react-native";
+import { AccessibilityInfo, Pressable, ScrollView } from "react-native";
 import { Text } from "../../../ui/Text";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { pickPhotos } from "../../../native/photos";
@@ -11,6 +11,7 @@ import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../../../test
 import { useQuestions } from "../questions/useQuestions";
 import { EditorsContext, useEditors } from "../Recipient";
 import { ReplyPanel as Panel } from "./ReplyPanel";
+import { unsent } from "../../../lib/unsent";
 
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../../native/photos", () => ({ pickPhotos: jest.fn() }));
@@ -79,7 +80,7 @@ describe("ReplyPanel", () => {
     await fireEvent.changeText(screen.getByLabelText("Your note"), " Ship it ");
     await fireEvent.press(btn("Send note"));
     expect(s.client.call).toHaveBeenCalledWith("add-reply", {
-      body: { post_id: "p1", kind: "note", text: "Ship it", files: undefined },
+      body: { post_id: "p1", kind: "note", text: "Ship it", files: undefined, send_id: expect.any(String) },
     });
     expect(s.props.onSent).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Your note").props.value).toBe("");
@@ -190,6 +191,176 @@ describe("ReplyPanel", () => {
     await fireEvent.press(btn("Send note"));
     expect(upload).toHaveBeenCalledWith(s.client, [photo]);
     expect(s.client.call).toHaveBeenCalledWith("add-reply", { body: expect.objectContaining({ files: [ref], text: undefined }) });
+  });
+  it("sends a note with a photo again under the same id after its answer was lost", async () => {
+    const photo = { data: new Blob(["img"]), name: "p.webp", type: "image/webp" };
+    pick.mockResolvedValue([photo]);
+    upload.mockImplementation(async () => [{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
+    const s = setup(aView());
+    let lost = true;
+    s.client.call.mockImplementation(async (name: string) => {
+      if (name === "add-reply" && lost) throw new Error("offline");
+      return {} as never;
+    });
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByLabelText("Your note"), "Like this");
+    await fireEvent.press(btn("Add photo"));
+    expect(await screen.findByText("1 attached")).toBeTruthy();
+    await fireEvent.press(btn("Send note"));
+    expect(await screen.findByText("Offline.")).toBeTruthy();
+    lost = false;
+    await fireEvent.press(btn("Send note"));
+    const ids = s.client.call.mock.calls
+      .filter(([name]) => name === "add-reply")
+      .map(([, req]) => (req as { body: { send_id: string } }).body.send_id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toMatch(/^s_/);
+    expect(ids[1]).toBe(ids[0]);
+  });
+  it("leaves nothing to send when the note with its photo turns out to have arrived", async () => {
+    const photo = { data: new Blob(["img"]), name: "p.webp", type: "image/webp" };
+    pick.mockResolvedValue([photo]);
+    upload.mockImplementation(async () => [{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
+    const s = setup(aView());
+    s.client.call.mockImplementation(async (name: string) => {
+      if (name === "add-reply") throw new Error("offline");
+      return {} as never;
+    });
+    let arrive: (v: ThreadView) => void = () => undefined;
+    function Live() {
+      const [view, setView] = useState(aView());
+      arrive = setView;
+      return <ReplyPanel view={view} visible {...s.props} />;
+    }
+    await renderInApp(<Live />, s);
+    await fireEvent.changeText(screen.getByLabelText("Your note"), "Like this");
+    await fireEvent.press(btn("Add photo"));
+    expect(await screen.findByText("1 attached")).toBeTruthy();
+    await fireEvent.press(btn("Send note"));
+    expect(await screen.findByText("Offline.")).toBeTruthy();
+    const { send_id } = (s.client.call.mock.calls.find(([name]) => name === "add-reply")![1] as { body: { send_id: string } }).body;
+    // The artifact is read again and shows the note.
+    await act(async () =>
+      arrive(aView({ replies: [aReply({ kind: "note", post: "p1", text: "Like this", question: undefined, send_id })] })),
+    );
+    expect(screen.getByLabelText("Your note").props.value).toBe("");
+    // What is left must not go out as a second note of the photo alone.
+    await fireEvent.press(btn("Send note"));
+    const sent = s.client.call.mock.calls.filter(([name]) => name === "add-reply").map(([, req]) => (req as { body: object }).body);
+    expect(sent.filter((b) => (b as { send_id: string }).send_id !== send_id)).toEqual([]);
+    expect(screen.queryByText("1 attached")).toBeNull();
+    expect(screen.queryByText("Offline.")).toBeNull();
+  });
+  describe("a note", () => {
+    const photo = (name: string) => ({ data: new Blob([name]), name, type: "image/webp" });
+    let arrive: (v: ThreadView) => void = () => undefined;
+    /** The panel with add-reply answering from here, and the bodies it got. */
+    async function note(answer: () => Promise<unknown>) {
+      const s = setup(aView());
+      const bodies: { text?: string; send_id: string }[] = [];
+      s.client.call.mockImplementation(async (name: string, req: unknown) => {
+        if (name !== "add-reply") return {} as never;
+        bodies.push((req as { body: { send_id: string } }).body);
+        return answer();
+      });
+      function Live() {
+        const [view, setView] = useState(aView());
+        arrive = setView;
+        return <ReplyPanel view={view} visible {...s.props} />;
+      }
+      await renderInApp(<Live />, s);
+      return bodies;
+    }
+    const offline = () => Promise.reject(new Error("offline"));
+    const write = (text: string) => fireEvent.changeText(screen.getByLabelText("Your note"), text);
+    const written = () => screen.getByLabelText("Your note").props.value as string;
+    const there = (text: string, send_id?: string) =>
+      act(async () => arrive(aView({ replies: [aReply({ kind: "note", post: "p1", text, question: undefined, send_id })] })));
+
+    it("isn't lost when its photo couldn't be uploaded, whatever arrived before", async () => {
+      const bodies = await note(offline);
+      await write("First");
+      await fireEvent.press(btn("Send note"));
+      expect(await screen.findByText("Offline.")).toBeTruthy();
+      await write("Second");
+      pick.mockResolvedValue([photo("p.webp")]);
+      await fireEvent.press(btn("Add photo"));
+      upload.mockRejectedValue(new Error("upload failed"));
+      await fireEvent.press(btn("Send note"));
+      expect(await screen.findByText("Upload failed.")).toBeTruthy();
+      expect(bodies).toHaveLength(1);
+      await there("First", bodies[0]!.send_id);
+      expect(written()).toBe("Second");
+      // The same words from an older app are no proof either.
+      await there("Second");
+      expect(written()).toBe("Second");
+      expect(screen.getByText("1 attached")).toBeTruthy();
+    });
+
+    it("with a photo added after it was lost is another comment, and stays when the first arrived", async () => {
+      const bodies = await note(offline);
+      await write("First");
+      await fireEvent.press(btn("Send note"));
+      expect(await screen.findByText("Offline.")).toBeTruthy();
+      pick.mockResolvedValue([photo("p.webp")]);
+      await fireEvent.press(btn("Add photo"));
+      expect(await screen.findByText("1 attached")).toBeTruthy();
+      await there("First", bodies[0]!.send_id);
+      expect(written()).toBe("First");
+      expect(screen.getByText("1 attached")).toBeTruthy();
+    });
+
+    it("thrown away and written again is a new comment", async () => {
+      const bodies = await note(offline);
+      for (const times of [1, 2]) {
+        await write("");
+        await write("First");
+        await fireEvent.press(btn("Send note"));
+        expect(await screen.findByText("Offline.")).toBeTruthy();
+        expect(bodies).toHaveLength(times);
+      }
+      expect(bodies[1]!.send_id).not.toBe(bodies[0]!.send_id);
+    });
+
+    it("taken back meanwhile keeps its words and photo, to send as a new one", async () => {
+      const bodies = await note(async () => ({ reply: "r1", taken_back: true }));
+      upload.mockResolvedValue([{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
+      await write("First");
+      pick.mockResolvedValue([photo("p.webp")]);
+      await fireEvent.press(btn("Add photo"));
+      await fireEvent.press(btn("Send note"));
+      expect(await screen.findByText(/You took this comment back/)).toBeTruthy();
+      expect(written()).toBe("First");
+      expect(screen.getByText("1 attached")).toBeTruthy();
+      await fireEvent.press(btn("Send note"));
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]!.send_id).not.toBe(bodies[0]!.send_id);
+    });
+
+    it("leaves only once its id is on the phone", async () => {
+      let disk = "";
+      let storing: () => Promise<void> = async () => undefined;
+      const setItemAsync = async (_: string, text: string) => {
+        await storing();
+        disk = text;
+      };
+      await unsent.load({ getItemAsync: async () => null, deleteItemAsync: async () => undefined, setItemAsync }, "src1");
+      const atDispatch: string[] = [];
+      const bodies = await note(async () => {
+        atDispatch.push(disk);
+        return { reply: "r1" };
+      });
+      await write("First");
+      await act(() => unsent.saved("src1"));
+      let release = () => undefined as void;
+      const held = new Promise<void>((done) => (release = done));
+      storing = () => held;
+      await fireEvent.press(btn("Send note"));
+      expect(bodies).toHaveLength(0);
+      await act(async () => release());
+      await waitFor(() => expect(atDispatch).toHaveLength(1));
+      expect(atDispatch[0]).toContain(bodies[0]!.send_id);
+    });
   });
   it("shows why a photo couldn't be taken", async () => {
     pick.mockRejectedValue(new Error("Camera access is off"));
@@ -320,5 +491,25 @@ describe("ReplyPanel", () => {
     await renderInApp(s.ui, s);
     expect(screen.queryByLabelText("Your note")).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+  it("opens at the reply whose pin was tapped, until you touch the sheet", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    const reader = jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => undefined);
+    const spot = { attachment: 0 };
+    const view = aView({ replies: [aReply({ id: "r1", kind: "comment", spot }), aReply({ id: "r2", kind: "comment", spot })] });
+    const s = setup(view);
+    await renderInApp(<ReplyPanel view={view} visible at="r2" {...s.props} />, s);
+    const laidOut = (id: string, y: number) =>
+      fireEvent(screen.getByTestId(`reply-${id}`), "layout", { nativeEvent: { layout: { x: 0, y, width: 300, height: 90 } } });
+    await laidOut("r1", 500);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await laidOut("r2", 640);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 626, animated: false });
+    expect(focus).toHaveBeenCalledTimes(1);
+    await fireEvent(screen.getByTestId("reply-scroll"), "touchStart");
+    await laidOut("r2", 700);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    for (const spy of [focus, reader, scrollTo]) spy.mockRestore();
   });
 });

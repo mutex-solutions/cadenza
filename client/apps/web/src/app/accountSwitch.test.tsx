@@ -1,6 +1,6 @@
 // What one person leaves in the browser must not reach the next one, and must still be there for the same person.
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { RECENT_KEY, artifactOpened, parseSyncChoice, serializeRecent } from "@cadenza/app-state";
+import { RECENT_KEY, artifactOpened, parseSyncChoice, readPictures, serializeRecent, sharpChoice } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
@@ -133,6 +133,23 @@ describe("someone else signs in on this browser", () => {
     expect(shareDestPref.get()).toBe("");
   });
 
+  it.each([
+    ["", () => undefined],
+    [", also when the browser's storage was cleared in between", () => localStorage.clear()],
+  ])("does not make their pictures smaller because the last person wanted that%s", async (_when, meanwhile) => {
+    let up = true;
+    const { at, expire, services } = start({ "GET /api/v1/pictures": () => (up ? { body: { keep_sharp: false } } : offline()) });
+    await screen.findByText(/Nothing here yet/);
+    await readPictures(services.client);
+    await expire();
+    meanwhile();
+    at.next = "ben";
+    await signIn();
+    await screen.findByText(/Nothing here yet/);
+    up = false;
+    expect(await sharpChoice(services.client)()).toBe(true);
+  });
+
   it("drops the offline copy even when the last person never signed out", async () => {
     localStorage.setItem("cadenza.source-account", "ana"); // a browser last used before accounts were noted
     localStorage.setItem(RECENT_KEY, serializeRecent([opened("Ana's salary review")]));
@@ -205,6 +222,8 @@ describe("canvas text that could not be saved", () => {
     await openCanvas("Ana's other plan");
     go("/settings/server");
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText(/^Not sent yet: 1 answer and text in \d canvas/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
     await screen.findByLabelText("Password");
     state.down = false;
     await act(async () => undefined);
@@ -256,11 +275,20 @@ describe("signing out", () => {
     settings();
     start(away ? { "POST /api/v1/auth/logout": offline } : {});
     const out = await screen.findByRole("button", { name: "Sign out" });
-    for (const key of ["q_1", "p_1.comments", "t_1.send"])
-      localStorage.setItem(`cadenza.unsent/home/answer/${key}`, JSON.stringify({ note: "Ana's" }));
+    const kept = () => Object.keys(localStorage).filter((k) => k.startsWith("cadenza.unsent/"));
+    for (const key of ["q_1", "p_1.comment", "t_1.send"])
+      localStorage.setItem(`cadenza.unsent/home/answer/${key}`, JSON.stringify({ text: "Ana's" }));
+    // They go too, so they count.
+    localStorage.setItem("cadenza.unsent/work.example/answer/q_2", JSON.stringify({ choice: "Red", queued: "1" }));
     fireEvent.click(out);
+    expect(screen.getByText("Not sent yet: 2 answers and 1 comment. Signing out deletes them from this browser.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(kept()).toHaveLength(4);
+    fireEvent.click(out);
+    fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
     await screen.findByLabelText("Password");
-    expect(Object.keys(localStorage).filter((k) => k.startsWith("cadenza.unsent/"))).toEqual([]);
+    expect(kept()).toEqual([]);
   });
 
   it("without a connection, ends the session on the next visit instead of opening the account again", async () => {

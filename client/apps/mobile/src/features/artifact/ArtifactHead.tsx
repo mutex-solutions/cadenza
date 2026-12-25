@@ -2,7 +2,9 @@ import { StyleSheet, View } from "react-native";
 import { newerLine, shortAgo, type RowItem } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
+import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
+import { useTitleFocus } from "../../ui/useTitleFocus";
 import { crumbs, metaLine } from "./artifactView";
 import { MadeBy } from "./MadeBy";
 import { OriginLine } from "./OriginLine";
@@ -28,6 +30,7 @@ export function ArtifactHead(props: {
   const { colors } = useTheme();
   const { view, row, tabs, shownId } = props;
   const t = view.thread;
+  const heading = useTitleFocus(t.id);
   const where = crumbs(t, props.sourceName, row);
   return (
     <View style={styles.head}>
@@ -35,6 +38,7 @@ export function ArtifactHead(props: {
         {where.join(" · ")}
       </Text>
       <Text
+        ref={heading}
         testID="artifact-title"
         accessibilityRole="header"
         accessibilityLabel={t.title || "Untitled"}
@@ -51,15 +55,14 @@ export function ArtifactHead(props: {
       <StateLines view={view} onRestore={props.onRestore} />
       {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shownId ?? ""} onChange={props.onVersion} /> : null}
       {props.newer ? (
-        <Text
+        <LiveText
           testID="newer-version"
           accessibilityRole="button"
-          accessibilityLiveRegion="polite"
           onPress={props.onNewer}
           style={[styles.newer, { color: colors.accentInk }]}
         >
           {newerLine(view.posts, props.newer)} · Show
-        </Text>
+        </LiveText>
       ) : null}
       <PutBack
         view={view}

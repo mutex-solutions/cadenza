@@ -116,11 +116,16 @@ func (c *client) withdraw(ctx context.Context, ids []string) (spec.WithdrawOutpu
 	return out, c.call(ctx, "withdraw", nil, nil, spec.WithdrawInput{IDs: ids}, &out)
 }
 
+// version asks the server what it is and can do.
+func (c *client) version(ctx context.Context) (v spec.Version, err error) {
+	return v, c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v)
+}
+
 // needQuestions refuses what a server from before questions came with posts
 // would ignore without saying so.
 func (c *client) needQuestions(ctx context.Context, what string) error {
-	var v spec.Version
-	if err := c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v); err != nil {
+	v, err := c.version(ctx)
+	if err != nil {
 		return err
 	}
 	if slices.Contains(v.Features, spec.FeatureQuestions) {
@@ -228,8 +233,18 @@ func (c *client) pickUp(ctx context.Context, out spec.PostAnswers) error {
 			c.a.warnResponseSave(err)
 		}
 	}
-	for ids := range slices.Chunk(mcptools.PickedUp(out), mcptools.MaxAckReplies) {
-		if err := c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: ids}, nil); err != nil {
+	ids := mcptools.PickedUp(out)
+	err := c.acknowledge(ctx, ids, mcptools.MaxAckReplies)
+	if kernel.Is(err, kernel.KindInvalid) && len(ids) > mcptools.MaxAckRepliesOld {
+		return c.acknowledge(ctx, ids, mcptools.MaxAckRepliesOld) // an older server takes fewer at once
+	}
+	return err
+}
+
+// acknowledge marks the replies ids picked up, at most limit in one call.
+func (c *client) acknowledge(ctx context.Context, ids []string, limit int) error {
+	for part := range slices.Chunk(ids, limit) {
+		if err := c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: part}, nil); err != nil {
 			return err
 		}
 	}

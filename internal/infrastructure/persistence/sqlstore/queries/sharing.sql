@@ -181,6 +181,12 @@ SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) AND person_id = 
 -- name: ListRecipients :many
 SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;
 
+-- name: ListReached :many
+-- Everyone here who still has a copy an account sent, whatever they answered.
+SELECT r.* FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE c.owner_id = sqlc.arg(owner_id) AND c.audience = 'person' AND c.removed_at IS NULL
+ORDER BY r.copy_id, r.person_id;
+
 -- name: UpdateRecipient :exec
 UPDATE copy_recipients SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), opened_at = sqlc.arg(opened_at),
   delivered = sqlc.arg(delivered), updated_at = sqlc.arg(updated_at)

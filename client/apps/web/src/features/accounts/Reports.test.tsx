@@ -42,28 +42,41 @@ describe("Reports", () => {
     expect(await screen.findByText("None open")).toBeTruthy();
   });
 
-  it("says when the copy changed or is gone since the report, and nothing when an older server doesn't say", async () => {
-    let since: string | undefined = "changed";
+  it("leaves a report about you to another admin", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [{ ...summary, own: true, reporter: "", reason: "" }] } }),
+    });
+    renderWith(<Reports />, services);
+    expect(await screen.findByText(/This is about you, so another admin handles it/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+  });
+
+  it("says nothing about the copy since when the server doesn't say", async () => {
     const { services } = makeServices({
       "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
-      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap", since } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap" } }),
     });
-    const first = renderWith(<Reports />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByText("The sender changed this copy after the report. Below is what was reported.")).toBeTruthy();
-    first.unmount();
-
-    since = "gone";
-    const second = renderWith(<Reports />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByText("This copy is no longer shared. Below is what was reported.")).toBeTruthy();
-    second.unmount();
-
-    since = undefined;
     renderWith(<Reports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     expect(await screen.findByText("snap")).toBeTruthy();
-    expect(screen.queryByText(/Below is what was reported/)).toBeNull();
+    expect(screen.queryByText(/The copy is|after the report/)).toBeNull();
+  });
+
+  it("says since when the copy held what was reported, and nothing for reports from older servers", async () => {
+    let kept = {};
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap", ...kept } }),
+    });
+    const old = renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await screen.findByText("snap");
+    expect(screen.queryByText(/The copy held this/)).toBeNull();
+    old.unmount();
+    kept = { shown_at: new Date(2026, 11, 12, 9, 5).getTime(), seen_version: 2 };
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("The copy held this since 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
   });
 
   it("asks before removing the page, and keeps the error if it fails", async () => {
@@ -103,6 +116,23 @@ describe("Reports", () => {
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText("None open")).toBeTruthy());
+  });
+
+  it.each([
+    ["same", undefined, /still as it was reported/],
+    ["gone", undefined, /The copy is gone/],
+    ["changed", "Free prizes, version 2", /This is the copy now/],
+    ["changed", "snap", /This text is the same, but its files or templates may be different/],
+  ])("says what became of the copy since the report: %s, %s", async (copy_state, copy_now, words) => {
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap", copy_state, copy_now } }),
+    });
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.getAllByText("snap")).toHaveLength(1);
+    if (copy_now && copy_now !== "snap") expect(screen.getByText(copy_now)).toBeTruthy();
   });
 
   it("says when another admin handles the report", async () => {

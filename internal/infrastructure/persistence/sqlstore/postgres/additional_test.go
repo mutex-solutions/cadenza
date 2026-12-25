@@ -40,7 +40,7 @@ func (storedFiles) Reuploaded(context.Context, kernel.OwnerID, string, media.Fil
 func (storedFiles) ConfirmAgent(context.Context, kernel.OwnerID, string, []media.FileRef) error {
 	return nil
 }
-func (storedFiles) DropUnused(context.Context, []string) error { return nil }
+func (storedFiles) DropEach(context.Context, []string, func(string, error) bool) error { return nil }
 
 type plainText struct{}
 

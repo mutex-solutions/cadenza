@@ -33,6 +33,8 @@ Usage:
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
   cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
+  cadenza-server owner remove-passkeys   remove the owner's passkeys when they are lost, and say how the owner
+                                         signs in now; stop the server first
   cadenza-server device list | approve <code> | deny <code>
                                          Local mode: list, approve or deny phones and browsers
                                          asking to connect (run on the server, while it serves, with
@@ -42,10 +44,11 @@ Usage:
   cadenza-server open <file.cadenza> [--accept] [--again]
                                          open a .cadenza file read-only; from someone new, shows the sender until --accept;
                                          one you already have is added again only with --again
+  cadenza-server unused-files            list the stored files nothing uses, and why; reads only, deletes nothing
   cadenza-server health                  exit 0 when this machine's running server answers /healthz
   cadenza-server upgrade [--check] [--version V]
-                                         replace this binary with the latest release (checksum checked) and
-                                         restart its service; Homebrew and Docker installs get their commands
+                                         replace this binary with the latest release (signature and checksum checked)
+                                         and restart its service; Homebrew and Docker installs get their commands
   cadenza-server version                 print the version
 
 Console commands use the installer settings in ~/.config/cadenza-server/env
@@ -78,7 +81,7 @@ func run(args []string) error {
 		return nil
 	case "upgrade":
 		return upgradeCommand(args[1:])
-	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "health":
+	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "unused-files", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -154,7 +157,7 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 	case "address":
 		return runAddress(context.Background(), cfg, args, os.Stdout, httpVersion)
 	case "owner":
-		return resetPassword(cfg, args, os.Stdin)
+		return runOwner(cfg, args, os.Stdin, os.Stdout)
 	case "backup":
 		return runBackup(cfg, args)
 	case "restore":
@@ -165,6 +168,8 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 		return runExport(cfg, args)
 	case "open":
 		return runOpen(cfg, args)
+	case "unused-files":
+		return runUnusedFiles(cfg, args)
 	case "health":
 		return runHealth(context.Background(), cfg.Addr)
 	}
@@ -198,10 +203,26 @@ on its own.
 Replaces this server's database (and files on disk) with a backup. Stop the
 server first. --force restores over a database that already has data.
 `,
-	"owner": `usage: cadenza-server owner reset-password
+	"owner": ownerHelp,
+	"unused-files": `usage: cadenza-server unused-files
 
-Sets the owner's password, read from standard input. Stop the server first, and
-run this on its computer with the same settings as the server.
+Lists the stored files nothing uses, as JSON: what a cleanup would delete, and
+why. It only reads the database and the file storage and deletes nothing. Run
+it with the same settings and as the same system user as the server; it can run
+while the server serves.
+
+A file is left out when its hash stands anywhere in the database, except in
+reports, or when it was stored, uploaded or posted in the last 7 days. Those
+days don't count from its last use: an older file dropped from a draft a moment
+ago is listed. What can't be read, or isn't there, ends the command without a
+list. Each line has a reason:
+  record   an account has the file on record and nothing names it
+  upload   an upload was started and the file was never used
+  bytes    bytes in storage that no account has on record
+  staged   a spare copy of an upload that was never finished
+"at_risk" names files that are marked for deletion although something names
+them; the server keeps them. If another server keeps files in the same bucket
+or folder, its files show up as "bytes" or "upload" here: they are in use there.
 `,
 	"export": `usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
 

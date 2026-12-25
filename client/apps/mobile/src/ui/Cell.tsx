@@ -18,9 +18,9 @@ export function Cell(props: {
   chevron?: boolean;
   onPress?: () => void;
   tone?: "add" | "danger" | "ink";
-  /** A selected radio cell: a check on the right in the accent. */
+  /** A selected radio cell: a check on the right in the accent. On a switch cell: on. */
   checked?: boolean;
-  role?: "button" | "radio" | "menuitem" | "text";
+  role?: "button" | "radio" | "switch" | "menuitem" | "text";
   disabled?: boolean;
   accessibilityLabel?: string;
   /** Buttons inside a pressable cell, offered to screen readers as actions: they can't focus a button inside one. */
@@ -31,40 +31,49 @@ export function Cell(props: {
   const color = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text;
   const iconColor = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text2;
   const sub = typeof props.sub === "string" ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : props.sub;
+  // A screen reader reads a group as one block unless each row's text is a stop of its own, before the row's button.
+  const ownStop = !props.onPress && props.role !== "text";
   const body = (
     <>
       {props.icon ? <Icon name={props.icon} size={20} color={iconColor} /> : null}
       {props.left}
-      <View style={styles.tx}>
+      <View style={styles.tx} accessible={ownStop || undefined} accessibilityLabel={ownStop ? props.accessibilityLabel : undefined}>
         <Text style={[styles.title, { color }, props.tone === "add" && styles.add]}>{props.title}</Text>
         {sub}
       </View>
       {props.right}
-      {props.checked ? <Icon name="check" size={20} color={colors.accent} strokeWidth={2.2} /> : null}
+      {props.checked && props.role !== "switch" ? <Icon name="check" size={20} color={colors.accent} strokeWidth={2.2} /> : null}
       {props.chevron ? <Icon name="chev" size={18} color={colors.lineStrong} /> : null}
     </>
   );
   if (!props.onPress) {
     return (
-      <View testID={props.testID} style={styles.cell} accessible={props.role === "text"} accessibilityLabel={props.accessibilityLabel}>
+      <View
+        testID={props.testID}
+        style={styles.cell}
+        accessible={!ownStop}
+        accessibilityLabel={ownStop ? undefined : props.accessibilityLabel}
+      >
         {body}
       </View>
     );
   }
   const role = props.role ?? "button";
+  const disabled = !!props.disabled;
   return (
     <Pressable
       testID={props.testID}
       accessibilityRole={role === "text" ? "button" : role}
       accessibilityLabel={props.accessibilityLabel ?? (typeof props.sub === "string" ? `${props.title}, ${props.sub}` : props.title)}
-      accessibilityState={role === "radio" ? { checked: !!props.checked, disabled: !!props.disabled } : { disabled: !!props.disabled }}
+      accessibilityState={role === "radio" || role === "switch" ? { checked: !!props.checked, disabled } : { disabled }}
       accessibilityActions={props.actions?.map((a) => ({ name: a.label, label: a.label }))}
       onAccessibilityAction={(e) => props.actions?.find((a) => a.label === e.nativeEvent.actionName)?.onPress()}
-      disabled={props.disabled}
+      disabled={disabled}
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.cell,
-        { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: props.disabled ? 0.5 : 1 },
+        // A switch dims by itself: its words stay readable while a change is saved.
+        { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: disabled && role !== "switch" ? 0.5 : 1 },
       ]}
     >
       {body}

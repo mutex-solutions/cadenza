@@ -1,5 +1,5 @@
 // Lists controls a screen reader can't use: no name (no label, no text inside), no role, or a button inside a
-// pressable one, which it can't focus unless the outer one offers it as an action.
+// pressable one or one read as a whole, which it can't focus unless the outer one offers it as an action.
 import { screen } from "@testing-library/react-native";
 
 const CONTROL_ROLES = new Set(["button", "link", "switch", "tab", "radio", "checkbox", "menuitem", "togglebutton", "imagebutton"]);
@@ -39,7 +39,9 @@ export function screenReaderProblems(): string[] {
         out.push(`${describeNode(node)} inside ${describeNode(outer)}`);
       }
     }
-    for (const child of node.children) walk(child, host ? node : outer);
+    // Read as one: on iOS nothing inside can be reached, whatever its role.
+    const one = host || (typeof node.type === "string" && p.accessible === true);
+    for (const child of node.children) walk(child, one ? node : outer);
   };
   walk(screen.root as unknown as Host);
   return out;

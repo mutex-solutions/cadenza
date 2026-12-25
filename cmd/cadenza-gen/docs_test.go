@@ -125,7 +125,7 @@ var (
 	docVariable = regexp.MustCompile(`\bCADENZA_[A-Z0-9_]*[A-Z0-9]\b`)
 	jsonBlock   = regexp.MustCompile("(?ms)^```json\n.*?^```")
 	// Read by install.sh, not by the server or the CLI.
-	installerVars = []string{"CADENZA_VERSION", "CADENZA_INSTALL_DIR", "CADENZA_SKIP_CHECKSUM"}
+	installerVars = []string{"CADENZA_VERSION", "CADENZA_INSTALL_DIR", "CADENZA_SKIP_CHECKSUM", "CADENZA_SKIP_SIGNATURE"}
 )
 
 // docProblems lists the commands, flags and variables a page names that the

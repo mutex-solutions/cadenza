@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { timeAgo } from "@cadenza/app-state";
+import { agoText } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
 const ONLINE_MS = 5 * 60_000;
@@ -8,7 +8,7 @@ const ONLINE_MS = 5 * 60_000;
 export function machineState(lastSeen: number | undefined, now: number = Date.now()): { online: boolean; text: string } {
   if (!lastSeen) return { online: false, text: "offline" };
   if (now - lastSeen < ONLINE_MS) return { online: true, text: "online" };
-  return { online: false, text: `offline · seen ${timeAgo(lastSeen, now)} ago` };
+  return { online: false, text: `offline · seen ${agoText(lastSeen, now)}` };
 }
 
 /** Each paired machine's last-seen time, by id; empty until it loads or when it can't. */

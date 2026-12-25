@@ -62,6 +62,25 @@ func TestHumanOutputHasNoControlCharacters(t *testing.T) {
 	}
 }
 
+// A title can't turn the direction of the text around it: not for a person,
+// and not in JSON on a terminal, which a program still reads as it was.
+func TestOutputHasNoDirectionMarks(t *testing.T) {
+	const title = "gpj.\u202egnp\u2066 x"
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/artifacts", map[string]any{"artifacts": []map[string]any{{"id": "t_1", "title": title}}})
+	if list := f.runText("list"); !strings.Contains(list.out.String(), "gpj.\ufffdgnp\ufffd x") {
+		t.Errorf("a person reads %q", list.out.String())
+	}
+	raw := f.run("", "list").out.Bytes()
+	var out struct{ Artifacts []struct{ Title string } }
+	if err := json.Unmarshal(raw, &out); err != nil || out.Artifacts[0].Title != title {
+		t.Errorf("a program reads %+v %v", out, err)
+	}
+	if bytes.ContainsAny(raw, "\u202e\u2066") {
+		t.Errorf("the marks reach the terminal in JSON: %q", raw)
+	}
+}
+
 func TestPlainTextKeepsLines(t *testing.T) {
 	var b bytes.Buffer
 	n, err := plainText{&b}.Write([]byte("one\r\ntwo\tcột ✓\rthree\n"))
@@ -177,7 +196,7 @@ func TestHumanAttachments(t *testing.T) {
 	var b strings.Builder
 	_ = human(&b, opened{Status: "readable", Version: 1, Post: &spec.PostView{ID: "p_1", Title: "Notes", Attachments: []spec.AttachmentView{
 		{Index: 0, Template: "note", Version: 1, Data: json.RawMessage(`{"template":"note","version":1,"slots":[{"name":"body","label":"Text","block":"text","value":{"md":"**Goal:** one step.\n\n**Next:** test."}}]}`)},
-		{Index: 1, File: &media.FileRef{SHA256: shaA, Name: "rules.md", Type: "text/markdown"}}}}})
+		{Index: 1, File: &media.FileRef{SHA256: shaA, Name: "rules.md", Type: media.TypeOctetStream}}}}})
 	want := `    Attachments:
       - note
         Text

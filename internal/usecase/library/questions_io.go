@@ -48,6 +48,9 @@ type QuestionDetail struct {
 	// AskHTML is the question alone, when the stored text HTML also holds
 	// the proposal or the recommendation for apps that don't know them.
 	AskHTML string `json:"ask_html,omitempty"`
+	// ReasonsAt is where in the question's text each of reasonLabels starts, in
+	// bytes; 0 for one not given. Text that only quotes a label is not one.
+	ReasonsAt [3]int `json:"reasons_at,omitzero"`
 }
 
 // Place is where a question shows in its version.

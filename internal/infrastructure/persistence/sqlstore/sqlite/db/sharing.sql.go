@@ -1169,6 +1169,45 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 	return items, nil
 }
 
+const listReached = `-- name: ListReached :many
+SELECT r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at, r.delivered FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE c.owner_id = ?1 AND c.audience = 'person' AND c.removed_at IS NULL
+ORDER BY r.copy_id, r.person_id
+`
+
+// Everyone here who still has a copy an account sent, whatever they answered.
+func (q *Queries) ListReached(ctx context.Context, ownerID string) ([]CopyRecipient, error) {
+	rows, err := q.db.QueryContext(ctx, listReached, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CopyRecipient{}
+	for rows.Next() {
+		var i CopyRecipient
+		if err := rows.Scan(
+			&i.CopyID,
+			&i.PersonID,
+			&i.State,
+			&i.PrevState,
+			&i.OpenedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Delivered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReceived = `-- name: ListReceived :many
 SELECT c.key_id, c.origin, r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
 FROM copy_recipients r JOIN copies c ON c.id = r.copy_id

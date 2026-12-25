@@ -73,4 +73,17 @@ describe("MarkerLayer", () => {
     layer.set([]);
     expect(root.querySelectorAll(".cz-marker")).toHaveLength(0);
   });
+
+  it("keeps a pin or area that says it lies beyond the picture at the picture's edge", () => {
+    const s = section(`<div class="cz-slot" data-slot="shot"><div class="cz-pick-area cz-image"><img></div></div>`);
+    const at = { attachment: 0, block: "shot" };
+    new MarkerLayer(document, document.body, [s], undefined).set([
+      { id: "a", label: "1", spot: { ...at, x: 1.855, y: -0.2 } },
+      { id: "b", label: "2", spot: { ...at, x: 0.75, y: 0.5, w: 0.5, h: 0.25 } },
+    ]);
+    const style = (sel: string) => s.querySelector<HTMLElement>(sel)!.style;
+    expect([style('[data-marker="a"]').left, style('[data-marker="a"]').top]).toEqual(["100%", "0%"]);
+    const { left, top, width, height } = style(".cz-pin-rect");
+    expect([left, top, width, height]).toEqual(["75%", "50%", "25%", "25%"]);
+  });
 });

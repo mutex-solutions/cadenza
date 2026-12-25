@@ -12,7 +12,8 @@ describe("ShareDest", () => {
       </ShareDest>,
     );
     expect(screen.getByText("Public link on Work")).toBeTruthy();
-    expect(screen.getByText("cz.work.test")).toBeTruthy();
+    // Whole, also with large text: it says where the copy goes.
+    expect(screen.getByText("cz.work.test").props.numberOfLines).toBeUndefined();
     expect(screen.getByText("Anyone with the link can read it.")).toBeTruthy();
     expect(screen.getByText("inside")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
@@ -23,6 +24,22 @@ describe("ShareDest", () => {
   it("says when it is the place used last", async () => {
     await render(<ShareDest icon="globe" title="Public link on Work" address="cz.work.test" last />);
     expect(screen.getByText("Last used")).toBeTruthy();
+  });
+
+  it("tells a screen reader the address and the line too when it is a button", async () => {
+    await render(
+      <ShareDest
+        icon="plus"
+        lead="Free"
+        title="Cadenza Hosted"
+        address="cadenza.test"
+        line="Opens the browser."
+        last
+        onPress={() => undefined}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Free: Cadenza Hosted" });
+    expect(button.props.accessibilityHint).toBe("cadenza.test, Last used, Opens the browser.");
   });
 
   it("is a button named by its title when it opens something", async () => {

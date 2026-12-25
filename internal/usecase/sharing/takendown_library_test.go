@@ -1,11 +1,13 @@
 package sharing_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -149,4 +151,58 @@ func TestATakenDownFileIsGoneForThePersonItWasSentTo(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "the file taken down")
 	_, err = f.Sharing.SharedCopy(ctx, f.bao, id)
 	must(t, err)
+}
+
+// Suspending a sender hides what they shared from the next request on, and
+// tells the apps of the people who have it to read it again. The end of the
+// suspension brings it back and tells them again. Visitors just find no page.
+func TestASuspensionClosesWhatTheSenderShared(t *testing.T) {
+	f := setup(t)
+	f.Accounts.OnDisable(usecase.OnDisable(f.Signin, f.Access, f.Sharing))
+	st, now := f.Store.Sharing(), f.Clock.Now()
+	copyOf := func(audience string) *sharing.Copy {
+		t.Helper()
+		c, err := sharing.NewCopy(f.bao, audience, sharing.CopyContent{Title: "From Bao", Kind: "post", Version: 1},
+			sharing.CopyOrigin{Version: 1}, now)
+		must(t, err)
+		must(t, st.CreateCopy(ctx, c))
+		return c
+	}
+	public, person, back := copyOf(sharingdomain.AudiencePublic), copyOf(sharingdomain.AudiencePerson), copyOf(sharingdomain.AudiencePerson)
+	must(t, st.CreateRecipient(ctx, sharingdomain.NewRecipient(person.ID, f.ana, sharingdomain.Accept, false, now)))
+	must(t, st.CreateRecipient(ctx, sharingdomain.NewRecipient(person.ID, f.chi, sharingdomain.AsRequest, false, now)))
+	must(t, st.CreateRecipient(ctx, sharingdomain.NewRecipient(back.ID, f.chi, sharingdomain.Accept, false, now)))
+	must(t, st.RemoveCopy(ctx, back.ID, now))
+
+	check := func(when string, open bool, times int) {
+		t.Helper()
+		_, perr := f.Sharing.PublicCopy(ctx, public.Slug)
+		_, serr := f.Sharing.PersonCopy(ctx, f.ana, person.Slug)
+		_, aerr := f.Sharing.SharedCopy(ctx, f.ana, person.ID)
+		for what, err := range map[string]error{"the public page": perr, "the person's page": serr, "the copy in the app": aerr} {
+			if open && err != nil || !open && !kernel.Is(err, kernel.KindNotFound) {
+				t.Errorf("%s: %s: %v", when, what, err)
+			}
+		}
+		events, err := f.Store.Events().ListEventsAfter(ctx, 0, 1000)
+		must(t, err)
+		told := map[string]int{}
+		for _, ev := range events {
+			if ev.Kind == sharingdomain.EventSharedChanged {
+				told[string(ev.Owner)+" "+ev.RefID]++
+			}
+		}
+		want := map[string]int{string(f.ana) + " " + person.ID: times, string(f.chi) + " " + person.ID: times}
+		if times == 0 {
+			want = map[string]int{}
+		}
+		if !maps.Equal(told, want) {
+			t.Errorf("%s: told %v, want %v", when, told, want)
+		}
+	}
+	check("before", true, 0)
+	must(t, f.Accounts.Suspend(ctx, f.ana, f.bao, account.SuspendInput{Suspended: true, Reason: "spam"}))
+	check("suspended", false, 1)
+	must(t, f.Accounts.Suspend(ctx, f.ana, f.bao, account.SuspendInput{}))
+	check("the suspension ended", true, 2)
 }

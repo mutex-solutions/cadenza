@@ -1,7 +1,9 @@
 #!/bin/sh
 # Tests install-docker.sh against fake releases on disk, made from the real
 # deploy/compose: no network, and a fake docker that records what it was
-# asked, so no container starts. Linux only (the CI runner).
+# asked, so no container starts. Linux only (the CI runner). The releases are
+# signed by a stand-in for Sigstore (scripts/test-signing.sh), which the
+# tested copy of install-docker.sh trusts.
 #   sh scripts/test-install-docker.sh
 set -eu
 
@@ -17,12 +19,18 @@ lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
 # shellcheck disable=SC2016 # check the build expression, not the test environment
 has "$root/Dockerfile" 'main.Version=${VERSION#v}" -o /cadenza-server'
 
+# shellcheck source=scripts/test-signing.sh
+. "$root/scripts/test-signing.sh"
+make_ca "$t/ca"
+trusting "$t/ca" "$root/install-docker.sh" >"$t/install-docker.sh"
+
 # A release holds the stacks as the release workflow archives them.
 make_release() {
   rel="$t/release-$1"
   mkdir -p "$rel"
   (cd "$root/deploy/compose" && tar -czf "$rel/cadenza-compose.tar.gz" ./*.yml up.sh README.md)
   (cd "$rel" && sha256sum cadenza-compose.tar.gz >checksums.txt)
+  sign_release "$t/ca" "$rel" "$1"
 }
 make_release 9.9.9
 make_release 9.9.10
@@ -33,6 +41,7 @@ for f in "$t/changed"/*; do echo "# from 9.9.11" >>"$f"; done
 mkdir "$t/release-9.9.11"
 tar -czf "$t/release-9.9.11/cadenza-compose.tar.gz" -C "$t/changed" .
 (cd "$t/release-9.9.11" && sha256sum cadenza-compose.tar.gz >checksums.txt)
+sign_release "$t/ca" "$t/release-9.9.11" 9.9.11
 
 mkdir -p "$t/fakebin" "$t/empty"
 cat >"$t/fakebin/docker" <<EOF
@@ -50,7 +59,7 @@ run() {
   env -i PATH="${XPATH:-$t/fakebin:/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
     ${DIR:+CADENZA_COMPOSE_DIR=$DIR} ${FAKE_NO_COMPOSE:+FAKE_NO_COMPOSE=1} \
-    /bin/sh "$root/install-docker.sh" "$@" </dev/null >"$t/out" 2>&1
+    /bin/sh "$t/install-docker.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 dir="$home/cadenza"
 get() { sed -n "s/^$1=//p" "$dir/.env"; }
@@ -58,6 +67,7 @@ get() { sed -n "s/^$1=//p" "$dir/.env"; }
 # 1. One command: the stacks land in ~/cadenza, .env pins the release's image
 # and is private, sqlite starts, and it says how to set the server up.
 run || { cat "$t/out"; fail "first install"; }
+has "$t/out" "Signature verified: the release workflow made v9.9.9."
 for f in sqlite.yml postgres.yml sqlite-rustfs.yml postgres-rustfs.yml up.sh README.md; do
   [ -f "$dir/$f" ] || fail "$f was not installed"
 done
@@ -122,12 +132,31 @@ if DIR="$t/repo" run; then fail "a folder with other files must be refused"; fi
 has "$t/out" "has other files in it"
 has "$t/repo/README.md" "mine"
 
-# 6. A bad checksum stops before anything is written.
-sed 's/^[0-9a-f]*/0000000000000000000000000000000000000000000000000000000000000000/' "$t/release-9.9.9/checksums.txt" >"$t/sums"
-cp "$t/sums" "$t/release-9.9.9/checksums.txt"
+# 6. A release without its signature, or with checksums changed after
+# signing, stops before anything is written. So does a bad checksum.
+rel="$t/release-9.9.9"
+cp "$rel/checksums.txt.sigstore.json" "$t/good-signature"
+rm "$rel/checksums.txt.sigstore.json"
+if DIR="$t/bad" run; then fail "a release without a signature must fail"; fi
+has "$t/out" "release v9.9.9 has no signature (checksums.txt.sigstore.json), so it is not installed."
+sign_release "$t/ca" "$rel" 9.9.10
+if DIR="$t/bad" run; then fail "the signature of another version must fail"; fi
+has "$t/out" "the signature of release v9.9.9 is wrong (it was not made by the release workflow for v9.9.9)"
+cp "$t/good-signature" "$rel/checksums.txt.sigstore.json"
+cp "$rel/checksums.txt" "$t/sums"
+echo >>"$rel/checksums.txt"
+if DIR="$t/bad" run; then fail "checksums changed after signing must fail"; fi
+has "$t/out" "the signature of release v9.9.9 is wrong (checksums.txt is not the file that was signed)"
+cp "$t/sums" "$rel/checksums.txt"
+# A signature file that could not be fetched is no unsigned release.
+signature_answers "$t/busy" 503
+if XPATH="$t/busy:$t/fakebin:/usr/bin:/bin" DIR="$t/bad" run; then fail "a signature that could not be fetched must fail"; fi
+has "$t/out" "could not download the signature of release v9.9.9 (checksums.txt.sigstore.json), so it is not installed. Try again later (curl: ("
+lacks "$t/out" "has no signature"
+cp "$t/release-9.9.11/cadenza-compose.tar.gz" "$rel/"
 if DIR="$t/bad" run; then fail "bad checksum must fail"; fi
 has "$t/out" "checksum mismatch"
-[ ! -e "$t/bad" ] || fail "a bad checksum still made the folder"
+[ ! -e "$t/bad" ] || fail "a release that failed its checks still made the folder"
 
 # 7. Without Docker, or with a Docker that has no Compose, it says so and downloads nothing.
 if XPATH="$t/empty" DIR="$t/none" run; then fail "no Docker must fail"; fi

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ImageConverter } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
@@ -149,4 +149,10 @@ export function libPage(items: LibraryItem[], extra: Partial<LibraryCounts> = {}
     ...extra,
   };
   return { body: { items, counts, next, as_of: 1 } };
+}
+
+/** A mouse press as a browser sends it; `n` is 2 for the second click of a double click. */
+export function press(el: Element, n = 1) {
+  fireEvent.mouseDown(el, { detail: n });
+  if (el.isConnected) fireEvent.click(el, { detail: n });
 }

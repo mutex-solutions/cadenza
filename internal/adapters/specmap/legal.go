@@ -39,14 +39,21 @@ func ReportToSpec(v legal.OperatorReport) spec.Report {
 		Note:      v.Note,
 		CreatedAt: v.CreatedAt,
 		DecidedAt: v.DecidedAt,
+		Own:       v.Own,
 		Counter:   mapPtr(v.Counter, CounterToSpec),
+		Shown:     mapPtr(v.Shown, ShownPageToSpec),
 	}
 }
 
 // ReportInputFromSpec converts the contract's ReportInput to the use case's.
 func ReportInputFromSpec(v spec.ReportInput) legal.ReportInput {
 	return legal.ReportInput{URL: v.URL, Reason: v.Reason, Name: v.Name, Email: v.Email, Details: v.Details,
-		GoodFaith: v.GoodFaith, Accurate: v.Accurate, Signature: v.Signature}
+		GoodFaith: v.GoodFaith, Accurate: v.Accurate, Signature: v.Signature, Version: v.Version}
+}
+
+// ShownPageToSpec converts the use case's ShownPage to the contract's.
+func ShownPageToSpec(v legal.ShownPage) spec.ShownPage {
+	return spec.ShownPage(v)
 }
 
 // ReportListToSpec converts the use case's ReportList to the contract's.

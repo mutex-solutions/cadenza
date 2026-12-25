@@ -3,9 +3,10 @@
 import type { Client } from "@cadenza/app-transport";
 import type { AgentRef, PostView, QuestionView, SendAnswersInput, SendAnswersOutput, ThreadView } from "@cadenza/app-transport/api";
 import { postParts, type PostPart } from "../artifact/spots.ts";
+import { newId } from "../artifact/newId.ts";
 import { wordsKey, type Words } from "../artifact/unsent.ts";
 import { askedOn } from "./order.ts";
-import { answerBody, bodyOf, commentsOf, keepComments, newId, parseComments, type QueuedComment, type WordsStore } from "./queue.ts";
+import { answerBody, bodyOf, commentsOf, keepComments, parseComments, type QueuedComment, type WordsStore } from "./queue.ts";
 import { MAX_ANSWERS, MAX_COMMENTS, questionWords, tooMuchLine } from "./wording.ts";
 
 /** Your decision on the version, sent with everything that waits. */
@@ -50,11 +51,31 @@ function commentBody(c: QueuedComment, post: PostView, session?: string): NonNul
   return { post_id: post.id, kind: spot ? "comment" : "note", text: c.text, ...(spot ? { spot } : {}), ...goes(session), send_id: c.id };
 }
 
-function collect(o: SendQueue, view: ThreadView): { batch: Batch; comments: QueuedComment[] } {
+/** What waited when you pressed Send: each answer by its question, and the comments, with what they said. */
+interface Pressed {
+  answers: Map<string, string>;
+  comments: Set<string>;
+}
+
+const said = (w: Words) => JSON.stringify([w.choice, w.decision, w.note, w.why, w.to].map((v) => v ?? ""));
+
+function waitingNow({ store, view, postId }: SendQueue): Pressed {
+  const read = (key: string) => store.read(key);
+  const waiting = askedOn(view, postId, read).filter((a) => a.state === "waiting");
+  return {
+    answers: new Map(waiting.map(({ q }) => [q.id, said(read(wordsKey.answer(q.id)))])),
+    comments: new Set(commentsOf(read, postId).map((c) => JSON.stringify(c))),
+  };
+}
+
+/** What goes: what waited at the press and still says the same. What was queued or changed since waits for the next press. */
+function collect(o: SendQueue, view: ThreadView, pressed: Pressed): { batch: Batch; comments: QueuedComment[] } {
   const read = (key: string) => o.store.read(key);
-  const waiting = askedOn(view, o.postId, read).filter((a) => a.state === "waiting");
+  const waiting = askedOn(view, o.postId, read).filter(
+    ({ q, state }) => state === "waiting" && pressed.answers.get(q.id) === said(read(wordsKey.answer(q.id))),
+  );
   const post = view.posts.find((p) => p.id === o.postId);
-  const written = post ? commentsOf(read, o.postId) : [];
+  const written = post ? commentsOf(read, o.postId).filter((c) => pressed.comments.has(JSON.stringify(c))) : [];
   const tooMuch = o.review && tooMuchLine(waiting.length, written.length);
   if (tooMuch) throw new Error(tooMuch);
   // Without a decision the first ones go, and the rest keeps waiting.
@@ -164,6 +185,16 @@ function forgetSend(store: WordsStore, key: string, sendId: string): void {
   if (store.read(key).send_id === sendId) store.keep(key, {});
 }
 
+/**
+ * Resolves once what is kept is on the device. Without its id there, a send whose answer gets lost could go twice, so
+ * nothing may leave when this fails.
+ */
+export async function onDevice(store: WordsStore): Promise<void> {
+  await store.saved?.().catch(() => {
+    throw new Error(questionWords.noRoom);
+  });
+}
+
 async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery): Promise<SendAnswersOutput> {
   const { send_id, batch, comments } = d;
   const thread = view.thread.id;
@@ -195,11 +226,17 @@ async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery)
   }
 }
 
-/** Whether all of an earlier send still waits as it was, so that sending it again says nothing you took back. */
-function stillWaits(store: WordsStore, d: Delivery, review: Batch["review"]): boolean {
+/**
+ * Whether all of an earlier send still waits as it was, so that sending it again says nothing you took back. With a
+ * question the agent took back it can't: the server refuses the whole send, now and if it is still on its way.
+ */
+function stillWaits(store: WordsStore, d: Delivery, now: ThreadView, review: Batch["review"]): boolean {
+  const gone = new Set(now.questions.filter((q) => q.status === "withdrawn").map((q) => q.id));
   const waiting = commentsOf((key) => store.read(key), d.postId).map((c) => JSON.stringify(c));
   return (
-    (d.batch.answers ?? []).every((a) => !!store.read(wordsKey.answer(a.question_id)).queued && saysTheSame(store, a)) &&
+    (d.batch.answers ?? []).every(
+      (a) => !gone.has(a.question_id) && !!store.read(wordsKey.answer(a.question_id)).queued && saysTheSame(store, a),
+    ) &&
     d.comments.every((c) => waiting.includes(JSON.stringify(c))) &&
     (!d.batch.review || JSON.stringify(d.batch.review) === JSON.stringify(review))
   );
@@ -216,10 +253,10 @@ function whoGot(replies: SendAnswersOutput["replies"]): AgentRef[] {
   return [...new Map(replies.flatMap((r) => (r.to ? [[r.to.session_id, r.to] as const] : []))).values()];
 }
 
-async function sendNow(o: SendQueue): Promise<Sent | undefined> {
+async function sendNow(o: SendQueue, pressed: Pressed): Promise<Sent | undefined> {
   const { store } = o;
   const thread = o.view.thread.id;
-  let next = collect(o, o.view);
+  let next = collect(o, o.view, pressed);
   let before = unsettled(store, thread);
   let earlier: SendAnswersOutput | undefined;
   if (before && JSON.stringify(before.batch) !== JSON.stringify(next.batch)) {
@@ -227,11 +264,11 @@ async function sendNow(o: SendQueue): Promise<Sent | undefined> {
     // id it can go again without being stored twice. What is new goes after it.
     const now = await o.refresh();
     if (!settleSend(now, store)) {
-      if (stillWaits(store, before, next.batch.review)) earlier = await deliver(o, before);
+      if (stillWaits(store, before, now, next.batch.review)) earlier = await deliver(o, before);
       else forgetSend(store, wordsKey.send(thread), before.send_id);
     }
     before = undefined;
-    next = collect(o, now);
+    next = collect(o, now, pressed);
     if (earlier?.replies.some((r) => r.question_id === next.batch.review?.question_id)) delete next.batch.review;
   }
   const { batch, comments } = next;
@@ -252,7 +289,9 @@ const running = new Map<string, Promise<unknown>>();
  */
 export function sendQueue(o: SendQueue): Promise<Sent | undefined> {
   const id = o.view.thread.id;
-  const send = () => sendNow(o);
+  // Taken now: this send may wait for another one, also in another tab, and you may go on answering meanwhile.
+  const pressed = waitingNow(o);
+  const send = () => sendNow(o, pressed);
   const alone = () => (o.alone ? o.alone(`cadenza.send.${id}`, send) : send());
   const mine = (running.get(id) ?? Promise.resolve()).then(alone, alone);
   const done = () => void (running.get(id) === mine && running.delete(id));

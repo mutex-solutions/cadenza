@@ -19,7 +19,7 @@ import (
 
 type perArtifactStore struct {
 	library.Store
-	threads, policies, lists, made, undelivered, left, askedSince, replies, questions, picked int
+	threads, policies, lists, made, undelivered, left, replies, questions, picked, answers int
 }
 
 func (s *perArtifactStore) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, used time.Time) (map[string]bool, bool, error) {
@@ -27,19 +27,29 @@ func (s *perArtifactStore) MadeBy(ctx context.Context, owner kernel.OwnerID, ses
 	return s.Store.MadeBy(ctx, owner, sessionID, ids, used)
 }
 
+func (s *perArtifactStore) WaitedAnswer(ctx context.Context, owner kernel.OwnerID, questionID string, used time.Time) (*library.WaitedAnswer, error) {
+	s.answers++
+	return s.Store.WaitedAnswer(ctx, owner, questionID, used)
+}
+
+func (s *perArtifactStore) AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*library.Reply, error) {
+	s.answers++
+	return s.Store.AnswerFor(ctx, owner, questionID)
+}
+
+func (s *perArtifactStore) AnswerBefore(ctx context.Context, rep *library.Reply) (*library.Reply, error) {
+	s.answers++
+	return s.Store.AnswerBefore(ctx, rep)
+}
+
 func (s *perArtifactStore) Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]library.Reply, error) {
 	s.undelivered++
 	return s.Store.Undelivered(ctx, owner, sessionID, after, limit)
 }
 
-func (s *perArtifactStore) LeftUnread(ctx context.Context, a library.Actor, window int) ([]library.LeftCandidate, error) {
+func (s *perArtifactStore) LeftUnread(ctx context.Context, a library.Actor, sessions int) (library.LeftUnread, error) {
 	s.left++
-	return s.Store.LeftUnread(ctx, a, window)
-}
-
-func (s *perArtifactStore) AskedSince(ctx context.Context, a library.Actor, since time.Time) ([]library.AskingSession, error) {
-	s.askedSince++
-	return s.Store.AskedSince(ctx, a, since)
+	return s.Store.LeftUnread(ctx, a, sessions)
 }
 
 func (s *perArtifactStore) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {
@@ -52,9 +62,9 @@ func (s *perArtifactStore) ListQuestions(ctx context.Context, owner kernel.Owner
 	return s.Store.ListQuestions(ctx, owner, threadID)
 }
 
-func (s *perArtifactStore) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]library.PickedUp, error) {
+func (s *perArtifactStore) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID, before string, limit int) ([]library.PickedUp, error) {
 	s.picked++
-	return s.Store.PickedUp(ctx, owner, threadID, limit)
+	return s.Store.PickedUp(ctx, owner, threadID, before, limit)
 }
 
 func (s *perArtifactStore) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, archived bool, limit int) ([]library.ThreadRow, error) {
@@ -114,9 +124,9 @@ func TestAnEmptyInboxBesideManySessionsReadsThemTogether(t *testing.T) {
 	if len(got.Items) != 0 || !strings.Contains(got.NextStep, "Another session of yours has not read") {
 		t.Fatalf("the empty inbox says %q with %d items", got.NextStep, len(got.Items))
 	}
-	if store.lists != 0 || store.undelivered != 1 || store.left != 1 || store.askedSince != 1 || named.apart != 0 {
-		t.Fatalf("beside 12 sessions: %d lists of artifacts, %d reads of unread replies, %d of what is left, %d of who asked again, %d of single sessions; want 0, 1, 1, 1, 0",
-			store.lists, store.undelivered, store.left, store.askedSince, named.apart)
+	if store.lists != 0 || store.undelivered != 1 || store.left != 1 || named.apart != 0 {
+		t.Fatalf("beside 12 sessions: %d lists of artifacts, %d reads of unread replies, %d of what is left, %d of single sessions; want 0, 1, 1, 0",
+			store.lists, store.undelivered, store.left, named.apart)
 	}
 }
 
@@ -136,11 +146,43 @@ func TestTheMakersAnswerAndWaitReadNoPolicy(t *testing.T) {
 		t.Fatalf("the answer went to %+v after %d policy reads and %d reads of the session or its machine alone, want the maker on vm-03, 0 and 0",
 			out.To, store.policies, named.apart)
 	}
+	store.answers = 0
 	state, _, err := s.QuestionState(ctx, f.a, ask.QuestionID)
 	mustOK(t, err)
-	if state.Answer == nil || store.policies != 0 || store.threads != 0 || store.made != 1 {
-		t.Fatalf("the wait got %+v after %d policy reads, %d artifact reads and %d reads of whose it is, want 0, 0 and 1",
-			state.Answer, store.policies, store.threads, store.made)
+	if state.Answer == nil || store.policies != 0 || store.threads != 0 || store.made != 0 || store.answers != 1 {
+		t.Fatalf("the wait got %+v after %d policy reads, %d artifact reads, %d reads of whose it is and %d of answers, want 0, 0, 0 and 1",
+			state.Answer, store.policies, store.threads, store.made, store.answers)
+	}
+}
+
+// A session the owner lets edit, waiting on its own question, is asked about
+// once: what it may do is read, not also whether it made the artifact. The
+// maker reads a correction's earlier answer without looking for one before it.
+func TestAnEditorsWaitReadsOnceWhatItMayDo(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	q := f.edAsks(t)
+	_, err := f.Library.Answer(ctx, f.owner, q, library.AnswerInput{Text: "round"})
+	mustOK(t, err)
+	f.pickUp(t, f.ed)
+	_, err = f.Library.Answer(ctx, f.owner, q, library.AnswerInput{Text: "square", Again: true})
+	mustOK(t, err)
+	store := &perArtifactStore{Store: f.Store.Library()}
+	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock, Files: f.Files, Sessions: f.Access, Permissions: f.Permission})
+	st, _, err := s.QuestionState(ctx, f.ed, q)
+	mustOK(t, err)
+	if st.Answer == nil || st.Answer.Text != "square" || !st.Answer.Correction {
+		t.Fatalf("the editor's answer: %+v", st.Answer)
+	}
+	if store.made != 0 || store.threads != 1 || store.policies != 1 || store.answers != 1 {
+		t.Fatalf("the editor's wait: %d reads of whose it is, %d of the artifact, %d policies, %d answers; want 0, 1, 1, 1",
+			store.made, store.threads, store.policies, store.answers)
+	}
+	store.answers = 0
+	st, _, err = s.QuestionState(ctx, f.a, q)
+	mustOK(t, err)
+	if st.Answer == nil || st.Answer.Text != "round" || st.Answer.Correction || store.answers != 2 {
+		t.Fatalf("the maker reads %+v with %d reads of answers, want the first answer and 2", st.Answer, store.answers)
 	}
 }
 
@@ -167,7 +209,12 @@ func (r txCountedRepo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, 
 // namedOnce counts the reads of a session or of a machine's name on its own.
 type namedOnce struct {
 	library.Sessions
-	apart int
+	apart, named int
+}
+
+func (n *namedOnce) SessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error) {
+	n.named++
+	return n.Sessions.SessionNamed(ctx, owner, id)
 }
 
 func (n *namedOnce) Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {
@@ -195,7 +242,7 @@ func TestAnArtifactsDecisionsAndItsAccessPanelReadOnce(t *testing.T) {
 	store := &perArtifactStore{Store: f.Store.Library()}
 	named := namedOnce{Sessions: f.Access}
 	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock, Sessions: &named, Permissions: f.Permission})
-	c, err := s.ReadArtifact(ctx, f.a, ask.ThreadID)
+	c, err := s.ReadArtifact(ctx, f.a, ask.ThreadID, "")
 	mustOK(t, err)
 	if len(c.Decisions) != 1 || c.Decisions[0].Question != "Go on?" || c.Decisions[0].Text != "yes" || c.Decisions[0].ForMachine != "vm-03" || !c.Decisions[0].Mine {
 		t.Fatalf("decisions: %+v", c.Decisions)
@@ -208,5 +255,21 @@ func TestAnArtifactsDecisionsAndItsAccessPanelReadOnce(t *testing.T) {
 	mustOK(t, err)
 	if acc.Maker == nil || acc.Maker.SessionID != f.a.SessionID || acc.Maker.Machine != "vm-03" || len(acc.Editors) != 1 || store.threads != 0 {
 		t.Fatalf("the access panel: maker %+v, %d editors, %d more reads of the artifact, want the maker, 1 and 0", acc.Maker, len(acc.Editors), store.threads)
+	}
+	testThePanelDoesNotReadTheMakerAgain(t, f, s, &named, acc, ask.ThreadID)
+}
+
+func testThePanelDoesNotReadTheMakerAgain(t *testing.T, f *fixture, lib *library.Service, named *namedOnce, acc library.ArtifactAccess, thread string) {
+	t.Helper()
+	// With "Each other's work too" the live sessions are read for who can
+	// edit: the maker is one of them and is not read again.
+	_, err := f.Permission.SetAgentsEdit(ctx, f.owner, string(permissiondomain.AgentsEditEachOther))
+	mustOK(t, err)
+	named.named = 0
+	again, err := lib.ArtifactAccess(ctx, f.owner, thread)
+	mustOK(t, err)
+	if again.Maker == nil || *again.Maker != *acc.Maker || len(again.Editors) != 1 || again.Editors[0] != acc.Editors[0] || named.named != 0 || named.apart != 0 {
+		t.Fatalf("with the live sessions read: maker %+v (before %+v), editors %+v, %d reads of the maker's session; want the same and 0",
+			again.Maker, acc.Maker, again.Editors, named.named+named.apart)
 	}
 }

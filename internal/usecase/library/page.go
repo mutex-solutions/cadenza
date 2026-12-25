@@ -38,6 +38,17 @@ type Filter struct {
 	// Now (unix milliseconds) is when the library is read: access requests
 	// that ran out by then no longer need the owner.
 	Now int64
+	// Received, when set, carries what the first page counted of the
+	// copies sent to the owner over to the counts, which then don't go
+	// through them again.
+	Received *ReceivedCount
+}
+
+// ReceivedCount counts the copies the owner accepted, and those a search
+// matched. Known is whether a page has counted them.
+type ReceivedCount struct {
+	Total, Matching int
+	Known           bool
 }
 
 // Cursor is where a page ends: the last row's change time and id. The next

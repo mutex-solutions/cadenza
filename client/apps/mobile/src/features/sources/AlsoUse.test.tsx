@@ -27,7 +27,7 @@ describe("AlsoUse", () => {
         <AlsoUse host="acme.example" value={{ sync: false, publish: false }} onChange={() => undefined} publishers={[]} />
       </SafeArea>,
     );
-    expect(screen.getByRole("switch", { name: "Settings sync" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: /^Settings sync/ })).toBeTruthy();
     expect(screen.queryByText("Public links")).toBeNull();
   });
 });

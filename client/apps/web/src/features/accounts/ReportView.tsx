@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { firstName, timeAgo } from "@cadenza/app-state";
+import { firstName, momentText, timeAgo } from "@cadenza/app-state";
 import type { ReportView as Report } from "@cadenza/app-transport/api";
 import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -10,13 +10,29 @@ const DONE: Record<string, string> = {
   suspended: "Account suspended",
 };
 
-/** What became of the reported copy after the report; the snapshot is from before. */
-const SINCE: Record<string, string> = {
-  changed: "The sender changed this copy after the report. Below is what was reported.",
-  gone: "This copy is no longer shared. Below is what was reported.",
-};
+/** What became of the reported copy since; a server that doesn't say shows nothing. */
+function CopySince({ report }: { report: Report }) {
+  switch (report.copy_state) {
+    case "same":
+      return <small>The copy is still as it was reported.</small>;
+    case "gone":
+      return <small>The copy is gone: it was taken back or removed since the report.</small>;
+    case "changed":
+      if (report.copy_now === report.snapshot)
+        return (
+          <small>The sender updated the copy after the report. This text is the same, but its files or templates may be different.</small>
+        );
+      return (
+        <>
+          <small>The sender changed the copy after the report. The text above is what was reported. This is the copy now:</small>
+          <pre className="set-box snapshot">{report.copy_now}</pre>
+        </>
+      );
+  }
+  return null;
+}
 
-/** One report, opened by the admin handling it: the snapshot and the three ways to close it. */
+/** One report, opened by the admin handling it: the snapshot, what became of the copy since, and the three ways to close it. */
 export function ReportView({ id, onClosed }: { id: string; onClosed: (message: string) => void }) {
   const { client } = useServices();
   const [report, setReport] = useState<Report | null>(null);
@@ -37,12 +53,18 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
   return (
     <div className="stack set-after-note" aria-label="Report">
       <small>
-        {report.title}, reported by {report.reporter} {timeAgo(report.created_at)}. Owner: {owner}. You see only this snapshot, not their
-        other content.
+        {report.title}, reported by {report.reporter} {timeAgo(report.created_at)}. Owner: {owner}. You see only{" "}
+        {report.copy_now ? "this copy" : "this snapshot"}, not their other content.
       </small>
       {report.reason && <small>“{report.reason}”</small>}
-      {report.since && SINCE[report.since] && <small role="status">{SINCE[report.since]}</small>}
       <pre className="set-box snapshot">{report.snapshot}</pre>
+      {report.shown_at ? (
+        <small>
+          The copy held this since {momentText(report.shown_at)}.
+          {report.seen_version ? ` The reporter had version ${report.seen_version} open.` : ""}
+        </small>
+      ) : null}
+      <CopySince report={report} />
       {report.status === "open" && (
         <div className="btn-row">
           <Button small busy={dismiss.busy} onClick={() => void dismiss.run()}>

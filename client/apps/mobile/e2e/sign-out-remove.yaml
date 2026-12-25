@@ -11,12 +11,7 @@ appId: solutions.mutex.cadenza
 - tapOn: "10.0.2.2:.* · Local"
 - tapOn:
     id: "source-sign-out"
-# It asks first.
-- extendedWaitUntil:
-    visible: "Sign out of .*"
-    timeout: 5000
-- tapOn:
-    id: "confirm-action"
+# Nothing waits to be sent, so it doesn't ask.
 - extendedWaitUntil:
     visible: "Signed out"
     timeout: 10000

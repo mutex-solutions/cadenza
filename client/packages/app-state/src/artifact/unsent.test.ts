@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
-import { keepWhileSending, sendWords, unsentWords, wordsKey, writingOn, type Words } from "./unsent.ts";
+import { keepWhileSending, lastTry, sendWords, stillThere, unsentWords, wordsKey, writingOn, type Words } from "./unsent.ts";
 import { answerWords } from "./wording.ts";
 
 const file = { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" };
@@ -272,6 +272,14 @@ describe("a comment whose send failed", () => {
     expect(arrived({ "p1.comment": { ...failed, sending: "1" } })).toEqual([]);
     expect(arrived({ "p1.comment": { text: failed.text } })).toEqual([]);
   });
+  it("is told by its id where it has one, so the same words sent earlier don't count", () => {
+    const byId = view(["p1"], [], [answer({ kind: "note", question: undefined, text: "Add numbers", send_id: "s_first" })]);
+    const kept = (send_id: string) => reader({ "p1.comment": { text: "Add numbers", failed: "1", send_id, body: "{}" } });
+    expect(unsentWords(byId, kept("s_second")).arrived).toEqual([]);
+    expect(unsentWords(byId, kept("s_first")).arrived).toEqual(["p1.comment"]);
+    // Nor do those an older app sent without an id.
+    expect(unsentWords(v, reader({ "p1.comment": { ...failed, send_id: "s_second", body: "{}" } })).arrived).toEqual([]);
+  });
 });
 
 describe("sending words", () => {
@@ -300,5 +308,76 @@ describe("sending words", () => {
     expect(kept).toEqual([{ note: "Hm", sending: "1" }, {}]);
     await expect(sendWords(keep, { note: "Hm" }, () => Promise.reject(new Error("offline")))).rejects.toThrow("offline");
     expect(kept.at(-1)).toEqual({ note: "Hm", failed: "1" });
+  });
+  it("send a comment under one id until it says something else", async () => {
+    let kept: Words = { text: "Shorter" };
+    const atDispatch: Words[] = [];
+    const press = async (text: string, end: () => Promise<unknown>) => {
+      const words = { ...kept, text };
+      const keep = keepWhileSending(
+        () => kept,
+        (w) => (kept = w),
+        words,
+      );
+      let id = "";
+      await sendWords(keep, words, (once) => {
+        id = once({ text }).send_id;
+        atDispatch.push(kept);
+        return end();
+      }).catch((e: Error) => expect(e.message).toBe("offline"));
+      // With the words before it leaves, or the app could close in between and send it again as a new one.
+      expect(atDispatch.at(-1)).toMatchObject({ text, send_id: id, sending: "1" });
+      return id;
+    };
+    const lost = () => Promise.reject(new Error("offline"));
+    const first = await press("Shorter", lost);
+    expect(first).toMatch(/^s_[0-9a-f]{24}$/);
+    expect(await press("Shorter", lost)).toBe(first);
+    const other = await press("Longer", async () => 1);
+    expect(other).not.toBe(first);
+    expect(kept).toEqual({});
+    expect(await press("Longer", lost)).not.toBe(other);
+  });
+  it("makes the same words written again a new comment once the first has arrived", async () => {
+    let kept: Words = { text: "Shorter" };
+    const keep = keepWhileSending(
+      () => kept,
+      (w) => (kept = w),
+      kept,
+    );
+    await sendWords(keep, kept, async (once) => {
+      once({ text: "Shorter" });
+      kept = { ...kept, text: "Longer", sending: undefined };
+    });
+    expect(kept.text).toBe("Longer");
+    expect(lastTry(kept)).toEqual({});
+  });
+  it("keep a comment that was taken back, to send as a new one", async () => {
+    let kept: Words = { text: "Shorter", failed: "1", send_id: "s_first", body: '{"text":"Shorter"}' };
+    const send = sendWords(
+      (w) => (kept = w),
+      kept,
+      async (once) => {
+        expect(once({ text: "Shorter" }).send_id).toBe("s_first");
+        return stillThere({ reply: "r1", taken_back: true });
+      },
+    );
+    await expect(send).rejects.toThrow(answerWords.takenBack);
+    expect(kept.text).toBe("Shorter");
+    expect(kept.failed).toBeUndefined();
+    expect(lastTry(kept)).toEqual({});
+  });
+  it("doesn't put back over newer words when its id is kept late", async () => {
+    let kept: Words = { text: "sent" };
+    const keep = keepWhileSending(
+      () => kept,
+      (w) => (kept = w),
+      kept,
+    );
+    await sendWords(keep, kept, async (once) => {
+      kept = { text: "next" };
+      return once({ text: "sent" });
+    });
+    expect(kept).toEqual({ text: "next" });
   });
 });

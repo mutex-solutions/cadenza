@@ -21,6 +21,8 @@ type builder struct {
 	owner    kernel.OwnerID
 	machines []*accessdomain.Principal // one per Manifest.Machines entry
 	actors   []library.Actor           // one per Manifest.Sessions entry
+	people   []person                  // who sends the owner copies
+	received int                       // artifacts received so far
 }
 
 // Build fills an empty store with the library described by shape and returns
@@ -44,9 +46,15 @@ func Build(ctx context.Context, st Store, shape Shape) (Manifest, error) {
 			return Manifest{}, fmt.Errorf("machine %d: %w", i, err)
 		}
 	}
+	if err := b.meetPeople(ctx); err != nil {
+		return Manifest{}, fmt.Errorf("people: %w", err)
+	}
 	for i := range shape.Artifacts {
 		if err := b.artifact(ctx, i); err != nil {
 			return Manifest{}, fmt.Errorf("artifact %d: %w", i, err)
+		}
+		if err := b.receiveUntil(ctx, (i+1)*shape.Received/shape.Artifacts); err != nil {
+			return Manifest{}, err
 		}
 	}
 	b.m.Files = b.usedFiles(ctx, sampleFiles)

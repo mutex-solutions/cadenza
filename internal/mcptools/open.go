@@ -183,8 +183,12 @@ func Acknowledgement(out spec.ResponsesOutput) spec.AckInput {
 	return in
 }
 
-// MaxAckReplies is how many replies one acknowledgement names.
-const MaxAckReplies = 200
+// How many replies one acknowledgement names, and how many an older server
+// takes.
+const (
+	MaxAckReplies    = 2000
+	MaxAckRepliesOld = 200
+)
 
 // PickedUp are the replies a wait on a post hands over: its answers, except
 // those another session has.

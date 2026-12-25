@@ -8,6 +8,8 @@ import {
   quietLine,
   quietTimeError,
   settingsToast,
+  timesLeft,
+  type TypedTimes,
   withQuietHours,
 } from "@cadenza/app-state";
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
@@ -18,7 +20,7 @@ import type { Say } from "./Notice.tsx";
 /** The owner's choices, saved on the server so every device follows them. */
 export function NotificationPrefs({ say }: { say: Say }) {
   const { client } = useServices();
-  const [times, setTimes] = useState<Pick<NotificationSettings["quiet"], "start" | "end"> | null>(null);
+  const [times, setTimes] = useState<TypedTimes | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
   const [push, setPush] = useState<PushConfig | null>();
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -33,12 +35,12 @@ export function NotificationPrefs({ say }: { say: Say }) {
   const save = useAction(async (change: (now: NotificationSettings) => NotificationSettings) => {
     const { before, after } = await changeNotificationSettings(client, change);
     say(settingsToast(before, after));
-    if (!after.quiet.on || (times?.start === after.quiet.start && times.end === after.quiet.end)) setTimes(null);
+    setTimes(timesLeft(times, after));
     setPrefs(after);
   });
 
   if (!prefs) return <ErrorText error={loadError} onRetry={load} />;
-  const { start, end } = times ?? prefs.quiet;
+  const { start, end } = { ...prefs.quiet, ...times };
   const issue = quietTimeError(start, end);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
@@ -94,7 +96,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
               type="time"
               disabled={save.busy}
               value={start}
-              onChange={(e) => setTimes({ start: e.target.value, end })}
+              onChange={(e) => setTimes({ ...times, start: e.target.value })}
             />
           </label>
           <label>
@@ -104,14 +106,14 @@ export function NotificationPrefs({ say }: { say: Say }) {
               type="time"
               disabled={save.busy}
               value={end}
-              onChange={(e) => setTimes({ start, end: e.target.value })}
+              onChange={(e) => setTimes({ ...times, end: e.target.value })}
             />
           </label>
           <button
             type="button"
             className="set-link"
             disabled={save.busy || !!issue || !times}
-            onClick={() => void save.run((now) => ({ ...now, quiet: { ...now.quiet, start, end } }))}
+            onClick={() => void save.run((now) => ({ ...now, quiet: { ...now.quiet, ...times } }))}
           >
             Save times
           </button>

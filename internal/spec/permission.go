@@ -255,15 +255,21 @@ type ArtifactEntry struct {
 	Access    string `json:"access"`
 	// Kind is post, upload or canvas.
 	Kind string `json:"kind"`
-	// Version counts the published versions (an agent's posts, or the
-	// owner's publishes), in a list also the posts that are only a question.
-	// Reading an upload or a canvas gives the latest.
+	// Version is the number of the latest version (an agent's post, or the
+	// owner's publish), as reading it gives; 0 when it holds only questions.
 	Version int `json:"version"`
 }
 
 // ArtifactList is what an agent may see exists.
 type ArtifactList struct {
 	Artifacts []ArtifactEntry `json:"artifacts"`
+}
+
+// ArtifactQuery is the query string of GET /api/v1/artifacts/{id}.
+type ArtifactQuery struct {
+	// DecisionsBefore is an answer's decisions_before: it gives the decisions
+	// before those.
+	DecisionsBefore string `json:"decisions_before,omitempty"`
 }
 
 // ArtifactContent is a readable artifact's published content: every post
@@ -281,6 +287,9 @@ type ArtifactContent struct {
 	// once the agent it was for picked it up: history for a session that can
 	// edit, not a task, and without the files.
 	Decisions []Decision `json:"decisions,omitempty"`
+	// DecisionsBefore is set when there are earlier ones: open the artifact
+	// again with it to read them.
+	DecisionsBefore string `json:"decisions_before,omitempty"`
 }
 
 // Decision is one answer or comment of the owner, as agents that can edit
@@ -289,9 +298,13 @@ type Decision struct {
 	ID       string `json:"id"`
 	Kind     string `json:"kind"`
 	Question string `json:"question,omitempty"`
-	Choice   string `json:"choice,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Verdict  string `json:"verdict,omitempty"`
+	// QuestionID and Key tell questions with the same words apart; Key is the
+	// agent's own name for it.
+	QuestionID string `json:"question_id,omitempty"`
+	Key        string `json:"key,omitempty"`
+	Choice     string `json:"choice,omitempty"`
+	Text       string `json:"text,omitempty"`
+	Verdict    string `json:"verdict,omitempty"`
 	// Decision is the owner's word on a proposal: approve, change (Text is
 	// the new wording) or reject. Note is their remark on it.
 	Decision string `json:"decision,omitempty"`

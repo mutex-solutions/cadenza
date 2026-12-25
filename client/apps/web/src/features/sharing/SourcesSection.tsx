@@ -61,7 +61,7 @@ export function SourcesSection({
           <ConnectSourceForm onConnected={load} here={name} hosted={hosted} />
         </ul>
         {anything && <AgentLinks hosts={hosts ?? undefined} onChanged={load} />}
-        <h3 className="set-lbl">Public copies</h3>
+        <h2 className="set-lbl">Public copies</h2>
         <div className="set-cells">
           <SwitchRow
             label="Keep new public copies up to date"

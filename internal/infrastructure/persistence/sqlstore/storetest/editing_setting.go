@@ -27,15 +27,25 @@ func storedMayEdit(t *testing.T, s Store, threadID, sessionID string) bool {
 	return p.MayEdit(th.Artifact())
 }
 
+// choiceOf is what o's agents may edit, read together with the level, which
+// must be the level read alone.
+func choiceOf(t *testing.T, r permission.Store, o kernel.OwnerID) permissiondomain.AgentsEdit {
+	t.Helper()
+	l, v, err := r.Choices(ctx, o)
+	must(t, err)
+	if own, err := r.GetLevel(ctx, o); err != nil || own != l {
+		t.Fatalf("the level read with the choice is %v, alone %v (%v)", l, own, err)
+	}
+	return v
+}
+
 // The choice is "own" until the owner changes it, is kept apart from the
 // level, and comes with the policy.
 func testAgentsEdit(t *testing.T, s Store) {
 	r := s.Permission()
 	get := func(o kernel.OwnerID) permissiondomain.AgentsEdit {
 		t.Helper()
-		v, err := r.GetAgentsEdit(ctx, o)
-		must(t, err)
-		return v
+		return choiceOf(t, r, o)
 	}
 	inPolicy := func(v permissiondomain.Viewer) permissiondomain.PolicyData {
 		t.Helper()
@@ -165,7 +175,7 @@ func testLiveSessions(t *testing.T, s Store) {
 		must(t, err)
 		out := make([]string, 0, len(vs))
 		for _, v := range vs {
-			if v.Owner != o || v.MachineID == "" || v.Agent == "" || v.Machine == "" {
+			if v.Owner != o || v.MachineID == "" || v.Agent == "" || v.Machine == "" || v.LastUsedAt.Before(since) {
 				t.Fatalf("a session without its account, machine or names: %+v", v)
 			}
 			out = append(out, v.SessionID)

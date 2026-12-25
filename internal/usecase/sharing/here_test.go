@@ -45,13 +45,18 @@ func TestReportTargetsFollowLiveLinks(t *testing.T) {
 	must(t, err)
 	public := strings.TrimPrefix(sent.Link, f.BaseURL)
 	person := strings.TrimPrefix(f.send(t, "@bao").Link, f.BaseURL)
-	for _, path := range []string{public, person} {
-		must(t, f.Sharing.CheckReportTarget(ctx, path))
-		must(t, f.Sharing.CheckReportTarget(ctx, path+"/files/"+f.file.SHA256))
+	for path, title := range map[string]string{public: "Plan", person: ""} { // every admin reads these reports, so never a person's title
+		for _, at := range []string{path, path + "/files/" + f.file.SHA256} {
+			shown, err := f.Sharing.CheckReportTarget(ctx, at)
+			must(t, err)
+			if shown.Title != title || (shown.Summary != "") != (title != "") || shown.Version != 1 || !shown.At.Equal(f.Clock.Now()) {
+				t.Errorf("a report about %s keeps %+v", at, shown)
+			}
+		}
 	}
 	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
 	for _, path := range []string{public, person + "/files/missing", "/p/" + strings.TrimPrefix(person, "/s/"), person + "/other/" + f.file.SHA256} {
-		if err := f.Sharing.CheckReportTarget(ctx, path); !kernel.Is(err, kernel.KindNotFound) {
+		if _, err := f.Sharing.CheckReportTarget(ctx, path); !kernel.Is(err, kernel.KindNotFound) {
 			t.Errorf("report target %q: %v", path, err)
 		}
 	}

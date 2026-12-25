@@ -1,12 +1,15 @@
 // The whole app around its screens: the library is a stand-in, the screen under test is the real one.
-import { expect, it, jest } from "@jest/globals";
-import { act, render, screen } from "@testing-library/react-native";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, type ViewStyle } from "react-native";
 import App from "../../App";
 import { fakeClient, fakeSync } from "../test/artifact";
 import type { Shell } from "./shell";
+import type { IncomingHandlers } from "./useIncoming";
 
 const mockShell: { nav?: Shell["nav"] } = {};
+const mockIncoming: { handlers?: Pick<IncomingHandlers, "onNotification"> } = {};
+const mockBroken = { settings: false, home: false };
 const mockSources = {
   list: [{ id: "home", name: "Home", url: "https://home.test", addedAt: 0 }],
   conns: {
@@ -29,14 +32,23 @@ jest.mock("../native/secureStore", () => ({
 }));
 jest.mock("../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickPhotos: jest.fn(), pickMedia: jest.fn() }));
-jest.mock("../features/settings/SettingsScreen", () => ({ SettingsScreen: () => null }));
+jest.mock("../features/settings/SettingsScreen", () => ({
+  SettingsScreen: () => {
+    if (mockBroken.settings) throw new Error("no list of people");
+    return null;
+  },
+}));
 jest.mock("../features/settings/SourceSettingsScreen", () => ({ SourceSettingsScreen: () => null }));
 jest.mock("../features/shared/SharedCopyScreen", () => ({ SharedCopyScreen: () => null }));
 jest.mock("../features/sources/SignInScreen", () => ({ SignInScreen: () => null }));
 jest.mock("../native/disk", () => ({ sourceDisk: () => undefined }));
 jest.mock("./useSources", () => ({ useSources: () => mockSources }));
 jest.mock("./useInstallCheck", () => ({ useInstallCheck: () => true }));
-jest.mock("./useIncoming", () => ({ useIncoming: () => undefined }));
+jest.mock("./useIncoming", () => ({
+  useIncoming: (_ready: unknown, handlers: Pick<IncomingHandlers, "onNotification">) => {
+    mockIncoming.handlers = handlers;
+  },
+}));
 jest.mock("./useSettingsSync", () => ({ useSettingsSync: () => undefined }));
 jest.mock("./useForgetPeople", () => ({ useForgetPeople: () => undefined }));
 jest.mock("./useWelcomeChoice", () => ({ useWelcomeChoice: () => [false, () => undefined] }));
@@ -44,7 +56,8 @@ jest.mock("./useLinkOpener", () => ({ useLinkOpener: () => ({ open: () => undefi
 jest.mock("./Home", () => ({
   Home: () => {
     mockShell.nav = jest.requireActual<typeof import("./shell")>("./shell").useShell().nav;
-    return null;
+    if (mockBroken.home) throw new Error("no title");
+    return jest.requireActual<typeof import("react")>("react").createElement("Home", { testID: "home" });
   },
 }));
 
@@ -68,4 +81,96 @@ it("has nothing lying over the canvas's Heading button, and can be swiped back",
   await act(async () => mockShell.nav?.({ type: "push", screen: { name: "canvas", source: "home" } }));
   expect(over(screen.getByRole("button", { name: "Heading" }))).toEqual([]);
   expect(screen.getByTestId("swipe-back").props.onMoveShouldSetResponderCapture).toBeInstanceOf(Function);
+});
+
+it("leads back to the library from the Settings a notification opened", async () => {
+  await render(<App />);
+  await act(async () => mockIncoming.handlers?.onNotification({ settings: true }));
+  expect(screen.queryByTestId("home")).toBeNull();
+  await act(async () => mockShell.nav?.({ type: "pop" }));
+  expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+describe("a screen that fails to draw", () => {
+  beforeEach(() => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    Object.assign(mockBroken, { settings: false, home: false });
+    jest.restoreAllMocks();
+  });
+  const openSettings = () => act(async () => mockShell.nav?.({ type: "push", screen: { name: "settings" } }));
+
+  it("has Back, which leads to the screen before", async () => {
+    mockBroken.settings = true;
+    await render(<App />);
+    await openSettings();
+    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.queryByTestId("home")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(screen.getByTestId("home")).toBeTruthy();
+  });
+
+  it("has Back to the library when a notification opened it", async () => {
+    mockBroken.settings = true;
+    await render(<App />);
+    await act(async () => mockIncoming.handlers?.onNotification({ settings: true }));
+    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByTestId("home")).toBeTruthy();
+  });
+
+  it("asks the source for an artifact again before Try again draws it", async () => {
+    mockBroken.home = true;
+    const { sync } = mockSources.conns.home;
+    sync.refreshThread.mockImplementationOnce(async () => void (mockBroken.home = false));
+    await render(<App />);
+    await act(async () => mockShell.nav?.({ type: "open", source: "home", id: "t1" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(sync.refreshThread).toHaveBeenCalledWith("t1");
+    expect(screen.getByTestId("home")).toBeTruthy();
+  });
+
+  it("draws what is saved once more when the source is out of reach", async () => {
+    mockBroken.home = true;
+    const { sync } = mockSources.conns.home;
+    sync.refreshThread.mockRejectedValueOnce(new Error("Can't reach the server"));
+    await render(<App />);
+    await act(async () => mockShell.nav?.({ type: "open", source: "home", id: "t1" }));
+    mockBroken.home = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByTestId("home")).toBeTruthy();
+  });
+
+  it("can be tried again while the one before is still loading", async () => {
+    Object.assign(mockBroken, { home: true, settings: true });
+    mockSources.conns.home.sync.refreshThread.mockReturnValueOnce(new Promise(() => undefined));
+    await render(<App />);
+    await act(async () => mockShell.nav?.({ type: "open", source: "home", id: "t1" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await openSettings();
+    mockBroken.settings = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+  });
+
+  it("gives way to what a notification or link opens", async () => {
+    mockBroken.settings = true;
+    await render(<App />);
+    await openSettings();
+    await act(async () => mockShell.nav?.({ type: "open", source: "home", id: "t1" }));
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(screen.getByTestId("home")).toBeTruthy();
+  });
+
+  it("has only Try again on the first screen", async () => {
+    mockBroken.home = true;
+    await render(<App />);
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    mockBroken.home = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByTestId("home")).toBeTruthy();
+  });
 });

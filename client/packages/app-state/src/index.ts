@@ -2,11 +2,20 @@
  * @packageDocumentation
  * What the web and phone apps share beyond transport: cross-feature stores and the plain rules both apps follow.
  */
-export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
+export {
+  MAX_IMAGE_SIDE,
+  PREVIEW_SIDE,
+  WEBP_QUALITY,
+  browserImageConverter,
+  dropPictureSpace,
+  fitWithin,
+  pictureSpace,
+  withExtension,
+} from "./image.ts";
 export type { ImageConverter } from "./image.ts";
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
 export { typedAddress } from "./links/typedAddress.ts";
-export { agentLabel, clock, dayText, fileSize, repoName, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, clock, dayText, fileSize, momentText, repoName, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
   decisionMessage,
@@ -38,6 +47,7 @@ export {
 } from "./artifact/editing.ts";
 export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
 export { loadFollowing } from "./sharing/following.ts";
+export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
@@ -54,9 +64,9 @@ export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
-export { askServer, serverHas } from "./serverFeatures.ts";
-export { pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
-export { sharpPng } from "./sharpPng.ts";
+export { askServer, askServerHas, serverHas } from "./serverFeatures.ts";
+export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
+export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
 export { searchName } from "./library/searchWords.ts";
@@ -76,36 +86,50 @@ export type { AddressPlace, PageEntry, PagePlace } from "./artifact/pages.ts";
 export {
   commentsWait,
   correctionArrived,
+  holdsWords,
   keepWhileSending,
+  lastTry,
   sameWords,
   sendWords,
+  stillThere,
+  TakenBackError,
   unsentWords,
   wordsKey,
   writingOn,
 } from "./artifact/unsent.ts";
-export type { Unsent, Words } from "./artifact/unsent.ts";
+export type { Once, Unsent, Words } from "./artifact/unsent.ts";
+export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
 export {
   answerBody,
+  arrivedSpots,
   canSend,
   changeWaiting,
   commentPart,
   commentsOf,
   dropComment,
+  endSpotTry,
   keepComment,
   keepSpotDraft,
+  openProposals,
   queueAnswer,
+  queueApprovals,
   queueRecommended,
   recommendedRest,
+  settleSpots,
   spotDraft,
+  spotOnce,
   takeOut,
+  undoableApprovals,
+  undoApprovals,
   waitingAnswer,
 } from "./questions/queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { sendQueue, settleSend } from "./questions/send.ts";
+export { onDevice, sendQueue, settleSend } from "./questions/send.ts";
 export type { ReviewDecision } from "./questions/send.ts";
 export {
+  approvedLine,
   askedLine,
   commentsElsewhereLine,
   doneLine,
@@ -132,7 +156,7 @@ export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
 export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
 export type { Edit } from "./artifact/markdown-edit.ts";
-export { cadenzaFile, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
+export { cadenzaFile, fileKind, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { AGENTS_EDIT, agentsEditChangedMessage, agentsEditOf, agentsEditTitle } from "./settings/agentsEdit.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
 export { AGENTS_ARCHIVE } from "./settings/archiving.ts";
@@ -165,8 +189,10 @@ export {
   quietLine,
   quietTimeError,
   settingsToast,
+  timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
+export type { TypedTimes } from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
   RELAY_HANDLE_TTL_MS,
@@ -306,6 +332,7 @@ export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersion
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
+export { arrivals, canRemoveReceived, removeReceived } from "./sharing/received.ts";
 export {
   agentLinkLine,
   agentLinks,
@@ -317,6 +344,7 @@ export {
   removeAgentLinkAsk,
 } from "./sharing/agentPublishing.ts";
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
+export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
@@ -333,7 +361,7 @@ export {
   sharedLine,
   undoneLateLine,
 } from "./sharing/wording.ts";
-export { publishDecision, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
+export { publishDecision, publishPages, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,
   asksWhose,

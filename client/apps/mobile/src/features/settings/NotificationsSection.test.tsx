@@ -65,10 +65,10 @@ describe("NotificationsSection", () => {
       </InSourceWithDevices>,
     );
     expect(await screen.findByText("Notifications are off on this phone.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
-    expect(await screen.findByText("Notifications are on.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("switch", { name: /^Notifications on this phone/ }));
+    expect((await screen.findByText("Notifications are on.")).props.accessibilityLiveRegion).toBe("polite");
     expect(ids.set).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1" }));
-    expect(screen.getByRole("switch", { name: "Notifications on this phone" }).props.accessibilityState.checked).toBe(true);
+    expect(screen.getByRole("switch", { name: /^Notifications on this phone/ }).props.accessibilityState.checked).toBe(true);
     expect(screenReaderProblems()).toEqual([]);
   });
 
@@ -85,7 +85,7 @@ describe("NotificationsSection", () => {
     expect(screen.getByText(/Pick a colour · expo · sent/)).toBeTruthy();
     expect(screen.getByText(/Review · expo · failed: bad token/)).toBeTruthy();
     expect(screen.getByText(/Question · laptop · held ·/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
+    await fireEvent.press(screen.getByRole("switch", { name: /^Notifications on this phone/ }));
     expect(await screen.findByText("Notifications are off.")).toBeTruthy();
     expect(ids.current()).toBeNull();
   });
@@ -112,11 +112,11 @@ describe("NotificationsSection", () => {
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
-    await fireEvent.press(await screen.findByRole("switch", { name: "Notifications on this phone" }));
+    await fireEvent.press(await screen.findByRole("switch", { name: /^Notifications on this phone/ }));
     expect(await screen.findByText("Offline.")).toBeTruthy();
     expect(ids.clear).not.toHaveBeenCalled();
-    expect(screen.getByRole("switch", { name: "Notifications on this phone" }).props.accessibilityState.checked).toBe(true);
-    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
+    expect(screen.getByRole("switch", { name: /^Notifications on this phone/ }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole("switch", { name: /^Notifications on this phone/ }));
     expect(await screen.findByText("Notifications are off.")).toBeTruthy();
     expect(ids.clear).toHaveBeenCalled();
   });
@@ -160,7 +160,7 @@ describe("NotificationsSection", () => {
       </InSourceWithDevices>,
     );
     expect(await screen.findByText(why)).toBeTruthy();
-    expect(screen.queryByRole("switch", { name: "Notifications on this phone" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /^Notifications on this phone/ })).toBeNull();
     expect(screen.queryByTestId("notify-test")).toBeNull();
   });
 
@@ -178,7 +178,7 @@ describe("NotificationsSection", () => {
     expect(screen.queryByText("Gets a notification when an agent needs you.")).toBeNull();
     // A browser's delivery would read as success for this phone.
     expect(screen.queryByTestId("notify-test")).toBeNull();
-    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
+    await fireEvent.press(screen.getByRole("switch", { name: /^Notifications on this phone/ }));
     await waitFor(() => expect(ids.current()).toBeNull());
   });
 

@@ -1,4 +1,4 @@
-import { fileSize } from "@cadenza/app-state";
+import { fileKind, fileSize } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 
@@ -29,14 +29,8 @@ export interface PendingFile {
 
 /** The line under a file in the upload sheet, e.g. "PDF · 2.4 MB". */
 export function fileLine(f: PendingFile): string {
-  const ext = /\.([A-Za-z0-9]{1,8})$/.exec(f.name)?.[1]?.toUpperCase() ?? "File";
-  return f.size !== undefined ? `${ext} · ${fileSize(f.size)}` : ext;
-}
-
-/** The upload's title: the file's name for one file, "<first> and N more" for several. */
-export function uploadTitle(files: PendingFile[]): string {
-  const first = files[0]?.name ?? "Upload";
-  return files.length > 1 ? `${first} and ${files.length - 1} more` : first;
+  const kind = fileKind(f);
+  return f.size !== undefined ? `${kind} · ${fileSize(f.size)}` : kind;
 }
 
 /** What publishing an upload returns: the new artifact and its audience echo. */

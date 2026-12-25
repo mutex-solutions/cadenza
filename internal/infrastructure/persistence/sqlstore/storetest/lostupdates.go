@@ -130,6 +130,7 @@ func testLostUpdates(t *testing.T, s Store) {
 		"first canvas save":      firstSaveAfterRename,
 		"agent reply taken back": agentReplyToAReplyThatIsGone,
 		"comment in two sends":   queuedCommentInTwoSendsAtOnce,
+		"comment sent twice":     commentSentTwiceAtOnce,
 	} {
 		t.Run(name, func(t *testing.T) { fn(t, s) })
 	}
@@ -269,6 +270,34 @@ func agentReplyToAReplyThatIsGone(t *testing.T, s Store) {
 		return err
 	}})
 	wantNotFound(t, lib.AgentReply(ctx, w.a, note.ReplyID, "answer"))
+}
+
+// One press that reaches the server twice at the same moment stores one
+// comment, and both calls name it.
+func commentSentTwiceAtOnce(t *testing.T, s Store) {
+	lib := libraryOver(s.Library())
+	works := make([]agentWork, racePairs)
+	for p := range works {
+		works[p] = newAgentWork(t, s, "Plan", false)
+	}
+	send := func(ids []string, errs []error) func(int) {
+		return func(p int) {
+			out, err := lib.AddReply(ctx, owner, library.ReplyInput{PostID: works[p].post, Kind: librarydomain.ReplyNote,
+				Text: "hi", SendID: fmt.Sprintf("comment-%d", p)})
+			ids[p], errs[p] = out.ReplyID, err
+		}
+	}
+	first, second := make([]string, racePairs), make([]string, racePairs)
+	errs, more := make([]error, racePairs), make([]error, racePairs)
+	raceSides(send(first, errs), send(second, more))
+	mustAll(t, errs, more)
+	for p, w := range works {
+		stored, err := s.Library().ListReplies(ctx, owner, w.thread)
+		must(t, err)
+		if first[p] != second[p] || len(stored) != 1 {
+			t.Fatalf("pair %d: calls named %s and %s, %d comments stored, want one", p, first[p], second[p], len(stored))
+		}
+	}
 }
 
 // Two tabs show one queue and press Send all at the same moment: the comment

@@ -38,6 +38,7 @@ var commandFlagHelp = map[string]map[string]string{
 		"timeout": "how long --wait waits: 30s, 10m, 2h (default: until the request expires after 24 hours); alone it means --wait",
 		"wait":    "if your human must be asked, wait for the answer instead of exiting 2",
 		"html":    "also print the rendered HTML, not only Markdown",
+		"before":  "the decisions_before of an earlier answer: gives your human's decisions before those",
 		"edit":    "ask to add versions to it too; your human answers for this session and this artifact only",
 	},
 	"share": {
@@ -82,8 +83,8 @@ var commandNotes = map[string][]string{
 	},
 	"wait": {
 		"Takes a question (q_…), a post with questions (p_…) or a share request (pr_…). For a request to read (ar_…) run `cadenza open <artifact id> --wait`.",
-		"For a post, exit 0 means nothing is open any more: each item's status says answered, dismissed or withdrawn.",
-		"Exit 4 with replaced_by p_…: a newer version without --review closed the review. Other questions stay open.",
+		"For a post, exit 0 means nothing is open any more: each item's status says answered, dismissed, withdrawn or replaced (a newer version closed it).",
+		"For a question, exit 4 with replaced_by p_…: a newer version without --review closed the review. Other questions stay open.",
 		"With --json, a notice while it waits (the server is away, retrying) is a JSON line on stderr: {\"notice\": …}.",
 	},
 	"inbox": {

@@ -144,7 +144,8 @@ func (s *Service) askDetail(ctx context.Context, r Repo, a Actor, in AskInput) (
 		}
 		atts = p.Attachments
 	}
-	d, textHTML := s.detailWith(in.parts(), s.askHTML(in.Text, in.pieces), atts)
+	d, textHTML := s.detailWith(in.parts(), askHTML(s.render, in.Text, in.reasonsAt), atts)
+	d.ReasonsAt = in.reasonsAt
 	return d, textHTML, placeWarning(d, atts), nil
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
-import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
+import { LiveText } from "../../ui/spoken";
 
 /**
  * How long "Up to date" stays after a check.
@@ -27,11 +27,7 @@ export function PullStatus(props: { refreshing: boolean }) {
 
   const text = props.refreshing ? "Checking…" : done ? "Up to date" : null;
   if (!text) return null;
-  return (
-    <Text accessibilityLiveRegion="polite" style={[styles.line, { color: colors.muted }]}>
-      {text}
-    </Text>
-  );
+  return <LiveText style={[styles.line, { color: colors.muted }]}>{text}</LiveText>;
 }
 
 const styles = StyleSheet.create({

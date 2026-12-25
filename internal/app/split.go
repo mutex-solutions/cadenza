@@ -149,7 +149,8 @@ func takedowns(l *legal.Service, webURL string, next http.Handler) http.Handler 
 		w.WriteHeader(http.StatusUnavailableForLegalReasons)
 		// Other servers, older ones too, know a takedown by the form's address
 		// in the page (hostclient.CheckLink), so it is there when no link is.
-		_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">` +
+		_, _ = w.Write([]byte(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+			`<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex">` +
 			`<meta name="cadenza-takedown" content="` + counter + `"><title>Taken down</title>` +
 			`<body style="font-family:system-ui;max-width:40rem;margin:4rem auto;padding:0 1rem"><h1>This content was taken down</h1>` +
 			`<p>It was removed after a report (` + html.EscapeString(t.ReportID) + `)` + then + `</p></body>`))

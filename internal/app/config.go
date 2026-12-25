@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/publicpage"
 	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // The oldest CLI and phone app this release serves (RELEASING.md,
@@ -314,4 +317,10 @@ func (c *Config) defaultAddresses() {
 func phoneApps(get func(string) string) linksdomain.Apps {
 	return linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID"), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256")),
 		AppleAppID: get("CADENZA_APPLE_APP_ID")}
+}
+
+// UnusedFiles reports the stored files nothing uses, reading the configured
+// database and file storage without changing them.
+func (c Config) UnusedFiles(ctx context.Context, now time.Time) (files.LeftoverReport, error) {
+	return infrastructure.UnusedFiles(ctx, infrastructureSettings(c, ""), now)
 }

@@ -14,6 +14,7 @@ import {
   type Source,
 } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
+import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import { oweSignOut, unreached } from "../lib/owedSignOuts";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
@@ -41,9 +42,10 @@ export interface Sources {
   addSignedOut(url: string, name?: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
-  signOut(id: string): Promise<void>;
-  /** Calls f with each change on a source and the event's kind, or no kind when changes may have been missed; returns the unsubscribe. */
-  onChange(f: (id: string, kind?: string) => void): () => void;
+  /** comingBack: to sign in again at once, so unsent words stay for the same person. */
+  signOut(id: string, comingBack?: boolean): Promise<void>;
+  /** Calls f with each change on a source and the event and its kind, or neither when changes may have been missed; returns the unsubscribe. */
+  onChange(f: (id: string, kind?: string, e?: ChangeEvent) => void): () => void;
 }
 
 /**
@@ -116,9 +118,9 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
       await persist(removeSource(saved?.sources ?? [], id));
       onRemoved?.(id);
     },
-    async signOut(id) {
+    async signOut(id, comingBack = false) {
       await endSignIn(id);
-      const gone = signedOut(id, false);
+      const gone = signedOut(id, comingBack);
       await forget(conns[id], diskOf(id));
       await gone;
     },
@@ -170,9 +172,9 @@ function useConnections(
           void signedOut(id, true);
           void forget(out[id], diskOf(id));
         },
-        onChange: (id, kind) => {
+        onChange: (id, kind, e) => {
           void libraryRef.current?.reload(id);
-          changes.notify(id, kind);
+          changes.notify(id, kind, e);
         },
         onResync: (id) => {
           void libraryRef.current?.reload(id);
@@ -214,11 +216,11 @@ function useLibraryStore(
 }
 
 function useChangeListeners() {
-  const [listeners] = useState(() => new Set<(id: string, kind?: string) => void>());
+  const [listeners] = useState(() => new Set<(id: string, kind?: string, e?: ChangeEvent) => void>());
   return useMemo(
     () => ({
-      notify: (id: string, kind?: string) => listeners.forEach((f) => f(id, kind)),
-      onChange: (f: (id: string, kind?: string) => void) => {
+      notify: (id: string, kind?: string, e?: ChangeEvent) => listeners.forEach((f) => f(id, kind, e)),
+      onChange: (f: (id: string, kind?: string, e?: ChangeEvent) => void) => {
         listeners.add(f);
         return () => void listeners.delete(f);
       },

@@ -11,7 +11,7 @@ import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
-import { Text } from "../../ui/Text";
+import { LiveText } from "../../ui/spoken";
 import type { MoveCanvas } from "./useMoving";
 
 const words = {
@@ -61,9 +61,9 @@ export function CanvasPlace(props: { move: MoveCanvas; published: boolean; disab
   return (
     <View style={styles.place}>
       {props.published || moving || places.length < 2 ? (
-        <Text testID="canvas-place" accessibilityLiveRegion="polite" style={[styles.where, { color: colors.muted }]}>
+        <LiveText testID="canvas-place" style={[styles.where, { color: colors.muted }]}>
           {label}
-        </Text>
+        </LiveText>
       ) : (
         <Chip
           testID="canvas-place"

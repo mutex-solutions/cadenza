@@ -34,6 +34,13 @@ describe("PairSheet", () => {
     expect(home.call).not.toHaveBeenCalledWith("pair-approve", expect.anything());
   });
 
+  it("says which command each Copy copies", async () => {
+    const { home, shell } = twoSources();
+    await renderInApp(<PairSheet visible onClose={jest.fn()} />, { shell, client: home });
+    expect(screen.getByRole("button", { name: "Copy the install command" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy the login command" })).toBeTruthy();
+  });
+
   it("keeps Approve out of the part that scrolls, so the keyboard can't push it out of sight", async () => {
     const { home, shell } = twoSources();
     await renderInApp(<PairSheet visible onClose={jest.fn()} />, { shell, client: home });

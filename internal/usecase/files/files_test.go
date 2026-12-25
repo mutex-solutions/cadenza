@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,8 +20,19 @@ type memRepo struct {
 	mu      sync.Mutex
 	recs    map[string]Record
 	uploads map[string]bool // owner+sha+session
-	grants  map[string]grant
+	grants  []grant
 	pending map[string]bool // deletions storage has not confirmed
+	named   map[string]bool // files that stored content names
+	search  func() error    // runs in each search for named files
+}
+
+func (m *memRepo) FilesNamed(context.Context, []string) (map[string]bool, error) {
+	if m.search != nil {
+		if err := m.search(); err != nil {
+			return nil, err
+		}
+	}
+	return m.named, nil
 }
 
 func (m *memRepo) MarkDeletion(_ context.Context, sha string) error {
@@ -48,36 +60,33 @@ func (m *memRepo) DeletionPending(_ context.Context, sha string) (bool, error) {
 
 type grant struct {
 	Grant
-	at time.Time
+	key string // owner+sha
+	at  time.Time
 }
 
 func (m *memRepo) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g Grant, at, _ time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.grants == nil {
-		m.grants = map[string]grant{}
-	}
-	m.grants[string(owner)+sha] = grant{Grant: g, at: at}
+	m.grants = append([]grant{{Grant: g, key: string(owner) + sha, at: at}}, m.grants...)
 	return nil
 }
 
-func (m *memRepo) UploadGrant(_ context.Context, owner kernel.OwnerID, sha string, since time.Time) (Grant, error) {
+func (m *memRepo) UploadGrants(_ context.Context, owner kernel.OwnerID, sha string, since time.Time) ([]Grant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	g, ok := m.grants[string(owner)+sha]
-	if !ok || g.at.Before(since) {
-		return Grant{}, kernel.NotFound("no upload grant")
+	var out []Grant
+	for _, g := range m.grants {
+		if g.key == string(owner)+sha && !g.at.Before(since) {
+			out = append(out, g.Grant)
+		}
 	}
-	return g.Grant, nil
+	return out, nil
 }
 
 func (m *memRepo) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	key := string(owner) + sha
-	if g, ok := m.grants[key]; ok && g.UploadID == uploadID {
-		delete(m.grants, key)
-	}
+	m.grants = slices.DeleteFunc(m.grants, func(g grant) bool { return g.key == string(owner)+sha && g.UploadID == uploadID })
 	return nil
 }
 
@@ -345,8 +354,8 @@ func TestNoClaimByHash(t *testing.T) {
 	if err := s.Confirm(ctx, "o_thief", []media.FileRef{ref(shaA, 10)}); err != nil {
 		t.Fatalf("after uploading the bytes: %v", err)
 	}
-	if _, err := repo.UploadGrant(ctx, "o_thief", shaA, time.Time{}); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("the grant was not consumed: %v", err)
+	if left, _ := repo.UploadGrants(ctx, "o_thief", shaA, time.Time{}); slices.ContainsFunc(left, func(g Grant) bool { return g.UploadID == blobs.proofs[shaA] }) {
+		t.Fatalf("the grant was not consumed: %+v", left)
 	}
 	if _, err := s.DownloadURL(ctx, "o_thief", shaA, ""); err != nil {
 		t.Fatalf("owner of the file can't download it: %v", err)

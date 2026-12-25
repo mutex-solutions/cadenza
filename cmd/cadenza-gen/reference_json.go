@@ -18,7 +18,7 @@ import (
 const referenceSchema = 1
 
 // installerEnv are the variables install.sh reads, not the server or the CLI.
-var installerEnv = []string{"CADENZA_VERSION", "CADENZA_INSTALL_DIR", "CADENZA_SKIP_CHECKSUM"}
+var installerEnv = []string{"CADENZA_VERSION", "CADENZA_INSTALL_DIR", "CADENZA_SKIP_CHECKSUM", "CADENZA_SKIP_SIGNATURE"}
 
 // Reference is docs/reference/reference.json: everything a hand-written docs
 // page may name, so the site's CI can check its pages against the code of a

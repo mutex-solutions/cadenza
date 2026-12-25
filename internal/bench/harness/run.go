@@ -147,7 +147,7 @@ func health(s *session, o Options) result.Health {
 func datasetOf(env *Env) result.Dataset {
 	c := env.Dataset
 	return result.Dataset{Artifacts: c.Threads, Posts: c.Posts, Questions: c.Questions, Replies: c.Replies, Files: c.Files,
-		Machines: len(env.Manifest.Machines), Sessions: len(env.Manifest.Sessions), Cached: c.Cached, BuildSeconds: c.BuildSeconds}
+		Machines: len(env.Manifest.Machines), Sessions: len(env.Manifest.Sessions), Copies: c.Copies, Cached: c.Cached, BuildSeconds: c.BuildSeconds}
 }
 
 // queryGrowth profiles every action on a small library and compares its

@@ -38,6 +38,9 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 	// it, so a client following them misses nothing (it may see a change
 	// twice, which it applies once).
 	out := Page{AsOf: s.pub.Released(), Items: make([]Item, 0, limit)}
+	if after == nil {
+		f.Received = &ReceivedCount{}
+	}
 	rows, err := s.store.LibraryPage(ctx, owner, PageQuery{Filter: f, After: after, Limit: limit + 1})
 	if err != nil {
 		return Page{}, err

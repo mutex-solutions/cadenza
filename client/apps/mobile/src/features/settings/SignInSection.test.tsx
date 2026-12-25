@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@jest/globals";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { SignInSection } from "./SignInSection";
 import { screenReaderProblems } from "../../test/a11y";
+import { tap, withClock } from "../../test/tap";
 
 const NOW = Date.now();
 
@@ -35,6 +36,32 @@ describe("SignInSection", () => {
     expect(screen.queryByText("Signed-in devices")).toBeNull();
     expect(call).not.toHaveBeenCalledWith("signin-devices");
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("removes one passkey after a double tap on Remove, not also the next one, which moves up", async () => {
+    const key = (id: string, name: string) => ({ id, name, synced: true, created_at: NOW });
+    let keys = [key("k1", "First"), key("k2", "Second")];
+    const removed: unknown[] = [];
+    await withClock(async (later) => {
+      await show({
+        passkeys: () => ({ passkeys: keys }),
+        "passkey-remove": (o: { params: { id: string } }) => {
+          removed.push(o.params.id);
+          keys = keys.filter((k) => k.id !== o.params.id);
+          return {};
+        },
+      });
+      await screen.findByText("First");
+      later(5000);
+      await tap(screen.getByRole("button", { name: "Remove passkey First" }));
+      await waitFor(() => expect(screen.queryByText("First")).toBeNull());
+      later(300);
+      await tap(screen.getByRole("button", { name: "Remove passkey Second" }));
+      expect(removed).toEqual(["k1"]);
+      later(200);
+      await tap(screen.getByRole("button", { name: "Remove passkey Second" }));
+      await waitFor(() => expect(removed).toEqual(["k1", "k2"]));
+    });
   });
 
   it("shows the empty passkeys row", async () => {

@@ -50,6 +50,8 @@ export function PeopleSection() {
       </section>
     ) : null;
   }
+  // Missing from a server before 0.3.1.
+  const sentTo = (people.sent_to as Person[] | undefined) ?? [];
   return (
     <section className="set-section" aria-labelledby="set-people">
       <h2 id="set-people" className="set-lbl">
@@ -104,7 +106,7 @@ export function PeopleSection() {
           </select>
         </li>
       </ul>
-      <h3 className="set-lbl">Always accept</h3>
+      <h2 className="set-lbl">Always accept</h2>
       <ul className="set-cells">
         {people.contacts.map((p) => (
           <li key={p.id} className="set-cell">
@@ -128,11 +130,11 @@ export function PeopleSection() {
           </li>
         )}
       </ul>
-      {people.sent_to.length > 0 && (
+      {sentTo.length > 0 && (
         <>
-          <h3 className="set-lbl">You sent to</h3>
+          <h2 className="set-lbl">You sent to</h2>
           <ul className="set-cells">
-            {people.sent_to.map((p) => (
+            {sentTo.map((p) => (
               <li key={p.id} className="set-cell">
                 <button type="button" className="set-tx set-open" onClick={() => setOpen(p)}>
                   {personLabel(p)}
@@ -145,7 +147,7 @@ export function PeopleSection() {
       )}
       {people.blocked.length > 0 && (
         <>
-          <h3 className="set-lbl">Blocked</h3>
+          <h2 className="set-lbl">Blocked</h2>
           <ul className="set-cells">
             {people.blocked.map((p) => (
               <li key={p.id} className="set-cell">

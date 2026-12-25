@@ -23,18 +23,23 @@ WHERE excluded.version > artifact_reads.version;
 -- when unset) and whether an artifact it read has a newer version.
 SELECT CAST(COALESCE((SELECT c.acked_seq FROM session_cursors c WHERE c.session_id = sqlc.arg(session_id)), 0) AS BIGINT) AS acked_seq,
   CAST(CASE WHEN EXISTS (SELECT 1 FROM artifact_reads r JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
-    WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND t.next_seq - 1 > r.version)
+    WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+      ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version)
     THEN 1 ELSE 0 END AS BIGINT) AS updates;
 
 -- name: ArtifactUpdates :many
--- Artifacts the session read that have a newer version since, newest change first.
+-- Artifacts the session read that have a newer version since, newest change
+-- first. A post that is only a question is no version (see ListThreadsPage).
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions, r.version AS known_version
+  t.post_count, t.open_questions, r.version AS known_version,
+  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
 FROM artifact_reads r
 JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND t.next_seq - 1 > r.version
+WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+  ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version
 ORDER BY t.updated_at DESC, t.id DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT);

@@ -191,7 +191,7 @@ func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 	id, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: alex, TargetRef: "c_1",
 		Title: "Free crypto airdrop", Reason: "scam", Snapshot: "Connect your wallet to claim 500 tokens"})
 	must(t, err)
-	list, err := e.Accounts.Reports(ctx)
+	list, err := e.Accounts.Reports(ctx, owner)
 	must(t, err)
 	if len(list.Reports) != 1 || list.Reports[0].Reporter != "a visitor" || list.Reports[0].AccountName != "alex@acme.dev" {
 		t.Fatalf("reports = %+v", list.Reports)
@@ -268,7 +268,7 @@ func TestClosedReportStaysWithItsHandler(t *testing.T) {
 	if view.Snapshot != "" {
 		t.Errorf("the later admin sees the snapshot %q", view.Snapshot)
 	}
-	list, err := e.Accounts.Reports(ctx)
+	list, err := e.Accounts.Reports(ctx, owner)
 	must(t, err)
 	if by := list.Reports[0].HandledBy; by == "mai@acme.dev" {
 		t.Errorf("the closed report is now handled by %s", by)

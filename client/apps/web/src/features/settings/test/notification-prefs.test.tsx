@@ -109,4 +109,15 @@ describe("Settings → Notifications: kinds, private titles and quiet hours", ()
     expect(server.kept).toMatchObject({ private_titles: true, publish: false, quiet: { on: true } });
     expect(screen.getByRole("switch", { name: "Private titles" }).getAttribute("aria-checked")).toBe("true");
   });
+
+  it("saving one quiet time keeps the other one that another device changed meanwhile", async () => {
+    const quiet = { ...DEFAULTS.quiet, on: true };
+    const server = open(() => ownRelay, { ...DEFAULTS, quiet });
+    const end = await screen.findByLabelText("End time");
+    server.kept = { ...DEFAULTS, quiet: { ...quiet, start: "23:30" } };
+    fireEvent.change(end, { target: { value: "06:15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save times" }));
+    await waitFor(() => expect(server.kept.quiet.end).toBe("06:15"));
+    expect(server.kept.quiet.start).toBe("23:30");
+  });
 });

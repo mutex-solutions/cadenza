@@ -28,7 +28,8 @@ describe("DeviceWait", () => {
     });
     const onApproved = saved();
     await render(<DeviceWait url="http://cz.local" name="Pixel 9 (Cadenza app)" onApproved={onApproved} onCancel={() => undefined} />);
-    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    const code = await screen.findByLabelText("Code K Q 7, 4 X M");
+    expect(code.props.accessibilityLiveRegion).toBe("polite");
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith({ token: "tok", deviceId: "d9" }));
     expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", {
       body: { name: "Pixel 9 (Cadenza app)", install_id: "install-for-http://cz.local", kind: "phone" },
@@ -44,7 +45,7 @@ describe("DeviceWait", () => {
     await render(<DeviceWait url="https://cz.work" name="Pixel" account onApproved={noop} onCancel={() => undefined} />);
     expect(screen.getByRole("header", { name: "Sign in with a code" })).toBeTruthy();
     expect(screen.getByText(/choose Approve a phone or browser and type this code/)).toBeTruthy();
-    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    expect(await screen.findByLabelText("Code K Q 7, 4 X M")).toBeTruthy();
   });
 
   it("shows which account the phone joined before saving it, and signs out again if it isn't yours", async () => {
@@ -78,7 +79,7 @@ describe("DeviceWait", () => {
     mockFake.current = fakeClient({ "trusted-device-request": { ...REQ, code: "AAA-111" }, "trusted-device-poll": { status: "pending" } });
     jest.useFakeTimers();
     await fireEvent.press(screen.getByTestId("device-retry"));
-    expect(await screen.findByLabelText("Code AAA-111")).toBeTruthy();
+    expect(await screen.findByLabelText("Code A A A, 1 1 1")).toBeTruthy();
     expect(screen.getByText("Waiting for approval…")).toBeTruthy();
   });
 
@@ -87,7 +88,7 @@ describe("DeviceWait", () => {
     mockFake.current = fakeClient({ "trusted-device-request": REQ, "trusted-device-poll": { status: "pending" } });
     const onCancel = jest.fn();
     const ui = await render(<DeviceWait url="http://cz.local" name="Pixel" onApproved={noop} onCancel={onCancel} />);
-    await screen.findByLabelText("Code KQ7-4XM");
+    await screen.findByLabelText("Code K Q 7, 4 X M");
     await fireEvent.press(screen.getByTestId("device-cancel"));
     expect(onCancel).toHaveBeenCalled();
     await ui.unmount();
@@ -107,7 +108,7 @@ describe("DeviceWait", () => {
     });
     const onApproved = saved();
     const ui = await render(<DeviceWait url="http://cz.local" name="Pixel" onApproved={onApproved} onCancel={() => undefined} />);
-    await screen.findByLabelText("Code KQ7-4XM");
+    await screen.findByLabelText("Code K Q 7, 4 X M");
     await ui.unmount();
     await act(async () => answer({ status: "approved", token: "late", device_id: "d1" }));
     expect(onApproved).not.toHaveBeenCalled();

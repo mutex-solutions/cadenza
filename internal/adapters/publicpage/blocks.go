@@ -50,6 +50,8 @@ type fileValue struct {
 	SHA256 string `json:"sha256"`
 	Name   string `json:"name"`
 	Type   string `json:"type"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 // slotsHTML draws a View's slots; base is the page's path, which serves
@@ -342,13 +344,23 @@ func writeSource(b *strings.Builder, name, text string) {
 	fmt.Fprintf(b, "<pre><code>%s</code></pre>", esc(text))
 }
 
+// picture is an image element; href and alt are escaped already. With the picture's
+// size the browser keeps its place while it loads.
+func picture(href, alt string, width, height int) string {
+	size := ""
+	if width > 0 && height > 0 {
+		size = fmt.Sprintf(` width="%d" height="%d"`, width, height)
+	}
+	return fmt.Sprintf(`<img src="%s" alt="%s"%s>`, href, alt, size)
+}
+
 func writeFile(b *strings.Builder, f fileValue, image bool, base string) {
 	if f.SHA256 == "" {
 		return
 	}
 	href := base + "/files/" + url.PathEscape(f.SHA256)
 	if image {
-		fmt.Fprintf(b, `<img src="%s" alt="%s">`, esc(href), esc(f.Name))
+		b.WriteString(picture(esc(href), esc(f.Name), f.Width, f.Height))
 		return
 	}
 	fmt.Fprintf(b, `<p><a href="%s" rel="noopener">%s</a></p>`, esc(href), esc(f.Name))
@@ -357,8 +369,14 @@ func writeFile(b *strings.Builder, f fileValue, image bool, base string) {
 // writeMarkdown writes the HTML this server rendered from the field's
 // markdown (sharing.Readable), never HTML from elsewhere.
 func writeMarkdown(b *strings.Builder, m markdownValue) {
-	fmt.Fprintf(b, `<div class="md">%s</div>`, m.HTML)
+	fmt.Fprintf(b, `<div class="md">%s</div>`, nameChecks(scrollTables(m.HTML)))
 }
+
+var tableBox = strings.NewReplacer("<table>", `<div class="table"><table>`, "</table>", "</table></div>")
+
+// scrollTables puts each table of this server's Markdown in a box that
+// scrolls; the same words written as text are escaped there.
+func scrollTables(html string) string { return tableBox.Replace(html) }
 
 func cell(v any) string {
 	switch x := v.(type) {

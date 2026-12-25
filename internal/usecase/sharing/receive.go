@@ -137,23 +137,17 @@ func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.Hos
 	if err := r.UpdateCopy(ctx, held); err != nil {
 		return nil, "", err
 	}
+	if s.TakenDown(held) {
+		return held, sharingdomain.CopyTakenDown, nil
+	}
 	if held.Audience == sharingdomain.AudiencePublic {
-		return held, s.publicState(held), nil
+		return held, sharingdomain.CopyPublic, nil
 	}
 	invited, err := r.OpenShareInviteFor(ctx, held.ID, s.d.Clock.Now())
 	if invited {
 		return held, sharingdomain.CopyInvited, err
 	}
 	return held, sharingdomain.CopySent, err
-}
-
-// publicState is what a sender is told of a public copy: up, or taken down
-// by an admin after a report.
-func (s *Service) publicState(c *Copy) string {
-	if s.TakenDown(c) {
-		return sharingdomain.CopyTakenDown
-	}
-	return sharingdomain.CopyPublic
 }
 
 // ReceiveUpdate replaces a copy k made with a newer version.
@@ -192,10 +186,10 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	// "sent" for an update is what every server answered before; only a page
+	// "sent" for an update is what every server answered before; only a copy
 	// that is down says so.
 	state := sharingdomain.CopySent
-	if c.Audience == sharingdomain.AudiencePublic && s.TakenDown(c) {
+	if s.TakenDown(c) {
 		state = sharingdomain.CopyTakenDown
 	}
 	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil

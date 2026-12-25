@@ -89,6 +89,9 @@ func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.R
 	if err := CheckRefs(tables); err != nil {
 		return nil, nil, 0, err
 	}
+	if err := checkOrigins(tables); err != nil {
+		return nil, nil, 0, err
+	}
 	renameDrafts(tables)
 	if err := s.renderImported(ctx, tables); err != nil {
 		return nil, nil, 0, err

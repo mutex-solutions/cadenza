@@ -10,6 +10,7 @@ import {
   type TokenShelf,
 } from "@cadenza/app-state";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
+import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -97,6 +98,8 @@ export interface RegistryDeps {
   now?: () => number;
   pollMs?: number;
   crypto?: { random(n: number): Uint8Array; sha256(d: Uint8Array): Promise<Uint8Array> };
+  /** Called for every change on a source, with its client and the source's id. */
+  onEvent?: (client: Client, e: ChangeEvent, id: string) => void;
   /** Called when something needs you on a source, with the source's name. */
   onNeedsYou?: (name: string, needs: number) => void;
 }

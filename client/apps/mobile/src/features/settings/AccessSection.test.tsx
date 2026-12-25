@@ -96,7 +96,8 @@ describe("AccessSection", () => {
       </Wrapper>,
     );
     await fireEvent.press(await screen.findByRole("radio", { name: /^1\. Own work/ }));
-    expect(await screen.findByText("2 artifacts are still readable through permissions you gave.")).toBeTruthy();
+    const kept = await screen.findByText("2 artifacts are still readable through permissions you gave.");
+    expect(kept.props.accessibilityLiveRegion).toBe("polite");
     expect(screen.getByTestId("review-kept")).toBeTruthy();
   });
 });

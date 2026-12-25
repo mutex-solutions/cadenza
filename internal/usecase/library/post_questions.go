@@ -163,13 +163,20 @@ func (s *Service) detailWith(q PostQuestion, ask string, atts []Attachment) (Que
 	if p, ok := findPlace(q.At, atts); ok {
 		d.Placed, d.Attachment, d.Page, d.Block = true, p.Attachment, p.Page, p.Block
 	}
+	return withAdvice(s.render, d, ask)
+}
+
+// withAdvice sets the detail's HTML from its text; the HTML returned is the
+// question with its proposal and recommendation.
+func withAdvice(r Renderer, d QuestionDetail, ask string) (QuestionDetail, string) {
+	d.AskHTML, d.ProposalHTML = "", ""
 	if d.Proposal == "" && d.Recommend == "" {
 		return d, ask
 	}
 	d.AskHTML = ask
 	full := ask
 	if d.Proposal != "" {
-		d.ProposalHTML = s.render.Render(d.Proposal)
+		d.ProposalHTML = r.Render(d.Proposal)
 		full += d.ProposalHTML
 	}
 	if line := adviceLine(d); line != "" {
@@ -178,17 +185,21 @@ func (s *Service) detailWith(q PostQuestion, ask string, atts []Attachment) (Que
 	return d, full
 }
 
-// askHTML is the question's text as HTML; its pieces are rendered each on
+// askHTML is the question's text as HTML; its reasons are rendered each on
 // their own, so a code block left open in one doesn't swallow the next.
-func (s *Service) askHTML(text string, pieces []string) string {
-	if len(pieces) == 0 {
-		return s.render.Render(text)
-	}
+func askHTML(r Renderer, text string, reasonsAt [3]int) string {
 	out := ""
-	for _, piece := range pieces {
-		out += s.render.Render(piece)
+	for _, piece := range splitReasons(text, reasonsAt) {
+		out += r.Render(piece)
 	}
 	return out
+}
+
+// RenderQuestion makes a stored question's HTML again from its text and its
+// detail, as asking it did: the reasons under it on their own (askHTML), then
+// the proposal and the recommendation.
+func RenderQuestion(r Renderer, text string, d QuestionDetail) (QuestionDetail, string) {
+	return withAdvice(r, d, askHTML(r, text, d.ReasonsAt))
 }
 
 // adviceLine is the recommendation and its reason in plain words.

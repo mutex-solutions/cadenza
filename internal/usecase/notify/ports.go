@@ -61,4 +61,6 @@ type Counter interface {
 // that fell behind the bus catches up instead of dropping events.
 type Events interface {
 	ListEventsAfter(ctx context.Context, after int64, limit int) ([]eventlogdomain.Event, error)
+	// ListEvents is ListEventsAfter for one account.
+	ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlogdomain.Event, error)
 }

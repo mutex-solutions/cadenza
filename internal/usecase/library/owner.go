@@ -247,6 +247,10 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 	if err != nil {
 		return ReplyOutput{}, err
 	}
+	mark, err := replyMark(in)
+	if err != nil {
+		return ReplyOutput{}, err
+	}
 	now := s.clock.Now()
 	var out ReplyOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -262,6 +266,21 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 			return err
 		}
 		t := w.t
+		if in.SendID != "" {
+			// Read under the artifact's lock, as in SendAnswers.
+			sent, found, err := sentEarlier(ctx, r, owner, t.ID, in.SendID, mark)
+			if err != nil {
+				return err
+			}
+			if found {
+				out.ReplyID, out.to = sent.Replies[0].ReplyID, sent.Replies[0].SessionID
+				_, err := r.GetReply(ctx, owner, out.ReplyID)
+				if out.TakenBack = kernel.Is(err, kernel.KindNotFound); out.TakenBack {
+					return nil
+				}
+				return err
+			}
+		}
 		if in.Kind == librarydomain.ReplyVerdict {
 			if err := s.requireLatestPost(ctx, r, owner, t, p.ID); err != nil {
 				return err
@@ -276,12 +295,16 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 		}
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
 			Kind: in.Kind, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files, Extra: in.Extra, Artifacts: attached,
-			CreatedAt: now}
+			SendID: in.SendID, CreatedAt: now}
 		if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
 			return err
 		}
 		out.ReplyID, out.to = rep.ID, to
-		return nil
+		if in.SendID == "" {
+			return nil
+		}
+		return keepReceipt(ctx, r, AnswerReceipt{Owner: owner, SendID: in.SendID, ThreadID: t.ID, Fingerprint: mark, CreatedAt: now},
+			sentResult{Replies: []SentReply{{ReplyID: rep.ID, SessionID: to}}})
 	})
 	return s.sentTo(ctx, owner, out, err)
 }

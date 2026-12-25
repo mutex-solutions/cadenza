@@ -179,7 +179,7 @@ What a release may change, and how long older clients keep working:
 ## Self-update and signatures
 
 `cadenza upgrade` downloads `cadenza_<os>_<arch>.tar.gz` (zip on Windows, `cadenza_darwin_universal.tar.gz` on
-macOS) and `checksums.txt` from the release, checks the archive's SHA-256, runs the new binary's `version` before
+macOS) and `checksums.txt` from the release, checks that file's signature and the archive's SHA-256, runs the new binary's `version` before
 and after swapping it in, and keeps the old binary until then. The checksum file comes from the same release over
 HTTPS. The darwin build is additionally signed with a Developer ID Application certificate and notarized by Apple
 (see [docs/maintainers/macos-notarization-setup.md](docs/maintainers/macos-notarization-setup.md)); the checksum flow is unchanged.
@@ -188,8 +188,35 @@ their old self-updater looks for the removed per-architecture archive names. Don
 `checksums.txt`: older CLIs look for these names.
 
 `checksums.txt.sigstore.json` is the signature of `checksums.txt`, made by `release.yml` with keyless Cosign; how to
-check it is in [SECURITY.md](SECURITY.md#verify-a-download). `cadenza upgrade` and the install scripts don't check it
-yet (issue #43). Nothing may change `checksums.txt` after the release is published, or its signature is void.
+check it by hand is in [SECURITY.md](SECURITY.md#verify-a-download). Nothing may change `checksums.txt` after the
+release is published, or its signature is void.
+
+`cadenza upgrade`, `cadenza-server upgrade` and the four install scripts check that signature before they trust
+`checksums.txt`, from v0.3.5 on (`FirstSigned`); an older release has none and is installed on its checksum when
+somebody names it to an install script or to `cadenza-server upgrade` (`cadenza upgrade` never goes back). They check that the certificate comes from Sigstore's authority, names `release.yml` of this
+repository at the release's tag, and that its key signed the file. The upgrade commands do it in Go
+(`internal/selfupdate`), the shell scripts with `openssl`, `install.ps1` with .NET.
+
+Each of them carries its own copy of what it trusts: Sigstore's root and intermediate certificate
+(`internal/selfupdate/sigstore.pem`), the workflow's name and the issuer. A test keeps the five copies the same.
+Plan a change of any of them ahead, because an installed program cannot learn it later:
+
+- **Sigstore's certificates** end in October 2031 and may be replaced before; Sigstore announces it. Add the new ones
+  to `sigstore.pem` and the scripts (the old ones stay) at least two releases before the first release they sign.
+- **Renaming `release.yml`, the repository or the organization** changes the signer's name. Add the new name to
+  `ReleaseSigner` and the scripts first, release that, and rename only afterwards. A program that does not know the new
+  name refuses the release as wrongly signed and asks to report it: a new name looks the same as a forged one.
+- A program too old to know the new certificates says so and names the install script, which is always the one on `main`.
+- The check does not read the transparency log entry in the signature file, so a change of that log's format or keys
+  breaks nothing here.
+
+The installers are tried where they run: the nightly and pre-release macOS run (`.github/workflows/macos.yml`, job
+"Installers") installs the real v0.3.5, CLI and server, with the system's LibreSSL, and `scripts/test-install-release.sh`
+checks there that changed copies of that release are refused;
+`windows-installer.yml` does the same for `install.ps1` with Windows PowerShell 5.1 and PowerShell 7. The
+Windows one runs for every pull request that changes `install.ps1` or its test, and by hand:
+`gh workflow run windows-installer.yml --ref <branch>`. The installers' own tests run on Linux only; there
+`CADENZA_TEST_AS=darwin sh scripts/test-install.sh` also tries a Mac's archive names.
 
 ## Android app
 
@@ -199,7 +226,7 @@ After the Release workflow succeeds for a version tag, `.github/workflows/androi
 refuses to create a release: if the release does not exist or is still a draft it fails with an error, so a rejected tag (for example,
 one whose commit is not on its release branch or has no green CI run) never gets a release or APK. That APK is signed with
 the same upload key as the test distributions, so a phone can move between them without uninstalling. In a fork
-without the `ANDROID_UPLOAD_*` secrets it is signed with the public debug key: fine for your own devices only. To
+without the `ANDROID_UPLOAD_*` secrets the signing job fails and nothing is attached. To
 attach an APK to an existing release, run
 the workflow by hand with the tag; a missing or draft release still fails instead of creating one.
 
@@ -211,6 +238,12 @@ install from App Tester; see [docs/maintainers/android-firebase-setup.md](docs/m
 candidate that is out, which would move testers back. Both still run by hand for builds that are not tied to
 a release; a rejected tag triggers neither. Google Play requires a yearly target SDK update: plan it into the
 yearly upgrade window with the other dependency updates.
+
+The four phone workflows build and sign in separate jobs. The build runs packages from npm, Gradle and CocoaPods and can
+read no secret. The next job signs with `scripts/sign-android.sh` or `scripts/sign-ios.sh`, and a last one uploads. The
+Android build arrives with the public debug key, and the script fails unless the upload key's signature is the only one left.
+`firebase-tools` and Wrangler come from lock files in `.github/tools`; to update one, change the version in its `package.json` and run
+`npm install --package-lock-only --ignore-scripts --before=<14 days ago>` there.
 
 ## iOS app
 

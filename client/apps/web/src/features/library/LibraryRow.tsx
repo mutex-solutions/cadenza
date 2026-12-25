@@ -121,18 +121,18 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
         {need ? (
           <span className="flag">
             <Icon name={NEED_ICONS[need.icon]} size={14} />
-            {need.text}
+            <span>{need.text}</span>
           </span>
         ) : verdict ? (
           <span className="verdict">
             <Icon name="check" size={14} />
-            {verdict}
+            <span>{verdict}</span>
           </span>
         ) : (
           access && (
             <span className="acc">
               <Icon name={item.access?.mode === "all" ? "people" : "lock"} size={14} />
-              {access}
+              <span>{access}</span>
             </span>
           )
         )}

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -182,5 +184,42 @@ func TestWaitOnAPostOutlastsABusyServer(t *testing.T) {
 	_, stderr, code := h.run("wait", "p_1", "--timeout", "10m")
 	if code != spec.ExitAnswered || f.called(postAnswersCall) != 3 || f.called(ackCall) != 2 || len(h.sleeps) != 2 || h.sleeps[0] != 10*time.Second {
 		t.Fatalf("exit %d, %d polls, %d pick-ups, sleeps %v: %s", code, f.called(postAnswersCall), f.called(ackCall), h.sleeps, stderr)
+	}
+}
+
+// A post can have more than 200 answers. Its wait acknowledges all of them in
+// one call: when it ends half way, none is marked as read. An older server
+// takes 200 at once.
+func TestWaitOnAPostPicksUpManyAnswersTogether(t *testing.T) {
+	const answers = 201
+	items := make([]spec.PostAnswer, answers)
+	for i := range items {
+		items[i] = answered(strconv.Itoa(i))
+	}
+	for name, tc := range map[string]struct {
+		takes int
+		want  []int
+	}{
+		"this version":    {2000, []int{answers}},
+		"an older server": {200, []int{answers, 200, 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeAPI(t)
+			f.polls(allClosed(items...))
+			var calls []int
+			f.handle(ackCall, func(w http.ResponseWriter, _ *http.Request) {
+				var in spec.AckInput
+				f.body(ackCall, &in)
+				calls = append(calls, len(in.ReplyIDs))
+				if len(in.ReplyIDs) > tc.takes {
+					writeFakeError(w, http.StatusBadRequest, "invalid", "acknowledge at most 200 replies at once", "")
+					return
+				}
+				_, _ = io.WriteString(w, "{}")
+			})
+			if res := f.run("", "wait", "p_1"); res.code != spec.ExitAnswered || !slices.Equal(calls, tc.want) {
+				t.Fatalf("exit %d, answers in each call %v, want %v: %s", res.code, calls, tc.want, res.errOut.String())
+			}
+		})
 	}
 }

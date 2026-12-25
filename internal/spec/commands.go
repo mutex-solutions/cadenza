@@ -145,12 +145,12 @@ var Commands = []Command{
 	{Name: "done", Agent: true, Usage: "done [artifact-id] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: flags(valued("artifact", "summary"), []Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
 	{Name: "archive", Agent: true, Usage: "archive <artifact-id>", Example: "archive t_123"},
-	{Name: "artifacts", Agent: true, Usage: "artifacts", Help: "The open artifacts you can continue with --artifact."},
-	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, each marked read or ask. Never content."},
+	{Name: "artifacts", Agent: true, Usage: "artifacts", Help: "Open artifacts you can continue with --artifact."},
+	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, marked read or ask. Never content."},
 	{Name: "open", Agent: true, Usage: `open <id|title> [--html] [--edit] [--reason "…"] [--wait --timeout 30m]`,
 		Example: `open t_123 --reason "need the checkout copy rules"`,
 		Help:    "Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed.",
-		Flags:   flags(valued("reason", "timeout"), switches("wait", "html", "edit")),
+		Flags:   flags(valued("reason", "timeout", "before"), switches("wait", "html", "edit")),
 		Exits: []ExitCode{
 			{ExitOK, "readable"},
 			{ExitWaiting, "waiting for your human's OK"},
@@ -198,7 +198,7 @@ var Commands = []Command{
 	{Name: "status", Usage: "status", Help: "Show the server, this computer and the current agent session."},
 	{Name: "version", Usage: "version", Help: "Print the version."},
 	{Name: "upgrade", Usage: "upgrade [--version V] [--check]",
-		Help: "Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports. " +
+		Help: "Replace this cadenza with the latest release, or --version V, after checking its signature and checksum. It never goes back to an older release; install.sh with CADENZA_VERSION does. --check only reports. " +
 			"Installed with Homebrew: brew upgrade cadenza. Running install.sh again also updates it in place.",
 		Flags: flags(valued("version"), switches("check"))},
 }

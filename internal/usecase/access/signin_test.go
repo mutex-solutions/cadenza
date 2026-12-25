@@ -205,8 +205,13 @@ func TestDevicesAndSignOut(t *testing.T) {
 	if current != 1 {
 		t.Fatal("exactly one device is this one")
 	}
-	if err := e.sg.EndDevice(ctx, &accessdomain.Principal{Owner: "o_someone"}, g.Device.ID); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("another account can't sign my device out: %v", err)
+	someone, madeUp := &accessdomain.Principal{Owner: "o_someone"}, kernel.NewID("sd")
+	theirs, none := e.sg.EndDevice(ctx, someone, g.Device.ID), e.sg.EndDevice(ctx, someone, madeUp)
+	if !kernel.Is(theirs, kernel.KindNotFound) {
+		t.Fatalf("another account can't sign my device out: %v", theirs)
+	}
+	if none == nil || strings.ReplaceAll(none.Error(), madeUp, g.Device.ID) != theirs.Error() {
+		t.Fatalf("a device of another account: %v; one that isn't there: %v", theirs, none)
 	}
 	if err := e.sg.EndOtherDevices(ctx, e.owner); err != nil {
 		t.Fatal(err)

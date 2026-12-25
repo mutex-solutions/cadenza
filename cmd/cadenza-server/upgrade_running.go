@@ -1,0 +1,123 @@
+// After an upgrade restarts the service: whether the new version runs, and
+// what to do when it doesn't.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/app"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// startWait is how long an upgrade waits for the new version to answer.
+const startWait = 30 * time.Second
+
+// serviceVersion asks the server the installer's settings describe for its
+// version. Settings in this shell are for servers started by hand, so they
+// don't count.
+func serviceVersion(ctx context.Context) (string, error) {
+	f, err := openSettings()
+	if err != nil {
+		return "", err
+	}
+	if f == nil {
+		return "", errors.New("the settings install-server.sh wrote are not there")
+	}
+	defer f.Close()
+	settings, err := readSettings(f)
+	if err != nil {
+		return "", err
+	}
+	if err := absoluteData(settings, f.Name()); err != nil {
+		return "", err
+	}
+	cfg, err := app.LoadConfig(func(key string) string { return settings[key] })
+	if err != nil {
+		return "", err
+	}
+	cfg.SavedListen()
+	if cfg.Addr == "" {
+		return "", errors.New("the server has no port yet")
+	}
+	v, err := httpVersion(ctx, "http://"+loopbackAddr(cfg.Addr))
+	return v.Server, err
+}
+
+// awaitVersion waits until version want answers. Another version that answers
+// is not it: the old server may still be there.
+func (u upgrader) awaitVersion(ctx context.Context, want string) error {
+	ctx, cancel := context.WithTimeout(ctx, startWait)
+	defer cancel()
+	for {
+		got, err := u.answering(ctx)
+		if err == nil {
+			if strings.TrimPrefix(got, "v") == want {
+				return nil
+			}
+			err = fmt.Errorf("%s answers instead", got)
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// notRunning says that version want didn't answer (why), where the log is and
+// how to go back to version old.
+func (u upgrader) notRunning(old, want string, why error) error {
+	log, stop, start := "journalctl --user -u cadenza-server", "systemctl --user stop cadenza-server", "systemctl --user start cadenza-server"
+	if u.goos == "darwin" {
+		domain := fmt.Sprintf("gui/%d", os.Getuid())
+		log = filepath.Join(u.home, "Library", "Logs", "cadenza-server.log")
+		stop = "launchctl bootout " + domain + "/" + launchdLabel
+		start = fmt.Sprintf("launchctl bootstrap %s %q", domain, serviceFile(u.goos, u.home))
+	}
+	msg := fmt.Sprintf("cadenza-server v%s is installed and its service restarted, but it did not answer within %d seconds (%v)\n"+
+		"It may still be updating the database. Its log says more: %s", want, int(startWait.Seconds()), why, log)
+	if !spec.ValidVersion(old) {
+		return errors.New(msg)
+	}
+	msg += fmt.Sprintf("\nTo go back to v%[1]s: cadenza-server upgrade --version %[1]s", old)
+	if spec.ReleaseOlder(old, want) {
+		msg += fmt.Sprintf("\nIf v%s already updated the database, v%s also needs the backup you made before", want, old)
+		if restore := u.restoreCommand(); restore != "" {
+			msg += fmt.Sprintf(":\n  %s\n  %s\n  %s", stop, restore, start)
+		} else {
+			msg += ": " + backupsDoc
+		}
+	}
+	return errors.New(msg)
+}
+
+// restoreCommand restores a backup into the service's own data: it starts
+// with nothing of this shell or folder, which may be for another server, and
+// takes the settings the service has, in the folder the service runs in. It
+// is "" without those settings.
+func (u upgrader) restoreCommand() string {
+	f, err := openSettings()
+	if err != nil || f == nil {
+		return ""
+	}
+	defer f.Close()
+	settings, err := filepath.Abs(f.Name())
+	if err != nil {
+		return ""
+	}
+	folder := `"$HOME"`
+	if u.goos == "darwin" {
+		folder = "/"
+	}
+	return fmt.Sprintf(`env -i HOME="$HOME" PATH="$PATH" sh -c 'cd %s && set -a && . "$1" && exec "$2" restore "$3" --force' sh %s %s '<full path of the backup>'`,
+		folder, shellWord(settings), shellWord(u.exe))
+}
+
+// shellWord quotes s as one word for sh.
+func shellWord(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

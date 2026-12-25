@@ -30,11 +30,7 @@ export function ShareDest(props: {
       <View style={styles.tx}>
         {props.lead ? <Text style={[styles.lead, { color: colors.text2 }]}>{props.lead}</Text> : null}
         <Text style={[styles.title, { color: props.onPress ? colors.accentInk : colors.text }]}>{props.title}</Text>
-        {props.address ? (
-          <Text numberOfLines={1} style={[styles.address, { color: colors.text2 }]}>
-            {props.address}
-          </Text>
-        ) : null}
+        {props.address ? <Text style={[styles.address, { color: colors.text2 }]}>{props.address}</Text> : null}
         {props.last ? <Text style={[styles.last, { color: colors.accentInk }]}>Last used</Text> : null}
         {props.line ? <Text style={[styles.line, { color: colors.muted }]}>{props.line}</Text> : null}
       </View>
@@ -50,6 +46,7 @@ export function ShareDest(props: {
           testID={props.testID ? `${props.testID}-open` : undefined}
           accessibilityRole="button"
           accessibilityLabel={props.lead ? `${props.lead}: ${props.title}` : props.title}
+          accessibilityHint={[props.address, props.last && "Last used", props.line].filter(Boolean).join(", ") || undefined}
           accessibilityState={{ disabled: !!props.disabled }}
           disabled={props.disabled}
           onPress={props.onPress}

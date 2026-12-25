@@ -1,6 +1,7 @@
 // Entry for dist/viewer.js (global CadenzaViewer) in the Android WebView. Charts, diagrams and pages load from
 // viewer-chart.js, viewer-diagram.js and viewer-pages.js next to it, only when needed.
 import * as api from "./core.ts";
+import { fetchText } from "./read-text.ts";
 import { prepareMarkdownTables } from "./table-scroll.ts";
 import type { ChartModule, DiagramModule, PagesModule } from "./types.ts";
 
@@ -37,6 +38,7 @@ w.CadenzaViewer = {
   renderPost: api.renderPost,
   renderAttachment: api.renderAttachment,
   prepareMarkdownTables,
+  fetchText,
   injectStyles: api.injectStyles,
   sandboxSrcdoc: api.sandboxSrcdoc,
   WEBPAGE_CSP: api.WEBPAGE_CSP,

@@ -52,6 +52,12 @@ func newHTTPClient() *http.Client {
 	}}
 }
 
+// foreignRefusal is a refusal that is not the server's own: a proxy's page.
+type foreignRefusal struct{ err *kernel.Error }
+
+func (f *foreignRefusal) Error() string { return f.err.Error() }
+func (f *foreignRefusal) Unwrap() error { return f.err }
+
 // client calls the server as one agent session.
 type client struct {
 	a          *App
@@ -59,6 +65,8 @@ type client struct {
 	machineKey string
 	sess       agentSession
 	sessionKey string
+	// sent are the files of the post being made, for uploading them again.
+	sent []prepared
 }
 
 // agentClient loads the pairing and the agent session's key, minting one if
@@ -180,7 +188,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	if res.StatusCode >= 300 {
 		var se spec.Error
 		if json.Unmarshal(raw, &se) == nil && se.Error.Kind != "" {
-			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix,
+			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix, Reason: se.Error.Reason,
 				RetryAfter: time.Duration(se.Error.RetryAfter) * time.Second}
 			return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
 		}
@@ -191,8 +199,8 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		if res.StatusCode >= 500 {
 			return kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server)
 		}
-		return kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
-			WithFix("check that %s is a Cadenza server", server)
+		return &foreignRefusal{kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
+			WithFix("check that %s is a Cadenza server", server)}
 	}
 	// Nothing, or a web page: something in between answered, such as a proxy.
 	// The server has an answer to every call, {} when there is nothing to say.

@@ -34,18 +34,18 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`h2{font-size:1rem;margin:1.5rem 0 .25rem}h3{font-size:.95rem;margin:0 0 .6rem}h4{margin:.5rem 0 .25rem}` +
 	`.by,.meta{color:var(--muted);font-size:.875rem;margin:0}header{margin-bottom:1.25rem}` +
 	`.summary{color:var(--text2);margin:0 0 1.5rem}` +
-	`img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:.5rem}video{display:block;max-width:100%;max-height:70vh;border-radius:.5rem}a{color:var(--link)}` +
+	`img{max-width:100%;height:auto;outline:1px solid var(--line);outline-offset:-1px;border-radius:.5rem}video{display:block;max-width:100%;max-height:70vh;border-radius:.5rem}a{color:var(--link)}` +
 	`pre,code{font:.85rem/1.5 var(--mono)}pre{background:var(--surface);border:1px solid var(--line);border-radius:.6rem;` +
 	`padding:.75rem;overflow:auto;white-space:pre}.part,.slot{margin:0 0 1.75rem}` +
 	`.page{border-top:1px solid var(--line);margin-top:2rem}.page>h2{font-size:1.25rem;margin:1.25rem 0 1rem}summary{cursor:pointer;font-weight:600;margin:0 0 .6rem}` +
 	`.callout{background:var(--surface);border-radius:.6rem;padding:.75rem .9rem}.tone-success{color:var(--good)}` +
 	`.tone-warning{color:var(--warn)}.tone-danger{color:var(--bad)}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}` +
-	`.checklist{list-style:none;padding:0}.checklist li{display:flex;gap:.5rem}` +
+	`.checklist{list-style:none;padding:0}.checklist li{display:flex;gap:.5rem}.checklist .md{min-width:0}` +
 	`.metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.75rem;margin:0}` +
 	`.metric{border:1px solid var(--line);border-radius:.6rem;padding:.6rem .75rem;background:var(--sheet)}` +
 	`.metric dt{font-size:.8rem;color:var(--muted)}.metric dd{margin:0}.metric .value{font:600 1.25rem var(--mono)}` +
 	`.metric .unit,.metric .before{color:var(--muted);font-size:.8rem}` +
-	`.table{overflow-x:auto;border:1px solid var(--line);border-radius:.6rem}table{border-collapse:collapse;width:100%;` +
+	`.table>.cz-md-scroll{margin:0}.table{overflow-x:auto;border:1px solid var(--line);border-radius:.6rem}table{border-collapse:collapse;width:100%;` +
 	`font:.8rem/1.5 var(--mono)}th,td{padding:.5rem .75rem;border-bottom:1px solid var(--line);text-align:left}` +
 	`th{background:var(--surface);color:var(--muted);font-weight:500}figure{margin:0 0 .75rem}figcaption{color:var(--muted);font-size:.85rem}` +
 	`.choice{border:1px solid var(--line);border-radius:.6rem;padding:.6rem .9rem;margin:0 0 .75rem}` +
@@ -67,6 +67,9 @@ type Deps struct {
 	Accounts *account.Service
 	Signin   *access.Signin
 	Log      *slog.Logger
+	// LastChange is the number of the last change every reader can have heard
+	// of; nil leaves out where a copy's page listens from.
+	LastChange func() int64
 	// FileOrigins are where a copy's files may be served from: this server
 	// and object storage, as scheme://host, or scheme://*.host for a bucket
 	// addressed by subdomain. File links redirect only there.

@@ -738,8 +738,11 @@ describe("email verification page", () => {
     renderWith(<VerifyEmailPage go={go} />, services);
     expect(await screen.findByText("This verification link is for another account.")).toBeTruthy();
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
-    words.keep(HOME, "answer", "q1", "not sent");
+    words.keep(HOME, "answer", "q1", JSON.stringify({ note: "not sent" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out and continue" }));
+    expect(screen.getByText(/^Not sent yet: 1 answer\./)).toBeTruthy();
+    expect(words.read(HOME, "answer", "q1")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
     expect(words.read(HOME, "answer", "q1")).toBeNull();
     await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Faccount%2Fverify-email"));
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBe("tok1");

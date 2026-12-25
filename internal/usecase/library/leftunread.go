@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // What the owner sends goes to the session it is for. When that session
@@ -17,33 +18,35 @@ import (
 // Nothing moves: a session gets only what was sent to it. Once a later session
 // asked its human something, it went on by itself, and the note ends.
 
-// Limits of the search an empty inbox makes: sessions looked up, sessions
-// asked for their unread replies, and artifacts named.
+// How many of the agent's latest sessions on the computer an empty inbox
+// looks through, and how many artifacts it names.
 const (
-	maxLeftLookups  = 32
-	maxLeftSessions = 8
+	maxLeftSessions = 50
 	maxLeftNamed    = 3
 )
 
 // leftArtifact is an artifact with a reply another session has not read.
 type leftArtifact struct{ id, title string }
 
-// leftReply is where a reply waits unread: the artifact, when the session it
-// is for started, and when the latest such reply was sent.
-type leftReply struct {
-	art     permissiondomain.Artifact
-	title   string
-	started time.Time
-	sent    time.Time
-}
-
-// leftUnread finds the open artifacts of other sessions of a's agent, on its
-// computer and in its folder or repository, that hold a reply nobody picked
-// up. Hidden work is not named.
+// leftUnread finds the open artifacts that hold a reply nobody picked up for
+// another session of a's agent, on its computer and in its folder or
+// repository: one the session made or one it was let edit. Hidden work is not
+// named.
 func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, error) {
-	held, err := s.heldElsewhere(ctx, a)
-	if err != nil || len(held) == 0 {
+	left, err := s.store.LeftUnread(ctx, a, maxLeftSessions)
+	if err != nil {
 		return nil, err
+	}
+	if len(left.Waiting) == 0 {
+		return nil, nil
+	}
+	own, err := s.ownPlace(ctx, a, left.Sessions)
+	if err != nil {
+		return nil, err
+	}
+	held := heldElsewhere(a, own, left)
+	if len(held) == 0 {
+		return nil, nil
 	}
 	policy, err := s.policy(ctx, a, "")
 	if err != nil {
@@ -51,10 +54,10 @@ func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, erro
 	}
 	var out []leftArtifact
 	for _, h := range held {
-		if policy.Decide(h.art) == permissiondomain.Unseen {
+		if policy.Decide(h.Artifact) == permissiondomain.Unseen {
 			continue
 		}
-		out = append(out, leftArtifact{id: h.art.ID, title: h.title})
+		out = append(out, leftArtifact{id: h.Artifact.ID, title: h.Title})
 		if len(out) == maxLeftNamed {
 			break
 		}
@@ -62,45 +65,56 @@ func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, erro
 	return out, nil
 }
 
-// heldElsewhere is the replies leftUnread names, before it is asked what a
-// may see. One read brings the artifacts with their sessions; the limits of
-// the search are counted here, in the order of the artifacts.
-func (s *Service) heldElsewhere(ctx context.Context, a Actor) ([]leftReply, error) {
-	rows, err := s.store.LeftUnread(ctx, a, maxAgentThreads)
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	own := workplace{cwd: rows[0].OwnCwd, repo: rows[0].OwnRepo}
-	near, asked := map[string]bool{}, map[string]bool{}
-	var held []leftReply
-	for _, c := range rows {
-		is, known := near[c.SessionID]
-		if !known {
-			if len(near) == maxLeftLookups {
-				continue
-			}
-			// A session that is gone, or another agent's, is not this agent's earlier one.
-			is = c.Found && c.Agent == a.Agent && own.near(workplace{cwd: c.Cwd, repo: c.Repo})
-			near[c.SessionID] = is
-		}
-		if !is {
+// heldElsewhere is the replies leftUnread names, before it is asked what the
+// session may see: those for another session near this one, without what a
+// later session already went on from. That session asked its human something
+// after the reply was sent, near this one and near the one the reply was for;
+// which question takes up which reply can't be known, so any does. An
+// artifact is named once, the one changed last first.
+func heldElsewhere(a Actor, own workplace, left LeftUnread) []LeftReply {
+	slices.SortStableFunc(left.Waiting, func(x, y LeftReply) int { return y.ChangedAt.Compare(x.ChangedAt) })
+	seen := map[string]bool{}
+	var held []LeftReply
+	for _, w := range left.Waiting {
+		was := placeOf(w.For)
+		if w.For.ID == a.SessionID || seen[w.Artifact.ID] || !own.near(was) {
 			continue
 		}
-		if !asked[c.SessionID] {
-			if len(asked) == maxLeftSessions {
-				continue
-			}
-			asked[c.SessionID] = true
-		}
-		if c.Sent.IsZero() {
+		if slices.ContainsFunc(left.Sessions, func(x LeftSession) bool {
+			return x.StartedAt.After(w.For.StartedAt) && x.AskedAt.After(w.Sent) && own.near(placeOf(x)) && was.near(placeOf(x))
+		}) {
 			continue
 		}
-		held = append(held, leftReply{title: c.Title, started: c.SessionCreatedAt, sent: c.Sent, art: permissiondomain.Artifact{ID: c.ThreadID,
-			Owner: a.Owner, Author: permissiondomain.AuthorAgent, MachineID: a.MachineID, SessionID: c.SessionID, CreatedAt: c.CreatedAt,
-			Unpublished: c.Unpublished, Editable: true}})
+		seen[w.Artifact.ID] = true
+		w.Artifact.Editable = w.Artifact.Author == permissiondomain.AuthorAgent ||
+			w.Artifact.Author == permissiondomain.AuthorOwner && w.Kind == librarydomain.KindCanvas
+		held = append(held, w)
 	}
-	return s.notAskedAgain(ctx, a, own, held)
+	return held
 }
+
+// ownPlace is where a's session works. It is one of the latest sessions,
+// unless more than those started after it: then it is read by itself.
+func (s *Service) ownPlace(ctx context.Context, a Actor, latest []LeftSession) (workplace, error) {
+	for _, x := range latest {
+		if x.ID == a.SessionID {
+			return placeOf(x), nil
+		}
+	}
+	if s.sessions == nil {
+		return workplace{}, nil
+	}
+	as, err := s.sessions.Session(ctx, a.Owner, a.SessionID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return workplace{}, nil
+	}
+	if err != nil {
+		return workplace{}, err
+	}
+	return workplace{cwd: as.Cwd, repo: as.Repo}, nil
+}
+
+func placeOf(s LeftSession) workplace { return workplace{cwd: s.Cwd, repo: s.Repo} }
 
 // workplace is where a session works; both are empty when it didn't say.
 type workplace struct{ cwd, repo string }
@@ -112,30 +126,6 @@ func (w workplace) near(o workplace) bool {
 		return true
 	}
 	return w.repo != "" && w.repo == o.repo || w.cwd != "" && w.cwd == o.cwd
-}
-
-// notAskedAgain leaves out what a later session near a's already went on
-// from: it asked its human something after the reply was sent. Which question
-// takes up which reply can't be known, so any does.
-func (s *Service) notAskedAgain(ctx context.Context, a Actor, own workplace, held []leftReply) ([]leftReply, error) {
-	if len(held) == 0 {
-		return nil, nil
-	}
-	first := held[0].sent
-	for _, h := range held {
-		if h.sent.Before(first) {
-			first = h.sent
-		}
-	}
-	asked, err := s.store.AskedSince(ctx, a, first)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(held, func(h leftReply) bool {
-		return slices.ContainsFunc(asked, func(x AskingSession) bool {
-			return x.CreatedAt.After(h.started) && x.AskedAt.After(h.sent) && own.near(workplace{cwd: x.Cwd, repo: x.Repo})
-		})
-	}), nil
 }
 
 // withLeftUnread is an empty inbox's sentence, or, when something waits for

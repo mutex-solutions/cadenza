@@ -26,6 +26,9 @@ type memBlobs struct {
 	proofs  map[string]string
 	signed  map[string]string
 	deleted []string
+	// written is when each file's bytes arrived, by now.
+	written map[string]time.Time
+	now     func() time.Time
 }
 
 func (b *memBlobs) VerifiesHash() bool { return true }
@@ -68,6 +71,9 @@ func (b *memBlobs) put(ref media.FileRef) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.objs[ref.SHA256], b.proofs[ref.SHA256] = ref.Size, b.signed[ref.SHA256]
+	if b.now != nil {
+		b.written[ref.SHA256] = b.now()
+	}
 }
 
 type fileWorld struct {
@@ -81,6 +87,7 @@ type fileWorld struct {
 func newFileWorld(s Store) *fileWorld {
 	w := &fileWorld{s: s, clock: kernel.NewFakeClock(t0),
 		blobs: &memBlobs{objs: map[string]int64{}, proofs: map[string]string{}, signed: map[string]string{}}}
+	w.blobs.written, w.blobs.now = map[string]time.Time{}, w.clock.Now
 	w.files = files.NewService(s.Files(), w.blobs, w.clock)
 	w.lib = w.library(w.files)
 	return w

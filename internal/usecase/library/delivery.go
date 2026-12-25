@@ -102,13 +102,27 @@ func (s *Service) Ack(ctx context.Context, a Actor, cursor int64) error {
 	return s.AckReplies(ctx, a, cursor, nil)
 }
 
+// maxAckReplies is how many replies one acknowledgement names: all answers of
+// a post at once, so that its wait hands over all of them or none.
+const maxAckReplies = 2000
+
 // AckReplies marks responses up to cursor delivered, and also the listed
 // replies (e.g. the answer `wait` returned, which `responses` would otherwise
 // repeat and the apps would show as not yet delivered).
 func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyIDs []string) error {
-	if len(replyIDs) > 200 {
-		return kernel.Invalid("acknowledge at most 200 replies at once")
+	if len(replyIDs) > maxAckReplies {
+		return kernel.Invalid("acknowledge at most %d replies at once", maxAckReplies)
 	}
+	return s.ackAll(ctx, a, cursor, replyIDs)
+}
+
+// PickUp marks the answers of one wait delivered, however many: all of them,
+// or none when it fails.
+func (s *Service) PickUp(ctx context.Context, a Actor, replyIDs []string) error {
+	return s.ackAll(ctx, a, 0, replyIDs)
+}
+
+func (s *Service) ackAll(ctx context.Context, a Actor, cursor int64, replyIDs []string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		threads, err := markDelivered(ctx, r, a, replyIDs, now)

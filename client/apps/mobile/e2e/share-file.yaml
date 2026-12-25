@@ -1,0 +1,22 @@
+# Share a file into the app (test guide pl-share): in Android's Files app the
+# owner picks a file, taps Share and then Cadenza. The app shows what will be
+# uploaded, uploads it on Done and opens it. Then the same with the app closed,
+# where the share arrives before the app's screens do.
+# Inputs: SERVER_URL, PASSWORD, FILES_APP, SHARED_FILE (a text file android.sh
+# puts in the phone's Downloads).
+appId: solutions.mutex.cadenza
+---
+- runFlow: steps/sign-in.yaml
+- runFlow: steps/share-from-files.yaml
+- tapOn:
+    id: "upload-done"
+- extendedWaitUntil:
+    visible: "File added"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+    timeout: 15000
+# The app isn't running: the share starts it.
+- killApp
+- runFlow: steps/share-from-files.yaml

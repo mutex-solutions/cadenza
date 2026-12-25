@@ -49,6 +49,17 @@ describe("RowMenuSheet", () => {
     expect(screen.queryByRole("menuitem", { name: "Who can read this" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
   });
+  it("offers Remove from my library only for a copy someone sent you, where the source can", async () => {
+    const a = { ...actions(), removeReceived: jest.fn() };
+    const sent = libItem("c_s1", { title: "Onboarding", author: "shared", shared_url: "https://home.example/s/slug-1" });
+    const view = await render(<RowMenuSheet item={sent} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Remove from my library, The sender isn't told" }));
+    expect(a.removeReceived).toHaveBeenCalledWith(sent);
+    await view.rerender(<RowMenuSheet item={libItem("a1", { title: "Mine" })} actions={a} onClose={() => undefined} />);
+    expect(screen.queryByTestId("row-remove-received")).toBeNull();
+    await view.rerender(<RowMenuSheet item={sent} actions={actions()} onClose={() => undefined} />);
+    expect(screen.queryByTestId("row-remove-received")).toBeNull();
+  });
   it("offers Report only for a copy someone sent you", async () => {
     const a = { ...actions(), report: jest.fn() };
     const sent = libItem("c_s1", { title: "Onboarding", author: "shared", shared_url: "https://home.example/s/slug-1" });

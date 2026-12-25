@@ -30,7 +30,7 @@ func TestAQuestionIsNoVersionToBuildOn(t *testing.T) {
 		_, err := f.post(f.a, "old", base)
 		wantKind(t, "the maker, who never opened version 2", err, kernel.KindConflict, "version 2")
 	}
-	c, err := f.Library.ReadArtifact(ctx, f.a, f.art)
+	c, err := f.Library.ReadArtifact(ctx, f.a, f.art, "")
 	mustOK(t, err)
 	eq(t, "what reading gives", []any{c.Version, len(c.Posts), c.Posts[1].QuestionOnly, c.Posts[2].QuestionOnly}, []any{2, 3, false, true})
 	f.wantVersion(t, "the maker after reading", f.a, c.Version, 4)

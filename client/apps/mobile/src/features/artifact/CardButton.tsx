@@ -9,6 +9,8 @@ export function CardButton(props: {
   disabled?: boolean;
   /** Share the row with the other buttons, wrapping a long label, rather than pushing them off the card. */
   grow?: boolean;
+  /** What a screen reader says, when the label alone doesn't tell it from its neighbours. */
+  accessibilityLabel?: string;
   testID?: string;
 }) {
   return (
@@ -20,6 +22,7 @@ export function CardButton(props: {
       busy={props.busy}
       disabled={props.disabled}
       grow={props.grow}
+      accessibilityLabel={props.accessibilityLabel}
       onPress={props.onPress}
     />
   );

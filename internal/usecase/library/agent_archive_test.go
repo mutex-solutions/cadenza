@@ -124,7 +124,7 @@ func TestArchivingOthersNeedsReading(t *testing.T) {
 	f.refused(t, far, "t_missing", kernel.KindNotFound)
 	f.setLevel(t, permissiondomain.LevelOwnWork)
 	hidden := f.Library.Archive(ctx, far, id)
-	if _, err := f.Library.ReadArtifact(ctx, far, id); kernel.Is(err, kernel.KindNotFound) != kernel.Is(hidden, kernel.KindNotFound) || hidden == nil {
+	if _, err := f.Library.ReadArtifact(ctx, far, id, ""); kernel.Is(err, kernel.KindNotFound) != kernel.Is(hidden, kernel.KindNotFound) || hidden == nil {
 		t.Fatalf("archive says %v where open says %v", hidden, err)
 	}
 }

@@ -1,4 +1,4 @@
-import { Icon } from "@cadenza/ui-web";
+import { Icon, useOpeningClick } from "@cadenza/ui-web";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useKeys } from "../../../app/keys.tsx";
 import { inReadingPane } from "../keys.ts";
@@ -21,6 +21,7 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
+  useOpeningClick(open);
   useKeys({
     menu: (e) => {
       if (!inReadingPane(e.target) || !button.current?.isConnected) return false;

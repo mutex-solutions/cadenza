@@ -1209,7 +1209,9 @@ func (q *Queries) ListThreadsOpenOnMachine(ctx context.Context, arg ListThreadsO
 const listThreadsPage = `-- name: ListThreadsPage :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions
+  t.post_count, t.open_questions,
+  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
+    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN agent_sessions s ON s.id = t.session_id
@@ -1243,10 +1245,12 @@ type ListThreadsPageRow struct {
 	Agent         string
 	PostCount     int64
 	OpenQuestions int64
+	LatestVersion int64
 }
 
 // The agents' list: unpublished artifacts are left out here, as no agent
 // may see them, so a few of them at the top never cost a second page.
+// latest_version is the last post that is not only a question, 0 without one.
 func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams) ([]ListThreadsPageRow, error) {
 	rows, err := q.db.QueryContext(ctx, listThreadsPage, arg.OwnerID, arg.RowOffset, arg.RowLimit)
 	if err != nil {
@@ -1275,6 +1279,7 @@ func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams
 			&i.Agent,
 			&i.PostCount,
 			&i.OpenQuestions,
+			&i.LatestVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -1465,34 +1470,53 @@ func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestio
 }
 
 const pickedUpReplies = `-- name: PickedUpReplies :many
-SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id, CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
+SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id, CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(q.details, '') AS TEXT) AS question_details,
+  CAST(q.id IS NOT NULL AS BOOLEAN) AS asked, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
   CAST(COALESCE(m.name, '') AS TEXT) AS for_machine
 FROM replies r
 LEFT JOIN questions q ON q.id = r.question_id AND q.owner_id = r.owner_id
 LEFT JOIN agent_sessions s ON s.id = r.session_id AND s.owner_id = r.owner_id
 LEFT JOIN machines m ON m.id = s.machine_id AND m.owner_id = s.owner_id
 WHERE r.owner_id = $1 AND r.thread_id = $2 AND r.delivered_at IS NOT NULL
+  AND (CAST($3 AS TEXT) = ''
+    OR r.seq < CAST($4 AS BIGINT)
+    OR (r.seq = CAST($4 AS BIGINT) AND r.created_at < CAST($5 AS BIGINT))
+    OR (r.seq = CAST($4 AS BIGINT) AND r.created_at = CAST($5 AS BIGINT) AND r.id < CAST($3 AS TEXT)))
 ORDER BY r.seq DESC, r.created_at DESC, r.id DESC
-LIMIT CAST($3 AS BIGINT)
+LIMIT CAST($6 AS BIGINT)
 `
 
 type PickedUpRepliesParams struct {
-	OwnerID  string
-	ThreadID string
-	RowLimit int64
+	OwnerID   string
+	ThreadID  string
+	BeforeID  string
+	BeforeSeq int64
+	BeforeAt  int64
+	RowLimit  int64
 }
 
 type PickedUpRepliesRow struct {
-	Reply        Reply
-	QuestionText string
-	ForAgent     string
-	ForMachine   string
+	Reply           Reply
+	QuestionText    string
+	QuestionDetails string
+	Asked           bool
+	ForAgent        string
+	ForMachine      string
 }
 
 // The latest replies of an artifact their agent picked up, the latest first,
 // each with the question it answers and the agent and computer it was for.
+// With a before_id only those before that reply, which the three before_
+// values name.
 func (q *Queries) PickedUpReplies(ctx context.Context, arg PickedUpRepliesParams) ([]PickedUpRepliesRow, error) {
-	rows, err := q.db.QueryContext(ctx, pickedUpReplies, arg.OwnerID, arg.ThreadID, arg.RowLimit)
+	rows, err := q.db.QueryContext(ctx, pickedUpReplies,
+		arg.OwnerID,
+		arg.ThreadID,
+		arg.BeforeID,
+		arg.BeforeSeq,
+		arg.BeforeAt,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1525,6 +1549,8 @@ func (q *Queries) PickedUpReplies(ctx context.Context, arg PickedUpRepliesParams
 			&i.Reply.Skipped,
 			&i.Reply.SendID,
 			&i.QuestionText,
+			&i.QuestionDetails,
+			&i.Asked,
 			&i.ForAgent,
 			&i.ForMachine,
 		); err != nil {
@@ -1796,5 +1822,65 @@ func (q *Queries) VersionsSeen(ctx context.Context, arg VersionsSeenParams) (Ver
 	row := q.db.QueryRowContext(ctx, versionsSeen, arg.SessionID, arg.OwnerID, arg.ThreadID)
 	var i VersionsSeenRow
 	err := row.Scan(&i.LatestSeq, &i.OwnSeq, &i.OthersSeq)
+	return i, err
+}
+
+const waitedAnswer = `-- name: WaitedAnswer :one
+SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id,
+  CAST((SELECT MIN(f.seq) FROM replies f WHERE f.owner_id = r.owner_id AND f.question_id = r.question_id AND f.kind = 'answer') AS BIGINT) AS first_seq,
+  CAST((SELECT COUNT(*) FROM threads t WHERE t.id = r.thread_id AND t.owner_id = r.owner_id AND t.session_id = r.session_id AND t.author <> 'owner') AS BIGINT) AS made,
+  CAST((SELECT COUNT(*) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+    WHERE s.id = r.session_id AND s.owner_id = r.owner_id AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at > $1) AS BIGINT) AS live
+FROM replies r WHERE r.owner_id = $2 AND r.question_id = $3 AND r.kind = 'answer'
+ORDER BY r.seq DESC LIMIT 1
+`
+
+type WaitedAnswerParams struct {
+	UsedSince  int64
+	OwnerID    string
+	QuestionID string
+}
+
+type WaitedAnswerRow struct {
+	Reply    Reply
+	FirstSeq int64
+	Made     int64
+	Live     int64
+}
+
+// AnswerFor with what a wait asks about it, so a waiting agent's call reads
+// once: which answer was the first, and whether the session it is for made the
+// artifact and is live, as in SessionLiveSince.
+func (q *Queries) WaitedAnswer(ctx context.Context, arg WaitedAnswerParams) (WaitedAnswerRow, error) {
+	row := q.db.QueryRowContext(ctx, waitedAnswer, arg.UsedSince, arg.OwnerID, arg.QuestionID)
+	var i WaitedAnswerRow
+	err := row.Scan(
+		&i.Reply.ID,
+		&i.Reply.OwnerID,
+		&i.Reply.ThreadID,
+		&i.Reply.PostID,
+		&i.Reply.QuestionID,
+		&i.Reply.SessionID,
+		&i.Reply.Kind,
+		&i.Reply.Choice,
+		&i.Reply.Text,
+		&i.Reply.Verdict,
+		&i.Reply.Spot,
+		&i.Reply.Files,
+		&i.Reply.Extra,
+		&i.Reply.Seq,
+		&i.Reply.CreatedAt,
+		&i.Reply.DeliveredAt,
+		&i.Reply.AgentReply,
+		&i.Reply.AgentReplyAt,
+		&i.Reply.Artifacts,
+		&i.Reply.Decision,
+		&i.Reply.Note,
+		&i.Reply.Skipped,
+		&i.Reply.SendID,
+		&i.FirstSeq,
+		&i.Made,
+		&i.Live,
+	)
 	return i, err
 }

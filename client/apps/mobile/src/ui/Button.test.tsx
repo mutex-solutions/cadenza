@@ -37,7 +37,7 @@ describe("Button", () => {
   });
   it("a disabled primary turns quiet grey; secondary keeps its ring", () => {
     const { colors } = colorsFor("dark", null);
-    expect(buttonColors(colors, "dark", "primary", true)).toEqual({ bg: colors.surface, fg: colors.muted });
+    expect(buttonColors(colors, "dark", "primary", true)).toEqual({ bg: colors.surface, fg: colors.mutedOnFill });
     expect(buttonColors(colors, "dark", "secondary", false)).toEqual({ bg: colors.sheet, fg: colors.text, ring: colors.lineStrong });
   });
 });

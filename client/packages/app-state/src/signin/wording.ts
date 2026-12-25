@@ -26,6 +26,9 @@ export function methodPhrase(method: string | undefined, ssoName = "company SSO"
   }
 }
 
+/** The log's detail for what `cadenza-server owner remove-passkeys` did. */
+const ON_COMMAND_LINE = "on the server's command line";
+
 /** One security-log line in plain words. */
 export function securityEntryText(e: SecurityEntry, ssoName?: string): string {
   switch (e.kind) {
@@ -38,17 +41,18 @@ export function securityEntryText(e: SecurityEntry, ssoName?: string): string {
     case "signout":
       return "Signed out";
     case "device_ended":
+      if (e.detail === ON_COMMAND_LINE) return `Signed out everywhere, ${e.detail}`;
       return e.detail === "everywhere else" ? "Signed out everywhere else" : "Signed out a device";
     case "passkey_added":
       return e.detail ? `Passkey added: ${e.detail}` : "Passkey added";
     case "passkey_removed":
-      return "Passkey removed";
+      return e.detail ? `Passkey removed, ${e.detail}` : "Passkey removed";
     case "recovery_codes_new":
       return "New recovery codes";
     case "recovery_code_used":
       return "Recovery code used";
     case "settings_changed":
-      return "Sign-in settings changed";
+      return e.detail ? `Sign-in settings changed: ${e.detail}` : "Sign-in settings changed";
     case "token_reuse":
       return "Sign-in used twice: the device was signed out";
     case "email_code_sent":

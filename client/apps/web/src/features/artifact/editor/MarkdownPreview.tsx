@@ -1,28 +1,42 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { markdownBlocks } from "@cadenza/app-state";
+import { markdownBlocks, pictureSpace } from "@cadenza/app-state";
 import { prepareMarkdownTables } from "@cadenza/viewer";
 import { MdSpans as Spans } from "./MdSpans.tsx";
 
 type Resolve = (sha: string, name: string) => Promise<string>;
 
-function PreviewFile({ file, alt, resolve }: { file: FileRef; alt: string; resolve: Resolve }) {
+/** A file only just attached has no link before the draft holding it is saved, so a refused one is asked for again then. */
+function PreviewFile({ file, alt, resolve, saved }: { file: FileRef; alt: string; resolve: Resolve; saved: boolean }) {
   const [url, setUrl] = useState("");
+  const [refused, setRefused] = useState(false);
+  const [came, setCame] = useState(false);
   useEffect(() => {
+    if (url || (refused && !saved)) return;
     let active = true;
     void resolve(file.sha256, file.name).then(
       (u) => {
         if (active) setUrl(u);
       },
-      () => {},
+      () => {
+        if (active) setRefused(true);
+      },
     );
     return () => {
       active = false;
     };
-  }, [file.sha256, file.name, resolve]);
-  if (!url) return <span>{file.name}</span>;
-  return file.type.startsWith("image/") ? (
-    <img className="cz-inline-img" src={url} alt={alt} />
+  }, [file.sha256, file.name, resolve, saved, refused, url]);
+  const picture = file.type.startsWith("image/");
+  // One of a known size keeps its place while its link is asked for.
+  if (!url && !(picture && file.width && file.height)) return <span>{file.name}</span>;
+  return picture ? (
+    <img
+      className="cz-inline-img"
+      src={url || undefined}
+      alt={alt || file.name}
+      onLoad={() => setCame(true)}
+      {...(came ? {} : pictureSpace(file))}
+    />
   ) : (
     <a download={file.name} href={url}>
       {file.name}
@@ -31,7 +45,17 @@ function PreviewFile({ file, alt, resolve }: { file: FileRef; alt: string; resol
 }
 
 /** The Preview tab: the draft's Markdown as blocks, headings and tables as the published artifact shows them (no HTML, so nothing typed runs). */
-export function MarkdownPreview({ body, files, resolveFile }: { body: string; files?: FileRef[]; resolveFile?: Resolve }) {
+export function MarkdownPreview({
+  body,
+  files,
+  resolveFile,
+  saved = true,
+}: {
+  body: string;
+  files?: FileRef[];
+  resolveFile?: Resolve;
+  saved?: boolean;
+}) {
   const preview = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (preview.current) return prepareMarkdownTables(preview.current);
@@ -44,7 +68,7 @@ export function MarkdownPreview({ body, files, resolveFile }: { body: string; fi
         switch (b.kind) {
           case "file":
             return resolveFile ? (
-              <PreviewFile key={`${i}:${b.file.sha256}`} file={b.file} alt={b.alt} resolve={resolveFile} />
+              <PreviewFile key={`${i}:${b.file.sha256}:${b.file.name}`} file={b.file} alt={b.alt} resolve={resolveFile} saved={saved} />
             ) : (
               <span key={i}>{b.file.name}</span>
             );

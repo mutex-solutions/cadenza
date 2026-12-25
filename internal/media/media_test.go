@@ -23,6 +23,8 @@ func TestFileRefValidate(t *testing.T) {
 		"page limit":   {SHA256: sha, Size: MaxPageBytes + 1, Type: TypeHTML, Name: "a.html"},
 		"path in name": {SHA256: sha, Size: 1, Type: TypePDF, Name: "../a.pdf"},
 		"no name":      {SHA256: sha, Size: 1, Type: TypePDF, Name: ""},
+		"minus wide":   {SHA256: sha, Size: 1, Type: TypeWebP, Name: "a", Width: -1, Height: 1},
+		"far too high": {SHA256: sha, Size: 1, Type: TypeWebP, Name: "a", Width: 1, Height: maxSide + 1},
 		"bad preview":  {SHA256: sha, Size: 1, Type: TypeWebP, Name: "a", PreviewSHA256: "nope"},
 	}
 	for name, ref := range cases {
@@ -106,5 +108,19 @@ func TestOverLimit(t *testing.T) {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
+	}
+}
+
+// A name can be too long though it has no folders; the message says which.
+func TestALongNameIsCalledLong(t *testing.T) {
+	if err := ValidName(strings.Repeat("ế", 85)); err != nil {
+		t.Errorf("255 bytes: %v", err)
+	}
+	err := ValidName(strings.Repeat("ế", 86))
+	if err == nil || !strings.Contains(err.Error(), "too long") {
+		t.Errorf("258 bytes: %v, want too long", err)
+	}
+	if err := ValidName("a/" + strings.Repeat("b", 300)); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Errorf("a path: %v, want not allowed", err)
 	}
 }

@@ -27,6 +27,8 @@ main() {
   cd "$(dirname "$0")"
   touch .env
   chmod 600 .env
+  fill_port CADENZA_PORT 24680 CADENZA_PUBLIC_URL
+  fill_port CADENZA_S3_PORT 24681 CADENZA_S3_PUBLIC_ENDPOINT
   # No argument: the stack this folder already runs, else sqlite.
   stack="${1:-$(stack_file | sed 's/\.yml$//')}"
   stack="${stack:-sqlite}"
@@ -89,7 +91,7 @@ update() {
   old=$(get CADENZA_VERSION)
   check_version "$old" "$v"
   if grep -q '^CADENZA_VERSION=' .env; then
-    sed "s/^CADENZA_VERSION=.*/CADENZA_VERSION=$v/" .env >.env.new && cat .env.new >.env && rm -f .env.new
+    edit_env -e "s/^CADENZA_VERSION=.*/CADENZA_VERSION=$v/"
   else
     printf 'CADENZA_VERSION=%s\n' "$v" >>.env
   fi
@@ -108,7 +110,7 @@ own_settings() {
       return 0
     fi
     set_default COMPOSE_PATH_SEPARATOR ":"
-    sed "s/^COMPOSE_FILE=.*/COMPOSE_FILE=$stack.yml:$own/" .env >.env.new && cat .env.new >.env && rm -f .env.new
+    edit_env -e "s/^COMPOSE_FILE=.*/COMPOSE_FILE=$stack.yml:$own/"
   fi
   case "$(get COMPOSE_FILE)" in *":$own"*) ;; *) return 0 ;; esac
   [ ! -e "$own" ] || return 0
@@ -145,6 +147,27 @@ set_port() {
   grep -q "^$1=" .env && return 0
   p=$(free_port "${2:-}") || exit 1
   set_default "$1" "$p"
+}
+
+# fill_port repairs an empty NAME=, which v0.3.2 could write: it becomes $2,
+# the port the stack files use then, so a server that runs does not move. The
+# address in $3 that ends where the port is missing gets it, too.
+fill_port() {
+  grep -q "^$1=" .env && [ -z "$(get "$1")" ] || return 0
+  edit_env -e "s/^$1=\$/$1=$2/" -e "s|^\($3=http://[^/]*:\)\$|\1$2|"
+}
+
+# edit_env changes .env with sed. It holds the passwords, so the new one is
+# written beside it, readable by its owner only, and takes its place whole.
+# cp -p keeps the owner when root runs this.
+edit_env() {
+  file=.env
+  [ ! -L .env ] || file=$(readlink .env)
+  rm -f "$file.new"
+  if (umask 077; cp -p "$file" "$file.new") && sed "$@" "$file" >"$file.new" && mv "$file.new" "$file"; then return 0; fi
+  rm -f "$file.new"
+  echo "error: could not write .env; it is as it was" >&2
+  exit 1
 }
 
 secret() {

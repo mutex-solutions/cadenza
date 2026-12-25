@@ -28,7 +28,13 @@ export function HostCopies({ host, onChanged }: { host: ShareHost; onChanged: ()
   return (
     <>
       <Cell title="Copies" chevron accessibilityLabel={`Copies on ${host.name}`} onPress={() => setOpen(true)} />
-      <Sheet visible={open} title={asking ? "Remove this copy?" : `Copies on ${host.name}`} onClose={close} testID="host-copies-sheet">
+      <Sheet
+        visible={open}
+        title={asking ? "Remove this copy?" : `Copies on ${host.name}`}
+        onClose={close}
+        step={asking?.id}
+        testID="host-copies-sheet"
+      >
         {asking ? (
           <>
             <Note>{removeCopyAsk(asking, host.name, host.disconnected)}</Note>

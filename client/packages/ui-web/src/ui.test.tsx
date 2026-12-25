@@ -8,6 +8,13 @@ import { Menu, MenuItem } from "./Menu.tsx";
 import { ToastView } from "./ToastView.tsx";
 import { Toaster, TOAST_MS, TOAST_UNDO_MS } from "./toaster.ts";
 
+/** The nth click of a row, as a browser sends it: `n` is 2 for the second click of a double click. */
+function press(el: Element, n = 1) {
+  fireEvent.pointerDown(el);
+  if (el.isConnected) fireEvent.mouseDown(el, { detail: n });
+  if (el.isConnected) fireEvent.click(el, { detail: n });
+}
+
 function Demo({ onPick }: { onPick: (v: string) => void }) {
   return (
     <Menu label="More" button="⋯">
@@ -126,6 +133,12 @@ describe("Menu", () => {
       expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]);
       fireEvent.keyDown(menu, { key: "Escape" });
       expect(screen.queryByRole("menu")).toBeNull();
+
+      press(screen.getByRole("button", { name: "More" }));
+      press(document.querySelector(".menu-scrim")!, 2);
+      expect(screen.getByRole("menu")).toBeTruthy();
+      press(document.querySelector(".menu-scrim")!);
+      expect(screen.queryByRole("menu")).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -136,6 +149,76 @@ describe("Menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("stays open after a double click on its button, and picks nothing", () => {
+    const pick = vi.fn();
+    render(<Demo onPick={pick} />);
+    const btn = screen.getByRole("button", { name: "More" });
+    press(btn);
+    press(btn, 2);
+    const item = within(screen.getByRole("menu")).getByRole("menuitem");
+    press(item, 2);
+    expect(pick).not.toHaveBeenCalled();
+    press(btn);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+/** Its question takes the place of its button; once it is answered, the next row takes its place. */
+function RowsDemo({ onRemove }: { onRemove: (row: string) => void }) {
+  const [rows, setRows] = useState(["first", "second"]);
+  const [asking, setAsking] = useState(false);
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li key={row}>
+          {asking ? (
+            <p>
+              Remove it?{" "}
+              <button
+                onClick={() => {
+                  onRemove(row);
+                  setAsking(false);
+                  setRows((all) => all.filter((r) => r !== row));
+                }}
+              >
+                Yes, {row}
+              </button>
+            </p>
+          ) : (
+            <button onClick={() => setAsking(true)}>Remove {row}</button>
+          )}
+        </li>
+      ))}
+      <li>
+        <button onClick={() => onRemove("again")}>Again</button>
+      </li>
+    </ul>
+  );
+}
+
+describe("a double click", () => {
+  it("never presses the button that takes the place of the one pressed: a question's, or the next row's", () => {
+    const onRemove = vi.fn();
+    render(<RowsDemo onRemove={onRemove} />);
+    press(screen.getByRole("button", { name: "Remove first" }));
+    press(screen.getByRole("button", { name: "Yes, first" }), 2);
+    expect(onRemove).not.toHaveBeenCalled();
+    press(screen.getByRole("button", { name: "Yes, first" }));
+    expect(onRemove.mock.calls).toEqual([["first"]]);
+    press(screen.getByRole("button", { name: "Remove second" }), 2);
+    expect(screen.queryByRole("button", { name: "Yes, second" })).toBeNull();
+    press(screen.getByRole("button", { name: "Remove second" }));
+    expect(screen.getByRole("button", { name: "Yes, second" })).toBeTruthy();
+  });
+
+  it("presses a button that stays in its place twice", () => {
+    const onRemove = vi.fn();
+    render(<RowsDemo onRemove={onRemove} />);
+    press(screen.getByRole("button", { name: "Again" }));
+    press(screen.getByRole("button", { name: "Again" }), 2);
+    expect(onRemove).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -170,6 +253,27 @@ describe("Dialog", () => {
     fireEvent.keyDown(dlg, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it("stays open when the second click of a double click lands beside it; a click there closes it", () => {
+    render(<DialogDemo />);
+    press(screen.getByRole("button", { name: "Rename" }));
+    const scrim = screen.getByRole("dialog").parentElement!;
+    press(scrim, 2);
+    press(scrim, 3);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    press(scrim);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stays open when a press that began in it ends beside it", () => {
+    render(<DialogDemo />);
+    press(screen.getByRole("button", { name: "Rename" }));
+    const scrim = screen.getByRole("dialog").parentElement!;
+    // Selecting text past the edge: the browser sends the click to what holds both ends.
+    fireEvent.pointerDown(screen.getByLabelText("Name"));
+    fireEvent.click(scrim, { detail: 1 });
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("with nothing to press in it, puts focus on what it says, so the arrows can scroll it", () => {
@@ -233,6 +337,28 @@ describe("Confirm", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("takes the second click of a double click for no answer; the next click, Enter or a screen reader's press counts", () => {
+    const onConfirm = vi.fn(() => new Promise<void>(() => {}));
+    render(<ConfirmDemo onConfirm={onConfirm} />);
+    press(screen.getByRole("button", { name: "Remove" }));
+    const run = within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" });
+    press(run, 2);
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.click(run); // a press without a mouse has detail 0
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a double click made in it as usual", () => {
+    render(<ConfirmDemo onConfirm={async () => {}} />);
+    press(screen.getByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog");
+    const seen = vi.fn();
+    dialog.addEventListener("click", seen);
+    press(dialog, 1);
+    press(dialog, 2);
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+
   it("stays open with the error when the action fails", async () => {
     const onConfirm = vi.fn(async () => {
       throw new Error("nope");
@@ -259,7 +385,7 @@ describe("Confirm", () => {
     fireEvent.click(cancel);
     fireEvent.keyDown(dialog, { key: "Escape" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-    fireEvent.pointerDown(dialog.parentElement!);
+    press(dialog.parentElement!);
     expect(screen.getByRole("dialog", { name: "Remove it?" })).toBeTruthy();
     await act(async () => finish());
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -287,11 +413,99 @@ describe("ErrorText", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
   });
+
+  it("comes into view in a long dialog each time it appears, and never moves a page", () => {
+    const scroll = vi.fn();
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(scroll);
+    try {
+      const dialog = (error: unknown) => (
+        <Dialog title="Share" onClose={() => {}}>
+          <button type="button">Send</button>
+          <ErrorText error={error} />
+        </Dialog>
+      );
+      const { rerender, unmount } = render(dialog(null));
+      expect(scroll).not.toHaveBeenCalled();
+      rerender(dialog(new Error("down")));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+      // Read again in the background and failed again: whoever scrolled away stays there.
+      rerender(dialog(new Error("down")));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      rerender(dialog(null));
+      rerender(dialog(new Error("down")));
+      expect(scroll).toHaveBeenCalledTimes(2);
+      unmount();
+      render(<ErrorText error={new Error("down")} />);
+      expect(scroll).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe("Toaster", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it("shows news with Open, and ctrl Z doesn't open it", () => {
+    const t = new Toaster();
+    const open = vi.fn();
+    render(<ToastView toaster={t} />);
+    act(() => t.news("Mai shared “Plan” with you", open));
+    expect(t.undo()).toBe(false);
+    act(() => vi.advanceTimersByTime(TOAST_MS + 10));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(t.getState()).toBeNull();
+  });
+
+  it("keeps an Undo on screen when news arrives, and shows the news after it", () => {
+    const t = new Toaster();
+    t.show("Deleted", () => {});
+    t.news("Mai shared “Plan” with you", () => {});
+    expect(t.getState()?.text).toBe("Deleted");
+    vi.advanceTimersByTime(TOAST_UNDO_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared “Plan” with you");
+    vi.advanceTimersByTime(TOAST_UNDO_MS + 1);
+    expect(t.getState()).toBeNull();
+  });
+
+  it("keeps an Undo on screen when several things arrive, which have no Open", () => {
+    const t = new Toaster();
+    t.show("Deleted", () => {});
+    t.news("Mai shared 2 things with you");
+    expect(t.getState()?.text).toBe("Deleted");
+    vi.advanceTimersByTime(TOAST_UNDO_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared 2 things with you");
+  });
+
+  it("shows news that waited after Undo has answered, not for a moment before it", () => {
+    const t = new Toaster();
+    t.show("Removed “Plan” from your library", () => setTimeout(() => t.show("“Plan” is back"), 500));
+    t.news("Mai shared “Budget” with you", () => {});
+    t.undo();
+    expect(t.getState()).toBeNull();
+    vi.advanceTimersByTime(499);
+    expect(t.getState()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(t.getState()?.text).toBe("“Plan” is back");
+    vi.advanceTimersByTime(TOAST_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared “Budget” with you");
+  });
+
+  it("shows news after an Undo that says nothing, and again after a message that replaced it", () => {
+    const t = new Toaster();
+    t.show("Deleted", () => {});
+    t.news("Mai shared “Plan” with you", () => {});
+    t.undo();
+    vi.advanceTimersByTime(TOAST_UNDO_MS);
+    expect(t.getState()?.text).toBe("Mai shared “Plan” with you");
+    t.show("Link copied");
+    expect(t.getState()?.text).toBe("Link copied");
+    vi.advanceTimersByTime(TOAST_MS + 1);
+    expect(t.getState()?.text).toBe("Mai shared “Plan” with you");
+  });
 
   it("shows a message, longer with Undo, and runs Undo once", () => {
     const t = new Toaster();

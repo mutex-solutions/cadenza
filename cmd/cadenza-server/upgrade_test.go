@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/selfupdate"
+	"github.com/mutex-solutions/cadenza/internal/testkit/sigtest"
 )
 
 // fakeRelease is a releases page whose latest release is latest, with a
@@ -25,6 +26,9 @@ type fakeRelease struct {
 	srv      *httptest.Server
 	latest   string
 	checksum string // overrides the archive's real checksum when set
+	// sign, when set, makes the signature file each release has.
+	sign   func(sums []byte, version string) []byte
+	signer selfupdate.Signer
 }
 
 func serverArchive(t *testing.T, program string) []byte {
@@ -60,9 +64,16 @@ func newFakeRelease(t *testing.T, latest string, versions ...string) *fakeReleas
 			if r.checksum != "" {
 				check = r.checksum
 			}
+			sums := check + "  cadenza-server_linux_amd64.tar.gz\n"
 			switch req.URL.Path {
 			case "/download/v" + v + "/checksums.txt":
-				io.WriteString(w, check+"  cadenza-server_linux_amd64.tar.gz\n")
+				io.WriteString(w, sums)
+				return
+			case "/download/v" + v + "/" + selfupdate.SignatureName:
+				if r.sign == nil {
+					break
+				}
+				w.Write(r.sign([]byte(sums), v))
 				return
 			case "/download/v" + v + "/cadenza-server_linux_amd64.tar.gz":
 				w.Write(a)
@@ -105,12 +116,14 @@ func installedServer(t *testing.T, rel *fakeRelease, version string) upgradeRun 
 	}
 	var out bytes.Buffer
 	var ran []string
-	u := upgrader{version: version, releases: selfupdate.Source{HTTP: rel.srv.Client(), BaseURL: rel.srv.URL},
+	u := upgrader{version: version, releases: selfupdate.Source{HTTP: rel.srv.Client(), BaseURL: rel.srv.URL, Signer: rel.signer},
 		exe: exe, goos: "linux", goarch: "amd64", probe: fakeServerProbe, home: home, out: &out,
 		run: func(_ context.Context, name string, args ...string) error {
 			ran = append(ran, name+" "+strings.Join(args, " "))
 			return nil
-		}}
+		},
+		// The service starts whatever program is installed.
+		answering: func(ctx context.Context) (string, error) { return fakeServerProbe(ctx, exe) }}
 	return upgradeRun{u: u, out: &out, ran: &ran}
 }
 
@@ -245,6 +258,83 @@ func TestServerUpgradeBadChecksumChangesNothing(t *testing.T) {
 	}
 	if r.binary(t) != "cadenza-server 0.2.11" || len(*r.ran) != 0 {
 		t.Fatalf("a bad download must change nothing: %q %v", r.binary(t), *r.ran)
+	}
+}
+
+// signedRelease is a releases page whose releases the release workflow signed.
+func signedRelease(t *testing.T, latest string) (*fakeRelease, *sigtest.CA) {
+	t.Helper()
+	ca := sigtest.NewCA(t)
+	rel := newFakeRelease(t, latest)
+	rel.signer = ca.Signer()
+	rel.sign = func(sums []byte, version string) []byte { return ca.Sign(t, sums, version) }
+	return rel, ca
+}
+
+func TestServerUpgradeInstallsASignedRelease(t *testing.T) {
+	rel, _ := signedRelease(t, "0.3.6")
+	r := installedServer(t, rel, "0.3.5")
+	if err := runUpgrade(context.Background(), r.u, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.binary(t); got != "cadenza-server 0.3.6" {
+		t.Fatalf("binary: %q", got)
+	}
+}
+
+func TestServerUpgradeRefusesAReleaseItCannotProve(t *testing.T) {
+	cases := []struct {
+		name string
+		sign func(ca *sigtest.CA) func([]byte, string) []byte
+		says []string
+	}{
+		{"no signature", func(*sigtest.CA) func([]byte, string) []byte { return nil },
+			[]string{"release v0.3.6 has no signature (checksums.txt.sigstore.json)", "nothing was changed"}},
+		{"the signature of other checksums", func(ca *sigtest.CA) func([]byte, string) []byte {
+			return func(_ []byte, v string) []byte { return ca.Sign(t, []byte("other"), v) }
+		}, []string{"the signature of release v0.3.6 is wrong", "nothing was changed"}},
+		{"the signature of another release", func(ca *sigtest.CA) func([]byte, string) []byte {
+			return func(sums []byte, _ string) []byte { return ca.Sign(t, sums, "0.3.5") }
+		}, []string{"the signature of release v0.3.6 is wrong", "refs/tags/v0.3.5"}},
+		{"signed under an authority this server does not know", func(*sigtest.CA) func([]byte, string) []byte {
+			other := sigtest.NewCA(t)
+			return func(sums []byte, v string) []byte { return other.Sign(t, sums, v) }
+		}, []string{"this cadenza-server is too old to check the signature of release v0.3.6", "install-server.sh"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rel, ca := signedRelease(t, "0.3.6")
+			rel.sign = c.sign(ca)
+			r := installedServer(t, rel, "0.3.5")
+			err := runUpgrade(context.Background(), r.u, nil)
+			if err == nil {
+				t.Fatal("the upgrade went through")
+			}
+			for _, want := range c.says {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q lacks %q", err, want)
+				}
+			}
+			if got := r.binary(t); got != "cadenza-server 0.3.5" {
+				t.Fatalf("binary changed: %q", got)
+			}
+			if len(*r.ran) != 0 {
+				t.Fatalf("ran %v", *r.ran)
+			}
+		})
+	}
+}
+
+// A release from before signing has no signature file; naming it installs it
+// on its checksum.
+func TestServerUpgradeInstallsANamedReleaseFromBeforeSigning(t *testing.T) {
+	rel := newFakeRelease(t, "0.3.6", "0.3.3")
+	r := installedServer(t, rel, "0.3.6")
+	if err := runUpgrade(context.Background(), r.u, []string{"--version", "0.3.3"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.binary(t); got != "cadenza-server 0.3.3" {
+		t.Fatalf("binary: %q", got)
 	}
 }
 

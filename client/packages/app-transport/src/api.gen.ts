@@ -220,6 +220,7 @@ export interface ArtifactContent {
   posts: PostView[];
   can_edit?: boolean;
   decisions?: Decision[];
+  decisions_before?: string;
 }
 
 export interface ArtifactEntry {
@@ -236,6 +237,10 @@ export interface ArtifactEntry {
 
 export interface ArtifactList {
   artifacts: ArtifactEntry[];
+}
+
+export interface ArtifactQuery {
+  decisions_before?: string;
 }
 
 export interface ArtifactUpdate extends ArtifactVersion {
@@ -427,6 +432,8 @@ export interface Decision {
   id: string;
   kind: string;
   question?: string;
+  question_id?: string;
+  key?: string;
   choice?: string;
   text?: string;
   verdict?: string;
@@ -677,6 +684,8 @@ export interface FileRef {
   type: string;
   name: string;
   preview_sha256?: string;
+  width?: number;
+  height?: number;
 }
 
 export interface FileSender {
@@ -879,6 +888,7 @@ export interface LibraryRowAccess {
 
 export interface LibraryRowExtras {
   question_only?: boolean;
+  question_posts?: number;
   template?: string;
   files?: LibraryRowFiles;
   canvas_version?: number;
@@ -1019,6 +1029,15 @@ export interface NotificationSettings {
   publish: boolean;
   private_titles: boolean;
   quiet: QuietHours;
+}
+
+export interface NotificationSettingsChange {
+  question?: boolean;
+  review?: boolean;
+  request?: boolean;
+  publish?: boolean;
+  private_titles?: boolean;
+  quiet?: QuietHoursChange;
 }
 
 export interface OpenFileInput {
@@ -1259,6 +1278,7 @@ export interface PublishRequest {
   sync?: boolean;
   version?: number;
   number?: number;
+  pages?: number;
   reason?: string;
   status: string;
   created_at: number;
@@ -1342,6 +1362,13 @@ export interface QuietHours {
   tz: string;
 }
 
+export interface QuietHoursChange {
+  on?: boolean;
+  start?: string;
+  end?: string;
+  tz?: string;
+}
+
 export interface RecoveryCodes {
   codes: string[];
 }
@@ -1368,11 +1395,13 @@ export interface ReplyInput {
   extra?: unknown;
   artifacts?: string[];
   session_id?: string;
+  send_id?: string;
 }
 
 export interface ReplyOutput {
   reply: string;
   to?: AgentRef;
+  taken_back?: boolean;
 }
 
 export interface ReplyView extends Response {
@@ -1396,6 +1425,8 @@ export interface Report {
   created_at: number;
   decided_at?: number;
   counter?: Counter;
+  shown?: ShownPage;
+  own?: boolean;
 }
 
 export interface ReportInput {
@@ -1407,6 +1438,7 @@ export interface ReportInput {
   good_faith?: boolean;
   accurate?: boolean;
   signature?: string;
+  version?: number;
   turnstile?: string;
 }
 
@@ -1435,11 +1467,15 @@ export interface ReportSummary {
   status: string;
   handled_by?: string;
   created_at: number;
+  own?: boolean;
 }
 
 export interface ReportView extends ReportSummary {
   snapshot: string;
-  since?: string;
+  copy_state?: string;
+  copy_now?: string;
+  shown_at?: number;
+  seen_version?: number;
 }
 
 export interface Response {
@@ -1681,6 +1717,7 @@ export interface ShareHostSettings {
 
 export interface ShareReportInput {
   reason?: string;
+  version?: number;
 }
 
 export interface ShareTitle {
@@ -1747,6 +1784,15 @@ export interface ShowOutput {
   version?: number;
 }
 
+export interface ShownPage {
+  title?: string;
+  summary?: string;
+  version: number;
+  at: number;
+  seen_version?: number;
+  cut?: boolean;
+}
+
 export interface SigninDevice {
   id: string;
   name: string;
@@ -1788,6 +1834,13 @@ export interface SigninSettings {
   redirect_uri: string;
   owner_password: boolean;
   owner_password_only?: boolean;
+}
+
+export interface SigninSettingsChange {
+  passkey?: boolean;
+  email_link?: boolean;
+  password?: boolean;
+  sso?: SSOSettings;
 }
 
 export interface Spot {
@@ -2107,6 +2160,8 @@ export const endpoints = {
   "notification-settings": { method: "GET", path: "/api/v1/notifications/settings", auth: "owner" },
   /** Change which kinds notify, private titles and quiet hours. */
   "notification-settings-set": { method: "POST", path: "/api/v1/notifications/settings", auth: "owner" },
+  /** Change only the notification settings named; the others stay as they are. */
+  "notification-settings-change": { method: "POST", path: "/api/v1/notifications/settings/change", auth: "owner" },
   /** Add one or more uploaded files as one artifact, published as version 1, with who can read it. */
   "artifact-upload": { method: "POST", path: "/api/v1/artifacts/uploads", auth: "owner" },
   /** Your canvas drafts, newest change first. Only you ever see drafts. */
@@ -2153,8 +2208,10 @@ export const endpoints = {
   "report": { method: "POST", path: "/api/v1/reports", auth: "none" },
   /** Send a counter-notice against content taken down by a report. */
   "report-counter": { method: "POST", path: "/api/v1/reports/{id}/counter", auth: "none" },
-  /** Every report, newest first. */
+  /** Every report, newest first. Of a long page it has only the beginning. */
   "reports": { method: "GET", path: "/api/v1/reports", auth: "owner" },
+  /** One report, with all of the text the page showed. */
+  "report-view": { method: "GET", path: "/api/v1/reports/{id}", auth: "owner" },
   /** Decide a report: disable, reject, restore or uphold. */
   "report-decide": { method: "POST", path: "/api/v1/reports/{id}/decide", auth: "owner" },
   /** The access level: what agents can read without asking, and what they may edit without asking. */
@@ -2233,8 +2290,10 @@ export const endpoints = {
   "security-log": { method: "GET", path: "/api/v1/auth/log", auth: "owner" },
   /** This server's sign-in methods and company SSO. */
   "signin-settings": { method: "GET", path: "/api/v1/auth/settings", auth: "owner" },
-  /** Change the sign-in methods and company SSO. */
+  /** Change the sign-in methods and company SSO, all at once. */
   "signin-settings-set": { method: "POST", path: "/api/v1/auth/settings", auth: "owner" },
+  /** Change only the sign-in settings named; the others stay as they are. */
+  "signin-settings-change": { method: "POST", path: "/api/v1/auth/settings/change", auth: "owner" },
   /** Local or Public, and whether CADENZA_MODE locks it. */
   "server-mode": { method: "GET", path: "/api/v1/server/mode", auth: "owner" },
   /** Switch between Local and Public. Refused when CADENZA_MODE locks it. */
@@ -2271,7 +2330,7 @@ export const endpoints = {
   "invite-stop": { method: "POST", path: "/api/v1/invites/stop", auth: "none" },
   /** Reports of copies and people, open first; never the snapshot. */
   "account-reports": { method: "GET", path: "/api/v1/admin/reports", auth: "owner" },
-  /** Handle one report: its snapshot, seen only by the admin handling it. */
+  /** Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. */
   "account-report": { method: "GET", path: "/api/v1/admin/reports/{id}", auth: "owner" },
   /** Close a report: dismiss it, remove the copy or suspend the account. */
   "account-report-resolve": { method: "POST", path: "/api/v1/admin/reports/{id}/resolve", auth: "owner" },
@@ -2353,8 +2412,10 @@ export const endpoints = {
   "shared-title": { method: "GET", path: "/api/v1/shared/{id}/title", auth: "owner" },
   /** Accept a share request this time or always, decline it, or block and report the sender. */
   "shared-decide": { method: "POST", path: "/api/v1/shared/{id}/decide", auth: "owner" },
-  /** Undo your answer to a share request. */
+  /** Undo your answer to a share request, or bring back a copy you removed. */
   "shared-undo": { method: "POST", path: "/api/v1/shared/{id}/undo", auth: "owner" },
+  /** Take an accepted copy out of your library. The sender isn't told. To send it again they first remove their copy. */
+  "shared-remove": { method: "DELETE", path: "/api/v1/shared/{id}", auth: "owner" },
   /** Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. */
   "shared-report": { method: "POST", path: "/api/v1/shared/{id}/report", auth: "owner" },
   /** Your handle, who can send to you, the always-accept list and the blocked list. */
@@ -2458,6 +2519,7 @@ export interface EndpointTypes {
   "notifications": { input: void; output: NotificationLog };
   "notification-settings": { input: void; output: NotificationSettings };
   "notification-settings-set": { input: NotificationSettings; output: NotificationSettings };
+  "notification-settings-change": { input: NotificationSettingsChange; output: NotificationSettings };
   "artifact-upload": { input: UploadArtifactInput; output: PublishOutput };
   "drafts": { input: void; output: DraftList };
   "draft": { input: void; output: Draft };
@@ -2482,6 +2544,7 @@ export interface EndpointTypes {
   "report": { input: ReportInput; output: ReportOutput };
   "report-counter": { input: CounterInput; output: CounterOutput };
   "reports": { input: void; output: ReportList };
+  "report-view": { input: void; output: Report };
   "report-decide": { input: DecideReportInput; output: Report };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
@@ -2522,6 +2585,7 @@ export interface EndpointTypes {
   "security-log": { input: void; output: SecurityLog };
   "signin-settings": { input: void; output: SigninSettings };
   "signin-settings-set": { input: SigninSettings; output: SigninSettings };
+  "signin-settings-change": { input: SigninSettingsChange; output: SigninSettings };
   "server-mode": { input: void; output: ServerMode };
   "server-mode-set": { input: ServerModeInput; output: ServerMode };
   "usage": { input: void; output: Usage };
@@ -2582,6 +2646,7 @@ export interface EndpointTypes {
   "shared-title": { input: void; output: ShareTitle };
   "shared-decide": { input: ShareDecisionInput; output: SharedItem };
   "shared-undo": { input: void; output: SharedItem };
+  "shared-remove": { input: void; output: void };
   "shared-report": { input: ShareReportInput; output: void };
   "people": { input: void; output: PeopleSettings };
   "people-set": { input: PeopleInput; output: PeopleSettings };
@@ -2600,6 +2665,7 @@ export interface EndpointTypes {
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
   "file-url": FileQuery;
+  "artifact": ArtifactQuery;
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
   "draft-discard": DiscardDraftQuery;

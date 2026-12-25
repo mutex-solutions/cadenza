@@ -165,6 +165,17 @@ it("doesn't send again what you took out after a send that failed", async () => 
   expect(w.verdicts()).toBe(1);
 });
 
+it("leaves no half changed words of a comment that was sent", async () => {
+  const w = world();
+  keepComment(w.store, "p_1", { text: "Too long" });
+  const half = `${commentsOf(w.store.read, "p_1")[0]!.id}.edit`;
+  w.store.keep(half, { text: "Too long by half" });
+  const send = await tab();
+  await send({ ...w.o, review });
+  expect(w.comments()).toEqual(["Too long"]);
+  expect(w.store.read(half)).toEqual({});
+});
+
 it("sends nothing when the device has no room to keep the id of the send", async () => {
   const w = world();
   keepComment(w.store, "p_1", { text: "Still here" });

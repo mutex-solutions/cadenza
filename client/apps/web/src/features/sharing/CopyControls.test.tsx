@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { makeServices, press, renderWith } from "../../app/test/helpers.tsx";
 import { CopyControls } from "./CopyControls.tsx";
 import { sent } from "./fixtures.ts";
 
@@ -29,6 +29,27 @@ describe("CopyControls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove link" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
+  });
+  it("asks once more after a double click on Remove link or Keep up to date: only a new click answers", async () => {
+    const { services, f } = makeServices({
+      "POST /api/v1/copies/sc1/sync": () => ({ body: sent() }),
+      "DELETE /api/v1/copies/sc1": () => ({ body: {} }),
+    });
+    renderWith(<CopyControls copy={sent({ behind: 2 })} words={words} onChanged={() => {}} />, services);
+    press(screen.getByRole("button", { name: "Remove link" }));
+    press(screen.getByRole("button", { name: "Remove link" }), 2);
+    expect(screen.getByRole("group", { name: "Remove link" })).toBeTruthy();
+    // Cancel gives its place to what was there before: that isn't pressed either.
+    press(screen.getByRole("button", { name: "Cancel" }));
+    press(screen.getByRole("button", { name: "Update to version 3" }), 2);
+    press(screen.getByRole("switch"));
+    press(screen.getByRole("button", { name: "Turn on" }), 2);
+    expect(screen.getByRole("group", { name: "Keep up to date" })).toBeTruthy();
+    press(screen.getByRole("button", { name: "Cancel" }));
+    expect(f.calls).toHaveLength(0);
+    press(screen.getByRole("button", { name: "Remove link" }));
+    press(screen.getByRole("button", { name: "Remove link" }));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
   });
   it("offers only Remove once its source is not connected any more", () => {
     const { services } = makeServices({});

@@ -314,6 +314,18 @@ describe("kept files", () => {
     expect(await files.text(A, {})).toBeUndefined();
   });
 
+  it("reads the text of a kept file saved as UTF-16, longer than one step, in either byte order", async () => {
+    const text = `tên,số\n${"x".repeat(20_000)}`;
+    const units = Array.from({ length: text.length }, (_, i) => text.charCodeAt(i));
+    const bytes = (high: boolean) =>
+      [0xfeff, ...units].map((u) => (high ? String.fromCharCode(u >> 8, u & 255) : String.fromCharCode(u & 255, u >> 8))).join("");
+    const disk = fakeDisk({ [`f-${A}`]: bytes(false), [`f-${B}`]: bytes(true) });
+    const files = new KeptFiles({ url: async () => "", disk, offline: () => true });
+    const hint = { type: "text/csv", size: 10, name: "a.csv" };
+    expect(await files.text(A, { [A]: hint })).toBe(text);
+    expect(await files.text(B, { [B]: hint })).toBe(text);
+  });
+
   it("makes a file's name safe to write on the phone, keeping its ending", () => {
     expect(safeName("Q3 notes.pdf")).toBe("Q3 notes.pdf");
     expect(safeName("../../etc/passwd")).toBe("_.._etc_passwd");

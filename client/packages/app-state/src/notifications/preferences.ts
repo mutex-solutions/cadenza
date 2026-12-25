@@ -1,6 +1,7 @@
 /** Settings → Notifications: kinds, private titles and quiet hours, and the words the apps show for them. */
 import type { Client } from "@cadenza/app-transport";
-import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
+import type { NotificationSettings, NotificationSettingsChange, PushConfig } from "@cadenza/app-transport/api";
+import { askServerHas } from "../serverFeatures.ts";
 import { titleCarriers } from "./relay.ts";
 
 /** The switches for kinds of notification, in the order Settings shows them. */
@@ -56,21 +57,49 @@ export function privateTitlesWait(s: NotificationSettings, push: PushConfig | nu
   return s.private_titles && push === undefined;
 }
 
+/** The fields of to that differ from from; undefined when none does. */
+function changed<T extends object>(from: T, to: T): Partial<T> | undefined {
+  const keys = (Object.keys(to) as (keyof T)[]).filter((k) => to[k] !== from[k]);
+  return keys.length ? (Object.fromEntries(keys.map((k) => [k, to[k]])) as Partial<T>) : undefined;
+}
+
 /**
- * Makes one change on top of what the server holds now: a save carries every setting, so one built from what this
- * screen last read would undo what another tab or device changed since.
+ * Saves only what differs between before and after, so nothing another device changes at the same moment is undone.
+ * An older server takes only all the settings at once. When the server can't say which it is, nothing is saved.
  */
+export async function saveNotificationChanges(
+  client: Client,
+  before: NotificationSettings,
+  after: NotificationSettings,
+): Promise<NotificationSettings> {
+  const quiet = changed(before.quiet, after.quiet);
+  const body: NotificationSettingsChange = { ...changed(before, { ...after, quiet: before.quiet }), ...(quiet && { quiet }) };
+  if (!Object.keys(body).length) return before;
+  if (await askServerHas(client, "one-setting")) return client.call("notification-settings-change", { body });
+  return client.call("notification-settings-set", { body: after });
+}
+
+/** Makes one change on top of what the server holds now, not of what this screen last read. */
 export async function changeNotificationSettings(
   client: Client,
   change: (now: NotificationSettings) => NotificationSettings,
 ): Promise<{ before: NotificationSettings; after: NotificationSettings }> {
   const before = await client.call("notification-settings");
-  return { before, after: await client.call("notification-settings-set", { body: change(before) }) };
+  return { before, after: await saveNotificationChanges(client, before, change(before)) };
 }
 
 /** Turns quiet hours on or off; turning them on uses this device's time zone, so they follow the owner. */
 export function withQuietHours(s: NotificationSettings, on: boolean, timeZone: string): NotificationSettings {
   return { ...s, quiet: { ...s.quiet, on, tz: on && timeZone ? timeZone : s.quiet.tz } };
+}
+
+/** Quiet times typed but not saved yet; one nobody touched is left out, so saving never sends it. */
+export type TypedTimes = Partial<Pick<NotificationSettings["quiet"], "start" | "end">>;
+
+/** What is still typed but unsaved, given what the server holds now: nothing once it has it or quiet hours are off. */
+export function timesLeft(typed: TypedTimes | null, { quiet }: NotificationSettings): TypedTimes | null {
+  const saved = (typed?.start ?? quiet.start) === quiet.start && (typed?.end ?? quiet.end) === quiet.end;
+  return quiet.on && !saved ? typed : null;
 }
 
 export function quietTimeError(start: string, end: string): string {

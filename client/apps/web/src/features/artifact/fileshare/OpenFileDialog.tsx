@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cadenzaFile, haveLine } from "@cadenza/app-state";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
@@ -33,6 +33,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
   });
   const busy = open.busy || choose.busy;
   const have = preview?.have;
+  useOpeningClick(!!have); // Open it becomes Open
   // The button that had focus goes away, or turns off, as the file is read: the safe one takes it.
   const safe = useRef<HTMLButtonElement>(null);
   useEffect(() => {

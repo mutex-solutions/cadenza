@@ -19,8 +19,9 @@ type Repo interface {
 	// that artifact (a single check), else all of them (a list). The level is
 	// DefaultLevel and agents edit their own work when none was set.
 	PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error)
-	// GetAgentsEdit is what the owner's agents may edit without asking.
-	GetAgentsEdit(ctx context.Context, owner kernel.OwnerID) (permissiondomain.AgentsEdit, error)
+	// Choices is the access level and what the owner's agents may edit
+	// without asking, in one read: DefaultLevel and their own work when unset.
+	Choices(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, permissiondomain.AgentsEdit, error)
 	SetAgentsEdit(ctx context.Context, owner kernel.OwnerID, v permissiondomain.AgentsEdit, at time.Time) error
 	// EditRefusals are the sessions the owner refused to edit the artifact.
 	EditRefusals(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Refusal, error)
@@ -109,6 +110,7 @@ type Repo interface {
 type LiveSession struct {
 	permissiondomain.Viewer
 	Agent, Machine string
+	LastUsedAt     time.Time
 }
 
 // RequestRow is an open request with when its machine was last told no for

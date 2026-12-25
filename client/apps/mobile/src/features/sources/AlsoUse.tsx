@@ -1,10 +1,9 @@
 import { View } from "react-native";
 import { connectionLine } from "@cadenza/app-state";
 import type { Also } from "../../app/useAlso";
-import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { SectionLabel } from "../../ui/SectionLabel";
-import { Switch } from "../../ui/Switch";
+import { SwitchCell } from "../../ui/SwitchCell";
 
 /**
  * While adding a source: what else to use it for. Settings sync for any source; public links when it is a Public
@@ -23,25 +22,20 @@ export function AlsoUse(props: {
     <View>
       <SectionLabel first>Also use it for</SectionLabel>
       <CellGroup>
-        <Cell
+        <SwitchCell
           title="Settings sync"
           sub={`Keep this phone's settings on ${host}, so your other phones and browsers that sync through it match. Sign-ins never sync.`}
-          right={
-            <Switch value={value.sync} onChange={(sync) => props.onChange({ ...value, sync })} label="Settings sync" testID="also-sync" />
-          }
+          value={value.sync}
+          onChange={(sync) => props.onChange({ ...value, sync })}
+          testID="also-sync"
         />
         {who ? (
-          <Cell
+          <SwitchCell
             title="Public links"
             sub={connectionLine(who)}
-            right={
-              <Switch
-                value={value.publish}
-                onChange={(publish) => props.onChange({ ...value, publish })}
-                label="Public links"
-                testID="also-publish"
-              />
-            }
+            value={value.publish}
+            onChange={(publish) => props.onChange({ ...value, publish })}
+            testID="also-publish"
           />
         ) : null}
       </CellGroup>
