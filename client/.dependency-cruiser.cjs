@@ -35,6 +35,8 @@ module.exports = {
           "^packages/tokens/src/look\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
+          "^packages/note-editor/src/chunks\\.ts$",
+          "^packages/note-editor/src/phone/bridge\\.ts$",
         ],
       },
     },
@@ -80,6 +82,13 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/ui-web/" },
       to: { path: "^packages/", pathNot: "^packages/(ui-web|app-transport|app-state|tokens|keys|strings)/" },
+    },
+    {
+      name: "note-editor-imports-package",
+      comment: "@cadenza/note-editor builds on @cadenza/tokens and @cadenza/strings only.",
+      severity: "error",
+      from: { path: "^packages/note-editor/" },
+      to: { path: "^packages/", pathNot: "^packages/(note-editor|tokens|strings)/" },
     },
     {
       name: "service-imports-workspace",
