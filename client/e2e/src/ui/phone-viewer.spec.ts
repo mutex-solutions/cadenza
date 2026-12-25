@@ -11,7 +11,8 @@ import { e2eDir } from "../paths.ts";
 
 const ORIGIN = "https://cadenza.test";
 const KEY = "test-key";
-const viewerJs = readFileSync(join(e2eDir, "../packages/viewer/dist/viewer.js"), "utf8");
+const viewerDist = join(e2eDir, "../packages/viewer/dist");
+const viewerJs = readFileSync(join(viewerDist, "viewer.js"), "utf8");
 
 const FOLD_OPEN = { width: 933, height: 704 };
 const FOLD_CLOSED = { width: 411, height: 960 };
@@ -82,6 +83,8 @@ class Phone {
       if (m?.type === "ready") ready();
       if (m?.type === "resolve")
         await this.call("resolved", m.id, `data:text/plain;base64,${Buffer.from(FILES[m.sha256]!).toString("base64")}`);
+      // The app keeps the viewer's parts and hands them over when the page asks.
+      if (m?.type === "part") await this.call("part", m.name, readFileSync(join(viewerDist, `viewer-${m.name}.js`), "utf8"));
       if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where") this.heard.push(m);
       if (m?.type === "height") this.height = m.px;
       if (m?.type === "fullscreen") this.full = m.on;
