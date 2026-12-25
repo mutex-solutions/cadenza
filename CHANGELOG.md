@@ -44,6 +44,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Changed
 
+- A link in an agent's text that points into the app (`/settings/…`, `../library`, `?page=…`) is shown as plain words. Links
+  to a place in the same artifact (`#page/part`) and to other websites work as before.
 - Web: a version with open questions or unsent words stays on screen when a newer one arrives, with a line that shows it.
 - Web: half-written answers and comments stay in the browser, not only in the tab, until you send them or sign out.
 - Web: Back and a reload return to the version and the question you were at.
