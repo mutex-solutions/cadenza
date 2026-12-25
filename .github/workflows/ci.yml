@@ -122,7 +122,7 @@ jobs:
       - name: Installers and the phone check
         run: |
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
-            scripts/test-signing.sh \
+            scripts/test-signing.sh scripts/test-install-release.sh \
             scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
           sh scripts/test-install.sh
           CADENZA_TEST_AS=darwin sh scripts/test-install.sh
