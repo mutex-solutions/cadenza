@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { fromHost, jsCall, type HostPost } from "../../../apps/mobile/src/lib/bridge.ts";
-import { buildHostHtml } from "../../../apps/mobile/src/lib/hostHtml.ts";
+import { buildHostHtml, hostLook } from "../../../apps/mobile/src/lib/hostHtml.ts";
 import type { HostQuestion } from "../../../apps/mobile/src/lib/hostQuestions.ts";
 import { e2eDir } from "../paths.ts";
 
@@ -43,6 +43,8 @@ class Phone {
   height = 0;
   /** What the page told the app about questions. */
   readonly heard: { type: string; ids?: string[]; id?: string; act?: string; choice?: number; px?: number }[] = [];
+  /** Where the page last said its questions are. */
+  places: { id: string; top: number; bottom: number }[] = [];
   readonly page: Page;
   readonly window: { width: number; height: number };
 
@@ -86,6 +88,7 @@ class Phone {
       // The app keeps the viewer's parts and hands them over when the page asks.
       if (m?.type === "part") await this.call("part", m.name, readFileSync(join(viewerDist, `viewer-${m.name}.js`), "utf8"));
       if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where") this.heard.push(m);
+      if (m?.type === "places") this.places = m.list;
       if (m?.type === "height") this.height = m.px;
       if (m?.type === "fullscreen") this.full = m.on;
       if (m?.type === "height" || m?.type === "fullscreen") await this.fit();
@@ -304,6 +307,107 @@ test("looking for a question on another page opens that page first", async ({ pa
   await phone.call("where", "q1");
   await expect(phone.web.locator(".cz-q")).toBeVisible();
   await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeGreaterThan(100);
+});
+
+const PAGES = [
+  { id: "aims", title: "Aims", slots: ["goal"] },
+  { id: "money", title: "Money", slots: ["risks", "details", "flow", "sales", "cost"] },
+];
+const SALES = {
+  data: { values: [1, 2, 3].map((n) => ({ month: `M${n}`, sold: n * 10 })) },
+  mark: "bar",
+  encoding: { x: { field: "month", type: "ordinal" }, y: { field: "sold", type: "quantitative" } },
+};
+const DRAWN = {
+  index: 0,
+  data: {
+    template: "test",
+    slots: [
+      slot("goal"),
+      slot("risks"),
+      { ...slot("details"), heading: "Details", folded: true },
+      { name: "flow", label: "Flow", block: "diagram", value: { mermaid: "flowchart LR\n  A[Plan] --> B[Ship]" } },
+      { name: "sales", label: "Sales", block: "chart", value: SALES },
+      slot("cost"),
+    ],
+    pages: PAGES,
+  },
+};
+
+test("light and dark switch in place: the page, the open part and Contents stay, and drawings follow", async ({ page }) => {
+  const phone = new Phone(page, FOLD_CLOSED);
+  await phone.open([DRAWN]);
+  await phone.call("openPage", "p1", { page: "money" }, "push");
+  await phone.web.getByRole("button", { name: "Details" }).click();
+  const [flow, bar] = [phone.web.locator(".cz-diagram-canvas svg"), phone.web.locator(".cz-chart-canvas svg .mark-rect path").first()];
+  await expect(flow).toBeVisible();
+  await expect(bar).toBeVisible();
+  const words = flow.locator(".nodeLabel, text").first();
+  const inkOf = (el: Element) => getComputedStyle(el).color + getComputedStyle(el).fill;
+  const before = { flow: await words.evaluate(inkOf), bar: await bar.getAttribute("fill"), height: phone.height };
+  await page.evaluate(() => window.scrollTo(0, 700));
+  // A reload would lose the mark.
+  await phone.web.locator("html").evaluate((el) => (el.dataset.mark = "kept"));
+
+  const { theme, css } = hostLook({ theme: "light" });
+  await phone.call("look", theme, css);
+  await expect.poll(() => bar.getAttribute("fill")).not.toBe(before.bar);
+  await expect.poll(() => words.evaluate(inkOf)).not.toBe(before.flow);
+  await expect(phone.web.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(phone.web.locator("html")).toHaveAttribute("data-mark", "kept");
+  await expect(phone.web.getByRole("button", { name: "Details" })).toHaveAttribute("aria-expanded", "true");
+  await expect(phone.web.locator('.cz-page[data-page="money"]')).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(700);
+  expect(Math.abs(phone.height - before.height)).toBeLessThanOrEqual(2);
+
+  await phone.call("pressPage", "p1", "contents");
+  const contents = phone.web.getByRole("link", { name: /Aims/ });
+  await expect(contents).toBeVisible();
+  const dark = hostLook({ theme: "dark" });
+  await phone.call("look", dark.theme, dark.css);
+  await expect(phone.web.locator("html")).toHaveCSS("color-scheme", "dark");
+  await expect(contents).toBeVisible();
+  // The drawings wait until they show again, with a width to fill.
+  await phone.call("pageBack", "p1");
+  await expect(bar).toBeAttached();
+  // The app scrolls back to where the reader was; a drawing off the screen waits.
+  await bar.scrollIntoViewIfNeeded();
+  await expect.poll(() => bar.getAttribute("fill")).toBe(before.bar);
+  await words.scrollIntoViewIfNeeded();
+  await expect.poll(() => words.evaluate(inkOf)).toBe(before.flow);
+  expect((await phone.box(".cz-chart-canvas svg")).width).toBeGreaterThan(300);
+});
+
+test("a web address in a diagram can still be copied after light and dark switch", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  const value = { mermaid: 'flowchart LR\n  A["https://example.org/plan"] --> B[Ship]' };
+  const slot = { name: "flow", label: "Flow", block: "diagram", value };
+  await phone.open([{ template: "t", version: 1, data: { template: "t", version: 1, slots: [slot] } }]);
+  const flow = phone.web.locator(".cz-diagram-canvas svg");
+  const words = flow.locator(".nodeLabel, text").first();
+  await expect(flow).toBeVisible();
+  const textOf = () => words.evaluate((el) => el.textContent);
+  expect(await textOf()).toBe("https://example.org/plan");
+  await flow.evaluate((el) => (el.dataset.mark = "old"));
+  const { theme, css } = hostLook({ theme: "light" });
+  await phone.call("look", theme, css);
+  await expect(phone.web.locator(".cz-diagram-canvas svg:not([data-mark])")).toBeVisible();
+  await expect.poll(textOf).toBe("https://example.org/plan");
+});
+
+test("the page says where the questions on the page shown are", async ({ page }) => {
+  const phone = new Phone(page, FOLD_CLOSED);
+  await phone.open([DRAWN]);
+  await phone.call("questions", "p1", [question("q1", 0, "goal"), question("q2", 0, "risks"), question("q3", 0, "cost")]);
+  await expect.poll(() => phone.places.map((p) => p.id)).toEqual(["q1"]);
+  await phone.call("openPage", "p1", { page: "money" }, "push");
+  await expect.poll(() => phone.places.map((p) => p.id)).toEqual(["q2", "q3"]);
+  const last = phone.web.locator('[data-q="q3"]');
+  await expect.poll(async () => Math.abs(phone.places[1]!.top - (await last.boundingBox())!.y)).toBeLessThanOrEqual(1);
+  // An open part pushes what is under it down.
+  const was = phone.places[1]!.top;
+  await phone.web.getByRole("button", { name: "Details" }).click();
+  await expect.poll(() => phone.places[1]!.top).toBeGreaterThan(was + 100);
 });
 
 test("pictures keep their place before they come, and small ones in a gallery aren't drawn larger", async ({ page }) => {

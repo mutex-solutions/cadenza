@@ -7,6 +7,7 @@ import {
   sendQueue,
   sentLine,
   settleSend,
+  stepFrom,
   stepOpen,
   togetherLine,
   type AnsweredCard,
@@ -24,6 +25,7 @@ import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.t
 import { keepHere, readHere } from "../here.ts";
 import type { Notify } from "../notify.ts";
 import { useCanQueue } from "./useCanQueue.ts";
+import { useInView } from "./useInView.ts";
 
 /** The questions of the version on screen, where you are among them, and what waits to be sent. */
 export interface Questions {
@@ -31,7 +33,7 @@ export interface Questions {
   /** What you answered already, questions and reviews. */
   answers: AnsweredCard[];
   comments: QueuedComment[];
-  /** The question you are at: the one you used last, else the first open one at the top. */
+  /** The question you used last, else the first open one at the top: its place shows it. The bar can name another, on screen. */
   current?: string;
   bar: ReturnType<typeof barOf>;
   /** The server takes a queue, Skip and proposals; undefined until it has said so. */
@@ -103,6 +105,23 @@ function useSending(view: ThreadView, postId: string | undefined, agent: string,
   return { send, sending };
 }
 
+/** Goes to a question once the page has drawn it; a new object goes again. */
+function useJump(asked: Asked[], viewer: PostViewer | null, name: (id: string) => void) {
+  const [jump, setJump] = useState<{ id: string }>();
+  const jumped = useRef(jump);
+  useEffect(() => {
+    if (!jump || jump === jumped.current) return;
+    jumped.current = jump;
+    // Its part may be on another page or folded: that opens first, without a step for Back, as with the pages' arrows.
+    const part = asked.find((a) => a.q.id === jump.id)?.at;
+    if (part) viewer?.showSpot(part, "replace");
+    focusQuestion(jump.id);
+    name(jump.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new jump goes anywhere
+  }, [jump]);
+  return setJump;
+}
+
 export function useQuestions({
   view,
   postId,
@@ -119,7 +138,6 @@ export function useQuestions({
 }): Questions {
   const answers = useAnswers();
   const [picked, setPicked] = useState(() => readHere().question);
-  const [jump, setJump] = useState<{ id: string }>();
   const queue = useQueued(view, postId);
   const asked = useMemo(
     () => askedOn(view, postId, answers.read, (p: Place) => !viewer || !!viewer.placeAfter(p.attachment, p.block)),
@@ -135,35 +153,29 @@ export function useQuestions({
   const first = asked.find((a) => a.state === "open");
   const current = asked.some((a) => a.q.id === picked) ? picked : first?.at ? undefined : first?.q.id;
 
+  const { named = current, goTo: name } = useInView(asked, picked);
+  const setJump = useJump(asked, viewer, name);
+
   useEffect(() => void settleSend(view, answers), [view, answers]);
-  const jumped = useRef(jump);
-  useEffect(() => {
-    if (!jump || jump === jumped.current) return;
-    jumped.current = jump;
-    // Its part may be on another page or folded: that opens first, without a step for Back, as with the pages' arrows.
-    const part = asked.find((a) => a.q.id === jump.id)?.at;
-    if (part) viewer?.showSpot(part, "replace");
-    focusQuestion(jump.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new jump goes anywhere
-  }, [jump]);
 
   const latest = view.posts.at(-1)?.id;
   const at = useCallback(
     (id: string) => {
       setPicked(id);
+      name(id);
       keepHere({ post: postId, latest, question: id });
     },
-    [postId, latest],
+    [postId, latest, name],
   );
   const goTo = useCallback(
     (id: string) => {
       at(id);
       setJump({ id });
     },
-    [at],
+    [at, setJump],
   );
   const { send, sending } = useSending(view, postId, agent, notify);
-  const bar = barOf(asked, current, comments.length);
+  const bar = barOf(asked, named, comments.length);
   return {
     asked,
     answers: artifactCards(view, postId).answered,
@@ -175,7 +187,7 @@ export function useQuestions({
     at,
     goTo,
     step: (dir) => {
-      const to = stepOpen(asked, current, dir);
+      const to = stepOpen(asked, stepFrom(asked, current, named), dir);
       if (to) goTo(to);
       return !!to;
     },

@@ -1,7 +1,9 @@
 // Questions that come together: the bar, their places, one at a time, and the keys. queue.test.tsx has the sending.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import type { Asked } from "@cadenza/app-state";
 import type { PostView, QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import { describe, expect, it, vi } from "vitest";
+import { useInView } from "../questions/useInView.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
 
 const slot = (name: string) => ({ name, block: "text", label: name, value: { md: name, html: `<p>${name} text</p>` } });
@@ -18,6 +20,27 @@ const bar = () => screen.findByRole("group", { name: "Questions" });
 const asking = () => screen.getAllByRole("region", { name: "Claude Code asks" });
 const holder = (text: string) => screen.getByText(text).closest(".cz-place");
 const after = (text: string) => holder(text)?.previousElementSibling?.getAttribute("data-slot");
+
+/** Puts each question so far down the window, in a long page that is scrolled in the middle. */
+function laidOut(tops: Record<string, number>) {
+  let now = tops;
+  const real = Element.prototype.getBoundingClientRect;
+  const boxes = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const top = now[(this as HTMLElement).dataset?.question ?? ""];
+    return top === undefined ? real.call(this) : new DOMRect(100, top, 400, 200);
+  });
+  const tall = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(9000);
+  return {
+    scrolled: (next: typeof tops) => {
+      now = next;
+      fireEvent.scroll(window);
+    },
+    restore: () => {
+      boxes.mockRestore();
+      tall.mockRestore();
+    },
+  };
+}
 
 describe("the bar", () => {
   it("says where you are and what is left, and its arrows go round the open ones", async () => {
@@ -55,12 +78,86 @@ describe("the bar", () => {
     }
   });
 
+  it("goes to the first question also when that is on screen already", async () => {
+    const page = laidOut({ q_1: 200, q_2: 1500 });
+    const at = () => document.activeElement?.closest("[data-question]")?.getAttribute("data-question");
+    try {
+      openArtifact(view([ask(1, { at: { attachment: 0, block: "goal" } }), ask(2, { at: { attachment: 0, block: "risks" } })]));
+      const top = await bar();
+      await waitFor(() => expect(top.textContent).toContain("1 of 2"));
+      fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+      expect(at()).toBe("q_1");
+      fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+      expect(at()).toBe("q_2");
+    } finally {
+      page.restore();
+    }
+  });
+
   it("goes to the first question when that is further down", async () => {
     openArtifact(view([ask(1, { at: { attachment: 0, block: "goal" } }), ask(2, { at: { attachment: 0, block: "risks" } })]));
     const top = await bar();
     await waitFor(() => expect(top.textContent).toBe("‹2 left›"));
     fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
     expect(top.textContent).toContain("1 of 2");
+  });
+
+  it("names the question on screen while you scroll, and its arrows go on from there", async () => {
+    const page = laidOut({ q_1: 200, q_2: 1500, q_3: 2800 });
+    try {
+      const block = (name: string) => ({ at: { attachment: 0, block: name } });
+      openArtifact(view([ask(1), ask(2, block("goal")), ask(3, block("risks"))]));
+      const top = await bar();
+      await screen.findByText("Question 3?");
+      expect(top.textContent).toContain("1 of 3");
+      const focus = document.activeElement;
+      page.scrolled({ q_1: -1100, q_2: 200, q_3: 1500 });
+      await waitFor(() => expect(top.textContent).toContain("2 of 3"));
+      page.scrolled({ q_1: -2400, q_2: -1100, q_3: 200 });
+      await waitFor(() => expect(top.textContent).toContain("3 of 3"));
+      // Scrolling changes no card and moves no focus.
+      expect(screen.getByText("Question 1?")).toBeTruthy();
+      expect(document.activeElement).toBe(focus);
+      fireEvent.click(within(top).getByRole("button", { name: "Previous open question" }));
+      expect(top.textContent).toContain("2 of 3");
+    } finally {
+      page.restore();
+    }
+  });
+
+  it("goes on when the question you went to is taken back and you scroll", async () => {
+    const page = laidOut({ q_1: 200, q_2: 1500, q_3: 2800 });
+    const three = (second: Partial<QuestionView> = {}) =>
+      view([ask(1), ask(2, { at: { attachment: 0, block: "goal" }, ...second }), ask(3, { at: { attachment: 0, block: "risks" } })]);
+    try {
+      const made = openArtifact(three());
+      const top = await bar();
+      await screen.findByText("Question 3?");
+      page.scrolled({ q_1: -1100, q_2: 200, q_3: 1500 });
+      fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+      await waitFor(() => expect(top.textContent).toContain("2 of 3"));
+      made.update(three({ status: "withdrawn" }));
+      await act(async () => void (await made.services.sync.refreshThread("t1")));
+      await waitFor(() => expect(top.textContent).toBe("‹2 left›"));
+      fireEvent.wheel(window);
+      page.scrolled({ q_1: -2400, q_2: -1100, q_3: 200 });
+      await waitFor(() => expect(top.textContent).toContain("2 of 2"));
+    } finally {
+      page.restore();
+    }
+  });
+
+  it("doesn't listen to scrolling in an artifact without questions", () => {
+    const added = vi.spyOn(window, "addEventListener");
+    const scrolls = () => added.mock.calls.filter(([event]) => event === "scroll").length;
+    try {
+      const { rerender } = renderHook(({ asked }) => useInView(asked, undefined), { initialProps: { asked: [] as Asked[] } });
+      expect(scrolls()).toBe(0);
+      rerender({ asked: [{ q: ask(1), state: "open" }] as Asked[] });
+      expect(scrolls()).toBe(1);
+    } finally {
+      added.mockRestore();
+    }
   });
 
   it("moves with ] q and [ q", async () => {

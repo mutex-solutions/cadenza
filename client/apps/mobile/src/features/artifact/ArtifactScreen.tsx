@@ -25,6 +25,8 @@ import { ALL, type QuestionSheet } from "./questions/useAnswering";
 import { useQuestions } from "./questions/useQuestions";
 import { EditorsContext, useEditors } from "./Recipient";
 import { RequestCards } from "./RequestCards";
+import { scrollHandlers } from "./scrollHandlers";
+import { StateNote } from "./StateNote";
 import { UnreachedHead } from "./UnreachedHead";
 import { useArchive } from "./useArchive";
 import { useArtifactRequests } from "./useArtifactRequests";
@@ -123,7 +125,17 @@ export function ArtifactScreen(props: {
   const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
   const toQuestion = useQuestionScroll({ scrollTo: full.scrollTo, topAt, pageAt, giveUp: [pages.giveUp, back.onDrag], jumps: !!pages.nav });
   const guarded = aroundQuestionScroll(toQuestion, { viewer: pages.viewer, onDrag: back.onDrag, onFull: full.set });
-  const qs = useQuestions({ view, postId: shown?.id, agent, editors, place, setSheet, toTop: toQuestion.toTop, seek: toQuestion.seek });
+  const qs = useQuestions({
+    view,
+    postId: shown?.id,
+    agent,
+    editors,
+    place,
+    setSheet,
+    toTop: toQuestion.toTop,
+    seek: toQuestion.seek,
+    screen: { topAt, pageAt, going: toQuestion.going },
+  });
   const pickPart = shown ? () => setPicking(shown.id) : undefined;
   const posts: HostPost[] = useMemo(
     () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
@@ -160,6 +172,7 @@ export function ArtifactScreen(props: {
         <View style={around}>
           <QuestionBar
             text={qs.bar.text}
+            quiet={qs.inView.quiet}
             onPrevious={qs.previous}
             onNext={qs.next}
             onList={() => setSheet({ name: "list" })}
@@ -188,17 +201,8 @@ export function ArtifactScreen(props: {
             style={styles.fill}
             contentContainerStyle={full.on ? styles.whole : styles.content}
             scrollEnabled={!full.on}
-            onLayout={(e) => back.onLayout(e.nativeEvent.layout.height)}
-            {...guarded.list}
-            onScroll={(e) => {
-              pages.onScroll(e.nativeEvent.contentOffset.y);
-              if (!full.on) back.onScroll(e.nativeEvent.contentOffset.y);
-            }}
+            {...scrollHandlers({ full: full.on, back, pages, inView: qs.inView, toQuestion, list: guarded.list })}
             scrollEventThrottle={64}
-            onContentSizeChange={(_, h) => {
-              pages.onContentSizeChange();
-              if (full.on || !toQuestion.onSize()) back.onSize(h);
-            }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             refreshControl={
@@ -226,18 +230,7 @@ export function ArtifactScreen(props: {
                 onRestore={() => archive(false)}
                 onChanged={() => void refresh()}
               />
-              {offline ? (
-                <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>
-                  Can&apos;t reach {props.sourceName ?? "the source"}. Showing what was saved.
-                  {missing ? ` ${missing}` : ""}
-                </Text>
-              ) : error || req.error ? (
-                <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text>
-              ) : missing ? (
-                <Text testID="artifact-not-saved" style={[styles.note, { color: colors.muted }]}>
-                  {missing}
-                </Text>
-              ) : null}
+              <StateNote offline={offline} source={props.sourceName} error={error || req.error} missing={missing} />
               <RequestCards
                 view={view}
                 postId={shown?.id}
@@ -247,7 +240,10 @@ export function ArtifactScreen(props: {
                 onVersion={setRound}
                 onComment={pickPart}
                 onList={() => setSheet({ name: "list" })}
-                onTop={(y) => (topAt.current = y)}
+                onTop={(y, height) => {
+                  topAt.current = y;
+                  qs.inView.onTopHeight(height);
+                }}
               />
             </View>
             <PostWebView
@@ -262,6 +258,7 @@ export function ArtifactScreen(props: {
               questions={qs.placed}
               onQuestion={qs.act}
               onUnplaced={qs.unplaced}
+              onPlaces={qs.inView.onPlaces}
               find={qs.find}
               pickFor={picking}
               onMarker={(id) => setPanel({ at: id })}

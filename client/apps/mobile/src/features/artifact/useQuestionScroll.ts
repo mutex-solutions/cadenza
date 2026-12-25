@@ -54,6 +54,8 @@ export function useQuestionScroll(screen: Screen) {
         now.current.scrollTo(at() - ABOVE, true);
         return true;
       },
+      /** On the way to a question, or keeping it in place. */
+      going: () => wanted !== null || at !== null,
       stop: () => {
         wanted = null;
         at = null;

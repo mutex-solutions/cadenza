@@ -110,6 +110,33 @@ test("a question the agent takes back says so while you read", async ({ app, pag
   await expect(bar).toContainText("1 left");
 });
 
+test("the bar names the question on screen while you scroll", async ({ app, page }) => {
+  const agent = app.agent("s1");
+  const data = await exampleData("plan");
+  const parts = Object.keys(data);
+  const long = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the plan.`).join("\n\n");
+  const [first, last] = [parts[0]!, parts.at(-1)!];
+  const ask = JSON.stringify([
+    { text: "Which rate?", choices: ["Fixed", "Other"] },
+    { text: "Which day?", choices: ["Monday", "Friday"], at: first },
+    { text: "Who watches it?", choices: ["Lan", "Minh"], at: last },
+  ]);
+  const args = ["post", "--new", "--title", "Long plan", "--template", "plan", "--summary", long];
+  const posted = await agent.json<Posted>([...args, "--data", JSON.stringify(data), "--ask", ask]);
+  await page.goto(`/a/${posted.thread}`);
+  const bar = page.getByRole("group", { name: "Questions" });
+  await expect(bar).toContainText("1 of 3");
+  const scrollTo = (text: string) =>
+    page.getByText(text).evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 300, behavior: "instant" }));
+  await scrollTo("Which day?");
+  await expect(bar).toContainText("2 of 3");
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  await expect(bar).toContainText("3 of 3");
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(bar).toContainText("1 of 3");
+  await expect(page.locator(".cz-place")).toHaveCount(2);
+});
+
 test("Approve open proposals waits for Send all, and leaves the rest alone", async ({ app, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const posted = await postAsking(app, [

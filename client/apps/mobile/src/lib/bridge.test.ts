@@ -158,6 +158,12 @@ describe("questions in the page", () => {
     expect(parse({ type: "question", id: "q_1", act: "choose", choice: "2" })).toBeNull();
     expect(parse({ type: "question", id: "q 1", act: "send" })).toBeNull();
     expect(parse({ type: "where", id: "q_1", px: -1 })).toBeNull();
+    const list = [{ id: "q_1", top: 40, bottom: 90 }];
+    expect(parse({ type: "places", list: [...list, { id: "q 2", top: 1, bottom: 2 }, { id: "q_3", top: -1, bottom: 2 }, null] })).toEqual({
+      type: "places",
+      list,
+    });
+    expect(parse({ type: "places", list: "q_1" })).toBeNull();
     expect(parse({ type: "unplaced", postId: "p_1", ids: "q_1" })).toBeNull();
   });
 });
