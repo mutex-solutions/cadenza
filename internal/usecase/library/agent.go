@@ -101,32 +101,13 @@ type placed struct {
 	t       *Thread
 	created bool
 	hand    hand
-	// from is the session this one took the thread over from, "" for none.
-	from string
 }
 
-// place finds the thread tg names and takes it over when the session
-// continues its agent's earlier one. A session the owner let edit never
-// takes it over: it stays with the agent that made it.
+// place finds the thread tg names. It stays with the session that made it,
+// whoever writes to it: nothing moves to another session.
 func (s *Service) place(ctx context.Context, r Repo, a Actor, tg target) (placed, error) {
 	t, created, h, err := s.resolveThread(ctx, r, a, tg)
-	if err != nil {
-		return placed{}, err
-	}
-	p := placed{t: t, created: created, hand: h}
-	if prev := t.SessionID; !created && h != handEdit && t.Adopt(a) {
-		p.from = prev
-	}
-	return p, nil
-}
-
-// handOver gives the session the replies still waiting for the one it took
-// the thread over from.
-func (p placed) handOver(ctx context.Context, r Repo, a Actor) error {
-	if p.from == "" {
-		return nil
-	}
-	return r.MoveUndelivered(ctx, a.Owner, p.t.ID, p.from, a.SessionID)
+	return placed{t: t, created: created, hand: h}, err
 }
 
 // postThread is the thread the post goes to.
@@ -164,9 +145,6 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		return ShowOutput{}, err
 	}
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
-		return ShowOutput{}, err
-	}
-	if err := to.handOver(ctx, r, a); err != nil {
 		return ShowOutput{}, err
 	}
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version()}

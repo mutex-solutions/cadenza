@@ -127,8 +127,9 @@ A signed-in person: the web and phone apps.
 | `pictures-set` | `POST /api/v1/pictures` | owner-only | Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. | `Pictures` | `Pictures` |
 | `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |
 | `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore or uphold. | `DecideReportInput` | `Report` |
-| `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking. |  | `AccessSettings` |
+| `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking, and what they may edit without asking. |  | `AccessSettings` |
 | `access-level` | `POST /api/v1/access/level` | owner-only | Set the access level. Explicit grants stay; the answer lists them. | `AccessLevelInput` | `AccessLevelOutput` |
+| `access-agents-edit` | `POST /api/v1/access/agents-edit` | owner-only | Set what your agents may edit without asking: only their own work, or each other's work too. | `AgentsEditInput` | `AccessSettings` |
 | `artifact-access` | `GET /api/v1/artifacts/{id}/access` | owner-only | Who can read one artifact, and whether agents see it listed. |  | `ArtifactAccess` |
 | `artifact-access-set` | `POST /api/v1/artifacts/{id}/access` | owner-only | Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it. | `ArtifactAccessInput` |  |
 | `grants` | `GET /api/v1/grants` | owner-only | Every permission given beyond the level. |  | `GrantList` |

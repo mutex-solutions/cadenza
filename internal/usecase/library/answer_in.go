@@ -45,7 +45,7 @@ func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, w held, q
 	if err := s.applyReview(ctx, r, rec, t, reviewed{q, postID, in.Verdict}, now); err != nil {
 		return nil, err
 	}
-	sentTo, err := answerRecipient(ctx, r, t, q, prev, in)
+	sentTo, err := s.answerRecipient(ctx, r, t, q, prev, in)
 	if err != nil {
 		return nil, err
 	}

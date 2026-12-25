@@ -1,10 +1,11 @@
 -- name: PolicyRows :many
--- Everything that decides one agent session's reads, in one round trip:
--- the level (kind 'level', in num), the owner's settings ('setting': rule,
--- machine in subject, hidden in num) and the grants naming the session or its
--- machine ('grant': scope in rule, editing in can_edit). An empty artifact_id
--- means all artifacts.
-SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST('' AS TEXT) AS rule,
+-- Everything that decides one agent session's reads and edits, in one round
+-- trip: the level (kind 'level', in num, with what agents may edit in rule),
+-- the owner's settings ('setting': rule, machine in subject, hidden in num),
+-- the grants naming the session or its machine ('grant': scope in rule,
+-- editing in can_edit) and the artifacts the owner refused the session to
+-- edit ('refused'). An empty artifact_id means all artifacts.
+SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
   CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num,
   CAST(0 AS BIGINT) AS can_edit
 FROM access_levels WHERE access_levels.owner_id = sqlc.arg(owner_id)
@@ -17,7 +18,26 @@ SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_
   CASE WHEN g.can_edit THEN 1 ELSE 0 END
 FROM grants g
 WHERE g.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR g.artifact_id = sqlc.arg(artifact_id))
-  AND ((g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)) OR (g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id)));
+  AND ((g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)) OR (g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id)))
+UNION ALL
+SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
+FROM access_requests x
+WHERE x.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR x.artifact_id = sqlc.arg(artifact_id))
+  AND x.session_id = sqlc.arg(session_id) AND x.status = 'denied' AND x.wants = 'edit';
+
+-- name: ListEditRefusals :many
+-- The sessions the owner refused to edit one artifact.
+SELECT DISTINCT session_id FROM access_requests
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'denied' AND wants = 'edit';
+
+-- name: GetAgentsEdit :one
+SELECT agents_edit FROM access_levels WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: SetAgentsEdit :exec
+-- An account that never chose a level gets the default one with its row.
+INSERT INTO access_levels (owner_id, level, agents_edit, updated_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(level), sqlc.arg(agents_edit), sqlc.arg(updated_at))
+ON CONFLICT (owner_id) DO UPDATE SET agents_edit = excluded.agents_edit, updated_at = excluded.updated_at;
 
 -- name: GetLevel :one
 SELECT level FROM access_levels WHERE owner_id = sqlc.arg(owner_id);
@@ -56,13 +76,6 @@ WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
 -- Only a session's grant can give editing.
 UPDATE grants SET can_edit = sqlc.arg(can_edit)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND scope = 'session';
-
--- name: CountEditGrants :one
--- Whether the owner lets the session edit the artifact, read under the
--- artifact's lock by a post that relies on it.
-SELECT CAST(COUNT(*) AS BIGINT) FROM grants
-WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND scope = 'session'
-  AND subject_id = sqlc.arg(session_id) AND can_edit;
 
 -- name: DeleteGrant :exec
 DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -129,6 +142,19 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(machine_id) AND removed_at
 SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
 WHERE s.owner_id = sqlc.arg(owner_id) AND s.id = sqlc.arg(session_id) AND s.revoked_at IS NULL AND m.removed_at IS NULL;
 
+-- name: LiveSessionMachine :one
+-- The machine of a live session used after a moment (see CountLiveSessions).
+SELECT s.machine_id FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.id = sqlc.arg(session_id) AND s.revoked_at IS NULL AND m.removed_at IS NULL
+  AND s.last_used_at > sqlc.arg(since);
+
+-- name: ListLiveSessions :many
+-- The live sessions used since a moment, the latest first.
+SELECT s.id, s.machine_id, s.agent, m.name AS machine_name
+FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at >= sqlc.arg(since)
+ORDER BY s.last_used_at DESC, s.id;
+
 -- name: GetAccessRequest :one
 SELECT * FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
@@ -148,18 +174,24 @@ SELECT * FROM access_requests
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';
 
 -- name: DeniedAccessRequest :one
--- The session's latest request for the artifact that the owner said no to.
+-- The session's latest request for the artifact that the owner said no to. A
+-- no to editing whose time is over (ForgetDeniedRequests) answers a request to
+-- edit only.
 SELECT * FROM access_requests
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'denied'
+  AND (wants <> 'edit' OR CAST(sqlc.arg(wants) AS TEXT) = 'edit' OR expires_at > decided_at)
 ORDER BY decided_at DESC, id
 LIMIT 1;
 
 -- name: ForgetDeniedRequests :exec
 -- A no stands until the owner changes access, for one artifact or (with an
--- empty artifact_id) for all: the sessions told no may then ask again.
-UPDATE access_requests SET status = 'expired'
+-- empty artifact_id) for all: the sessions told no may then ask to read again.
+-- A no to editing goes on refusing that; its time ends, so that it no longer
+-- answers a request to read.
+UPDATE access_requests SET status = CASE WHEN wants = 'edit' THEN status ELSE 'expired' END,
+  expires_at = CASE WHEN wants = 'edit' THEN COALESCE(decided_at, created_at) ELSE expires_at END
 WHERE owner_id = sqlc.arg(owner_id) AND status = 'denied'
-  AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id));
+  AND (artifact_id = sqlc.arg(artifact_id) OR CAST(sqlc.arg(artifact_id) AS TEXT) = '');
 
 -- name: SetAccessRequestReason :exec
 -- A repeat's reason, and what it asks for when that is more than before.

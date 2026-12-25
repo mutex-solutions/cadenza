@@ -15,4 +15,7 @@ type Snapshot struct {
 	Post    PostView
 	// Files are the version's attached files, to copy along.
 	Files []media.FileRef
+	// Own is true when the agent asking may continue the artifact: it made
+	// it. Always false for the owner's reads.
+	Own bool
 }

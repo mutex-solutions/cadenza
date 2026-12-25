@@ -6,7 +6,11 @@ import { titleCarriers } from "./relay.ts";
 /** The switches for kinds of notification, in the order Settings shows them. */
 export const KIND_SWITCHES = [
   { key: "question", label: "When an agent asks a question" },
-  { key: "review", label: "When an agent wants your OK", note: "Also when an agent posts work for you to look at." },
+  {
+    key: "review",
+    label: "When an agent wants your OK",
+    note: "Also when an agent posts work for you to look at, or changes your canvas.",
+  },
   {
     key: "request",
     label: "When an agent wants to read or publish something of yours",

@@ -162,27 +162,6 @@ func (q *Queries) CloseSessionRequests(ctx context.Context, arg CloseSessionRequ
 	return err
 }
 
-const countEditGrants = `-- name: CountEditGrants :one
-SELECT CAST(COUNT(*) AS BIGINT) FROM grants
-WHERE owner_id = $1 AND artifact_id = $2 AND scope = 'session'
-  AND subject_id = $3 AND can_edit
-`
-
-type CountEditGrantsParams struct {
-	OwnerID    string
-	ArtifactID string
-	SessionID  string
-}
-
-// Whether the owner lets the session edit the artifact, read under the
-// artifact's lock by a post that relies on it.
-func (q *Queries) CountEditGrants(ctx context.Context, arg CountEditGrantsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countEditGrants, arg.OwnerID, arg.ArtifactID, arg.SessionID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const countLiveMachines = `-- name: CountLiveMachines :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM machines
 WHERE owner_id = $1 AND id = $2 AND removed_at IS NULL
@@ -474,6 +453,7 @@ func (q *Queries) DeleteSessionGrants(ctx context.Context, arg DeleteSessionGran
 const deniedAccessRequest = `-- name: DeniedAccessRequest :one
 SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at, wants FROM access_requests
 WHERE owner_id = $1 AND session_id = $2 AND artifact_id = $3 AND status = 'denied'
+  AND (wants <> 'edit' OR CAST($4 AS TEXT) = 'edit' OR expires_at > decided_at)
 ORDER BY decided_at DESC, id
 LIMIT 1
 `
@@ -482,11 +462,19 @@ type DeniedAccessRequestParams struct {
 	OwnerID    string
 	SessionID  string
 	ArtifactID string
+	Wants      string
 }
 
-// The session's latest request for the artifact that the owner said no to.
+// The session's latest request for the artifact that the owner said no to. A
+// no to editing whose time is over (ForgetDeniedRequests) answers a request to
+// edit only.
 func (q *Queries) DeniedAccessRequest(ctx context.Context, arg DeniedAccessRequestParams) (AccessRequest, error) {
-	row := q.db.QueryRowContext(ctx, deniedAccessRequest, arg.OwnerID, arg.SessionID, arg.ArtifactID)
+	row := q.db.QueryRowContext(ctx, deniedAccessRequest,
+		arg.OwnerID,
+		arg.SessionID,
+		arg.ArtifactID,
+		arg.Wants,
+	)
 	var i AccessRequest
 	err := row.Scan(
 		&i.ID,
@@ -505,9 +493,10 @@ func (q *Queries) DeniedAccessRequest(ctx context.Context, arg DeniedAccessReque
 }
 
 const forgetDeniedRequests = `-- name: ForgetDeniedRequests :exec
-UPDATE access_requests SET status = 'expired'
+UPDATE access_requests SET status = CASE WHEN wants = 'edit' THEN status ELSE 'expired' END,
+  expires_at = CASE WHEN wants = 'edit' THEN COALESCE(decided_at, created_at) ELSE expires_at END
 WHERE owner_id = $1 AND status = 'denied'
-  AND (CAST($2 AS TEXT) = '' OR artifact_id = $2)
+  AND (artifact_id = $2 OR CAST($2 AS TEXT) = '')
 `
 
 type ForgetDeniedRequestsParams struct {
@@ -516,7 +505,9 @@ type ForgetDeniedRequestsParams struct {
 }
 
 // A no stands until the owner changes access, for one artifact or (with an
-// empty artifact_id) for all: the sessions told no may then ask again.
+// empty artifact_id) for all: the sessions told no may then ask to read again.
+// A no to editing goes on refusing that; its time ends, so that it no longer
+// answers a request to read.
 func (q *Queries) ForgetDeniedRequests(ctx context.Context, arg ForgetDeniedRequestsParams) error {
 	_, err := q.db.ExecContext(ctx, forgetDeniedRequests, arg.OwnerID, arg.ArtifactID)
 	return err
@@ -548,6 +539,17 @@ func (q *Queries) GetAccessRequest(ctx context.Context, arg GetAccessRequestPara
 		&i.Wants,
 	)
 	return i, err
+}
+
+const getAgentsEdit = `-- name: GetAgentsEdit :one
+SELECT agents_edit FROM access_levels WHERE owner_id = $1
+`
+
+func (q *Queries) GetAgentsEdit(ctx context.Context, ownerID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getAgentsEdit, ownerID)
+	var agents_edit string
+	err := row.Scan(&agents_edit)
+	return agents_edit, err
 }
 
 const getArtifactAccess = `-- name: GetArtifactAccess :one
@@ -703,6 +705,40 @@ func (q *Queries) LinkReplyGrant(ctx context.Context, arg LinkReplyGrantParams) 
 	return err
 }
 
+const listEditRefusals = `-- name: ListEditRefusals :many
+SELECT DISTINCT session_id FROM access_requests
+WHERE owner_id = $1 AND artifact_id = $2 AND status = 'denied' AND wants = 'edit'
+`
+
+type ListEditRefusalsParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+// The sessions the owner refused to edit one artifact.
+func (q *Queries) ListEditRefusals(ctx context.Context, arg ListEditRefusalsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listEditRefusals, arg.OwnerID, arg.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var session_id string
+		if err := rows.Scan(&session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGrants = `-- name: ListGrants :many
 SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit FROM grants
 WHERE owner_id = $1 AND (CAST($2 AS TEXT) = '' OR artifact_id = $2)
@@ -734,6 +770,54 @@ func (q *Queries) ListGrants(ctx context.Context, arg ListGrantsParams) ([]Grant
 			&i.CreatedAt,
 			&i.ReplyID,
 			&i.CanEdit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveSessions = `-- name: ListLiveSessions :many
+SELECT s.id, s.machine_id, s.agent, m.name AS machine_name
+FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = $1 AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at >= $2
+ORDER BY s.last_used_at DESC, s.id
+`
+
+type ListLiveSessionsParams struct {
+	OwnerID string
+	Since   int64
+}
+
+type ListLiveSessionsRow struct {
+	ID          string
+	MachineID   string
+	Agent       string
+	MachineName string
+}
+
+// The live sessions used since a moment, the latest first.
+func (q *Queries) ListLiveSessions(ctx context.Context, arg ListLiveSessionsParams) ([]ListLiveSessionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLiveSessions, arg.OwnerID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveSessionsRow{}
+	for rows.Next() {
+		var i ListLiveSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MachineID,
+			&i.Agent,
+			&i.MachineName,
 		); err != nil {
 			return nil, err
 		}
@@ -845,6 +929,26 @@ func (q *Queries) ListOpenAccessRequests(ctx context.Context, arg ListOpenAccess
 		return nil, err
 	}
 	return items, nil
+}
+
+const liveSessionMachine = `-- name: LiveSessionMachine :one
+SELECT s.machine_id FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = $1 AND s.id = $2 AND s.revoked_at IS NULL AND m.removed_at IS NULL
+  AND s.last_used_at > $3
+`
+
+type LiveSessionMachineParams struct {
+	OwnerID   string
+	SessionID string
+	Since     int64
+}
+
+// The machine of a live session used after a moment (see CountLiveSessions).
+func (q *Queries) LiveSessionMachine(ctx context.Context, arg LiveSessionMachineParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, liveSessionMachine, arg.OwnerID, arg.SessionID, arg.Since)
+	var machine_id string
+	err := row.Scan(&machine_id)
+	return machine_id, err
 }
 
 const lockMachineRequests = `-- name: LockMachineRequests :exec
@@ -1102,7 +1206,7 @@ func (q *Queries) OpenAccessRequest(ctx context.Context, arg OpenAccessRequestPa
 }
 
 const policyRows = `-- name: PolicyRows :many
-SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST('' AS TEXT) AS rule,
+SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
   CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num,
   CAST(0 AS BIGINT) AS can_edit
 FROM access_levels WHERE access_levels.owner_id = $1
@@ -1116,6 +1220,11 @@ SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_
 FROM grants g
 WHERE g.owner_id = $1 AND (CAST($2 AS TEXT) = '' OR g.artifact_id = $2)
   AND ((g.scope = 'session' AND g.subject_id = $3) OR (g.scope = 'machine' AND g.subject_id = $4))
+UNION ALL
+SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
+FROM access_requests x
+WHERE x.owner_id = $1 AND (CAST($2 AS TEXT) = '' OR x.artifact_id = $2)
+  AND x.session_id = $3 AND x.status = 'denied' AND x.wants = 'edit'
 `
 
 type PolicyRowsParams struct {
@@ -1137,11 +1246,12 @@ type PolicyRowsRow struct {
 	CanEdit    int64
 }
 
-// Everything that decides one agent session's reads, in one round trip:
-// the level (kind 'level', in num), the owner's settings ('setting': rule,
-// machine in subject, hidden in num) and the grants naming the session or its
-// machine ('grant': scope in rule, editing in can_edit). An empty artifact_id
-// means all artifacts.
+// Everything that decides one agent session's reads and edits, in one round
+// trip: the level (kind 'level', in num, with what agents may edit in rule),
+// the owner's settings ('setting': rule, machine in subject, hidden in num),
+// the grants naming the session or its machine ('grant': scope in rule,
+// editing in can_edit) and the artifacts the owner refused the session to
+// edit ('refused'). An empty artifact_id means all artifacts.
 func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]PolicyRowsRow, error) {
 	rows, err := q.db.QueryContext(ctx, policyRows,
 		arg.OwnerID,
@@ -1370,6 +1480,30 @@ func (q *Queries) SetAccessRequestReason(ctx context.Context, arg SetAccessReque
 		arg.Wants,
 		arg.OwnerID,
 		arg.ID,
+	)
+	return err
+}
+
+const setAgentsEdit = `-- name: SetAgentsEdit :exec
+INSERT INTO access_levels (owner_id, level, agents_edit, updated_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (owner_id) DO UPDATE SET agents_edit = excluded.agents_edit, updated_at = excluded.updated_at
+`
+
+type SetAgentsEditParams struct {
+	OwnerID    string
+	Level      int64
+	AgentsEdit string
+	UpdatedAt  int64
+}
+
+// An account that never chose a level gets the default one with its row.
+func (q *Queries) SetAgentsEdit(ctx context.Context, arg SetAgentsEditParams) error {
+	_, err := q.db.ExecContext(ctx, setAgentsEdit,
+		arg.OwnerID,
+		arg.Level,
+		arg.AgentsEdit,
+		arg.UpdatedAt,
 	)
 	return err
 }

@@ -20,10 +20,10 @@ import (
 const NoteTemplate = "note"
 
 // VersionsSeen is what a post is checked against: the thread's latest
-// version, the session's own latest, and the latest by anyone but the
-// sessions that held the thread. Posts that are only a question don't count.
+// version and the session's own latest. Posts that are only a question
+// don't count.
 type VersionsSeen struct {
-	Latest, Own, Outside int
+	Latest, Own int
 }
 
 // checkVersion refuses a version made without seeing the latest one, and
@@ -51,9 +51,8 @@ func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, 
 
 // checkBase refuses a post that was not made from the latest version. A
 // post that names its base must name exactly that one. One that names none
-// passes only while nobody else added a version after the session's own:
-// for the session that holds the thread, nobody but the sessions that held
-// it before.
+// passes only while the latest version is the session's own: what another
+// session made, also its agent's earlier one, it has to open first.
 func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, base int) error {
 	t := to.t
 	seen, err := r.VersionsSeen(ctx, a.Owner, t.ID, a.SessionID)
@@ -65,9 +64,6 @@ func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, bas
 			WithFix("run `cadenza open %s` and post again", t.ID)
 	}
 	newest := seen.Latest
-	if base == 0 && to.hand != handEdit {
-		newest = seen.Outside
-	}
 	known := base
 	if base == 0 {
 		known = seen.Own

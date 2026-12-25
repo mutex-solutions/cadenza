@@ -5,13 +5,14 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// staleLatestStore reports a stale LatestOpenThread once, as if another
-// session adopted the thread between that read and the row lock.
+// staleLatestStore reports a stale LatestOpenThread once, as if the thread
+// changed between that read and the row lock.
 type staleLatestStore struct {
 	library.Store
 	mu    sync.Mutex
@@ -40,9 +41,9 @@ func (r *staleLatestRepo) LatestOpenThread(ctx context.Context, owner kernel.Own
 	return r.Repo.LatestOpenThread(ctx, owner, sessionID)
 }
 
-// A session whose latest open thread was adopted between the read and the
-// lock must not take it back: it starts a new thread instead.
-func TestLatestOpenDoesNotStealAdoptedThread(t *testing.T) {
+// A session whose latest open thread was archived between the read and the
+// lock must not post into it: it starts a new thread instead.
+func TestLatestOpenDoesNotUseAThreadArchivedMeanwhile(t *testing.T) {
 	f := setup(t)
 	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "first", RetryID: "r1",
 		Attachments: []library.AttachmentInput{f.progress(t)}})
@@ -53,10 +54,7 @@ func TestLatestOpenDoesNotStealAdoptedThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, other := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
-	if _, err := f.Library.Show(ctx, other, library.ShowInput{Title: "second", ThreadID: first.ThreadID, RetryID: "r2",
-		Attachments: []library.AttachmentInput{f.progress(t)}}); err != nil {
+	if err := f.Library.SetThreadStatus(ctx, f.owner, first.ThreadID, library.ThreadStatusInput{Status: librarydomain.ThreadArchived}); err != nil {
 		t.Fatal(err)
 	}
 	store := &staleLatestStore{Store: f.Store.Library(), stale: stale}
@@ -70,13 +68,13 @@ func TestLatestOpenDoesNotStealAdoptedThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	if next.ThreadID == first.ThreadID {
-		t.Fatal("the old session took its adopted thread back")
+		t.Fatal("the post went into the archived thread")
 	}
 	got, err := f.Store.Library().GetThread(ctx, f.owner, first.ThreadID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SessionID != other.SessionID || got.NextSeq != 3 {
-		t.Fatalf("adopted thread changed: %+v", got)
+	if got.Status != librarydomain.ThreadArchived || got.NextSeq != 2 {
+		t.Fatalf("the archived thread changed: %+v", got)
 	}
 }

@@ -89,7 +89,7 @@ func TestLaterSessionNeedsTheSettingToo(t *testing.T) {
 	f := setup(t)
 	id := f.post(t, "Before the clear")
 	b := f.neighbour(t)
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(24 * time.Hour)
 	f.refused(t, b, id, kernel.KindForbidden)
 	f.allowOthers(t)
 	must(t, f.Library.Archive(ctx, b, id))

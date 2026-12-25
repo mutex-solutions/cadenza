@@ -49,7 +49,7 @@ func testReaderCounts(t *testing.T, s Store) {
 		want := 0
 		for _, row := range rows {
 			v := permissiondomain.Viewer{Owner: row.Owner, MachineID: row.MachineID, SessionID: row.ID}
-			p := permissiondomain.NewPolicy(v, level, []permissiondomain.Setting{setting}, grants)
+			p := permissiondomain.NewPolicy(v, permissiondomain.PolicyData{Level: level, Settings: []permissiondomain.Setting{setting}, Grants: grants})
 			if !row.LastUsedAt.Before(since) && p.Decide(a) == permissiondomain.Read {
 				want++
 			}

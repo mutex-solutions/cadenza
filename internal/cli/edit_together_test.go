@@ -19,10 +19,17 @@ import (
 // as runs the CLI as another agent session with its own working folder.
 func (w *world) as(session string, args ...string) (map[string]any, int) {
 	w.t.Helper()
+	return w.asIn(session, session, args...)
+}
+
+// asIn runs the CLI as an agent session in a working folder, which several
+// sessions can share: an agent after /clear stays in its folder.
+func (w *world) asIn(folder, session string, args ...string) (map[string]any, int) {
+	w.t.Helper()
 	was := w.env["CLAUDE_CODE_SESSION_ID"]
 	w.env["CLAUDE_CODE_SESSION_ID"] = session
 	defer func() { w.env["CLAUDE_CODE_SESSION_ID"] = was }()
-	cwd := filepath.Join(w.dir, session)
+	cwd := filepath.Join(w.dir, folder)
 	if err := os.MkdirAll(cwd, 0o700); err != nil {
 		w.t.Fatal(err)
 	}

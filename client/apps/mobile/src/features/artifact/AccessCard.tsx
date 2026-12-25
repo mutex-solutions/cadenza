@@ -1,26 +1,24 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agoText, repoName, sessionName } from "@cadenza/app-state";
+import { agoText, decisionMessage, editWords, repoName, sessionName, wantsEdit, type Decision } from "@cadenza/app-state";
 import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { CardButton } from "./CardButton";
+import { FollowingLines, useFollowing } from "./FollowingLines";
 import { req as reqStyle } from "./requestCard";
 
-/** The answers to an access request (spec permission.go Decision*). */
-type Decision = "allow" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
-
-const DONE: Record<Exclude<Decision, "allow">, string> = {
+const DONE: Record<Exclude<Decision, "allow" | "allow-edit">, string> = {
   "allow-session": "Allowed for this session",
   deny: "Not allowed",
   "deny-mute-session": "Not allowed, session muted",
   "deny-mute-machine": "Not allowed, machine muted",
 };
 
-/** An agent asks to read this artifact, with its own unverified reason. */
+/** An agent asks to read or edit this artifact, with its own unverified reason. */
 export function AccessCard(props: { req: AccessRequest; session?: Session; onDone: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -29,8 +27,17 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
   const [mute, setMute] = useState(false);
   const [error, setError] = useState("");
   const { req, session } = props;
-  const agent = sessionName({ machines: [], sessions: session ? [session] : [] }, req.session_id);
+  const names = { machines: [], sessions: session ? [session] : [] };
+  const agent = sessionName(names, req.session_id);
+  const edit = wantsEdit(req);
+  const following = useFollowing(edit ? req.artifact_id : undefined);
   const machine = session?.machine ?? req.machine_id;
+
+  function done(decision: Decision): string {
+    if (decision === "allow") return `Allowed on ${machine}`;
+    if (decision === "allow-edit" || (edit && decision === "allow-session")) return decisionMessage(decision, req, names);
+    return DONE[decision];
+  }
 
   async function decide(decision: Decision) {
     setBusy(true);
@@ -38,10 +45,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
     try {
       await client.call("access-request-decide", { params: { id: req.id }, body: { decision } });
       // As on the web, only allowing has Undo: undoing a mute's answer would leave the mute.
-      toast(
-        decision === "allow" ? `Allowed on ${machine}` : DONE[decision],
-        decision.startsWith("allow") ? () => void reopen() : undefined,
-      );
+      toast(done(decision), decision.startsWith("allow") ? () => void reopen() : undefined);
       props.onDone();
     } catch (err) {
       setError(errorText(err));
@@ -68,13 +72,13 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
   return (
     <View testID="access-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[styles.head, { color: colors.accentInk }]}>
-        Access request <Text style={{ color: colors.muted }}>· {agoText(req.created_at)}</Text>
+        {edit ? "Edit request" : "Access request"} <Text style={{ color: colors.muted }}>· {agoText(req.created_at)}</Text>
       </Text>
       <Text style={[reqStyle.body, { color: colors.text }]}>
-        <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to read this
+        <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to {edit ? "edit" : "read"} this
       </Text>
       {session?.repo ? <Text style={[reqStyle.small, { color: colors.muted }]}>{repoName(session.repo)}</Text> : null}
-      <Text style={[reqStyle.small, { color: colors.muted }]}>It can&apos;t see the name or contents until you allow.</Text>
+      {edit ? null : <Text style={[reqStyle.small, { color: colors.muted }]}>It can&apos;t see the name or contents until you allow.</Text>}
       {req.reason ? (
         <View style={[styles.why, { borderLeftColor: colors.lineStrong }]}>
           <Text style={[reqStyle.body, { color: colors.text }]}>“{req.reason}”</Text>
@@ -83,12 +87,35 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
           </Text>
         </View>
       ) : null}
+      {edit ? (
+        <>
+          <Text style={[reqStyle.small, { color: colors.muted }]}>{editWords.gives}</Text>
+          <FollowingLines lines={following} style={[reqStyle.small, { color: colors.text2 }]} />
+        </>
+      ) : null}
       {error ? <Text style={[reqStyle.small, { color: colors.danger }]}>{error}</Text> : null}
       {mute ? (
         <View style={reqStyle.actions}>
           <CardButton grow label="Mute this session" onPress={() => decide("deny-mute-session")} busy={busy} />
           <CardButton grow label={`Mute ${machine}`} onPress={() => decide("deny-mute-machine")} busy={busy} />
         </View>
+      ) : edit ? (
+        <>
+          <View style={reqStyle.actions}>
+            <CardButton grow testID="deny" label={editWords.deny} onPress={() => decide("deny")} disabled={busy} />
+            <CardButton grow testID="view-only" label={editWords.viewOnly} onPress={() => decide("allow-session")} disabled={busy} />
+            <CardButton
+              grow
+              testID="allow-edit"
+              label={editWords.allow}
+              primary
+              onPress={() => decide("allow-edit")}
+              busy={busy}
+              disabled={!following}
+            />
+          </View>
+          <View style={styles.more}>{link("Don't allow and mute", () => setMute(true))}</View>
+        </>
       ) : (
         <>
           <AlsoLinks about="request" client={client} />

@@ -1,6 +1,7 @@
 import type { AccessRequest, Grant, Machine, Mute, PairApproveOutput, PendingPairing, Session } from "@cadenza/app-transport/api";
 import type { Client } from "@cadenza/app-transport";
 import { grantAgain, type GrantAgain } from "../artifact/access.ts";
+import { agentsEditOf } from "./agentsEdit.ts";
 import { stillEditsLine, stillReadsLine } from "../artifact/editing.ts";
 import { DEFAULT_LEVEL } from "./levels.ts";
 import { normalizeCode } from "./machines.ts";
@@ -10,6 +11,8 @@ export interface SettingsState {
   loaded: boolean;
   error: unknown;
   level: number;
+  /** "Agents may edit": own or each_other; nothing on a server that doesn't know it. */
+  agentsEdit?: string;
   machines: Machine[];
   sessions: Session[];
   grants: Grant[];
@@ -66,6 +69,14 @@ export class SettingsStore {
     const was = this.state.level;
     const out = await this.client.call("access-level", { body: { level } });
     this.set({ level: out.level, grants: out.grants });
+    return was;
+  }
+
+  /** Sets "Agents may edit"; returns the choice it had before, for Undo. */
+  async setAgentsEdit(agents_edit: string): Promise<string | undefined> {
+    const was = this.state.agentsEdit;
+    const out = await this.client.call("access-agents-edit", { body: { agents_edit } });
+    this.set({ agentsEdit: agentsEditOf(out) });
     return was;
   }
 
@@ -145,6 +156,7 @@ export class SettingsStore {
         loaded: true,
         error: null,
         level: access.level,
+        agentsEdit: agentsEditOf(access),
         machines: machines.machines,
         sessions: sessions.sessions,
         grants: grants.grants,

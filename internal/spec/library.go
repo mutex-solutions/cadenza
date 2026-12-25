@@ -119,6 +119,9 @@ type LibraryRowExtras struct {
 	WantsOK bool `json:"wants_ok,omitempty"`
 	// ArchivedBy is set while the artifact is archived and an agent did it.
 	ArchivedBy *ArchivedBy `json:"archived_by,omitempty"`
+	// AskedBy is the agent (its id) whose review waits, else the one whose
+	// question does: not always the agent that made it.
+	AskedBy string `json:"asked_by,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's

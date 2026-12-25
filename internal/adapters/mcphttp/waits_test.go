@@ -230,7 +230,15 @@ func TestARevokedSessionsWaitGetsNoAnswer(t *testing.T) {
 	if err := w.e.Access.RevokeSession(context.Background(), p.Owner, p.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	w.answer(t)
+	// An answer for a session that is gone is refused, and what happens to
+	// the question next finds the wait still there.
+	owner, _ := w.e.Owner(t)
+	if _, err := w.e.Library.Answer(context.Background(), owner, w.qid, library.AnswerInput{Choice: "b"}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("an answer for a revoked session: %v", err)
+	}
+	if err := w.e.Library.Dismiss(context.Background(), owner, w.qid); err != nil {
+		t.Fatal(err)
+	}
 	if got := <-w.result; !strings.Contains(got, "this agent session was revoked") || strings.Contains(got, "answered") {
 		t.Fatalf("the revoked session's wait: %s", got)
 	}

@@ -16,7 +16,7 @@ type Artifact struct {
 	Owner  kernel.OwnerID
 	Author Author
 	// MachineID and SessionID are the machine and the session whose work it
-	// is: the session that made the artifact, or continued it after /clear.
+	// is: the session that made the artifact.
 	MachineID string
 	SessionID string
 	// CreatedAt is when the artifact was made: an owner change to its access

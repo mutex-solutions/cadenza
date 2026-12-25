@@ -19,7 +19,7 @@ func (s *Service) PostAnswers(ctx context.Context, a Actor, postID string) (Post
 	}
 	out := PostAnswers{PostID: postID, Status: AnswersClosed, Items: []PostAnswer{}}
 	var waiting *Question
-	still := newReader(s.store, a)
+	still := newReader(s.store, a, s.clock.Now())
 	for i := range qs {
 		q := &qs[i]
 		if q.SessionID != a.SessionID {

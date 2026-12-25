@@ -30,7 +30,7 @@ func TestEmptyInboxNamesWhatAnotherSessionLeftUnread(t *testing.T) {
 	f := setup(t)
 	asked := askedAndAnswered(t, f)
 	_, next := f.Session(t, f.mk, "session-2")
-	for _, wait := range []time.Duration{0, library.AdoptAfterIdle} {
+	for _, wait := range []time.Duration{0, 10 * time.Minute} {
 		f.Clock.Advance(wait)
 		resp, err := f.Library.Responses(ctx, next)
 		mustOK(t, err)
@@ -61,7 +61,7 @@ func TestLeftUnreadCorrectionIsNotPromised(t *testing.T) {
 	_, err = f.Library.Answer(ctx, f.owner, asked.QuestionID, library.AnswerInput{Text: "no, wait", Again: true})
 	mustOK(t, err)
 	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(10 * time.Minute)
 	resp, err = f.Library.Responses(ctx, next)
 	mustOK(t, err)
 	if !strings.Contains(resp.NextStep, asked.ThreadID) || strings.Contains(resp.NextStep, "comes to this inbox") {
@@ -77,7 +77,7 @@ func TestLeftUnreadRemarkIsNotCalledAnAnswer(t *testing.T) {
 	_, err = f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: posted.PostID, Kind: librarydomain.ReplyNote, Text: "Shorten part 2"})
 	mustOK(t, err)
 	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(10 * time.Minute)
 	resp, err := f.Library.Responses(ctx, next)
 	mustOK(t, err)
 	if !strings.Contains(resp.NextStep, posted.ThreadID) || strings.Contains(resp.NextStep, "answer") {
@@ -96,7 +96,7 @@ func TestLeftUnreadKeepsTheUpdates(t *testing.T) {
 	mustOK(t, f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{ArtifactID: v.ThreadID, Version: 1}}}))
 	f.postVersions(t, v.ThreadID, "r2")
 	asked := askedAndAnswered(t, f)
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(10 * time.Minute)
 	resp, err := f.Library.Responses(ctx, reader)
 	mustOK(t, err)
 	if len(resp.Updates) != 1 || !strings.Contains(resp.NextStep, resp.Updates[0].Text) || !strings.Contains(resp.NextStep, asked.ThreadID) {
@@ -150,7 +150,7 @@ func TestEmptyInboxSaysNothingWhenNoAnswerIsLeft(t *testing.T) {
 	}
 	mustOK(t, f.Library.Ack(ctx, f.a, resp.Cursor))
 	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(10 * time.Minute)
 	resp, err = f.Library.Responses(ctx, next)
 	mustOK(t, err)
 	if resp.NextStep != "Nothing new from the owner. Carry on." {
@@ -181,7 +181,7 @@ func TestLeftUnreadIsOnlyForTheSameAgent(t *testing.T) {
 	f := setup(t)
 	asked := askedAndAnswered(t, f)
 	codex := otherAgent(t, f)
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(10 * time.Minute)
 	resp, err := f.Library.Responses(ctx, codex)
 	mustOK(t, err)
 	if strings.Contains(resp.NextStep, asked.ThreadID) {
@@ -210,7 +210,7 @@ func TestWaitOnAnotherSessionsQuestionSaysWhatToDo(t *testing.T) {
 	}
 	refused("same agent, a moment later", next)
 	refused("another agent", codex)
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(10 * time.Minute)
 	refused("same agent, once the asker is idle", next)
 	// A post there keeps the fix that fits a post.
 	_, err = f.Library.Show(ctx, codex, library.ShowInput{Title: "v2", ThreadID: asked.ThreadID, RetryID: "r9",

@@ -9,9 +9,10 @@ import (
 )
 
 type AccessLevel struct {
-	OwnerID   string
-	Level     int64
-	UpdatedAt int64
+	OwnerID    string
+	Level      int64
+	UpdatedAt  int64
+	AgentsEdit string
 }
 
 type AccessRequest struct {

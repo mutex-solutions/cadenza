@@ -1952,7 +1952,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "The access level: what agents can read without asking.",
+      "summary": "The access level: what agents can read without asking, and what they may edit without asking.",
       "output": "AccessSettings"
     },
     {
@@ -1965,6 +1965,17 @@
       "summary": "Set the access level. Explicit grants stay; the answer lists them.",
       "input": "AccessLevelInput",
       "output": "AccessLevelOutput"
+    },
+    {
+      "name": "access-agents-edit",
+      "method": "POST",
+      "path": "/api/v1/access/agents-edit",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Set what your agents may edit without asking: only their own work, or each other's work too.",
+      "input": "AgentsEditInput",
+      "output": "AccessSettings"
     },
     {
       "name": "artifact-access",

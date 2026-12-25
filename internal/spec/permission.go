@@ -82,6 +82,21 @@ type AccessSettings struct {
 	// NewReaders is how many agent sessions could read a new canvas of
 	// yours at this level, counted as ArtifactAccess.Readers.
 	NewReaders int `json:"new_readers"`
+	// AgentsEdit is what your agents may edit without asking: AgentsEditOwn
+	// or AgentsEditEachOther. A server before 0.3.4 leaves it out.
+	AgentsEdit string `json:"agents_edit"`
+}
+
+// What your agents may edit without asking. Your own canvases always need
+// Allow editing, and a View only or Don't allow you gave stays.
+const (
+	AgentsEditOwn       = "own"        // only what each agent session made itself
+	AgentsEditEachOther = "each_other" // also any agent's work the session can read
+)
+
+// AgentsEditInput sets what your agents may edit without asking.
+type AgentsEditInput struct {
+	AgentsEdit string `json:"agents_edit"`
 }
 
 // AccessLevelInput sets the access level.
@@ -106,8 +121,9 @@ type ArtifactAccess struct {
 	// Readers is how many agent sessions can read it while it is published:
 	// those that have not ended and were used in the last 30 days.
 	Readers int `json:"readers"`
-	// Maker is the agent session that holds an agent's artifact now: it can
-	// edit without a grant. Absent on your own work.
+	// Maker is the agent session that made an agent's artifact: it can edit
+	// without asking. No other session takes its place. Absent on your own
+	// work.
 	Maker *AgentRef `json:"maker,omitempty"`
 	// Editors are the agent sessions that can add versions to it now, the
 	// maker first: the ones an answer or a comment can be sent to.
@@ -116,8 +132,9 @@ type ArtifactAccess struct {
 
 // How a session comes to edit an artifact.
 const (
-	EditorMaker = "maker"
-	EditorGrant = "grant"
+	EditorMaker   = "maker"   // it made the artifact
+	EditorGrant   = "grant"   // you allowed this session (Can edit)
+	EditorSetting = "setting" // your agents may edit each other's work
 )
 
 // Editor is one agent session that can edit an artifact, and why.

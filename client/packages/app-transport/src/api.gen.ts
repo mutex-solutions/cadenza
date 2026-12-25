@@ -29,6 +29,7 @@ export interface AccessRequestList {
 export interface AccessSettings {
   level: number;
   new_readers: number;
+  agents_edit: string;
 }
 
 export interface Account {
@@ -136,6 +137,10 @@ export interface AgentShareOutput {
   sync?: boolean;
   request_id?: string;
   note?: string;
+}
+
+export interface AgentsEditInput {
+  agents_edit: string;
 }
 
 export interface AnswerInput {
@@ -882,6 +887,7 @@ export interface LibraryRowExtras {
   wants_publish?: string;
   wants_ok?: boolean;
   archived_by?: ArchivedBy;
+  asked_by?: string;
 }
 
 export interface LibraryRowFiles {
@@ -946,6 +952,7 @@ export interface MadeBy {
   session_id?: string;
   agent?: string;
   machine?: string;
+  ended?: boolean;
 }
 
 export interface MakeTemplateInput {
@@ -2146,10 +2153,12 @@ export const endpoints = {
   "reports": { method: "GET", path: "/api/v1/reports", auth: "owner" },
   /** Decide a report: disable, reject, restore or uphold. */
   "report-decide": { method: "POST", path: "/api/v1/reports/{id}/decide", auth: "owner" },
-  /** The access level: what agents can read without asking. */
+  /** The access level: what agents can read without asking, and what they may edit without asking. */
   "access": { method: "GET", path: "/api/v1/access", auth: "owner" },
   /** Set the access level. Explicit grants stay; the answer lists them. */
   "access-level": { method: "POST", path: "/api/v1/access/level", auth: "owner" },
+  /** Set what your agents may edit without asking: only their own work, or each other's work too. */
+  "access-agents-edit": { method: "POST", path: "/api/v1/access/agents-edit", auth: "owner" },
   /** Who can read one artifact, and whether agents see it listed. */
   "artifact-access": { method: "GET", path: "/api/v1/artifacts/{id}/access", auth: "owner" },
   /** Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it. */
@@ -2472,6 +2481,7 @@ export interface EndpointTypes {
   "report-decide": { input: DecideReportInput; output: Report };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
+  "access-agents-edit": { input: AgentsEditInput; output: AccessSettings };
   "artifact-access": { input: void; output: ArtifactAccess };
   "artifact-access-set": { input: ArtifactAccessInput; output: void };
   "grants": { input: void; output: GrantList };

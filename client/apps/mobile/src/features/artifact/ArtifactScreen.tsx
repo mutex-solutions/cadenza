@@ -21,8 +21,10 @@ import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { useArchive } from "./useArchive";
 import { PagesBar } from "./PagesBar";
-import { PickingBar } from "./PickingBar";
+import { EditorsContext, useEditors } from "./Recipient";
+import { MadeBy } from "./MadeBy";
 import { OriginLine } from "./OriginLine";
+import { PickingBar } from "./PickingBar";
 import { PutBack } from "./PutBack";
 import { RoundTabs } from "./RoundTabs";
 import { StateLines } from "./StateLines";
@@ -36,6 +38,7 @@ import { usePostPages } from "./usePostPages";
 import { useRememberOpened } from "./useRememberOpened";
 import { UnsentCard } from "./UnsentCard";
 import { useShownPost, useUnsent, useUnsentMark } from "./useWords";
+import { WaitsElsewhere } from "./WaitsElsewhere";
 
 // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
 // was gone and is back has none either.
@@ -81,6 +84,7 @@ export function ArtifactScreen(props: {
   const lastRow = useRef(listed);
   if (listed) lastRow.current = listed;
   const row = listed ?? lastRow.current;
+  const editors = useEditors(view);
   useMarkRead(props.id, view);
   useUnsentMark(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);
@@ -120,9 +124,8 @@ export function ArtifactScreen(props: {
   // Cards belong to the version shown; others get a one-line pointer.
   const cards = view ? artifactCards(view, shown?.id) : null;
   const open = cards ? [...cards.reviews, ...cards.questions] : [];
-  const elsewhere = cards?.elsewhere ?? [];
   const tabs = roundTabs(all, view?.questions, t?.title);
-  return (
+  const screen = (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <View testID="artifact-bar" style={around}>
         <ArtifactBar
@@ -189,6 +192,7 @@ export function ArtifactScreen(props: {
                 <Text testID="artifact-meta" style={[styles.meta, { color: colors.muted }]}>
                   {metaLine(t, all, shown?.id, shortAgo(t.updated_at), row)}
                 </Text>
+                <MadeBy posts={all} id={shown?.id} thread={t} style={[styles.meta, { color: colors.muted }]} />
                 {view.origin ? <OriginLine origin={view.origin} /> : null}
                 <StateLines view={view} onRestore={() => archive(false)} />
                 {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shown?.id ?? ""} onChange={setRound} /> : null}
@@ -215,29 +219,22 @@ export function ArtifactScreen(props: {
                 </Text>
               ) : null}
               {open.map((q) => (
-                <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} posts={all} onDone={() => void refresh()} />
+                <AskCard
+                  key={q.id}
+                  q={q}
+                  agent={q.asked_by?.agent ?? t.agent}
+                  latestPostId={latest?.id}
+                  posts={all}
+                  onDone={() => void refresh()}
+                />
               ))}
               {unsent.map((u) => (
                 <UnsentCard key={u.key} unsent={u} />
               ))}
               {cards?.answered.map((c) => (
-                <AnsweredCard key={c.reply.id} card={c} agent={t.agent} posts={all} onDone={() => void refresh()} />
+                <AnsweredCard key={c.reply.id} card={c} agent={c.reply.to?.agent ?? t.agent} posts={all} onDone={() => void refresh()} />
               ))}
-              {elsewhere.map((q) => {
-                const p = all.find((x) => x.id === q.post_id);
-                return (
-                  <Text
-                    key={q.id}
-                    accessibilityRole="button"
-                    onPress={p ? () => setRound(p.id) : undefined}
-                    style={[styles.note, { color: colors.text2 }]}
-                  >
-                    {q.review ? "A review" : "A question"} waits on{" "}
-                    {p ? (tabs.find((x) => x.value === p.id)?.label ?? "another version") : "another version"}
-                    {p ? " · Show it" : ""}
-                  </Text>
-                );
-              })}
+              <WaitsElsewhere questions={cards?.elsewhere ?? []} posts={all} tabs={tabs} onShow={setRound} />
               {req.requests.map((r) => (
                 <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
               ))}
@@ -287,6 +284,7 @@ export function ArtifactScreen(props: {
       )}
     </View>
   );
+  return <EditorsContext.Provider value={editors}>{screen}</EditorsContext.Provider>;
 }
 
 const styles = StyleSheet.create({

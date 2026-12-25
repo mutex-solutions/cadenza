@@ -129,3 +129,38 @@ func wantOut(t *testing.T, what, out string, isErr, wantErr bool, parts ...strin
 		}
 	}
 }
+
+// With "Each other's work too", an agent over MCP adds a version to work it
+// can read without asking; before, it is refused and told how to ask.
+func TestEachOthersWorkOverMCP(t *testing.T) {
+	e, srv, cloudKey := setup(t)
+	ctx := context.Background()
+	owner, _ := e.Owner(t)
+	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
+	data, _ := json.Marshal(map[string]string{"body": "one"})
+	show, err := e.Library.Show(ctx, author, library.ShowInput{Title: "Plan", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: library.NoteTemplate, Data: data}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Permission.SetLevel(ctx, owner, spec.LevelAllAgents); err != nil {
+		t.Fatal(err)
+	}
+	cs := connect(t, srv.URL, cloudKey)
+	post := func() (string, bool) {
+		return call(t, cs, "post", map[string]any{"title": "Plan", "thread_id": show.ThreadID, "template": "note",
+			"data": map[string]string{"body": "two"}, "base_version": 1})
+	}
+	out, isErr := post()
+	wantOut(t, "only their own work", out, isErr, true, "--edit")
+	if _, err := e.Permission.SetAgentsEdit(ctx, owner, spec.AgentsEditEachOther); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "edit": true})
+	wantOut(t, "asking to edit", out, isErr, false, `"status":"editable"`, `"can_edit":true`)
+	out, isErr = post()
+	wantOut(t, "its version", out, isErr, false, `"version":2`)
+	if reqs, err := e.Permission.Requests(ctx, owner); err != nil || len(reqs.Requests) != 0 {
+		t.Fatalf("cards waiting: %+v, %v", reqs, err)
+	}
+}

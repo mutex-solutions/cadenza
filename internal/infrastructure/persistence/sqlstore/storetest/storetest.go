@@ -387,11 +387,6 @@ func testReplies(t *testing.T, s Store) {
 	if len(und) != 1 || und[0].ID != "r_3" {
 		t.Fatalf("Undelivered after marking: %+v", und)
 	}
-	must(t, r.MoveUndelivered(ctx, owner, th.ID, sID, "s_new"))
-	und, _ = r.Undelivered(ctx, owner, "s_new", 0, 10)
-	if len(und) != 1 || und[0].Seq < 1 {
-		t.Fatalf("MoveUndelivered did not move the undelivered reply with a fresh sequence: %+v", und)
-	}
 	must(t, r.SetAgentReply(ctx, owner, gc.ID, "fixed", t0.Add(time.Hour)))
 	reps, err := r.ListReplies(ctx, owner, th.ID)
 	must(t, err)

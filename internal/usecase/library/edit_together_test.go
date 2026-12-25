@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -286,8 +287,8 @@ func TestRemovedWhileAPostIsOnItsWay(t *testing.T) {
 	}
 }
 
-// After /clear the maker's new session carries on as before, and the new
-// session of an agent that was let to edit has to ask again.
+// A new session has to ask, whoever it is: the new session of an agent that
+// was let to edit, and the maker's own next session on the same computer.
 func TestAfterClearAskAgain(t *testing.T) {
 	f := setupTogether(t)
 	f.allowEdit(t, f.ed)
@@ -300,28 +301,23 @@ func TestAfterClearAskAgain(t *testing.T) {
 	mustOK(t, err)
 	_, next := f.Session(t, edMachine, "session-y")
 	_, makerNext := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(24 * time.Hour)
 
-	if _, err := f.post(next, "four", 3); !kernel.Is(err, kernel.KindForbidden) {
-		t.Fatalf("an editor's new session: %v", err)
+	for name, a := range map[string]library.Actor{"an editor's new session": next, "the maker's new session": makerNext} {
+		for _, base := range []int{0, 3} {
+			if _, err := f.post(a, "four", base); !kernel.Is(err, kernel.KindForbidden) {
+				t.Fatalf("%s, base %d: %v", name, base, err)
+			}
+		}
 	}
 	if c, err := f.Library.RequestAccess(ctx, next, f.art, "", true); err != nil || c.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("it asks again: %+v, %v", c, err)
 	}
-	// The maker's new session names no base (an older CLI): it has to see
-	// the editors' versions first, then it carries on and holds the artifact.
-	if _, err := f.post(makerNext, "four", 0); !kernel.Is(err, kernel.KindConflict) {
-		t.Fatalf("the maker's new session over unseen versions: %v", err)
+	if c, err := f.Library.ReadArtifact(ctx, makerNext, f.art); err != nil || c.CanEdit {
+		t.Fatalf("the maker's new session reads it and can't edit: %+v, %v", c, err)
 	}
-	if out, err := f.post(makerNext, "four", 3); err != nil || out.Version != 4 {
-		t.Fatalf("the maker's new session: %+v, %v", out, err)
-	}
-	if c, err := f.Library.ReadArtifact(ctx, makerNext, f.art); err != nil || !c.CanEdit {
-		t.Fatalf("it holds the artifact: %+v, %v", c, err)
-	}
-	// The editors keep editing: the artifact changing hands took nothing.
-	if out, err := f.post(f.ed, "five", 4); err != nil || out.Version != 5 {
-		t.Fatalf("the editor after the maker's /clear: %+v, %v", out, err)
+	if f.versions(t) != 3 {
+		t.Fatal("a refused post was stored")
 	}
 }
 
@@ -358,7 +354,6 @@ func TestEditableWorkIsListed(t *testing.T) {
 	}
 	f.allowEdit(t, f.ed)
 	f.allowEdit(t, near)
-	f.Clock.Advance(library.AdoptAfterIdle) // near could also take it over: still listed once
 	if listed(f.ed) != 1 || listed(near) != 1 || listed(f.a) != 1 {
 		t.Fatalf("listed %d, %d and %d times, want once each", listed(f.ed), listed(near), listed(f.a))
 	}

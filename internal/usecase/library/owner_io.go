@@ -51,6 +51,8 @@ type MadeBy struct {
 	SessionID string `json:"session_id,omitempty"`
 	Agent     string `json:"agent,omitempty"`
 	Machine   string `json:"machine,omitempty"`
+	// Ended: that session gets nothing more. Only the owner's apps are told.
+	Ended bool `json:"ended,omitempty"`
 }
 
 // AttachmentView is a stored attachment. For templates, Data is the filled

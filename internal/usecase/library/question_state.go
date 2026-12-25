@@ -49,7 +49,7 @@ func (s *Service) waitAnswer(ctx context.Context, a Actor, q *Question, question
 	}
 	mine := rep != nil && rep.SessionID == a.SessionID
 	if mine {
-		if mine, err = newReader(s.store, a).gets(ctx, rep.ThreadID); err != nil {
+		if mine, err = newReader(s.store, a, s.clock.Now()).gets(ctx, rep.ThreadID); err != nil {
 			return nil, false, err
 		}
 		if !mine {

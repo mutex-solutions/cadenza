@@ -1,13 +1,14 @@
 /** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
 import { Pressable, View } from "react-native";
 import { Text, TextInput } from "../../../ui/Text";
-import { wordsKey } from "@cadenza/app-state";
+import { recipient, wordsKey } from "@cadenza/app-state";
 import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Message } from "../../../ui/Message";
 import { AskCard } from "../AskCard";
+import { RecipientLine, useRecipient } from "../Recipient";
 import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
 import { usePhotoReply } from "./usePhotoReply";
@@ -26,6 +27,7 @@ export function QuestionCard(props: {
     wordsKey.answer(q.id),
     "note",
   );
+  const to = useRecipient((access) => recipient(q.asked_by, access));
   const choice = words.choice ?? undefined;
 
   if (q.review) {
@@ -34,10 +36,8 @@ export function QuestionCard(props: {
 
   const send = () =>
     run(async (client, files, trimmed) => {
-      await client.call("answer", {
-        params: { id: q.id },
-        body: { choice, text: trimmed || undefined, files: files.length ? files : undefined },
-      });
+      const body = { choice, text: trimmed || undefined, files: files.length ? files : undefined, session_id: to.sessionId };
+      await to.sent(client.call("answer", { params: { id: q.id }, body }));
     });
 
   const dismiss = () =>
@@ -85,6 +85,7 @@ export function QuestionCard(props: {
         style={[styles.input, { color: colors.text, borderColor: colors.line }]}
       />
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
+      <RecipientLine {...to.line} />
       {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
       {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
@@ -93,7 +94,7 @@ export function QuestionCard(props: {
           kind="primary"
           onPress={() => void send()}
           busy={busy}
-          disabled={!choice && !text.trim() && !ph.photos.length}
+          disabled={(!choice && !text.trim() && !ph.photos.length) || to.blocked}
         />
         <Button title="Dismiss" onPress={() => void dismiss()} disabled={busy} />
       </View>

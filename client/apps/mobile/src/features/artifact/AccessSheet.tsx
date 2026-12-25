@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import { grantLabel, sessionName } from "@cadenza/app-state";
-import type { ArtifactAccess, Grant, Machine, Session } from "@cadenza/app-transport/api";
-import { useShell } from "../../app/shell";
+import type { ArtifactAccess, Machine, Session } from "@cadenza/app-transport/api";
+import { useLibrary, useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Sheet } from "../../ui/Sheet";
 import { CellGroup } from "../../ui/CellGroup";
@@ -13,6 +12,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { MONO, useTheme } from "../../theme";
+import { AccessGrants, type AccessOf } from "./AccessGrants";
 
 /** The rules for one artifact (spec permission.go Rule*), with Follow the level first. */
 const RULES = [
@@ -21,15 +21,18 @@ const RULES = [
   { rule: "agents", label: "All your agents", hint: "Every agent on every CLI" },
 ] as const;
 
-/** Who can read this artifact, and the permissions given beyond its rule. */
-export function AccessSheet(props: { id: string | null; onClose: () => void }) {
+/** Who can read or edit this artifact: its rule, and the permissions given beyond it. */
+export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onClose: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
   const [access, setAccess] = useState<ArtifactAccess | null>(null);
   const [machines, setMachines] = useState<Machine[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [giving, setGiving] = useState(false);
+  const [level, setLevel] = useState<number>();
+  const row = useLibrary()
+    .libs.flatMap((l) => l.items)
+    .find((x) => x.id === props.id);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -41,11 +44,13 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
       client.call("artifact-access", { params: { id } }),
       client.call("machines"),
       client.call("sessions").catch(() => null),
+      client.call("access").catch(() => null),
     ]).then(
-      ([a, m, s]) => {
+      ([a, m, s, l]) => {
         setAccess(a);
         setMachines(m.machines);
         setSessions(s?.sessions ?? []);
+        setLevel(l?.level);
       },
       (err: unknown) => setError(errorText(err)),
     );
@@ -62,43 +67,12 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
     }
   }
 
-  const reload = async () => {
-    if (props.id) setAccess(await client.call("artifact-access", { params: { id: props.id } }));
+  const reload = async (): Promise<ArtifactAccess> => {
+    const now = await client.call("artifact-access", { params: { id: props.id ?? "" } });
+    setAccess(now);
+    return now;
   };
-  async function grant(scope: "machine" | "session", subject_id: string, name: string) {
-    if (!props.id) return;
-    try {
-      await client.call("grant-add", { body: { artifact_id: props.id, scope, subject_id } });
-      setGiving(false);
-      toast(`${name} can read this`);
-      await reload();
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-  async function revoke(g: Grant, name: string) {
-    try {
-      await client.call("grant-remove", { params: { id: g.id } });
-      toast(`${name} can't read this now`, () => void grant(g.scope === "machine" ? "machine" : "session", g.subject_id, name));
-      await reload();
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-  const names = { machines, sessions };
-  const nameOf = (g: Grant) => grantLabel(g, names);
-
   const a = access;
-  const others = a
-    ? [
-        ...machines
-          .filter((m) => !a.grants.some((g) => g.scope === "machine" && g.subject_id === m.id))
-          .map((m) => ({ scope: "machine" as const, id: m.id, name: `All on ${m.name}` })),
-        ...sessions
-          .filter((x) => !a.grants.some((g) => g.scope === "session" && g.subject_id === x.id))
-          .map((x) => ({ scope: "session" as const, id: x.id, name: sessionName(names, x.id) })),
-      ]
-    : [];
   return (
     <Sheet visible={props.id !== null} title="Who can read this" onClose={props.onClose} testID="access-sheet">
       {error ? <Text style={[styles.note, { color: colors.danger }]}>{error}</Text> : null}
@@ -138,52 +112,14 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
         </CellGroup>
       ) : null}
       {a ? (
-        <>
-          <SectionLabel inSheet>Also allowed</SectionLabel>
-          <CellGroup testID="also-allowed">
-            {a.grants.length ? (
-              a.grants.map((g) => (
-                <Cell
-                  key={g.id}
-                  icon={g.scope === "machine" ? "server" : "key"}
-                  title={nameOf(g)}
-                  sub={g.scope === "machine" ? "Any session on that CLI" : "This session"}
-                  right={
-                    <LinkButton
-                      label="Remove"
-                      danger
-                      accessibilityLabel={`Remove ${nameOf(g)}`}
-                      onPress={() => void revoke(g, nameOf(g))}
-                    />
-                  }
-                />
-              ))
-            ) : (
-              <Cell title="Nobody yet" />
-            )}
-            <Cell icon="plus" tone="add" title="Give access" onPress={() => setGiving((v) => !v)} testID="give-access" />
-          </CellGroup>
-          {giving ? (
-            <CellGroup testID="give-list">
-              {others.length ? (
-                others.map((o) => (
-                  <SheetItem
-                    key={`${o.scope}/${o.id}`}
-                    icon={o.scope === "machine" ? "server" : "key"}
-                    label={o.name}
-                    onPress={() => void grant(o.scope, o.id, o.name)}
-                  />
-                ))
-              ) : (
-                <Cell title="Every CLI and session can already read it" />
-              )}
-            </CellGroup>
-          ) : null}
-          <Text style={[styles.note, { color: colors.muted }]}>
-            Access covers future versions too. Removing it stops new reads right away; copies an agent already downloaded stay on its
-            machine.
-          </Text>
-        </>
+        <AccessGrants
+          access={a}
+          names={{ machines, sessions }}
+          level={level}
+          artifact={props.artifact ?? row ?? {}}
+          reload={reload}
+          onError={setError}
+        />
       ) : null}
     </Sheet>
   );

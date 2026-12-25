@@ -111,8 +111,6 @@ type ThreadRow struct {
 	MachineName string
 	Agent       string
 	Posts       int
-	// Holder is the session holding the thread, for who may continue it.
-	Holder Holder
 }
 
 // Summary converts a row to its wire form.

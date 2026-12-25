@@ -249,10 +249,13 @@ var Endpoints = append([]Endpoint{
 
 	// Who can read what (owner).
 	{Name: "access", Method: "GET", Path: "/api/v1/access", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "The access level: what agents can read without asking.", Output: AccessSettings{}},
+		Summary: "The access level: what agents can read without asking, and what they may edit without asking.", Output: AccessSettings{}},
 	{Name: "access-level", Method: "POST", Path: "/api/v1/access/level", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Set the access level. Explicit grants stay; the answer lists them.",
 		Input:   AccessLevelInput{}, Output: AccessLevelOutput{}},
+	{Name: "access-agents-edit", Method: "POST", Path: "/api/v1/access/agents-edit", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Set what your agents may edit without asking: only their own work, or each other's work too.",
+		Input:   AgentsEditInput{}, Output: AccessSettings{}},
 	{Name: "artifact-access", Method: "GET", Path: "/api/v1/artifacts/{id}/access", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Who can read one artifact, and whether agents see it listed.", Output: ArtifactAccess{}},
 	{Name: "artifact-access-set", Method: "POST", Path: "/api/v1/artifacts/{id}/access", Auth: AuthOwner, Guard: GuardOwnerOnly,

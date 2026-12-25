@@ -1130,7 +1130,6 @@ func (q *Queries) ListThreadsOpen(ctx context.Context, arg ListThreadsOpenParams
 const listThreadsOpenOnMachine = `-- name: ListThreadsOpenOnMachine :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -1147,27 +1146,24 @@ type ListThreadsOpenOnMachineParams struct {
 }
 
 type ListThreadsOpenOnMachineRow struct {
-	ID              string
-	OwnerID         string
-	SessionID       string
-	MachineID       string
-	Title           string
-	Status          string
-	NextSeq         int64
-	CreatedAt       int64
-	UpdatedAt       int64
-	ReadAt          int64
-	Author          string
-	Kind            string
-	Unpublished     bool
-	Summary         string
-	MachineName     string
-	Agent           string
-	HolderID        string
-	HolderLastUsed  int64
-	HolderRevokedAt sql.NullInt64
-	PostCount       int64
-	OpenQuestions   int64
+	ID            string
+	OwnerID       string
+	SessionID     string
+	MachineID     string
+	Title         string
+	Status        string
+	NextSeq       int64
+	CreatedAt     int64
+	UpdatedAt     int64
+	ReadAt        int64
+	Author        string
+	Kind          string
+	Unpublished   bool
+	Summary       string
+	MachineName   string
+	Agent         string
+	PostCount     int64
+	OpenQuestions int64
 }
 
 func (q *Queries) ListThreadsOpenOnMachine(ctx context.Context, arg ListThreadsOpenOnMachineParams) ([]ListThreadsOpenOnMachineRow, error) {
@@ -1196,9 +1192,6 @@ func (q *Queries) ListThreadsOpenOnMachine(ctx context.Context, arg ListThreadsO
 			&i.Summary,
 			&i.MachineName,
 			&i.Agent,
-			&i.HolderID,
-			&i.HolderLastUsed,
-			&i.HolderRevokedAt,
 			&i.PostCount,
 			&i.OpenQuestions,
 		); err != nil {
@@ -1362,43 +1355,6 @@ func (q *Queries) MarkDelivered(ctx context.Context, arg MarkDeliveredParams) (i
 	return result.RowsAffected()
 }
 
-const moveUndelivered = `-- name: MoveUndelivered :exec
-UPDATE replies SET session_id = ?1,
-  seq = CASE WHEN replies.seq <= ?2 THEN ?3 ELSE replies.seq END
-WHERE replies.owner_id = ?4 AND replies.thread_id = ?5 AND replies.delivered_at IS NULL
-  AND replies.session_id = ?6
-  AND NOT (replies.kind = 'answer' AND EXISTS (SELECT 1 FROM replies earlier WHERE earlier.owner_id = replies.owner_id
-    AND earlier.question_id = replies.question_id AND earlier.kind = 'answer' AND earlier.delivered_at IS NOT NULL))
-`
-
-type MoveUndeliveredParams struct {
-	ToSessionID   string
-	Cursor        int64
-	Seq           int64
-	OwnerID       string
-	ThreadID      string
-	FromSessionID string
-}
-
-// Adoption hands the undelivered replies of the session it replaces to the
-// new one; those for other agents that can edit stay theirs. Replies whose
-// sequence is at or behind the destination's acknowledged cursor get a
-// fresh delivery sequence (the adopting post or question's event number,
-// or above the cursor), so the session still receives them; newer ones
-// keep their place. A correction stays: only the session that got the
-// answer it corrects can redo what relied on it.
-func (q *Queries) MoveUndelivered(ctx context.Context, arg MoveUndeliveredParams) error {
-	_, err := q.db.ExecContext(ctx, moveUndelivered,
-		arg.ToSessionID,
-		arg.Cursor,
-		arg.Seq,
-		arg.OwnerID,
-		arg.ThreadID,
-		arg.FromSessionID,
-	)
-	return err
-}
-
 const openReviewQuestions = `-- name: OpenReviewQuestions :many
 SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, by_grant, ordinal, details FROM questions WHERE owner_id = ?1 AND thread_id = ?2
   AND status = 'open' AND review ORDER BY created_at, id
@@ -1499,7 +1455,9 @@ LEFT JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = ?1 AND s.id IN (
   SELECT q.session_id FROM questions q WHERE q.owner_id = ?1 AND q.thread_id = ?2
   UNION
-  SELECT p.session_id FROM replies p WHERE p.owner_id = ?1 AND p.thread_id = ?2)
+  SELECT p.session_id FROM replies p WHERE p.owner_id = ?1 AND p.thread_id = ?2
+  UNION
+  SELECT v.session_id FROM posts v WHERE v.owner_id = ?1 AND v.thread_id = ?2)
 `
 
 type ThreadSessionsParams struct {
@@ -1681,8 +1639,7 @@ func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) (int
 const versionsSeen = `-- name: VersionsSeen :one
 SELECT
   CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest_seq,
-  CAST(COALESCE(MAX(CASE WHEN session_id = ?1 THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq,
-  CAST(COALESCE(MAX(CASE WHEN session_id <> ?1 AND (by_grant OR session_id = '') THEN seq ELSE 0 END), 0) AS BIGINT) AS outside_seq
+  CAST(COALESCE(MAX(CASE WHEN session_id = ?1 THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq
 FROM posts WHERE owner_id = ?2 AND thread_id = ?3 AND NOT question
 `
 
@@ -1693,18 +1650,16 @@ type VersionsSeenParams struct {
 }
 
 type VersionsSeenRow struct {
-	LatestSeq  int64
-	OwnSeq     int64
-	OutsideSeq int64
+	LatestSeq int64
+	OwnSeq    int64
 }
 
-// What a post is checked against: the artifact's latest version, the
-// session's own latest, and the latest by anyone but the sessions that held
-// the artifact (a session the owner let edit, or the owner). A post that is
-// only a question is no version of the content.
+// What a post is checked against: the artifact's latest version and the
+// session's own latest. A post that is only a question is no version of the
+// content.
 func (q *Queries) VersionsSeen(ctx context.Context, arg VersionsSeenParams) (VersionsSeenRow, error) {
 	row := q.db.QueryRowContext(ctx, versionsSeen, arg.SessionID, arg.OwnerID, arg.ThreadID)
 	var i VersionsSeenRow
-	err := row.Scan(&i.LatestSeq, &i.OwnSeq, &i.OutsideSeq)
+	err := row.Scan(&i.LatestSeq, &i.OwnSeq)
 	return i, err
 }

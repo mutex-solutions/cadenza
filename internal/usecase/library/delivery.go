@@ -34,7 +34,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	}
 	reps, ids := releasedReplies(reps, upTo)
 	// A session that can't edit an artifact any more gets nothing from it.
-	if reps, _, err = newReader(s.store, a).kept(ctx, reps); err != nil {
+	if reps, _, err = newReader(s.store, a, s.clock.Now()).kept(ctx, reps); err != nil {
 		return ResponsesOutput{}, err
 	}
 	out := ResponsesOutput{Items: make([]Response, 0, len(reps)), Cursor: cursor}
@@ -158,7 +158,7 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 // how many. Those of an artifact it can't edit any more stay undelivered: it
 // never read them.
 func deliverUpTo(ctx context.Context, r Repo, a Actor, unread []Reply, cursor int64, now time.Time) (int, error) {
-	kept, hidden, err := newReader(r, a).kept(ctx, unread)
+	kept, hidden, err := newReader(r, a, now).kept(ctx, unread)
 	if err != nil {
 		return 0, err
 	}

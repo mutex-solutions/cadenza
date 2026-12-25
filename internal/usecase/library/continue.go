@@ -101,11 +101,10 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 	return t, stillEditable(ctx, r, a, h, t)
 }
 
-// AgentThreads lists the open threads the agent may continue: its own, and
-// its agent's threads on the machine whose session ended or went idle (to
-// pick up after /clear). Threads it can only read are in `artifacts`.
-// It always makes the same two reads, the list and the policy, so its cost
-// doesn't depend on how many of the rows are other sessions'.
+// AgentThreads lists the open threads the agent may continue: its session's
+// own, and those a grant lets it edit. Threads it can only read are in
+// `artifacts`. It always makes the same two reads, the list and the policy,
+// so its cost doesn't depend on how many of the rows are other sessions'.
 func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error) {
 	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
 	if err != nil {
@@ -115,11 +114,9 @@ func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error)
 	if err != nil {
 		return ThreadList{}, err
 	}
-	now := s.clock.Now()
 	kept, listed := rows[:0], map[string]bool{}
 	for i := range rows {
-		t := &rows[i].Thread
-		if t.ContinuableBy(a, rows[i].Holder, now) && (t.owns(a) || p.Adoptable(t.Artifact())) {
+		if t := &rows[i].Thread; t.owns(a) {
 			kept, listed[t.ID] = append(kept, rows[i]), true
 		}
 	}

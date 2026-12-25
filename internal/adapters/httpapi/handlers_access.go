@@ -33,6 +33,7 @@ func (a *API) accessHandlers() map[string]handler {
 			}
 			return respond(w)(specmap.Result(specmap.AccessLevelOutputToSpec)(a.d.Permission.SetLevel(r.Context(), p.Owner, in.Level)))
 		},
+		"access-agents-edit": a.agentsEdit,
 		"artifact-access": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.ArtifactAccessToSpec)(a.d.Library.ArtifactAccess(r.Context(), p.Owner, r.PathValue("id"))))
 		},
@@ -84,6 +85,15 @@ func (a *API) accessHandlers() map[string]handler {
 			return done(w, a.d.Permission.RemoveMute(r.Context(), p.Owner, r.PathValue("id")))
 		},
 	}
+}
+
+// agentsEdit sets whether the owner's agents edit each other's work.
+func (a *API) agentsEdit(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	var in spec.AgentsEditInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	return respond(w)(specmap.Result(specmap.AccessSettingsToSpec)(a.d.Permission.SetAgentsEdit(r.Context(), p.Owner, in.AgentsEdit)))
 }
 
 // fileURL signs a download link: for the owner any stored file, for an

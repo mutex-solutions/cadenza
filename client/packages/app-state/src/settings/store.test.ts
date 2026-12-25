@@ -60,6 +60,23 @@ describe("SettingsStore", () => {
     expect(f.calls.at(-1)?.body).toEqual({ level: 1 });
   });
 
+  it("sets Agents may edit and returns the old choice; an older server has none", async () => {
+    const { s, f } = store({
+      "GET /api/v1/access": () => ({ body: { level: 2, agents_edit: "own" } }),
+      "POST /api/v1/access/agents-edit": () => ({ body: { level: 2, agents_edit: "each_other", grants: [] } }),
+    });
+    expect(s.getState().agentsEdit).toBeUndefined();
+    await s.load();
+    expect(s.getState().agentsEdit).toBe("own");
+    expect(await s.setAgentsEdit("each_other")).toBe("own");
+    expect(s.getState().agentsEdit).toBe("each_other");
+    expect(f.calls.at(-1)?.body).toEqual({ agents_edit: "each_other" });
+
+    const old = store({});
+    await old.s.load();
+    expect(old.s.getState().agentsEdit).toBeUndefined();
+  });
+
   it("pairs with a normalized code, then loads again", async () => {
     const { s, f } = store({ "POST /api/v1/pair/approve": () => ({ body: { machine_id: "m2", name: "vm-03" } }) });
     await s.pair("kq74xm", " vm-03 ");

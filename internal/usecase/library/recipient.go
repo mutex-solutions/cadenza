@@ -12,10 +12,9 @@ import (
 
 // Who gets what the owner sends, once several agents write to one artifact:
 // an answer goes to the session that asked, a comment to the session that
-// made that version. When that is another agent the owner let edit and it
-// can't edit any more, nothing is sent: the owner chooses a session that can.
-// What the artifact's own agent asked or made before it started again goes
-// to the session that holds the artifact.
+// made that version. When that session ended or can't edit any more, nothing
+// is sent: the owner chooses a session that can. No session gets what was
+// meant for another by itself, not even its agent's next one.
 
 // AgentRef names an agent session for the owner's apps.
 type AgentRef struct {
@@ -26,22 +25,14 @@ type AgentRef struct {
 	Ended bool `json:"ended,omitempty"`
 }
 
-// wanted is who a reply is for by default: the session that asked or made
-// the version, and whether the owner let that one edit (it is not of the
-// agent that holds the artifact).
-type wanted struct {
-	session string
-	byGrant bool
-}
-
 // recipient is the session a reply in t goes to: chosen when the owner named
-// one, else the wanted one while it can still edit, else the session that
-// holds t for what its own agent asked or made; "" on a canvas for the
-// owner's own versions. It is called with t locked, so a grant read here is
-// not removed before the reply is stored.
-func recipient(ctx context.Context, r Repo, t *Thread, w wanted, chosen string) (string, error) {
+// one, else wanted, the session that asked or made the version, while it can
+// still edit; "" on a canvas for the owner's own versions. A version nobody
+// is recorded for is its artifact's maker's. It is called with t locked, so
+// a grant read here is not removed before the reply is stored.
+func recipient(ctx context.Context, r Repo, t *Thread, now time.Time, wanted, chosen string) (string, error) {
 	if chosen != "" {
-		ok, err := writes(ctx, r, t, chosen)
+		ok, err := writes(ctx, r, t, now, chosen)
 		if err != nil {
 			return "", err
 		}
@@ -51,23 +42,32 @@ func recipient(ctx context.Context, r Repo, t *Thread, w wanted, chosen string) 
 		}
 		return chosen, nil
 	}
-	if w.session == "" || !w.byGrant {
-		return t.SessionID, nil
+	if wanted == "" {
+		wanted = t.SessionID
 	}
-	ok, err := writes(ctx, r, t, w.session)
+	if wanted == "" {
+		return "", nil
+	}
+	ok, err := writes(ctx, r, t, now, wanted)
 	if err != nil || ok {
-		return w.session, err
+		return wanted, err
 	}
-	return "", kernel.Conflict("the agent this is for can't edit the artifact any more, so nothing was sent").
+	return "", kernel.Conflict("the agent session this is for ended or can't edit the artifact any more, so nothing was sent").
 		WithFix("choose another agent to send it to; an older app can't: update it (API: session_id of one of the artifact's editors)").WithArtifact(t.ID)
 }
 
-// writes reports whether the session holds t or the owner lets it edit t.
-func writes(ctx context.Context, r Repo, t *Thread, sessionID string) (bool, error) {
-	if !t.OwnerMade() && sessionID == t.SessionID {
-		return true, nil
+// liveSince is the moment a session must have been used after to be live at
+// now: an unused key stops working.
+func liveSince(now time.Time) time.Time { return now.Add(-accessdomain.SessionKeyIdleTTL) }
+
+// writes reports whether the session can take a reply in t: it is live, and
+// it made t or the owner lets it edit t.
+func writes(ctx context.Context, r Repo, t *Thread, now time.Time, sessionID string) (bool, error) {
+	p, err := r.SessionPolicy(ctx, t.Owner, sessionID, t.ID, liveSince(now))
+	if err != nil || p == nil {
+		return false, err
 	}
-	return r.MayEdit(ctx, t.Owner, t.ID, sessionID)
+	return !t.OwnerMade() && sessionID == t.SessionID || p.MayEdit(t.Artifact()), nil
 }
 
 // refs looks agent sessions up once each, for one view.
@@ -115,9 +115,9 @@ type SessionName struct {
 	RevokedAt          *time.Time
 }
 
-// threadRefs names every session of one thread's questions and replies with
+// threadRefs names every session of one thread's posts, questions and replies with
 // one read; a session not among them is gone, so ended.
-func (s *Service) threadRefs(ctx context.Context, owner kernel.OwnerID, threadID string, qs []Question, reps []Reply) (*refs, error) {
+func (s *Service) threadRefs(ctx context.Context, owner kernel.OwnerID, threadID string, posts []Post, qs []Question, reps []Reply) (*refs, error) {
 	who := s.refs(owner)
 	names, err := s.store.ThreadSessions(ctx, owner, threadID)
 	if err != nil {
@@ -133,6 +133,9 @@ func (s *Service) threadRefs(ctx context.Context, owner kernel.OwnerID, threadID
 			who.seen[id] = &AgentRef{SessionID: id, Ended: true}
 		}
 	}
+	for i := range posts {
+		gone(posts[i].SessionID)
+	}
 	for i := range qs {
 		gone(qs[i].SessionID)
 	}
@@ -142,11 +145,9 @@ func (s *Service) threadRefs(ctx context.Context, owner kernel.OwnerID, threadID
 	return who, nil
 }
 
-// How a session comes to edit an artifact.
-const (
-	EditorMaker = "maker" // it holds the artifact
-	EditorGrant = "grant" // the owner let it
-)
+// EditorMaker is how a session edits what it made. The other ways are the
+// policy's: permissiondomain.EditGrant and EditSetting.
+const EditorMaker = "maker"
 
 // Editor is one agent session that can add versions to an artifact.
 type Editor struct {
@@ -157,8 +158,8 @@ type Editor struct {
 // ArtifactAccess is who can read and edit one artifact.
 type ArtifactAccess struct {
 	permission.ArtifactAccess
-	// Maker is the session that holds an agent's artifact: it edits without
-	// a grant. Absent on the owner's own work.
+	// Maker is the session that made an agent's artifact: it edits without
+	// asking. Absent on the owner's own work.
 	Maker *AgentRef
 	// Editors are all the sessions that can edit it now, the maker first:
 	// the ones a reply can be sent to.
@@ -176,22 +177,14 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, id s
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
-	who := s.refs(owner)
 	if t.Author == permissiondomain.AuthorAgent {
-		if out.Maker, err = who.of(ctx, t.SessionID); err != nil {
+		if out.Maker, err = s.refs(owner).of(ctx, t.SessionID); err != nil {
 			return ArtifactAccess{}, err
 		}
 		out.Editors = append(out.Editors, Editor{AgentRef: *out.Maker, By: EditorMaker})
 	}
-	for _, g := range acc.Grants {
-		if !g.CanEdit || out.Maker != nil && g.SubjectID == out.Maker.SessionID {
-			continue
-		}
-		ref, err := who.of(ctx, g.SubjectID)
-		if err != nil {
-			return ArtifactAccess{}, err
-		}
-		out.Editors = append(out.Editors, Editor{AgentRef: *ref, By: EditorGrant})
+	for _, e := range acc.Editors {
+		out.Editors = append(out.Editors, Editor{AgentRef: AgentRef{SessionID: e.SessionID, Agent: e.Agent, Machine: e.Machine}, By: e.By})
 	}
 	return out, nil
 }

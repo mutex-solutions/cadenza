@@ -6,6 +6,9 @@ type AccessSettings struct {
 	// NewReaders is how many agent sessions could read a new canvas of
 	// yours at this level, counted as ArtifactAccess.Readers.
 	NewReaders int `json:"new_readers"`
+	// AgentsEdit is what your agents may edit without asking: "own" (only
+	// what each session made) or "each_other" (each other's work too).
+	AgentsEdit string `json:"agents_edit"`
 }
 
 // AccessLevelOutput is the new level and every explicit grant, which the
@@ -25,6 +28,8 @@ type ArtifactAccess struct {
 	// Readers is how many agent sessions can read it while it is published:
 	// those that have not ended and were used in the last 30 days.
 	Readers int `json:"readers"`
+	// Editors are the live sessions that can edit it without having made it.
+	Editors []EditorSession `json:"-"`
 }
 
 // ArtifactAccessInput sets who can read one artifact and whether agents see

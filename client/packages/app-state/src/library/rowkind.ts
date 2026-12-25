@@ -93,7 +93,8 @@ export function accessLabel(it: RowItem): string {
  * session heading, so the row reads on its own.
  */
 export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
-  const who = agentLabel(it.agent);
+  // A server before 0.3.4 doesn't say who asks.
+  const who = agentLabel(it.asked_by ?? it.agent);
   // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the
   // server says it needs you; once you've answered, it's just finished.
   if (it.wants_ok || (it.status === "ready" && (it.needs_you || it.open_questions > 0)))

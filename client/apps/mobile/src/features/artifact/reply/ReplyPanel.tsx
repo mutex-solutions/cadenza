@@ -80,7 +80,7 @@ export function ReplyPanel(props: Props) {
               <QuestionCard
                 key={q.id}
                 q={q}
-                agent={view.thread.agent}
+                agent={q.asked_by?.agent ?? view.thread.agent}
                 latestPostId={lastPost?.id}
                 posts={view.posts}
                 colors={colors}

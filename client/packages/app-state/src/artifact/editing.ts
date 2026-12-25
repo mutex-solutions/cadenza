@@ -64,13 +64,19 @@ export function makerRow(access: { maker?: AgentRef }): { who: string; what: str
   return { who: agentOn(maker), what: maker.ended ? "made it · session ended" : "made it · can edit" };
 }
 
-/** The sessions that edit without a permission of their own, because Settings lets agents edit each other's work. */
+/** How many sessions that edit by the setting get a row of their own. */
+const SETTING_ROWS = 20;
+
+/**
+ * The sessions that edit without a permission of their own, because Settings lets agents edit each other's work: the
+ * latest used first, the rest as one row.
+ */
 export function settingEditors(access: Pick<EditAccess, "editors">): { session_id: string; who: string; what: string }[] {
-  return (access.editors ?? []).flatMap((e) =>
-    e.by === "setting" && e.session_id && !e.ended
-      ? [{ session_id: e.session_id, who: agentOn(e), what: "can edit · agents edit each other's work" }]
-      : [],
-  );
+  const what = "can edit · agents edit each other's work";
+  const all = choicesOf((access.editors ?? []).filter((e) => e.by === "setting"));
+  const rows = all.slice(0, SETTING_ROWS).map((e) => ({ session_id: e.session_id, who: e.label, what }));
+  const more = all.length - rows.length;
+  return more ? [...rows, { session_id: "more", who: `${more} more ${more === 1 ? "session" : "sessions"}`, what }] : rows;
 }
 
 /**
@@ -157,7 +163,7 @@ function choicesOf(editors: readonly AgentRef[]): { session_id: string; label: s
 /** Why the agent something is for can't get it, or nothing when it can. The server may know a session without its name. */
 function whyNot(to: AgentRef, editors: readonly AgentRef[] | undefined): string | undefined {
   const who = to.agent ? agentOn(to) : "That agent";
-  if (to.ended) return `${who} is gone.`;
+  if (to.ended || editors?.some((e) => e.session_id === to.session_id && e.ended)) return `${who} is gone.`;
   // Not loaded yet, or from a server that doesn't list who can edit.
   if (!editors || editors.some((e) => e.session_id === to.session_id && !e.ended)) return undefined;
   return `${who} can't edit this any more.`;

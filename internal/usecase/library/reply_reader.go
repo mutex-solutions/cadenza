@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -16,10 +17,13 @@ import (
 type reader struct {
 	r      Repo
 	a      Actor
+	now    time.Time
 	thread map[string]bool
 }
 
-func newReader(r Repo, a Actor) *reader { return &reader{r: r, a: a, thread: map[string]bool{}} }
+func newReader(r Repo, a Actor, now time.Time) *reader {
+	return &reader{r: r, a: a, now: now, thread: map[string]bool{}}
+}
 
 // gets reports whether the session still gets replies in the artifact. A
 // deleted artifact changes nothing: its replies are as they were.
@@ -34,13 +38,9 @@ func (x *reader) gets(ctx context.Context, threadID string) (bool, error) {
 	case err != nil:
 		return false, err
 	default:
-		if ok, err = writes(ctx, x.r, t, x.a.SessionID); err != nil {
+		if ok, err = writes(ctx, x.r, t, x.now, x.a.SessionID); err != nil {
 			return false, err
 		}
-		// A session on the computer of the agent that made it can take the
-		// artifact over, and the one it was taken over from keeps what was
-		// sent to it: for those, nothing was taken away.
-		ok = ok || !t.OwnerMade() && t.MachineID == x.a.MachineID
 	}
 	x.thread[threadID] = ok
 	return ok, nil

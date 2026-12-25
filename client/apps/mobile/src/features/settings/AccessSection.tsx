@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { ACCESS_LEVELS, grantedArtifacts, levelChangedMessage, narrowingNote } from "@cadenza/app-state";
+import {
+  ACCESS_LEVELS,
+  AGENTS_EDIT,
+  agentsEditChangedMessage,
+  agentsEditOf,
+  agentsEditTitle,
+  grantedArtifacts,
+  levelChangedMessage,
+  narrowingNote,
+} from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Cell } from "../../ui/Cell";
@@ -18,6 +27,8 @@ export function AccessSection(props: { title: string }) {
   const { client } = useApp();
   const { toast } = useShell();
   const [level, setLevel] = useState<number | null>(null);
+  // Nothing on a server that doesn't know the choice: then it isn't shown.
+  const [agentsEdit, setAgentsEdit] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -29,6 +40,7 @@ export function AccessSection(props: { title: string }) {
     client.call("access").then(
       (a) => {
         setLevel(a.level);
+        setAgentsEdit(agentsEditOf(a));
         setLoadError("");
       },
       (e: unknown) => setLoadError(errorText(e)),
@@ -45,6 +57,20 @@ export function AccessSection(props: { title: string }) {
       // Narrowing keeps what you allowed by hand: say how many stay readable.
       const grants = was !== null && n < was ? await client.call("grants").catch(() => null) : null;
       setKept(was !== null && grants ? narrowingNote(was, n, grantedArtifacts(grants.grants)) : null);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickEdit(value: string, undo = false) {
+    setBusy(true);
+    setError("");
+    try {
+      const was = agentsEdit;
+      setAgentsEdit(agentsEditOf(await client.call("access-agents-edit", { body: { agents_edit: value } })));
+      if (!undo && was) toast(agentsEditChangedMessage(value), () => void pickEdit(was, true));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -78,6 +104,24 @@ export function AccessSection(props: { title: string }) {
           <Note>{kept}</Note>
           <LinkButton label="Review" onPress={() => setReviewing("kept")} testID="review-kept" />
         </View>
+      ) : null}
+      {agentsEdit ? (
+        <>
+          <SectionLabel>{agentsEditTitle}</SectionLabel>
+          <CellGroup testID="agents-edit">
+            {AGENTS_EDIT.map((c) => (
+              <Cell
+                key={c.value}
+                role="radio"
+                title={c.title}
+                sub={c.help}
+                checked={agentsEdit === c.value}
+                disabled={busy}
+                onPress={() => agentsEdit !== c.value && void pickEdit(c.value)}
+              />
+            ))}
+          </CellGroup>
+        </>
       ) : null}
       {error ? <Note tone="error">{error}</Note> : null}
       <PermissionsSheet

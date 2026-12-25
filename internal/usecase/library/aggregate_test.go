@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -92,48 +91,6 @@ func TestThreadUnread(t *testing.T) {
 	}
 }
 
-// Reading never implies writing: only the holding session continues a
-// thread, or the same agent on the same machine once the holder is revoked
-// or idle for AdoptAfterIdle (the /clear case).
-func TestContinuableBy(t *testing.T) {
-	th := NewThread(actor("s_1"), "x", t0)
-	now := t0.Add(time.Hour)
-	live := Holder{Found: true, Agent: "claude-code", LastUsed: now.Add(-time.Minute)}
-	idle := Holder{Found: true, Agent: "claude-code", LastUsed: now.Add(-AdoptAfterIdle)}
-	revoked := Holder{Found: true, Agent: "claude-code", Revoked: true, LastUsed: now}
-	other := actor("s_2")
-	codex := other
-	codex.Agent = "codex"
-	elsewhere := other
-	elsewhere.MachineID = "m_2"
-	stranger := other
-	stranger.Owner = "o_2"
-	canvas := *th
-	canvas.Author = permissiondomain.AuthorOwner
-	cases := []struct {
-		name string
-		th   *Thread
-		a    Actor
-		h    Holder
-		want bool
-	}{
-		{"the holder", th, actor("s_1"), live, true},
-		{"another session while the holder is live", th, other, live, false},
-		{"the same agent after /clear (holder idle)", th, other, idle, true},
-		{"the same agent once the holder is revoked", th, other, revoked, true},
-		{"another agent kind, holder idle", th, codex, idle, false},
-		{"another machine, holder idle", th, elsewhere, idle, false},
-		{"another owner", th, stranger, idle, false},
-		{"an unknown holder", th, other, Holder{}, false},
-		{"the owner's canvas", &canvas, actor("s_1"), live, false},
-	}
-	for _, c := range cases {
-		if got := c.th.ContinuableBy(c.a, c.h, now); got != c.want {
-			t.Errorf("%s: %v, want %v", c.name, got, c.want)
-		}
-	}
-}
-
 func TestThreadSummaryClearedOnActivity(t *testing.T) {
 	th := NewThread(actor("s_1"), "x", t0)
 	th.Summary = "finished"
@@ -162,17 +119,6 @@ func TestThreadSummaryClearedOnActivity(t *testing.T) {
 		if th.Summary != "" {
 			t.Errorf("%s left summary %q", name, th.Summary)
 		}
-	}
-}
-
-func TestThreadAdoption(t *testing.T) {
-	th := NewThread(actor("s_1"), "x", t0)
-	other := actor("s_2")
-	if th.Adopt(actor("s_1")) {
-		t.Fatal("adopting your own thread is a no-op")
-	}
-	if !th.Adopt(other) || th.SessionID != "s_2" {
-		t.Fatal("adopt failed")
 	}
 }
 

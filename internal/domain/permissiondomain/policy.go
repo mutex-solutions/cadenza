@@ -25,28 +25,56 @@ func (d Decision) String() string {
 	return "unseen"
 }
 
-// Policy is everything that decides what one agent session may read: the
-// level, the owner's settings and the grants that name the session or its
-// machine. It is loaded in one query and then answers for any number of
-// artifacts, so a list costs the same as a single check.
+// Policy is everything that decides what one agent session may read and
+// edit: the level, the owner's settings, the grants that name the session or
+// its machine, whether agents may edit each other's work, and the artifacts
+// the owner refused the session to edit. It is loaded in one query and then
+// answers for any number of artifacts, so a list costs the same as a single
+// check.
 type Policy struct {
-	viewer   Viewer
-	level    Level
-	settings map[string]Setting
-	grants   map[string][]Grant // by artifact id
+	viewer     Viewer
+	level      Level
+	agentsEdit AgentsEdit
+	settings   map[string]Setting
+	grants     map[string][]Grant // by artifact id
+	refused    map[string]bool    // by artifact id
+}
+
+// PolicyData is what storage holds of a policy. It may hold more than one
+// viewer needs: NewPolicy keeps that viewer's part.
+type PolicyData struct {
+	Level      Level
+	AgentsEdit AgentsEdit
+	Settings   []Setting
+	Grants     []Grant
+	// Refused are the requests to edit the owner said no to (Don't allow or
+	// View only). They stand until the owner lets the session edit it.
+	Refused []Refusal
+}
+
+// Refusal is the owner's no to one session editing one artifact.
+type Refusal struct {
+	ArtifactID string
+	SessionID  string
 }
 
 // NewPolicy builds the policy for v. Settings and grants that are not v's
 // owner's, or grants for someone else, are ignored, so a store that returns
 // too much can only make the answer stricter.
-func NewPolicy(v Viewer, level Level, settings []Setting, grants []Grant) *Policy {
-	p := &Policy{viewer: v, level: level, settings: map[string]Setting{}, grants: map[string][]Grant{}}
-	for _, s := range settings {
+func NewPolicy(v Viewer, d PolicyData) *Policy {
+	p := &Policy{viewer: v, level: d.Level, agentsEdit: d.AgentsEdit, settings: map[string]Setting{}, grants: map[string][]Grant{},
+		refused: map[string]bool{}}
+	for _, s := range d.Settings {
 		p.settings[s.ArtifactID] = s
 	}
-	for _, g := range grants {
+	for _, g := range d.Grants {
 		if g.Covers(v, g.ArtifactID) {
 			p.grants[g.ArtifactID] = append(p.grants[g.ArtifactID], g)
+		}
+	}
+	for _, r := range d.Refused {
+		if r.SessionID == v.SessionID {
+			p.refused[r.ArtifactID] = true
 		}
 	}
 	return p
@@ -78,18 +106,6 @@ func (p *Policy) Decide(a Artifact) Decision {
 	return Ask
 }
 
-// Adoptable reports whether the policy lets the viewer take over a, another
-// session's thread (the same agent after /clear): it must see it, and the
-// owner must not have hidden it or set it to "Only you". Those need the
-// owner to lift the setting first.
-func (p *Policy) Adoptable(a Artifact) bool {
-	if p.Decide(a) == Unseen {
-		return false
-	}
-	s := p.settings[a.ID]
-	return !s.Hidden && s.Rule.Kind() != RuleOwnerOnly
-}
-
 func (p *Policy) granted(artifactID string) bool {
 	for _, g := range p.grants[artifactID] {
 		if g.Covers(p.viewer, artifactID) {
@@ -99,21 +115,40 @@ func (p *Policy) granted(artifactID string) bool {
 	return false
 }
 
-// MayEdit reports whether the owner lets the viewer's session add versions
-// to a: a grant for that session with CanEdit, on an artifact it can see.
-// Reading never gives it: no level, rule or other grant does. Whether the
-// session made a itself is the library's to know.
-func (p *Policy) MayEdit(a Artifact) bool {
+// How the viewer's session comes to edit an artifact it did not make.
+const (
+	EditNo      = ""
+	EditGrant   = "grant"   // the owner let this session edit it
+	EditSetting = "setting" // the owner's agents may edit each other's work
+)
+
+// EditBy says whether the owner lets the viewer's session add versions to a,
+// which it can read, and how. In order: a grant for that session decides, Can
+// edit or Can view; then the owner's no to its request to edit; then the
+// setting, for an agent's work only (the owner's canvas always needs a
+// grant). Reading alone never gives it. Whether the session made a itself is
+// the library's to know.
+func (p *Policy) EditBy(a Artifact) string {
 	if !a.Editable || p.Decide(a) != Read {
-		return false
+		return EditNo
 	}
 	for _, g := range p.grants[a.ID] {
-		if g.CanEdit && g.Scope == ScopeSession && g.SubjectID == p.viewer.SessionID {
-			return true
+		if g.Scope == ScopeSession && g.SubjectID == p.viewer.SessionID {
+			if g.CanEdit {
+				return EditGrant
+			}
+			return EditNo
 		}
 	}
-	return false
+	if p.agentsEdit == AgentsEditEachOther && a.Author == AuthorAgent && !p.refused[a.ID] {
+		return EditSetting
+	}
+	return EditNo
 }
+
+// MayEdit reports whether the owner lets the viewer's session add versions
+// to a (see EditBy).
+func (p *Policy) MayEdit(a Artifact) bool { return p.EditBy(a) != EditNo }
 
 // Editable lists the artifacts a grant lets the viewer's session edit.
 func (p *Policy) Editable() []string {

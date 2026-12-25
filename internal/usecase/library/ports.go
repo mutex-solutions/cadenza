@@ -91,16 +91,13 @@ type Repo interface {
 	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
 	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.
 	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
-	// MoveUndelivered hands a thread's undelivered replies for one session to
-	// another with a fresh delivery sequence, so a session already past the
-	// old numbers still receives them. A correction stays with the session
-	// that got the answer it corrects.
-	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, fromSessionID, toSessionID string) error
 	// VersionsSeen is what the session knows of the thread's versions
 	// without saying so.
 	VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (VersionsSeen, error)
-	// MayEdit reports whether a grant lets the session edit the artifact.
-	MayEdit(ctx context.Context, owner kernel.OwnerID, artifactID, sessionID string) (bool, error)
+	// SessionPolicy is what decides the reads and edits of one session for
+	// one artifact; nil, which allows nothing, when the session is revoked,
+	// its machine removed, or it was not used after usedSince.
+	SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error)
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).
 	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
@@ -215,7 +212,7 @@ type Permissions interface {
 }
 
 // Sessions finds agent sessions: the access context's service, wired in by
-// the server. Who may continue a thread depends on its holding session.
+// the server.
 type Sessions interface {
 	// Session returns one agent session, revoked or not, or a NotFound error.
 	Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)

@@ -94,6 +94,7 @@ type RowExtras struct {
 	WantsPublish  string        `json:"wants_publish,omitempty"`
 	WantsOK       bool          `json:"wants_ok,omitempty"`
 	ArchivedBy    *ArchivedBy   `json:"archived_by,omitempty"`
+	AskedBy       string        `json:"asked_by,omitempty"`
 }
 
 // RowFiles sums up an upload's files, or the files an agent posted as they

@@ -296,9 +296,9 @@ func replyGrantRows(t *testing.T, s Store, artifact string) []permissiondomain.G
 
 func replyPolicyGrants(t *testing.T, s Store, v permissiondomain.Viewer, artifact string) int {
 	t.Helper()
-	_, _, grants, err := s.Permission().PolicyFor(ctx, v, artifact)
+	d, err := s.Permission().PolicyFor(ctx, v, artifact)
 	must(t, err)
-	return len(grants)
+	return len(d.Grants)
 }
 
 func replyGrantIDs(grants []permissiondomain.Grant) []string {

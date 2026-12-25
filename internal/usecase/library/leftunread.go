@@ -37,8 +37,8 @@ func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, erro
 	unread := unreadElsewhere{s: s, a: a, near: map[string]bool{}, bySession: map[string]map[string]bool{}}
 	var held []*Thread
 	for i := range rows {
-		t, h := &rows[i].Thread, rows[i].Holder
-		if t.owns(a) || t.Author != permissiondomain.AuthorAgent || !h.Found || h.Agent != a.Agent {
+		t := &rows[i].Thread
+		if t.owns(a) || t.Author != permissiondomain.AuthorAgent || t.SessionID == "" {
 			continue
 		}
 		if has, err := unread.in(ctx, t); err != nil {
@@ -79,8 +79,8 @@ func (w workplace) near(o workplace) bool {
 	return w.repo != "" && w.repo == o.repo || w.cwd != "" && w.cwd == o.cwd
 }
 
-// unreadElsewhere asks each session near a's once which artifacts hold a
-// reply it has not read.
+// unreadElsewhere asks each session of a's agent near a's once which
+// artifacts hold a reply it has not read.
 type unreadElsewhere struct {
 	s         *Service
 	a         Actor
@@ -125,11 +125,12 @@ func (u *unreadElsewhere) isNear(ctx context.Context, sessionID string) (bool, e
 		}
 		u.own = &own
 	}
-	other, err := u.workplace(ctx, sessionID)
-	if err != nil {
+	as, err := u.s.sessions.Session(ctx, u.a.Owner, sessionID)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return false, err
 	}
-	u.near[sessionID] = u.own.near(other)
+	// A session that is gone from the list, or another agent's, is not this agent's earlier one.
+	u.near[sessionID] = err == nil && as.Agent == u.a.Agent && u.own.near(workplace{cwd: as.Cwd, repo: as.Repo})
 	return u.near[sessionID], nil
 }
 

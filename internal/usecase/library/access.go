@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -69,19 +70,15 @@ func decide(p *permissiondomain.Policy, t *Thread) permissiondomain.Decision {
 }
 
 // errNeedPolicy says a call reached a thread that is not the session's own
-// (or none): the permission policy and the holding session must decide, so
-// the caller loads them and runs the call again (see checked).
+// (or none): the permission policy must decide, so the caller loads it and
+// runs the call again (see checked).
 var errNeedPolicy = errors.New("library: the permission policy must decide")
 
 // gate is what decides whether an agent may continue a thread. On the first
-// run it has nothing loaded and passes only the session's own threads,
-// noting the holders of any others; the second run has the policy and those
-// holders.
+// run it has nothing loaded and passes only the session's own threads; the
+// second run has the policy.
 type gate struct {
-	policy  *permissiondomain.Policy
-	holders map[string]Holder // by session id
-	need    []string          // first run: holders to look up
-	now     time.Time
+	policy *permissiondomain.Policy
 }
 
 func (g *gate) loaded() bool { return g.policy != nil }
@@ -89,11 +86,10 @@ func (g *gate) loaded() bool { return g.policy != nil }
 // checked runs fn first with nothing loaded, which is all it needs while it
 // reaches only the session's own work, the common case. If fn reaches
 // anything else it returns errNeedPolicy before writing, and runs again with
-// the policy for hint ("" for every artifact) and the holders it noted. A
-// missing thread takes the second run too, so it costs what a hidden one does.
+// the policy for hint ("" for every artifact). A missing thread takes the
+// second run too, so it costs what a hidden one does.
 func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(g *gate) error) error {
-	first := &gate{now: s.clock.Now()}
-	err := fn(first)
+	err := fn(&gate{})
 	if !errors.Is(err, errNeedPolicy) {
 		return err
 	}
@@ -104,44 +100,12 @@ func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(g *
 	if err != nil {
 		return err
 	}
-	holders, err := s.holders(ctx, a.Owner, first.need)
-	if err != nil {
-		return err
-	}
-	err = fn(&gate{policy: p, holders: holders, now: first.now})
-	if errors.Is(err, errNeedPolicy) {
-		return kernel.Conflict("the artifact changed hands while you posted").WithFix("try again")
-	}
-	return err
+	return fn(&gate{policy: p})
 }
 
-// holders looks up the sessions holding the threads a call reached. With
-// none it still makes one lookup, so a missing thread costs what another
-// session's does.
-func (s *Service) holders(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string]Holder, error) {
-	if len(ids) == 0 {
-		ids = []string{""}
-	}
-	out := map[string]Holder{}
-	for _, id := range ids {
-		if _, done := out[id]; done {
-			continue
-		}
-		as, err := s.sessions.Session(ctx, owner, id)
-		switch {
-		case kernel.Is(err, kernel.KindNotFound):
-			out[id] = Holder{}
-		case err != nil:
-			return nil, err
-		default:
-			out[id] = Holder{Found: true, Agent: as.Agent, Revoked: as.RevokedAt != nil, LastUsed: as.LastUsedAt}
-		}
-	}
-	return out, nil
-}
-
-// owns reports whether t is a's own work: a session always reads and
-// continues it.
+// owns reports whether t is a's own work: the session that made it always
+// reads and continues it. No other session does by itself, not even its
+// agent's next one on the same machine: that one asks, like any other.
 func (t *Thread) owns(a Actor) bool {
 	return t.Owner == a.Owner && t.Author == permissiondomain.AuthorAgent && t.SessionID == a.SessionID
 }
@@ -150,35 +114,21 @@ func (t *Thread) owns(a Actor) bool {
 type hand int
 
 const (
-	handOwn   hand = iota + 1 // the thread is the session's
-	handAdopt                 // its agent's earlier session's, after /clear
-	handEdit                  // the owner let this session edit it
+	handOwn  hand = iota + 1 // the thread is the session's
+	handEdit                 // the owner lets this session edit it
 )
 
 // mayWrite checks that the agent may write to t, the thread it named by id
-// (post, ask, done, answer a comment, wait), and says how: its own, its
-// agent's earlier session's after /clear (Thread.ContinuableBy), or one the
-// owner let this session edit. Reading never implies writing. Hidden or
-// missing is "not found"; listed but not readable says so; readable but
-// another session's says how to ask.
+// (post, ask, done, answer a comment, wait), and says how: its own, or one
+// the owner lets this session edit (a grant, or the account's setting).
+// Reading never implies writing. Hidden or missing is "not found"; listed
+// but not readable, and readable but another session's, say how to ask.
 func mayWrite(g *gate, a Actor, t *Thread, id string) (hand, error) {
 	if t != nil && t.owns(a) {
 		return handOwn, nil
 	}
 	if !g.loaded() {
-		if t != nil {
-			g.need = append(g.need, t.SessionID)
-		}
 		return 0, errNeedPolicy
-	}
-	if t != nil && t.SessionID != "" {
-		h, ok := g.holders[t.SessionID]
-		if !ok {
-			return 0, errNeedPolicy // the thread changed hands between the runs
-		}
-		if t.ContinuableBy(a, h, g.now) && g.policy.Adoptable(t.Artifact()) {
-			return handAdopt, nil
-		}
 	}
 	if t != nil && g.policy.MayEdit(t.Artifact()) {
 		return handEdit, nil
@@ -187,13 +137,9 @@ func mayWrite(g *gate, a Actor, t *Thread, id string) (hand, error) {
 	case permissiondomain.Unseen:
 		return 0, permission.NotFound(id)
 	case permissiondomain.Ask:
-		return 0, permission.NotReadable(id)
+		return 0, notYours("artifact", id, t, false)
 	}
-	if !t.editable() {
-		return 0, kernel.Forbidden("artifact %s is a file your human added, which agents can't change", id).
-			WithFix("post without --artifact, which starts a new artifact")
-	}
-	return 0, notYours("artifact", id)
+	return 0, notYours("artifact", id, t, true)
 }
 
 // continuable is mayWrite for a caller that doesn't need to know how.
@@ -209,8 +155,9 @@ func stillEditable(ctx context.Context, r Repo, a Actor, h hand, t *Thread) erro
 	if h != handEdit {
 		return nil
 	}
-	ok, err := r.MayEdit(ctx, a.Owner, t.ID, a.SessionID)
-	if err != nil || ok {
+	// The caller's key was checked for this request: no idle limit here.
+	p, err := r.SessionPolicy(ctx, t.Owner, a.SessionID, t.ID, time.Time{})
+	if err != nil || p.MayEdit(t.Artifact()) {
 		return err
 	}
 	return kernel.Forbidden("your human took editing of artifact %s away", t.ID).
@@ -237,13 +184,30 @@ func within(g *gate, a Actor, t *Thread, what, id string) error {
 	case kernel.Is(err, kernel.KindNotFound):
 		return kernel.NotFound("%s %s not found", what, id)
 	}
-	return notYours(what, id)
+	return notYours(what, id, t, decide(g.policy, t) == permissiondomain.Read)
 }
 
-// notYours is the error for writing to what another agent session holds.
-func notYours(what, id string) error {
-	return kernel.Forbidden("%s %s belongs to another agent session; you can read it, not edit it", what, id).
-		WithFix("ask your human: `cadenza open <artifact id> --edit --reason \"…\"`; or post without --artifact, which starts a new artifact")
+// notYours is the error for writing to t, or to the question, reply or post
+// id in it, which the session may not edit: it says whose t is and how to ask.
+func notYours(what, id string, t *Thread, readable bool) error {
+	if !t.editable() {
+		return kernel.Forbidden("artifact %s is a file your human added, which agents can't change", t.ID).
+			WithFix("post without --artifact, which starts a new artifact")
+	}
+	where := "artifact " + t.ID
+	if what != "artifact" {
+		where = fmt.Sprintf("%s %s is in artifact %s, which", what, id, t.ID)
+	}
+	whose := "was made in another agent session (a new session after /clear counts as another)"
+	if t.OwnerMade() {
+		whose = "is your human's canvas"
+	}
+	can := "you can read it, not edit it"
+	if !readable {
+		can = "you can't read or edit it yet"
+	}
+	return kernel.Forbidden("%s %s; %s", where, whose, can).
+		WithFix("ask your human: `cadenza open %s --edit --reason \"…\"` (CLI 0.3.4 or newer); or post without --artifact, which starts a new artifact", t.ID)
 }
 
 // threadOf is the thread a question is in, "" for none.

@@ -5,8 +5,12 @@ import { fakeClient, InSource } from "../../test/source";
 import { AccessSection } from "./AccessSection";
 import { screenReaderProblems } from "../../test/a11y";
 
-async function show(access: { level: number } | Error) {
-  const { client, call } = fakeClient({ access, "access-level": ({ body }: { body: { level: number } }) => body });
+async function show(access: { level: number; agents_edit?: string } | Error) {
+  const { client, call } = fakeClient({
+    access,
+    "access-level": ({ body }: { body: { level: number } }) => body,
+    "access-agents-edit": ({ body }: { body: { agents_edit: string } }) => ({ level: 2, ...body }),
+  });
   const { Wrapper, shell } = shellOf([]);
   await render(
     <Wrapper>
@@ -35,6 +39,32 @@ describe("AccessSection", () => {
     expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/^3\. All agents' work/);
     expect(toast).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("chooses whether agents edit each other's work, and restores it from the toast", async () => {
+    const { call, toast } = await show({ level: 2, agents_edit: "own" });
+    expect(await screen.findAllByRole("radio")).toHaveLength(6);
+    expect(screen.getByText("Agents may edit")).toBeTruthy();
+    const checked = () => screen.getAllByRole("radio", { checked: true }).map((r) => r.props.accessibilityLabel ?? "");
+    expect(screen.getByRole("radio", { name: /^Only their own work/ })).toBeChecked();
+
+    await fireEvent.press(screen.getByRole("radio", { name: /^Each other's work too/ }));
+    expect(call).toHaveBeenCalledWith("access-agents-edit", { body: { agents_edit: "each_other" } });
+    expect(screen.getByRole("radio", { name: /^Each other's work too/ })).toBeChecked();
+    expect(checked()).toHaveLength(2);
+    expect(toast).toHaveBeenCalledWith("Agents edit each other's work too", expect.any(Function));
+
+    await act(toast.mock.calls[0]?.[1] as () => void);
+    expect(call).toHaveBeenLastCalledWith("access-agents-edit", { body: { agents_edit: "own" } });
+    expect(screen.getByRole("radio", { name: /^Only their own work/ })).toBeChecked();
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("leaves the choice out on a server that doesn't know it", async () => {
+    await show({ level: 2 });
+    expect(await screen.findAllByRole("radio")).toHaveLength(4);
+    expect(screen.queryByText("Agents may edit")).toBeNull();
   });
 
   it("shows the load error instead of offering a guessed level", async () => {

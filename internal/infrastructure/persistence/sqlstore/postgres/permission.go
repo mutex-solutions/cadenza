@@ -32,33 +32,93 @@ const (
 	policyLevel   = "level"
 	policySetting = "setting"
 	policyGrant   = "grant"
+	policyRefused = "refused"
 )
 
-func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.Level, []permissiondomain.Setting, []permissiondomain.Grant, error) {
+func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error) {
 	rows, err := r.q.PolicyRows(ctx, db.PolicyRowsParams{OwnerID: string(v.Owner), ArtifactID: artifactID,
 		SessionID: v.SessionID, MachineID: v.MachineID})
 	if err != nil {
-		return 0, nil, nil, wrap(err, "load access policy")
+		return permissiondomain.PolicyData{}, wrap(err, "load access policy")
 	}
-	level := permissiondomain.DefaultLevel
-	var settings []permissiondomain.Setting
-	var grants []permissiondomain.Grant
+	d := permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel, AgentsEdit: permissiondomain.AgentsEditOwn}
 	for _, x := range rows {
 		switch x.Kind {
 		case policyLevel:
-			level = permissiondomain.Level(x.Num)
+			d.Level, d.AgentsEdit = permissiondomain.Level(x.Num), permissiondomain.AgentsEdit(x.Rule)
 		case policySetting:
 			s, err := toSetting(db.ArtifactAccess{ArtifactID: x.ArtifactID, Rule: x.Rule, MachineID: x.Subject, Hidden: x.Num})
 			if err != nil {
-				return 0, nil, nil, err
+				return permissiondomain.PolicyData{}, err
 			}
-			settings = append(settings, s)
+			d.Settings = append(d.Settings, s)
 		case policyGrant:
-			grants = append(grants, toGrant(db.Grant{ID: x.ID, OwnerID: string(v.Owner), ArtifactID: x.ArtifactID, Scope: x.Rule,
+			d.Grants = append(d.Grants, toGrant(db.Grant{ID: x.ID, OwnerID: string(v.Owner), ArtifactID: x.ArtifactID, Scope: x.Rule,
 				SubjectID: x.Subject, Origin: x.Origin, RequestID: x.RequestID, CreatedAt: x.Num, CanEdit: x.CanEdit != 0}))
+		case policyRefused:
+			d.Refused = append(d.Refused, permissiondomain.Refusal{ArtifactID: x.ArtifactID, SessionID: x.Subject})
 		}
 	}
-	return level, settings, grants, nil
+	return d, nil
+}
+
+// SessionPolicy is the policy of one live session for one artifact; nil,
+// which allows nothing, when the session ended or its machine was removed.
+func (r *repo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error) {
+	machine, err := r.q.LiveSessionMachine(ctx, db.LiveSessionMachineParams{OwnerID: string(owner), SessionID: sessionID, Since: ms(usedSince)})
+	if err := notFound(err, "agent session"); err != nil {
+		if kernel.Is(err, kernel.KindNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	v := permissiondomain.Viewer{Owner: owner, MachineID: machine, SessionID: sessionID}
+	d, err := r.PolicyFor(ctx, v, artifactID)
+	if err != nil {
+		return nil, err
+	}
+	return permissiondomain.NewPolicy(v, d), nil
+}
+
+func (r *repo) LiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time) ([]permission.LiveSession, error) {
+	rows, err := r.q.ListLiveSessions(ctx, db.ListLiveSessionsParams{OwnerID: string(owner), Since: ms(since)})
+	if err != nil {
+		return nil, wrap(err, "list live sessions")
+	}
+	out := make([]permission.LiveSession, 0, len(rows))
+	for _, x := range rows {
+		out = append(out, permission.LiveSession{Viewer: permissiondomain.Viewer{Owner: owner, MachineID: x.MachineID, SessionID: x.ID},
+			Agent: x.Agent, Machine: x.MachineName})
+	}
+	return out, nil
+}
+
+func (r *repo) EditRefusals(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Refusal, error) {
+	ids, err := r.q.ListEditRefusals(ctx, db.ListEditRefusalsParams{OwnerID: string(owner), ArtifactID: artifactID})
+	if err != nil {
+		return nil, wrap(err, "list refused edit requests")
+	}
+	out := make([]permissiondomain.Refusal, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, permissiondomain.Refusal{ArtifactID: artifactID, SessionID: id})
+	}
+	return out, nil
+}
+
+func (r *repo) GetAgentsEdit(ctx context.Context, owner kernel.OwnerID) (permissiondomain.AgentsEdit, error) {
+	v, err := r.q.GetAgentsEdit(ctx, string(owner))
+	if err := notFound(err, "access level"); err != nil {
+		if kernel.Is(err, kernel.KindNotFound) {
+			return permissiondomain.AgentsEditOwn, nil
+		}
+		return "", err
+	}
+	return permissiondomain.AgentsEdit(v), nil
+}
+
+func (r *repo) SetAgentsEdit(ctx context.Context, owner kernel.OwnerID, v permissiondomain.AgentsEdit, at time.Time) error {
+	return wrap(r.q.SetAgentsEdit(ctx, db.SetAgentsEditParams{OwnerID: string(owner), Level: int64(permissiondomain.DefaultLevel),
+		AgentsEdit: string(v), UpdatedAt: ms(at)}), "set what agents may edit")
 }
 
 func (r *repo) GetLevel(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, error) {
@@ -191,12 +251,6 @@ func (r *repo) SetGrantEdit(ctx context.Context, owner kernel.OwnerID, id string
 		return kernel.NotFound("grant %s not found", id)
 	}
 	return nil
-}
-
-// MayEdit reports whether the owner lets the session edit the artifact.
-func (r *repo) MayEdit(ctx context.Context, owner kernel.OwnerID, artifactID, sessionID string) (bool, error) {
-	n, err := r.q.CountEditGrants(ctx, db.CountEditGrantsParams{OwnerID: string(owner), ArtifactID: artifactID, SessionID: sessionID})
-	return n > 0, wrap(err, "check the edit grant")
 }
 
 func (r *repo) DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error {
@@ -359,8 +413,8 @@ func (r *repo) OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID,
 	return toRequest(x), nil
 }
 
-func (r *repo) DeniedRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*permission.Request, error) {
-	x, err := r.q.DeniedAccessRequest(ctx, db.DeniedAccessRequestParams{OwnerID: string(owner), SessionID: sessionID, ArtifactID: artifactID})
+func (r *repo) DeniedRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, edit bool) (*permission.Request, error) {
+	x, err := r.q.DeniedAccessRequest(ctx, db.DeniedAccessRequestParams{OwnerID: string(owner), SessionID: sessionID, ArtifactID: artifactID, Wants: wants(edit)})
 	if err := notFound(err, "access request"); err != nil {
 		return nil, err
 	}

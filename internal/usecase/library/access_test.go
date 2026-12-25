@@ -2,8 +2,11 @@ package library_test
 
 import (
 	"context"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -53,8 +56,8 @@ func TestOwnWorkSkipsThePolicy(t *testing.T) {
 	if perms.loads != 2 {
 		t.Fatalf("another session's thread and a missing one each load the policy once, got %d", perms.loads)
 	}
-	f.Clock.Advance(library.AdoptAfterIdle)
-	if _, err := lib.Done(ctx, other, show.ThreadID, ""); err != nil {
-		t.Fatalf("after /clear the same agent continues: %v", err)
+	f.Clock.Advance(24 * time.Hour)
+	if _, err := lib.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "--edit") {
+		t.Fatalf("however long the first session is idle, another one has to ask: %v", err)
 	}
 }

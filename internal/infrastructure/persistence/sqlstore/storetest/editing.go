@@ -21,7 +21,10 @@ func editingTests() map[string]func(*testing.T, Store) {
 		"EditGrants":      testEditGrants,
 		"EditRequests":    testEditRequests,
 		"VersionsSeen":    testVersionsSeen,
-		"MoveOnlyOnes":    testMoveOnlyTheHoldersReplies,
+		"AgentsEdit":      testAgentsEdit,
+		"EditRefusals":    testEditRefusals,
+		"LiveSessions":    testLiveSessions,
+		"SessionPolicy":   testSessionPolicy,
 		"ThreadSessions":  testThreadSessions,
 		"EditRemoveRaces": testEditRemoveRaces,
 		"EditPostRaces":   testEditPostRaces,
@@ -52,20 +55,12 @@ func testEditGrants(t *testing.T, s Store) {
 	_, err = r.GrantFor(ctx, "o_2", "t_1", permissiondomain.ScopeSession, pv1.SessionID)
 	wantNotFound(t, err)
 
+	canvas := permissiondomain.Artifact{ID: "t_1", Owner: owner, Author: permissiondomain.AuthorOwner, Editable: true}
 	edits := func(v permissiondomain.Viewer) bool {
 		t.Helper()
-		ok, err := s.Library().MayEdit(ctx, v.Owner, "t_1", v.SessionID)
+		d, err := r.PolicyFor(ctx, v, "t_1")
 		must(t, err)
-		_, _, grants, err := r.PolicyFor(ctx, v, "t_1")
-		must(t, err)
-		inPolicy := false
-		for _, g := range grants {
-			inPolicy = inPolicy || g.CanEdit
-		}
-		if ok != inPolicy {
-			t.Fatalf("%s: MayEdit %v, the policy %v", v.SessionID, ok, inPolicy)
-		}
-		return ok
+		return permissiondomain.NewPolicy(v, d).MayEdit(canvas)
 	}
 	if !edits(pv1) || edits(pv2) || edits(permissiondomain.Viewer{Owner: "o_2", MachineID: pv1.MachineID, SessionID: pv1.SessionID}) {
 		t.Fatal("who edits: want s_1 only")
@@ -141,8 +136,7 @@ func addPost(t *testing.T, s Store, threadID string, seq int, sessionID string, 
 		SessionID: sessionID, RetryID: fmt.Sprintf("v%d", seq), CreatedAt: t0, BaseSeq: seq - 1, ByGrant: byGrant, ByAgent: "codex", ByMachine: "macbook"}))
 }
 
-// VersionsSeen tells a session's own versions from those of the sessions
-// that held the artifact and from those of anyone else.
+// VersionsSeen tells a session's own versions from everybody else's.
 func testVersionsSeen(t *testing.T, s Store) {
 	w := newEditWork(t, s, "Plan")
 	r := s.Library()
@@ -159,17 +153,20 @@ func testVersionsSeen(t *testing.T, s Store) {
 		t.Fatalf("a session that never posted: %+v", got)
 	}
 	_, next := seedOn(t, s, w.a.MachineID)
-	addPost(t, s, w.thread, 2, next, false)          // the maker's session after /clear
+	addPost(t, s, w.thread, 2, next, true)           // the maker's agent in a new session
 	addPost(t, s, w.thread, 3, w.ed.SessionID, true) // a session the owner let edit
 	addPost(t, s, w.thread, 4, "", false)            // the owner
 	// A post that is only a question is no version of the content.
 	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: w.thread, Seq: 5, Title: "t",
 		SessionID: w.ed.SessionID, RetryID: "q5", CreatedAt: t0, Question: true, ByGrant: true}))
-	if got := seen(next); got != (library.VersionsSeen{Latest: 4, Own: 2, Outside: 4}) {
-		t.Fatalf("the holder: %+v", got)
+	if got := seen(next); got != (library.VersionsSeen{Latest: 4, Own: 2}) {
+		t.Fatalf("the new session: %+v", got)
 	}
-	if got := seen(w.ed.SessionID); got != (library.VersionsSeen{Latest: 4, Own: 3, Outside: 4}) {
+	if got := seen(w.ed.SessionID); got != (library.VersionsSeen{Latest: 4, Own: 3}) {
 		t.Fatalf("the editor: %+v", got)
+	}
+	if got := seen(w.a.SessionID); got != (library.VersionsSeen{Latest: 4, Own: 1}) {
+		t.Fatalf("the maker, whose agent's next session posted: %+v", got)
 	}
 	posts, err := r.ListPosts(ctx, owner, w.thread)
 	must(t, err)
@@ -178,25 +175,6 @@ func testVersionsSeen(t *testing.T, s Store) {
 	}
 	if v, err := r.VersionsSeen(ctx, "o_2", w.thread, next); err != nil || v != (library.VersionsSeen{}) {
 		t.Fatalf("another account: %+v, %v", v, err)
-	}
-}
-
-// When an artifact changes hands, only what waited for the old holder
-// moves: an editor's answers stay its own.
-func testMoveOnlyTheHoldersReplies(t *testing.T, s Store) {
-	w := newEditWork(t, s, "Plan")
-	r := s.Library()
-	for id, session := range map[string]string{"r_holder": w.a.SessionID, "r_editor": w.ed.SessionID} {
-		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: w.thread, SessionID: session, Kind: librarydomain.ReplyNote,
-			Text: "see", Seq: 5, CreatedAt: t0}))
-	}
-	must(t, r.MoveUndelivered(ctx, owner, w.thread, w.a.SessionID, "s_next"))
-	holder, err := r.GetReply(ctx, owner, "r_holder")
-	must(t, err)
-	editor, err := r.GetReply(ctx, owner, "r_editor")
-	must(t, err)
-	if holder.SessionID != "s_next" || editor.SessionID != w.ed.SessionID || editor.Seq != 5 {
-		t.Fatalf("after the move: holder's to %s, editor's to %s (seq %d)", holder.SessionID, editor.SessionID, editor.Seq)
 	}
 }
 
@@ -273,8 +251,8 @@ func testEditRemoveRaces(t *testing.T, s Store) {
 			default:
 				t.Fatalf("%s, pair %d: post %v with %d versions stored", name, p, posts[p], len(stored))
 			}
-			if ok, err := s.Library().MayEdit(ctx, owner, w.thread, w.ed.SessionID); err != nil || ok {
-				t.Fatalf("%s, pair %d: it can still edit (%v)", name, p, err)
+			if storedMayEdit(t, s, w.thread, w.ed.SessionID) {
+				t.Fatalf("%s, pair %d: it can still edit", name, p)
 			}
 			_, err = lib.Show(ctx, w.ed, library.ShowInput{Title: "Plan", ThreadID: w.thread, RetryID: "after", BaseVersion: len(stored),
 				Attachments: noteData("after")})
@@ -294,14 +272,14 @@ func testUndeleteEditors(t *testing.T, s Store) {
 	g := w.allow(t, s)
 	lib := libraryOver(s.Library())
 	must(t, lib.Delete(ctx, owner, w.thread))
-	if ok, err := s.Library().MayEdit(ctx, owner, w.thread, w.ed.SessionID); err != nil || ok {
-		t.Fatalf("a deleted artifact is still edited (%v)", err)
+	if storedMayEdit(t, s, w.thread, w.ed.SessionID) {
+		t.Fatal("a deleted artifact is still edited")
 	}
 	must(t, lib.Restore(ctx, owner, w.thread))
 	got, err := s.Permission().GetGrant(ctx, owner, g.ID)
 	must(t, err)
-	if ok, err := s.Library().MayEdit(ctx, owner, w.thread, w.ed.SessionID); err != nil || !ok || !got.CanEdit {
-		t.Fatalf("after the undo: %+v (%v)", got, err)
+	if !storedMayEdit(t, s, w.thread, w.ed.SessionID) || !got.CanEdit {
+		t.Fatalf("after the undo: %+v", got)
 	}
 }
 

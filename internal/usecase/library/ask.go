@@ -225,12 +225,8 @@ type asked struct {
 	now      time.Time
 }
 
-// afterAsk moves waiting answers to a session that took the artifact over,
-// and closes what the new question replaces.
+// afterAsk closes what the new question replaces.
 func (s *Service) afterAsk(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, k asked) error {
-	if err := k.at.handOver(ctx, r, a); err != nil {
-		return err
-	}
 	if err := s.replace(ctx, r, rec, a, k.replaced, k.q); err != nil {
 		return err
 	}
@@ -304,8 +300,8 @@ type named struct {
 	what, id string
 	threadID string
 	loadErr  error
-	// holderOnly refuses every session but the one that holds the thread:
-	// only that one gets the answer.
+	// holderOnly refuses a session that only the owner lets edit the thread:
+	// another session's question is not its to wait for.
 	holderOnly bool
 	// asker: the session asked the question itself, in an artifact the owner
 	// lets it edit: it waits for its own answer without holding the artifact.
@@ -345,7 +341,7 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 // read but another session asked: starting a new artifact, the fix for a
 // post, gets no answer.
 func waitElsewhere(g *gate, t *Thread, n named, err error) error {
-	if !n.holderOnly || t == nil || !kernel.Is(err, kernel.KindForbidden) || !g.loaded() || decide(g.policy, t) != permissiondomain.Read {
+	if !n.holderOnly || n.asker || t == nil || !kernel.Is(err, kernel.KindForbidden) || !g.loaded() || decide(g.policy, t) != permissiondomain.Read {
 		return err
 	}
 	return askedElsewhere(t, n)

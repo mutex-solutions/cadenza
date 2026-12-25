@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -28,16 +29,14 @@ func TestPostAnswersOfADeletedArtifact(t *testing.T) {
 }
 
 // What another session picked up is marked, so the reader doesn't try to
-// acknowledge it.
+// acknowledge it: the owner sent the answer to another agent that may edit.
 func TestPostAnswersMarksHistory(t *testing.T) {
 	f := setup(t)
 	out := f.postAsking(t, "r1", manyQuestions(2))
 	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
-	_, err := f.Library.Show(ctx, next, library.ShowInput{Title: "v2", ThreadID: out.ThreadID, RetryID: "r2",
-		Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	_, err := f.Permission.SetAgentsEdit(ctx, f.owner, string(permissiondomain.AgentsEditEachOther))
 	mustOK(t, err)
-	rep, err := f.Library.Answer(ctx, f.owner, out.QuestionIDs[0], library.AnswerInput{Choice: "A"})
+	rep, err := f.Library.Answer(ctx, f.owner, out.QuestionIDs[0], library.AnswerInput{Choice: "A", SessionID: next.SessionID})
 	mustOK(t, err)
 	mustOK(t, f.Library.AckReplies(ctx, next, 0, []string{rep.ReplyID}))
 	st, err := f.Library.PostAnswers(ctx, f.a, out.PostID)
@@ -46,21 +45,22 @@ func TestPostAnswersMarksHistory(t *testing.T) {
 	}
 }
 
-// After /clear a new session goes on with the artifact. What its post says
+// A later session the owner lets edit goes on with the artifact. What its post says
 // about older questions must be something it can do.
 func TestEarlierQuestionsWarningCanBeFollowed(t *testing.T) {
 	f := setup(t)
 	first := f.postAsking(t, "r1", manyQuestions(2))
 	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
-	second, err := f.Library.Show(ctx, next, library.ShowInput{Title: "v2", ThreadID: first.ThreadID, RetryID: "r2",
+	_, err := f.Permission.SetAgentsEdit(ctx, f.owner, string(permissiondomain.AgentsEditEachOther))
+	mustOK(t, err)
+	second, err := f.Library.Show(ctx, next, library.ShowInput{Title: "v2", ThreadID: first.ThreadID, RetryID: "r2", BaseVersion: 1,
 		Attachments: []library.AttachmentInput{f.uiChange(t)}, Questions: manyQuestions(1)})
 	mustOK(t, err)
 	if len(second.Warnings) != 1 || strings.Contains(second.Warnings[0], "withdraw") || !strings.HasPrefix(second.Warnings[0], "2 open questions another session asked") {
 		t.Fatalf("warnings for another session's questions: %q", second.Warnings)
 	}
 	f.Clock.Advance(time.Second)
-	third, err := f.Library.Show(ctx, next, library.ShowInput{Title: "v3", ThreadID: first.ThreadID, RetryID: "r3",
+	third, err := f.Library.Show(ctx, next, library.ShowInput{Title: "v3", ThreadID: first.ThreadID, RetryID: "r3", BaseVersion: 2,
 		Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	mustOK(t, err)
 	if len(third.Warnings) != 2 || !strings.HasSuffix(third.Warnings[0], "`cadenza withdraw <id>`: "+second.QuestionIDs[0]) {
@@ -73,7 +73,7 @@ func TestEarlierQuestionsWarningCanBeFollowed(t *testing.T) {
 func TestEarlierQuestionsGoByVersion(t *testing.T) {
 	f := setup(t)
 	first := f.postAsking(t, "r1", manyQuestions(12))
-	in := library.ShowInput{Title: "v2", ThreadID: first.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}, Questions: manyQuestions(1)}
+	in := library.ShowInput{Title: "v2", ThreadID: first.ThreadID, RetryID: "r2", BaseVersion: 1, Attachments: []library.AttachmentInput{f.uiChange(t)}, Questions: manyQuestions(1)}
 	second, err := f.Library.Show(ctx, f.a, in)
 	if err != nil || len(second.Warnings) != 1 || !strings.HasPrefix(second.Warnings[0], "12 open questions") || !strings.HasSuffix(second.Warnings[0], " and 2 more") {
 		t.Fatalf("warnings %q %v", second.Warnings, err)

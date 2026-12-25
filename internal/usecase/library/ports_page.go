@@ -71,6 +71,8 @@ type RowFacts struct {
 	// ArchivedBy and ArchivedAt are the agent that archived it.
 	ArchivedBy string
 	ArchivedAt time.Time
+	// AskedBy is the agent whose review waits, else whose question does.
+	AskedBy string
 }
 
 // Stars are the owner's marks on artifacts.

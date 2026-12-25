@@ -64,15 +64,18 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	if v.ArchivedBy, err = s.archivedBy(ctx, &row.Thread); err != nil {
 		return ThreadView{}, err
 	}
+	who, err := s.threadRefs(ctx, owner, id, posts, qs, reps)
+	if err != nil {
+		return ThreadView{}, err
+	}
 	questions := questionPosts(posts, qs)
 	for _, p := range posts {
 		pv := withMaker(postView(p), p, &row.Thread)
+		if by := who.seen[pv.MadeBy.SessionID]; by != nil {
+			pv.MadeBy.Ended = by.Ended
+		}
 		pv.QuestionOnly, pv.RestoredFrom = questions[p.ID], p.RestoredFrom
 		v.Posts = append(v.Posts, pv)
-	}
-	who, err := s.threadRefs(ctx, owner, id, qs, reps)
-	if err != nil {
-		return ThreadView{}, err
 	}
 	keys := map[string]string{}
 	for i := range qs {
@@ -189,9 +192,9 @@ func answerSessions(ctx context.Context, r Repo, q *Question, in AnswerInput) ([
 
 // answerRecipient is who an answer to q goes to: the session that got the
 // answer it corrects, else the one that asked (recipient).
-func answerRecipient(ctx context.Context, r Repo, t *Thread, q *Question, prev *Reply, in AnswerInput) (string, error) {
+func (s *Service) answerRecipient(ctx context.Context, r Repo, t *Thread, q *Question, prev *Reply, in AnswerInput) (string, error) {
 	if prev == nil {
-		return recipient(ctx, r, t, wanted{session: q.SessionID, byGrant: q.ByGrant}, in.SessionID)
+		return recipient(ctx, r, t, s.clock.Now(), q.SessionID, in.SessionID)
 	}
 	if in.SessionID != "" && in.SessionID != prev.SessionID {
 		return "", kernel.Invalid("a correction goes to the agent that got your first answer").
@@ -267,7 +270,7 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 				return err
 			}
 		}
-		to, err := recipient(ctx, r, t, wanted{session: p.SessionID, byGrant: p.ByGrant}, in.SessionID)
+		to, err := recipient(ctx, r, t, now, p.SessionID, in.SessionID)
 		if err != nil {
 			return err
 		}

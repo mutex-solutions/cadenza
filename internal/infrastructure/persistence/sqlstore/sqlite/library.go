@@ -31,8 +31,7 @@ func toRow(r db.GetThreadRowRow) library.ThreadRow {
 	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount)}
 }
 
-// listOnMachine lists a machine's open threads with their holding sessions,
-// which say who may continue each (only the agents' list needs them).
+// listOnMachine lists a machine's open threads.
 func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineID string, limit int) ([]library.ThreadRow, error) {
 	rs, err := r.q.ListThreadsOpenOnMachine(ctx, db.ListThreadsOpenOnMachineParams{OwnerID: string(owner), MachineID: machineID, RowLimit: int64(limit)})
 	if err != nil {
@@ -40,11 +39,7 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 	}
 	out := make([]library.ThreadRow, 0, len(rs))
 	for _, x := range rs {
-		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
-			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
-			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
-		row.Holder = library.Holder{Found: x.HolderID != "", Agent: x.Agent, Revoked: x.HolderRevokedAt.Valid, LastUsed: tm(x.HolderLastUsed)}
-		out = append(out, row)
+		out = append(out, toRow(db.GetThreadRowRow(x)))
 	}
 	return out, nil
 }
@@ -370,30 +365,11 @@ func (r *repo) StatusChangesBetween(ctx context.Context, earlier, later *library
 	return int(n), wrap(err, "count status changes")
 }
 
-// MoveUndelivered hands a thread's undelivered replies to toSessionID with
-// a fresh delivery sequence: the latest event of the thread (or the
-// destination cursor, when it is ahead), so a session already acknowledging
-// later events still receives them.
-func (r *repo) MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, fromSessionID, toSessionID string) error {
-	eventSeq, err := r.q.LatestThreadEventSeq(ctx, db.LatestThreadEventSeqParams{OwnerID: string(owner), ThreadID: threadID})
-	if err != nil {
-		return wrap(err, "read the thread's latest event")
-	}
-	cursor, err := r.GetCursor(ctx, toSessionID)
-	if err != nil {
-		return err
-	}
-	seq := max(eventSeq, cursor+1)
-	return wrap(r.q.MoveUndelivered(ctx, db.MoveUndeliveredParams{OwnerID: string(owner), ThreadID: threadID, ToSessionID: toSessionID,
-		FromSessionID: fromSessionID, Seq: seq, Cursor: cursor}), "move replies")
-}
-
-// VersionsSeen is the latest version of the artifact the session made, the
-// latest anyone else made, and the latest made outside the sessions that
-// held it.
+// VersionsSeen is the artifact's latest version and the latest the session
+// made itself.
 func (r *repo) VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (library.VersionsSeen, error) {
 	x, err := r.q.VersionsSeen(ctx, db.VersionsSeenParams{OwnerID: string(owner), ThreadID: threadID, SessionID: sessionID})
-	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq), Outside: int(x.OutsideSeq)}, wrap(err, "read the artifact's versions")
+	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq)}, wrap(err, "read the artifact's versions")
 }
 
 func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {

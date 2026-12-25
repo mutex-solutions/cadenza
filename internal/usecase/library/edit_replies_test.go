@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -170,13 +171,23 @@ func TestAnAnswerForAGoneAsker(t *testing.T) {
 	if err != nil || sent.To.SessionID != f.a.SessionID {
 		t.Fatalf("sent to the maker: %+v, %v", sent.To, err)
 	}
+	// The maker's agent started again: its question stays the first
+	// session's, and when that one ended the owner chooses.
 	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(24 * time.Hour)
+	f.allowEdit(t, next)
 	_, err = f.post(next, "two", 1)
 	mustOK(t, err)
-	own, err := f.Library.Answer(ctx, f.owner, mine.QuestionID, library.AnswerInput{Text: "blue"})
+	mustOK(t, f.Access.RevokeSession(ctx, f.owner, f.a.SessionID))
+	if _, err := f.Library.Answer(ctx, f.owner, mine.QuestionID, library.AnswerInput{Text: "blue"}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("an answer for a session that ended: %v", err)
+	}
+	if _, err := f.Library.Answer(ctx, f.owner, mine.QuestionID, library.AnswerInput{Text: "blue", SessionID: f.a.SessionID}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("choosing the session that ended: %v", err)
+	}
+	own, err := f.Library.Answer(ctx, f.owner, mine.QuestionID, library.AnswerInput{Text: "blue", SessionID: next.SessionID})
 	if err != nil || own.To.SessionID != next.SessionID {
-		t.Fatalf("the maker's question after /clear: %+v, %v", own.To, err)
+		t.Fatalf("the owner chose the new session: %+v, %v", own.To, err)
 	}
 }
 
@@ -201,29 +212,6 @@ func TestACorrectionFollowsTheAnswer(t *testing.T) {
 	}
 	if got := f.pickUp(t, f.a); len(got) != 0 {
 		t.Fatalf("the maker picked up %v", got)
-	}
-}
-
-// When the artifact changes hands after /clear, what waited for the old
-// holder moves to the new one; what waits for an editor stays its own.
-func TestHandingOverLeavesTheEditorsAnswers(t *testing.T) {
-	f := setupTogether(t)
-	f.allowEdit(t, f.ed)
-	two, err := f.post(f.ed, "two", 1)
-	mustOK(t, err)
-	forEditor, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: two.PostID, Kind: librarydomain.ReplyNote, Text: "yours"})
-	mustOK(t, err)
-	forMaker, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: f.firstPost(t), Kind: librarydomain.ReplyNote, Text: "mine"})
-	mustOK(t, err)
-	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
-	_, err = f.post(next, "three", 2)
-	mustOK(t, err)
-	if got := f.pickUp(t, next); !slices.Equal(got, []string{forMaker.ReplyID}) {
-		t.Fatalf("the new holder picked up %v", got)
-	}
-	if got := f.pickUp(t, f.ed); !slices.Equal(got, []string{forEditor.ReplyID}) {
-		t.Fatalf("the editor picked up %v", got)
 	}
 }
 
@@ -343,8 +331,9 @@ func TestACanvasTakesOnlyVersions(t *testing.T) {
 	}
 }
 
-// The owner's access list names the session that holds an agent's artifact,
-// which edits without a grant: the maker, and its follower after /clear.
+// The owner's access list names the session that made an agent's artifact,
+// which edits without a grant. It stays the maker when its agent's next
+// session is let to edit.
 func TestAccessNamesTheMaker(t *testing.T) {
 	f := setupTogether(t)
 	f.allowEdit(t, f.ed)
@@ -358,12 +347,13 @@ func TestAccessNamesTheMaker(t *testing.T) {
 	es := f.access(t).Editors
 	eq(t, "how many can edit", len(es), 2)
 	eq(t, "who can edit", []any{es[0].SessionID, es[0].By, es[1].SessionID, es[1].By, es[1].Machine},
-		[]any{f.a.SessionID, library.EditorMaker, f.ed.SessionID, library.EditorGrant, "macbook"})
+		[]any{f.a.SessionID, library.EditorMaker, f.ed.SessionID, permissiondomain.EditGrant, "macbook"})
 	_, next := f.Session(t, f.mk, "session-2")
-	f.Clock.Advance(library.AdoptAfterIdle)
+	f.Clock.Advance(24 * time.Hour)
+	f.allowEdit(t, next)
 	_, err := f.post(next, "two", 1)
 	mustOK(t, err)
-	eq(t, "the maker after /clear", f.access(t).Maker.SessionID, next.SessionID)
+	eq(t, "the maker after its agent started again", f.access(t).Maker.SessionID, f.a.SessionID)
 	canvas, _ := canvasWith(t)
 	acc = canvas.access(t)
 	eq(t, "the owner's canvas", []any{acc.Maker == nil, len(acc.Editors), acc.Editors[0].SessionID}, []any{true, 1, canvas.ed.SessionID})

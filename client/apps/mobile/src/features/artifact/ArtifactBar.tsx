@@ -2,7 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { exportTitle, holdsOnlyQuestions, isOwnArtifact, shareVersions } from "@cadenza/app-state";
+import { exportTitle, holdsOnlyQuestions, isOwnArtifact, madeByAgent, shareVersions } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -71,6 +71,8 @@ export function ArtifactBar(props: {
       toast(errorText(err));
     }
   }
+  // On your own work only an agent's version has somebody who reads what you write about it.
+  const heard = !t || !isOwnArtifact(t) || madeByAgent(props.view?.posts.find((p) => p.seq === props.version));
   return (
     <View style={styles.bar}>
       {props.sidebar ? (
@@ -104,8 +106,8 @@ export function ArtifactBar(props: {
               onPress={run(() => nav({ type: "push", screen: { name: "canvas", source: sourceId, id: t.id } }))}
             />
           ) : null}
-          <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} />
-          {props.onComment ? (
+          {heard ? <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} /> : null}
+          {heard && props.onComment ? (
             <SheetItem
               icon="pen"
               label="Comment on a part"
@@ -153,7 +155,7 @@ export function ArtifactBar(props: {
           />
         </CellGroup>
       </Sheet>
-      <AccessSheet id={access} onClose={() => setAccess(null)} />
+      <AccessSheet id={access} artifact={t && { kind: t.kind, origin: props.view?.origin }} onClose={() => setAccess(null)} />
       <SaveCopySheet from={copying && t ? { source: sourceId, id: t.id, title: t.title } : null} onClose={() => setCopying(false)} />
       <ExportSheet
         id={exporting}

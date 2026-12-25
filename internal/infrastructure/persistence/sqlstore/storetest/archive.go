@@ -241,6 +241,7 @@ func archiveTests() map[string]func(*testing.T, Store) {
 // rather than keeping the importing account's.
 func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, s.Permission().SetLevel(ctx, mover, permissiondomain.LevelEverything, t0))
+	must(t, s.Permission().SetAgentsEdit(ctx, mover, permissiondomain.AgentsEditEachOther, t0))
 	must(t, s.Library().SetRetention(ctx, mover, 90, t0))
 	must(t, s.Files().SetKeepSharp(ctx, mover, true, t0))
 	rows := export(t, s, owner) // an account that never changed its settings
@@ -254,11 +255,14 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, err)
 	sharp, err := s.Files().KeepSharp(ctx, mover)
 	must(t, err)
-	if level != permissiondomain.DefaultLevel || days != 0 || sharp {
-		t.Fatalf("after importing an export without settings: level %v, retention %d days, sharp %v; want the defaults", level, days, sharp)
+	edit, err := s.Permission().GetAgentsEdit(ctx, mover)
+	must(t, err)
+	if level != permissiondomain.DefaultLevel || days != 0 || sharp || edit != permissiondomain.AgentsEditOwn {
+		t.Fatalf("after importing an export without settings: level %v, retention %d days, sharp %v, agents edit %q; want the defaults", level, days, sharp, edit)
 	}
 	// An export that carries them sets them.
 	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
+	must(t, s.Permission().SetAgentsEdit(ctx, owner, permissiondomain.AgentsEditEachOther, t0))
 	must(t, s.Library().SetRetention(ctx, owner, 30, t0))
 	must(t, s.Files().SetKeepSharp(ctx, owner, true, t0))
 	settings := export(t, s, owner)
@@ -268,8 +272,9 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	level, _ = s.Permission().GetLevel(ctx, mover)
 	days, _ = s.Library().GetRetention(ctx, mover)
 	sharp, _ = s.Files().KeepSharp(ctx, mover)
-	if level != permissiondomain.LevelOwnWork || days != 30 || !sharp {
-		t.Fatalf("after importing an export with settings: level %v, retention %d days, sharp %v", level, days, sharp)
+	edit, _ = s.Permission().GetAgentsEdit(ctx, mover)
+	if level != permissiondomain.LevelOwnWork || days != 30 || !sharp || edit != permissiondomain.AgentsEditEachOther {
+		t.Fatalf("after importing an export with settings: level %v, retention %d days, sharp %v, agents edit %q", level, days, sharp, edit)
 	}
 }
 

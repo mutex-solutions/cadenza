@@ -76,6 +76,7 @@ var Actions = map[string]Latency{
 	"artifact-request":    write(2, 5, 25),
 	"artifact-access-set": write(2, 5, 25),
 	"access-level":        write(2, 5, 25),
+	"access-agents-edit":  write(2, 5, 25),
 	"post":                write(2, 5, 25),
 	"post-new":            write(2, 5, 25),
 	"ask":                 write(2, 5, 25),

@@ -17,7 +17,7 @@ import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl 
 describe("notification settings", () => {
   it("says that the OK switch also covers work an agent posts", () => {
     const review = KIND_SWITCHES.find((k) => k.key === "review");
-    expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at.");
+    expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at, or changes your canvas.");
   });
 
   it("default to every kind with private titles on and quiet hours off", () => {
@@ -138,7 +138,13 @@ describe("the push relay", () => {
       url: "/shared",
       badge: 0,
     });
-    expect(relayNotification({ kind: "review", id: "t_2", badge: "4" }).badge).toBe(4);
+    // A new version, also of your canvas, comes as a review: it must not claim that you have to approve it.
+    expect(relayNotification({ kind: "review", id: "t_2", badge: "4" })).toEqual({
+      title: "An agent posted work or wants your OK",
+      body: "Open Cadenza to see it.",
+      url: "/a/t_2",
+      badge: 4,
+    });
     expect(relayNotification({ kind: "x", id: "../evil", badge: -1 })).toEqual({
       title: "Cadenza",
       body: "Open Cadenza to see it.",

@@ -37,3 +37,24 @@ func (s Setting) readRule(l Level, a Artifact) Rule {
 	}
 	return Rule{kind: RuleOwnerOnly}
 }
+
+// AgentsEdit is the account's choice of what the owner's agents may edit
+// without asking.
+type AgentsEdit string
+
+// AgentsEditOwn is the default: a session edits what it made, and anything
+// else only when the owner allows it. With AgentsEditEachOther a session
+// also edits any agent's work it can read.
+const (
+	AgentsEditOwn       AgentsEdit = "own"
+	AgentsEditEachOther AgentsEdit = "each_other"
+)
+
+// ParseAgentsEdit checks the choice from the wire.
+func ParseAgentsEdit(s string) (AgentsEdit, error) {
+	switch v := AgentsEdit(s); v {
+	case AgentsEditOwn, AgentsEditEachOther:
+		return v, nil
+	}
+	return "", kernel.Invalid("agents_edit %q does not exist", s).WithFix("use %q or %q", AgentsEditOwn, AgentsEditEachOther)
+}

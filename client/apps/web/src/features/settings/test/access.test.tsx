@@ -36,6 +36,64 @@ describe("Settings → Access", () => {
     expect(screen.queryByText(/still readable through/)).toBeNull();
   });
 
+  it("chooses whether agents edit each other's work, and undoes", async () => {
+    let agents_edit = "own";
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/access": () => ({ body: { level: 2, agents_edit } }),
+        "POST /api/v1/access/agents-edit": (c) => {
+          agents_edit = (c.body as { agents_edit: string }).agents_edit;
+          return { body: { level: 2, agents_edit, grants: [] } };
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    const own = (await screen.findByRole("radio", { name: /Only their own work/ })) as HTMLInputElement;
+    expect(own.checked).toBe(true);
+    expect(screen.getByRole("heading", { name: "Agents may edit" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Each other's work too/ }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/access/agents-edit")[0]?.body).toEqual({ agents_edit: "each_other" }));
+    expect(await screen.findByText("Agents edit each other's work too")).toBeTruthy();
+    await waitFor(() => expect(own.checked).toBe(false));
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/access/agents-edit")[1]?.body).toEqual({ agents_edit: "own" }));
+    await waitFor(() => expect(own.checked).toBe(true));
+  });
+
+  it("keeps the keyboard's place while a choice is saved, and sends one at a time", async () => {
+    let answer = (): void => undefined;
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/access": () => ({ body: { level: 2, agents_edit: "own" } }),
+        "POST /api/v1/access/agents-edit": () =>
+          new Promise((done) => {
+            answer = () => done({ body: { level: 2, agents_edit: "each_other", grants: [] } });
+          }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    const other = (await screen.findByRole("radio", { name: /Each other's work too/ })) as HTMLInputElement;
+    other.focus();
+    fireEvent.click(other);
+    await waitFor(() => expect(f.of("POST", "/api/v1/access/agents-edit")).toHaveLength(1));
+    // A disabled group would drop the focus in a browser.
+    expect(other.closest("fieldset")!.disabled).toBe(false);
+    expect(document.activeElement).toBe(other);
+    fireEvent.click(other);
+    answer();
+    expect(await screen.findByText("Agents edit each other's work too")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/access/agents-edit")).toHaveLength(1);
+  });
+
+  it("leaves the choice out on a server that doesn't know it", async () => {
+    const { services } = makeServices(settingsRoutes({ "GET /api/v1/access": () => ({ body: { level: 2 } }) }));
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    await screen.findByRole("radio", { name: /2\. Same computer/ });
+    expect(screen.queryByText("Agents may edit")).toBeNull();
+    expect(screen.queryByRole("radio", { name: /Each other's work too/ })).toBeNull();
+  });
+
   it("reviews every permission grouped by who has it, and removes one", async () => {
     let grants = [grant("g1", "a1", "machine", "m_1"), grant("g2", "a1", "session", "s_1", "request")];
     const { services, f } = makeServices(

@@ -41,11 +41,11 @@ func (s *Service) Policy(ctx context.Context, v permissiondomain.Viewer, artifac
 }
 
 func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error) {
-	level, settings, grants, err := r.PolicyFor(ctx, v, artifactID)
+	d, err := r.PolicyFor(ctx, v, artifactID)
 	if err != nil {
 		return nil, err
 	}
-	return permissiondomain.NewPolicy(v, level, settings, grants), nil
+	return permissiondomain.NewPolicy(v, d), nil
 }
 
 // Request is agent session v asking to read a. Readable needs no request;
@@ -187,7 +187,7 @@ func (s *Service) standing(ctx context.Context, r Repo, rec *recorder, req *Requ
 	case !kernel.Is(err, kernel.KindNotFound):
 		return nil, err
 	}
-	denied, err := r.DeniedRequest(ctx, req.Owner, req.SessionID, req.ArtifactID)
+	denied, err := r.DeniedRequest(ctx, req.Owner, req.SessionID, req.ArtifactID, req.WantsEdit)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, nil
 	}

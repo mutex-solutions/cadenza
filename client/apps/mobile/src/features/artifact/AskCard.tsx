@@ -5,10 +5,13 @@ import {
   agentLabel,
   answerWords,
   changesBody,
+  correctionRecipient,
   postParts,
+  recipient,
   sendWords,
   shortAgo,
   wordsKey,
+  type AgentRef,
   type PostPart,
   type Words,
 } from "@cadenza/app-state";
@@ -21,6 +24,7 @@ import { MONO, SANS, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { FermataIcon } from "../../ui/Icon";
+import { RecipientLine, useRecipient } from "./Recipient";
 import { useWords } from "./useWords";
 
 import { haptics } from "../../native/haptics";
@@ -36,6 +40,8 @@ export function AskCard(props: {
   /** The versions: a request for changes can point at a part of the one reviewed. */
   posts?: PostView[];
   again?: boolean;
+  /** Who has the first answer: a correction goes only there. */
+  has?: AgentRef;
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -58,6 +64,7 @@ export function AskCard(props: {
   const [changes, setChanges] = useState(!!q.review && !!note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const to = useRecipient((access) => (props.again ? correctionRecipient(props.has, access) : recipient(q.asked_by, access)));
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
 
   async function send(body: { choice?: string; text?: string; verdict?: string; post_id?: string }, done: string, at?: PostPart) {
@@ -67,7 +74,8 @@ export function AskCard(props: {
       // Approving drops a request for changes written before it.
       const out = await sendWords(whileSending(words), words, async () => {
         const full = at && body.text ? { ...body, ...(await changesBody(client, body.text, at)) } : body;
-        return client.call("answer", { params: { id: q.id }, body: props.again ? { ...full, again: true } : full });
+        const answer = { ...full, ...(props.again ? { again: true } : {}), session_id: to.sessionId };
+        return to.sent(client.call("answer", { params: { id: q.id }, body: answer }));
       });
       haptics.success();
       props.onDone();
@@ -179,11 +187,12 @@ export function AskCard(props: {
           style={[styles.note, { color: colors.text, borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}
         />
       ) : null}
+      <RecipientLine {...to.line} />
       {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
       {words.failed && !error && !busy ? <Text style={[styles.laterText, { color: colors.text2 }]}>{answerWords.notSentYet}</Text> : null}
       {q.review ? (
         <View style={styles.actions}>
-          {stale ? (
+          {stale || (!props.again && to.line.who?.blocked) ? (
             <Button testID="dismiss-review" title={S.artifact.dismiss} size="small" grow onPress={() => void dismiss()} busy={busy} />
           ) : null}
           {changes ? (
@@ -193,7 +202,7 @@ export function AskCard(props: {
               size="small"
               grow
               busy={busy}
-              disabled={!text || stale}
+              disabled={!text || stale || to.blocked}
               onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.askedForChanges, part)}
             />
           ) : (
@@ -213,8 +222,8 @@ export function AskCard(props: {
                 size="small"
                 grow
                 busy={busy}
-                disabled={stale}
-                onPress={() => send({ verdict: "approve", ...round }, `Approved. Sent to ${agentLabel(props.agent)}`)}
+                disabled={stale || to.blocked}
+                onPress={() => send({ verdict: "approve", ...round }, `Approved. Sent to ${to.other ?? agentLabel(props.agent)}`)}
               />
             </>
           )}
@@ -230,7 +239,7 @@ export function AskCard(props: {
             kind="accent"
             size="small"
             busy={busy}
-            disabled={!choice && !text}
+            disabled={(!choice && !text) || to.blocked}
             onPress={() => send({ choice, text }, "Answer sent")}
           />
         </View>

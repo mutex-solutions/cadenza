@@ -58,7 +58,7 @@ export function relayDeviceToken(answer: unknown): { handle: string } {
 
 const WORDING: Record<string, { title: string; body: string }> = {
   question: { title: "An agent asks a question", body: "Open Cadenza to see it." },
-  review: { title: "An agent wants your OK", body: "Open Cadenza to see it." },
+  review: { title: "An agent posted work or wants your OK", body: "Open Cadenza to see it." },
   request: { title: "An agent wants to read or publish something of yours", body: "Open the request to answer." },
   publish: { title: "An agent published something", body: "Open Cadenza to see it." },
   shared: { title: "Someone shared something with you", body: "Open Cadenza to see it." },

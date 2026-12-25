@@ -90,7 +90,9 @@ describe("roundTabs and metaLine", () => {
   });
   it("calls a canvas by its version and an upload a file", () => {
     expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v3", "2h")).toBe("Canvas · version 3 · 2h ago");
-    expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v1", "2h")).toBe("Canvas · version 1 · 2h ago");
+    expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v1", "2h")).toBe(
+      "Canvas · version 1 of 3 · 2h ago",
+    );
     expect(metaLine({ ...t, kind: "upload" }, [{ id: "f" }], "f", "3h")).toBe("File · 3h ago");
   });
 });

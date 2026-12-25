@@ -49,7 +49,9 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapsh
 	case permissiondomain.Ask:
 		return Snapshot{}, permission.NotReadable(id)
 	}
-	return s.snapshot(ctx, row, 0)
+	snap, err := s.snapshot(ctx, row, 0)
+	snap.Own = row.owns(a)
+	return snap, err
 }
 
 // LatestVersion is the artifact's latest published version.

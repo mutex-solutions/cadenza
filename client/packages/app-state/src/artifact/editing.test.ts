@@ -276,3 +276,39 @@ describe("who gets what you write", () => {
     expect(answerWords.sessionEnded("Codex")).not.toMatch(/continues/);
   });
 });
+
+const old = { session_id: "s_old1", agent: "claude-code", machine: "laptop" };
+
+describe("editing by the setting", () => {
+  it("tells two sessions of one agent on one computer apart in Who can read this", () => {
+    const rows = settingEditors({
+      editors: [
+        { session_id: "s_aaaa1", agent: "codex", machine: "vm-03", by: "setting" },
+        { session_id: "s_bbbb2", agent: "codex", machine: "vm-03", by: "setting" },
+      ],
+    });
+    expect(new Set(rows.map((r) => r.who)).size).toBe(2);
+  });
+
+  it("sums up the rest when many sessions edit", () => {
+    const editors = Array.from({ length: 23 }, (_, i) => ({ session_id: `s_${i}`, agent: "codex", machine: `vm-${i}`, by: "setting" }));
+    const rows = settingEditors({ editors });
+    expect(rows).toHaveLength(21);
+    expect(rows[0]!.who).toBe("Codex on vm-0");
+    expect(rows[20]!.who).toBe("3 more sessions");
+    // Each of them can get an answer, and Remove says so of each.
+    expect(recipient({ session_id: "s_22", agent: "codex", machine: "vm-22" }, { editors })?.blocked).toBe(false);
+    expect(stillEditsLine("s_22", { editors })).toContain("can still edit this");
+  });
+
+  it("says that the agent of a version is gone when its session ended, not that it can't edit", () => {
+    const access = {
+      maker: { ...old, ended: true },
+      editors: [
+        { ...old, ended: true, by: "maker" },
+        { session_id: "s_new1", agent: "claude-code", machine: "laptop", by: "setting" },
+      ],
+    };
+    expect(commentRecipient({ made_by: { kind: "agent", ...old } }, access)?.line).toContain("Claude Code on laptop is gone.");
+  });
+});

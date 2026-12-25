@@ -174,7 +174,7 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, 
 		}
 		var to string
 		if err == nil {
-			to, err = recipient(ctx, r, t, wanted{session: p.SessionID, byGrant: p.ByGrant}, c.SessionID)
+			to, err = recipient(ctx, r, t, now, p.SessionID, c.SessionID)
 		}
 		if err != nil {
 			return nil, ofItem(commentName(i), err)

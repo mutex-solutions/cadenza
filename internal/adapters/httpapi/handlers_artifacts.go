@@ -82,15 +82,6 @@ func (a *API) artifactHandlers() map[string]handler {
 	}
 }
 
-func (a *API) putBack(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	var in spec.PutBackInput
-	if err := decode(r, &in); err != nil {
-		return err
-	}
-	out, err := a.d.Library.PutBack(r.Context(), p.Owner, r.PathValue("id"), library.PutBackInput(in))
-	return created(w)(specmap.PublishOutputToSpec(out), err)
-}
-
 // setPictures saves whether the account keeps new PNG pictures sharp.
 func (a *API) setPictures(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	var in spec.Pictures
@@ -98,6 +89,15 @@ func (a *API) setPictures(w http.ResponseWriter, r *http.Request, p *accessdomai
 		return err
 	}
 	return respond(w)(in, a.d.Files.SetKeepSharp(r.Context(), p.Owner, in.KeepSharp))
+}
+
+// putBack adds an earlier version again as the newest one.
+func (a *API) putBack(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	var in spec.PutBackInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.PutBack(r.Context(), p.Owner, r.PathValue("id"), library.PutBackInput(in))))
 }
 
 // publishDraftInput reads the draft and spec.PublishDraftQuery of a publish.

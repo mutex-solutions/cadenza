@@ -112,7 +112,15 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
         {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
       </View>
       {again && !ended ? (
-        <AskCard q={question} agent={props.agent} latestPostId={reply.post} posts={props.posts} again onDone={props.onDone} />
+        <AskCard
+          q={question}
+          agent={props.agent}
+          has={reply.to}
+          latestPostId={reply.post}
+          posts={props.posts}
+          again
+          onDone={props.onDone}
+        />
       ) : null}
     </>
   );
