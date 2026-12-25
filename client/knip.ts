@@ -41,7 +41,8 @@ const config: KnipConfig = {
       // imports it. expo-font is
       // used only as the app.json config plugin that embeds the bundled fonts,
       // which production mode cannot see (only a test reads app.json).
-      ignoreDependencies: ["expo-updates", "expo-font"],
+      // @expo/metro-config is Expo's own: metro/worker.js takes the one the installed Expo brings.
+      ignoreDependencies: ["expo-updates", "expo-font", "@expo/metro-config"],
     },
     "packages/*": {
       // The packages are private to this workspace: an export no app or

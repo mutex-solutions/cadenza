@@ -31,6 +31,8 @@ signing are in `README.md`.
   Android apps share into Cadenza; the keyboard for a new note); `plugins/`: config plugins.
 - `metro.config.js`, `metro/`: how the app's one file of code is put together. `leaveOut.js` leaves out library code the
   app never runs (each rule has a test against the installed library).
+- `metro/directImports.js`: points imports of `@cadenza/app-state` at the files that hold the names while the app is
+  built. Source files keep importing from the package.
 - `assets/fonts/`: Geist Mono (regular, bold; SIL OFL), embedded by the
   expo-font plugin in `app.json` as the family `MONO` names on both platforms.
 
