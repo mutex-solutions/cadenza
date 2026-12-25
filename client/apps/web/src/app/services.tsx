@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { goneLine } from "./gone.ts";
-import { RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
+import { ownWork, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import { LibraryStore } from "@cadenza/app-state/web";
 import { createClient, csrfFromCookies, indexedDBStorage, SyncEngine, type Client, type KV, type SyncState } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
@@ -60,12 +60,13 @@ export const sendingFiles = () => import("./uploads.ts");
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
-  const client = createClient({
+  const direct = createClient({
     baseUrl: o.baseUrl ?? apiUrl(),
     fetch: o.fetch,
     onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),
   });
+  const { client, own } = ownWork(direct, (id) => library.changed(id));
   const changeListeners = new Set<(e?: ChangeEvent) => void>();
   const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
   const arrived = (from: Client, e: ChangeEvent, id?: string) => {
@@ -87,7 +88,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     eventSource: es,
     pollMs: o.pollMs,
     onEvent: (e) => {
-      library.changed();
+      library.changed(own(e));
       const gone = goneLine(e.kind);
       if (gone) toaster.show(gone);
       arrived(client, e);

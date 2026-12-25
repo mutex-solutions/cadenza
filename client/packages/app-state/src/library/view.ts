@@ -141,8 +141,10 @@ export interface HoldOptions {
   need: boolean;
   /** What you archived or deleted yourself, and what the server no longer has: gone at once. */
   gone?: ReadonlySet<string>;
-  /** What you brought back yourself: shown at once. */
+  /** What you wrote or brought back yourself: shown at once. */
   back?: ReadonlySet<string>;
+  /** The groups on screen, "none" for one flat list: where such a row belongs. Default by client. */
+  by?: GroupBy;
 }
 
 /** A row nothing waits on any more. */
@@ -158,9 +160,9 @@ function finished(it: LibraryItem): LibraryItem {
   };
 }
 
-/** Puts a row that came back before the row that follows it in its box, or last. */
-function putBack(items: LibraryItem[], it: LibraryItem): void {
-  const at = items.findIndex((i) => boxKey(i, "client") === boxKey(it, "client") && olderThan(i, it));
+/** Puts a row that came back before the row that follows it in its box (in a flat list, of all rows), or last. */
+function putBack(items: LibraryItem[], it: LibraryItem, by: GroupBy): void {
+  const at = items.findIndex((i) => (by === "none" || boxKey(i, by) === boxKey(it, by)) && olderThan(i, it));
   items.splice(at < 0 ? items.length : at, 0, it);
 }
 
@@ -185,7 +187,7 @@ export function holdView(v: LibraryView, fresh: Fresh, o: HoldOptions): LibraryV
   const waiting: LibraryItem[] = [];
   for (const it of have.values()) {
     if (shown.has(it.id)) continue;
-    if (o.back?.has(it.id)) putBack(items, it);
+    if (o.back?.has(it.id)) putBack(items, it, o.by ?? "client");
     else if (waits.has(it.id)) waiting.push(it);
     // Known from Starred, or further down than the pages went.
     else if (known.has(it.id) || (end && olderThan(it, end))) items.push(it);
