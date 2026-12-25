@@ -3,7 +3,6 @@ import { Dimensions, Linking } from "react-native";
 import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import { PostWebView } from "./PostWebView";
-import { AppearanceContext } from "../../theme";
 import { screenReaderProblems } from "../../test/a11y";
 import { SafeArea } from "../../test/safeArea";
 
@@ -218,20 +217,6 @@ describe("PostWebView", () => {
     await frames();
     expect(html()).toContain("https://files.test;");
   });
-  it("keeps a running pick when the page loads again for a picture from elsewhere", async () => {
-    const image = { index: 0, file: { sha256: SHA, size: 1, name: "a.png", type: "image/png" } };
-    const p = { ...setup(), serverUrl: "https://elsewhere.test", posts: [{ id: "p1", title: "", attachments: [image] }] };
-    await render(<PostWebView {...p} pickFor="p1" />);
-    await frames();
-    await send({ type: "ready" });
-    expect(mockInject).toHaveBeenCalledWith(jsCall("pick", "p1"));
-    mockInject.mockReset();
-    await send({ type: "resolve", id: 1, sha256: SHA });
-    expect(mockInject).not.toHaveBeenCalled();
-    await send({ type: "ready" });
-    const sent = mockInject.mock.calls.map(([js]) => js);
-    expect(sent.indexOf(jsCall("pick", "p1"))).toBeGreaterThan(sent.indexOf(jsCall("render", p.posts)));
-  });
   it("passes spots and markers up, opens links outside and drops bad messages", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const p = setup();
@@ -265,29 +250,5 @@ describe("PostWebView", () => {
     expect(should({ url: "file:///etc/passwd", isTopFrame: true })).toBe(false);
     expect(open).toHaveBeenCalledTimes(1);
     open.mockRestore();
-  });
-  it("draws the artifact again when light and dark switch, with its markers and the pick going on", async () => {
-    const p = { ...setup(), pickFor: "p1" };
-    const at = (look: "light" | "dark") => (
-      <AppearanceContext.Provider value={look}>
-        <PostWebView {...p} />
-      </AppearanceContext.Provider>
-    );
-    const { rerender } = await render(at("light"));
-    await frames();
-    const page = webPage();
-    await send({ type: "ready" });
-    await send({ type: "height", px: 900 });
-    mockInject.mockReset();
-    await rerender(at("dark"));
-    expect(webPage()).not.toBe(page);
-    expect(mockInject).not.toHaveBeenCalled();
-    // The new page is empty until it gets the posts again.
-    await send({ type: "ready" });
-    const calls = mockInject.mock.calls.map(([js]) => js);
-    expect(calls).toContain(jsCall("render", POSTS));
-    expect(calls).toContain(jsCall("markers", "p1", MARKERS.p1));
-    expect(calls.indexOf(jsCall("pick", "p1"))).toBeGreaterThan(calls.indexOf(jsCall("render", POSTS)));
-    expect(screen.getByTestId("post-view")).toHaveStyle({ height: 900 });
   });
 });

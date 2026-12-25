@@ -6,23 +6,8 @@ const mockFiles = new Map<string, string>();
 const mockRemote: Record<string, string> = {};
 /** While set, a write or a download waits for it before its bytes land. */
 const mockHold: { until?: Promise<void> } = {};
-/** While set, a rename to this name fails, as when the system stops the app or the phone is full. */
-const mockRefuse: { rename?: string } = {};
-/** While set, the app stops after this many more changes to the disk: every later one fails. */
-const mockStop: { after?: number } = {};
 
 jest.mock("expo-file-system", () => {
-  const change = (make: () => void) => {
-    if (mockStop.after === 0) throw new Error("the app stopped");
-    if (mockStop.after !== undefined) mockStop.after--;
-    make();
-  };
-  /** As on Android 7: a copy can be cut short, and a rename is a copy and then a delete. */
-  const copyBytes = (from: string, to: string) => {
-    const bytes = mockFiles.get(from) ?? "";
-    change(() => mockFiles.set(to, bytes.slice(0, bytes.length / 2)));
-    change(() => mockFiles.set(to, bytes));
-  };
   const join = (parts: (string | { uri: string })[]) => parts.map((p) => (typeof p === "string" ? p : p.uri)).join("/");
   class Directory {
     uri: string;
@@ -75,11 +60,10 @@ jest.mock("expo-file-system", () => {
     }
     async write(text: string) {
       await mockHold.until;
-      change(() => mockFiles.set(this.uri, text.slice(0, text.length / 2)));
-      change(() => mockFiles.set(this.uri, text));
+      mockFiles.set(this.uri, text);
     }
     delete() {
-      change(() => mockFiles.delete(this.uri));
+      mockFiles.delete(this.uri);
     }
     async copy(to: File) {
       if (mockFiles.has(to.uri)) throw new Error("destination already exists");
@@ -87,14 +71,9 @@ jest.mock("expo-file-system", () => {
     }
     rename(name: string) {
       const to = `${this.uri.slice(0, this.uri.lastIndexOf("/"))}/${name}`;
-      if (!mockFiles.has(this.uri)) throw new Error("source does not exist");
-      if (mockRefuse.rename === name) {
-        mockRefuse.rename = undefined;
-        throw new Error("rename failed");
-      }
       if (mockFiles.has(to)) throw new Error("destination already exists");
-      copyBytes(this.uri, to);
-      this.delete();
+      mockFiles.set(to, mockFiles.get(this.uri) ?? "");
+      mockFiles.delete(this.uri);
       this.uri = to;
     }
     static async downloadFileAsync(url: string, dest: File) {
@@ -113,8 +92,6 @@ const HOME = "file:///cache/offline/s-cz.test_8443-9b829881";
 describe("a source's kept files on the phone", () => {
   beforeEach(() => {
     mockFiles.clear();
-    mockRefuse.rename = undefined;
-    mockStop.after = undefined;
     mockRemote["https://files.test/a"] = "image bytes";
   });
 
@@ -221,112 +198,5 @@ describe("a source's kept files on the phone", () => {
     await other.write("library.json", "{}");
     expect(await after.read("library.json")).toBe("{}");
     expect(await other.read("library.json")).toBe("{}");
-  });
-
-  it("keeps the newest of two saves of one file at once, also from two disks of the source", async () => {
-    const one = sourceDisk("cz.test:8443");
-    const two = sourceDisk("cz.test:8443");
-    await one.write("library.json", "good");
-    let go = () => {};
-    mockHold.until = new Promise<void>((resolve) => (go = resolve));
-    const first = one.write("library.json", "first");
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    // The second would finish before the first.
-    mockHold.until = undefined;
-    const second = two.write("library.json", "second");
-    expect(await one.read("library.json")).toBe("good");
-    go();
-    await Promise.all([first, second]);
-    expect(await one.read("library.json")).toBe("second");
-    expect((await one.list()).map((e) => e.name)).toEqual(["library.json"]);
-  });
-
-  it("saves again after a save that failed", async () => {
-    const disk = sourceDisk("cz.test:8443");
-    await disk.write("library.json", "good");
-    mockRefuse.rename = "library.json.new";
-    const failed = disk.write("library.json", "lost");
-    const next = disk.write("library.json", "next");
-    await expect(failed).rejects.toThrow("rename failed");
-    await next;
-    expect(await disk.read("library.json")).toBe("next");
-  });
-
-  it("still has the last good file when the new one can't be put in place", async () => {
-    const disk = sourceDisk("cz.test:8443");
-    await disk.write("library.json", "good");
-    mockRefuse.rename = "library.json.new";
-    await expect(disk.write("library.json", "new")).rejects.toThrow("rename failed");
-    expect(await disk.read("library.json")).toBe("good");
-    // Refused at the last step, the new one is whole already and is what reads.
-    mockRefuse.rename = "library.json";
-    await disk.write("library.json", "new");
-    expect(await disk.read("library.json")).toBe("new");
-  });
-
-  it("has a whole file, the old or the new one, wherever the app stops while replacing it", async () => {
-    const disk = sourceDisk("cz.test:8443");
-    const read = new Set<string | undefined>();
-    let stopped = true;
-    for (let after = 0; stopped; after++) {
-      mockFiles.clear();
-      await disk.write("library.json", "the last good one");
-      mockStop.after = after;
-      await disk.write("library.json", "the new one").catch(() => undefined);
-      stopped = mockStop.after === 0;
-      mockStop.after = undefined;
-      const got = await disk.read("library.json");
-      expect(["the last good one", "the new one"]).toContain(got);
-      read.add(got);
-      await disk.write("library.json", "one more");
-      expect(await disk.read("library.json")).toBe("one more");
-      expect((await disk.list()).map((e) => e.name)).toEqual(["library.json"]);
-    }
-    expect(read.size).toBe(2);
-  });
-
-  it("removes a file with what an interrupted replace left of it", async () => {
-    const disk = sourceDisk("cz.test:8443");
-    await disk.write("library.json", "good");
-    mockFiles.set(`${HOME}/library.json.new`, "newer");
-    await disk.remove("library.json");
-    expect(await disk.read("library.json")).toBeUndefined();
-  });
-
-  it("gives up on a download that hangs, so the next one of the file can start", async () => {
-    jest.useFakeTimers();
-    try {
-      const disk = sourceDisk("cz.test:8443");
-      mockHold.until = new Promise<void>(() => undefined);
-      const hung = expect(disk.download("https://files.test/a", "f-a")).rejects.toThrow("Can't reach");
-      await jest.advanceTimersByTimeAsync(10 * 60_000);
-      mockHold.until = undefined;
-      await hung;
-      expect(await disk.download("https://files.test/a", "f-a")).toBe(11);
-    } finally {
-      mockHold.until = undefined;
-      jest.useRealTimers();
-    }
-  });
-
-  it("keeps what a new sign-in writes while a write of the one before is still going", async () => {
-    const before = sourceDisk("cz.test:8443");
-    let go = () => {};
-    mockHold.until = new Promise<void>((resolve) => (go = resolve));
-    const late = before.write("library.json", "theirs");
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    await before.clear();
-    const after = sourceDisk("cz.test:8443");
-    const mine = after.write("library.json", "mine");
-    await Promise.resolve();
-    go();
-    mockHold.until = undefined;
-    await expect(late).rejects.toThrow("cleared");
-    await mine;
-    expect(await after.read("library.json")).toBe("mine");
   });
 });

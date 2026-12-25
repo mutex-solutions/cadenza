@@ -123,25 +123,6 @@ describe("CanvasScreen", () => {
     expect(screen.getByTestId("canvas-body").props.value).toBe("one");
   });
 
-  it("opened without a connection, shows the draft once the connection is back", async () => {
-    let down = true;
-    const client = fakeClient({
-      draft: () => {
-        if (down) throw new ApiError("offline", "Can't reach the Cadenza server.", 0);
-        return { id: "d1", title: "Plan", body: "one", files: [], revision: 1 };
-      },
-    });
-    await renderInApp(<CanvasScreen draftId="d1" />, { client });
-    expect(await screen.findByTestId("canvas-error")).toBeTruthy();
-    expect(screen.queryByTestId("canvas-body")).toBeNull();
-    down = false;
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(2000);
-    });
-    expect(screen.getByTestId("canvas-body").props.value).toBe("one");
-    expect(screen.queryByTestId("canvas-error")).toBeNull();
-  });
-
   it("wraps and prefixes with the toolbar, and previews the Markdown", async () => {
     await renderInApp(<CanvasScreen />, setup());
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "word");

@@ -1,5 +1,5 @@
 import { type Source } from "@cadenza/app-state";
-import { createClient, SyncEngine, withTimeLimit, type Client } from "@cadenza/app-transport";
+import { createClient, SyncEngine, type Client } from "@cadenza/app-transport";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
@@ -11,10 +11,6 @@ import type { SourceToken } from "../lib/sourceStore";
 
 /** How often a source is checked for changes while the app is on screen; push covers the rest. */
 const POLL_MS = 5000;
-
-/** How long the viewer's script or a part of it, a few megabytes, may take. */
-const SCRIPT_LIMIT_MS = 120_000;
-const scriptFetch = (url: string) => withTimeLimit(SCRIPT_LIMIT_MS, (signal) => globalThis.fetch(url, { signal }));
 
 /** Everything the screens use to talk to one source. */
 export interface SourceConn {
@@ -81,7 +77,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const offline = () => sync.getState().connection === "offline";
   const files = new KeptFiles({ url: (sha256, name) => urls.get(sha256, name), disk, offline });
   const thumbs = new KeptThumbs({ disk, offline, saw });
-  const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: scriptFetch });
+  const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: (url) => globalThis.fetch(url) });
   const token = d.token(source.id);
   const trustedDeviceId = token?.kind === "password" ? token.deviceId : undefined;
   return { source, signedIn: token !== null, client, sync, files, viewer, thumbs, trustedDeviceId };

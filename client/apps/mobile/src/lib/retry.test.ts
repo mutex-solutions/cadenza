@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retryDelay } from "./retry.ts";
+import { retryDelay } from "./retry";
 
 describe("retryDelay", () => {
   it("backs off from 2 s and settles at 30 s", () => {

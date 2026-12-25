@@ -1,11 +1,6 @@
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
-import { withTimeLimit } from "./timeLimit.ts";
-
-/** How long one file may take to upload: a minute, and longer for its size on a very slow connection. */
-const UPLOAD_BASE_MS = 60_000;
-const UPLOAD_BYTES_PER_MS = 16;
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -113,9 +108,7 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
       if (!data) throw new ApiError("invalid", `The server asked for a file that was not sent (${u.sha256.slice(0, 12)})`, 0);
       let put: globalThis.Response;
       try {
-        put = await withTimeLimit(UPLOAD_BASE_MS + data.size / UPLOAD_BYTES_PER_MS, (signal) =>
-          doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data, signal }),
-        );
+        put = await doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data });
       } catch {
         throw new ApiError("offline", "Upload failed: can't reach the file store. Try again.", 0);
       }

@@ -1,8 +1,4 @@
 import { endpoints, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
-import { ApiError, unanswered, unreachable } from "./apiError.ts";
-import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
-
-export { ApiError };
 
 /** Names of the `{param}` parts of a path, e.g. "/api/v1/threads/{id}" -> "id". */
 type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | ParamNames<Rest> : never;
@@ -38,6 +34,42 @@ type CallArgs<N extends EndpointName> = [ParamNames<PathOf<N>>] extends [never]
     : [opts: CallOptions<N>]
   : [opts: CallOptions<N>];
 
+/** An error from the server ({error: {kind, message, fix}}) or from the network. */
+export class ApiError extends Error {
+  readonly kind: string;
+  readonly fix: string | undefined;
+  /** HTTP status; 0 when the server could not be reached. */
+  readonly status: number;
+  /** Existing artifact a conflict is about, when the server names one. */
+  readonly artifactId: string | undefined;
+  /** Seconds to wait before trying again, after a rate limit (429). */
+  readonly retryAfter: number | undefined;
+
+  constructor(kind: string, message: string, status: number, fix?: string, artifactId?: string, retryAfter?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.kind = kind;
+    this.status = status;
+    this.fix = fix;
+    this.artifactId = artifactId;
+    this.retryAfter = retryAfter;
+  }
+
+  /** True when too many tries were made for now; retryAfter says how long to wait. */
+  get rateLimited(): boolean {
+    return this.status === 429 || this.kind === "rate_limited";
+  }
+
+  /** True when the caller is not logged in, or the login has expired. */
+  get unauthorized(): boolean {
+    return this.status === 401 || this.kind === "unauthorized";
+  }
+
+  get offline(): boolean {
+    return this.status === 0;
+  }
+}
+
 export interface ClientOptions {
   /** Server address, e.g. "https://cadenza.example.com". Empty means the same origin (web app). */
   baseUrl?: string;
@@ -52,40 +84,6 @@ export interface ClientOptions {
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
 const KEEPALIVE_CHARS = 20_000;
-
-/** How long the server has to answer a read, and a change. */
-const READ_LIMIT_MS = 30_000;
-const CHANGE_LIMIT_MS = 60_000;
-/** The calls the server answers only after asking another server or moving files. */
-const SLOW: ReadonlySet<EndpointName> = new Set<EndpointName>([
-  "account-delete",
-  "account-remove",
-  "artifact-delete-copies",
-  "artifact-export",
-  "artifact-file-open",
-  "copy-publish",
-  "copy-remove",
-  "copy-send",
-  "copy-sync",
-  "copy-update",
-  "person-take-back",
-  "publish-request-decide",
-  "share-host-add",
-  "share-host-remove",
-]);
-
-function limitFor(name: EndpointName): number {
-  if (SLOW.has(name)) return FILE_LIMIT_MS;
-  return endpoints[name].method === "GET" ? READ_LIMIT_MS : CHANGE_LIMIT_MS;
-}
-
-/** What to say when a call was sent and no answer came: a change may have been made, a read or a sign-in is just tried again. */
-function noAnswer(name: EndpointName): ApiError {
-  const { method, auth } = endpoints[name];
-  return method === "GET" || auth === "none" ? unreachable() : unanswered();
-}
-
-const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
 
 const CSRF_HEADER = "X-Cadenza-CSRF";
 
@@ -191,8 +189,8 @@ interface CallParts {
   keepalive?: boolean;
 }
 
-/** One request as sent: the body already encoded, with its content type; a file takes as long as it takes. */
-type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string; unlimited?: boolean };
+/** One request as sent: the body already encoded, with its content type. */
+type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string };
 
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
@@ -231,26 +229,16 @@ export function createClient(opts: ClientOptions = {}): Client {
   }
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
+    const ep = endpoints[name];
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
+    const body = o.body;
     if (o.contentType) headers["Content-Type"] = o.contentType;
     const csrf = await csrfFor(name);
     if (csrf) headers[CSRF_HEADER] = csrf;
-    if (o.unlimited) return exchange(name, o, headers);
-    return withTimeLimit(
-      limitFor(name),
-      (signal) => exchange(name, { ...o, signal }, headers),
-      o.signal,
-      () => noAnswer(name),
-    );
-  }
-
-  /** Sends one request and reads its answer. */
-  async function exchange<N extends EndpointName>(name: N, o: RequestParts, headers: Record<string, string>): Promise<Output<N>> {
-    const body = o.body;
     let res: globalThis.Response;
     try {
       res = await doFetch(url(name, o.params, o.query), {
-        method: endpoints[name].method,
+        method: ep.method,
         headers,
         body,
         signal: o.signal,
@@ -258,7 +246,8 @@ export function createClient(opts: ClientOptions = {}): Client {
         credentials: credentialsFor(baseUrl, opts.token),
       });
     } catch (err) {
-      throw isAbort(err) ? err : unreachable();
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
+      throw new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
     }
     if (startsOrEndsSession(name)) learnedCsrf = undefined;
     if (!res.ok) {
@@ -269,9 +258,7 @@ export function createClient(opts: ClientOptions = {}): Client {
       }
       throw err;
     }
-    const text = await res.text().catch((err: unknown) => {
-      throw isAbort(err) ? err : noAnswer(name);
-    });
+    const text = await res.text();
     if (!text) return undefined as Output<N>;
     const out = JSON.parse(text) as Output<N>;
     if (name === "me") learnedCsrf = (out as { csrf?: string }).csrf || undefined;
@@ -279,7 +266,7 @@ export function createClient(opts: ClientOptions = {}): Client {
   }
 
   const send = <N extends EndpointName>(name: N, file: Blob, contentType: string, query?: CallOptions<N>["query"]) =>
-    request<N>(name, { body: file, contentType, query, unlimited: true });
+    request<N>(name, { body: file, contentType, query });
 
   return { baseUrl, call, url: url as Client["url"], authHeaders, send };
 }

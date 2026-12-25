@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { personLabel, retryDelay, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { personLabel, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { ApiError } from "@cadenza/app-transport";
 import { errorText } from "../../context";
+import { retryDelay } from "../../lib/retry";
 
 /** A share request and the source it waits on. */
 interface PendingShare {

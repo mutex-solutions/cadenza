@@ -75,23 +75,3 @@ describe("a source that was away", () => {
     }
   });
 });
-
-describe("the viewer's script", () => {
-  it("is given up on after two minutes without an answer", async () => {
-    vi.useFakeTimers();
-    const fetch = vi.fn(() => new Promise<Response>(() => undefined));
-    vi.stubGlobal("fetch", fetch);
-    try {
-      const conn = connect({ id: "home.example.com", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
-      const done = vi.fn();
-      void conn.viewer.part("chart").then(done);
-      await vi.advanceTimersByTimeAsync(119_999);
-      expect(done).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(done).toHaveBeenCalledWith(undefined);
-      expect(fetch).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});

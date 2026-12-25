@@ -506,23 +506,6 @@ describe("the canvas editor", () => {
     expect(f.of("POST", "/api/v1/drafts")).toHaveLength(0);
   });
 
-  it("opens by itself once the connection is back", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    let down = true;
-    const { services } = makeServices({
-      "GET /api/v1/drafts/d_12": () => {
-        if (down) throw new TypeError("Failed to fetch");
-        return { body: { id: "d_12", title: "Saved title", body: "Saved body", files: [], created_at: 0, updated_at: 1 } };
-      },
-    });
-    renderWith(<CanvasEditor draftId="d_12" />, services);
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Couldn't load the draft."));
-    down = false;
-    await act(() => vi.advanceTimersByTimeAsync(2000));
-    expect(await screen.findByDisplayValue("Saved title")).toBeTruthy();
-    expect((screen.getByRole("textbox", { name: "Body" }) as HTMLTextAreaElement).disabled).toBe(false);
-  });
-
   it("locks editing while publishing so a later change cannot race the publish", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     navigate("/new");

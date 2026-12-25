@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
 import { uploadFiles } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
@@ -193,7 +193,7 @@ describe("SaveCopySheet", () => {
     const dest = fakeClient({
       "artifact-file-open": () => ({ status: "opened", title: "Plan", version: 1, files: 0, sender: SENDER, artifact_id: "c1" }),
     });
-    const fetchMock = jest.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, blob: async () => new Blob(["x"]) }));
+    const fetchMock = jest.fn(async (_url: string) => ({ ok: true, blob: async () => new Blob(["x"]) }));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     jest.mocked(uploadFiles).mockResolvedValue([REF]);
     const sources = two(
@@ -204,28 +204,9 @@ describe("SaveCopySheet", () => {
     await renderInApp(<SaveCopySheet from={{ source: "home", id: "t1", title: "Plan" }} onClose={jest.fn()} />, { client, shell });
     await fireEvent.press(screen.getByTestId("save-copy"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "other", id: "c1" }));
-    expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x", { signal: expect.anything() });
+    expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x");
     expect(uploadFiles).toHaveBeenCalledWith(dest, [expect.objectContaining({ name: "plan.cadenza" })]);
     expect(dest.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true, source: "http://cz.test" } });
-  });
-
-  it("says so when the copy's download never ends, and sends nothing on", async () => {
-    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", version: 1 }) });
-    const dest = fakeClient({});
-    globalThis.fetch = (async () => ({ ok: true, blob: () => new Promise(() => undefined) })) as unknown as typeof fetch;
-    const sources = two({ client, signedIn: true, source: { id: "home", url: "http://cz.test" } }, { client: dest, signedIn: true });
-    const shell = fakeShell({ sources: sources as never });
-    await renderInApp(<SaveCopySheet from={{ source: "home", id: "t1", title: "Plan" }} onClose={jest.fn()} />, { client, shell });
-    jest.useFakeTimers();
-    try {
-      await fireEvent.press(screen.getByTestId("save-copy"));
-      await act(() => jest.advanceTimersByTimeAsync(10 * 60_000));
-      expect(screen.getByText(/The copy couldn't be downloaded/)).toBeTruthy();
-    } finally {
-      jest.useRealTimers();
-    }
-    expect(uploadFiles).not.toHaveBeenCalled();
-    expect(dest.call).not.toHaveBeenCalled();
   });
 
   it("offers only the other signed-in sources, told apart by their address", async () => {

@@ -464,7 +464,7 @@ describe("why a phone can't get notifications", () => {
   it("says the official relay can't be reached", async () => {
     const { d } = setup({ answers: registrationAnswers() });
     expect(await phonePushProblem({ ...d, ...unreachable })).toMatch(/^Can't reach the push relay/);
-    expect(nxdomain).toHaveBeenCalledWith("https://push.mutex.solutions/", expect.objectContaining({ method: "GET" }));
+    expect(nxdomain).toHaveBeenCalledWith("https://push.mutex.solutions/", { method: "GET" });
   });
 
   it("is nothing when the relay answers, or when the server doesn't use it", async () => {
@@ -472,23 +472,6 @@ describe("why a phone can't get notifications", () => {
     expect(await phonePushProblem(d)).toBeNull();
     const fcm = setup({ answers: { "push-config": { providers: ["fcm"] } } });
     expect(await phonePushProblem({ ...fcm.d, ...unreachable })).toBeNull();
-  });
-
-  it("says so too when the relay takes the call and never answers, in Settings and when turning it on", async () => {
-    vi.useFakeTimers();
-    try {
-      const { d } = setup({ answers: registrationAnswers() });
-      const hanging = { ...d, fetch: (() => new Promise<Response>(() => undefined)) as typeof fetch };
-      const why = vi.fn();
-      const failed = vi.fn();
-      void phonePushProblem(hanging).then(why);
-      void enablePushNotifications(hanging).catch((e: Error) => failed(e.message));
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(why).toHaveBeenCalledWith(expect.stringMatching(/^Can't reach the push relay/));
-      expect(failed).toHaveBeenCalledWith(expect.stringMatching(/^Can't reach the push relay/));
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("turning it on says the relay can't be reached, never the raw fetch error", async () => {

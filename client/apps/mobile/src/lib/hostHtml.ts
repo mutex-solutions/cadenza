@@ -189,11 +189,8 @@ const BRIDGE = `
     viewers = {};
     root.textContent = "";
   }
-  // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
-  var shown = false;
   window.__cz = {
     render: function (posts) {
-      shown = true;
       clear();
       if (!V) {
         var p = document.createElement("p");
@@ -286,7 +283,7 @@ const BRIDGE = `
   // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
   var lastH = 0;
   function measure() {
-    if (fullBox || !shown) return;
+    if (fullBox) return;
     var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
     if (h !== lastH) { lastH = h; send({ type: "height", px: h }); }
   }

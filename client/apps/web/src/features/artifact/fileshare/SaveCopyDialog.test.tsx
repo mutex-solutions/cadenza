@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { SaveCopyDialog } from "./SaveCopyDialog.tsx";
@@ -33,26 +33,5 @@ describe("Save a copy", () => {
       source: "https://work.example",
     });
     expect(location.pathname).toBe("/a/t_9");
-  });
-
-  it("says so when the copy's download never ends, and uploads nothing", async () => {
-    const { services } = makeServices({
-      "POST /api/v1/artifacts/t_1/export": () => ({ body: { url: "https://work.example/f/x", file: { name: "plan.cadenza" } } }),
-    });
-    const upload = vi.spyOn(services, "upload");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response(new ReadableStream())),
-    );
-    renderWith(<SaveCopyDialog id="t_1" title="Plan" onClose={vi.fn()} />, services);
-    vi.useFakeTimers();
-    try {
-      fireEvent.click(screen.getByRole("button", { name: "Save" }));
-      await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
-      expect(screen.getByText(/The copy couldn't be downloaded/)).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(upload).not.toHaveBeenCalled();
   });
 });

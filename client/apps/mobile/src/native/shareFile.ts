@@ -1,13 +1,12 @@
 /** Hands a file to the system share sheet as the file itself, not as a link to it. */
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { FILE_LIMIT_MS, withTimeLimit } from "@cadenza/app-transport";
 
 /** Downloads the file to share; returns where it is on the phone. */
 export async function downloadToShare(url: string, name: string): Promise<string> {
   const dest = new File(Paths.cache, name);
   if (dest.exists) dest.delete();
-  const file = await withTimeLimit(FILE_LIMIT_MS, (signal) => File.downloadFileAsync(url, dest, { signal }));
+  const file = await File.downloadFileAsync(url, dest);
   return file.uri;
 }
 

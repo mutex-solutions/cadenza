@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ApiError } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
 import {
@@ -94,19 +94,5 @@ describe("tokens", () => {
     [700_000, true],
   ])("needs a refresh at %d: %s", (now, want) => {
     expect(needsRefresh({ access: "a", refresh: "r", expiresAt: 600_000 }, now)).toBe(want);
-  });
-});
-
-describe("a sign-in server that never answers", () => {
-  it("fails the refresh after 30 s, so the calls waiting for it go on", async () => {
-    vi.useFakeTimers();
-    try {
-      let error: unknown;
-      refreshTokens(() => new Promise(() => undefined), "https://home.lan", "r1").catch((e: unknown) => (error = e));
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect((error as ApiError).offline).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
