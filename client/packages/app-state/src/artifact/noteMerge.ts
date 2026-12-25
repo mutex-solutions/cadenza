@@ -1,5 +1,6 @@
 // Merging a note by line, on the web and the phone: what I wrote, what the server has now, and the text both started
-// from. Lines only the other side changed come in; where both changed the same lines, mine stay.
+// from. Lines only the other side changed come in; where both changed the same lines, mine stay. Theirs stay too,
+// under mine, when no version of the note holds them.
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { DraftText } from "./draftTexts.ts";
 
@@ -27,10 +28,10 @@ interface Change {
 }
 
 /**
- * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now.
- * @internal Exported for its tests.
+ * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now. With keepTheirs,
+ * their lines of a clash that mine don't have follow mine. @internal Exported for its tests.
  */
-export function mergeLines(base: string, mine: string, theirs: string): LineMerge {
+export function mergeLines(base: string, mine: string, theirs: string, keepTheirs = false): LineMerge {
   if (mine === theirs || theirs === base) return { text: mine, clashes: 0 };
   if (mine === base) return { text: theirs, clashes: 0 };
   const words = new Map<string, number>();
@@ -101,7 +102,14 @@ export function mergeLines(base: string, mine: string, theirs: string): LineMerg
       if (theirsHere.length && !sameLines(mineLines, theirLines)) {
         // Both added lines here and no line of either was changed: both stay, mine first.
         if (end === first) add(out, theirLines);
-        else clashes++;
+        else {
+          clashes++;
+          if (keepTheirs)
+            add(
+              out,
+              theirLines.filter((n) => !mineLines.includes(n)),
+            );
+        }
       }
     }
     at = end;
@@ -110,14 +118,18 @@ export function mergeLines(base: string, mine: string, theirs: string): LineMerg
   return { text: out.map((n) => texts[n]).join("\n"), clashes };
 }
 
-/** The same for a whole note: the title as one value, the text by line, the files by name. */
-export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText): NoteMerge {
-  const body = mergeLines(base.body, mine.body, theirs.body);
+/**
+ * The same for a whole note: the title as one value, the text by line, the files by name. keepTheirs is for a text
+ * of theirs that is in no version: nothing else would hold the lines mine replace, so they stay, a title as a line.
+ */
+export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs = false): NoteMerge {
+  const body = mergeLines(base.body, mine.body, theirs.body, keepTheirs);
   const titleClash = mine.title !== base.title && theirs.title !== base.title && mine.title !== theirs.title;
+  const theirTitle = keepTheirs && titleClash && theirs.title ? `${theirs.title}\n` : "";
   return {
     text: {
       title: mine.title !== base.title ? mine.title : theirs.title,
-      body: body.text,
+      body: theirTitle + body.text,
       files: mergeFiles(base.files, mine.files, theirs.files),
     },
     clashes: body.clashes + (titleClash ? 1 : 0),

@@ -427,7 +427,9 @@ export class NoteHold {
     const theirs = { title: d.title, body: d.body, files: d.files };
     // Under an id only this editor has, the text there is an earlier try of its own.
     const own = !this.id || (this.unanswered && sameText(this.unanswered, theirs));
-    const merged = own ? { text: mine, clashes: 0 } : mergeNote(this.base, mine, theirs);
+    // An app from before notes wrote into this new note: the server keeps no version of that text, so where both
+    // changed the same lines, its lines stay under mine.
+    const merged = own ? { text: mine, clashes: 0 } : mergeNote(this.base, mine, theirs, !d.live);
     this.id = d.id;
     this.revision = d.revision;
     this.base = theirs;

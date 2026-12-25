@@ -24,6 +24,14 @@ describe("mergeLines", () => {
     expect(out).toEqual({ text: "a\nmine\nc\nD", clashes: 1 });
   });
 
+  it("keeps their lines under mine where both changed the same line, when asked to keep theirs", () => {
+    const out = mergeLines("a\nb\nc\nd", "a\nmine\nc\nd", "a\ntheirs\nc\nD", true);
+    expect(out).toEqual({ text: "a\nmine\ntheirs\nc\nD", clashes: 1 });
+    // The other side, merging what came of it, adds no line twice.
+    const back = mergeLines("a\ntheirs\nc\nD", "a\ntheirs again\nc\nD", out.text, true);
+    expect(back.text).toBe("a\nmine\ntheirs again\nc\nD");
+  });
+
   it("counts no clash when both made the same change", () => {
     expect(mergeLines("a\nb\nc", "a\nB\nc\nmine", "a\nB\nc")).toEqual({ text: "a\nB\nc\nmine", clashes: 0 });
     expect(mergeLines("a\nb\nc\nd", "a\nB\nc\nd", "a\nB\nc\nD")).toEqual({ text: "a\nB\nc\nD", clashes: 0 });
@@ -121,6 +129,7 @@ describe("mergeNote", () => {
     const out = mergeNote(note("Plan", "a"), note("Mine", "a"), note("Theirs", "a"));
     expect(out).toEqual({ text: note("Mine", "a"), clashes: 1 });
     expect(mergeNote(note("Plan", "a"), note("Same", "a"), note("Same", "a")).clashes).toBe(0);
+    expect(mergeNote(note("Plan", "a"), note("Mine", "a"), note("Theirs", "a"), true).text).toEqual(note("Mine", "Theirs\na"));
   });
 
   it("keeps files either side added and drops files either side removed", () => {

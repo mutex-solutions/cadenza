@@ -33,6 +33,19 @@ describe("saving a note", () => {
     ]);
   });
 
+  it("keeps the line of an app from before notes under mine when both changed the same line of a new note", async () => {
+    const { server, client, hold } = world();
+    const here = hold();
+    await here.open();
+    await here.save(note("first"));
+    const [id] = [...server.drafts.keys()];
+    // The older app saves with the revision it read, and knows nothing of live.
+    await client.call("draft-save", { body: { id, title: "T", body: "from the phone", files: [], revision: 1 } });
+    const out = await here.save(note("from this browser"));
+    expect(out.text.body).toBe("from this browser\nfrom the phone");
+    expect([...server.drafts.values()][0]?.body).toBe("from this browser\nfrom the phone");
+  });
+
   it("says a new note is only yours on its first save, when asked to", async () => {
     const { server, hold } = world();
     const h = hold({ onlyYou: true });
