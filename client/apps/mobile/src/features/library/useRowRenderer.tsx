@@ -1,6 +1,6 @@
 // How the library list draws a row. Scrolling, a reload or a redraw of the screen draws only the rows that changed.
 import { useCallback, useRef, type ComponentRef, type Ref } from "react";
-import type { View } from "react-native";
+import type { View as RowView } from "react-native";
 import { linkOpened, rowNewLabel, type LibraryRow, type RecentEntry, type SourceLibrary } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -23,7 +23,7 @@ interface Options {
   senders: Record<string, string>;
   boxes: BoxActions;
   /** The row Back returns a screen reader to: which one it was, and that one is opened now. */
-  back: { refOf: (key: string) => Ref<ComponentRef<typeof View>> | undefined; opened: (key: string) => void };
+  back: { refOf: (key: string) => Ref<ComponentRef<typeof RowView>> | undefined; opened: (key: string) => void };
   onOpen: (source: string, id: string) => void;
   onOpenLink: (text: string) => void;
   onMenu: (row: { source: string; item: LibraryItem }) => void;
