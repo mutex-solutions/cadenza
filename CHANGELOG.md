@@ -91,6 +91,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
 - Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
 
+### Security
+
+- Server and CLI: `golang.org/x/net` 0.64.0 fixes CVE-2026-97044 and CVE-2026-97047. Cadenza did not call the affected
+  code, but scanners reported the server image.
+
 ## v0.3.3
 
 ### Added
