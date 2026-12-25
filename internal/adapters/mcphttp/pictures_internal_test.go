@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -42,7 +43,7 @@ func TestOnePictureIsDecodedAtATime(t *testing.T) {
 		if err := e.Files.Confirm(t.Context(), owner, []media.FileRef{ref}); err != nil {
 			t.Fatal(err)
 		}
-		decoding := make(chan struct{}, 1)
+		decoding := newDecoding()
 		ended := make(chan error, 3)
 		ask := func(client context.Context) {
 			b := &backend{d: d, p: &accessdomain.Principal{Owner: owner}, client: client, decoding: decoding}
@@ -67,6 +68,79 @@ func TestOnePictureIsDecodedAtATime(t *testing.T) {
 		synctest.Wait()
 		if n := slow.reads.Load(); n != 2 || len(ended) != 3 {
 			t.Errorf("%d reads, %d calls ended", n, len(ended))
+		}
+	})
+}
+
+// An account with many calls takes one place in the line, so another account's
+// picture comes after one of its pictures, not after all.
+func TestOneAccountsPicturesDontHoldUpAnothers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newDecoding()
+		got := make(chan kernel.OwnerID, 6)
+		next := make(chan struct{})
+		ask := func(owner kernel.OwnerID) {
+			done, err := d.turn(t.Context(), owner)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			got <- owner
+			<-next
+			done()
+		}
+		for range 5 {
+			go ask("many")
+			synctest.Wait()
+		}
+		go ask("one")
+		synctest.Wait()
+		var order []kernel.OwnerID
+		for range 6 {
+			order = append(order, <-got)
+			next <- struct{}{}
+			synctest.Wait()
+		}
+		if order[1] != "one" {
+			t.Errorf("the pictures were made for %v, want the other account second", order)
+		}
+		if len(d.accounts) != 0 {
+			t.Errorf("%d accounts are kept after their calls", len(d.accounts))
+		}
+	})
+}
+
+// A call that ends while it waits, for its own account's turn or for the
+// server's, leaves the line free.
+func TestACallThatEndsLeavesItsPlaceInTheLine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newDecoding()
+		done, err := d.turn(t.Context(), "first")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		ended := make(chan error, 2)
+		for range 2 {
+			go func() {
+				_, err := d.turn(ctx, "second")
+				ended <- err
+			}()
+		}
+		synctest.Wait()
+		cancel()
+		for range 2 {
+			if err := <-ended; err == nil {
+				t.Error("a call that ended got a place")
+			}
+		}
+		done()
+		if done, err = d.turn(t.Context(), "second"); err != nil {
+			t.Fatal(err)
+		}
+		done()
+		if len(d.accounts) != 0 {
+			t.Errorf("%d accounts are kept", len(d.accounts))
 		}
 	})
 }

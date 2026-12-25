@@ -3,6 +3,7 @@ package mcphttp
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -24,12 +25,11 @@ func (b *backend) Picture(ctx context.Context, f spec.ResponseFile) (data []byte
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(b.client, cancel)() //nolint:contextcheck // see backend.client
-	select {
-	case b.decoding <- struct{}{}:
-		defer func() { <-b.decoding }()
-	case <-ctx.Done():
-		return nil, "", ctx.Err()
+	done, err := b.decoding.turn(ctx, b.p.Owner)
+	if err != nil {
+		return nil, "", err
 	}
+	defer done()
 	data, contentType, err = b.small(ctx, f.SHA256)
 	if errors.Is(err, smallpicture.ErrTooLarge) && f.PreviewSHA256 != "" {
 		return b.small(ctx, f.PreviewSHA256)
@@ -47,4 +47,73 @@ func (b *backend) small(ctx context.Context, sha256 string) ([]byte, string, err
 		return nil, "", kernel.Invalid("the file is no picture")
 	}
 	return data, contentType, err
+}
+
+// decoding gives the server's one place for decoding a picture. Of an account
+// only one picture at a time is decoded or waits for the place, so an account
+// with many calls holds others up by one picture, not by all of its own.
+type decoding struct {
+	place chan struct{}
+
+	mu       sync.Mutex
+	accounts map[kernel.OwnerID]*accountTurn
+}
+
+// accountTurn is whose turn it is among the calls of one account.
+type accountTurn struct {
+	place chan struct{}
+	calls int // those that hold it or wait for it; the last one removes it
+}
+
+func newDecoding() *decoding {
+	return &decoding{place: make(chan struct{}, 1), accounts: map[kernel.OwnerID]*accountTurn{}}
+}
+
+// turn waits until owner may decode a picture, or until ctx ends. The caller
+// calls done after it.
+func (d *decoding) turn(ctx context.Context, owner kernel.OwnerID) (done func(), err error) {
+	mine := d.join(owner)
+	if err := take(ctx, mine.place); err != nil {
+		d.leave(owner, mine)
+		return nil, err
+	}
+	if err := take(ctx, d.place); err != nil {
+		<-mine.place
+		d.leave(owner, mine)
+		return nil, err
+	}
+	return func() {
+		<-d.place
+		<-mine.place
+		d.leave(owner, mine)
+	}, nil
+}
+
+func (d *decoding) join(owner kernel.OwnerID) *accountTurn {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	a := d.accounts[owner]
+	if a == nil {
+		a = &accountTurn{place: make(chan struct{}, 1)}
+		d.accounts[owner] = a
+	}
+	a.calls++
+	return a
+}
+
+func (d *decoding) leave(owner kernel.OwnerID, a *accountTurn) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if a.calls--; a.calls == 0 {
+		delete(d.accounts, owner)
+	}
+}
+
+func take(ctx context.Context, place chan struct{}) error {
+	select {
+	case place <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
