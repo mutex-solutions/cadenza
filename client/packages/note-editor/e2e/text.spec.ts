@@ -39,6 +39,19 @@ test("the 2,000-line page comes back byte for byte after typing in the middle, a
   expect(await page.evaluate(() => window.noteTest!.nodes())).toBeLessThan(600);
 });
 
+test("text with a line break put in under a long note joins no lines above, where the top is out of view", async ({ page }) => {
+  const doc = `${Array.from({ length: 400 }, (_, i) => `line ${i}\n`).join("")}last`;
+  await open(page);
+  await load(page, doc);
+  await focus(page);
+  await select(page, doc.length);
+  await expect.poll(() => page.locator(".cm-line").first().textContent()).not.toBe("line 0");
+  await page.keyboard.insertText("\n\nBack online.");
+  await expect.poll(async () => bytes(await text(page))).toBe(bytes(`${doc}\n\nBack online.`));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => bytes(await text(page))).toBe(bytes(doc));
+});
+
 test("a line looks finished until the caret is on it", async ({ page }) => {
   const doc = "intro\n## Heading **bold**\n\n| a | b |\n| - | - |\n\n![Sơ đồ](plan.svg)\n";
   await open(page);

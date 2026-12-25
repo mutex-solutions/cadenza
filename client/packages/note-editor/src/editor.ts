@@ -18,6 +18,22 @@ interface Held {
   done: (applied: boolean) => void;
 }
 
+/**
+ * Text with a line break that the browser puts in by itself (not a paste, not Return) is put in here instead: read
+ * back from the page, it joined two lines above when the top of a long note was out of view.
+ */
+const linesPutIn = EditorView.domEventHandlers({
+  beforeinput(event, view) {
+    const text = event.data;
+    if (event.inputType !== "insertText" || !text?.includes("\n") || view.composing || view.state.readOnly) return false;
+    const { from, to } = view.state.selection.main;
+    const put = () => view.state.update(view.state.replaceSelection(text), { userEvent: "input.type", scrollIntoView: true });
+    if (!view.state.facet(EditorView.inputHandler).some((handle) => handle(view, from, to, text, put))) view.dispatch(put());
+    event.preventDefault();
+    return true;
+  },
+});
+
 class Editor implements NoteEditor {
   private readonly view: EditorView;
   private readonly said = document.createElement("div");
@@ -73,6 +89,7 @@ class Editor implements NoteEditor {
       keymap.of([...noteKeys, { key: "Mod-f", run: () => (void this.openFind(), true) }, ...moveKeys, ...historyKeymap]),
       EditorView.lineWrapping,
       EditorView.perLineTextDirection.of(true),
+      linesPutIn,
       EditorView.contentAttributes.of({
         "aria-label": S.noteEditor.label,
         spellcheck: "true",
