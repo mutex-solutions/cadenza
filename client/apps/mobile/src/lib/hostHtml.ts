@@ -47,8 +47,6 @@ export interface HostOptions extends LookOptions {
   fileOrigins?: readonly string[];
   /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
   viewerJs?: string;
-  /** My theme or Original, as the reader chose before for single web pages, by the page's file. */
-  pageLooks?: Readonly<Record<string, "theme" | "original">>;
 }
 
 /** The reading type: the Text size scale and the font pair's families. */
@@ -178,8 +176,6 @@ const BRIDGE = `
   }
 ${LOOK_SCRIPT}
   if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); } });
-  // How the reader wanted single web pages shown; the app keeps a new choice.
-  var LOOKS = __CZ_LOOKS__;
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -212,10 +208,6 @@ ${LOOK_SCRIPT}
       return fetch(url).then(function (r) { return r.ok ? r.text() : Promise.reject(new Error(String(r.status))); });
     },
     openLink: function (url) { send({ type: "open", url: String(url) }); },
-    pageLook: {
-      get: function (sha256) { return Object.prototype.hasOwnProperty.call(LOOKS, sha256) ? LOOKS[sha256] : undefined; },
-      set: function (sha256, look) { LOOKS[sha256] = look; send({ type: "pageLook", sha256: sha256, look: look }); }
-    },
     onMarkerClick: function (id) { send({ type: "marker", id: String(id) }); }
   };
   function clear() {
@@ -328,6 +320,18 @@ ${QUESTIONS_SCRIPT}
     },
     questions: questions,
     where: whereQuestion,
+    // Asked by the phone while a finger is coming down (modules/cadenza-sideways): is there anything under it that goes sideways?
+    // x and y are on the glass; zoomed in, the glass shows only a part of the page, larger.
+    sideways: function (x, y) {
+      var seen = window.visualViewport;
+      if (seen) { x = seen.offsetLeft + x / seen.scale; y = seen.offsetTop + y / seen.scale; }
+      for (var el = document.elementFromPoint(x, y); el && el !== root; el = el.parentElement) {
+        // What a web page or a player does with a finger can't be seen from here.
+        if (/^(iframe|video)$/i.test(el.tagName) || el.type === "range") return true;
+        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+      }
+      return false;
+    },
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
     leaveFullScreen: function () {
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
@@ -482,7 +486,7 @@ ${look.css}
 <body>
 <main id="posts"></main>
 ${viewerTag(o.viewerJs)}
-<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key)).replace("__CZ_LOOKS__", () => safeJson(o.pageLooks ?? {}))}</script>
+<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key))}</script>
 </body>
 </html>`;
 }

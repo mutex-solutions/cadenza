@@ -82,3 +82,21 @@ it("sends nothing to a source that took notes once and is an older server by now
   expect(s.server.saves()).toHaveLength(0);
   expect((await noteMocks.notes.of("home").get("n1"))?.unsent).toBe(true);
 });
+
+it("asks nothing more for a note once its person signed out in the middle of the save", async () => {
+  const s = await setup({ knownNotes: true });
+  let asked = -1;
+  // The save is refused, and by then somebody else may be signed in: the hold would read the note and save again.
+  s.server.state.before = () => {
+    const { newId } = new NoteHold(s.conns.home.client, {}, (n) => new Uint8Array(n).fill(7)).snapshot();
+    s.server.oldDraft(newId, undefined, "another text");
+    void noteMocks.notes.forget("home");
+    asked = s.server.calls.length;
+  };
+  await renderHook(() => useNoteOutbox(s.conns));
+  await s.back();
+  await waitFor(() => expect(asked).toBeGreaterThan(0));
+  await act(async () => undefined);
+  expect(s.server.calls).toHaveLength(asked);
+  expect(await noteMocks.notes.of("home").list()).toEqual([]);
+});

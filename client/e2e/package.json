@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@cadenza/app-state": "workspace:*",
     "@cadenza/app-transport": "workspace:*",
     "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",

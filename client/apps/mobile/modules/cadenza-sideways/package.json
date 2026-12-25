@@ -1,0 +1,8 @@
+{
+  "name": "cadenza-sideways",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lets what scrolls sideways keep a finger that moves sideways, inside a page that scrolls up and down.",
+  "main": "index.tsx",
+  "license": "Apache-2.0"
+}

@@ -1,13 +1,10 @@
-// The app's side of a web page drawn in the page: it follows the height the page's frame reports, hands the frame the
-// reader's colors and fonts, and keeps the choice between My theme and Original. Nothing but numbers and yes/no comes
-// out of the frame; nothing but colors, font names, sizes and the app's own font files goes in.
+// The app's side of a web page drawn in the page: it follows the height the page's frame reports and offers the frame
+// the reader's theme as variables, which a page may use or not; the page itself is shown as its author made it. Nothing
+// but numbers and yes/no comes out of the frame; nothing but colors, font names, a size and the app's own font files
+// goes in.
 import { h } from "../dom.ts";
-import { keptPageLook } from "../page-look.ts";
-import type { InPage, InPageArgs, PageLookName } from "../types.ts";
+import type { InPage, InPageArgs } from "../types.ts";
 import { MAX_HEIGHT, PageHeight, type Step } from "./page-height.ts";
-
-/** Where the choice is kept when the host keeps none itself: this browser. */
-const inBrowser = keptPageLook(() => globalThis.localStorage);
 
 /** A frame that has not said its height by then is shown as it is. */
 const SHOW_AFTER_MS = 1500;
@@ -19,16 +16,15 @@ export interface Look {
   colors: Record<(typeof COLORS)[number], string>;
   font: string;
   mono: string;
-  /** Text size and line height, in pixels. */
+  /** Text size, in pixels. */
   size: number;
-  line: number;
   radius: string;
   dark: boolean;
 }
 
 const COLORS = ["bg", "surface", "line", "text", "muted", "accent", "good", "bad", "warn"] as const;
 
-/** The viewer's own light colors: what Original gives a page that names the variables. */
+/** The viewer's own light colors, where the screen around a page can't be read. */
 const PLAIN: Look = {
   colors: {
     bg: "#fff",
@@ -44,7 +40,6 @@ const PLAIN: Look = {
   font: "system-ui,sans-serif",
   mono: "ui-monospace,SFMono-Regular,Consolas,monospace",
   size: 16,
-  line: 24,
   radius: "10px",
   dark: false,
 };
@@ -84,7 +79,6 @@ export function readLook(box: HTMLElement): Look {
     const cs = view.getComputedStyle(probe);
     const font = safeFont(cs.fontFamily, PLAIN.font);
     const size = number(cs.fontSize, PLAIN.size, 8, 40);
-    const line = number(cs.lineHeight, Math.round(size * 1.5), size, size * 3);
     const colors = { ...PLAIN.colors };
     for (const name of COLORS) {
       probe.style.color = `var(--_${name})`;
@@ -106,7 +100,6 @@ export function readLook(box: HTMLElement): Look {
       font,
       mono: safeFont(after.fontFamily, PLAIN.mono),
       size,
-      line,
       radius: `${number(after.borderTopLeftRadius, 10, 0, 40)}px`,
       dark: bg >= 0 && bg < lightness(colors.text),
     };
@@ -117,36 +110,13 @@ export function readLook(box: HTMLElement): Look {
 
 const FIT = "html[data-cz-fit]{overflow-y:hidden!important}";
 
-const vars = (l: Look) =>
-  COLORS.map((name) => `--cz-${name}:${l.colors[name]}`).join(";") + `;--cz-font:${l.font};--cz-mono:${l.mono};--cz-radius:${l.radius}`;
-
 /**
- * The style a page starts with. Its rules are in a layer and weigh nothing, so whatever the page says itself wins.
- * Original keeps the browser's plain light page (white comes from the frame, so a background the page gives its body
- * fills it), and still names the variables for a page that uses them.
+ * What a page gets from us: the reader's theme as variables it may use, and the app's font files for the font they
+ * name. `:where` weighs nothing, so a page that sets a variable itself wins. No rule here touches what the page draws.
  */
-export function lookCss(look: Look, original: boolean, fonts = "", chosen = false): string {
-  if (original) return `@layer cz-base{:where(:root){${vars(PLAIN)};color-scheme:light}}${FIT}`;
-  return (
-    fonts +
-    `@layer cz-base{:where(:root){--cz-theme:${chosen ? 2 : 1};${vars(look)};color-scheme:${look.dark ? "dark" : "light"}}` +
-    `:where(html){background:var(--cz-bg);color:var(--cz-text);font:${look.size}px/${look.line}px var(--cz-font);-webkit-text-size-adjust:100%}` +
-    ":where(body){margin:0;overflow-wrap:break-word}" +
-    ":where(a){color:var(--cz-accent)}" +
-    ":where(h1,h2,h3,h4){line-height:1.25}" +
-    ":where(code,kbd,samp,pre){font-family:var(--cz-mono);font-size:.875em}" +
-    ":where(pre){background:var(--cz-surface);border:1px solid var(--cz-line);border-radius:var(--cz-radius);padding:10px;overflow-x:auto}" +
-    ":where(table){border-collapse:collapse}" +
-    ":where(th,td){border-bottom:1px solid var(--cz-line);padding:.5em .75em;text-align:start;vertical-align:top}" +
-    ":where(th){color:var(--cz-muted);font-weight:500}" +
-    ":where(hr){border:0;border-top:1px solid var(--cz-line)}" +
-    ":where(blockquote){margin-inline:0;padding-inline-start:.875em;border-inline-start:3px solid var(--cz-line);color:var(--cz-muted)}" +
-    ":where(img,video){max-width:100%;height:auto}" +
-    // Text and shapes that leave their color to the browser would be black on a dark page.
-    ":where(svg:not([fill])){fill:currentColor}" +
-    ":where(button,input,select,textarea){font:inherit}}" +
-    FIT
-  );
+export function themeCss(l: Look, fonts = ""): string {
+  const colors = COLORS.map((name) => `--cz-${name}:${l.colors[name]}`).join(";");
+  return `${fonts}:where(:root){${colors};--cz-font:${l.font};--cz-mono:${l.mono};--cz-size:${l.size}px;--cz-radius:${l.radius}}${FIT}`;
 }
 
 const families = (list: string) => list.split(",").map((name) => name.trim().replace(/^["']|["']$/g, ""));
@@ -272,43 +242,17 @@ function watchLook(a: InPageArgs, changed: () => void): { look: () => Look; font
   return { look: () => look, fonts: () => fonts };
 }
 
-/** My theme and Original, at the start of the line under a page. */
-function lookSwitch(a: InPageArgs, choose: (to: PageLookName) => void) {
-  const mine = h(a.doc, "button", { class: "cz-button", text: "My theme", attrs: { type: "button" } });
-  const original = h(a.doc, "button", { class: "cz-button", text: "Original", attrs: { type: "button" } });
-  const pick = h(
-    a.doc,
-    "div",
-    { class: "cz-page-look", attrs: { role: "group", "aria-label": "How this page looks", hidden: "" } },
-    mine,
-    original,
-  );
-  a.line.prepend(pick);
-  mine.addEventListener("click", () => choose("theme"));
-  original.addEventListener("click", () => choose("original"));
-  return (mode: PageLookName, offered: boolean) => {
-    mine.setAttribute("aria-pressed", String(mode === "theme"));
-    original.setAttribute("aria-pressed", String(mode === "original"));
-    pick.hidden = !offered;
-  };
-}
-
 /** What the frame said of its page, read as yes or no. */
 function flags(data: object) {
   const d = data as Record<string, unknown>;
   const yes = (name: string) => d[name] === true;
   const to = typeof d.to === "number" && Number.isFinite(d.to) ? Math.max(-MAX_HEIGHT, Math.min(MAX_HEIGHT, d.to)) : undefined;
-  const page = { want: d.want, at: d.at, to, wide: yes("wide"), own: yes("own"), colors: yes("colors"), scheme: yes("scheme") };
-  return { ...page, snug: yes("snug"), veil: yes("veil") };
+  return { want: d.want, at: d.at, to, wide: yes("wide"), snug: yes("snug"), veil: yes("veil") };
 }
 
 /** What a page said of itself so far, and where showing it stands. */
 interface State {
-  own: boolean;
-  colors: boolean;
-  scheme: boolean;
   wide: boolean;
-  waits: boolean;
   quiet: boolean;
   full: boolean;
   gone: boolean;
@@ -337,7 +281,7 @@ function follow(a: InPageArgs, is: State, quiet: () => void) {
         if (!is.gone && height) apply(height.flush(Date.now()));
       }, step.wait);
     wantFit();
-    // Once quiet it stays so for showing, also when it had to wait for its own look first.
+    // Once quiet it stays so for showing.
     is.quiet = is.quiet || !!step.settled || !!height?.capped;
     quiet();
   };
@@ -362,10 +306,13 @@ function follow(a: InPageArgs, is: State, quiet: () => void) {
   };
 }
 
-/** The frame's own light or dark (a page with rules for both follows it in Original too), and the white Original stands on. */
-function tint(frame: HTMLIFrameElement, dark: boolean, original: boolean) {
+/**
+ * The frame is light or dark like the screen and has no background of ours. So a page that names no background lets
+ * the artifact's show through on a light screen, with its black text on it. On a dark screen the browser paints white
+ * behind a page that is not made for dark, and one that is made for dark lies on the screen's own background.
+ */
+function tint(frame: HTMLIFrameElement, dark: boolean) {
   frame.style.colorScheme = dark ? "dark" : "light";
-  frame.style.background = original && !dark ? "#fff" : "";
 }
 
 /** The reader tapped a link to a place in the page: the post scrolls so that the place, this far down the frame, is at the top. */
@@ -387,20 +334,16 @@ function afterAMoment(a: InPageArgs, late: () => void) {
 /** Runs one web page in the page: see the top of this file. */
 export function inPage(a: InPageArgs): InPage {
   const { wrap, frame, full, line, post } = a;
-  const store = a.store ?? inBrowser;
   let css = "";
-  let chosen = store.get(a.sha);
-  let mode: PageLookName = chosen ?? "theme";
   let shown = false;
-  const is: State = { own: false, colors: false, scheme: false, wide: false, waits: false, quiet: false, full: false, gone: false };
+  const is: State = { wide: false, quiet: false, full: false, gone: false };
 
-  const build = () => lookCss(around.look(), mode === "original", around.fonts(), chosen === "theme");
+  const build = () => themeCss(around.look(), around.fonts());
   const draw = () => {
-    const offered = is.own || is.colors || !!chosen;
-    mark(mode, offered);
-    full.hidden = !(is.full || is.wide || tall.inside());
-    line.hidden = !offered && full.hidden;
-    tint(frame, around.look().dark && (mode === "theme" || is.scheme), mode === "original");
+    // Not before the page itself is shown: a button that moves when the page appears under it loses the tap.
+    full.hidden = !(shown && (is.full || is.wide || tall.inside()));
+    line.hidden = full.hidden;
+    tint(frame, around.look().dark);
   };
   const send = () => {
     if (is.gone) return;
@@ -409,18 +352,13 @@ export function inPage(a: InPageArgs): InPage {
     draw();
   };
   const show = () => {
-    if (shown || is.waits) return;
+    if (shown) return;
     shown = true;
     wrap.classList.remove("cz-measuring");
     wrap.querySelector(".cz-loading")?.remove();
+    draw();
   };
   const around = watchLook(a, send);
-  const mark = lookSwitch(a, (to) => {
-    if (mode === to && chosen === to) return;
-    mode = chosen = to;
-    store.set(a.sha, to);
-    send();
-  });
   const tall = follow(a, is, () => {
     if (is.quiet) show();
     draw();
@@ -431,26 +369,13 @@ export function inPage(a: InPageArgs): InPage {
     css: () => (css = build()),
     placed() {
       tall.start(Math.round(frame.getBoundingClientRect().height));
-      afterAMoment(a, () => {
-        is.waits = false;
-        show();
-      });
+      afterAMoment(a, show);
     },
     say(data) {
       if (is.gone || !tall.started() || typeof data !== "object" || data === null) return;
       const d = flags(data);
       if (d.to !== undefined) return jump(a, d.to);
-      Object.assign(is, { wide: d.wide, colors: is.colors || d.colors, scheme: is.scheme || d.scheme, waits: false });
-      // A page with a design meant as one is shown as its author made it, once, unless the reader chose.
-      if (d.own && !is.own) {
-        is.own = true;
-        if (!chosen && mode === "theme") {
-          mode = "original";
-          // Shown with the answer to this, in its own look.
-          is.waits = !shown;
-          send();
-        }
-      }
+      is.wide = d.wide;
       if (is.full) show();
       tall.take(d.want, d.at, d.snug, d.veil);
     },

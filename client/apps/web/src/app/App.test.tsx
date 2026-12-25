@@ -575,13 +575,10 @@ describe("shell", () => {
       { baseUrl: "https://api.example" },
     );
     const cached = stubCacheStorage();
-    localStorage.setItem("cadenza.pageLook", '[["a","original"]]');
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     await waitFor(() => expect(cached.deleted).toEqual(["cadenza-shell-v2"]));
-    // How the last person wanted web pages shown is not there for the next one.
-    expect(localStorage.getItem("cadenza.pageLook")).toBeNull();
     expect(cached.postMessage).toHaveBeenCalledWith({ type: "clear-private-caches" });
   });
 

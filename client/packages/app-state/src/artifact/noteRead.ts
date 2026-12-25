@@ -1,0 +1,69 @@
+// Reading the text a note has now, for the hold: its draft when that holds more than the latest version, else that.
+import type { Client } from "@cadenza/app-transport";
+import type { MadeBy, NoteDraft, ThreadView } from "@cadenza/app-transport/api";
+import { isGone, latestOf, type DraftText } from "./draftTexts.ts";
+import type { OldDraft } from "./noteHoldState.ts";
+import { withoutBorrowedTitle } from "./noteTitle.ts";
+
+/** How often one read starts over. */
+const TRIES = 6;
+
+/** An older app's private draft on the note. */
+export type WaitingDraft = OldDraft & { id: string; revision: number };
+
+export interface NoteNow {
+  theirs: DraftText;
+  old?: WaitingDraft;
+  draft?: NoteDraft;
+  version: number;
+  view: ThreadView;
+}
+
+/** isHere: whether the draft is the reader's own, as it last saved it; then its text, `base`, isn't read again. */
+export async function readNote(client: Client, id: string, base: DraftText, isHere: (now: NoteNow) => boolean): Promise<NoteNow> {
+  for (let tries = 0; ; tries++) {
+    const view = await client.call("thread-view", { params: { id } });
+    const latest = latestOf(view);
+    const { draft } = view;
+    const now: NoteNow = { theirs: withoutBorrowedTitle(latest.text, base), draft, version: latest.version, view };
+    if (!draft || (draft.live && !draft.dirty) || isHere(now)) return now;
+    const d = await client.call("draft", { params: { id: draft.id } }).catch((e: unknown) => {
+      if (tries < TRIES && isGone(e)) return undefined;
+      throw e;
+    });
+    // Saved between the two answers, perhaps as a private draft: the two are never mixed, both are read again.
+    if (d?.revision === draft.revision && !!d.live === !!draft.live) {
+      const text = { title: d.title, body: d.body, files: d.files };
+      if (draft.live) return { ...now, theirs: text };
+      return { ...now, old: { id: d.id, revision: d.revision, updatedAt: d.updated_at, text } };
+    }
+    if (tries >= TRIES) throw new Error("This canvas is being changed right now. Try again in a moment.");
+  }
+}
+
+/** Whether the live draft's text is in no version yet: then nothing but the draft holds it. */
+export const isUnkept = ({ draft }: NoteNow): boolean => !!draft?.live && !!draft.dirty;
+
+/** Who made a version of the note. */
+export function madeBy(view: ThreadView, version: number): MadeBy | undefined {
+  return view.posts.find((p) => p.seq === version)?.made_by;
+}
+
+/** The text of a version. */
+const bodyOf = (view: ThreadView, version: number): string => view.posts.find((p) => p.seq === version)?.summary ?? "";
+
+/** A refused save reads and goes out again at once. A change long after the version is somebody who saw these words. */
+const AT_ONCE_MS = 60_000;
+
+/**
+ * Whether lines of `mine`, the last text saved here, are now only in the version that was kept when the other side's
+ * save met it: `after` doesn't have them. before: the version mine was saved on.
+ */
+export function wereReplaced(now: NoteNow, mine: DraftText, before: number, after: DraftText): boolean {
+  const { view, version, draft } = now;
+  if (version <= before || !draft || !isUnkept(now) || bodyOf(view, version) !== mine.body) return false;
+  const kept = view.posts.find((p) => p.seq === version)?.created_at ?? 0;
+  if (draft.updated_at - kept > AT_ONCE_MS) return false;
+  const still = new Set([...bodyOf(view, before).split("\n"), ...after.body.split("\n")]);
+  return mine.body.split("\n").some((line) => line.trim() && !still.has(line));
+}

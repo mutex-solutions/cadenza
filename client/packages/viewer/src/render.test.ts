@@ -338,9 +338,12 @@ describe("post layout", () => {
   it("shows a counter and moves between attachments", () => {
     const el = document.createElement("div");
     const atts = [0, 1, 2].map((i) => slotAttachment("text", md(`a${i}`), "s", "L", i));
+    // Moving on scrolls the strip sideways and never the page: nothing is asked to come into view.
     const scrolled: string[] = [];
-    (HTMLElement.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = function (this: HTMLElement) {
-      scrolled.push(this.dataset.index!);
+    const proto = HTMLElement.prototype as unknown as { scrollIntoView: () => void; scrollTo: (to: object) => void };
+    proto.scrollIntoView = () => scrolled.push("page");
+    proto.scrollTo = function (this: HTMLElement, to: object) {
+      scrolled.push(`${this.className}:${Object.keys(to).join()}`);
     };
     const v = renderPost(el, atts, options());
     const counter = el.querySelector(".cz-counter")!;
@@ -355,9 +358,26 @@ describe("post layout", () => {
     expect(next!.disabled).toBe(true);
     v.show(99);
     expect(counter.textContent).toBe("3 / 3");
-    expect(scrolled).toEqual(["1", "2", "2"]);
+    expect(scrolled).toEqual(Array(3).fill("cz-track:left,behavior"));
     expect(el.querySelector(".cz-post")!.getAttribute("data-count")).toBe("3");
     expect(el.querySelectorAll(".cz-attachment")).toHaveLength(3);
+  });
+
+  it("side by side, gives the strip the height of the attachment on screen", () => {
+    const el = document.createElement("div");
+    const v = renderPost(
+      el,
+      [0, 1].map((i) => slotAttachment("text", md(`a${i}`), "s", "L", i)),
+      options(),
+    );
+    const track = el.querySelector<HTMLElement>(".cz-track")!;
+    el.querySelectorAll<HTMLElement>(".cz-attachment").forEach((s, i) =>
+      Object.defineProperty(s, "offsetHeight", { value: [3000, 170][i] }),
+    );
+    v.show(0);
+    expect(track.style.getPropertyValue("--cz-strip-h")).toBe("3000px");
+    v.show(1);
+    expect(track.style.getPropertyValue("--cz-strip-h")).toBe("170px");
   });
 
   it("injects styles once and cleans up on destroy", () => {
@@ -380,8 +400,11 @@ describe("post layout", () => {
     btn.click();
     expect(el.querySelector(".cz-webpage")!.classList.contains("cz-fullscreen")).toBe(true);
     expect(btn.getAttribute("aria-pressed")).toBe("true");
+    // Its place in the post is held meanwhile, so the reader comes back to where they were.
+    expect(el.querySelector(".cz-webpage")!.previousElementSibling!.className).toBe("cz-page-hold");
     btn.click();
     expect(el.querySelector(".cz-webpage")!.classList.contains("cz-fullscreen")).toBe(false);
+    expect(el.querySelector(".cz-page-hold")).toBeNull();
   });
 
   it("leaves full screen on Esc and keeps the key from the host, only then", async () => {

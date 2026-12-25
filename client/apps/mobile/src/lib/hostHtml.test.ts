@@ -27,13 +27,8 @@ describe("buildHostHtml", () => {
     expect(page).toContain("media-src 'self' data: blob: https://files.example;");
   });
 
-  it("starts with the looks the reader chose for web pages, tells the app a new choice, and loads the part that draws a page in the post", () => {
-    const sha = "a".repeat(64);
-    const page = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k", pageLooks: { [sha]: "original" } });
-    expect(page).toContain(`var LOOKS = {"${sha}":"original"};`);
-    expect(page).toContain('send({ type: "pageLook", sha256: sha256, look: look })');
-    expect(page).toContain('inpage: function () { return part("inpage"); }');
-    expect(html).toContain("var LOOKS = {};");
+  it("loads the part that draws a page in the post", () => {
+    expect(html).toContain('inpage: function () { return part("inpage"); }');
   });
 
   it("loads the viewer from the server and defines the bridge", () => {

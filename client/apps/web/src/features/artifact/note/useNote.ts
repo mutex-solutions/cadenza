@@ -135,18 +135,30 @@ function makePage(p: PageParts): Live & { stop: () => void } {
   return { editor, session, stop };
 }
 
-/** Hears the server's changes, and saves on every way out of the page and when the network is back. */
-function useWaysOut(session: NoteSession | undefined, onChange: Services["onChange"]): void {
+/**
+ * Hears the server's changes from before the note is read: what comes while the page still loads may not be in what it
+ * read, so the note is looked at again once it is there. Gives the start of hearing for a session, and the end.
+ */
+function listen(onChange: Services["onChange"]): { to: (session: NoteSession) => void; stop: () => void } {
+  let session: NoteSession | undefined;
+  let missed = false;
+  const stop = onChange((e) => {
+    // No event: the app was away and caught up, so anything may have changed.
+    if (e && !NEWS.has(e.kind)) return;
+    if (!session) missed = true;
+    else if (!e || session.hold.isAbout(e)) session.heard();
+  });
+  const to = (s: NoteSession) => {
+    session = s;
+    if (missed) s.heard();
+  };
+  return { to, stop };
+}
+
+/** Saves on every way out of the page and when the network is back. */
+function useWaysOut(session: NoteSession | undefined): void {
   useEffect(() => {
     if (!session) return undefined;
-    const off = onChange((e) => {
-      // A new note is known by its draft until it has a version.
-      const { artifactId: note, draftId: draft } = session.hold;
-      const mine = note ? !e?.thread || e.thread === note : !!draft && e?.ref === draft;
-      if (!note && mine && e?.thread) session.hold.became(e.thread);
-      // No event: the app was away and caught up, so anything may have changed.
-      if (!e ? !!(note ?? draft) : NEWS.has(e.kind) && mine) session.heard();
-    });
     const back = () => void session.flush().catch(() => undefined);
     const going = () => void session.leave();
     const hidden = () => (document.visibilityState === "hidden" ? going() : back());
@@ -158,13 +170,12 @@ function useWaysOut(session: NoteSession | undefined, onChange: Services["onChan
     window.addEventListener("beforeunload", asks);
     window.addEventListener("online", back);
     return () => {
-      off();
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", going);
       window.removeEventListener("beforeunload", asks);
       window.removeEventListener("online", back);
     };
-  }, [session, onChange]);
+  }, [session]);
 }
 
 /** Uploads pictures, attaches them under names of their own, and puts them at the caret. */
@@ -180,6 +191,17 @@ async function putPictures({ editor, session }: Live, picked: File[], upload: Se
   }
   session.setFiles(files);
   for (const { name } of files.slice(-refs.length)) editor.insertPicture(name);
+}
+
+/** A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again. */
+function useAskAgain(phase: Note["phase"], error: unknown, setAttempt: (f: (n: number) => number) => void): void {
+  const tries = useRef(0);
+  useEffect(() => {
+    if (phase === "ready") tries.current = 0;
+    if (phase !== "load-error" || !isAway(error)) return;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), retryDelay(tries.current++));
+    return () => clearTimeout(timer);
+  }, [phase, error, setAttempt]);
 }
 
 export function useNote(artifactId: string | undefined, draftId: string | undefined, onLeave: () => void): Note {
@@ -200,6 +222,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
   useEffect(() => {
     let on = true;
     let stop = () => undefined as void;
+    const news = listen(onChange);
     const begin = async () => {
       const onlyYou = !artifactId && !draftId && notesStartPref.get() === "owner";
       const [start, mod] = await Promise.all([startNote(client, scope, { artifactId, draftId, onlyYou }), loadEditor()]);
@@ -216,6 +239,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
         leave: () => leaveRef.current(),
       });
       stop = page.stop;
+      news.to(page.session);
       setVimMode(page.editor.vimMode());
       setLive(page);
       setPhase("ready");
@@ -227,24 +251,18 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     });
     return () => {
       on = false;
+      news.stop();
       setLive(undefined);
       stop();
     };
-  }, [client, scope, artifactId, draftId, attempt, urls]);
+  }, [client, scope, artifactId, draftId, attempt, urls, onChange]);
 
-  // A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again.
-  const tries = useRef(0);
-  useEffect(() => {
-    if (phase === "ready") tries.current = 0;
-    if (phase !== "load-error" || !isAway(error)) return;
-    const timer = setTimeout(() => setAttempt((n) => n + 1), retryDelay(tries.current++));
-    return () => clearTimeout(timer);
-  }, [phase, error]);
+  useAskAgain(phase, error, setAttempt);
 
   // A new canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
   const fresh = phase === "ready" && !artifactId ? live?.editor : undefined;
   useEffect(() => fresh?.focus(), [fresh]);
-  useWaysOut(live?.session, onChange);
+  useWaysOut(live?.session);
   usePictures(view?.files, live?.editor, urls, view?.status === "saved");
 
   const addPictures = useCallback(

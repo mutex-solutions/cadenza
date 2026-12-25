@@ -4,7 +4,6 @@
 import {
   isGone,
   isRefused,
-  mergeNote,
   NoteHold,
   NoteWaits,
   sameText,
@@ -16,15 +15,18 @@ import {
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNotes } from "../../../app/keptNotes.ts";
-import { claim, isNew, send, sendingEnded, type KeptNote } from "./noteSending.ts";
+import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, storedNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
+import { claim, isNew, send, sendingEnded, untilForgotten, type KeptNote } from "./noteSending.ts";
 
 /** @internal Exported for its tests. */
 export const SAVE_AFTER_MS = 800;
 const STORE_AFTER_MS = 250;
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MOST_MS = 60_000;
-const DELETED = "This canvas was deleted somewhere else. What you write here now becomes a new one.";
+
+class DeletedElsewhere extends Error {
+  override message = "This canvas was deleted somewhere else. What you write here now becomes a new one.";
+}
 
 export interface NoteView {
   status: "saved" | "saving" | "failed";
@@ -37,6 +39,8 @@ export interface NoteView {
   files: FileRef[];
   /** Why the last save failed. */
   error?: unknown;
+  /** It was deleted somewhere else, and nothing was written since. */
+  deleted: boolean;
 }
 
 /** The editor as saving needs it: the title is its first line. */
@@ -64,6 +68,17 @@ export interface NoteStart {
   /** Whether the kept text was forgotten since (sign-out): then this editor neither stores nor sends. */
   mark: string;
   owner?: string;
+  /** What this browser had stored for the editor. */
+  stored?: string;
+}
+
+/** Goes on from an editor's kept text as it is now; the caller has claimed the editor. */
+function goOn(client: Client, scope: string, editor: string, release: () => void, mark: string): NoteStart | undefined {
+  const now = unsentNote<KeptNote>(scope, editor);
+  if (!now) return undefined;
+  const { kept, owner } = now.entry;
+  const hold = NoteHold.from(untilForgotten(client, scope, mark), kept.state);
+  return { hold, text: kept.text, unsent: true, editor, release, mark, owner, stored: now.stored };
 }
 
 /**
@@ -79,27 +94,26 @@ export async function startNote(
   const mark = forgottenMark(scope);
   const key = at.artifactId ? `a:${at.artifactId}` : at.draftId ? `d:${at.draftId}` : undefined;
   if (key) {
-    const mine: { editor: string; kept: KeptNote; owner?: string; release: () => void }[] = [];
+    const mine: { editor: string; release: () => void }[] = [];
     for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
       if (entry.note !== key) continue;
       const release = await claim(editor);
-      if (release) mine.push({ editor, kept: entry.kept, owner: entry.owner, release });
+      if (release) mine.push({ editor, release });
     }
     const newest = mine.pop();
     for (const older of mine) {
-      await send(client, scope, older.editor, older.kept).catch(() => undefined);
+      await send(client, scope, older.editor).catch(() => undefined);
       older.release();
     }
-    if (newest) {
-      const hold = NoteHold.from(client, newest.kept.state);
-      return { hold, text: newest.kept.text, unsent: true, editor: newest.editor, release: newest.release, mark, owner: newest.owner };
-    }
+    const again = newest && goOn(client, scope, newest.editor, newest.release, mark);
+    if (again) return again;
+    newest?.release();
   }
   if (!key) {
-    const again = await refusedNewNote(client, scope);
-    if (again) return { ...again, mark };
+    const again = await refusedNewNote(client, scope, mark);
+    if (again) return again;
   }
-  const hold = new NoteHold(client, at);
+  const hold = new NoteHold(untilForgotten(client, scope, mark), at);
   // Whose text it will be, on another source. Not knowing it doesn't keep the page from opening.
   const who =
     scope === "home"
@@ -118,7 +132,7 @@ export async function startNote(
  * A new note opens. New notes that closed tabs left here are sent first. One the server refuses, say for a title
  * that is too long, is the note that opens: the person changes it, or it would wait here unseen.
  */
-async function refusedNewNote(client: Client, scope: string): Promise<Omit<NoteStart, "mark"> | undefined> {
+async function refusedNewNote(client: Client, scope: string, mark: string): Promise<NoteStart | undefined> {
   // The app sends kept texts as it starts, and holds their places meanwhile.
   await sendingEnded();
   for (const { editor, entry } of unsentNotes<KeptNote>(scope).reverse()) {
@@ -126,12 +140,10 @@ async function refusedNewNote(client: Client, scope: string): Promise<Omit<NoteS
     const release = await claim(editor);
     if (!release) continue;
     try {
-      await send(client, scope, editor, entry.kept);
+      await send(client, scope, editor);
     } catch (e) {
-      if (isRefused(e)) {
-        const hold = NoteHold.from(client, entry.kept.state);
-        return { hold, text: entry.kept.text, unsent: true, editor, release, owner: entry.owner };
-      }
+      const again = isRefused(e) && goOn(client, scope, editor, release, mark);
+      if (again) return again;
     }
     release();
   }
@@ -158,12 +170,17 @@ export class NoteSession {
   private kept = true;
   /** News came that nothing has looked at yet. */
   private news = false;
+  /** The editor's name in this browser's storage, and what this page last read or wrote there. */
+  private editor: string;
+  private stored: string | undefined;
 
   constructor(
     private readonly o: { scope: string; paper: NotePaper; show: (view: NoteView) => void; onSaved?: () => void },
     private readonly start: NoteStart,
   ) {
     this.files = start.text.files;
+    this.editor = start.editor;
+    this.stored = start.stored;
     this.going.of(this.files, start.text.body);
     this.dirty = start.unsent;
     if (start.hold.old) o.paper.setReadOnly(true);
@@ -242,33 +259,33 @@ export class NoteSession {
 
   /** "Use this text" on the strip of an earlier draft. */
   useOld(): Promise<void> {
-    return this.choose((mine) => this.hold.useOld(this.dirty ? mine : undefined));
+    return this.choose((mine) => this.hold.useOld(mine));
   }
 
   /** "Discard" there. */
-  async discardOld(): Promise<void> {
-    await this.choose((mine) => this.hold.discardOld(mine), true);
-    if (this.dirty) await this.flush().catch(() => undefined);
+  discardOld(): Promise<void> {
+    return this.choose((mine) => this.hold.discardOld(mine));
   }
 
-  /** mineGoesOn: what was typed before the choice is not saved by it. */
-  private choose(how: (mine: DraftText) => Promise<DraftText>, mineGoesOn = false): Promise<void> {
-    return this.inTurn(async () => {
+  private async choose(how: (mine: DraftText) => Promise<DraftText>): Promise<void> {
+    await this.inTurn(async () => {
       const mine = this.current();
       let text: DraftText;
       try {
         text = await how(mine);
       } catch (e) {
         // Something changed since the choice was offered: it is shown, and the choice stays open.
-        if (e instanceof NoteWaits && e.text) await this.takeIn(e.text, mine);
+        if (e instanceof NoteWaits && e.text) await this.takeIn(e.text);
         this.render();
         throw e;
       }
       this.o.paper.setReadOnly(false);
-      if (!mineGoesOn) this.dirty = false;
-      await this.takeIn(text, mine);
+      // What was typed before the choice may not be saved by it.
+      this.dirty = !this.hold.has(text);
+      await this.takeIn(text);
       this.settle();
     });
+    if (this.dirty) await this.flush().catch(() => undefined);
   }
 
   /** Deletes a note that has no version yet, with what was typed. False once it has one. */
@@ -293,8 +310,19 @@ export class NoteSession {
     if (this.over || !(this.dirty || this.sending)) return;
     const text = this.current();
     const kept: KeptNote = { text, state: this.hold.snapshot(text) };
-    const { editor, owner } = this.start;
-    this.kept = keepUnsentNote(editor, { scope: this.o.scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) });
+    const { owner } = this.start;
+    // Without locks another page may go on from the same stored text: each stores its own from here on.
+    const there = storedNote(this.o.scope, this.editor);
+    if (there !== undefined && there !== this.stored) this.editor = editorId();
+    const stored = keepUnsentNote(this.editor, {
+      scope: this.o.scope,
+      note: noteKey(kept.state),
+      kept,
+      at: Date.now(),
+      ...(owner && { owner }),
+    });
+    this.kept = stored !== undefined;
+    this.stored = stored ?? this.stored;
   }
 
   /** Signed out, or somebody else is signed in: what is typed here is not theirs to keep or to send. */
@@ -349,19 +377,19 @@ export class NoteSession {
       if (out.strip) this.strip = out.strip;
       this.failed = undefined;
       this.retryAfter = RETRY_FIRST_MS;
-      await this.takeIn(out.text, mine, out.unkept);
+      await this.takeIn(out.text);
     } catch (e) {
       this.busy = Math.max(0, this.busy - 1);
       this.sending = false;
       this.dirty = this.dirty || wasDirty;
       if (e instanceof NoteWaits) {
         this.o.paper.setReadOnly(true);
-        if (e.text) await this.takeIn(e.text, mine);
+        if (e.text) await this.takeIn(e.text);
         this.dirty = this.dirty || wasDirty;
       } else if (wasDirty) {
         this.failed = e;
         this.retrySoon();
-      } else if (isGone(e)) this.failed = new Error(DELETED);
+      } else if (isGone(e)) this.failed = new DeletedElsewhere();
       else this.retrySoon();
       this.store();
       this.render();
@@ -377,35 +405,30 @@ export class NoteSession {
     if (this.dirty) this.store();
     else {
       clearTimeout(this.storeTimer);
-      dropUnsentNote(this.o.scope, this.start.editor);
+      dropUnsentNote(this.o.scope, this.editor, this.stored);
     }
     this.render();
   }
 
-  /**
-   * Puts the server's text into the editor. Whatever was typed since `sent` stays: it is merged in first. unkept: no
-   * version holds the other side's lines, so they stay too.
-   */
-  private async takeIn(target: DraftText, sent: DraftText, unkept?: boolean): Promise<void> {
-    // Until it is in the editor, text kept or saved from there lacks the other side's lines.
-    if (!sameText(target, sent)) this.hold.notShown(sent, target, undefined, unkept);
-    for (;;) {
-      const now = this.current();
-      const next = sameText(now, sent) ? target : mergeNote(sent, now, target, unkept).text;
-      const sameWords = next.title === now.title && next.body === now.body;
-      if (sameWords || (await this.o.paper.apply(next, now))) {
-        this.takeFiles(next.files, now.files);
-        break;
-      }
-      if (sameText(this.current(), now)) {
-        // The editor won't have it though nothing was typed. Asking at once again would never end.
-        this.dirty = true;
-        this.failed ??= new Error("Couldn't show what changed elsewhere yet.");
-        this.retrySoon();
-        return;
-      }
+  /** Brings what the hold has into the editor, around what was typed meanwhile. target: the text the server has now. */
+  private async takeIn(target: DraftText): Promise<void> {
+    const { shown, strip } = await this.hold.show({
+      text: () => this.current(),
+      apply: async (next, from) => {
+        const sameWords = next.title === from.title && next.body === from.body;
+        if (!sameWords && !(await this.o.paper.apply(next, from))) return false;
+        this.takeFiles(next.files, from.files);
+        return true;
+      },
+    });
+    if (strip) this.strip = strip;
+    if (!shown) {
+      // Until it is in the editor, the note isn't saved as it looks here.
+      this.dirty = true;
+      this.failed ??= new Error("Couldn't show what changed elsewhere yet.");
+      this.retrySoon();
+      return;
     }
-    this.hold.shown();
     if (!sameText(this.current(), target) && !this.dirty) this.changed();
   }
 
@@ -437,6 +460,7 @@ export class NoteSession {
       version: this.hold.version,
       files: this.files,
       error: this.failed,
+      deleted: this.failed instanceof DeletedElsewhere,
     });
   }
 }

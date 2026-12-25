@@ -108,7 +108,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           </p>
         )}
         <ErrorText error={note.phase === "load-error" ? note.error : null} />
-        {ready && view && (
+        {ready && view && !view.deleted && (
           <NoteAccess
             artifactId={artifactId}
             version={view.version}
@@ -119,9 +119,11 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
         {ready && view?.strip && (
           <p className="cz-note-strip" role="status">
             {view.strip.text}{" "}
-            <button type="button" className="cz-link" onClick={() => setVersions(view.strip?.version)}>
-              {view.strip.action}
-            </button>
+            {view.strip.action && (
+              <button type="button" className="cz-link" onClick={() => setVersions(view.strip?.version)}>
+                {view.strip.action}
+              </button>
+            )}
             <button type="button" className="cz-link cz-note-x" aria-label="Hide this message" onClick={() => session?.hideStrip()}>
               ×
             </button>

@@ -1,11 +1,13 @@
 #!/bin/sh
 # End-to-end test of the Android app on a running emulator, with nothing faked:
-# a real Cadenza server, the real cadenza CLI as the agent, the real APK, and a
-# Maestro flow tapping through the app as the owner.
+# a real Cadenza server, the real cadenza CLI as the agent, the real APK, and
+# Maestro flows tapping and swiping through the app as the owner.
 #
 #   scripts/android-e2e.sh path/to/app.apk
 #
-# Needs: a booted emulator (adb devices), Go, python3 and maestro on PATH
+# Needs: the web app built into the server (make web: the phone gets the
+# viewer of artifacts from there), a booted emulator (adb devices), Go,
+# python3 and maestro on PATH
 # (or MAESTRO=/path/to/maestro). Exits non-zero if any step fails.
 set -eu
 
@@ -47,6 +49,10 @@ if ! curl -sf --retry 30 --retry-all-errors --retry-delay 1 --retry-max-time 29 
   cat "$work/server.log" >&2
   exit 1
 fi
+if ! curl -s --max-time 10 "$host_url/viewer/viewer.js" | grep -c CadenzaViewer >/dev/null; then
+  echo 'This server has no viewer, so the phone cannot show an artifact. Run "make web" first.' >&2
+  exit 1
+fi
 token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/api/v1/auth/setup" |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
@@ -80,6 +86,10 @@ qid=$("$work/cadenza" ask "$question" --about "$post" --choice "$choice" --choic
   python3 -c 'import json,sys; print(json.load(sys.stdin)["question"])')
 "$work/cadenza" wait "$qid" --timeout 300s >"$work/wait.out" 2>"$work/wait.err" &
 wait_pid=$!
+
+pictures_title="Swipe check $(date +%s)"
+python3 "$root/client/apps/mobile/e2e/steps/pictures.py" make "$work/pictures"
+"$work/cadenza" post --new --title "$pictures_title" --template design-review --data "@$work/pictures/data.json" >/dev/null
 
 step "Install the app"
 # A slow CI emulator sometimes shows "Pixel Launcher isn't responding" over the
@@ -116,4 +126,15 @@ assert out["status"] == "answered", out
 assert out["answer"]["choice"] == sys.argv[2], out
 print("answered with", repr(out["answer"]["choice"]))
 PY
+
+step "Quick swipes across a row of pictures"
+"$maestro" test "$root/client/apps/mobile/e2e/swipe-pictures.yaml" \
+  -e SERVER_URL="$device_url" -e PASSWORD="$password" -e PICTURES_TITLE="$pictures_title"
+in_front() {
+  adb exec-out screencap >"$work/screen.raw"
+  python3 "$root/client/apps/mobile/e2e/steps/pictures.py" check "$1" "$work/screen.raw"
+}
+in_front 2
+"$maestro" test "$root/client/apps/mobile/e2e/steps/swipe-on.yaml"
+in_front 3
 echo "\nPASS: the owner answered in the Android app and the agent received it."

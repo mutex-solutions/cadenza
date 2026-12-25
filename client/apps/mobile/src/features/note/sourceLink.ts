@@ -1,6 +1,6 @@
 // An open note's hold on its source, as the phone uses it: the source is asked first whether it takes notes. The phone
 // remembers that it did, and the server at that address may be an older one by now.
-import { NoteHold, type NoteHoldState } from "@cadenza/app-state";
+import { NoteHold, whileSignedIn, type NoteHoldState } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { NoteLink } from "../../lib/notes/session";
 import { needNotes, TooOldForNotes } from "../../native/notePrefs";
@@ -16,14 +16,19 @@ export interface LinkSource {
 export interface SourceLink extends NoteLink {
   snapshot(next?: Parameters<NoteLink["snapshot"]>[0]): NoteHoldState;
   deleteNew(): Promise<boolean>;
+  shown(): void;
 }
 
-/** at: the state a note's file kept, or which note it is. */
+/**
+ * at: the state a note's file kept, or which note it is. still: whether the person the note is of is signed in all the
+ * same (NoteStore.samePerson): the client sends whatever sign-in the source has by then.
+ */
 export function sourceLink(
   source: LinkSource,
   at: { state: unknown } | { artifactId?: string; draftId?: string; onlyYou?: boolean },
+  still: () => boolean,
 ): SourceLink {
-  const { client } = source;
+  const client = whileSignedIn(source.client, still);
   const hold = "state" in at ? NoteHold.from(client, at.state as NoteHoldState, randomBytes) : new NoteHold(client, at, randomBytes);
   return {
     get artifactId() {
@@ -36,8 +41,11 @@ export function sourceLink(
       return hold.old;
     },
     snapshot: (next) => hold.snapshot(next),
-    became: (id) => hold.became(id),
-    open: () => hold.open(),
+    isAbout: (e) => hold.isAbout(e),
+    show: (editor) => hold.show(editor),
+    shown: () => hold.shown(),
+    has: (text) => hold.has(text),
+    open: (mine) => hold.open(mine),
     async save(mine) {
       await needNotes(source);
       return hold.save(mine);

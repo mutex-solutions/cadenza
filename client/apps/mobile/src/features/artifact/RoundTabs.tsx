@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, type ScrollViewInstance } from "react-native";
+import { SidewaysArea } from "../../../modules/cadenza-sideways";
 import { Segmented } from "../../ui/Segmented";
 import { tabScrollX } from "./artifactView";
 
@@ -19,32 +20,33 @@ export function RoundTabs(props: { tabs: { value: string; label: string }[]; val
   }, [props.value, size]);
 
   return (
-    <ScrollView
-      ref={scroll}
-      testID="round-tabs-scroll"
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.tabs}
-      contentContainerStyle={styles.tabsIn}
-      onLayout={(e) => {
-        const viewport = e.nativeEvent.layout.width;
-        setSize((s) => ({ ...s, viewport }));
-      }}
-      onContentSizeChange={(content) => setSize((s) => ({ ...s, content }))}
-    >
-      <Segmented
-        testID="round-tabs"
-        label="Versions"
-        size="round"
-        options={props.tabs}
-        value={props.value}
-        onChange={props.onChange}
-        onItemLayout={(value, x, width) => {
-          items.current.set(value, { x, width });
-          if (value === props.value) setSize((s) => ({ ...s, laid: s.laid + 1 }));
+    <SidewaysArea style={styles.tabs}>
+      <ScrollView
+        ref={scroll}
+        testID="round-tabs-scroll"
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabsIn}
+        onLayout={(e) => {
+          const viewport = e.nativeEvent.layout.width;
+          setSize((s) => ({ ...s, viewport }));
         }}
-      />
-    </ScrollView>
+        onContentSizeChange={(content) => setSize((s) => ({ ...s, content }))}
+      >
+        <Segmented
+          testID="round-tabs"
+          label="Versions"
+          size="round"
+          options={props.tabs}
+          value={props.value}
+          onChange={props.onChange}
+          onItemLayout={(value, x, width) => {
+            items.current.set(value, { x, width });
+            if (value === props.value) setSize((s) => ({ ...s, laid: s.laid + 1 }));
+          }}
+        />
+      </ScrollView>
+    </SidewaysArea>
   );
 }
 

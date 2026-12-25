@@ -102,19 +102,21 @@ export function mergeLines(base: string, mine: string, theirs: string, keepTheir
     const mineLines = side(b, first, end, mineHere);
     const theirLines = side(b, first, end, theirsHere);
     if (!mineHere.length) add(out, theirLines);
+    // Both added lines here and no line of either was changed: both stay.
+    else if (theirsHere.length && end === first)
+      add(
+        out,
+        bothAdded(mineLines, theirLines, (n = -1) => !texts[n]?.trim()),
+      );
     else {
       add(out, mineLines);
       if (theirsHere.length && !sameLines(mineLines, theirLines)) {
-        // Both added lines here and no line of either was changed: both stay, mine first.
-        if (end === first) add(out, theirLines);
-        else {
-          clashes++;
-          if (keepTheirs)
-            add(
-              out,
-              theirLines.filter((n) => !mineLines.includes(n)),
-            );
-        }
+        clashes++;
+        if (keepTheirs)
+          add(
+            out,
+            theirLines.filter((n) => !mineLines.includes(n)),
+          );
       }
     }
     at = end;
@@ -175,6 +177,23 @@ function add(out: number[], lines: number[], from = 0, to = lines.length): void 
 
 function sameLines(a: number[], b: number[]): boolean {
   return a.length === b.length && a.every((n, k) => n === b[k]);
+}
+
+/**
+ * Lines two sides added at one place, mine first. What both begin or end with is there once: mostly lines of mine that
+ * the other side has from a save without an answer. Empty lines next to it stay with each side, as its paragraphs.
+ */
+function bothAdded(mine: number[], theirs: number[], empty: (n?: number) => boolean): number[] {
+  const most = Math.min(mine.length, theirs.length);
+  let start = 0;
+  while (start < most && mine[start] === theirs[start]) start++;
+  let end = 0;
+  while (end < most - start && mine[mine.length - 1 - end] === theirs[theirs.length - 1 - end]) end++;
+  if (start + end === theirs.length) return mine;
+  if (start + end === mine.length) return theirs;
+  while (start && empty(mine[start - 1])) start--;
+  while (end && empty(mine[mine.length - end])) end--;
+  return [...mine.slice(0, mine.length - end), ...theirs.slice(start)];
 }
 
 /** What one side made of the base's lines from..to, given its changes inside them. */

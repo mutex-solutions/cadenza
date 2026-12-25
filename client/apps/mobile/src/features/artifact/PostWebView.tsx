@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Linking, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
@@ -10,10 +10,9 @@ import { newBridgeKey } from "../../native/bridgeKey";
 import { fileOrigins, sawFileLink } from "../../lib/fileOrigins";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { fileHints } from "../../lib/kept/files";
-import { keepPageLook, readPageLooks, type PageLooks } from "../../lib/pageLooks";
-import { secureStore } from "../../native/secureStore";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
+import { SidewaysArea } from "../../../modules/cadenza-sideways";
 import { usePageLook } from "./usePageLook";
 import { usePageQuestions } from "./usePageQuestions";
 import { useViewerScript } from "./useViewerScript";
@@ -76,6 +75,8 @@ interface Props {
   /** A web page fills the screen. */
   full: boolean;
   onFull: (on: boolean) => void;
+  /** How far from the window's left a swipe is the screen's own (dp). */
+  edge?: number;
 }
 
 /** The window left around the view, to scroll the screen by, before a web page takes the drags on it. */
@@ -103,15 +104,6 @@ export function PostWebView(props: Props) {
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const viewerJs = useViewerScript(props.viewer);
-  // What the reader chose before for single web pages; the page is built once they are read.
-  const [looks, setLooks] = useState<PageLooks | null>(null);
-  useEffect(() => {
-    let live = true;
-    void readPageLooks(secureStore).then((kept) => live && setLooks(kept));
-    return () => {
-      live = false;
-    };
-  }, []);
   const [ready, setReady] = useState(false);
   // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
   const [loads, setLoads] = useState(0);
@@ -127,9 +119,8 @@ export function PostWebView(props: Props) {
         key,
         ...(viewerJs ? { viewerJs } : {}),
         fileOrigins: origins,
-        ...(looks ? { pageLooks: looks } : {}),
       }),
-    [props.serverUrl, firstLook, key, viewerJs, origins, looks],
+    [props.serverUrl, firstLook, key, viewerJs, origins],
   );
 
   const window = useWindowDimensions();
@@ -270,10 +261,6 @@ export function PostWebView(props: Props) {
       case "fullscreen":
         props.onFull(m.on);
         break;
-      case "pageLook":
-        // Kept for the next time; the open page already shows it.
-        void keepPageLook(secureStore, m.sha256, m.look);
-        break;
       case "page":
         pageOf.current[m.postId] = { page: m.page };
         props.onPage?.(m);
@@ -307,13 +294,14 @@ export function PostWebView(props: Props) {
   }
 
   return (
-    <View
+    <SidewaysArea
       testID="post-view"
+      edge={props.edge}
       onLayout={(e) => props.onTop?.(e.nativeEvent.layout.y)}
       style={[full ? StyleSheet.absoluteFill : { height: Math.max(height, ready ? 1 : 160) }, { backgroundColor: colors.bg }]}
     >
       {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
-      {mounted && viewerJs !== null && looks !== null ? (
+      {mounted && viewerJs !== null ? (
         <Web
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}
@@ -345,6 +333,6 @@ export function PostWebView(props: Props) {
           webviewDebuggingEnabled={__DEV__}
         />
       ) : null}
-    </View>
+    </SidewaysArea>
   );
 }

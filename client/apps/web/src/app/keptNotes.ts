@@ -30,25 +30,42 @@ export function onNoteLeft(f: () => void): () => void {
 
 export const noteLeft = () => left.forEach((f) => f());
 
-/** False when the browser refused: storage blocked or full. */
-export function keepUnsentNote(editor: string, entry: UnsentNote): boolean {
-  return words.keep(entry.scope, "note", editor, JSON.stringify(entry));
+/** Gives what is stored now; undefined when the browser refused: storage blocked or full. */
+export function keepUnsentNote(editor: string, entry: UnsentNote): string | undefined {
+  const stored = JSON.stringify(entry);
+  return words.keep(entry.scope, "note", editor, stored) ? stored : undefined;
 }
 
-export function dropUnsentNote(scope: string, editor: string): void {
-  words.drop(scope, "note", editor);
+/** What is stored for one editor now, as it is there. */
+export const storedNote = (scope: string, editor: string): string | undefined => words.read(scope, "note", editor) ?? undefined;
+
+/** Forgets a kept text while it is still `stored`: one written since is newer than what was sent. */
+export function dropUnsentNote(scope: string, editor: string, stored: string | undefined): void {
+  if (stored !== undefined && storedNote(scope, editor) === stored) words.drop(scope, "note", editor);
+}
+
+function read<T>(stored: string | undefined): UnsentNote<T> | undefined {
+  try {
+    const entry = JSON.parse(stored ?? "null") as UnsentNote<T> | null;
+    return entry?.kept ? entry : undefined;
+  } catch {
+    return undefined; // not ours to read
+  }
+}
+
+/** One editor's kept text now. A list of them is old as soon as something was waited for. */
+export function unsentNote<T>(scope: string, editor: string): { stored: string; entry: UnsentNote<T> } | undefined {
+  const stored = storedNote(scope, editor);
+  const entry = read<T>(stored);
+  return stored !== undefined && entry ? { stored, entry } : undefined;
 }
 
 /** Every kept text of one source, the oldest first. */
 export function unsentNotes<T>(scope: string): { editor: string; entry: UnsentNote<T> }[] {
   const out: { editor: string; entry: UnsentNote<T> }[] = [];
   for (const [editor, raw] of words.all(scope, "note")) {
-    try {
-      const entry = JSON.parse(raw) as UnsentNote<T> | null;
-      if (entry?.kept) out.push({ editor, entry });
-    } catch {
-      /* not ours to read */
-    }
+    const entry = read<T>(raw);
+    if (entry) out.push({ editor, entry });
   }
   return out.sort((a, b) => a.entry.at - b.entry.at);
 }

@@ -215,9 +215,11 @@ Not covered at all without hardware: real performance and a real Galaxy Z Fold's
 
 `scripts/android-e2e.sh` runs the app for real on an emulator: a Cadenza server and the `cadenza` CLI (as the agent)
 show work and ask a question, the Maestro flow `e2e/answer-question.yaml` logs in, opens the thread and taps an
-answer, and the script checks the agent's `cadenza wait` received it. CI runs it on every change to the app
-(`.github/workflows/android-e2e.yml`). Locally, with an emulator booted and Maestro installed:
+answer, and the script checks the agent's `cadenza wait` received it. Then `e2e/swipe-pictures.yaml` swipes across a
+row of pictures. CI runs it on every change to the app (`.github/workflows/android-e2e.yml`). Locally, with an emulator
+booted and Maestro installed:
 
 ```sh
+make web   # the phone gets the viewer of artifacts from the server
 scripts/android-e2e.sh client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 ```

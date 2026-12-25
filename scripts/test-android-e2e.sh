@@ -1,5 +1,6 @@
 #!/bin/sh
-# A failed Android test server must show its log and stop before setup, without an emulator or a real wait.
+# A failed Android test server must show its log and stop before setup, and one without the viewer must say so,
+# without an emulator or a real wait.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
@@ -35,5 +36,17 @@ grep -qF -- '--retry-all-errors' "$t/requests"
 grep -qF -- '--retry-max-time 29 --max-time 1' "$t/requests"
 if grep -qF '/auth/setup' "$t/requests"; then
   echo 'Setup ran without a healthy server.' >&2
+  exit 1
+fi
+
+printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$TEST_DIR/later"' 'echo "<!doctype html>"' >"$t/curl"
+printf '%s\n' '#!/bin/sh' 'while [ "$1" != -o ]; do shift; done' 'printf "#!/bin/sh\n" >"$2"' 'chmod +x "$2"' >"$t/go"
+if PATH="$t:$PATH" sh "$root/scripts/android-e2e.sh" fake.apk >"$t/out" 2>&1; then
+  echo 'A server without the viewer passed the test.' >&2
+  exit 1
+fi
+grep -qF 'This server has no viewer' "$t/out"
+if grep -qF '/auth/setup' "$t/later"; then
+  echo 'Setup ran on a server without the viewer.' >&2
   exit 1
 fi

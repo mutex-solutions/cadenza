@@ -51,7 +51,7 @@ export function NoteStrips(props: {
         <View testID="note-strip">
           <Note tone="strong">{strip.text}</Note>
           <View style={styles.row}>
-            <LinkButton label={strip.action} onPress={() => props.onShowVersion(strip.version)} />
+            {strip.action ? <LinkButton label={strip.action} onPress={() => props.onShowVersion(strip.version ?? 0)} /> : null}
             <LinkButton label="OK" onPress={props.onDismissStrip} />
           </View>
         </View>

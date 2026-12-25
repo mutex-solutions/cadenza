@@ -7,8 +7,7 @@ import { PanResponder, StyleSheet, View, type PanResponderInstance } from "react
  */
 export const EDGE_SWIPE_DISTANCE = 60;
 
-/** How far from the left a wide-screen swipe may start, past Android's back area.
- * @internal Exported for its tests. */
+/** How far from the left a wide-screen swipe may start, past Android's back area. */
 export const EDGE_SWIPE_WIDE_WIDTH = 48;
 
 /** Width of the edge a phone's swipe back starts from. */

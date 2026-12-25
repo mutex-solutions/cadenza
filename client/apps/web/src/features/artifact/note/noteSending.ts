@@ -1,7 +1,16 @@
 // Sending canvas text that closed pages left in this browser, each as its own editor would have sent it.
-import { isRefused, NoteHold, NoteWaits, serverHas, unsavedWords, type DraftText, type NoteHoldState } from "@cadenza/app-state";
+import {
+  isRefused,
+  NoteHold,
+  NoteWaits,
+  serverHas,
+  unsavedWords,
+  whileSignedIn,
+  type DraftText,
+  type NoteHoldState,
+} from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
-import { dropUnsentNote, forgottenMark, unsentNotes } from "../../../app/keptNotes.ts";
+import { dropUnsentNote, forgottenMark, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 
 /** What is kept in the browser for one editor. */
 export interface KeptNote {
@@ -21,11 +30,22 @@ export async function claim(editor: string): Promise<(() => void) | null> {
   });
 }
 
-/** Sends one kept text and forgets it. Throws when the server can't be reached; the text stays kept. */
-export async function send(client: Client, scope: string, editor: string, kept: KeptNote): Promise<void> {
-  const hold = NoteHold.from(client, kept.state);
-  await hold.save(kept.text);
-  dropUnsentNote(scope, editor);
+/** The client for text of whoever is signed in now: it asks nothing more once they signed out. */
+export function untilForgotten(client: Client, scope: string, mark = forgottenMark(scope)): Client {
+  return whileSignedIn(client, () => forgottenMark(scope) === mark);
+}
+
+/**
+ * Sends one editor's kept text as it is now, and forgets just that. The caller has claimed the editor. Throws when the
+ * server can't be reached; the text stays kept.
+ */
+export async function send(client: Client, scope: string, editor: string): Promise<void> {
+  const now = unsentNote<KeptNote>(scope, editor);
+  if (!now) return;
+  const { text, state } = now.entry.kept;
+  const hold = NoteHold.from(untilForgotten(client, scope), state);
+  await hold.save(text);
+  dropUnsentNote(scope, editor, now.stored);
   await hold.keep();
 }
 
@@ -56,12 +76,13 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
     const release = await claim(editor);
     if (!release) continue;
     try {
-      await send(client, scope, editor, entry.kept);
+      await send(client, scope, editor);
     } catch (e) {
       if (!(e instanceof NoteWaits)) left++;
       if (say && isRefused(e) && !named.has(editor)) {
         named.add(editor);
-        say(unsavedWords.refused(entry.kept.text.title, isNew(entry.kept)));
+        const { kept } = unsentNote<KeptNote>(scope, editor)?.entry ?? entry;
+        say(unsavedWords.refused(kept.text.title, isNew(kept)));
       }
     } finally {
       release();

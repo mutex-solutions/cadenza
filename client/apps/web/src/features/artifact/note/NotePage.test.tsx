@@ -71,6 +71,8 @@ async function open(at: { id?: string; draftId?: string } = {}, over: Partial<Se
   );
   await waitFor(() => expect(made.length).toBe(before + 1));
   const editor = made.at(-1) as FakeEditor;
+  // On a busy machine the page shows it only later, and nobody types or pastes into what isn't there.
+  await waitFor(() => expect(editor.box.closest("[hidden]")).toBeNull());
   const news = (kind: string, about: Partial<ChangeEvent> = { thread: at.id }) =>
     act(() => heard.forEach((f) => f({ seq: 9, kind, at: 1, ...about })));
   return { editor, news, services, view };
@@ -333,7 +335,7 @@ it("opens by itself once the server is back, with nothing to press", async () =>
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   await waitFor(() => expect(made.length).toBe(before + 1));
   expect((made.at(-1) as FakeEditor).box.value).toBe("T\none");
-  expect(screen.queryByText(/Couldn't open this canvas\./)).toBeNull();
+  await waitFor(() => expect(screen.queryByText(/Couldn't open this canvas\./)).toBeNull());
 });
 
 describe("a draft from before notes saved themselves", () => {
@@ -574,12 +576,37 @@ describe("the page over time", () => {
     expect(screen.getByText("Only you")).toBeTruthy();
   });
 
-  it("says at once that it was deleted elsewhere", async () => {
+  it("says at once that it was deleted elsewhere, and who can read it no more, until it is back", async () => {
     server.note("t_1", "one");
     const { news } = await open({ id: "t_1" });
+    const readers = await screen.findByText(/Agents see the title/);
     server.notes.get("t_1")!.deleted = true;
-    news("artifact.deleted");
-    expect(await screen.findByText(/was deleted somewhere else/)).toBeTruthy();
+    await news("artifact.deleted");
+    await waitFor(() => expect(screen.queryByText(/was deleted somewhere else/)).toBeTruthy());
+    expect(readers.isConnected).toBe(false);
+    server.notes.get("t_1")!.deleted = false;
+    await news("artifact.restored");
+    await waitFor(() => expect(screen.queryByText(/was deleted somewhere else/)).toBeNull());
+    expect(await screen.findByText(/Agents see the title/)).toBeTruthy();
+  });
+
+  it("looks again when news came while the page was still loading", async () => {
+    const ears = new Set<(e: ChangeEvent) => void>();
+    let read = false;
+    server = noteServer((call) => {
+      // Right after the page's read was answered, and before its editor is there.
+      if (!read && call.path === "/api/v1/threads/t_1") {
+        read = true;
+        queueMicrotask(() => {
+          server.agentPost("t_1", "one\ntwo");
+          ears.forEach((f) => f({ seq: 9, kind: "post.added", thread: "t_1", at: 1 }));
+        });
+      }
+      return others(call);
+    });
+    server.note("t_1", "one");
+    const { editor } = await open({ id: "t_1" }, { onChange: (f) => (ears.add(f), () => ears.delete(f)) });
+    await waitFor(() => expect(editor.box.value).toBe("T\none\ntwo"));
   });
 
   it("goes on in the canvas an older tab published a new one to", async () => {
