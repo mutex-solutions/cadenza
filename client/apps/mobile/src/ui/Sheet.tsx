@@ -35,8 +35,10 @@ export function Sheet(props: {
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
           onPress={props.onClose}
-          accessibilityLabel="Close"
-          accessibilityRole="button"
+          // × and Back do the same: a screen reader would land on this one first, before the sheet's title.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID="sheet-scrim"
         />
         <View
           testID={props.testID}

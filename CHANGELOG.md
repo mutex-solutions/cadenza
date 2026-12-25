@@ -11,6 +11,20 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: on the page inside a `.cadenza` file, long words wrap everywhere instead of running off the screen.
 - Server: on public pages without scripts, a wide table scrolls in its own box and long words in a checklist wrap.
 - Web, Phone: two devices changing different notification settings at the same moment both keep their change.
+- Phone with a screen reader: the message at the bottom, such as “Answer sent”, is spoken; TalkBack left it out.
+- Phone with a screen reader: a new screen starts at its title, and form fields say their name, not only their example.
+- Phone with a screen reader: each device, session and server in Settings is read on its own, just before its button.
+- Phone with a screen reader: a message with Undo stays until you close it or the next one comes, instead of 5 seconds.
+- Phone with a screen reader: more results are announced, such as a failed answer to a share request, a removed permission,
+  what a button in Settings did, a sign-in code or a server found on your network. VoiceOver on an iPhone says them
+  too, and the seconds until a sign-in code can be sent again are no longer announced one by one.
+- Phone with a screen reader: buttons name what they act on (Remove, Sign in, Sign out, Copy, Approve, Deny), Share says
+  each address, codes are read one character at a time, and a sheet has one Close. When two waiting devices have the same
+  name, Approve and Deny say the code too.
+- Android: Back during sign-in goes one step back instead of leaving it.
+- Phone: with large text, tabs, chips, bars, the search box, dialog buttons, theme names and addresses grow or wrap instead
+  of being cut off.
+- Phone: quiet text on tinted cards, in form fields and on disabled buttons is easier to read, in light and dark.
 
 ### For admins and self-hosters
 

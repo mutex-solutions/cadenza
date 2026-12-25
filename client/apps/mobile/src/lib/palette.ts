@@ -29,6 +29,8 @@ export interface Colors {
   text: string;
   text2: string;
   muted: string;
+  /** Muted text on a tinted card or a disabled button, where muted is too faint; the web mixes it the same. */
+  mutedOnFill: string;
   /** Primary buttons: ink on the page (black in light, near-white in dark). */
   ink: string;
   /** Text on ink. */
@@ -88,6 +90,7 @@ function deriveColors(b: SchemeBase, scheme: "light" | "dark"): Colors {
     text: b.ink,
     text2: b.text2,
     muted: b.muted,
+    mutedOnFill: mix(b.text2, 80, b.ink),
     ink: b.ink,
     onInk: dark ? b.sheet : "#FFFFFF",
     accent: b.pencil,
@@ -157,6 +160,7 @@ function styleColors(st: Style, base: SchemeBase, mode: "light" | "dark"): Color
     text: c.ink,
     text2: c.text2,
     muted: c.muted,
+    mutedOnFill: mix(c.text2, 80, c.ink),
     ink: c.ink,
     onInk: dark ? c.sheet : "#FFFFFF",
     accent: c.pencil,

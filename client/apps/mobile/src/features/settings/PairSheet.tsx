@@ -75,14 +75,19 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
         <Text style={[styles.mono, styles.cmd, { color: colors.text }]} selectable>
           {CLI_INSTALL.unix}
         </Text>
-        <Button title="Copy" onPress={() => copy(CLI_INSTALL.unix)} testID="pair-copy-install" />
+        <Button
+          title="Copy"
+          accessibilityLabel="Copy the install command"
+          onPress={() => copy(CLI_INSTALL.unix)}
+          testID="pair-copy-install"
+        />
       </View>
       <Text style={[styles.hint, { color: colors.text2 }]}>Then run this and enter the code it shows:</Text>
       <View style={styles.line}>
         <Text style={[styles.mono, styles.cmd, { color: colors.text }]} selectable testID="pair-login">
           {login}
         </Text>
-        <Button title="Copy" onPress={() => copy(login)} testID="pair-copy-login" />
+        <Button title="Copy" accessibilityLabel="Copy the login command" onPress={() => copy(login)} testID="pair-copy-login" />
       </View>
       <SourcePicker label="Pair with" sources={targets} value={to} onChange={setTo} />
       <Field

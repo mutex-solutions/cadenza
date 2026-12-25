@@ -12,6 +12,7 @@ import {
 import { S } from "@cadenza/strings";
 import { Chip } from "../../ui/Chip";
 import { FermataIcon, Icon } from "../../ui/Icon";
+import { useSpokenOnIOS } from "../../ui/spoken";
 import { MONO, useTheme } from "../../theme";
 
 /**
@@ -34,6 +35,7 @@ export function FilterLine(props: {
   const f = props.filter;
   const n = filterCount(f);
   const line = resultLine(f, props.shown, props.total ?? 0);
+  useSpokenOnIOS(props.total === undefined ? null : line);
   return (
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>

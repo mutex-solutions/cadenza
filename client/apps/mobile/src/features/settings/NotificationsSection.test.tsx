@@ -66,7 +66,7 @@ describe("NotificationsSection", () => {
     );
     expect(await screen.findByText("Notifications are off on this phone.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
-    expect(await screen.findByText("Notifications are on.")).toBeTruthy();
+    expect((await screen.findByText("Notifications are on.")).props.accessibilityLiveRegion).toBe("polite");
     expect(ids.set).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1" }));
     expect(screen.getByRole("switch", { name: "Notifications on this phone" }).props.accessibilityState.checked).toBe(true);
     expect(screenReaderProblems()).toEqual([]);

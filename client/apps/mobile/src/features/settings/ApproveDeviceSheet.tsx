@@ -4,6 +4,7 @@ import { approveFacts } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
+import { spellCode } from "../../lib/text";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
@@ -56,7 +57,7 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
       {found ? (
         <>
           <Note>{approveFacts(found)}</Note>
-          <Note>
+          <Note accessibilityLabel={`${S.settings.callsItself(found.name)} It shows code ${spellCode(found.code)}`}>
             {S.settings.callsItself(found.name)} It shows code {found.code}
           </Note>
           <Note tone="strong">{S.settings.approveWarning}</Note>

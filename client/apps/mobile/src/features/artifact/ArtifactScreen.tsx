@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { agentLabel, artifactCards, followSessions, keepComment, postPages, type AddressPlace, type RowItem } from "@cadenza/app-state";
+import { useTitleFocus } from "../../ui/useTitleFocus";
 import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
@@ -132,6 +133,7 @@ export function ArtifactScreen(props: {
   const missing = notSaved(kept.notKept);
 
   const t = view?.thread;
+  const heading = useTitleFocus(t ? props.id : "");
   // A comment can wait where something is sent later: your decision, or answers.
   const canCollect =
     qs.canQueue &&
@@ -220,6 +222,7 @@ export function ArtifactScreen(props: {
                 onNewer={showNewer}
                 onRestore={() => archive(false)}
                 onChanged={() => void refresh()}
+                heading={heading}
               />
               {offline ? (
                 <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>

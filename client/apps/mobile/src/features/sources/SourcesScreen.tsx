@@ -78,12 +78,18 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       </Text>
       <View style={styles.row}>
         {props.signedIn ? (
-          <CardButton testID="source-sign-out" label={S.account.signOut} onPress={() => setSigningOut(true)} />
+          <CardButton
+            testID="source-sign-out"
+            label={S.account.signOut}
+            accessibilityLabel={`${S.account.signOut} of ${s.name}`}
+            onPress={() => setSigningOut(true)}
+          />
         ) : (
-          <CardButton label={S.account.signIn} primary onPress={props.onSignIn} />
+          <CardButton label={S.account.signIn} accessibilityLabel={`${S.account.signIn} to ${s.name}`} primary onPress={props.onSignIn} />
         )}
         <CardButton
           label={S.sources.remove}
+          accessibilityLabel={`${S.sources.remove} ${s.name}`}
           disabled={busy}
           onPress={() => {
             setRemoveError("");

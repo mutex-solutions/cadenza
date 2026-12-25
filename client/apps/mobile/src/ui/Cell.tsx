@@ -31,11 +31,13 @@ export function Cell(props: {
   const color = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text;
   const iconColor = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text2;
   const sub = typeof props.sub === "string" ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : props.sub;
+  // A screen reader reads a group as one block unless each row's text is a stop of its own, before the row's button.
+  const ownStop = !props.onPress && props.role !== "text";
   const body = (
     <>
       {props.icon ? <Icon name={props.icon} size={20} color={iconColor} /> : null}
       {props.left}
-      <View style={styles.tx}>
+      <View style={styles.tx} accessible={ownStop || undefined} accessibilityLabel={ownStop ? props.accessibilityLabel : undefined}>
         <Text style={[styles.title, { color }, props.tone === "add" && styles.add]}>{props.title}</Text>
         {sub}
       </View>
@@ -46,7 +48,12 @@ export function Cell(props: {
   );
   if (!props.onPress) {
     return (
-      <View testID={props.testID} style={styles.cell} accessible={props.role === "text"} accessibilityLabel={props.accessibilityLabel}>
+      <View
+        testID={props.testID}
+        style={styles.cell}
+        accessible={!ownStop}
+        accessibilityLabel={ownStop ? undefined : props.accessibilityLabel}
+      >
         {body}
       </View>
     );

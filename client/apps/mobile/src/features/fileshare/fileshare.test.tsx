@@ -37,7 +37,7 @@ describe("ExportSheet", () => {
   it("exports the latest version and hands the file itself to the share sheet, not a link", async () => {
     const client = exported();
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
-    expect(screen.getByText("plan.cadenza")).toBeTruthy();
+    expect(screen.getByText("plan.cadenza").props.numberOfLines).toBeUndefined();
     await fireEvent.press(screen.getByTestId("export-save"));
     await waitFor(() => expect(shareFile).toHaveBeenCalledWith("file:///cache/plan.cadenza", "plan.cadenza"));
     expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");

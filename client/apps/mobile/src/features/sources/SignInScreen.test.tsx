@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { AppState } from "react-native";
+import { AppState, BackHandler } from "react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
@@ -95,6 +95,35 @@ describe("SignInScreen: Welcome", () => {
     expect(discovery).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
+  });
+
+  it("goes one step back with Android's Back, and leaves the app only from the Welcome", async () => {
+    const listeners: (() => unknown)[] = [];
+    const listen = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, handler) => {
+      const ask = () => handler({} as never);
+      listeners.push(ask);
+      return { remove: () => void listeners.splice(listeners.indexOf(ask), 1) };
+    });
+    // As on the phone: the newest listener first.
+    const back = () => act(async () => void (handled = [...listeners].reverse().some((ask) => ask())));
+    let handled = false;
+    mockFake.current = fakeClient(PUBLIC);
+    await render(<SignInScreen welcome onDone={noop} />);
+    await back();
+    expect(handled).toBe(false);
+    await fireEvent.press(screen.getByTestId("welcome-connect"));
+    await connectWith("cadenza.example.com");
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with an email code" }));
+    await back();
+    expect(screen.getByRole("header", { name: "Sign in to cadenza.example.com" })).toBeTruthy();
+    await back();
+    expect(screen.getByRole("header", { name: "Connect your server" })).toBeTruthy();
+    await back();
+    expect(handled).toBe(true);
+    expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
+    await back();
+    expect(handled).toBe(false);
+    listen.mockRestore();
   });
 
   it("doesn't offer Cadenza Hosted when a source's server has it turned off, and says why", async () => {
@@ -270,7 +299,7 @@ describe("SignInScreen: the next step", () => {
     await connectWith("http://192.168.1.5:8080");
     expect(await screen.findByRole("header", { name: "Approve this phone" })).toBeTruthy();
     expect(screen.getByText(/open Cadenza → Settings → Clients and approve Pixel 9 \(Cadenza app\)/)).toBeTruthy();
-    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    expect(await screen.findByLabelText("Code K Q 7, 4 X M")).toBeTruthy();
     expect(screen.getByText("Waiting for approval…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Use a password instead" })).toBeNull();
     await fireEvent.press(screen.getByTestId("device-cancel"));
@@ -289,7 +318,7 @@ describe("SignInScreen: the next step", () => {
     await connectWith("cadenza.example.com");
     await fireEvent.press(await screen.findByTestId("use-device-code"));
     expect(await screen.findByRole("header", { name: "Sign in with a code" })).toBeTruthy();
-    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    expect(await screen.findByLabelText("Code K Q 7, 4 X M")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("device-cancel"));
     expect(await screen.findByTestId("signin-browser")).toBeTruthy();
     await waitFor(() =>
@@ -484,7 +513,7 @@ describe("SignInScreen: answers that come too late", () => {
     const onDone = jest.fn(noop);
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
-    await screen.findByLabelText("Code KQ7-4XM");
+    await screen.findByLabelText("Code K Q 7, 4 X M");
     await waitFor(() => expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-poll", expect.anything()));
     await fireEvent.press(screen.getByRole("button", { name: "Use a password instead" }));
     await act(async () => answer({ status: "approved", token: "late", device_id: "d1" }));
@@ -555,7 +584,8 @@ describe("SignInScreen: an emailed code", () => {
     await fireEvent.press(screen.getByTestId("code-signin"));
     expect(await screen.findByText("Wrong code.")).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
-    expect(screen.getByText("Resend in 30s")).toBeTruthy();
+    // A countdown that is announced talks every second.
+    expect(screen.getByText("Resend in 30s").props.accessibilityLiveRegion).toBeUndefined();
     expect(screen.queryByTestId("resend-code")).toBeNull();
     await act(async () => {
       jest.advanceTimersByTime(30_000);

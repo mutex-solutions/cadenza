@@ -13,6 +13,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { placesOf } from "../../lib/newPlace";
 import { SourcePicker } from "../sources/SourcePicker";
+import { LiveText } from "../../ui/spoken";
 
 /**
  * Add → Open a .cadenza file, read-only, in the source around it or another one picked here. From someone new it first
@@ -73,9 +74,7 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void; on
     <Sheet visible={props.visible} title="Open a .cadenza file" onClose={props.onClose} testID="open-file-sheet">
       {have && file ? (
         <>
-          <Text accessibilityLiveRegion="polite" style={[styles.hint, { color: colors.text }]}>
-            {haveLine(have, preview.version)}
-          </Text>
+          <LiveText style={[styles.hint, { color: colors.text }]}>{haveLine(have, preview.version)}</LiveText>
           <View style={styles.two}>
             <View style={styles.fill}>
               <Button title="Add anyway" busy={busy} onPress={() => void run(() => open(file, true, false))} testID="open-file-add" />

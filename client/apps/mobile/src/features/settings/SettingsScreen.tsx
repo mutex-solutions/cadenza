@@ -15,6 +15,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
 import { SwatchPicker } from "../../ui/SwatchPicker";
+import { useTitleFocus } from "../../ui/useTitleFocus";
 import { FontPicker } from "./FontPicker";
 import { NewPlaceSection } from "./NewPlaceSection";
 import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
@@ -26,11 +27,12 @@ export function SettingsScreen() {
   const { sources, nav, appearance, setAppearance, look, setLook, toast } = useShell();
   const named = (list: readonly { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
   const list = sources.list ?? [];
+  const heading = useTitleFocus("Settings");
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScreenBar title="" backLabel="Library" onBack={() => nav({ type: "pop" })} />
       <ScrollView testID="settings" contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
+        <Text ref={heading} accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
           Settings
         </Text>
         <SectionLabel first>This phone</SectionLabel>

@@ -135,7 +135,7 @@ export function NotificationsSection(props: { title: string }) {
           }}
         />
       </CellGroup>
-      {info ? <Note>{info}</Note> : null}
+      {info ? <Note tone="done">{info}</Note> : null}
       {error || ownError ? <Note tone="error">{error || ownError}</Note> : null}
       {showLog ? (
         <View style={styles.log}>

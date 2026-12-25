@@ -39,6 +39,16 @@ describe("screenReaderProblems", () => {
     );
     expect(screenReaderProblems()).toEqual(["button#in inside button#row"]);
   });
+  it("flags a button inside something read as one, which no swipe reaches", async () => {
+    await render(
+      <View accessible accessibilityRole="header" accessibilityLabel="Work, signed out">
+        <Pressable accessibilityRole="button" onPress={() => undefined}>
+          <Text>Sign in</Text>
+        </Pressable>
+      </View>,
+    );
+    expect(screenReaderProblems()).toEqual(["button inside header"]);
+  });
   it("accepts a label or text inside, and skips hidden parts", async () => {
     await render(
       <View>

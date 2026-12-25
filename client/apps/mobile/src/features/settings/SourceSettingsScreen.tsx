@@ -3,6 +3,7 @@ import { SourceScope, useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { MONO, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
+import { useTitleFocus } from "../../ui/useTitleFocus";
 import { ScreenBar } from "./ScreenBar";
 import { SourceSettings } from "./SourceSettings";
 
@@ -12,11 +13,12 @@ export function SourceSettingsScreen({ sourceId }: { sourceId: string }) {
   const { sources, nav } = useShell();
   const conn = sources.conns[sourceId];
   const name = conn?.source.name ?? sourceId;
+  const heading = useTitleFocus(name);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScreenBar title="" backLabel="Settings" onBack={() => nav({ type: "pop" })} />
       <ScrollView testID="source-settings" contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
+        <Text ref={heading} accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
           {name}
         </Text>
         {conn ? <Text style={[styles.sub, { color: colors.muted }]}>{new URL(conn.source.url).host}</Text> : null}

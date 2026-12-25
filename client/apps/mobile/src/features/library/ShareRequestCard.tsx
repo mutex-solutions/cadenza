@@ -9,6 +9,7 @@ import { MONO, SANS, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import type { ShareActions } from "./useShareRequests";
+import { LiveText } from "../../ui/spoken";
 
 /** A share request in a sheet: who sent what kind of thing; the title only after Show title, never the content. */
 export function ShareRequestCard(props: { item: SharedItem; sourceName?: string; actions: ShareActions; onDone?: () => void }) {
@@ -44,22 +45,22 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
         <Icon name="users" size={15} color={colors.accentInk} />
         <Text style={[styles.whoText, { color: colors.accentInk }]}>
           {S.sharing.request}
-          {props.sourceName ? <Text style={{ color: colors.muted }}> · {props.sourceName}</Text> : null}
+          {props.sourceName ? <Text style={{ color: colors.mutedOnFill }}> · {props.sourceName}</Text> : null}
         </Text>
-        <Text style={[styles.when, { color: colors.muted }]}>{timeAgo(item.created_at)}</Text>
+        <Text style={[styles.when, { color: colors.mutedOnFill }]}>{timeAgo(item.created_at)}</Text>
       </View>
       <Text style={[styles.q, { color: colors.text }]}>{sharedLine(item, title)}</Text>
       <Text style={[styles.small, { color: colors.text2 }]}>
         @{item.from.handle} on {item.from.server}
       </Text>
       {warning ? <Text style={[styles.small, { color: colors.danger }]}>{warning}</Text> : null}
-      <Text style={[styles.small, { color: colors.muted }]}>{S.sharing.requestsHint}</Text>
+      <Text style={[styles.small, { color: colors.mutedOnFill }]}>{S.sharing.requestsHint}</Text>
       {title === undefined ? (
         <Pressable accessibilityRole="button" onPress={showTitle} disabled={busy} style={styles.link}>
           <Text style={[styles.linkText, { color: colors.accentInk }]}>{S.sharing.showTitle}</Text>
         </Pressable>
       ) : null}
-      {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
+      {error ? <LiveText style={[styles.small, { color: colors.danger }]}>{error}</LiveText> : null}
       <Button
         title={`${S.sharing.acceptAlways} from ${first}`}
         accessibilityLabel={S.sharing.acceptAlways}

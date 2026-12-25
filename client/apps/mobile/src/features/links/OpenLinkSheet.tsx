@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text, TextInput } from "../../ui/Text";
+import { TextInput } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Sheet } from "../../ui/Sheet";
 import { CardButton } from "../artifact/CardButton";
+import { LiveText } from "../../ui/spoken";
 
 /** + → Open a link: paste a Cadenza link someone sent you. */
 export function OpenLinkSheet(props: { visible: boolean; message: string; onOpen: (text: string) => void; onClose: () => void }) {
@@ -24,11 +25,7 @@ export function OpenLinkSheet(props: { visible: boolean; message: string; onOpen
         onSubmitEditing={() => props.onOpen(text)}
         style={[styles.input, { color: colors.text, borderColor: colors.line, backgroundColor: colors.bg }]}
       />
-      {props.message ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.msg, { color: colors.text2 }]}>
-          {props.message}
-        </Text>
-      ) : null}
+      {props.message ? <LiveText style={[styles.msg, { color: colors.text2 }]}>{props.message}</LiveText> : null}
       <View style={styles.actions}>
         <CardButton label="Open" primary disabled={!text.trim()} onPress={() => props.onOpen(text)} />
       </View>

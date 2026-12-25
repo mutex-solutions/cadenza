@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { Text } from "../../ui/Text";
 import { req } from "./requestCard";
 import { useWords } from "./useWords";
+import { LiveText } from "../../ui/spoken";
 
 /** Words written for a question that can't be sent any more: why, and the words to copy. */
 export function UnsentCard({ unsent }: { unsent: Unsent }) {
@@ -20,9 +21,7 @@ export function UnsentCard({ unsent }: { unsent: Unsent }) {
     <View testID="unsent-card" style={[req.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[req.head, { color: colors.accentInk }]}>{answerWords.notSent}</Text>
       {asked ? <Text style={[styles.asked, { color: colors.text }]}>{asked}</Text> : null}
-      <Text accessibilityLiveRegion="polite" style={[req.small, { color: colors.text2 }]}>
-        {unsent.why}
-      </Text>
+      <LiveText style={[req.small, { color: colors.text2 }]}>{unsent.why}</LiveText>
       <Text selectable style={[req.body, { color: colors.text }]}>
         {unsent.text}
       </Text>

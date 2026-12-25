@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
 import { fakeClient, renderInApp } from "../../test/artifact";
+import { screenReaderOn } from "../../test/reader";
 import { SharedCopyScreen } from "./SharedCopyScreen";
 
 const mockInject = jest.fn();
@@ -42,6 +43,14 @@ const says = (m: object) =>
   fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ ...m, k: "test-key" }) } });
 
 describe("SharedCopyScreen", () => {
+  it("moves a screen reader to the copy's title once it is there", async () => {
+    const reader = screenReaderOn();
+    const client = fakeClient({ shared: () => ({ items: [item] }), "shared-copy": () => copy });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await screen.findByRole("header", { name: item.title });
+    expect(await reader.focused()).toEqual([item.title]);
+    reader.off();
+  });
   it("reports the copy with a reason, and says when the server is too old to take one", async () => {
     let old = true;
     const client = fakeClient({
@@ -99,7 +108,7 @@ describe("SharedCopyScreen", () => {
     });
     const onBack = jest.fn();
     await renderInApp(<SharedCopyScreen slug="trip1234" onBack={onBack} />, { client });
-    expect(await screen.findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    expect((await screen.findByText(/Can't reach the Cadenza server/)).props.accessibilityLiveRegion).toBe("polite");
     up = true;
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("header", { name: "Đà Nẵng team trip" })).toBeTruthy();

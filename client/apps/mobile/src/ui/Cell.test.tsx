@@ -3,6 +3,7 @@ import { Text } from "./Text";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Cell } from "./Cell";
 import { CellGroup } from "./CellGroup";
+import { LinkButton } from "./LinkButton";
 import { screenReaderProblems } from "../test/a11y";
 
 describe("Cell and CellGroup", () => {
@@ -17,6 +18,18 @@ describe("Cell and CellGroup", () => {
     await render(<Cell title="Version" sub="0.2.7" right={<Text>right</Text>} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("right")).toBeTruthy();
+  });
+  it("reads its text as one stop, apart from the button next to it", async () => {
+    await render(
+      <CellGroup testID="phones">
+        <Cell title="Pixel 9" sub="Last seen today" right={<LinkButton label="Remove" onPress={() => undefined} />} />
+        <Cell title="Old phone" sub="Last seen in May" right={<LinkButton label="Remove" onPress={() => undefined} />} />
+      </CellGroup>,
+    );
+    // Without a stop of its own the text of every row goes to the group, read in one go before the first button.
+    for (const name of ["Pixel 9", "Old phone"]) expect(screen.getByText(name).parent).toHaveProp("accessible", true);
+    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(2);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("offers the buttons inside a pressable cell as screen-reader actions", async () => {
     const signIn = jest.fn();

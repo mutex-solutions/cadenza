@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { AccessibilityInfo, AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import {
   addsVersion,
   DraftConflict,
@@ -92,16 +92,10 @@ const app: InFront = {
 
 /** The person sees why Publish stopped, or what they have to choose. */
 function useTold(stopped: unknown, hold: DraftHold): void {
-  const { question } = hold;
-  useEffect(() => {
-    if (question && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(question, { queue: true });
-  }, [question]);
   // An effect: it runs once the message is on the screen, and never in an editor that was left.
   useEffect(() => {
     if (!stopped) return undefined;
     return onceSeen(app, () => {
-      // Android reads it out itself (Note). Queued: VoiceOver may still be saying the button.
-      if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(errorText(stopped), { queue: true });
       if (stopped instanceof DraftMoved) hold.told();
     });
   }, [stopped, hold]);

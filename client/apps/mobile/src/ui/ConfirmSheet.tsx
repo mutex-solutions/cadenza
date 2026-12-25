@@ -28,7 +28,7 @@ export function ConfirmSheet(props: {
       <Text style={[styles.message, { color: colors.text2 }]}>{props.message}</Text>
       {props.children}
       {props.error ? <Message kind="error">{props.error}</Message> : null}
-      <View style={styles.actions}>
+      <View testID="confirm-buttons" style={styles.actions}>
         <Button title={props.cancelLabel} onPress={props.onCancel} disabled={props.busy} testID="confirm-cancel" />
         <Button
           title={props.confirmLabel}
@@ -44,5 +44,5 @@ export function ConfirmSheet(props: {
 
 const styles = StyleSheet.create({
   message: { fontFamily: MONO, fontSize: 14, lineHeight: 20, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 12 },
-  actions: { flexDirection: "row", justifyContent: "flex-end", gap: 8, paddingHorizontal: 8, paddingBottom: 8 },
+  actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, paddingHorizontal: 8, paddingBottom: 8 },
 });

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
@@ -15,11 +15,12 @@ export function SwatchPicker<T extends string>(props: {
   options: readonly Swatch<T>[];
   value: T | null;
   onChange: (id: T) => void;
-  /** Smallest tile width in pt; 104 when not given. */
+  /** Smallest tile width in pt at the normal text size; 104 when not given. */
   minWidth?: number;
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   return (
     <View testID={props.testID} accessibilityLabel={props.label} style={styles.grid}>
       {props.options.map((o) => {
@@ -34,7 +35,7 @@ export function SwatchPicker<T extends string>(props: {
             onPress={() => props.onChange(o.id)}
             style={({ pressed }) => [
               styles.tile,
-              { flexBasis: props.minWidth ?? 104 },
+              { flexBasis: (props.minWidth ?? 104) * fontScale },
               { backgroundColor: colors.sheet, borderColor: on ? colors.accent : colors.line, borderWidth: on ? 2 : 1 },
               { padding: on ? 7 : 8, transform: [{ scale: pressed ? 0.97 : 1 }] },
             ]}
@@ -44,9 +45,7 @@ export function SwatchPicker<T extends string>(props: {
                 <View key={i} style={[styles.cell, { backgroundColor: c }]} />
               ))}
             </View>
-            <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
-              {o.name}
-            </Text>
+            <Text style={[styles.name, { color: colors.text }]}>{o.name}</Text>
           </Pressable>
         );
       })}

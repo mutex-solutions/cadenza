@@ -111,7 +111,7 @@ export function AccessSection(props: { title: string }) {
       <AlsoLinks about="many" client={client} />
       {kept ? (
         <View style={styles.kept}>
-          <Note>{kept}</Note>
+          <Note tone="done">{kept}</Note>
           <LinkButton label="Review" onPress={() => setReviewing("kept")} testID="review-kept" />
         </View>
       ) : null}

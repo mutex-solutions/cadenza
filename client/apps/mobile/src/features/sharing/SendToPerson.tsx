@@ -60,7 +60,7 @@ export function SendToPerson(props: {
             autoCorrect={false}
             keyboardType="email-address"
             placeholder="@handle or email"
-            placeholderTextColor={colors.muted}
+            placeholderTextColor={colors.mutedOnFill}
             style={[styles.to, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.line }]}
             testID="share-to"
           />
@@ -97,6 +97,6 @@ export function SendToPerson(props: {
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  to: { flex: 1, minWidth: 0, height: 44, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
+  to: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
   small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
 });

@@ -72,7 +72,7 @@ export function buttonColors(
   disabled: boolean,
 ): { bg: string; fg: string; ring?: string } {
   const onColour = scheme === "dark" ? "#0F0F0F" : "#FFFFFF";
-  if (disabled && kind !== "secondary" && kind !== "plain") return { bg: c.surface, fg: c.muted };
+  if (disabled && kind !== "secondary" && kind !== "plain") return { bg: c.surface, fg: c.mutedOnFill };
   if (kind === "primary") return { bg: c.ink, fg: c.onInk };
   if (kind === "danger") return { bg: c.danger, fg: onColour };
   if (kind === "accent") return { bg: c.accent, fg: onColour };

@@ -7,7 +7,7 @@ import { MONO, useTheme } from "../theme";
 export function AppBar(props: { onAdd: () => void; onMore: () => void }) {
   const { colors } = useTheme();
   return (
-    <View style={styles.bar}>
+    <View testID="app-bar" style={styles.bar}>
       <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel="Cadenza">
         <FermataIcon size={19} color={colors.text} />
         <Text style={[styles.name, { color: colors.text }]}>Cadenza</Text>
@@ -20,7 +20,7 @@ export function AppBar(props: { onAdd: () => void; onMore: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", height: 48, paddingHorizontal: 8, gap: 4 },
+  bar: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 8, gap: 4 },
   brand: { flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 10 },
   name: { fontFamily: MONO, fontSize: 15, fontWeight: "700", letterSpacing: -0.15 },
   fill: { flex: 1 },

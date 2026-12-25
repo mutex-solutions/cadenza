@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { StyleSheet, View, type TextInputProps } from "react-native";
 import { Text, TextInput } from "./Text";
 import { MONO, useTheme } from "../theme";
@@ -7,13 +8,17 @@ import { Message } from "./Message";
 export function Field(props: TextInputProps & { label: string; error?: string }) {
   const { colors } = useTheme();
   const { label, error, style, ...rest } = props;
+  const id = useId();
   return (
     <View style={styles.field}>
-      <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
+      <Text nativeID={id} style={[styles.label, { color: colors.muted }]}>
+        {label}
+      </Text>
       <TextInput
         accessibilityLabel={label}
+        accessibilityLabelledBy={id}
         accessibilityHint={error || undefined}
-        placeholderTextColor={colors.muted}
+        placeholderTextColor={colors.mutedOnFill}
         style={[
           styles.input,
           { color: colors.text, borderColor: error ? colors.danger : colors.line, backgroundColor: colors.surface },

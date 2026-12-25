@@ -65,7 +65,7 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
           ))}
         </View>
       ) : label ? (
-        <Text style={[styles.ext, { color: colors.text2 }]} numberOfLines={1}>
+        <Text maxFontSizeMultiplier={1} style={[styles.ext, { color: colors.text2 }]} numberOfLines={1}>
           {label}
         </Text>
       ) : (
