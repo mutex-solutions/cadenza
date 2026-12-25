@@ -48,6 +48,10 @@ func (s *Service) publishUnasked(ctx context.Context, h *sharingdomain.Host, sna
 	if err != nil {
 		return AgentShareOutput{}, err
 	}
+	// A page whose first answer was lost is taken up again, and may be down by now.
+	if c.State == sharingdomain.CopyTakenDown {
+		return AgentShareOutput{}, errTakenDown()
+	}
 	out.Link, out.Sync = c.Link, req.Sync
 	return out, s.closeRequests(ctx, req)
 }
@@ -78,13 +82,15 @@ func errSaidNo() error {
 // for, nil if there is none. A link an agent made is brought up to snap, the
 // version the agent opened, and kept up to date if req asks for that and the
 // owner did not choose otherwise. One whose page is gone from the host is
-// taken off the list. A link the owner made is never changed.
+// taken off the list. A link the owner made is never changed. When an admin
+// took the page down, no new one is made unasked: that is an error.
 func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdomain.PublishRequest, snap library.Snapshot) (*sharingdomain.Sent, error) {
 	sent, err := s.d.Store.ListActiveSent(ctx, req.Owner, req.ArtifactID)
 	if err != nil {
 		return nil, err
 	}
 	var owners *sharingdomain.Sent
+	down := false
 	for i := range sent {
 		c := &sent[i]
 		// One that was not confirmed has no link yet: publishing takes it up again.
@@ -92,38 +98,58 @@ func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdoma
 			continue
 		}
 		if c.ByAgent() {
-			gone, err := s.renewLink(ctx, c, req, snap)
+			state, err := s.renewLink(ctx, c, req, snap)
 			if err != nil {
 				return nil, err
 			}
-			if gone {
+			down = down || state == LinkTakenDown
+			if state == LinkGone || state == LinkTakenDown {
 				continue
 			}
 			return c, nil
 		}
-		if owners == nil && c.Shows(req.Version, req.Sync) {
-			owners = c
+		if owners != nil || !c.Shows(req.Version, req.Sync) {
+			continue
 		}
+		if s.pageState(ctx, c) == LinkTakenDown {
+			down = true
+			continue
+		}
+		owners = c
+	}
+	if owners == nil && down {
+		return nil, errTakenDown()
 	}
 	return owners, nil
 }
 
-// renewLink makes an agent's link what req asks for; gone if its page is not
-// on the host any more, which only the host itself can say.
-func (s *Service) renewLink(ctx context.Context, c *sharingdomain.Sent, req *sharingdomain.PublishRequest, snap library.Snapshot) (gone bool, err error) {
-	if c.Version < snap.Version || c.Version == snap.Version && s.linkState(ctx, c) == LinkGone {
+// renewLink makes an agent's link what req asks for. LinkGone says that its
+// page is not on the host any more, which only the host itself can say, and
+// LinkTakenDown that an admin took it down.
+func (s *Service) renewLink(ctx context.Context, c *sharingdomain.Sent, req *sharingdomain.PublishRequest, snap library.Snapshot) (LinkState, error) {
+	state, update := LinkUnknown, c.Version < snap.Version
+	if !update {
+		state = s.pageState(ctx, c)
+		// The host says again whether a page it had down is still down.
+		update = c.Version == snap.Version && (state == LinkGone || c.TakenDown)
+	}
+	if update {
 		err := s.updateTo(ctx, c, snap)
 		if kernel.Is(err, kernel.KindNotFound) {
-			return true, s.dropGone(ctx, c)
+			return LinkGone, s.dropGone(ctx, c)
 		}
 		if err != nil {
-			return false, err
+			return LinkUnknown, err
 		}
+		state = s.knownState(c)
 	}
-	if !req.Sync || c.SyncSet || c.Sync == sharingdomain.SyncAuto {
-		return false, nil
+	if state == LinkGone {
+		return state, s.dropGone(ctx, c)
 	}
-	return false, s.keepUpToDate(ctx, c)
+	if state == LinkTakenDown || !req.Sync || c.SyncSet || c.Sync == sharingdomain.SyncAuto {
+		return state, nil
+	}
+	return state, s.keepUpToDate(ctx, c)
 }
 
 // dropGone takes a link off the list whose page the host doesn't find. If
