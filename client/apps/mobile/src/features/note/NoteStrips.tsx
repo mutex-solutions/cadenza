@@ -7,6 +7,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Text } from "../../ui/Text";
 import { useSpokenOnIOS } from "../../ui/spoken";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { SANS } from "../../theme";
 
 /** What a note says above its text: an earlier draft to decide on, lines both changed, and the first-time notice. */
@@ -23,6 +24,8 @@ export function NoteStrips(props: {
   const { colors } = useTheme();
   const { strip, old } = props.state;
   const [showing, setShowing] = useState(false);
+  // Use this text moves into the place of Show.
+  const opening = useOpeningTap(showing);
   useSpokenOnIOS(old ? oldDraftLine(old.updatedAt) : (strip?.text ?? (props.notice ? noteWords.everything : "")));
   if (!strip && !old && !props.notice) return null;
   return (
@@ -37,7 +40,7 @@ export function NoteStrips(props: {
               </Text>
             </ScrollView>
           ) : null}
-          <View style={styles.row}>
+          <View style={styles.row} {...opening}>
             {showing ? null : <LinkButton label={noteWords.show} onPress={() => setShowing(true)} />}
             <LinkButton label={noteWords.useOld} disabled={props.busy} onPress={props.onUseOld} />
             <LinkButton label={noteWords.discardOld} danger disabled={props.busy} onPress={props.onDiscardOld} />

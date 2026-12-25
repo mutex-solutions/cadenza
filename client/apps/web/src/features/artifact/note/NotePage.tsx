@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { noteStatusWords, noteWords, oldDraftLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
@@ -58,6 +58,9 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     toaster.show("Deleted");
     navigate("/");
   });
+  // Checklist becomes Tick, and Tick Untick, under the pointer: the second click of a double click presses neither.
+  useOpeningClick(note.task === "open");
+  useOpeningClick(note.task === "done");
   const ready = note.phase === "ready";
   const waits = !!view?.old;
   // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.

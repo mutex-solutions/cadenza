@@ -10,6 +10,7 @@ import { NOTE_PAUSE_MS } from "../../lib/notes/session";
 import { noteMocks } from "../../test/noteMocks";
 import { notePage } from "../../test/notePage";
 import { aSource, shellOf } from "../../test/shellSources";
+import { tap, withClock } from "../../test/tap";
 import { NoteScreen, type NotePlace } from "./NoteScreen";
 import { notes } from "./notes";
 
@@ -179,6 +180,25 @@ describe("NoteScreen", () => {
     await waitFor(() => expect(notePage.text).toBe("T\nmine too\ntwo\nthree\nfour"));
     expect(await screen.findByText("Codex on vm-03 changed lines you were writing. Yours stayed.")).toBeTruthy();
     await waitFor(() => expect(s.server.text("t1")).toBe("mine too\ntwo\nthree\nfour"));
+  });
+
+  it("a double tap on Show does not press Use this text, which moves into its place", async () => {
+    const s = source();
+    s.server.note("t1", "published");
+    s.server.oldDraft("d9", "t1", "from the old app");
+    await show({ place: HOME.id, artifactId: "t1" }, s.place);
+    await screen.findByTestId("note-old");
+    await withClock(async (later) => {
+      later(1000);
+      await tap(screen.getByText("Show"));
+      expect(await screen.findByTestId("note-old-text")).toBeTruthy();
+      later(150);
+      await tap(screen.getByText("Use this text"));
+      expect(notePage.text).not.toContain("from the old app");
+      later(500);
+      await tap(screen.getByText("Use this text"));
+      await waitFor(() => expect(notePage.text).toBe("T\nfrom the old app"));
+    });
   });
 
   it("asks about a draft an older app left: Use this text or Discard", async () => {

@@ -4,6 +4,7 @@ import type { NoteSelection, PageAction } from "@cadenza/note-editor/phone";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 
 const TOOLS: { label: string; mark: string; action: PageAction }[] = [
   { label: "Checklist", mark: "☐", action: "checklist" },
@@ -30,8 +31,11 @@ export function NoteToolbar(props: {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const off = props.disabled;
+  // Tick comes into Checklist's place, and becomes Untick: the second tap of a double tap presses neither.
+  const opening = useOpeningTap(props.task);
   return (
     <View
+      {...opening}
       testID={props.keyboardUp ? "note-toolbar-on-keyboard" : "note-toolbar"}
       style={[
         styles.bar,

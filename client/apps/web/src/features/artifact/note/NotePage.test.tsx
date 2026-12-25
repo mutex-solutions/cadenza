@@ -392,6 +392,21 @@ describe("the buttons over the text", () => {
     await waitFor(() => expect(editor.box.value).toContain("![Picture](shot-2.png)"));
   });
 
+  it("a double click on Checklist starts the item and does not tick it", async () => {
+    const { editor } = await open();
+    const press = (name: string, detail: number) => {
+      const button = screen.getByRole("button", { name });
+      fireEvent.mouseDown(button, { detail });
+      fireEvent.click(button, { detail });
+    };
+    press("Checklist", 1);
+    await screen.findByRole("button", { name: "Tick" });
+    press("Tick", 2);
+    expect(editor.box.value).toContain("- [ ] ");
+    press("Tick", 1);
+    expect(editor.box.value).toContain("- [x] ");
+  });
+
   it("starts a checklist, and ticks the item the caret is on", async () => {
     const { editor } = await open();
     fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
