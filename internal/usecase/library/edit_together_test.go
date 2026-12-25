@@ -446,3 +446,19 @@ func TestAnEditorsVersionClosesTheReview(t *testing.T) {
 		t.Fatalf("a plain question stays open: %+v, %v", st, err)
 	}
 }
+
+// A version the owner put back is somebody else's, also between the
+// session's own.
+func TestAPutBackVersionBetweenOwnOnesIsRefused(t *testing.T) {
+	f := setupTogether(t)
+	f.wantVersion(t, "the maker from version 1", f.a, 1, 2)
+	back, err := f.Library.PutBack(ctx, f.owner, f.art, library.PutBackInput{Version: 1, BaseVersion: 2})
+	mustOK(t, err)
+	eq(t, "put back as", back.Version, 3)
+	_, err = f.post(f.a, "blind", 2)
+	wantKind(t, "the maker over the version put back", err, kernel.KindConflict, "your human")
+	f.wantVersion(t, "the maker from the version put back", f.a, 3, 4)
+	_, err = f.post(f.a, "old", 2)
+	wantKind(t, "the maker from before it, with its own after", err, kernel.KindConflict, "version 3 was added by your human")
+	f.wantVersion(t, "the maker from the version put back, again", f.a, 3, 5)
+}
