@@ -91,10 +91,10 @@ const TraceEnv = "CADENZA_BENCH_TRACE"
 const traceHz = 5000
 
 func trace(env *Env, dir, name string, n int) (func(), error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil { //nolint:gosec // the developer's own folder, from TraceEnv
 		return nil, err
 	}
-	f, err := os.Create(filepath.Join(dir, name+".pprof"))
+	f, err := os.Create(filepath.Join(dir, name+".pprof")) //nolint:gosec // the developer's own folder, from TraceEnv
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +111,6 @@ func trace(env *Env, dir, name string, n int) (func(), error) {
 		for _, t := range env.Counter.EndTrace() {
 			b = fmt.Appendf(b, "%6.2f x %8.1f us  %s\n", float64(t.Count)/float64(n), float64(t.Took.Microseconds())/float64(n), t.SQL)
 		}
-		_ = os.WriteFile(filepath.Join(dir, name+".sql"), b, 0o600)
+		_ = os.WriteFile(filepath.Join(dir, name+".sql"), b, 0o600) //nolint:gosec // the developer's own folder, from TraceEnv
 	}, nil
 }

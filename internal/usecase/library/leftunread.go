@@ -42,8 +42,33 @@ type leftReply struct {
 // computer and in its folder or repository, that hold a reply nobody picked
 // up. Hidden work is not named.
 func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, error) {
+	held, err := s.heldElsewhere(ctx, a)
+	if err != nil || len(held) == 0 {
+		return nil, err
+	}
+	policy, err := s.policy(ctx, a, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []leftArtifact
+	for _, h := range held {
+		t := h.t
+		if policy.Decide(t.Artifact()) == permissiondomain.Unseen {
+			continue
+		}
+		out = append(out, leftArtifact{id: t.ID, title: t.Title})
+		if len(out) == maxLeftNamed {
+			break
+		}
+	}
+	return out, nil
+}
+
+// heldElsewhere is the replies leftUnread names, before it is asked what a
+// may see.
+func (s *Service) heldElsewhere(ctx context.Context, a Actor) ([]leftReply, error) {
 	// Nearly every empty inbox ends here, after one read.
-	if any, err := s.store.UnreadForOthers(ctx, a.Owner, a.MachineID, a.SessionID); err != nil || !any {
+	if waits, err := s.store.UnreadForOthers(ctx, a.Owner, a.MachineID, a.SessionID); err != nil || !waits {
 		return nil, err
 	}
 	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
@@ -65,25 +90,7 @@ func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, erro
 			held = append(held, leftReply{t: t, from: unread.near[t.SessionID], sent: sent})
 		}
 	}
-	if held, err = unread.notAskedAgain(ctx, held); err != nil || len(held) == 0 {
-		return nil, err
-	}
-	policy, err := s.policy(ctx, a, "")
-	if err != nil {
-		return nil, err
-	}
-	var out []leftArtifact
-	for _, h := range held {
-		t := h.t
-		if policy.Decide(t.Artifact()) == permissiondomain.Unseen {
-			continue
-		}
-		out = append(out, leftArtifact{id: t.ID, title: t.Title})
-		if len(out) == maxLeftNamed {
-			break
-		}
-	}
-	return out, nil
+	return unread.notAskedAgain(ctx, held)
 }
 
 // workplace is where a session works; both are empty when it didn't say.
