@@ -9,6 +9,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
   by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
+- For contributors: the Android and iPhone apps are built, signed and uploaded in separate jobs, `firebase-tools` and Wrangler come from lock files, and the push relay is tested apart from its deployment.
 
 ## v0.3.5
 

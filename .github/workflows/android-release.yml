@@ -3,8 +3,10 @@ name: Android release
 # After the Release workflow succeeds for a version tag (or when run by hand
 # with a tag of an existing release) builds the Android APK (android.yml) and
 # attaches it to that GitHub release, so it can be installed on a phone with
-# `adb install`. Kept apart from android.yml so CI, which calls android.yml on
-# pull requests, never needs write access.
+# `adb install`. Only the build runs packages from npm and Gradle, and it can
+# read no secret; the upload key is in the sign-apk job. Kept apart from
+# android.yml so CI, which calls android.yml on pull requests, never needs
+# write access.
 on:
   workflow_run:
     workflows: ["Release"]
@@ -21,10 +23,14 @@ permissions:
 jobs:
   preflight:
     name: Validate the release tag
+    environment: distribution  # holds the upload key and google-services.json; jobs from main only
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      HAS_GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON != '' }}
     outputs:
       sha: ${{ steps.tag.outputs.sha }}
+      push: ${{ env.HAS_GOOGLE_SERVICES }}
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -44,6 +50,26 @@ jobs:
           EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
         run: sh scripts/check-release-tag.sh
 
+      # Every published APK carries this file's values, so handing it over as an
+      # artifact shows nothing new.
+      - name: Write the Firebase client file
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ "$HAS_GOOGLE_SERVICES" = true ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "$RUNNER_TEMP/google-services.json"
+          else
+            echo "::notice::ANDROID_GOOGLE_SERVICES_JSON is not set: this build can't receive notifications."
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: env.HAS_GOOGLE_SERVICES == 'true'
+        with:
+          name: google-services
+          path: ${{ runner.temp }}/google-services.json
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
+
   build:
     name: Android
     needs: preflight
@@ -57,15 +83,44 @@ jobs:
     with:
       tag: ${{ inputs.tag || github.event.workflow_run.head_branch }}
       sha: ${{ needs.preflight.outputs.sha }}
-      environment: distribution
-    secrets: inherit  # lets android.yml read that environment's secrets
+      push: ${{ needs.preflight.outputs.push == 'true' }}
+
+  # Holds the upload key. It runs only main's script and Android's tools, nothing from a package.
+  sign-apk:
+    name: Put the upload key's signature on the APK
+    needs: build
+    environment: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cadenza-android-arm64
+          path: ${{ runner.temp }}/unsigned
+      - name: Sign it with the upload key
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: sh scripts/sign-android.sh "$RUNNER_TEMP/unsigned/cadenza-android-arm64.apk" "$RUNNER_TEMP/signed/cadenza-android-arm64.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: upload-key-apk
+          path: ${{ runner.temp }}/signed/cadenza-android-arm64.apk
+          if-no-files-found: error
+          overwrite: true  # when a failed job is run again
+          retention-days: 7
 
   # The only job that can sign as this workflow, so it runs no code of the
   # repository. The signature is apart from checksums.txt, which the Release
   # workflow signed and which must not change after that.
   sign:
     name: Sign the APK
-    needs: build
+    needs: sign-apk
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -76,7 +131,7 @@ jobs:
           cosign-release: v3.1.6  # 2026-11-25
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: cadenza-android-arm64
+          name: upload-key-apk
       - name: Sign it and verify it the way SECURITY.md says
         run: |
           cosign sign-blob --yes --bundle cadenza-android-arm64.apk.sigstore.json cadenza-android-arm64.apk

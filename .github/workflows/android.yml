@@ -3,8 +3,9 @@ name: Android
 # Builds the Android release APK and checks its size budgets, and keeps the
 # APK as an artifact. CI calls it for pull requests that touch the phone app
 # or the packages it uses, and on every push to main (.github/workflows/ci.yml);
-# android-release.yml calls it for a version tag and attaches the APK to the
-# release. It needs read access only.
+# android-release.yml calls it for a version tag, signs the APK and attaches it
+# to the release. It runs packages from npm and Gradle, so it can read no secret
+# and signs only with React Native's public debug key. It needs read access only.
 on:
   workflow_call:
     inputs:
@@ -16,10 +17,10 @@ on:
         description: "Verified release commit to build (default: the calling ref)"
         type: string
         default: ""
-      environment:
-        description: "The environment with the upload key and google-services.json; without it the APK is debug-signed"
-        type: string
-        default: ""
+      push:
+        description: "The calling run has the artifact google-services, so the app can receive notifications"
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -28,11 +29,12 @@ permissions:
 jobs:
   apk:
     name: Build the release APK
-    environment: ${{ inputs.environment }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      CADENZA_ALLOW_DEBUG_SIGNING: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -88,38 +90,14 @@ jobs:
           echo "CADENZA_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
       # The Firebase client file lets the app get an FCM token, so it can
-      # receive notifications through the push relay. It isn't in the repo;
-      # without the secret the build works but gets no notifications.
-      - name: Write the Firebase client file
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            umask 077
-            printf '%s' "$GOOGLE_SERVICES_JSON" > "$RUNNER_TEMP/google-services.json"
-            echo "CADENZA_GOOGLE_SERVICES_FILE=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
-          else
-            echo "::notice::ANDROID_GOOGLE_SERVICES_JSON is not set: this build can't receive notifications."
-          fi
-
-      # The debug key is the same public one in every React Native project, so
-      # an APK people download must not carry it: anyone could sign an update.
-      - name: Choose the signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-          ENVIRONMENT: ${{ inputs.environment }}
-        run: |
-          if [ -n "$ENVIRONMENT" ] && [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::The environment $ENVIRONMENT has no ANDROID_UPLOAD_KEYSTORE_BASE64, and this APK must not be debug-signed."
-            exit 1
-          fi
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            umask 077
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            echo "CADENZA_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-          else
-            echo "CADENZA_ALLOW_DEBUG_SIGNING=1" >> "$GITHUB_ENV"
-          fi
+      # receive notifications through the push relay. It isn't in the repo.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: inputs.push
+        with:
+          name: google-services
+          path: ${{ runner.temp }}
+      - if: inputs.push
+        run: echo "CADENZA_GOOGLE_SERVICES_FILE=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
 
       - name: Generate the native project
         working-directory: client/apps/mobile
@@ -131,18 +109,10 @@ jobs:
       # when it rebinds), before the build that needs the same project.
       - name: Native unit tests
         working-directory: client/apps/mobile/android
-        env:
-          CADENZA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-          CADENZA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
-          CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew :cadenza-discovery:testDebugUnitTest :cadenza-share:testDebugUnitTest --no-daemon --build-cache
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: client/apps/mobile/android
-        env:
-          CADENZA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-          CADENZA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
-          CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
 
       - name: Check the size budgets (client/size-budgets.json)
@@ -156,21 +126,8 @@ jobs:
           cp "$apk" cadenza-android-arm64.apk
           exit "$status"
 
-      - name: The APK has the key it was meant to have
-        if: env.CADENZA_ALLOW_DEBUG_SIGNING != '1'
-        run: |
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          signer=$("$apksigner" verify --print-certs cadenza-android-arm64.apk | grep "certificate DN" | head -1)
-          echo "$signer"
-          case "$signer" in
-            ""|*"CN=Android Debug"*) echo "::error::The APK is not signed with the upload key; check the ANDROID_UPLOAD_* secrets."; exit 1 ;;
-          esac
-
-      - name: Remove the upload key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks"
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cadenza-android-arm64
           path: cadenza-android-arm64.apk
+          overwrite: true  # when a failed job is run again

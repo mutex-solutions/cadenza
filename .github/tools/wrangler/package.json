@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Wrangler, which deploys the push relay (deploy-relay.yml) and serves the web app in a CI check (ci.yml).",
+  "dependencies": {
+    "wrangler": "4.171.0"
+  }
+}

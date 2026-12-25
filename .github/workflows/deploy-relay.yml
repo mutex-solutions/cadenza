@@ -6,6 +6,8 @@ name: Deploy push relay
 # runs without its keys. The values live in 1Password (infra-repo-secrets/
 # cadenza-relay) and reach the relay environment through the infra repo's
 # secret sync; Cloudflare keeps them encrypted and never shows them again.
+# The relay's tests run packages from npm, so they have a job without secrets;
+# the deploy runs only Wrangler, from its lock file.
 on:
   push:
     branches: [main]
@@ -21,13 +23,36 @@ concurrency:
   group: deploy-relay
   cancel-in-progress: false
 
-# Wrangler is pinned to a release at least 14 days old, like every dependency.
-env:
-  WRANGLER_VERSION: 4.171.0
-
 jobs:
+  test:
+    name: Test the relay
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Test the relay
+        working-directory: client
+        run: |
+          pnpm install --frozen-lockfile --filter @cadenza/relay...
+          pnpm --filter @cadenza/relay typecheck
+          pnpm --filter @cadenza/relay test
+
   relay:
     name: Deploy the push relay to Cloudflare Workers
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -54,30 +79,16 @@ jobs:
           persist-credentials: false
 
       - if: steps.gate.outputs.deploy == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        with:
-          package_json_file: client/package.json
-
-      - if: steps.gate.outputs.deploy == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: client/.nvmrc
-          cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
-
-      - name: Test the relay
-        if: steps.gate.outputs.deploy == 'true'
-        working-directory: client
-        run: |
-          pnpm install --frozen-lockfile --filter @cadenza/relay...
-          pnpm --filter @cadenza/relay typecheck
-          pnpm --filter @cadenza/relay test
 
       - name: Install wrangler
         if: steps.gate.outputs.deploy == 'true'
+        working-directory: .github/tools/wrangler
         run: |
-          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
-          echo "WRANGLER=$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "WRANGLER=$PWD/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
 
       # The secrets file is written with no echo, readable by this user only,
       # and removed whatever happens. A platform whose secret is empty is left
