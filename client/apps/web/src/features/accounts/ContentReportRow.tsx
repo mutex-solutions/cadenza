@@ -67,7 +67,7 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
           <a href={apiUrl() + r.path} target="_blank" rel="noopener noreferrer">
             {r.path}
           </a>
-          {` · ${STATUSES[r.status] ?? r.status} · ${timeAgo(r.created_at)}`}
+          {` · ${r.own && r.status === "received" ? "waiting for another admin" : (STATUSES[r.status] ?? r.status)} · ${timeAgo(r.created_at)}`}
         </small>
         {r.own ? (
           <small>This is about your own page, so another admin decides it. You can't see who sent it or what they wrote.</small>

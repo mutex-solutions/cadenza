@@ -313,10 +313,10 @@ func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID) (ReportList,
 	return out, nil
 }
 
-// hideReporter leaves out of a report about an admin's own page who sent it
-// and their words, which can say it too.
+// hideReporter leaves out of a report about an admin's own page who sent it,
+// and their words and the deciding admin's note, which can say it too.
 func hideReporter(r *OperatorReport) {
-	r.Own, r.Name, r.Email, r.Details, r.Signature = true, "", "", "", ""
+	r.Own, r.Name, r.Email, r.Details, r.Signature, r.Note = true, "", "", "", "", ""
 }
 
 // ViewAs is one report for one admin, with all of the page's text. It hides

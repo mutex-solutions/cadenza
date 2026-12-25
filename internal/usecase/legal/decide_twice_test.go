@@ -87,3 +87,27 @@ func TestADecisionWaitsForWhatArrivedMeanwhile(t *testing.T) {
 		t.Fatalf("upholding hears %v", err)
 	}
 }
+
+// The deciding admin's note can name the reporter too, so an admin whose page
+// was reported doesn't get it.
+func TestAReportedAdminDoesNotGetTheDecidingAdminsNote(t *testing.T) {
+	ctx := context.Background()
+	s, _, _, _ := newTold(t, nil, nil)
+	s.d.PageOwner = func(context.Context, string) (kernel.OwnerID, error) { return "o_boss", nil }
+	s.d.OtherAdmin = func(context.Context, kernel.OwnerID) (bool, error) { return true, nil }
+	out, err := s.Report(ctx, abuse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DecideAs(ctx, "o_other", out.ID, DecideReportInput{Action: ActionDisable, Note: "Phương asked for it"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListAs(ctx, "o_boss")
+	if err != nil || !list.Reports[0].Own || list.Reports[0].Note != "" {
+		t.Fatalf("%+v, %v", list.Reports, err)
+	}
+	one, err := s.ViewAs(ctx, "o_boss", out.ID)
+	if err != nil || one.Note != "" {
+		t.Fatalf("%+v, %v", one, err)
+	}
+}
