@@ -1,21 +1,25 @@
 import { describe, expect, it } from "vitest";
-import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView, ReplyView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { thread } from "@cadenza/app-transport/test/fakes";
 import { unsentWords, wordsKey, writingOn, type Words } from "../artifact/unsent.ts";
 import { answerSummary } from "../artifact/cards.ts";
 import { askedOn, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./order.ts";
 import {
   answerBody,
+  arrivedSpots,
   canSend,
   changeWaiting,
   commentPart,
   commentsOf,
   dropComment,
+  endSpotTry,
   keepComment,
   keepSpotDraft,
   queueAnswer,
   queueRecommended,
+  settleSpots,
   spotDraft,
+  spotOnce,
   takeOut,
   waitingAnswer,
   type WordsStore,
@@ -266,6 +270,65 @@ describe("the queue", () => {
     dropComment(s, "p1", first!.id);
     expect(s.read(`${first!.id}.edit`)).toEqual({});
     expect(s.read(`${second!.id}.edit`).text).toBe("Fine, thanks");
+  });
+
+  it("sends a comment on a part under one id until it says something else", () => {
+    const s = store();
+    const spot = { attachment: 0, block: "goal" };
+    keepSpotDraft(s, "p1", spot, "Shorter");
+    const id = (text: string) => spotOnce(s, "p1", spot, { text }).send_id;
+    const first = id("Shorter");
+    expect(id("Shorter")).toBe(first);
+    keepSpotDraft(s, "p1", spot, "Shorter!");
+    keepSpotDraft(s, "p1", spot, "Shorter");
+    keepSpotDraft(s, "p1", { attachment: 1 }, "On the picture");
+    expect(id("Shorter")).toBe(first);
+    expect(id("Longer")).not.toBe(first);
+    const last = id("Longer");
+    keepSpotDraft(s, "p1", spot, "");
+    keepSpotDraft(s, "p1", spot, "Longer");
+    expect(id("Longer")).not.toBe(last);
+  });
+
+  it("drops the words begun on a part once the server has them, and nothing else", () => {
+    const s = store();
+    const [goal, rules] = ["goal", "rules"].map((block) => ({ attachment: 0, block })) as [Spot, Spot];
+    keepSpotDraft(s, "p1", goal, " Shorter ");
+    keepSpotDraft(s, "p1", rules, "Shorter");
+    const { send_id } = spotOnce(s, "p1", goal, { text: "Shorter" });
+    // The same words from before, on the same part, prove nothing.
+    settleSpots(view([], [reply("", { kind: "comment", text: "Shorter", spot: goal })]), s);
+    expect(spotDraft(s.read, "p1", goal)).toBe(" Shorter ");
+    const there = view([], [reply("", { kind: "comment", text: "Shorter", spot: goal, send_id })]);
+    keepSpotDraft(s, "p1", goal, "Longer");
+    settleSpots(there, s);
+    expect(spotDraft(s.read, "p1", goal)).toBe("Longer");
+    keepSpotDraft(s, "p1", goal, "Shorter");
+    expect(arrivedSpots(there, s.read)).toEqual(["p1"]);
+    settleSpots(there, s);
+    expect(spotDraft(s.read, "p1", goal)).toBe("");
+    expect(spotDraft(s.read, "p1", rules)).toBe("Shorter");
+    expect(arrivedSpots(there, s.read)).toEqual([]);
+  });
+
+  it("ends the try of a comment on a part: sent words go, newer ones and taken back ones stay for a new comment", () => {
+    const s = store();
+    const spot = { attachment: 0, block: "goal" };
+    const send = (text: string) => {
+      keepSpotDraft(s, "p1", spot, text);
+      return spotOnce(s, "p1", spot, { text }).send_id;
+    };
+    endSpotTry(s, "p1", spot, send("A"), "A");
+    expect(spotDraft(s.read, "p1", spot)).toBe("");
+    const first = send("A");
+    keepSpotDraft(s, "p1", spot, "B");
+    endSpotTry(s, "p1", spot, first, "A");
+    expect(spotDraft(s.read, "p1", spot)).toBe("B");
+    const second = send("A");
+    expect(second).not.toBe(first);
+    endSpotTry(s, "p1", spot, second);
+    expect(spotDraft(s.read, "p1", spot)).toBe("A");
+    expect(send("A")).not.toBe(second);
   });
 
   it("keeps the words begun on each part apart, holds the version for them, and points back to it", () => {

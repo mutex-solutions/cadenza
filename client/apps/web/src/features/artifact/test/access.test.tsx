@@ -147,7 +147,9 @@ describe("the ⋯ menu and Who can read this", () => {
     const dialog = screen.getByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Bigger button" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/replies")[0]?.body).toEqual({ post_id: "p_1", kind: "note", text: "Bigger button" }));
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/replies")[0]?.body).toMatchObject({ post_id: "p_1", kind: "note", text: "Bigger button" }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/replies/r_5/take-back")).toHaveLength(1));
   });

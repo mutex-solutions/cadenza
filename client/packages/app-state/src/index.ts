@@ -77,35 +77,43 @@ export type { AddressPlace, PageEntry, PagePlace } from "./artifact/pages.ts";
 export {
   commentsWait,
   correctionArrived,
+  holdsWords,
   keepWhileSending,
+  lastTry,
   sameWords,
   sendWords,
+  stillThere,
+  TakenBackError,
   unsentWords,
   wordsKey,
   writingOn,
 } from "./artifact/unsent.ts";
-export type { Unsent, Words } from "./artifact/unsent.ts";
+export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
 export {
   answerBody,
+  arrivedSpots,
   canSend,
   changeWaiting,
   commentPart,
   commentsOf,
   dropComment,
+  endSpotTry,
   keepComment,
   keepSpotDraft,
   queueAnswer,
   queueRecommended,
   recommendedRest,
+  settleSpots,
   spotDraft,
+  spotOnce,
   takeOut,
   waitingAnswer,
 } from "./questions/queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { sendQueue, settleSend } from "./questions/send.ts";
+export { onDevice, sendQueue, settleSend } from "./questions/send.ts";
 export type { ReviewDecision } from "./questions/send.ts";
 export {
   askedLine,

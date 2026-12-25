@@ -1,7 +1,18 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, commentRecipient, describeSpot, questionWords } from "@cadenza/app-state";
+import {
+  agentLabel,
+  commentRecipient,
+  describeSpot,
+  endSpotTry,
+  onDevice,
+  questionWords,
+  spotDraft,
+  spotOnce,
+  stillThere,
+  TakenBackError,
+} from "@cadenza/app-state";
 import type { PostView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -12,6 +23,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { RecipientLine, useRecipient } from "./Recipient";
 import { useSpotDraft } from "./useSpotDraft";
+import { useWordsStore } from "./useWords";
 
 /** Where a comment goes: one post, and the spot picked on it. */
 export interface CommentTarget {
@@ -39,6 +51,7 @@ export function CommentSheet(props: {
   const { toast } = useShell();
   const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access) : undefined), props.target);
   const [text, setText] = useSpotDraft(props.target);
+  const store = useWordsStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -46,22 +59,31 @@ export function CommentSheet(props: {
     if (props.target) to.check();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time it opens
   }, [props.target]);
+  const empty = !text.trim();
+  // The words went because they arrived after all, or you took them out: what went wrong with them is over.
+  useEffect(() => {
+    if (empty) setError("");
+  }, [empty]);
 
   async function send() {
     if (!props.target) return;
     setBusy(true);
     setError("");
+    const { postId, spot } = props.target;
+    const said = { post_id: postId, kind: "comment", text: text.trim(), spot, session_id: to.sessionId };
+    const body = spotOnce(store, postId, spot, said);
     try {
-      const { postId, spot } = props.target;
-      const body = { post_id: postId, kind: "comment", text: text.trim(), spot, session_id: to.sessionId };
-      await to.sent(client.call("add-reply", { body }));
+      await onDevice(store);
+      stillThere(await to.sent(client.call("add-reply", { body })));
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
       toast(`Comment sent to ${to.other ?? (maker || props.agent)}`);
-      setText("");
+      endSpotTry(store, postId, spot, body.send_id, body.text);
       props.onSent();
       props.onClose();
     } catch (e) {
-      setError(errorText(e));
+      if (e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
+      // Unless the artifact showed meanwhile that it arrived.
+      if (spotDraft(store.read, postId, spot)) setError(errorText(e));
     } finally {
       setBusy(false);
     }

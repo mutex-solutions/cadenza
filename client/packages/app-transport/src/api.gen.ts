@@ -1392,11 +1392,13 @@ export interface ReplyInput {
   extra?: unknown;
   artifacts?: string[];
   session_id?: string;
+  send_id?: string;
 }
 
 export interface ReplyOutput {
   reply: string;
   to?: AgentRef;
+  taken_back?: boolean;
 }
 
 export interface ReplyView extends Response {

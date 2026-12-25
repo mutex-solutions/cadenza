@@ -226,6 +226,7 @@ describe("who made a version and who gets what you write", () => {
         kind: "note",
         text: "Shorter",
         session_id: codex.session_id,
+        send_id: expect.any(String),
       }),
     );
   });

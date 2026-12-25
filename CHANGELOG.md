@@ -53,6 +53,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: signed out, every link under `/s/` asks you to sign in first, and says after that when there is nothing behind it.
 - Viewer: diagrams are drawn more strictly. Web addresses in their words read and copy as before.
 - Web, Phone: signing out says how many answers, comments and canvases were not sent, and lets you stay signed in. When nothing waits, it signs out without a question, now also on the phone. **Sign in again** on the phone keeps what you hadn't sent.
+- Server, Web, Phone: a comment or note you send again after the connection dropped reaches the agent once. It needs both the server and the app updated.
 
 ### For admins and self-hosters
 
