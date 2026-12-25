@@ -3569,7 +3569,7 @@
         "default": "on",
         "mode": "Both",
         "group": "Proxies, logs and metrics",
-        "description": "`on`, `off` or `log`. Once a day, and when it first starts, a release asks the Cadenza project for the newest version; the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). `off` sends nothing and wins over the switch in **Admin → Server**. `log` writes the request to the log instead of sending it. Any other value is `off`."
+        "description": "`on`, `off` or `log`. Once a day, from a day after its first start, a release asks the Cadenza project for the newest version; the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). `off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes the request to the log instead of sending it. Any other value is `off`."
       },
       {
         "name": "DO_NOT_TRACK",

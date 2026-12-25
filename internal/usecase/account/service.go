@@ -33,6 +33,9 @@ type Config struct {
 	// UpdateCheck is CADENZA_UPDATE_CHECK, off when DO_NOT_TRACK is set:
 	// UpdateCheckOn or UpdateCheckLog; anything else is off.
 	UpdateCheck string
+	// UpdateCheckAsks keeps the update check off until an admin says yes
+	// (UpdateCheckDefaultOn).
+	UpdateCheckAsks bool
 }
 
 // Deps are the Service's collaborators. Archive, Blobs, Mailer and Remover
@@ -77,7 +80,8 @@ type Service struct {
 	syncMu sync.Mutex
 	// updateMu is held while an update check's request is on its way
 	// (updatecheck.go).
-	updateMu sync.Mutex
+	updateMu     sync.Mutex
+	updateFailed bool // the last look found no database
 	// importing are the accounts with an import running (StartImport).
 	importMu  sync.Mutex
 	importing map[kernel.OwnerID]bool

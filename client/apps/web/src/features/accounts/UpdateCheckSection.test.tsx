@@ -32,6 +32,35 @@ describe("UpdateCheckSection", () => {
     expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
   });
 
+  it("says when the first request leaves, with the switch, until it left", async () => {
+    let first = new Date(2099, 0, 5, 9, 5).getTime();
+    const { services } = makeServices({ [`GET ${PATH}`]: () => ({ body: { state: "on", first_at: first, request: ["GET x"] } }) });
+    const { unmount } = renderWith(<UpdateCheckSection />, services);
+    expect(await screen.findByText("Begins on 5 Jan 2099, 09:05. Nothing has been sent yet.")).toBeTruthy();
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+    unmount();
+    first = Date.now() - 1000;
+    renderWith(<UpdateCheckSection />, services);
+    expect(await screen.findByText("Begins within minutes. Nothing has been sent yet.")).toBeTruthy();
+  });
+
+  it.each([
+    ["Yes", true, "on"],
+    ["No", false, "off"],
+  ])("asks a server's admin first where it is off by default: %s", async (answer, on, state) => {
+    const { services, f } = makeServices({
+      [`GET ${PATH}`]: () => ({ body: { state: "ask" } }),
+      [`POST ${PATH}`]: () => ({ body: { state } }),
+    });
+    renderWith(<UpdateCheckSection />, services);
+    expect(await screen.findByText("Nothing is sent until an admin says yes.")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: answer }));
+    expect((await screen.findByRole("switch")).getAttribute("aria-checked")).toBe(String(on));
+    expect(f.of("POST", PATH)[0]?.body).toEqual({ on });
+    expect(screen.queryByRole("button", { name: answer })).toBeNull();
+  });
+
   it.each([
     ["env_off", /CADENZA_UPDATE_CHECK or DO_NOT_TRACK/],
     ["log", /CADENZA_UPDATE_CHECK=log/],

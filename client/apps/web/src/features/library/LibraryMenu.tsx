@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { isAdmin, NO_FILTERS } from "@cadenza/app-state";
 import { APPEARANCES, FONT_PAIRS, SCHEMES, STYLES } from "@cadenza/tokens";
+import type { UpdateCheck } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { setKeysHelp } from "../../app/help.ts";
-import { sidebarPref } from "../../app/prefs.ts";
+import { sidebarPref, updateCheckToldPref } from "../../app/prefs.ts";
 import { useLook } from "../../theme/look.ts";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -12,13 +13,23 @@ import { SHARED_PATH } from "../sharing/path.ts";
 import { useSources } from "../sources/useSources.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
 
+/** What the Admin item says of the update check: a newer version, or once that the check is about to begin or needs an answer. */
+function updateHint(c: UpdateCheck | undefined, told: boolean): string | undefined {
+  if (c?.new_version) return `Version ${c.new_version} is out`;
+  if (told) return undefined;
+  if (c?.state === "ask") return "Update check: yes or no?";
+  return c?.state === "on" && c.first_at ? "Update check begins soon" : undefined;
+}
+
 /** The library ⋯ menu: Pair a CLI, Settings, Admin, the sidebar, Theme and Keys. */
 export function LibraryMenu() {
   const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);
   const [admin, setAdmin] = useState(false);
-  // Told to admins only; the version is for the Admin item's hint.
-  const [newVersion, setNewVersion] = useState<string>();
+  // Told to admins only, for the Admin item's hint.
+  const [check, setCheck] = useState<UpdateCheck>();
+  const told = updateCheckToldPref.use();
+  const hint = updateHint(check, told);
   useEffect(() => {
     client.call("me").then(
       (me) => setAdmin(isAdmin(me)),
@@ -27,16 +38,18 @@ export function LibraryMenu() {
   }, [client]);
   useEffect(() => {
     if (!admin) return;
-    client.call("update-check").then(
-      (c) => setNewVersion(c.new_version),
-      () => undefined, // a server from before the check
-    );
+    client.call("update-check").then(setCheck, () => undefined); // a server from before the check
   }, [client, admin]);
   const sidebar = sidebarPref.use();
   const look = useLook();
   const webSources = useSources().enabled;
+  const onOpenChange = (open: boolean) => {
+    if (open) return;
+    setTheme(false);
+    if (hint && !check?.new_version) updateCheckToldPref.set(true);
+  };
   return (
-    <Menu label={S.library.more} button={<Icon name="more" size={18} />} onOpenChange={(o) => !o && setTheme(false)}>
+    <Menu label={S.library.more} button={<Icon name="more" size={18} />} onOpenChange={onOpenChange}>
       {(close) => {
         const run = (f: () => void) => () => {
           close();
@@ -83,8 +96,8 @@ export function LibraryMenu() {
               <MenuItem
                 hotkey="a"
                 icon={<Icon name="lock" size={15} />}
-                hint={newVersion && `Version ${newVersion} is out`}
-                onSelect={run(() => navigate(newVersion ? "/admin/server" : "/admin"))}
+                hint={hint}
+                onSelect={run(() => navigate(hint ? "/admin/server" : "/admin"))}
               >
                 Admin
               </MenuItem>

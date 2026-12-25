@@ -278,18 +278,22 @@ type ExportStatus struct {
 // States of the daily update check (UpdateCheck.State).
 const (
 	UpdateCheckOn     = "on"
+	UpdateCheckAsk    = "ask"     // off until an admin says yes or no
 	UpdateCheckOff    = "off"     // switched off in the web app
 	UpdateCheckEnvOff = "env_off" // CADENZA_UPDATE_CHECK or DO_NOT_TRACK
 	UpdateCheckLog    = "log"     // the request goes to the log only
 	UpdateCheckNoKey  = "no_key"  // not a release of the project: it never asks
 )
 
-// UpdateCheck is the daily question for the newest version. Only on and off
-// can be switched.
+// UpdateCheck is the daily question for the newest version. Only on, off and
+// ask can be switched.
 type UpdateCheck struct {
 	State string `json:"state"`
 	// Request is what this server sends, a line per part.
 	Request []string `json:"request,omitempty"`
+	// FirstAt is when the first request is due, in Unix milliseconds, a day
+	// after the server made its id; 0 once it left, and while the check is not on.
+	FirstAt int64 `json:"first_at,omitempty"`
 	// LastAt is the last request in Unix milliseconds; 0 when it never asked.
 	LastAt int64 `json:"last_at,omitempty"`
 	// LastResult is ok, unreachable, bad_answer or http_<status>; empty while

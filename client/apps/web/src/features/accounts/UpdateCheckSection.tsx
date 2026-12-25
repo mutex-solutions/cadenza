@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { timeAgo } from "@cadenza/app-state";
+import { momentText, timeAgo } from "@cadenza/app-state";
 import type { UpdateCheck } from "@cadenza/app-transport/api";
-import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const DOC = "https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md";
@@ -13,8 +13,12 @@ const FIXED: Record<string, string> = {
   no_key: "This build never asks. Only the project's releases do.",
 };
 
-/** "ok" and the other results of the last request, in words. */
+/** When the first request leaves; after it, "ok" and the other results of the last one, in words. */
 function lastText(c: UpdateCheck): string {
+  if (!c.last_at && c.first_at) {
+    const when = c.first_at > Date.now() ? `on ${momentText(c.first_at)}` : "within minutes";
+    return `Begins ${when}. Nothing has been sent yet.`;
+  }
   if (!c.last_at) return "No request yet";
   const result = !c.last_result ? "no answer yet" : c.last_result === "ok" ? "answered" : `no version (${c.last_result})`;
   return `Last request: ${timeAgo(c.last_at)} · ${result}`;
@@ -34,6 +38,7 @@ export function UpdateCheckSection() {
   if (!check) return <ErrorText error={error} onRetry={load} />;
   const fixed = FIXED[check.state];
   const on = check.state === "on";
+  const ask = check.state === "ask";
   return (
     <section className="set-section" aria-labelledby="update-check-title">
       <h2 id="update-check-title" className="set-lbl">
@@ -53,18 +58,28 @@ export function UpdateCheckSection() {
         )}
         <div className="set-cell">
           <span className="set-tx">
-            Ask for the newest version once a day
-            <small>{fixed ?? lastText(check)}</small>
+            {ask ? "May this server ask for the newest version once a day?" : "Ask for the newest version once a day"}
+            <small>{ask ? "Nothing is sent until an admin says yes." : (fixed ?? lastText(check))}</small>
             <ErrorText error={toggle.error} />
           </span>
-          {!fixed && (
+          {ask && (
+            <span className="adm-answers">
+              <Button small busy={toggle.busy} onClick={() => void toggle.run(false)}>
+                No
+              </Button>
+              <Button small busy={toggle.busy} onClick={() => void toggle.run(true)}>
+                Yes
+              </Button>
+            </span>
+          )}
+          {!fixed && !ask && (
             <Switch on={on} label="Ask for the newest version once a day" disabled={toggle.busy} onToggle={() => void toggle.run(!on)} />
           )}
         </div>
       </div>
       <p className="set-note">
-        The Cadenza project counts servers by this request. It has a random id, the version, how the server was installed and its mode: no
-        address, name or content.{" "}
+        The Cadenza project counts servers by this request. It has a random id, the version, how the server was installed and its mode, no
+        name or content. Cloudflare carries it and sees the address it comes from; the project does not store that address.{" "}
         <a href={DOC} target="_blank" rel="noopener noreferrer">
           What is sent and kept
         </a>

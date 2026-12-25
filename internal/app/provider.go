@@ -101,7 +101,7 @@ func consoleKey(c Config) (usecase.ConsoleKey, error) {
 // accountConfig is the account context's view of the settings. Its default
 // mode is the startup mode resolved from the environment and addresses.
 func (c Config) accountConfig() account.Config {
-	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL, UpdateCheck: c.UpdateCheck,
+	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL, UpdateCheck: c.UpdateCheck, UpdateCheckAsks: !account.UpdateCheckDefaultOn,
 		PublicAddress: c.publicAddress(), InvitesPerDay: c.Accounts.InvitesPerDay, ImportMaxBytes: min(c.Accounts.ImportMaxMB, account.MaxImportBytes>>20) << 20,
 		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
 }

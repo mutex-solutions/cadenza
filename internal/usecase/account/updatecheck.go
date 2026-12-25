@@ -18,6 +18,12 @@ import (
 // server, so the project can count installations, and nothing about the
 // server or its people.
 
+// UpdateCheckDefaultOn is what a server does that nobody has switched. True:
+// it asks, the first time a day after its id is made, so that every admin can
+// say no before. False: it sends nothing until an admin says yes in Admin →
+// Server. internal/app/updatecheck_texts_test.go lists the texts that say which.
+const UpdateCheckDefaultOn = true
+
 // Modes of CADENZA_UPDATE_CHECK (Config.UpdateCheck).
 const (
 	UpdateCheckOn  = "on"
@@ -26,8 +32,9 @@ const (
 )
 
 // The other states of UpdateCheck: with on, off and log, all it can be in.
-// Only on and off can be switched in the web app.
+// Only on, off and ask can be switched in the web app.
 const (
+	UpdateCheckAsk    = "ask"     // off until an admin says yes or no
 	UpdateCheckEnvOff = "env_off" // the environment turned it off
 	UpdateCheckNoKey  = "no_key"  // this build can't sign the request
 )
@@ -35,9 +42,11 @@ const (
 const (
 	settingUpdateCheck = "update_check"
 	// settingUpdateCheckOff is the switch, apart from the state, so that
-	// storing an answer can never undo it.
+	// storing an answer can never undo it. Empty is an admin's on, no row is
+	// nobody's word yet.
 	settingUpdateCheckOff = "update_check_off"
 
+	// updateCheckEvery is also how long the first request waits.
 	updateCheckEvery  = 24 * time.Hour
 	updateCheckJitter = 30 * time.Minute
 	// updateCheckPoll is how often the server looks whether the daily request
@@ -61,6 +70,9 @@ type UpdateCheck struct {
 	// Request is what this server sends, with its id; none when the check can't
 	// be switched on here.
 	Request []string
+	// FirstAt is when the first request is due, in Unix milliseconds; 0 once
+	// it left, and while the check is not on.
+	FirstAt int64
 	LastAt  int64 // Unix milliseconds; 0 when it never asked
 	// LastResult is "ok", what went wrong, or "" while a request is on its way.
 	LastResult string
@@ -92,8 +104,8 @@ func (s *Service) fixedUpdateCheck() string {
 	return ""
 }
 
-// RunUpdateCheck asks once a day until ctx ends, the first time when the
-// server first starts.
+// RunUpdateCheck asks once a day until ctx ends, the first time a day after
+// the server first starts with the check on.
 func (s *Service) RunUpdateCheck(ctx context.Context, log *slog.Logger) {
 	t := time.NewTicker(updateCheckPoll)
 	defer t.Stop()
@@ -125,13 +137,13 @@ func (s *Service) lookForUpdate(ctx context.Context, log *slog.Logger) bool {
 }
 
 // startUpdateCheck reads the stored state; the first time it makes it, due
-// at once.
+// in a day. The caller holds updateMu, or is alone.
 func (s *Service) startUpdateCheck(ctx context.Context) (updateState, error) {
 	st, err := s.updateCheckState(ctx)
 	if err != nil || st.ID != "" {
 		return st, err
 	}
-	st.ID = newInstallID()
+	st.ID, st.NextAt = newInstallID(), s.d.Clock.Now().Add(updateCheckEvery).UnixMilli()
 	return st, s.saveUpdateCheck(ctx, st)
 }
 
@@ -142,16 +154,13 @@ func (s *Service) startUpdateCheck(ctx context.Context) (updateState, error) {
 func (s *Service) checkForUpdate(ctx context.Context, log *slog.Logger) {
 	s.updateMu.Lock()
 	defer s.updateMu.Unlock()
-	st, before, due, err := s.claimUpdateCheck(ctx)
-	if err != nil && ctx.Err() == nil {
-		log.Warn("update check: the database did not answer", "error", err)
+	st, before, due, err := s.claimUpdateCheck(ctx, log)
+	if err != nil && ctx.Err() == nil && !s.updateFailed {
+		log.Warn("update check: the database did not answer", "error", err) // once, not at every look
 	}
+	s.updateFailed = err != nil
 	if err != nil || !due {
 		return
-	}
-	if before == "" {
-		log.Info("this server asks the Cadenza project for the newest version once a day, and the project counts servers by it; "+
-			"turn it off in Admin → Server or with CADENZA_UPDATE_CHECK=off", "what_is_sent", updateCheckDoc)
 	}
 	result, latest := s.d.Updates.Ask(ctx, st.ID, s.Mode())
 	if ctx.Err() != nil {
@@ -173,17 +182,30 @@ func (s *Service) checkForUpdate(ctx context.Context, log *slog.Logger) {
 // the one before. The next one's time is stored before this one leaves, so a
 // crash, a failure or a server without internet costs a day and never a
 // second request.
-func (s *Service) claimUpdateCheck(ctx context.Context) (st updateState, before string, due bool, err error) {
-	off, err := s.updateCheckSwitchedOff(ctx)
-	if err != nil || off {
+func (s *Service) claimUpdateCheck(ctx context.Context, log *slog.Logger) (st updateState, before string, due bool, err error) {
+	state, err := s.updateCheckSwitch(ctx)
+	if err != nil || state != UpdateCheckOn {
 		return st, "", false, err
 	}
-	if st, err = s.startUpdateCheck(ctx); err != nil {
+	if st, err = s.updateCheckState(ctx); err != nil {
 		return st, "", false, err
 	}
-	now, latest := s.d.Clock.Now(), updateCheckEvery+updateCheckJitter
-	// A time further away than that was stored while the clock was wrong.
-	if next := time.UnixMilli(st.NextAt); now.Before(next) && !next.After(now.Add(latest)) {
+	if st.ID == "" {
+		if st, err = s.startUpdateCheck(ctx); err == nil {
+			log.Info("from tomorrow on this server asks the Cadenza project for the newest version once a day, and the project counts servers by it; "+
+				"turn it off in Admin → Server or with CADENZA_UPDATE_CHECK=off", "first_request", time.UnixMilli(st.NextAt).UTC(), "what_is_sent", updateCheckDoc)
+		}
+		return st, "", false, err
+	}
+	now, next := s.d.Clock.Now(), time.UnixMilli(st.NextAt)
+	// A time further away than this was stored while the clock was wrong. The
+	// first request waits its day again then.
+	wrong := next.After(now.Add(updateCheckEvery + updateCheckJitter))
+	if wrong && st.LastAt == 0 {
+		st.NextAt = now.Add(updateCheckEvery).UnixMilli()
+		return st, "", false, s.saveUpdateCheck(ctx, st)
+	}
+	if now.Before(next) && !wrong {
 		return st, "", false, nil
 	}
 	before = st.LastResult
@@ -203,17 +225,15 @@ func (s *Service) UpdateCheck(ctx context.Context) (UpdateCheck, error) {
 		return UpdateCheck{}, err
 	}
 	if out.State == "" {
-		off, err := s.updateCheckSwitchedOff(ctx)
-		if err != nil {
+		if out.State, err = s.updateCheckSwitch(ctx); err != nil {
 			return UpdateCheck{}, err
-		}
-		out.State = UpdateCheckOn
-		if off {
-			out.State = UpdateCheckOff
 		}
 	}
 	if st.ID != "" {
 		out.Request = s.d.Updates.Request(st.ID, s.Mode())
+	}
+	if out.State == UpdateCheckOn && st.LastAt == 0 {
+		out.FirstAt = st.NextAt
 	}
 	out.LastAt, out.LastResult, out.Latest = st.LastAt, st.LastResult, st.Latest
 	return out, nil
@@ -238,26 +258,37 @@ func (s *Service) SetUpdateCheck(ctx context.Context, actor kernel.OwnerID, on b
 func (s *Service) switchUpdateCheck(ctx context.Context, actor kernel.OwnerID, on bool) error {
 	s.updateMu.Lock()
 	defer s.updateMu.Unlock()
-	off, err := s.updateCheckSwitchedOff(ctx)
-	if err != nil || off != on {
-		return err // or it already is as asked
-	}
-	stored, detail := "1", UpdateCheckOff
+	stored, want := "1", UpdateCheckOff
 	if on {
-		stored, detail = "", UpdateCheckOn
+		stored, want = "", UpdateCheckOn
+		// Made here and not at the next look, so that the answer names the day.
+		if _, err := s.startUpdateCheck(ctx); err != nil {
+			return err
+		}
+	}
+	state, err := s.updateCheckSwitch(ctx)
+	if err != nil || state == want {
+		return err // or it already is as asked
 	}
 	if err := s.d.Settings.SetSetting(ctx, settingUpdateCheckOff, stored); err != nil {
 		return err
 	}
-	return s.d.Store.InTx(ctx, func(r Repo) error { return s.log(ctx, r, actor, "update-check", "", detail) })
+	return s.d.Store.InTx(ctx, func(r Repo) error { return s.log(ctx, r, actor, "update-check", "", want) })
 }
 
-func (s *Service) updateCheckSwitchedOff(ctx context.Context) (bool, error) {
+// updateCheckSwitch is on, off or ask: what an admin chose, or what a server
+// does before one did.
+func (s *Service) updateCheckSwitch(ctx context.Context) (string, error) {
 	v, err := s.d.Settings.GetSetting(ctx, settingUpdateCheckOff)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
+	switch {
+	case kernel.Is(err, kernel.KindNotFound) && s.d.Config.UpdateCheckAsks:
+		return UpdateCheckAsk, nil
+	case err != nil && !kernel.Is(err, kernel.KindNotFound):
+		return "", err
+	case v != "":
+		return UpdateCheckOff, nil
 	}
-	return v != "", err
+	return UpdateCheckOn, nil
 }
 
 // updateCheckState is the stored state, the zero value when there is none.

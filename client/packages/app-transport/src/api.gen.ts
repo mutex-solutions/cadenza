@@ -1938,6 +1938,7 @@ export interface UnsentInput {
 export interface UpdateCheck {
   state: string;
   request?: string[];
+  first_at?: number;
   last_at?: number;
   last_result?: string;
   new_version?: string;

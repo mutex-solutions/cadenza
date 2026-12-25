@@ -141,7 +141,7 @@ const releaseURL = "https://github.com/mutex-solutions/cadenza/releases/tag/v"
 // UpdateCheckToSpec converts the use case's UpdateCheck to the contract's,
 // for a server that runs version. A check that is off names no new version.
 func UpdateCheckToSpec(v account.UpdateCheck, version string) spec.UpdateCheck {
-	out := spec.UpdateCheck{State: v.State, Request: v.Request, LastAt: v.LastAt, LastResult: v.LastResult}
+	out := spec.UpdateCheck{State: v.State, Request: v.Request, FirstAt: v.FirstAt, LastAt: v.LastAt, LastResult: v.LastResult}
 	if v.State == account.UpdateCheckOn && spec.ReleaseOlder(version, v.Latest) {
 		out.NewVersion, out.NewVersionURL = v.Latest, releaseURL+v.Latest
 	}
