@@ -3,13 +3,14 @@ package template
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 )
 
 func TestBuiltinsAllPresentAndValid(t *testing.T) {
 	defs := Builtins()
-	if len(defs) != 18 {
-		t.Fatalf("got %d built-ins, want 18", len(defs))
+	if len(defs) != 19 {
+		t.Fatalf("got %d built-ins, want 19", len(defs))
 	}
 	for i, d := range defs {
 		if d.Name != builtinNames[i] || d.Version != BuiltinVersion {
@@ -121,4 +122,38 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// The start page for web pages: one HTML page in the guide that uses every variable Cadenza offers a page, each with
+// a fallback, so the page also works in any other browser, light and dark.
+func TestWebPageGuideHoldsAStartPage(t *testing.T) {
+	d, ok := Builtin("web-page")
+	if !ok {
+		t.Fatal("no web-page template")
+	}
+	_, rest, found := strings.Cut(d.Guide, "```html\n")
+	page, _, closed := strings.Cut(rest, "\n```")
+	if !found || !closed || !strings.HasPrefix(page, "<!doctype html>") || !strings.HasSuffix(page, "</html>") {
+		t.Fatalf("the guide holds no HTML page in a code block: %q", d.Guide)
+	}
+	for _, name := range []string{"bg", "surface", "line", "text", "muted", "accent", "good", "bad", "warn", "font", "mono", "size", "radius"} {
+		if !strings.Contains(page, "var(--cz-"+name+",") {
+			t.Errorf("the start page does not use --cz-%s with a fallback", name)
+		}
+		if !strings.Contains(d.Guide, "`--cz-"+name+"`") {
+			t.Errorf("the guide does not name --cz-%s", name)
+		}
+	}
+	// Nothing from the network, and both light and dark for a browser that is not Cadenza.
+	for _, bad := range []string{"http://", "https://", "<script", "<link", "@import", "url("} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the start page holds %q", bad)
+		}
+	}
+	if !strings.Contains(page, "prefers-color-scheme:dark") {
+		t.Error("the start page has no dark fallback")
+	}
+	if len(d.Slots) != 1 || d.Slots[0].Block != BlockWebpage || !d.Slots[0].Required {
+		t.Errorf("slots: %+v", d.Slots)
+	}
 }

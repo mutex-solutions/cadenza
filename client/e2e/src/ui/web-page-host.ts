@@ -15,7 +15,7 @@ const FRAME_POLICY = `${/WebPagePolicy = "([^"]+)"/.exec(headers)![1]!}; sandbox
 // As internal/adapters/publicpage builds it for a copy's page.
 const COPY_POLICY = `default-src 'none'; script-src 'self' ${HASH}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' blob: data:; font-src 'self' data:; base-uri 'none'; form-action 'none'`;
 /** Where pictures go when CADENZA_SHOTS names a folder. */
-const SHOTS = process.env.CADENZA_SHOTS;
+export const SHOTS = process.env.CADENZA_SHOTS;
 
 type Kind = "web" | "public";
 export interface Theme {
@@ -215,3 +215,42 @@ export const styles = (frame: Frame, asked: string[]) =>
       }),
     asked,
   );
+/**
+ * Run in the agent's page: text a reader could not read (under 4.5 to 1 on what is behind it). `paper` is what the
+ * frame shows where the page paints nothing, as "r,g,b".
+ */
+export function unreadable(paper: string) {
+  const parse = (text: string) => {
+    const m = /rgba?\(([^)]+)\)/.exec(text);
+    if (!m) return null;
+    const n = m[1]!.split(/[ ,/]+/).map(Number);
+    return [n[0]!, n[1]!, n[2]!, n.length > 3 ? n[3]! : 1] as const;
+  };
+  const lumOf = (c: readonly number[]) => {
+    const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const behind = (el: Element) => {
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      const c = parse(getComputedStyle(at).backgroundColor);
+      if (c && c[3] >= 0.5) return c;
+    }
+    return [...paper.split(",").map(Number), 1] as readonly number[];
+  };
+  const bad: string[] = [];
+  for (const el of [document.body, ...document.body.querySelectorAll<HTMLElement>("*")]) {
+    const box = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    if (!box.width || !box.height || cs.visibility !== "visible") continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue!.trim())) continue;
+    const [ink, under] = [parse(cs.color), behind(el)];
+    if (!ink || !ink[3]) continue;
+    const seen = [0, 1, 2].map((i) => under[i]! + (ink[i]! - under[i]!) * ink[3]!);
+    const ratio = (Math.max(lumOf(seen), lumOf(under)) + 0.05) / (Math.min(lumOf(seen), lumOf(under)) + 0.05);
+    if (ratio < 4.45)
+      bad.push(
+        `${el.tagName.toLowerCase()}.${el.className} ${ink.slice(0, 3).join(",")} on ${under.slice(0, 3).join(",")} = ${ratio.toFixed(2)}`,
+      );
+  }
+  return bad;
+}
