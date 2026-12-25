@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -144,6 +145,9 @@ func TestOnlyCopiesMayForgetTheirMaker(t *testing.T) {
 	copyOf := func(more string) map[string][]byte {
 		return map[string][]byte{"mai /shared/c_aaaaaaaaaaaa": []byte(`{"content":{"title":"x"` + more + `}}`)}
 	}
+	origin := func(source, id string, version int) map[string][]byte {
+		return map[string][]byte{"mai /shared/c_aaaaaaaaaaaa": []byte(fmt.Sprintf(`{"origin":{"source":%q,"artifact_id":%q,"version":%d}}`, source, id, version))}
+	}
 	cases := []struct {
 		name     string
 		d        differences
@@ -154,6 +158,11 @@ func TestOnlyCopiesMayForgetTheirMaker(t *testing.T) {
 		{"a copy that names another agent", compareAnswers(library("shared", "owner"), library("shared", "codex")), answerRules, 1},
 		{"your own work", compareAnswers(library("agents", "codex"), library("agents", "")), answerRules, 1},
 		{"an open copy", compareAnswers(copyOf(`,"author":"owner"`), copyOf("")), answerRules, 0},
+		{"an open copy without its Markdown", compareAnswers(copyOf(`,"summary":"**x**","post":{"summary":"**x**"}`), copyOf(`,"post":{}`)), answerRules, 0},
+		{"an open copy that lost its title", compareAnswers(copyOf(""), map[string][]byte{"mai /shared/c_aaaaaaaaaaaa": []byte(`{"content":{}}`)}), answerRules, 1},
+		{"an open copy without the sender's server", compareAnswers(origin("https://a.test", "t_1", 2), origin("", "", 2)), answerRules, 0},
+		{"an open copy that names another server", compareAnswers(origin("https://a.test", "t_1", 2), origin("https://b.test", "t_1", 2)), answerRules, 1},
+		{"an open copy with another version", compareAnswers(origin("https://a.test", "t_1", 2), origin("", "", 3)), answerRules, 1},
 		{"a stored copy", differences{{where: "copies.sent_by", kind: changed, was: "codex"}}, rowRules, 0},
 		{"a stored copy that names another agent", differences{{where: "copies.sent_by", kind: changed, was: "codex", is: "claude"}}, rowRules, 1},
 	}

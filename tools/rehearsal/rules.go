@@ -47,6 +47,10 @@ var version = rule{where: regexp.MustCompile(` (/version server|/admin/status ve
 var answerRules = []rule{
 	clocks, version, byLastUse,
 	{where: regexp.MustCompile(`^\S+ /shared/\{id\} (content|origin) author$`), kind: lost, why: noMaker},
+	{where: regexp.MustCompile(`^\S+ /shared/\{id\} content (post )?summary$`), kind: lost,
+		why: "a copy is read as it is shown, without the Markdown it was made from (changelog)"},
+	{where: regexp.MustCompile(`^\S+ /shared/\{id\} origin (source|artifact_id)$`), kind: changed, when: isEmpty,
+		why: "a copy no longer tells the address of the sender's server or the original's id there (changelog)"},
 	{where: regexp.MustCompile(`^\S+ /library\?\S* page \d+ items\[\] agent$`), kind: changed, when: ofACopy, why: noMaker},
 	{where: regexp.MustCompile(`^anyone /version features$`), kind: changed, when: onlyMore, why: "the new server says what else it can do"},
 	{where: regexp.MustCompile(`^an agent of \S+ \{id\} /responses next_step$`), kind: changed,
