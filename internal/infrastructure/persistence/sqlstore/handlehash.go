@@ -29,12 +29,12 @@ func HashHandle(secret, handle string) string {
 func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) error {
 	id, at := string(del.Owner), del.Log.At
 	var handle string
-	err := tx.QueryRowContext(ctx, "SELECT handle FROM share_profiles WHERE owner_id = "+placeholder(d, 1), id).Scan(&handle) //nolint:gosec // only a placeholder is joined
+	err := tx.QueryRowContext(ctx, "SELECT handle FROM share_profiles WHERE owner_id = "+placeholder(d, 1), id).Scan(&handle)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return kernel.Internal(err, "read the account's handle")
 	}
 	// One changed before is held as long as it was; one taken away, for good.
-	q := "UPDATE share_old_handles SET owner_id = '', handle = '' WHERE owner_id = " + placeholder(d, 1) + //nolint:gosec // as above
+	q := "UPDATE share_old_handles SET owner_id = '', handle = '' WHERE owner_id = " + placeholder(d, 1) + //nolint:gosec // only placeholders are joined
 		" AND (held_until = 0 OR held_until > " + placeholder(d, 2) + ")"
 	if _, err := tx.ExecContext(ctx, q, id, at.UnixMilli()); err != nil {
 		return kernel.Internal(err, "hold the account's old handles")
@@ -46,7 +46,7 @@ func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletio
 	if err != nil {
 		return err
 	}
-	q = "INSERT INTO share_old_handles (id, key_hash, owner_id, handle, why, ended_at, held_until) VALUES (" + placeholder(d, 1) + ", " + //nolint:gosec // as above
+	q = "INSERT INTO share_old_handles (id, key_hash, owner_id, handle, why, ended_at, held_until) VALUES (" + placeholder(d, 1) + ", " +
 		placeholder(d, 2) + ", '', '', 'deleted', " + placeholder(d, 3) + ", " + placeholder(d, 4) + ")"
 	_, err = tx.ExecContext(ctx, q, kernel.NewID("oh"), HashHandle(secret, handle), at.UnixMilli(), at.Add(sharingdomain.HandleHeldFor).UnixMilli())
 	if err != nil {
@@ -57,12 +57,12 @@ func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletio
 
 // handleSecret is the key of HashHandle, made the first time.
 func handleSecret(ctx context.Context, tx *sql.Tx, d Dialect) (string, error) {
-	q := "INSERT INTO settings (key, value) VALUES (" + placeholder(d, 1) + ", " + placeholder(d, 2) + ") ON CONFLICT (key) DO NOTHING" //nolint:gosec // as above
+	q := "INSERT INTO settings (key, value) VALUES (" + placeholder(d, 1) + ", " + placeholder(d, 2) + ") ON CONFLICT (key) DO NOTHING" //nolint:gosec // only placeholders are joined
 	if _, err := tx.ExecContext(ctx, q, HandleSecret, kernel.NewSecret("")); err != nil {
 		return "", kernel.Internal(err, "keep the handles' key")
 	}
 	var v string
-	err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = "+placeholder(d, 1), HandleSecret).Scan(&v) //nolint:gosec // as above
+	err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = "+placeholder(d, 1), HandleSecret).Scan(&v)
 	if err != nil {
 		return "", kernel.Internal(err, "read the handles' key")
 	}

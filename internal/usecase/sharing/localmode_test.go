@@ -83,21 +83,10 @@ func atHome(t *testing.T, f *fixture) (home *sharing.Service, me kernel.OwnerID,
 	return home, me, out.ArtifactID, host, names
 }
 
-// On your own computer nobody has a handle: nothing is kept or asked there.
 // A send through a source shows, and makes live, the handle you have there.
 func TestLocalModeSendsAsTheSourcesHandle(t *testing.T) {
 	f := setup(t)
 	home, me, art, host, names := atHome(t, f)
-	p, err := home.People(ctx, me)
-	must(t, err)
-	if p.Handle != "" || p.Suggested != "" || p.AskHandle || p.PeopleField != "" {
-		t.Fatalf("Local mode has names: %+v", p.Names)
-	}
-	found, err := home.FindPeople(ctx, me, "bao")
-	must(t, err)
-	if len(found.People) != 0 {
-		t.Fatalf("Local mode offers %+v", found.People)
-	}
 	there, err := home.HostHandle(ctx, me, host.ID)
 	must(t, err)
 	if there.Handle != "" || there.Suggested != "mai" || there.SuggestedFrom != "email" || there.Server == "" {
@@ -121,6 +110,22 @@ func TestLocalModeSendsAsTheSourcesHandle(t *testing.T) {
 	names.err = kernel.NotFound("no such route")
 	if there, err = home.HostHandle(ctx, me, host.ID); err != nil || there != (sharing.SourceHandle{Server: "team.test"}) {
 		t.Fatalf("an old source: %+v, %v", there, err)
+	}
+}
+
+// On your own computer nobody has a handle, and nobody is offered.
+func TestLocalModeHasNoHandles(t *testing.T) {
+	f := setup(t)
+	home, me, _, _, _ := atHome(t, f)
+	p, err := home.People(ctx, me)
+	must(t, err)
+	if p.Handle != "" || p.Suggested != "" || p.AskHandle || p.PeopleField != "" {
+		t.Fatalf("Local mode has names: %+v", p.Names)
+	}
+	found, err := home.FindPeople(ctx, me, "bao")
+	must(t, err)
+	if len(found.People) != 0 {
+		t.Fatalf("Local mode offers %+v", found.People)
 	}
 }
 

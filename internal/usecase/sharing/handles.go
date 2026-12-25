@@ -114,40 +114,46 @@ func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as s
 	if err != nil {
 		return err
 	}
-	if p.Handle != "" {
-		return stillLive(&p, handle)
-	}
-	if err := r.LockHandles(ctx); err != nil {
-		return err
-	}
-	if p, err = r.GetProfile(ctx, owner); err != nil {
-		return err
-	}
-	if p.Handle != "" {
-		return stillLive(&p, handle)
-	}
-	if handle != "" {
-		if handle == p.Taken {
-			return errHandleChanged(handle, p.Kept)
-		}
-		if err := s.claimHandle(ctx, r, &p, handle); err != nil {
+	if p.Handle == "" { // once more, under the lock
+		if err := r.LockHandles(ctx); err != nil {
 			return err
 		}
-		return r.SaveProfile(ctx, p)
+		if p, err = r.GetProfile(ctx, owner); err != nil {
+			return err
+		}
 	}
+	switch {
+	case p.Handle != "":
+		return stillLive(&p, handle)
+	case handle == "":
+		err = s.keptGoesLive(ctx, r, &p)
+	case handle == p.Taken:
+		err = errHandleChanged(handle, p.Kept)
+	default:
+		err = s.claimHandle(ctx, r, &p, handle)
+	}
+	if err != nil {
+		return err
+	}
+	return r.SaveProfile(ctx, p)
+}
+
+// keptGoesLive makes the kept handle live, or another when there is none or
+// the operator reserved it since.
+func (s *Service) keptGoesLive(ctx context.Context, r Repo, p *sharingdomain.Profile) (err error) {
 	free := false
 	if p.Kept != "" {
-		if free, err = s.free(ctx, r, owner, p.Kept); err != nil {
+		if free, err = s.free(ctx, r, p.Owner, p.Kept); err != nil {
 			return err
 		}
 	}
-	if !free { // none yet, or the operator reserved it since
-		if err := s.suggest(ctx, r, &p, []sharingdomain.Seed{{Text: p.Kept, From: p.KeptFrom}, {Text: p.Name, From: sharingdomain.KeptFromName}}); err != nil {
+	if !free {
+		if err := s.suggest(ctx, r, p, []sharingdomain.Seed{{Text: p.Kept, From: p.KeptFrom}, {Text: p.Name, From: sharingdomain.KeptFromName}}); err != nil {
 			return err
 		}
 	}
 	p.GoLive(p.Kept, s.d.Clock.Now())
-	return r.SaveProfile(ctx, p)
+	return nil
 }
 
 // stillLive refuses when the app showed another handle than the live one.
@@ -231,7 +237,7 @@ func (s *Service) errNotFree(ctx context.Context, r Repo, p *sharingdomain.Profi
 		base = p.Kept
 	}
 	var free []string
-	for len(free) < 2 && base != "" {
+	for tries := 0; tries < 10 && len(free) < 2 && base != ""; tries++ { // there may be only one
 		h, err := s.withDigits(ctx, r, p.Owner, base)
 		if err != nil {
 			return err

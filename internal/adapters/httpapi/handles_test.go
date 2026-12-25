@@ -104,27 +104,14 @@ func TestHandlesOverHTTP(t *testing.T) {
 	if code != http.StatusConflict || e.Reason != "handle_not_free" || len(e.Free) != 2 || e.Message != "@bao is not free here" {
 		t.Fatalf("a taken handle: %d %+v", code, e)
 	}
-	send := func(title string) string {
-		thread := w.post(t, title, "")
-		w.home.mustCall(t, "POST", "/api/v1/artifacts/"+thread+"/send", w.owner, spec.SendInput{HostID: w.hostID, To: "mai@x.vn"}, nil)
-		var got spec.SharedList
-		w.host.mustCall(t, "GET", "/api/v1/shared", mai, nil, &got)
-		for _, it := range got.Items {
-			if it.State == sharingdomain.ShareRequest { // a request shows no title
-				return it.ID
-			}
-		}
-		t.Fatalf("%s isn't in %+v", title, got.Items)
-		return ""
-	}
-	id := send("One")
+	id := w.requestTo(t, mai, "mai@x.vn")
 	in := map[string]string{"decision": sharingdomain.ShareAcceptOnce, "as": "bao"}
 	if code, e = w.host.call(t, "POST", "/api/v1/shared/"+id+"/decide", mai, in, nil); code != http.StatusConflict || e.Reason != "handle_not_free" {
 		t.Fatalf("accepted as somebody else: %d %+v", code, e)
 	}
 	in["as"] = "mai.tran"
 	w.host.mustCall(t, "POST", "/api/v1/shared/"+id+"/decide", mai, in, nil)
-	w.host.mustCall(t, "POST", "/api/v1/shared/"+send("Two")+"/decide", mai, map[string]string{"decision": sharingdomain.ShareAcceptOnce}, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+w.requestTo(t, mai, "mai@x.vn")+"/decide", mai, map[string]string{"decision": sharingdomain.ShareAcceptOnce}, nil)
 	w.host.mustCall(t, "GET", "/api/v1/people", mai, nil, &p)
 	if p.Handle != "mai.tran" {
 		t.Fatalf("after accepting %+v", p)
@@ -134,4 +121,21 @@ func TestHandlesOverHTTP(t *testing.T) {
 	if there.Handle != "ana" || there.Server == "" {
 		t.Fatalf("the source's handle %+v", there)
 	}
+}
+
+// requestTo sends something of Home's owner to email and returns the request
+// that waits for token, whose email it is.
+func (w *world) requestTo(t *testing.T, token, email string) string {
+	t.Helper()
+	thread := w.post(t, "Plan", "")
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+thread+"/send", w.owner, spec.SendInput{HostID: w.hostID, To: email}, nil)
+	var got spec.SharedList
+	w.host.mustCall(t, "GET", "/api/v1/shared", token, nil, &got)
+	for _, it := range got.Items {
+		if it.State == sharingdomain.ShareRequest {
+			return it.ID
+		}
+	}
+	t.Fatalf("no request in %+v", got.Items)
+	return ""
 }

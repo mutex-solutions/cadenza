@@ -100,13 +100,7 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 		// A handle and an email of one person are two addresses: refusing the
 		// second would tell the sender whose they are, so the person gets a
 		// second copy and sees one (onecopy.go).
-		if err := notSentYet(ctx, r, m, func(x *sharingdomain.Sent) bool {
-			if x.Recipient != target.person.Owner {
-				return false
-			}
-			byHandle := x.Recipient != "" && !sharingdomain.ByEmail(to) && !sharingdomain.ByEmail(x.To) // whatever the handle was then
-			return byHandle || sharingdomain.Address(x.To) == sharingdomain.Address(to)
-		}); err != nil {
+		if err := notSentYet(ctx, r, m, sameAddress(to, target.person.Owner)); err != nil {
 			return err
 		}
 		d, err := s.deliver(ctx, r, rec, c, target, m.in.As)
@@ -124,6 +118,18 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 	}
 	s.sendMail(ctx, mail)
 	return s.sentWire(ctx, sent, "")
+}
+
+// sameAddress picks the copies sent to the address to, which is person here;
+// by handle, whatever the person's handle was then.
+func sameAddress(to string, person kernel.OwnerID) func(*sharingdomain.Sent) bool {
+	return func(x *sharingdomain.Sent) bool {
+		if x.Recipient != person {
+			return false
+		}
+		byHandle := person != "" && !sharingdomain.ByEmail(to) && !sharingdomain.ByEmail(x.To)
+		return byHandle || sharingdomain.Address(x.To) == sharingdomain.Address(to)
+	}
 }
 
 // toPerson is the record of a copy sent to a person here, under the id of

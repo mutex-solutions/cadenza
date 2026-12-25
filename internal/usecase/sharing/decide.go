@@ -30,19 +30,19 @@ type Answer struct {
 func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, in Answer) (SharedItem, error) {
 	decision, reason := in.Decision, in.Reason
 	accepts := decision == sharingdomain.ShareAcceptOnce || decision == sharingdomain.ShareAcceptAlways
-	if decision == sharingdomain.ShareBlock {
-		if err := s.checkBlockReason(ctx, owner, id, reason); err != nil {
-			return SharedItem{}, err
-		}
+	var err error
+	switch {
+	case decision == sharingdomain.ShareBlock:
+		err = s.checkBlockReason(ctx, owner, id, reason)
+	case accepts:
+		_, err = s.keep(ctx, owner, "")
 	}
-	if accepts {
-		if _, err := s.keep(ctx, owner, ""); err != nil {
-			return SharedItem{}, err
-		}
+	if err != nil {
+		return SharedItem{}, err
 	}
 	now := s.d.Clock.Now()
 	var row *Shared
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		var err error
 		if err = lockSender(ctx, r, id); err != nil {
 			return err
@@ -59,12 +59,10 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, i
 		if err := s.follow(ctx, r, row, decision, now); err != nil {
 			return err
 		}
-		if accepts {
-			if err := s.goLive(ctx, r, owner, in.As); err != nil {
-				return err
-			}
+		if err := rec.add(ctx, owner, sharingdomain.EventShareDecided, "", id, now); err != nil || !accepts {
+			return err
 		}
-		return rec.add(ctx, owner, sharingdomain.EventShareDecided, "", id, now)
+		return s.goLive(ctx, r, owner, in.As)
 	})
 	if err != nil {
 		return SharedItem{}, err

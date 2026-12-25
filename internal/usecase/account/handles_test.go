@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,19 +49,7 @@ func TestAnAdminTakesAHandleAway(t *testing.T) {
 	must(t, e.Accounts.RemoveHandle(ctx, owner, bao, "@mai.boss"))
 	wantKind(t, e.Accounts.RemoveHandle(ctx, owner, bao, "mai.boss"), kernel.KindConflict, "taking it twice")
 
-	log, err := e.Accounts.AdminLog(ctx)
-	must(t, err)
-	if l := log.Items[0]; l.Action != "handle-remove" || !strings.Contains(fmt.Sprintf("%+v", l), "@mai.boss") {
-		t.Errorf("admin log %+v", l)
-	}
-	mine, err := e.Signin.SecurityLog(ctx, bao)
-	must(t, err)
-	if s := fmt.Sprintf("%+v", mine); !strings.Contains(s, "handle_removed") || !strings.Contains(s, "@mai.boss") {
-		t.Errorf("security log %s", s)
-	}
-	if m := e.Mail.Last(); m.To != "mai.boss@example.com" || !strings.Contains(m.Text, "@mai.boss") {
-		t.Errorf("mail %+v", m)
-	}
+	handleRemovalIsTold(t, e, bao)
 	p, err := e.Sharing.People(ctx, bao)
 	must(t, err)
 	if p.Handle != "" || p.HandleTaken != "mai.boss" || p.Suggested == "" || p.Suggested == "mai.boss" {
@@ -68,7 +57,7 @@ func TestAnAdminTakesAHandleAway(t *testing.T) {
 	}
 	// A send whose line still showed the old one: nothing goes out.
 	_, err = e.Sharing.Send(ctx, bao, art.ArtifactID, sharing.SendInput{To: "@ana", As: "mai.boss"})
-	if e, _ := errors.AsType[*kernel.Error](err); e == nil || e.Reason != kernel.ReasonHandleChanged || len(e.Free) != 1 || e.Free[0] != p.Suggested {
+	if e, _ := errors.AsType[*kernel.Error](err); e == nil || e.Reason != kernel.ReasonHandleChanged || !slices.Equal(e.Free, []string{p.Suggested}) {
 		t.Fatalf("sent under the handle taken away: %+v", err)
 	}
 	// The next one goes out under the new one.
@@ -76,8 +65,11 @@ func TestAnAdminTakesAHandleAway(t *testing.T) {
 	must(t, err)
 	got, err := e.Sharing.Shared(ctx, owner, "")
 	must(t, err)
-	if len(got.Items) != 1 || got.Items[0].From.Handle != p.Suggested || got.Items[0].From.Was != "" || got.Items[0].From.UsedBefore != "" {
-		t.Fatalf("the owner sees %+v", got.Items)
+	if len(got.Items) != 1 {
+		t.Fatalf("the owner got %+v", got.Items)
+	}
+	if from := got.Items[0].From; from.Handle != p.Suggested || from.Was != "" || from.UsedBefore != "" {
+		t.Fatalf("the owner sees %+v", from)
 	}
 	for _, who := range []kernel.OwnerID{bao, owner} {
 		handle := "mai-b0ss"
@@ -85,6 +77,25 @@ func TestAnAdminTakesAHandleAway(t *testing.T) {
 		if _, err := e.Sharing.SetPeople(ctx, who, sharing.PeopleInput{Handle: &handle}); !kernel.HasReason(err, kernel.ReasonHandleNotFree) {
 			t.Errorf("%s can have it again: %v", who, err)
 		}
+	}
+}
+
+// handleRemovalIsTold checks both logs and the email after an admin took
+// @mai.boss from who.
+func handleRemovalIsTold(t *testing.T, e *testkit.Env, who kernel.OwnerID) {
+	t.Helper()
+	log, err := e.Accounts.AdminLog(ctx)
+	must(t, err)
+	if s := fmt.Sprintf("%+v", log.Items); strings.Count(s, "handle-remove") != 1 || !strings.Contains(s, "@mai.boss") {
+		t.Errorf("admin log %s", s)
+	}
+	mine, err := e.Signin.SecurityLog(ctx, who)
+	must(t, err)
+	if s := fmt.Sprintf("%+v", mine); !strings.Contains(s, "handle_removed") || !strings.Contains(s, "@mai.boss") {
+		t.Errorf("security log %s", s)
+	}
+	if m := e.Mail.Last(); m.To != "mai.boss@example.com" || !strings.Contains(m.Text, "@mai.boss") {
+		t.Errorf("mail %+v", m)
 	}
 }
 
