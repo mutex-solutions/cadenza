@@ -254,6 +254,14 @@ for preset in CADENZA_PORT=24680 CADENZA_PUBLIC_URL=http://cadenza.example COMPO
   new || fail "second run with $preset failed"
   lacks "$t/out" "Update check:"
 done
+# A .env edited by hand may end without a newline: what up.sh adds still gets a
+# line of its own.
+fresh
+new || fail "run before a hand edit failed: $(cat "$t/out")"
+printf %s "$(cat "$t/new/.env")" >"$t/env" && cp "$t/env" "$t/new/.env"
+new CADENZA_UPDATE_CHECK=off || fail "run with no newline at the end of .env failed: $(cat "$t/out")"
+printf '\nCADENZA_UPDATE_CHECK=off\n' >>"$t/env"
+cmp -s "$t/env" "$t/new/.env" || fail ".env without a newline at its end was damaged: $(tail -2 "$t/new/.env")"
 for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do
   fresh
   new "$off" || fail "run with $off failed: $(cat "$t/out")"

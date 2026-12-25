@@ -29,6 +29,8 @@ main() {
   cd "$(dirname "$0")"
   touch .env
   chmod 600 .env
+  # Lines are added at the end: a hand edit may have left the last one open.
+  [ -z "$(tail -c 1 .env)" ] || echo >>.env
   fill_port CADENZA_PORT 24680 CADENZA_PUBLIC_URL
   fill_port CADENZA_S3_PORT 24681 CADENZA_S3_PUBLIC_ENDPOINT
   # No argument: the stack this folder already runs, else sqlite.

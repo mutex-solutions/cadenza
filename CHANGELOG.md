@@ -11,6 +11,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Upgrade with Docker Compose: to keep the update check off, run `install-docker.sh` with `CADENZA_UPDATE_CHECK=off`, not `./up.sh update`.** The stack file of an older folder does not pass the setting to the server, so `./up.sh update` starts v0.3.7 with the check on, even with `off` in `.env`. [The command, and a way that keeps the old files](docs/update-check.md#a-compose-folder-from-before-v037).
 - Server, Web: the server's owner and admins see a line when a newer version is out, in the library's menu and under **Admin → Server → Updates**. The same place shows the exact request of the daily update check and turns it off. Nothing is downloaded.
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them.
+- Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
 
 ## v0.3.6
 
