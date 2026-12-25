@@ -134,6 +134,10 @@ var Unmeasured = map[string]string{
 	"access-request-wait": "holds the call until the owner answers; its check is one indexed read of the request",
 	"reply-take-back": "each call needs a reply the agent has not picked up; one conditional delete and its event, " +
 		"like grant-remove",
+	"send-answers": "each call needs open questions, used up by the call; per item the writes of answer, which is measured, " +
+		"in one transaction",
+	"post-answers":            "asked by an agent that waits for a post's answers; indexed reads of its questions and their replies, like show",
+	"withdraw":                "each call needs the agent's own open questions, used up by the call; one conditional update per question",
 	"server-mode-set":         "an admin's rare switch; one count and one settings write",
 	"account-export":          "streams the whole account once; its cost is the account's size, not a request's",
 	"account-export-status":   "asked while an export downloads; one read from memory",
