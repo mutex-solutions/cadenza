@@ -316,7 +316,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The link of a page that was taken down resolves as not found.
 - Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
 - Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
-- Web: text no longer jumps while the fonts load, and the main font starts loading with the page.
+- Web: text keeps its place while the fonts load, also in Vietnamese; now and then a line still breaks differently. The
+  main font starts loading with the page.
 - `cadenza open` and the text inside a `.cadenza` file show a report's figures: tables, key numbers, checklists and chart data
   print one line per row, and a change you gave with a key number is there too.
 - A `.cadenza` file from 0.3.3 opens again if its sender's name holds a text direction mark, as Arabic and Hebrew names

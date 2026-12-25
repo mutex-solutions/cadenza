@@ -5,7 +5,7 @@ import { loadReadingFont } from "../../theme/readingFont.ts";
 // Each screen loads on demand, keeping the first load small (bundle budget).
 // The key starts a fresh screen when the address moves to another artifact.
 const ArtifactScreen = lazy(() => {
-  loadReadingFont();
+  void loadReadingFont();
   return import("./ArtifactPage.tsx").then(({ default: Page }) => ({
     default: ({ params }: RouteProps) => <Page key={params.id} id={params.id ?? ""} />,
   }));

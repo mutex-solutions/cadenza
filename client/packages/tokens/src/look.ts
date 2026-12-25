@@ -31,7 +31,7 @@ const known = <T extends string>(ids: readonly T[], saved: unknown, fallback: T)
 export function readLook(saved: string | null | undefined): Look {
   let raw: Partial<Record<keyof Look, unknown>> = {};
   try {
-    raw = saved ? (JSON.parse(saved) as typeof raw) : {};
+    raw = saved ? ((JSON.parse(saved) as typeof raw | null) ?? {}) : {};
   } catch {
     return DEFAULT_LOOK;
   }

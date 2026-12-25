@@ -76,6 +76,7 @@ describe("look", () => {
   it("reads a saved look and drops unknown values", () => {
     expect(readLook(null)).toEqual(DEFAULT_LOOK);
     expect(readLook("{broken")).toEqual(DEFAULT_LOOK);
+    expect(readLook("null")).toEqual(DEFAULT_LOOK);
     expect(readLook(JSON.stringify({ scheme: "nord", font: "fira", appearance: "dark" }))).toEqual({
       style: "terminal",
       scheme: "nord",
