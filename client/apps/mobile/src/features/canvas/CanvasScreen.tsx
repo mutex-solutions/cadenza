@@ -6,7 +6,6 @@ import {
   attachFiles,
   draftConflictWords,
   unsavedWords,
-  markdownBlocks,
   prefixLine,
   sharpChoice,
   uploadProblem,

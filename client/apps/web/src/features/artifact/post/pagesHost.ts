@@ -27,7 +27,14 @@ export function placeQuery(search: string = location.search): string {
   return placeSearch(addressPlace(search));
 }
 
-/** Where the app's sticky bar ends: a part a link opens sits under it. */
+/**
+ * Where the app's sticky bars end: a paged post's own bar and a part a link opens sit under them. The bar of the
+ * questions sticks below the page's, so it counts with the height it has, also before it sticks.
+ */
 export function barBottom(): number {
-  return Math.max(0, document.querySelector(".page-h, .back-bar")?.getBoundingClientRect().bottom ?? 0);
+  const head = Math.max(0, document.querySelector(".page-h, .back-bar")?.getBoundingClientRect().bottom ?? 0);
+  const top = document.querySelector<HTMLElement>(".cz-qtop");
+  const height = top?.getBoundingClientRect().height ?? 0;
+  if (!top || !height) return head;
+  return Math.max(head, (parseFloat(getComputedStyle(top).top) || 0) + height);
 }

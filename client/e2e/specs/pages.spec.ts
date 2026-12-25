@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.ts";
 import type { App } from "../src/app.ts";
+import { exampleData } from "../src/seed.ts";
 
 // A version with pages, in a real browser: what sticks, what covers what and where Back lands need a real layout.
 
@@ -36,6 +37,27 @@ async function openPaged(page: Page, app: App): Promise<void> {
 
 const box = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
 
+/** A new artifact of an agent with two open questions, shown with pages. */
+async function openPagedWithQuestions(page: Page, app: App): Promise<void> {
+  const ask = JSON.stringify([
+    { text: "Ship on Monday?", choices: ["Yes", "No"] },
+    { text: "Keep the old logs?", choices: ["Yes", "No"] },
+  ]);
+  const data = JSON.stringify(await exampleData("plan"));
+  const posted = await app
+    .agent("s1")
+    .json<{ thread: string }>(["post", "--new", "--title", "Pages and questions", "--template", "plan", "--data", data, "--ask", ask]);
+  await page.route("**/api/v1/threads/*", async (route) => {
+    const res = await route.fetch();
+    const view = await res.json();
+    for (const p of view.posts ?? []) p.attachments = [{ index: 0, template: "@pages", version: 1, data: paged }];
+    await route.fulfill({ response: res, json: view });
+  });
+  await page.goto(`/a/${posted.thread}`);
+  await expect(page.locator(".cz-pagebar")).toBeVisible();
+  await expect(page.locator(".cz-qbar")).toBeVisible();
+}
+
 for (const width of [390, 1440]) {
   test.describe(`a version with pages at ${width} px`, () => {
     // A service worker would fetch the artifact itself, past the route above.
@@ -48,6 +70,19 @@ for (const width of [390, 1440]) {
       expect(title.y).toBeGreaterThanOrEqual(bar.y + bar.height);
       await page.evaluate(() => scrollTo(0, 1500));
       await expect(page.locator(".cz-pagebar")).toBeInViewport();
+    });
+
+    test("with questions, the page bar sticks under the question bar", async ({ page, app }) => {
+      await openPagedWithQuestions(page, app);
+      await page.evaluate(() => scrollTo(0, 1500));
+      await expect(page.locator(".cz-pagebar")).toBeInViewport();
+      await expect(page.locator(".cz-qbar")).toBeInViewport();
+      await expect
+        .poll(async () => {
+          const [questions, pages] = [await box(page, ".cz-qbar"), await box(page, ".cz-pagebar")];
+          return pages.y - (questions.y + questions.height);
+        })
+        .toBeGreaterThanOrEqual(-0.5);
     });
 
     test("the browser's Back returns to the exact place", async ({ page, app }) => {
