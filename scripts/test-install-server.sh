@@ -613,7 +613,7 @@ rm "$t/enable-fails"
 # also when an existing install is updated.
 rm -rf "$home/.config" "${t:?}/bin"
 run --yes --service --no-cli || { cat "$t/out"; fail "install with the update check"; }
-has "$t/out" "Update check: once a day, from a day after this version first starts"
+has "$t/out" "Update check: once a day, after its first whole day of running"
 has "$t/out" "add the line CADENZA_UPDATE_CHECK=off to $envf"
 [ "$(grep -n 'Update check:' "$t/out" | cut -d: -f1)" -lt "$(grep -n 'Started the systemd' "$t/out" | cut -d: -f1)" ] \
   || fail "the update check is said after the start"
@@ -637,9 +637,39 @@ VER=0.2.11 run --yes --no-service || { cat "$t/out"; fail "install a release wit
 lacks "$t/out" "Update check:"
 # The update that brings the check says it, the next one does not.
 run --no-service || { cat "$t/out"; fail "update to a release with the update check"; }
-has "$t/out" "Update check: once a day, from a day after this version first starts"
+has "$t/out" "Update check: once a day, after its first whole day of running"
 run --no-service || { cat "$t/out"; fail "second update with the update check"; }
 lacks "$t/out" "Update check:"
+# The settings are read as the server reads them, whatever their case.
+for line in "CADENZA_UPDATE_CHECK='ON'" 'CADENZA_UPDATE_CHECK="on"' "DO_NOT_TRACK='FALSE'"; do
+  rm -rf "$home/.config" "${t:?}/bin"
+  mkdir -p "$home/.config/cadenza-server"
+  echo "$line" >"$envf"
+  run --yes --no-service || { cat "$t/out"; fail "install with $line"; }
+  has "$t/out" "Update check:"
+done
+for line in "CADENZA_UPDATE_CHECK='OFF'" "CADENZA_UPDATE_CHECK='Log'" "DO_NOT_TRACK='True'"; do
+  rm -rf "$home/.config" "${t:?}/bin"
+  mkdir -p "$home/.config/cadenza-server"
+  echo "$line" >"$envf"
+  run --yes --no-service || { cat "$t/out"; fail "install with $line"; }
+  lacks "$t/out" "Update check:"
+done
+# An update that breaks off after the new server is in place has saved the
+# choice before: here the CLI beside it can't be downloaded.
+rm -rf "$home/.config" "${t:?}/bin"
+VER=0.2.11 run --yes --no-service || { cat "$t/out"; fail "install before the broken update"; }
+printf 'old cli\n' >"$t/bin/cadenza"
+chmod +x "$t/bin/cadenza"
+mv "$t/release-9.9.9/cadenza_linux_$arch.tar.gz" "$t/cli.tar.gz"
+if OPT_OUT=DO_NOT_TRACK=1 run --no-service; then fail "an update without the CLI's archive went on"; fi
+mv "$t/cli.tar.gz" "$t/release-9.9.9/cadenza_linux_$arch.tar.gz"
+has "$envf" "DO_NOT_TRACK='1'"
+# --purge takes the note that it was said, too.
+rm -rf "$home/.config" "${t:?}/bin"
+run --yes --no-service || { cat "$t/out"; fail "install before --purge"; }
+run --uninstall --purge || { cat "$t/out"; fail "--purge after the update check"; }
+[ ! -d "$home/.config/cadenza-server" ] || fail "--purge left $(ls -A "$home/.config/cadenza-server")"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2

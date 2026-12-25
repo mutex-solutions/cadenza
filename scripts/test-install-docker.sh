@@ -43,10 +43,13 @@ tar -czf "$t/release-9.9.11/cadenza-compose.tar.gz" -C "$t/changed" .
 (cd "$t/release-9.9.11" && sha256sum cadenza-compose.tar.gz >checksums.txt)
 sign_release "$t/ca" "$t/release-9.9.11" 9.9.11
 
+# up.sh asks the real Compose what it gives the server; that starts nothing.
+real=$(command -v docker) || { echo "these tests need docker compose" >&2; exit 1; }
 mkdir -p "$t/fakebin" "$t/empty"
 cat >"$t/fakebin/docker" <<EOF
 #!/bin/sh
 echo "\$*" >>"$t/docker.log"
+[ "\$1 \$2" != "compose config" ] || exec "$real" "\$@"
 [ "\${FAKE_NO_COMPOSE:-}" = 1 ] && [ "\$1 \$2" = "compose version" ] && exit 1
 exit 0
 EOF
@@ -226,7 +229,7 @@ printf '%s\n' COMPOSE_PROJECT_NAME=cadenza-sqlite-abc123 COMPOSE_FILE=sqlite.yml
 cp -R "$old" "$t/old-edited"
 for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do cp -R "$old" "$t/old-$off"; done
 VER=9.9.11 DIR="$old" run || { cat "$t/out"; fail "update from v0.3.1"; }
-has "$t/out" "Update check: once a day, from a day after this version first starts"
+has "$t/out" "Update check: once a day, after its first whole day of running"
 has "$old/sqlite.yml" "# from 9.9.11"
 [ ! -e "$old/sqlite.yml.new" ] || fail "an untouched v0.3.1 file counted as edited"
 has "$old/.env" "COMPOSE_FILE=sqlite.yml:compose.override.yml"
@@ -251,13 +254,32 @@ for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do
   lacks "$t/out" "Update check:"
   grep -qx "$off" "$old/.env" || fail "the update did not save $off"
   has "$old/sqlite.yml" "${off%=*}: \${${off%=*}:-"
-  # An edited stack file would drop it: up.sh stops before the server starts.
+  # An edited stack file would drop it: up.sh stops before the server starts,
+  # and a later start stays with the version from before.
   cp "$t/mine.yml" "$old/sqlite.yml"
+  sed -e 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v0.3.1/' -e "/^${off%=*}=/d" "$old/.env" >"$t/env" && cp "$t/env" "$old/.env"
   : >"$t/docker.log"
   if VER=9.9.10 OPT_OUT="$off" DIR="$old" run; then fail "started an edited old stack file that ignores $off"; fi
-  has "$t/out" "does not pass ${off%=*} to the server"
+  has "$t/out" "turns the update check off, but the server would not see that"
   lacks "$t/docker.log" "compose up"
+  [ "$(sed -n 's/^CADENZA_VERSION=//p' "$old/.env")" = v0.3.1 ] || fail "the refused update with $off moved the pin"
+  grep -qx "$off" "$old/.env" || fail "the refused update did not save $off"
+  [ "$(stat -c %a "$old/.env")" = 600 ] || fail "the refused update changed .env's mode"
 done
+
+# 11. The choice is in .env with the new version, before up.sh runs: one that is
+# broken off there leaves no start of the new version without it.
+old="$t/old-broken"
+cp -R "$t/old-edited" "$old"
+cp "$t/v0.3.1.yml" "$old/sqlite.yml"
+sed 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v0.3.1/' "$old/.env" >"$t/env" && cp "$t/env" "$old/.env"
+mkdir "$t/breaking"
+# shellcheck disable=SC2016 # the stand-in expands it
+printf '#!/bin/sh\n[ "$1 $2" = "compose version" ] || exit 1\n' >"$t/breaking/docker"
+chmod +x "$t/breaking/docker"
+if XPATH="$t/breaking:/usr/bin:/bin" VER=9.9.10 OPT_OUT=DO_NOT_TRACK=1 DIR="$old" run; then fail "a run without docker went on"; fi
+has "$old/.env" "CADENZA_VERSION=v9.9.10"
+grep -qx DO_NOT_TRACK=1 "$old/.env" || fail "the new version is pinned without DO_NOT_TRACK"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-docker.sh test(s) failed" >&2

@@ -55,7 +55,7 @@ err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
 
 main() {
   unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
-  db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0 new_server=0
+  db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
   set_db=0 set_storage=0 set_data=0 set_url=0
   version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down=""
 
@@ -103,8 +103,6 @@ main() {
     keep=1
     [ ! -e "$install_dir/$BINARY" ] || upgrading=1
   fi
-  # Settings alone can be from a person who wrote them before the first install.
-  if [ ! -f "$env_file" ] || [ ! -e "$install_dir/$BINARY" ]; then new_server=1; fi
   [ "$upgrading" = 1 ] && info "Updating cadenza-server. The new version updates the database when it starts; back it up first if you have not: cadenza-server backup <file> (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
   # Settings are asked for and checked first, so a wrong one installs nothing.
   if [ "$set_data" = 1 ]; then
@@ -117,8 +115,9 @@ main() {
   fi
   [ "$set_db" = 0 ] || choose_database
   [ "$set_storage" = 0 ] || choose_storage
+  # Saved before the new server is in place: whatever fails from here on, it never starts without this.
+  [ ! -f "$env_file" ] || keep_update_check
   install_binary "$BINARY"
-  server_old=$old
   # The CLI next to the server comes from the same release, so it is updated with it.
   if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
     install_binary cadenza
@@ -131,7 +130,7 @@ main() {
     write_env
   fi
   keep_update_check
-  if [ "$new_server" = 1 ] || newer_than 0.3.7-0 "$server_old"; then say_update_check; fi
+  say_update_check
 
   if [ -z "$service" ] && [ "$upgrading" = 1 ] && has_service; then
     service=1
@@ -518,15 +517,25 @@ keep_update_check() {
   done
 }
 
-# say_update_check tells about the update check before a server starts that had
-# none, unless it is off or the release is from before it.
+# say_update_check tells once about the update check, before the first start
+# that has it on.
 say_update_check() {
-  case "$(saved DO_NOT_TRACK)" in ""|0|false) ;; *) return 0 ;; esac
-  case "$(saved CADENZA_UPDATE_CHECK)" in ""|on) ;; *) return 0 ;; esac
-  ! newer_than 0.3.7-0 "$version" || return 0
-  info "Update check: once a day, from a day after this version first starts, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  if [ "$(update_check_mode "$(saved CADENZA_UPDATE_CHECK)" "$(saved DO_NOT_TRACK)")" != on ] || [ -e "$config_dir/.update-check-told" ]; then
+    return 0
+  fi
+  ! newer_than 0.3.8-0 "$version" || return 0
+  : >"$config_dir/.update-check-told"
+  info "Update check: once a day, after its first whole day of running, the server asks the Cadenza project for the newest version, and the project counts servers by it."
   info "To turn it off before anything is sent, use Admin → Server within that day, or add the line CADENZA_UPDATE_CHECK=off to $env_file and restart the server. What is sent: https://github.com/$REPO/blob/main/docs/update-check.md"
 }
+
+# update_check_mode prints on, log or off for the values of
+# CADENZA_UPDATE_CHECK and DO_NOT_TRACK, as the server reads them.
+update_check_mode() {
+  case "$(plain "$2")" in ""|0|false) ;; *) echo off; return 0 ;; esac
+  case "$(plain "$1")" in ""|on) echo on ;; log) echo log ;; *) echo off ;; esac
+}
+plain() { printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
 
 # service_data_dir is the saved data folder. An older installer kept a
 # relative one as given, which the service reads from where it starts: the
@@ -885,7 +894,7 @@ do_uninstall() {
       ""|/|"$HOME"|"$HOME/") dir="" ;;
       *) delete_data; info "Deleted the server's data in $dir" ;;
     esac
-    rm -f "$env_file" "$env_file.bak" "$env_file.tmp"
+    rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told"
     info "Deleted the settings in $config_dir"
     [ -z "$dir" ] || remove_empty "$dir"
     [ "$dir" = "$config_dir" ] || remove_empty "$config_dir"

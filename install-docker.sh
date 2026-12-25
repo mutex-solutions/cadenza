@@ -17,7 +17,7 @@
 #   CADENZA_COMPOSE_DIR=~/cadenza  the folder for the stacks and .env
 #   CADENZA_SKIP_CHECKSUM=1        install without verifying checksums.txt or its signature (not recommended)
 #   CADENZA_SKIP_SIGNATURE=1       install without checking who signed the release (not recommended)
-#   CADENZA_UPDATE_CHECK=off       no daily question for the newest version; saved in .env from v0.3.7 on, like DO_NOT_TRACK=1
+#   CADENZA_UPDATE_CHECK=off       no daily question for the newest version; saved in .env from v0.3.8 on, like DO_NOT_TRACK=1
 #                                  (https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)
 #
 # Everything runs inside main(), called on the last line, so a download cut off
@@ -98,7 +98,7 @@ main() {
   mkdir -p "$dir"
   copy_stacks
   chmod +x "$dir/up.sh"
-  pin_version
+  pin_version "$version"
   if [ -z "$old" ]; then
     info "Put the stacks in $dir"
   elif [ "$old" = "$version" ]; then
@@ -109,7 +109,15 @@ main() {
 
   # up.sh fills in the rest of .env and runs docker compose up.
   if [ -n "$stack" ]; then set -- "$stack"; else set --; fi
-  CADENZA_UPDATED_FROM="$old" sh "$dir/up.sh" "$@"
+  sh "$dir/up.sh" "$@" || {
+    code=$?
+    # 3: refused before anything started, so the next start stays with the version from before.
+    if [ "$code" = 3 ] && [ -n "$old" ]; then
+      pin_version "$old"
+      info "Still Cadenza $old in $dir."
+    fi
+    exit "$code"
+  }
   [ -z "$old" ] || return 0
   printf '\n  Next:\n  New server: open the address above and choose a password. It asks for the setup token in the log:\n'
   printf '    cd "%s" && docker compose logs cadenza\n' "$dir"
@@ -170,13 +178,18 @@ in .env and compose.override.yml stay.
 USAGE
 }
 
-# pin_version sets the release's image tag in .env, keeping every other line.
+# pin_version sets the image tag $1 in .env, keeping every other line, and
+# with it what this shell says about the update check: no later start has the
+# new version without that.
 pin_version() {
   old_umask=$(umask)
   umask 077
   {
-    [ ! -f "$dir/.env" ] || grep -v '^CADENZA_VERSION=' "$dir/.env" || true
-    printf 'CADENZA_VERSION=%s\n' "$version"
+    [ ! -f "$dir/.env" ] || grep -v -e '^CADENZA_VERSION=' ${CADENZA_UPDATE_CHECK:+-e '^CADENZA_UPDATE_CHECK='} \
+      ${DO_NOT_TRACK:+-e '^DO_NOT_TRACK='} "$dir/.env" || true
+    printf 'CADENZA_VERSION=%s\n' "$1"
+    [ -z "${CADENZA_UPDATE_CHECK:-}" ] || printf 'CADENZA_UPDATE_CHECK=%s\n' "$CADENZA_UPDATE_CHECK"
+    [ -z "${DO_NOT_TRACK:-}" ] || printf 'DO_NOT_TRACK=%s\n' "$DO_NOT_TRACK"
   } >"$dir/.env.tmp"
   umask "$old_umask"
   mv "$dir/.env.tmp" "$dir/.env"

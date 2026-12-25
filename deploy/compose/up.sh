@@ -14,7 +14,7 @@
 # Every other setting of your own goes in compose.override.yml, which the first
 # run also writes and updates never touch.
 # CADENZA_UPDATE_CHECK=off or DO_NOT_TRACK=1 in front of ./up.sh turns the
-# daily update check off; .env keeps it. It begins a day after the first start.
+# daily update check off; .env keeps it. It begins after a day of running.
 # Then it runs `docker compose up -d --wait` with the chosen stack.
 # .env pins the release, so `docker compose pull` alone keeps it; `update`
 # moves the pin.
@@ -43,13 +43,6 @@ main() {
   esac
   command -v docker >/dev/null 2>&1 || { echo "error: Docker is not installed" >&2; exit 1; }
 
-  # A first run is one that has a value of its own still to write; any of them
-  # can be in .env before it, set by hand.
-  first=""
-  for name in COMPOSE_FILE CADENZA_PORT CADENZA_PUBLIC_URL; do
-    grep -q "^$name=" .env || first=1
-  done
-
   # Compose names containers and volumes after the project: a name of this
   # folder's own keeps `down -v` here away from another folder's data.
   set_default COMPOSE_PROJECT_NAME "cadenza-$stack-$(secret | cut -c1-6)"
@@ -62,12 +55,8 @@ main() {
     exit 1
   fi
   own_settings
-  keep_update_check
+  save_update_check
   grep -q '^CADENZA_VERSION=' .env || set_default CADENZA_VERSION "$(latest_version)"
-  # install-docker.sh says which version it updates.
-  if [ -n "$first" ] || { [ -n "${CADENZA_UPDATED_FROM:-}" ] && newer_than 0.3.7-0 "$CADENZA_UPDATED_FROM"; }; then
-    say_update_check
-  fi
   set_port CADENZA_PORT
   ip=$(lan_ip)
   set_default CADENZA_PUBLIC_URL "http://$ip:$(get CADENZA_PORT)"
@@ -83,6 +72,8 @@ main() {
       ;;
   esac
 
+  check_update_check
+  say_update_check
   docker compose up -d --wait
   printf '\nCadenza is running: %s\n' "$(get CADENZA_PUBLIC_URL)"
   if docker compose logs cadenza 2>/dev/null | grep -q 'reach this server unencrypted'; then
@@ -107,13 +98,15 @@ update() {
   old=$(get CADENZA_VERSION)
   check_version "$old" "$v"
   stack=$(stack_file | sed 's/\.yml$//')
-  keep_update_check
+  own_settings
+  save_update_check
+  check_update_check
   if grep -q '^CADENZA_VERSION=' .env; then
     edit_env -e "s/^CADENZA_VERSION=.*/CADENZA_VERSION=$v/"
   else
     printf 'CADENZA_VERSION=%s\n' "$v" >>.env
   fi
-  if newer_than 0.3.7-0 "$old"; then say_update_check; fi
+  say_update_check
   docker compose pull
   docker compose up -d --wait
   printf '\nCadenza %s is running (was %s): %s\n' "$v" "${old:-unpinned}" "$(get CADENZA_PUBLIC_URL)"
@@ -149,35 +142,69 @@ YML
   chmod 600 "$own" # it may hold passwords
 }
 
-# keep_update_check saves what this shell says about the update check, so a
-# later run without it doesn't turn the check on. A stack file from before the
-# check does not pass it to the server, so it stops there, unless another file
-# Compose reads does. The name in a comment passes nothing.
-keep_update_check() {
+# save_update_check saves what this shell says about the update check, so a
+# later run without it doesn't turn the check on. A variable that is set to
+# nothing would hide the line in .env from Compose, so it goes.
+save_update_check() {
   for name in CADENZA_UPDATE_CHECK DO_NOT_TRACK; do
-    value=""
     eval "value=\${$name:-}"
-    if [ -n "$value" ] && [ "$value" != "$(get "$name")" ]; then
+    if [ -z "$value" ]; then
+      unset "$name"
+    elif [ "$value" != "$(get "$name")" ]; then
       printf '%s=%s\n' "$name" "$value" >>.env
       edit_env -e "\$!{/^$name=/d;}" # the lines from before
-    fi
-    # shellcheck disable=SC2046 # one word per file
-    if [ -n "$(get "$name")" ] && ! sed -E 's/(^|[[:space:]])#.*//' $(get COMPOSE_FILE | tr ':;' '  ') 2>/dev/null | grep -q "$name"; then
-      echo "error: $stack.yml is older than the update check and does not pass $name to the server; add \"$name: '$(get "$name")'\" to environment: in $own, which COMPOSE_FILE in .env must name, and run this again" >&2
-      exit 1
     fi
   done
 }
 
-# say_update_check tells about the update check before a server starts that had
-# none, unless it is off or the release is from before it.
+# check_update_check compares what .env says with what Compose, after every
+# file and variable it reads, gives the server, and stops with code 3 when a
+# check that is off here would be on there. A stack file from before the check
+# passes neither variable on; a file of your own may set another value.
+check_update_check() {
+  config=$(docker compose config 2>/dev/null) || {
+    echo "error: Docker Compose can't read this stack; docker compose config -q in $(pwd) says why" >&2
+    exit 1
+  }
+  mode=$(update_check_mode "$(resolved CADENZA_UPDATE_CHECK)" "$(resolved DO_NOT_TRACK)")
+  config=""
+  want=$(update_check_mode "$(unquoted "$(get CADENZA_UPDATE_CHECK)")" "$(unquoted "$(get DO_NOT_TRACK)")")
+  if [ "$mode" != on ] || [ "$want" = on ]; then return 0; fi
+  echo "error: .env turns the update check off, but the server would not see that: $(get COMPOSE_FILE) gives it another value, or none. Nothing was started. In $own, which COMPOSE_FILE in .env must name, put CADENZA_UPDATE_CHECK: \"$want\" under environment: of the service cadenza, and run this again" >&2
+  exit 3
+}
+
+# resolved prints a variable of the server from Compose's own words, $config.
+resolved() {
+  printf '%s\n' "$config" | awk -v name="      $1: " '
+    /^[^ ]/ { top = $0 } /^  [^ ]/ { service = $0 } /^    [^ ]/ { part = $0 }
+    top == "services:" && service == "  cadenza:" && part == "    environment:" && index($0, name) == 1 {
+      v = substr($0, length(name) + 1); if (v != "null") print v
+    }' | { read -r v || true; unquoted "$v"; }
+}
+
+# unquoted prints $1 without quotes around it, or without a comment after it.
+unquoted() {
+  printf '%s\n' "$1" | sed -e 's/^"\([^"]*\)".*/\1/' -e t -e "s/^'\([^']*\)'.*/\1/" -e t -e 's/[[:space:]]#.*//'
+}
+
+# update_check_mode prints on, log or off for the values of
+# CADENZA_UPDATE_CHECK and DO_NOT_TRACK, as the server reads them.
+update_check_mode() {
+  case "$(plain "$2")" in ""|0|false) ;; *) echo off; return 0 ;; esac
+  case "$(plain "$1")" in ""|on) echo on ;; log) echo log ;; *) echo off ;; esac
+}
+plain() { printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+
+# say_update_check tells once per folder about the update check, before the
+# first start that has it on.
 say_update_check() {
-  case "$(get DO_NOT_TRACK)" in ""|0|false) ;; *) return 0 ;; esac
-  case "$(get CADENZA_UPDATE_CHECK)" in ""|on) ;; *) return 0 ;; esac
+  if [ "$mode" != on ] || [ -e .update-check-told ]; then return 0; fi
   v=$(get CADENZA_VERSION)
-  if [ "$v" != latest ] && newer_than 0.3.7-0 "$v"; then return 0; fi
-  echo "Update check: once a day, from a day after this version first starts, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  if [ "$v" != latest ] && newer_than 0.3.8-0 "$v"; then return 0; fi
+  echo "Update check: once a day, after its first whole day of running, the server asks the Cadenza project for the newest version, and the project counts servers by it."
   echo "To turn it off before anything is sent, use Admin → Server within that day, or add the line CADENZA_UPDATE_CHECK=off to $(pwd)/.env and run ./up.sh. What is sent: https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md"
+  : >.update-check-told
 }
 
 # stack_file is the stack's own file: the first in COMPOSE_FILE.

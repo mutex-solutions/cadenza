@@ -103,9 +103,10 @@ both called `cadenza` are one stack: set `COMPOSE_PROJECT_NAME` in each folder's
 | `CADENZA_UPDATE_CHECK` | `on` | all: the daily [update check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md); `off` turns it off |
 | `DO_NOT_TRACK` | empty | all: `1` also turns the update check off |
 
-From a day after its first start the server asks the project once a day for the newest version, and the project counts
+After its first whole day of running the server asks the project once a day for the newest version, and the project counts
 servers by it. **Admin → Server** turns that off, and so does `CADENZA_UPDATE_CHECK=off ./up.sh`, which keeps it in
-`.env`. A folder from before v0.3.7 passes neither variable to the server until it has the new stack files
+`.env`. `up.sh` asks Compose what the server will get, and starts nothing when `.env` says off and another file says
+on. A folder from before v0.3.8 passes neither variable to the server until it has the new stack files
 ([Upgrade](#upgrade-stop-remove)).
 
 The RustFS stacks also set `CADENZA_S3_CORS=1`: at every start Cadenza sets the bucket's CORS rule so browsers on
@@ -176,10 +177,10 @@ docker compose down          # stop; data stays in the volumes
 docker compose down -v       # stop and delete every volume: all data is gone
 ```
 
-From a version before v0.3.7, `./up.sh update` keeps the old stack file, which does not pass `CADENZA_UPDATE_CHECK` or
+From a version before v0.3.8, `./up.sh update` keeps the old stack file, which does not pass `CADENZA_UPDATE_CHECK` or
 `DO_NOT_TRACK` to the server: the new version starts with the [update
-check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md#a-compose-folder-from-before-v037) on,
-whatever `.env` says. It sends nothing for a day, and **Admin → Server** turns it off. To upgrade with it off, bring the
+check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md#a-compose-folder-from-before-v038) on,
+whatever `.env` says. It sends nothing in its first day, and **Admin → Server** turns it off. To upgrade with it off, bring the
 new stack files:
 
 ```sh
