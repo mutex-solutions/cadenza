@@ -510,7 +510,8 @@ describe("shell", () => {
     });
     renderWith(<App />, services);
     fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "private words" } });
-    expect(location.search).toBe("?q=private+words");
+    // Typed before the page follows the library, the words reach the address a moment later.
+    await waitFor(() => expect(location.search).toBe("?q=private+words"));
     const entry = history.state as unknown;
     act(() => navigate("/settings/server"));
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
