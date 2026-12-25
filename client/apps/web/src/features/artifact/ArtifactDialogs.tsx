@@ -10,6 +10,7 @@ import type { DialogName } from "./menuItems.ts";
 import { SaveCopyDialog } from "./fileshare/SaveCopyDialog.tsx";
 import type { Notify } from "./notify.ts";
 import { artifactPath } from "./paths.ts";
+import { placeQuery } from "./post/pagesHost.ts";
 import { RenameDialog } from "./RenameDialog.tsx";
 import type { AccessData } from "./useArtifactAccess.ts";
 import { WhoCanReadDialog } from "./WhoCanReadDialog.tsx";
@@ -73,7 +74,7 @@ export function ArtifactDialogs({
         <ShareDialog
           id={id}
           title={thread.title}
-          link={(source?.url ?? location.origin) + artifactPath(id)}
+          link={(source?.url ?? location.origin) + artifactPath(id) + placeQuery()}
           {...shareVersions(posts, post)}
           onClose={onClose}
         />

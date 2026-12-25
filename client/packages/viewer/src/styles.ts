@@ -117,6 +117,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-marker{font:600 11px/1 system-ui,sans-serif;background:var(--_accent);color:var(--_bg);border:2px solid var(--_bg);border-radius:999px;min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .cz-pin{position:absolute;transform:translate(-50%,-50%);z-index:5}
 .cz-pin-rect{position:absolute;border:2px solid var(--_accent);border-radius:4px;pointer-events:none;z-index:4}
+.cz-paging>.cz-slot{display:none}
 .cz-line-text .cz-marker{position:absolute;right:4px;top:50%;transform:translateY(-50%);height:18px;min-width:18px}
 `;
 

@@ -1,12 +1,15 @@
-import type { LazyLoaders } from "./types.ts";
+import type { LazyLoaders, PagesModule } from "./types.ts";
 
-const missing = () => Promise.reject(new Error("no loader for charts and diagrams"));
-let loaders: LazyLoaders = { chart: missing, diagram: missing };
-let cache: { chart?: ReturnType<LazyLoaders["chart"]>; diagram?: ReturnType<LazyLoaders["diagram"]> } = {};
+const missing = () => Promise.reject(new Error("no loader for this part of the viewer"));
+let loaders: Required<LazyLoaders> = { chart: missing, diagram: missing, pages: missing };
+let cache: { [K in keyof LazyLoaders]?: ReturnType<Required<LazyLoaders>[K]> } = {};
 
-/** Sets how chart and diagram code is loaded (dynamic import on the web, script tags in the Android WebView). */
+/**
+ * Sets how chart, diagram and pages code is loaded (dynamic import on the web, script tags in the Android WebView).
+ * A loader that is not given stays as it was: an older phone app names only charts and diagrams.
+ */
 export function setLazyLoaders(l: LazyLoaders): void {
-  loaders = l;
+  loaders = { ...loaders, ...l };
   cache = {};
 }
 
@@ -25,4 +28,13 @@ export function loadDiagram(): ReturnType<LazyLoaders["diagram"]> {
     throw e;
   });
   return cache.diagram;
+}
+
+/** Loads the code that shows a post as pages, once. */
+export function loadPages(): Promise<PagesModule> {
+  cache.pages ??= loaders.pages().catch((e: unknown) => {
+    cache.pages = undefined;
+    throw e;
+  });
+  return cache.pages;
 }

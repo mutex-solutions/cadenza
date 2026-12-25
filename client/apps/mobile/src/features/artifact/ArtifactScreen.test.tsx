@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { AppState, BackHandler } from "react-native";
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
@@ -412,5 +412,36 @@ describe("ArtifactScreen", () => {
     expect(screen.queryByRole("menuitem", { name: "Comment on a block" })).toBeNull();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Reply" }));
     expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
+  });
+
+  describe("a version with pages", () => {
+    const slots = [{ name: "checks", label: "Plan / How we check", heading: "How we check" }];
+    const pages = [
+      { id: "start", title: "Review", slots: [] },
+      { id: "plan", title: "Plan", slots: ["checks"] },
+    ];
+    const post = (id: string, seq: number) => ({ id, seq, title: id, attachments: [{ index: 0, data: { slots, pages } }], created_at: 1 });
+    const says = (m: object) =>
+      fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ ...m, k: "test-key" }) } });
+    const versionShown = (n: number) =>
+      expect(screen.getByRole("tab", { name: new RegExp(`^Version ${n}`) }).props.accessibilityState).toEqual({ selected: true });
+
+    it("opens the version a link names, also when that version only arrives later", async () => {
+      const at = { post: "p1", place: { page: "plan" } };
+      const s = setup(aView({ posts: [post("p1", 1), post("p2", 2)] }), []);
+      const { rerender } = await show(<ArtifactScreen id="t1" bar={bar} at={at} />, s);
+      versionShown(1);
+      await rerender(inApp(<ArtifactScreen id="t1" bar={bar} at={{ post: "p3", place: { page: "plan" } }} />, s));
+      versionShown(1);
+      (s.sync.getState() as { threads: object }).threads = { t1: aView({ posts: [post("p1", 1), post("p2", 2), post("p3", 3)] }) };
+      await rerender(inApp(<ArtifactScreen id="t1" bar={bar} at={{ post: "p3", place: { page: "plan" } }} />, s));
+      versionShown(3);
+    });
+
+    it("keeps the bar over the pages above what scrolls", async () => {
+      await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView({ posts: [post("p1", 1)] }), []));
+      await says({ type: "page", postId: "p1", page: "plan", depth: 0 });
+      expect(within(screen.getByTestId("artifact-bar")).getByLabelText("Page 2 of 2")).toBeTruthy();
+    });
   });
 });

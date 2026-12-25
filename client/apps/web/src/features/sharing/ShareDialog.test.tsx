@@ -7,7 +7,7 @@ import { ShareDialog } from "./ShareDialog.tsx";
 
 const hosted = host({ id: "h1", name: "This server", url: "https://cadenza.mutex.solutions" });
 
-function open(routes: Routes, props: { version?: number; latest?: number } = {}) {
+function open(routes: Routes, props: { version?: number; latest?: number; note?: string } = {}) {
   const made = makeServices({
     "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
     "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [] } }),
@@ -30,6 +30,11 @@ describe("ShareDialog", () => {
     expect(screen.getByRole("heading", { name: "Send to a person" })).toBeTruthy();
     expect(screen.queryByText(/This server/)).toBeNull();
     expect(screen.queryByText(/Sharing version/)).toBeNull();
+  });
+
+  it("says that every page is shared when the version has pages", () => {
+    open({}, { note: "All 9 pages are shared, also folded parts." });
+    expect(screen.getByText("All 9 pages are shared, also folded parts.")).toBeTruthy();
   });
 
   it("doesn't say which version when there is only one", () => {

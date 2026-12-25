@@ -21,6 +21,7 @@ const QuestionsDialog = lazy(() => import("./questions/QuestionsDialog.tsx"));
 export function Reading({
   view,
   shown,
+  onRound,
   access,
   agent,
   notify,
@@ -29,6 +30,8 @@ export function Reading({
 }: {
   view: ThreadView;
   shown: ReturnType<typeof useShownPost>;
+  /** A version tab was pressed. */
+  onRound: (at: number) => void;
   access: AccessData;
   agent: string;
   notify: Notify;
@@ -79,7 +82,7 @@ export function Reading({
         posts={view.posts}
         replies={view.replies}
         round={round}
-        onRound={(at) => pick(view.posts[at]?.id)}
+        onRound={onRound}
         keys={keys && !listed}
         attempt={attempt}
         onViewer={(postId, v) => setDrawn(v ? { postId, viewer: v } : undefined)}

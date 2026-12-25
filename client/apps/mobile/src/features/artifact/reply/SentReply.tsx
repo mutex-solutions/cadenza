@@ -1,7 +1,7 @@
 /** A reply the owner already sent, the agent's answer to it, and whether the agent picked it up. */
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Text } from "../../../ui/Text";
-import { answerWords, describeSpot, notPickedUp } from "@cadenza/app-state";
+import { answerWords, describeSpot, notPickedUp, placeOfSpot, type PagePlace } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
@@ -14,14 +14,32 @@ export function SentReply(props: {
   post?: PostView;
   /** A later answer to the same question took its place. */
   corrected?: boolean;
+  /** Shows the page and part it is pinned to, on a version with pages. */
+  onShow?: (place: PagePlace) => void;
   colors: Colors;
 }) {
   const { reply: r, colors } = props;
+  const { onShow } = props;
+  const place = r.spot && placeOfSpot(r.spot, props.post);
+  const where = r.spot ? (
+    <Text style={{ color: place && onShow ? colors.accentInk : colors.muted }}>On {describeSpot(r.spot, props.post)}</Text>
+  ) : null;
   const picked = r.delivered ? "Delivered to the agent" : notPickedUp(r);
   return (
     <View style={[styles.card, { borderColor: colors.line }]}>
       <Text style={{ color: colors.text, fontWeight: "600" }}>{replyLabel(r)}</Text>
-      {r.spot ? <Text style={{ color: colors.muted }}>On {describeSpot(r.spot, props.post)}</Text> : null}
+      {place && onShow ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Shows it"
+          onPress={() => onShow(place)}
+          style={{ minHeight: 44, justifyContent: "center" }}
+        >
+          {where}
+        </Pressable>
+      ) : (
+        where
+      )}
       {r.question_text ? <Text style={{ color: colors.muted }}>{htmlToText(r.question_text)}</Text> : null}
       {r.text ? <Text style={{ color: colors.text, marginTop: 4 }}>{r.text}</Text> : null}
       {r.files?.length ? (

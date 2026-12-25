@@ -11,6 +11,7 @@ describe("row kind line", () => {
     expect(rowKind(item({ template: "perf-compare" }))).toBe("Before & after, in numbers");
     expect(rowKind(item({ template: "test-report", status: "changes_requested" }))).toBe("Test report · changes requested");
     expect(templateLabel("my-own_template")).toBe("My own template");
+    expect(templateLabel("@pages")).toBe("Pages");
   });
 
   it("describes uploads and canvases by their files and version", () => {

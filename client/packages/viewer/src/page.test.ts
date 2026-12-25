@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost } from "./core.ts";
 import { RECENT_KEY, parseRecent } from "@cadenza/app-state";
 import { bootPage, rememberPage, watchPage } from "./page.ts";
+import { setLazyLoaders } from "./lazy.ts";
+import { openPages } from "./lazy/pages.ts";
+import { pagedView } from "./test/fixtures.ts";
 
 function page(post: unknown): void {
   document.body.innerHTML =
@@ -39,6 +42,29 @@ describe("bootPage", () => {
     bootPage(document, spy);
     const opts = spy.mock.calls[0]![2];
     await expect(opts.resolveFile("ab/c")).resolves.toBe("/p/abc/files/ab%2Fc");
+  });
+
+  it("shows a copy with pages as pages, on the page its address names", async () => {
+    setLazyLoaders({ chart: () => Promise.reject(), diagram: () => Promise.reject(), pages: async () => ({ openPages }) });
+    history.replaceState(null, "", "/p/abc#plan");
+    page([{ index: 0, template: "@pages", data: pagedView }]);
+    expect(bootPage(document, renderPost)).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    const open = () => [...document.querySelectorAll<HTMLElement>(".cz-page")].filter((p) => !p.hidden).map((p) => p.dataset.page);
+    expect(open()).toEqual(["plan"]);
+    document.querySelector<HTMLElement>('.cz-attachment button[aria-label="Next page"]')!.click();
+    expect(location.hash).toBe("#sharing");
+    history.replaceState(null, "", "/");
+  });
+
+  it("says when the page an address names is not in the copy", async () => {
+    setLazyLoaders({ chart: () => Promise.reject(), diagram: () => Promise.reject(), pages: async () => ({ openPages }) });
+    history.replaceState(null, "", "/p/abc#gone");
+    page([{ index: 0, template: "@pages", data: pagedView }]);
+    bootPage(document, renderPost);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelector(".cz-page-note:not([hidden])")?.textContent).toBe("Page not in this copy.");
+    history.replaceState(null, "", "/");
   });
 
   it("keeps the fallback when the data can't be drawn", () => {

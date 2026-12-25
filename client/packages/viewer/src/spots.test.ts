@@ -16,6 +16,17 @@ describe("spotFor", () => {
     expect(spotFor(document, outside, 0, 0, { x: 0, y: 0 })).toBeNull();
   });
 
+  it("quotes the text of a part without a heading, not the pin that sits on it", () => {
+    const s = section(
+      `<div class="cz-slot" data-slot="intro"><button class="cz-marker">1</button><div class="cz-md"><p>Hello there</p></div></div>`,
+    );
+    expect(spotFor(document, s.querySelector("p") as Element, 0, 0, { x: 0, y: 0 })).toEqual({
+      attachment: 0,
+      block: "intro",
+      quote: "Hello there",
+    });
+  });
+
   it("points at a code line with its text", () => {
     const s = section(
       `<div class="cz-slot" data-slot="diff"><div class="cz-line" data-line="7" data-side="old"><span class="cz-line-text">x = 1</span></div></div>`,

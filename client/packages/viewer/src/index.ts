@@ -7,12 +7,13 @@ import { setLazyLoaders } from "./lazy.ts";
 export { downloadFile } from "./media.ts";
 export { renderPost } from "./core.ts";
 export { prepareMarkdownTables } from "./table-scroll.ts";
+export { pagesInAddress } from "./address.ts";
 export type { Marker, PostViewer } from "./core.ts";
 
-// Vite splits these into their own chunks, loaded only when a chart or diagram scrolls into view.
+// Vite splits these into their own chunks, loaded only when a chart or diagram scrolls into view, or a post has pages.
 loadThrough((load) => load());
 
-/** Has the app load chart and diagram code its own way, such as again after an outage. */
+/** Has the app load chart, diagram and pages code its own way, such as again after an outage. */
 export function loadThrough(app: <T>(load: () => Promise<T>) => Promise<T>): void {
   setLazyLoaders({
     chart: () => app(() => import("./lazy/chart.ts")),
@@ -21,5 +22,6 @@ export function loadThrough(app: <T>(load: () => Promise<T>) => Promise<T>): voi
       // Mermaid loads the code of each kind of diagram when it draws the first one.
       return { renderDiagram: (...args) => app(() => renderDiagram(...args)) };
     },
+    pages: () => app(() => import("./lazy/pages.ts")),
   });
 }

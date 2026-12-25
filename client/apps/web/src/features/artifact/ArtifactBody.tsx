@@ -51,6 +51,7 @@ export function ArtifactBody({
         key={`${post.id}:${attempt}`}
         post={post}
         version={workVersion(posts, post.id)}
+        latest={round === posts.length - 1}
         replies={replies.filter((r) => r.post === post.id && (!r.question || pinned.has(r.id)))}
         onViewer={onViewer}
         threadTitle={title}

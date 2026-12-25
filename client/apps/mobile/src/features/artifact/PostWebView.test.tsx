@@ -290,4 +290,61 @@ describe("PostWebView", () => {
     expect(calls.indexOf(jsCall("pick", "p1"))).toBeGreaterThan(calls.indexOf(jsCall("render", POSTS)));
     expect(screen.getByTestId("post-view")).toHaveStyle({ height: 900 });
   });
+
+  describe("a post with pages", () => {
+    const PAGED: HostPost[] = [{ id: "p1", title: "Plan", attachments: [{ index: 0, data: { slots: [], pages: [] } }] }];
+    const again = (): HostPost[] => JSON.parse(JSON.stringify(PAGED)) as HostPost[];
+    const drawnWith = () => mockInject.mock.calls.map(([js]) => String(js)).filter((js) => js.includes(".render("));
+    async function shown() {
+      const p = { ...setup(), posts: PAGED, onDraw: jest.fn() };
+      const view = await render(<PostWebView {...p} />);
+      await frames();
+      await send({ type: "ready" });
+      await send({ type: "page", postId: "p1", page: "plan", part: "checks", depth: 1 });
+      return { p, ...view };
+    }
+
+    it("only changes the pins when a comment comes in, so the reader stays where they are", async () => {
+      const { p, rerender } = await shown();
+      const two = { p1: [...MARKERS.p1!, { id: "r2", spot: { attachment: 0 }, label: "2" }] };
+      await rerender(<PostWebView {...p} posts={again()} markers={two} />);
+      expect(drawnWith()).toHaveLength(1);
+      expect(mockInject).toHaveBeenLastCalledWith(jsCall("markers", "p1", two.p1));
+      await rerender(<PostWebView {...p} posts={again()} markers={{}} />);
+      expect(mockInject).toHaveBeenLastCalledWith(jsCall("markers", "p1", []));
+      expect(p.onDraw).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws again after a file failed, on the page the reader was on", async () => {
+      const { p, rerender } = await shown();
+      p.resolveFile.mockRejectedValueOnce(new Error("offline"));
+      await send({ type: "resolve", id: 1, sha256: SHA });
+      await rerender(<PostWebView {...p} posts={again()} />);
+      expect(drawnWith()).toEqual([jsCall("render", PAGED), jsCall("render", PAGED, { p1: { page: "plan" } })]);
+      expect(p.onDraw).toHaveBeenCalledTimes(2);
+    });
+
+    it("draws again on that page when the viewer's page itself loaded anew", async () => {
+      await shown();
+      await send({ type: "ready" });
+      expect(drawnWith()).toHaveLength(2);
+      expect(drawnWith()[1]).toBe(jsCall("render", PAGED, { p1: { page: "plan" } }));
+    });
+
+    it("opens the page asked for once, with the post when that isn't drawn yet", async () => {
+      const go = { postId: "p1", place: { page: "sharing", part: "rules" }, how: "push" as const };
+      const { p, rerender, unmount } = await shown();
+      await rerender(<PostWebView {...p} go={go} />);
+      expect(mockInject).toHaveBeenLastCalledWith(jsCall("openPage", "p1", go.place, "push"));
+      const calls = mockInject.mock.calls.length;
+      await rerender(<PostWebView {...p} posts={again()} go={go} />);
+      expect(mockInject.mock.calls).toHaveLength(calls);
+      await unmount();
+      mockInject.mockReset();
+      await render(<PostWebView {...p} go={go} />);
+      await frames();
+      await send({ type: "ready" });
+      expect(drawnWith()).toEqual([jsCall("render", PAGED, { p1: go.place })]);
+    });
+  });
 });

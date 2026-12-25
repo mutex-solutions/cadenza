@@ -41,3 +41,23 @@ it("downloads a reply file without opening a window", async () => {
     click.mockRestore();
   }
 });
+
+it("names the page a pin is on, and shows that part when its place is pressed", () => {
+  const { services } = makeServices({});
+  const onShow = vi.fn();
+  const data = {
+    slots: [{ name: "rules", label: "Sharing / Link rules", heading: "Link rules" }],
+    pages: [{ id: "sharing", title: "Sharing", slots: ["rules"] }],
+  };
+  renderWith(
+    <ReplyItem
+      marker="1"
+      onShow={onShow}
+      post={{ id: "p", seq: 1, title: "x", created_at: 0, attachments: [{ index: 0, template: "@pages", data }] }}
+      reply={{ id: "r", thread: "t", kind: "comment", delivered: false, created_at: 1, spot: { attachment: 0, block: "rules" } }}
+    />,
+    services,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "on Link rules, page Sharing" }));
+  expect(onShow).toHaveBeenCalledOnce();
+});

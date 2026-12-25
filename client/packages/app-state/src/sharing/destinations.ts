@@ -1,6 +1,7 @@
 /** Where a share link can live, named the way people say it: this source, Cadenza Hosted, or another connected source. */
 import type { PostView, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { HOSTED_LINK_HOST, isHostedAddress as isHosted, sourceId } from "../sources/sources.ts";
+import { sharedPagesLine } from "../artifact/pages.ts";
 import { isQuestion } from "./questions.ts";
 import { behindLabel, copyStateLabel, goneAsk } from "./wording.ts";
 
@@ -255,15 +256,17 @@ export function personCopies(copies: readonly SentCopy[]): SentCopy[] {
 }
 
 /**
- * What Share freezes for the version on screen: that version, unless it is a question (then the latest work),
- * and the latest version that isn't a question.
+ * What Share freezes: the version on screen, or the latest work when a question is on screen; the latest version that
+ * isn't a question; and what to say about the pages of the version it freezes.
  */
 export function shareVersions(
   posts: readonly Pick<PostView, "question_only" | "attachments" | "seq">[],
   onScreen?: Pick<PostView, "question_only" | "attachments" | "seq">,
-): { version?: number; latest?: number } {
-  const work = posts.filter((p) => !isQuestion(p)).map((p) => p.seq);
+): { version?: number; latest?: number; note?: string } {
+  const work = posts.filter((p) => !isQuestion(p));
   if (work.length === 0) return {};
-  const latest = Math.max(...work);
-  return { version: onScreen && !isQuestion(onScreen) ? onScreen.seq : undefined, latest };
+  const latest = work.reduce((a, b) => (b.seq > a.seq ? b : a));
+  const shared = onScreen && !isQuestion(onScreen) ? onScreen : latest;
+  const note = sharedPagesLine(shared);
+  return { version: shared.seq, latest: latest.seq, ...(note ? { note } : {}) };
 }

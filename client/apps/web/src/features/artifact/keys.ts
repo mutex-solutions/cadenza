@@ -75,3 +75,12 @@ export function pickAnswer(n: number, root: ParentNode = document): boolean {
   }
   return false;
 }
+
+/** Presses a button of a paged post's bar: Contents, or the arrow named `label`. Returns false when no post has pages. */
+export function pressPageButton(label: string, root: ParentNode = document): boolean {
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>(".cz-pagebar:not([hidden]) button")];
+  const button = buttons.find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
+  if (!button) return false;
+  if (!button.disabled) button.click();
+  return true;
+}

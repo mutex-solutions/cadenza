@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { EMPTY_FILTER } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { aThread, aView, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { aThread, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
 import { fakeLibrary, libItem, sourceLib } from "../../test/library";
 import { ArtifactBar } from "./ArtifactBar";
 
@@ -220,5 +220,33 @@ describe("ArtifactBar", () => {
     await renderInApp(s.ui, s);
     await openMenu();
     expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
+  });
+
+  it("shares the version Share was opened on, with its own count of pages, also when a new one arrives meanwhile", async () => {
+    const paged = (seq: number, n: number) => {
+      const pages = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: "", slots: [] }));
+      return { id: `v${seq}`, seq, title: "", attachments: [{ index: 0, data: { slots: [], pages } }], created_at: 0 };
+    };
+    const s = setup(undefined);
+    const client = fakeClient({
+      "share-hosts": () => ({ hosts: [{ id: "h1", name: "Mutex", url: "https://c.example", publishes: true, copies: [], created_at: 0 }] }),
+      "artifact-copies": () => ({ copies: [] }),
+      version: () => ({ mode: "local" }),
+      "copy-publish": () => ({}),
+    });
+    const bar = (posts: object[]) => <ArtifactBar view={aView({ posts } as Partial<ThreadView>)} version={1} {...s.props} />;
+    const { rerender } = await renderInApp(bar([paged(1, 2)]), { ...s, client });
+    await openMenu();
+    await fireEvent.press(screen.getByTestId("menu-share"));
+    await rerender(inApp(bar([paged(1, 2), paged(2, 9)]), { ...s, client }));
+    expect(screen.getByText("All 2 pages are shared, also folded parts.")).toBeTruthy();
+    expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: /^Create link on/ }));
+    await waitFor(() =>
+      expect(client.call).toHaveBeenCalledWith("copy-publish", {
+        params: { id: "t1" },
+        body: { host_id: "h1", version: 1, sync: false },
+      }),
+    );
   });
 });

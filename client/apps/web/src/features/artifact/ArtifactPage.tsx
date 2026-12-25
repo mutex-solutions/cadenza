@@ -29,6 +29,8 @@ import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } f
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { OriginLine } from "./OriginLine.tsx";
+import { placeQuery } from "./post/pagesHost.ts";
+import { pressPageButton } from "./keys.ts";
 import { artifactPath, editPath } from "./paths.ts";
 import { PutBack } from "./PutBack.tsx";
 import { Reading } from "./Reading.tsx";
@@ -40,6 +42,7 @@ import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import { useShownPost } from "./useShownPost.ts";
 import { useRetryWhenBack } from "./useRetryWhenBack.ts";
+import { useVersionInAddress } from "./useVersionInAddress.ts";
 import { useWidth } from "./width.ts";
 import { WidthButton } from "./WidthButton.tsx";
 import "./artifact.css";
@@ -127,7 +130,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   useUnsentMark(id, view);
   const shown = useShownPost(view, dialog !== null, saved);
   const { round, pick } = shown;
-  const setRound = (at: number) => pick(view?.posts[at]?.id);
+  const setRound = useVersionInAddress(view, round, pick);
   const heading = useRef<HTMLHeadingElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const loaded = !!view;
@@ -201,7 +204,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       edit: () => navigate(base + editPath(id)),
       copyId: () => void copyText(`cadenza open ${id}`).then((ok) => show(ok ? S.toast.copied : S.toast.copyBlocked)),
       copyLink: () => {
-        const link = (source?.url ?? location.origin) + artifactPath(id);
+        const link = (source?.url ?? location.origin) + artifactPath(id) + placeQuery();
         void copyText(link).then((ok) => show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
       },
       togglePublished: () => {
@@ -252,6 +255,9 @@ export default function ArtifactPage({ id }: { id: string }) {
       else show(S.keys.oneVersion);
     }),
     ...(widen && { width: inPane(widen) }),
+    "page-next": inPane(() => pressPageButton("Next page")),
+    "page-prev": inPane(() => pressPageButton("Previous page")),
+    contents: inPane(() => pressPageButton("Contents")),
     undo: (event) => toaster.undo(!!event.key),
   };
   useKeys(view && !dialog ? handlers : {});
@@ -328,7 +334,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             </button>
           </div>
         )}
-        <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
+        <OpenInCadenza origin={source?.url} path={artifactPath(id)} place={placeQuery} />
         <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
         {by && <p className="cz-by">{by}</p>}
         <PutBack
@@ -340,7 +346,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           }}
           onRefused={notify.changed}
         />
-        <Reading view={view} shown={shown} access={access} agent={agent} notify={notify} keys={!dialog} attempt={attempt} />
+        <Reading view={view} shown={shown} onRound={setRound} access={access} agent={agent} notify={notify} keys={!dialog} attempt={attempt} />
       </div>
       <ArtifactDialogs
         open={dialog}

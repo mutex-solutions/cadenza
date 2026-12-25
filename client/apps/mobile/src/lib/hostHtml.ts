@@ -163,7 +163,21 @@ const BRIDGE = `
       send({ type: "part", name: name });
     });
   }
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); } });
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); }, pages: function () { return part("pages"); } });
+  // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
+  var screenTop = 0;
+  function pagesOf(postId, at) {
+    return {
+      at: at,
+      // The app shows Contents and the arrows above its scroll view, where they stay on screen.
+      ownBar: true,
+      onMove: function (m) { send({ type: "page", postId: postId, page: m.page, part: m.part || "", depth: m.depth, contents: !!m.contents }); },
+      scroller: {
+        top: function () { return screenTop; },
+        by: function (dy) { measure(); send({ type: "scrollBy", px: Math.round(dy) }); }
+      }
+    };
+  }
   function ask(type, sha256) {
     var id = nextId++;
     return new Promise(function (resolve, reject) {
@@ -192,7 +206,8 @@ const BRIDGE = `
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
   window.__cz = {
-    render: function (posts) {
+    // at: the place each paged post opens on, by its id.
+    render: function (posts, at) {
       shown = true;
       clear();
       if (!V) {
@@ -226,7 +241,10 @@ const BRIDGE = `
         var box = document.createElement("div");
         sec.appendChild(box);
         root.appendChild(sec);
-        try { viewers[post.id] = V.renderPost(box, post.attachments, opts); }
+        var o = {};
+        for (var k in opts) o[k] = opts[k];
+        o.pages = pagesOf(post.id, (at || {})[post.id]);
+        try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
       });
     },
@@ -254,6 +272,19 @@ const BRIDGE = `
     markers: function (postId, list) {
       var v = viewers[postId];
       if (v) v.setMarkers(list);
+    },
+    scrolled: function (y) { screenTop = y; },
+    openPage: function (postId, place, how) {
+      var v = viewers[postId];
+      if (v && v.openPage) v.openPage(place, how);
+    },
+    pressPage: function (postId, what) {
+      var v = viewers[postId];
+      if (v && v.pressPage) v.pressPage(what);
+    },
+    pageBack: function (postId) {
+      var v = viewers[postId];
+      if (v && v.pageBack) v.pageBack();
     },
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
     leaveFullScreen: function () {
@@ -364,6 +395,9 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
     `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
     `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
+    "#posts .cz-paged .cz-slot>h3::before{display:none}",
+    "#posts .cz-fold{font:inherit;color:inherit}",
     `.cz-md{font-size:${px(17, t.scale)};line-height:${px(27, t.scale)}}`,
     ...SIZES,
   ].join("\n");

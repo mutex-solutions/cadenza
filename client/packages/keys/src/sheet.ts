@@ -59,6 +59,7 @@ const ARTIFACTS = goTo("Next or previous artifact");
 const SECTIONS = art("Next or previous section");
 const QUESTIONS = asks("Next or previous open question");
 const VERSIONS = art("Previous or next version");
+const PAGES = art("Previous or next page");
 
 /**
  * Every action's words, in the order they are shown. An entry that is no action only explains keys the browser or a
@@ -110,6 +111,9 @@ export const WORDS = {
   versions: { help: art("Versions, then ← →"), command: "Go to the versions" },
   "round-prev": { help: VERSIONS, command: "Previous version" },
   "round-next": { help: VERSIONS, command: "Next version" },
+  "page-prev": { help: PAGES, command: "Previous page" },
+  "page-next": { help: PAGES, command: "Next page" },
+  contents: { help: art("Contents of a post with pages"), command: "Contents" },
   comment: { help: [art("Comment"), asks("Ask for changes")], command: "Comment" },
   share: { help: art("Share"), command: "Share" },
   "copy-link": { help: art("Copy link"), command: "Copy link" },

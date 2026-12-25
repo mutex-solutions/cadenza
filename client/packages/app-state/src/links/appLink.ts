@@ -1,11 +1,13 @@
 // Links the phone app opens: web links, cadenza:// links ("Open in Cadenza", the sign-in return) and pasted links.
+import { addressPlace, parsePlace, placeSearch, placeTarget, type PagePlace } from "../artifact/pages.ts";
 import { KIND_OF_PREFIX, PREFIX_OF_KIND } from "./kinds.ts";
 
 /** What a link points at. */
 export type LinkTarget =
-  | { kind: "artifact"; origin: string; id: string }
-  | { kind: "public"; origin: string; id: string }
-  | { kind: "shared"; origin: string; id: string }
+  /** post is the version the link names, place the page or part of it. */
+  | { kind: "artifact"; origin: string; id: string; post?: string; place?: PagePlace }
+  | { kind: "public"; origin: string; id: string; place?: PagePlace }
+  | { kind: "shared"; origin: string; id: string; place?: PagePlace }
   | { kind: "signin"; code: string; state: string };
 
 /** A link target that has a web page. */
@@ -27,6 +29,10 @@ function signinFrom(u: URL): LinkTarget | null {
   return code && state ? { kind: "signin", code, state } : null;
 }
 
+function withPlace<T extends WebTarget>(t: T, place: PagePlace | undefined): T {
+  return place ? { ...t, place } : t;
+}
+
 function parseWeb(u: URL): LinkTarget | null {
   if (u.protocol !== "https:" && u.protocol !== "http:") return null;
   const parts = u.pathname.split("/").filter(Boolean);
@@ -34,7 +40,8 @@ function parseWeb(u: URL): LinkTarget | null {
   const [prefix, id, ...rest] = parts;
   const kind = prefix ? KIND_OF_PREFIX[prefix] : undefined;
   if (!kind || !id || rest.length > 0 || !ID.test(id)) return null;
-  return { kind, origin: u.origin, id };
+  if (kind !== "artifact") return withPlace({ kind, origin: u.origin, id }, parsePlace(u.hash));
+  return { kind, origin: u.origin, id, ...addressPlace(u.search) };
 }
 
 function parseApp(u: URL): LinkTarget | null {
@@ -63,7 +70,9 @@ export function looksLikeLink(text: string): boolean {
   return /^(https?|cadenza):\/\//i.test(text.trim());
 }
 
-/** The one link that works everywhere for a target. */
+/** The one link that works everywhere for a target. A copy's place goes after the #, which also works without script. */
 export function webUrl(target: WebTarget): string {
-  return `${target.origin}/${PREFIX_OF_KIND[target.kind]}/${target.id}`;
+  const url = `${target.origin}/${PREFIX_OF_KIND[target.kind]}/${target.id}`;
+  if (target.kind !== "artifact") return target.place ? `${url}#${placeTarget(target.place)}` : url;
+  return url + placeSearch(target);
 }

@@ -98,6 +98,11 @@ describe("navigation", () => {
     expect(s).toEqual([library, { name: "artifact", source: "home", id: "t_1" }]);
     expect(navReducer(s, { type: "open", source: "home", id: "t_1" })).toBe(s);
     expect(navReducer(s, { type: "open", source: "mutex", id: "t_1" })).not.toBe(s);
+    const at = { post: "p_1", place: { page: "plan" } };
+    expect(navReducer(s, { type: "open", source: "home", id: "t_1", at })).toEqual([
+      library,
+      { name: "artifact", source: "home", id: "t_1", at },
+    ]);
   });
   it.each([
     [{ url: "/t/t_81" }, { id: "t_81" }],

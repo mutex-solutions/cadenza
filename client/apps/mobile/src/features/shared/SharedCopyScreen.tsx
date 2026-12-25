@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { parseAppLink, personLabel } from "@cadenza/app-state";
+import { parseAppLink, personLabel, postPages, type PagePlace } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -10,8 +10,10 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
+import { PagesBar } from "../artifact/PagesBar";
 import { PostWebView } from "../artifact/PostWebView";
 import { useFullScreen } from "../artifact/useFullScreen";
+import { usePostPages } from "../artifact/usePostPages";
 import { ScreenBar } from "../settings/ScreenBar";
 import { ReportSheet } from "./ReportSheet";
 
@@ -33,7 +35,7 @@ async function readCopy(client: Client, slug: string): Promise<SharedCopy> {
  * A copy someone sent you, read-only, with this phone's sign-in: its web page needs a sign-in in the browser, which the
  * app can't give it.
  */
-export function SharedCopyScreen(props: { slug: string; onBack: () => void }) {
+export function SharedCopyScreen(props: { slug: string; /** The page its link names. */ place?: PagePlace; onBack: () => void }) {
   const { colors } = useTheme();
   const { client, serverUrl, viewer } = useApp();
   const [copy, setCopy] = useState<SharedCopy>();
@@ -52,13 +54,21 @@ export function SharedCopyScreen(props: { slug: string; onBack: () => void }) {
     const p = copy?.content.post;
     return p ? [{ id: p.id, title: p.title, summary_html: p.summary_html, attachments: p.attachments }] : [];
   }, [copy]);
+  const pages = usePostPages(full, { id: posts[0]?.id, pages: postPages(copy?.content.post) });
+  const { goTo } = pages;
+  const { place } = props;
+  const postId = posts[0]?.id;
+  useEffect(() => {
+    if (postId && place) goTo(postId, place, "replace");
+  }, [postId, place, goTo]);
   const resolveFile = async (sha256: string) => (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url;
   const viewerJs = useCallback(() => viewer.get(), [viewer]);
   const by = copy?.item.sent_by ? `, sent by ${copy.item.sent_by}` : "";
   return (
     <View style={[styles.fill, { backgroundColor: colors.bg }]}>
       <View style={around}>
-        <ScreenBar title="" onBack={props.onBack} />
+        <ScreenBar title="" onBack={pages.bar(props.onBack).onBack} />
+        <PagesBar nav={pages.nav} />
       </View>
       {!copy ? (
         <View style={styles.note}>
@@ -72,9 +82,9 @@ export function SharedCopyScreen(props: { slug: string; onBack: () => void }) {
           style={styles.fill}
           contentContainerStyle={full.on ? styles.whole : styles.content}
           scrollEnabled={!full.on}
-          onScroll={(e) => full.onScroll(e.nativeEvent.contentOffset.y)}
+          onScroll={(e) => pages.onScroll(e.nativeEvent.contentOffset.y)}
           scrollEventThrottle={64}
-          onContentSizeChange={full.onContentSizeChange}
+          onContentSizeChange={pages.onContentSizeChange}
         >
           <View style={[styles.head, around]}>
             <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
@@ -93,6 +103,7 @@ export function SharedCopyScreen(props: { slug: string; onBack: () => void }) {
             resolveFile={resolveFile}
             viewer={viewerJs}
             part={(name) => viewer.part(name)}
+            {...pages.viewer}
             full={full.on}
             onFull={full.set}
           />

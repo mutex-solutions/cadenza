@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { S } from "@cadenza/strings";
-import { correctedReplies, workVersion } from "@cadenza/app-state";
+import { correctedReplies, workVersion, type PagePlace } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { useTheme } from "../../../theme";
@@ -22,6 +22,8 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   onSent: () => void;
+  /** Shows the page and part a reply is pinned to. */
+  onShow?: (postId: string, place: PagePlace) => void;
 }
 
 export function ReplyPanel(props: Props) {
@@ -98,6 +100,7 @@ export function ReplyPanel(props: Props) {
                 reply={r}
                 post={view.posts.find((p) => p.id === r.post)}
                 corrected={corrected.has(r.id)}
+                onShow={props.onShow && r.post ? (place) => props.onShow?.(r.post ?? "", place) : undefined}
                 colors={colors}
               />
             ))}

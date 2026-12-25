@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import type { Spot } from "@cadenza/app-transport/api";
+import { describeSpot } from "@cadenza/app-state";
+import type { PostView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -17,7 +18,14 @@ export interface CommentTarget {
 }
 
 /** Comment on a part of the artifact: it pins on the block or spot you tapped, for the agent to read. */
-export function CommentSheet(props: { target: CommentTarget | null; agent: string; onClose: () => void; onSent: () => void }) {
+export function CommentSheet(props: {
+  target: CommentTarget | null;
+  /** The version the target is on, which names its parts. */
+  post?: PostView;
+  agent: string;
+  onClose: () => void;
+  onSent: () => void;
+}) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -47,7 +55,10 @@ export function CommentSheet(props: { target: CommentTarget | null; agent: strin
     }
   }
 
-  const where = props.target?.spot.block ? `On “${props.target.spot.block}”` : "On the spot you picked";
+  const spot = props.target?.spot;
+  const where = spot?.block
+    ? `On “${describeSpot({ attachment: spot.attachment, block: spot.block }, props.post)}”`
+    : "On the spot you picked";
   return (
     <Sheet visible={props.target !== null} title="Comment" onClose={props.onClose} testID="comment-sheet">
       <Text style={[styles.hint, { color: colors.text2 }]}>{where}. The agent reads it with this version.</Text>

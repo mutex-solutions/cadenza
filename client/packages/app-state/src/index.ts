@@ -56,6 +56,20 @@ export { pictureToast, pictureWords, readPictures, savePictures, sharpChoice } f
 export { sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
+export { searchName } from "./library/searchWords.ts";
+export {
+  pageOfPart,
+  pagesOf,
+  parsePlace,
+  addressPlace,
+  placeFromQuery,
+  placeSearch,
+  placeOfSpot,
+  placeTarget,
+  postPages,
+  queryWithPlace,
+} from "./artifact/pages.ts";
+export type { AddressPlace, PageEntry, PagePlace } from "./artifact/pages.ts";
 export { correctionArrived, keepWhileSending, sameWords, sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
 export { askedOn, askedText, barOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";

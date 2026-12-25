@@ -1,6 +1,7 @@
+import type { PagePlace } from "@cadenza/app-state";
 import type { AttachmentView, FileRef, Spot } from "@cadenza/app-transport/api";
 
-export type { AttachmentView, FileRef, Spot };
+export type { AttachmentView, FileRef, PagePlace, Spot };
 
 /** The fixed set of blocks templates are built from. */
 export type BlockName =
@@ -35,6 +36,10 @@ export interface ViewSlot {
   block: BlockName | string;
   label: string;
   value: unknown;
+  /** In a paged view: the part's own heading; none draws no heading. `label` there is for viewers without pages. */
+  heading?: string;
+  /** In a paged view: only the heading shows until it is opened. */
+  folded?: boolean;
 }
 
 /** A template attachment's data (internal/template/render.go View). */
@@ -42,6 +47,52 @@ export interface View {
   template: string;
   version?: number;
   slots: ViewSlot[];
+  /** The page map: which slots are on which page. None draws the slots as one list. */
+  pages?: unknown;
+}
+
+/** A move between pages, as the host hears it. */
+export interface PageMove extends PagePlace {
+  /** The page's title. */
+  title: string;
+  /** Which page it is, from 0, of how many. */
+  index: number;
+  count: number;
+  /** Contents is open over the page. */
+  contents: boolean;
+  /** How many steps Back can undo. */
+  depth: number;
+  /** push: a step Back returns from; replace: the same step, elsewhere; back: a step was undone. */
+  how: "push" | "replace" | "back";
+}
+
+/** A button of the bar over the pages. */
+export type PageButton = "contents" | "next" | "previous";
+
+/** Who scrolls the post, when the page itself does not (the phone's own scroll view). Pixels, in the page's own coordinates. */
+export interface Scroller {
+  /** Where the top of the visible part is. */
+  top(): number;
+  by(dy: number): void;
+}
+
+/** What a host gives to show a paged post as pages. Without it the parts show as one list. */
+export interface PagesHost {
+  /** The place to open on, from the address. */
+  at?: PagePlace;
+  /** Called on every move, to keep the address and the host's own Back in step. */
+  onMove?: (move: PageMove) => void;
+  /** Runs Back in the host's history; the host then calls pageBack. Default: the viewer steps back itself. */
+  back?: () => void;
+  /** The address of a place, for its links. Default: "#page/part". */
+  href?: (place: PagePlace) => string;
+  scroller?: Scroller;
+  /** How much of the top of the screen the host's own bars cover, in pixels. */
+  head?: () => number;
+  /** The host shows Contents and the arrows itself, above what scrolls; it hears of the first page too. */
+  ownBar?: boolean;
+  /** The words for a page the address names that is not in this post. */
+  missing?: string;
 }
 
 export interface ViewerOptions {
@@ -60,6 +111,8 @@ export interface ViewerOptions {
   onMarkerClick?: (id: string) => void;
   /** Document to build elements in. Default: the container's document. */
   document?: Document;
+  /** Shows a paged post as pages. */
+  pages?: PagesHost;
 }
 
 /** A pinned comment drawn on the post. */
@@ -83,6 +136,14 @@ export interface PostViewer {
   placeAfter(attachment: number, block?: string): HTMLElement | null;
   /** Scrolls attachment `index` into view. */
   show(index: number): void;
+  /** Opens a page of the post, or one part on it; false when the post has no such page. */
+  openPage(place: PagePlace, how?: "push" | "replace"): boolean;
+  /** One step back through the pages that were opened; false when there is none. */
+  pageBack(): boolean;
+  /** Does what a button of the pages' bar does, for a host that shows its own. */
+  pressPage(what: PageButton): void;
+  /** Shows the part a comment points at: its page, with a folded part open. */
+  showSpot(spot: Spot): void;
   destroy(): void;
 }
 
@@ -93,10 +154,32 @@ export interface DiagramModule {
   renderDiagram(el: HTMLElement, source: string, id: string): Promise<void>;
 }
 
-/** How the heavy chart and diagram code is loaded, only when needed. */
+/** One paged attachment on screen. */
+export interface PagedView {
+  open(place: PagePlace, how?: "push" | "replace"): boolean;
+  back(): boolean;
+  press(what: PageButton): void;
+  /** Says that the page asked for is not in this post. */
+  missing(): void;
+  destroy(): void;
+}
+export interface PagesArgs {
+  doc: Document;
+  /** The attachment's section, with every slot drawn in it. */
+  section: HTMLElement;
+  view: View;
+  host: PagesHost;
+}
+export interface PagesModule {
+  openPages(args: PagesArgs): PagedView;
+}
+
+/** How the code for charts, diagrams and pages is loaded, only when needed. */
 export interface LazyLoaders {
   chart(): Promise<ChartModule>;
   diagram(): Promise<DiagramModule>;
+  /** A host that sets only the other two keeps the loader it had for pages. */
+  pages?(): Promise<PagesModule>;
 }
 
 /** What renderers share while drawing one attachment. */

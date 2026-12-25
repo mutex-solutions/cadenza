@@ -4,7 +4,7 @@ import { badgeFor } from "./badge";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EMPTY_FILTER, webUrl } from "@cadenza/app-state";
+import { EMPTY_FILTER, webUrl, type AddressPlace } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
@@ -30,7 +30,7 @@ import { useLinkOpener } from "./useLinkOpener";
 
 /** The library or an artifact; on a Fold or tablet the library can also show as a sidebar beside the artifact. */
 export function Home(props: {
-  open: { source: string; id: string } | null;
+  open: { source: string; id: string; at?: AddressPlace } | null;
   upload: PendingUpload | null;
   setUpload: (u: PendingUpload | null) => void;
 }) {
@@ -107,6 +107,7 @@ export function Home(props: {
           key={`${o.source}/${o.id}`}
           id={o.id}
           sourceName={name}
+          at={o.at}
           onFullScreen={setFull}
           bar={{ onBack: () => nav({ type: "pop" }), sidebar }}
         />

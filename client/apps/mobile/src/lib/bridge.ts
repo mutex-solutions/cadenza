@@ -20,6 +20,10 @@ export type BridgeMessage =
   | { type: "height"; px: number }
   /** The reader opened a web page in full screen, or left it. */
   | { type: "fullscreen"; on: boolean }
+  /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
+  | { type: "page"; postId: string; page: string; part?: string; depth: number; contents: boolean }
+  /** A paged post asks the screen to scroll, to put a part or the place the reader left at the top. */
+  | { type: "scrollBy"; px: number }
   | { type: "error"; message: string };
 
 /**
@@ -31,6 +35,9 @@ export const MAX_MESSAGE = 64 * 1024;
 const SHA = /^[0-9a-f]{64}$/;
 const KEPT = new RegExp(`^${KEPT_SCHEME}[0-9a-f]{64}$`);
 const ID = /^[A-Za-z0-9_\-:.]{1,128}$/;
+// As app-state's parsePlace: this file runs in tests that can't load a workspace package.
+const PAGE = /^[a-z][a-z0-9_-]{0,39}$/;
+const PART = /^[a-z][a-z0-9_]{0,39}$/;
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -135,6 +142,16 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "fullscreen":
       if (typeof v.on !== "boolean") return null;
       return { type: "fullscreen", on: v.on };
+    case "page": {
+      if (typeof v.postId !== "string" || !ID.test(v.postId) || !isInt(v.depth) || v.depth > 10_000) return null;
+      if (typeof v.page !== "string" || !PAGE.test(v.page)) return null;
+      const part = v.part || undefined;
+      if (part !== undefined && (typeof part !== "string" || !PART.test(part))) return null;
+      return { type: "page", postId: v.postId, page: v.page, ...(part ? { part } : {}), depth: v.depth, contents: v.contents === true };
+    }
+    case "scrollBy":
+      if (typeof v.px !== "number" || !Number.isFinite(v.px) || Math.abs(v.px) > 2_000_000) return null;
+      return { type: "scrollBy", px: Math.round(v.px) };
     case "error":
       if (typeof v.message !== "string") return null;
       return { type: "error", message: v.message.slice(0, 500) };
@@ -158,7 +175,19 @@ export function safeJson(v: unknown): string {
 
 /** Builds a call to one of the host page's window.__cz functions, for injectJavaScript. */
 export function jsCall(
-  fn: "render" | "resolved" | "part" | "pick" | "cancelPick" | "markers" | "screen" | "leaveFullScreen",
+  fn:
+    | "render"
+    | "resolved"
+    | "part"
+    | "pick"
+    | "cancelPick"
+    | "markers"
+    | "screen"
+    | "leaveFullScreen"
+    | "scrolled"
+    | "openPage"
+    | "pageBack"
+    | "pressPage",
   ...args: unknown[]
 ): string {
   return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;

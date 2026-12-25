@@ -238,7 +238,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     case "shared-copy":
       return swipeBack(
         <SourceScope sourceId={top.source}>
-          <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} onBack={() => nav({ type: "pop" })} />
+          <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} place={top.place} onBack={() => nav({ type: "pop" })} />
         </SourceScope>,
       );
     case "canvas":
@@ -260,7 +260,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
     case "artifact":
       return (
         <AboveKeyboard>
-          <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />
+          <Home open={{ source: top.source, id: top.id, at: top.at }} upload={upload} setUpload={setUpload} />
         </AboveKeyboard>
       );
     case "library":

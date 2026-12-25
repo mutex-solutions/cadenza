@@ -37,6 +37,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:.5rem}a{color:var(--link)}` +
 	`pre,code{font:.85rem/1.5 var(--mono)}pre{background:var(--surface);border:1px solid var(--line);border-radius:.6rem;` +
 	`padding:.75rem;overflow:auto;white-space:pre}.part,.slot{margin:0 0 1.75rem}` +
+	`.page{border-top:1px solid var(--line);margin-top:2rem}.page>h2{font-size:1.25rem;margin:1.25rem 0 1rem}summary{cursor:pointer;font-weight:600;margin:0 0 .6rem}` +
 	`.callout{background:var(--surface);border-radius:.6rem;padding:.75rem .9rem}.tone-success{color:var(--good)}` +
 	`.tone-warning{color:var(--warn)}.tone-danger{color:var(--bad)}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}` +
 	`.checklist{list-style:none;padding:0}.checklist li{display:flex;gap:.5rem}` +

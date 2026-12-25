@@ -1,6 +1,6 @@
-import { artifactCards, followSessions } from "@cadenza/app-state";
+import { artifactCards, followSessions, postPages, type AddressPlace } from "@cadenza/app-state";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { agentLabel, shortAgo, type RowItem } from "@cadenza/app-state";
 import { useLibrary } from "../../app/shell";
@@ -20,17 +20,29 @@ import { AnsweredCard } from "./AnsweredCard";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { useArchive } from "./useArchive";
+import { PagesBar } from "./PagesBar";
+import { PickingBar } from "./PickingBar";
 import { OriginLine } from "./OriginLine";
 import { PutBack } from "./PutBack";
 import { RoundTabs } from "./RoundTabs";
 import { StateLines } from "./StateLines";
+import { UnreachedHead } from "./UnreachedHead";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
+import { useOpenAt } from "./useOpenAt";
+import { usePostPages } from "./usePostPages";
 import { useRememberOpened } from "./useRememberOpened";
 import { UnsentCard } from "./UnsentCard";
 import { useShownPost, useUnsent, useUnsentMark } from "./useWords";
+
+// With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
+// was gone and is back has none either.
+function shownError(failure: unknown, has: boolean): string {
+  const quiet = failure === undefined || (has && failure instanceof ApiError && (failure.offline || failure.kind === "not_found"));
+  return quiet ? "" : errorText(failure);
+}
 
 /**
  * One artifact: its header, round tabs, the agent's request cards, then the chosen round in the locked-down viewer.
@@ -39,6 +51,8 @@ import { useShownPost, useUnsent, useUnsentMark } from "./useWords";
 export function ArtifactScreen(props: {
   id: string;
   sourceName?: string;
+  /** The version and page a link names; another link is another object. */
+  at?: AddressPlace;
   /** A web page fills the screen, or no longer does. It must keep its identity. */
   onFullScreen?: (on: boolean) => void;
   bar: { onBack: () => void; sidebar?: { shown: boolean; toggle: () => void; needsYou: number } };
@@ -73,10 +87,7 @@ export function ArtifactScreen(props: {
 
   const offline = syncState.connection === "offline";
   const has = view !== undefined;
-  // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
-  // was gone and is back has none either.
-  const quiet = failure === undefined || (has && failure instanceof ApiError && (failure.offline || failure.kind === "not_found"));
-  const error = quiet ? "" : errorText(failure);
+  const error = shownError(failure, has);
 
   useEffect(() => {
     sync.openThread(props.id).catch(setFailure);
@@ -88,7 +99,7 @@ export function ArtifactScreen(props: {
     if (unreached && !offline) sync.openThread(props.id).then(() => setFailure(undefined), setFailure);
   }, [sync, props.id, unreached, offline]);
 
-  const all = view?.posts ?? [];
+  const all = useMemo(() => view?.posts ?? [], [view?.posts]);
   const latest = all[all.length - 1];
   // A new round arriving moves the tabs to it unless another round was picked, or something is being written here.
   const { shown, pick: setRound } = useShownPost(view, panel || !!picking || !!comment);
@@ -101,6 +112,8 @@ export function ArtifactScreen(props: {
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const archive = useArchive(props.id, () => void refresh());
   const kept = useKeptFiles(shown?.attachments);
+  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest });
+  useOpenAt(props.at, all, setRound, pages.goTo);
   const missing = notSaved(kept.notKept);
 
   const t = view?.thread;
@@ -114,36 +127,18 @@ export function ArtifactScreen(props: {
       <View testID="artifact-bar" style={around}>
         <ArtifactBar
           {...props.bar}
+          {...pages.bar(props.bar.onBack)}
           view={view}
           version={shown?.seq}
           onReply={() => setPanel(true)}
           onComment={shown ? () => setPicking(shown.id) : undefined}
           onChanged={() => void refresh()}
         />
+        <PagesBar nav={pages.nav} />
       </View>
-      {picking ? (
-        <Pressable
-          testID="picking"
-          accessibilityRole="button"
-          accessibilityLabel="Tap the part to comment on. Tap here to stop."
-          onPress={() => setPicking(null)}
-          style={[styles.picking, { backgroundColor: colors.accentSoft }]}
-        >
-          <Text style={[styles.note, { color: colors.accentInk }]}>Tap the part you want to comment on · Cancel</Text>
-        </Pressable>
-      ) : null}
+      {picking ? <PickingBar onCancel={() => setPicking(null)} /> : null}
       {!t && unreached ? (
-        <View testID="artifact-unreached" style={styles.head}>
-          {row?.title ? (
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-              {row.title}
-            </Text>
-          ) : null}
-          <Text style={[styles.meta, { color: colors.muted }]}>
-            Can&apos;t reach {props.sourceName ?? "the source"}, and this isn&apos;t saved on this phone. It opens here once the source is
-            back.
-          </Text>
-        </View>
+        <UnreachedHead title={row?.title} sourceName={props.sourceName} />
       ) : !t ? (
         <Text style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
           {error || (unavailable ? errorText(unavailable) : "Loading…")}
@@ -157,9 +152,9 @@ export function ArtifactScreen(props: {
             style={styles.fill}
             contentContainerStyle={full.on ? styles.whole : styles.content}
             scrollEnabled={!full.on}
-            onScroll={(e) => full.onScroll(e.nativeEvent.contentOffset.y)}
+            onScroll={(e) => pages.onScroll(e.nativeEvent.contentOffset.y)}
             scrollEventThrottle={64}
-            onContentSizeChange={full.onContentSizeChange}
+            onContentSizeChange={pages.onContentSizeChange}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             refreshControl={
@@ -258,6 +253,7 @@ export function ArtifactScreen(props: {
               openKept={(sha256) => void kept.openKept(sha256)}
               readKept={kept.readKept}
               pickFor={picking}
+              {...pages.viewer}
               full={full.on}
               onFull={full.set}
               onSpot={(postId, spot) => {
@@ -267,10 +263,22 @@ export function ArtifactScreen(props: {
             />
           </ScrollView>
           {view ? (
-            <ReplyPanel view={view} postId={shown?.id} visible={panel} onClose={() => setPanel(false)} onSent={() => void refresh()} />
+            <ReplyPanel
+              view={view}
+              postId={shown?.id}
+              visible={panel}
+              onClose={() => setPanel(false)}
+              onSent={() => void refresh()}
+              onShow={(postId, place) => {
+                setPanel(false);
+                setRound(postId);
+                pages.goTo(postId, place, "push");
+              }}
+            />
           ) : null}
           <CommentSheet
             target={comment}
+            post={all.find((p) => p.id === comment?.postId)}
             agent={t ? agentLabel(t.agent) : "the agent"}
             onClose={() => setComment(null)}
             onSent={() => void refresh()}
@@ -289,7 +297,6 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 40 },
   head: { paddingHorizontal: 16, paddingTop: 6 },
   note: { fontFamily: MONO, fontSize: 14, padding: 16 },
-  picking: { marginHorizontal: 16, borderRadius: 12 },
   crumb: { fontFamily: MONO, fontSize: 13, lineHeight: 24 },
   title: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 8 },
   meta: { fontFamily: MONO, fontSize: 13, lineHeight: 23, marginTop: 4 },

@@ -7,6 +7,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Added
 
+- Web, phone and public pages: a post with pages opens on its first page, with Contents and Find in this version,
+  links between pages, folded parts, Back to the exact place, an address for every page, and pins that name their page.
 - Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
   can dismiss it until the app starts again, and nothing is blocked.
 - **Put this version back**, on the web and the phone: open an earlier version from the version tabs of your canvas or an

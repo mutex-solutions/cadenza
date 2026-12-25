@@ -22,6 +22,30 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage('{"type":"height","px":"9"}')).toBeNull();
     expect(parseBridgeMessage('{"type":"height","px":5000000}')).toBeNull();
   });
+  it("takes a page move and a scroll from a paged post, and nothing that is not a page or a number", () => {
+    expect(parseBridgeMessage('{"type":"page","postId":"p_1","page":"plan","part":"checks","depth":2,"evil":1}')).toEqual({
+      type: "page",
+      postId: "p_1",
+      page: "plan",
+      part: "checks",
+      depth: 2,
+      contents: false,
+    });
+    expect(parseBridgeMessage('{"type":"page","postId":"p_1","page":"plan","part":"","depth":0}')).toEqual({
+      type: "page",
+      postId: "p_1",
+      page: "plan",
+      depth: 0,
+      contents: false,
+    });
+    expect(parseBridgeMessage('{"type":"page","postId":"p_1","page":"plan","depth":1,"contents":true}')).toMatchObject({ contents: true });
+    for (const bad of ['"page":"../x","depth":0', '"page":"plan","depth":-1', '"page":"plan"', '"page":"plan","part":"a/b","depth":0'])
+      expect(parseBridgeMessage(`{"type":"page","postId":"p_1",${bad}}`), bad).toBeNull();
+    expect(parseBridgeMessage('{"type":"scrollBy","px":-120.4}')).toEqual({ type: "scrollBy", px: -120 });
+    for (const bad of ['"x"', "null", "1e99"]) expect(parseBridgeMessage(`{"type":"scrollBy","px":${bad}}`), bad).toBeNull();
+    expect(jsCall("pageBack", "p_1")).toBe('window.__cz&&window.__cz.pageBack("p_1");true;');
+  });
+
   it("accepts full screen as on or off from the host page only", () => {
     const on = { type: "fullscreen", on: true };
     expect(parseBridgeMessage('{"type":"fullscreen","on":false,"evil":1}')).toEqual({ type: "fullscreen", on: false });

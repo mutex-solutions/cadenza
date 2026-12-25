@@ -27,6 +27,8 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "code-change": "Code change",
   "feature-demo": "Feature demo",
   progress: "Progress",
+  // A post laid out in pages without a template.
+  "@pages": "Pages",
 };
 
 /** A template id as the row names it: "Before & after"; an unknown id reads as words. */

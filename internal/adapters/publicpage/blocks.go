@@ -17,13 +17,27 @@ import (
 
 // viewData is a template attachment's data (internal/template View).
 type viewData struct {
-	Template string `json:"template"`
-	Slots    []struct {
-		Name  string          `json:"name"`
-		Block string          `json:"block"`
-		Label string          `json:"label"`
-		Value json.RawMessage `json:"value"`
-	} `json:"slots"`
+	Template string     `json:"template"`
+	Slots    []viewSlot `json:"slots"`
+	// Pages says which slots are on which page; none draws one list.
+	Pages []viewPage `json:"pages"`
+}
+
+type viewSlot struct {
+	Name  string          `json:"name"`
+	Block string          `json:"block"`
+	Label string          `json:"label"`
+	Value json.RawMessage `json:"value"`
+	// Heading is the part's own heading in a paged view, where Label also
+	// carries the page's title for readers without pages.
+	Heading string `json:"heading"`
+	Folded  bool   `json:"folded"`
+}
+
+type viewPage struct {
+	ID    string   `json:"id"`
+	Title string   `json:"title"`
+	Slots []string `json:"slots"`
 }
 
 // markdownValue is a markdown field: its source and this server's HTML.
@@ -39,21 +53,24 @@ type fileValue struct {
 }
 
 // slotsHTML draws a View's slots; base is the page's path, which serves
-// the copy's files under base/files/.
+// the copy's files under base/files/. A view with pages draws them one
+// after the other.
 func slotsHTML(raw json.RawMessage, base string) markup {
 	var v viewData
 	if json.Unmarshal(raw, &v) != nil {
 		return ""
 	}
 	var b strings.Builder
-	for _, s := range v.Slots {
-		label := s.Label
-		if label == "" {
-			label = s.Name
+	if !pagesHTML(&b, v, base) {
+		for _, s := range v.Slots {
+			label := s.Label
+			if label == "" {
+				label = s.Name
+			}
+			fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h3>%s</h3>`, esc(s.Block), esc(label))
+			blockHTML(&b, s.Block, s.Value, base)
+			b.WriteString("</div>")
 		}
-		fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h3>%s</h3>`, esc(s.Block), esc(label))
-		blockHTML(&b, s.Block, s.Value, base)
-		b.WriteString("</div>")
 	}
 	return markup(b.String())
 }

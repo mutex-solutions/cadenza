@@ -282,13 +282,22 @@ describe("what there is to share", () => {
     expect(newCopySync(false, 2, 2)).toBe(false);
   });
   it("has no version to share while every version is a question", () => {
-    expect(shareVersions([post(1, "note"), post(2, "options")])).toEqual({ latest: 1 });
+    expect(shareVersions([post(1, "note"), post(2, "options")])).toEqual({ version: 1, latest: 1 });
   });
   it("shares the version on screen, or the latest work when a question is on screen", () => {
     const posts = [post(1, "report"), post(2, "report"), post(3, "decision")];
     expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2 });
-    expect(shareVersions(posts, posts[2])).toEqual({ version: undefined, latest: 2 });
-    expect(shareVersions(posts)).toEqual({ version: undefined, latest: 2 });
+    expect(shareVersions(posts, posts[2])).toEqual({ version: 2, latest: 2 });
+    expect(shareVersions(posts)).toEqual({ version: 2, latest: 2 });
     expect(shareVersions([post(1, "decision")])).toEqual({});
+  });
+  it("counts the pages of the version it shares, not of the newest one or of the question on screen", () => {
+    const paged = (seq: number, n: number) => ({
+      seq,
+      attachments: [{ index: 0, data: { slots: [], pages: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: "", slots: [] })) } }],
+    });
+    const posts = [paged(1, 2), paged(2, 9), post(3, "decision")];
+    expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2, note: "All 2 pages are shared, also folded parts." });
+    expect(shareVersions(posts, posts[2])).toEqual({ version: 2, latest: 2, note: "All 9 pages are shared, also folded parts." });
   });
 });

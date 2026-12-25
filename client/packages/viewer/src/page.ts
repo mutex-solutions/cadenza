@@ -1,4 +1,5 @@
-import { RECENT_KEY, linkOpened, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
+import { RECENT_KEY, linkOpened, pagesOf, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
+import { pagesInAddress } from "./address.ts";
 import type { AttachmentView, PostViewer, ViewerOptions } from "./types.ts";
 
 type RenderPost = (container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions) => PostViewer;
@@ -15,9 +16,13 @@ export function bootPage(doc: Document, renderPost: RenderPost): boolean {
     const attachments = JSON.parse(data.textContent || "[]") as AttachmentView[];
     if (!Array.isArray(attachments) || attachments.length === 0) return false;
     const base = box.dataset.base ?? "";
-    renderPost(box, attachments, {
+    const first = attachments.map((a) => pagesOf(a.data)[0]?.id).find(Boolean);
+    // A copy holds every page; its address can name one of them.
+    const pages = first ? pagesInAddress({ first, viewer: () => viewer, missing: "Page not in this copy." }) : undefined;
+    const viewer: PostViewer = renderPost(box, attachments, {
       resolveFile: (sha) => Promise.resolve(`${base}/files/${encodeURIComponent(sha)}`),
       document: doc,
+      ...(pages ? { pages: pages.host } : {}),
     });
   } catch {
     box.replaceChildren();

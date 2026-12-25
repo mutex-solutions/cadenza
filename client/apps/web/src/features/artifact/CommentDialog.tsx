@@ -1,11 +1,28 @@
 import { useEffect } from "react";
-import { agentLabel, answerWords, commentRecipient, wordsKey, workVersion } from "@cadenza/app-state";
+import {
+  agentLabel,
+  answerWords,
+  commentRecipient,
+  placeFromQuery,
+  postPages,
+  postParts,
+  wordsKey,
+  workVersion,
+  type PostPart,
+} from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { GoesTo, orAskAgain, useGoes } from "./GoesTo.tsx";
 import type { Notify } from "./notify.ts";
 import type { AccessData } from "./useArtifactAccess.ts";
 import { WriteDialog } from "./WriteDialog.tsx";
+
+/** The parts of the page on screen, for a comment on one of them; none on a version without pages. */
+function partsOnPage(post: PostView): PostPart[] {
+  const pages = postPages(post);
+  const page = pages.find((p) => p.id === placeFromQuery(location.search)?.page) ?? pages[0];
+  return page ? postParts(post).filter((p) => p.spot.block && page.parts.includes(p.spot.block)) : [];
+}
 
 /** A comment on one version: it goes to the agent that made that version, or for your own version to the artifact's. */
 export function CommentDialog({
@@ -43,10 +60,12 @@ export function CommentDialog({
       hint={goes.to ? <GoesTo goes={goes} /> : `${by} reads it the next time it checks.`}
       action="Add comment"
       disabled={!goes.ready}
+      parts={partsOnPage(post)}
       onClose={onClose}
-      onSend={async (text) => {
+      onSend={async (text, part) => {
         const to = goes.session ? { session_id: goes.session } : {};
-        const body = { post_id: post.id, kind: "note", text, ...to };
+        const what = part ? { kind: "comment", text, spot: part.spot } : { kind: "note", text };
+        const body = { post_id: post.id, ...what, ...to };
         const out = await orAskAgain(() => client.call("add-reply", { body }), notify.changed);
         onClose();
         notify.done("Comment added", () => client.call("reply-take-back", { params: { id: out.reply } }));

@@ -1,4 +1,5 @@
 import type { LinkResolution } from "@cadenza/app-transport/api";
+import { addressPlace, parsePlace, placeSearch, placeTarget } from "../artifact/pages.ts";
 import { KIND_OF_PREFIX, PREFIX_OF_KIND, type LinkKind } from "./kinds.ts";
 
 /** A parsed Cadenza link: https://<host>/<a|p|s>/<id>. */
@@ -8,6 +9,14 @@ export interface ParsedLink {
   id: string;
   /** The canonical address: /t/ becomes /a/, the scheme is filled in. */
   url: string;
+  /** What the link names in it, as it goes after the address: a version and page (?…), or a copy's page (#…). */
+  place?: string;
+}
+
+function placeIn(u: URL, kind: LinkKind): string {
+  if (kind === "artifact") return placeSearch(addressPlace(u.search));
+  const place = parsePlace(u.hash);
+  return place ? `#${placeTarget(place)}` : "";
 }
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -29,7 +38,8 @@ export function parseLink(raw: string): ParsedLink | null {
   const id = parts[1] ?? "";
   if (!kind || parts.length !== 2 || !ID.test(id)) return null;
   const host = u.host.toLowerCase();
-  return { host, kind, id, url: `${u.protocol}//${host}/${PREFIX_OF_KIND[kind]}/${id}` };
+  const place = placeIn(u, kind);
+  return { host, kind, id, ...(place ? { place } : {}), url: `${u.protocol}//${host}/${PREFIX_OF_KIND[kind]}/${id}` };
 }
 
 /** The address of the Open in Cadenza button: the app opens it like a pasted link. */

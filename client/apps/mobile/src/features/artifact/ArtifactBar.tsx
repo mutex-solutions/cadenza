@@ -2,7 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { exportTitle, holdsOnlyQuestions, isOwnArtifact } from "@cadenza/app-state";
+import { exportTitle, holdsOnlyQuestions, isOwnArtifact, shareVersions } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -26,6 +26,8 @@ export function ArtifactBar(props: {
   view: ThreadView | undefined;
   /** The version on screen: Export as a file saves this one. */
   version?: number;
+  /** What the page on screen adds to the artifact's link, e.g. "?post=p_1&page=plan". */
+  linkQuery?: string;
   onBack: () => void;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
   onReply: () => void;
@@ -38,7 +40,8 @@ export function ArtifactBar(props: {
   const { sources, toast, nav } = useShell();
   const [menu, setMenu] = useState(false);
   const [access, setAccess] = useState<string | null>(null);
-  const [share, setShare] = useState<string | null>(null);
+  // Kept from when Share opened: a version that arrives meanwhile changes neither what is shared nor what is said about it.
+  const [share, setShare] = useState<{ id: string; version?: number; note?: string; linkQuery?: string } | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const t = props.view?.thread;
@@ -49,6 +52,15 @@ export function ArtifactBar(props: {
     setMenu(false);
     f();
   };
+  const posts = props.view?.posts ?? [];
+  function openShare() {
+    if (!t) return;
+    const { version, note } = shareVersions(
+      posts,
+      posts.find((p) => p.seq === props.version),
+    );
+    setShare({ id: t.id, version, note, linkQuery: props.linkQuery });
+  }
   async function setPublished(on: boolean) {
     if (!t) return;
     try {
@@ -102,10 +114,10 @@ export function ArtifactBar(props: {
               onPress={run(props.onComment)}
             />
           ) : null}
-          {holdsOnlyQuestions(props.view?.posts ?? []) ? (
+          {holdsOnlyQuestions(posts) ? (
             <Cell title={S.menu.nothingToShare} />
           ) : (
-            <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
+            <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(openShare)} />
           )}
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
           {t ? <StarItem id={t.id} onPick={() => setMenu(false)} /> : null}
@@ -145,11 +157,17 @@ export function ArtifactBar(props: {
       <SaveCopySheet from={copying && t ? { source: sourceId, id: t.id, title: t.title } : null} onClose={() => setCopying(false)} />
       <ExportSheet
         id={exporting}
-        title={exportTitle(t?.title || "Untitled", props.view?.posts ?? [], props.version)}
+        title={exportTitle(t?.title || "Untitled", posts, props.version)}
         version={props.version}
         onClose={() => setExporting(null)}
       />
-      <ShareSheet id={share} title={t?.title || "Untitled"} onClose={() => setShare(null)} />
+      <ShareSheet
+        {...share}
+        id={share?.id ?? null}
+        title={t?.title || "Untitled"}
+        latest={shareVersions(posts).latest}
+        onClose={() => setShare(null)}
+      />
     </View>
   );
 }
