@@ -167,7 +167,7 @@ func (a libraryStore) countShares(ctx context.Context, owner kernel.OwnerID, f l
 	if couldHaveShares(f) && len(f.Words) > 0 {
 		err := a.eachShare(ctx, owner, nil, 0, func(r sharedRow) bool {
 			n.Total++
-			if searchtext.StartsWords(r.title, f.Words) {
+			if searchtext.HasWords(r.title, f.Words) {
 				n.Matching++
 			}
 			return true
@@ -204,7 +204,7 @@ func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerI
 			return true
 		}
 		n.Total++
-		if !searchtext.StartsWords(r.title, q.Filter.Words) {
+		if !searchtext.HasWords(r.title, q.Filter.Words) {
 			return true
 		}
 		n.Matching++

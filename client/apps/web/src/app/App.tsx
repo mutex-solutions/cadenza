@@ -27,6 +27,7 @@ import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
+import { endSearches, hideOldSearches } from "./searchAddress.ts";
 import { untilLoaded } from "./staleChunks.ts";
 import { sendingFiles, useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
@@ -76,6 +77,7 @@ function SignedIn() {
 
   const resetSession = useCallback(async () => {
     remember(false);
+    endSearches();
     signedOut().then(
       (m) => m.dropTraces(),
       () => undefined,
@@ -146,6 +148,8 @@ function SignedIn() {
     window.addEventListener("storage", elsewhere);
     return () => window.removeEventListener("storage", elsewhere);
   }, [auth, check, resetSession, sync]);
+
+  useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
 
   useEffect(() => {
     if (auth !== "in") return;

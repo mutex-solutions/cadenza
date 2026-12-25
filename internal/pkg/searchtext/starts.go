@@ -2,10 +2,9 @@ package searchtext
 
 import "strings"
 
-// StartsWords is whether each of words starts a word of s, as the index of s
-// would find it. A search asks it of many titles, so for the usual ones, all
+// HasWords is whether s has each of words, as the index of s would find it. A search asks it of many titles, so for the usual ones, all
 // ASCII, it makes no index.
-func StartsWords(s string, words []string) bool {
+func HasWords(s string, words []string) bool {
 	index := ""
 	for _, w := range words {
 		if plainWord(w) && ascii(s) {
@@ -15,20 +14,18 @@ func StartsWords(s string, words []string) bool {
 			continue
 		}
 		if index == "" {
-			index = " " + Index(s)
+			index = Index(s)
 		}
-		if !strings.Contains(index, " "+w) {
+		if !Has(index, w) {
 			return false
 		}
 	}
 	return true
 }
 
-// startsWord is StartsWords for an ASCII s and one plainWord.
+// startsWord is HasWords for an ASCII s and one plainWord.
 func startsWord(s, w string) bool {
-	if len(w) > MaxWordRunes {
-		return false
-	}
+	w = w[:min(len(w), MaxWordRunes)] // as the index and Pieces cut it
 	for i := 0; i+len(w) <= len(s); i++ {
 		if (i == 0 || !inWord(s[i-1])) && strings.EqualFold(s[i:i+len(w)], w) {
 			return true

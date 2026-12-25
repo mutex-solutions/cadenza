@@ -35,6 +35,9 @@ const counts = (extra: Partial<LibraryCounts> = {}): LibraryCounts => ({
 describe("filters", () => {
   it("sends only what is set", () => {
     expect(toQuery(NO_FILTERS)).toEqual({});
+    // However long a pasted text is, and never half an emoji.
+    expect(new TextEncoder().encode(toQuery({ ...NO_FILTERS, q: "🚀".repeat(10_000) }).q)).toHaveLength(1024);
+    expect(toQuery({ ...NO_FILTERS, q: `fix ${"a".repeat(10_000)}` }).q).toBe(`fix ${"a".repeat(252)}`);
     const f = {
       ...NO_FILTERS,
       q: "  check ",

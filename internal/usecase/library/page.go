@@ -151,9 +151,13 @@ func ParseFilter(q Query) (Filter, error) {
 
 // SearchWords splits a search into words as the search index splits text
 // (searchtext). At most MaxWords are kept; a word longer than MaxWordRunes is
-// cut, which still matches as a prefix.
+// cut, which still matches as a prefix. A search with nothing the index holds
+// ("%") is looked for in names as it is; it must not count as no search.
 func SearchWords(q string) []string {
 	words := searchtext.Words(q)
+	if len(words) == 0 {
+		words = append(words, strings.Fields(searchtext.Lower(q))...)
+	}
 	return words[:min(len(words), MaxWords)]
 }
 
@@ -212,11 +216,11 @@ var foundOrder = map[string]int{librarydomain.FoundText: 0, librarydomain.FoundQ
 // then the reading order. Nil when no place has a word the title lacks.
 // A long place comes as several parts, which count as one.
 func PickFound(title string, words []string, parts []FoundPart) *Found {
-	shown := strings.Fields(searchtext.Index(title))
+	shown := searchtext.Index(title)
 	left := make([]bool, len(words))
 	some := false
 	for i, w := range words {
-		left[i] = !startsAny(shown, w)
+		left[i] = !searchtext.Has(shown, w)
 		some = some || left[i]
 	}
 	if !some {
@@ -267,13 +271,4 @@ func wholePlaces(parts []FoundPart) []FoundPart {
 		}
 	}
 	return out
-}
-
-func startsAny(words []string, prefix string) bool {
-	for _, w := range words {
-		if strings.HasPrefix(w, prefix) {
-			return true
-		}
-	}
-	return false
 }

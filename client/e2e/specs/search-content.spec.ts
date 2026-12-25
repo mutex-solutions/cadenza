@@ -83,3 +83,51 @@ test("a row found in the text opens the version with that text, also after a new
   await page.keyboard.press("u");
   await expect(row(page, "Move the tables")).toBeFocused();
 });
+
+test("a word inside Chinese text is found, and the search stays over a reload and Back", async ({ page }) => {
+  await post(claude, "Meeting", "我们在北京会议室讨论支付计划");
+  await post(codex, "Dinner", "ฉันกินข้าวแล้ว");
+  await search(page, "会议室");
+  await expect(row(page, "Meeting")).toContainText("Found in the text");
+  await expect(page.locator("[data-row]")).toHaveCount(1);
+  await page.reload();
+  const box = page.getByRole("searchbox", { name: "Find an artifact" });
+  await expect(box).toHaveValue("会议室");
+  await expect(page.locator("[data-row]")).toHaveCount(1);
+  await row(page, "Meeting").click();
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  // An artifact's address is copied and sent: your search is not in it.
+  expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+  await page.reload();
+  await page.goBack();
+  await expect(box).toHaveValue("会议室");
+  await expect(page.locator("[data-row]")).toHaveCount(1);
+  await box.fill("ข้าว");
+  await expect(row(page, "Dinner")).toBeVisible();
+  await box.fill("%");
+  await expect(page.getByText("Nothing matches “%”.")).toBeVisible();
+});
+
+test("the box keeps 256 letters of a pasted text, and an emoji is one letter", async ({ page }) => {
+  await search(page, "");
+  const box = page.getByRole("searchbox", { name: "Find an artifact" });
+  await box.focus();
+  await page.keyboard.insertText("🚀".repeat(257));
+  await expect(box).toHaveValue("🚀".repeat(256));
+});
+
+test("after you sign out in Settings, Back does not show what you searched for", async ({ page }) => {
+  // A session of its own: signing out ends it.
+  const { token: own } = await signInOwner(server.url);
+  await page.context().addCookies([{ name: sessionCookie, value: own, url: server.url }]);
+  await page.goto(server.url);
+  await page.getByRole("searchbox", { name: "Find an artifact" }).fill("private words");
+  await expect(page).toHaveURL(/q=private/);
+  await page.goto(`${server.url}/settings/server`);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const password = page.locator('input[type="password"]');
+  await expect(password).toBeVisible();
+  await page.goBack();
+  await expect(password).toBeVisible();
+  await expect(page).toHaveURL(`${server.url}/`);
+});

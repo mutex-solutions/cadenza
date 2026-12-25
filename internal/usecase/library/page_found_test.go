@@ -28,9 +28,11 @@ func TestPickFound(t *testing.T) {
 		parts []library.FoundPart
 		want  *library.Found
 	}{
-		"the title shows every word": {"Harbour plan", []string{"harb", "plan"}, []library.FoundPart{part(text, "p", "", true, true)}, nil},
-		"an accent in the title":     {"Kế hoạch", []string{"ke"}, []library.FoundPart{part(text, "p", "", true)}, nil},
-		"no place":                   {"Plan", []string{"vm0"}, nil, nil},
+		"the title shows every word":    {"Harbour plan", []string{"harb", "plan"}, []library.FoundPart{part(text, "p", "", true, true)}, nil},
+		"the title has the word inside": {"日本語テスト", []string{"本語テ"}, []library.FoundPart{part(text, "p", "", true)}, nil},
+		"signs only":                    {"Plan", []string{"%"}, nil, nil},
+		"an accent in the title":        {"Kế hoạch", []string{"ke"}, []library.FoundPart{part(text, "p", "", true)}, nil},
+		"no place":                      {"Plan", []string{"vm0"}, nil, nil},
 		"a place with only shown words": {"Harbour plan", []string{"harbour", "vm0"},
 			[]library.FoundPart{part(text, "p", "", true, false)}, nil},
 		"text": {"Plan", []string{"tide"}, []library.FoundPart{part(text, "p_2", "", true)}, &library.Found{In: text, Post: "p_2"}},

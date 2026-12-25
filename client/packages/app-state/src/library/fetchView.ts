@@ -3,6 +3,7 @@ import { ApiError, type Client } from "@cadenza/app-transport";
 import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
 import { boxKey, boxQuery } from "./boxKeys.ts";
 import type { GroupBy } from "./filters.ts";
+import { indexWords } from "./searchWords.ts";
 import { MAX_LIMIT, starredBeyond } from "./starred.ts";
 import { olderThan, withSessions, type Fresh, type LibraryView } from "./view.ts";
 
@@ -155,6 +156,15 @@ const TITLE_MAX = 200;
 export async function fetchRow(client: Lists, id: string): Promise<LibraryItem | undefined> {
   const { thread } = await client.call("thread-view", { params: { id } });
   if (!thread.title) return undefined;
-  const page = await client.call("library", { query: { q: [...thread.title].slice(0, TITLE_MAX).join(""), limit: MAX_LIMIT } });
-  return page.items.find((i) => i.id === id);
+  // A search for signs only ("???") finds nothing: such a title is looked for in the whole library.
+  const q = indexWords(thread.title).length ? [...thread.title].slice(0, TITLE_MAX).join("") : undefined;
+  // Many can share a title: every page is looked through.
+  for (let cursor: string | undefined, more = true; more;) {
+    const page: LibraryPage = await client.call("library", { query: { ...(q && { q }), limit: MAX_LIMIT, ...(cursor && { cursor }) } });
+    const row = page.items.find((i) => i.id === id);
+    if (row) return row;
+    more = !!page.next && page.next !== cursor;
+    cursor = page.next;
+  }
+  return undefined;
 }

@@ -24,6 +24,8 @@ func searchTests() map[string]func(*testing.T, Store) {
 		"LibraryHostileWords":  testLibraryHostileWords,
 		"SearchFollowsTitle":   testSearchFollowsTitle,
 		"SearchNonLatin":       testSearchNonLatin,
+		"SearchInsideRuns":     testSearchInsideRuns,
+		"SearchSigns":          testSearchSigns,
 		"SearchDecomposed":     testSearchDecomposed,
 		"SearchWithoutAccents": testSearchWithoutAccents,
 		"SearchPlaceNames":     testSearchPlaceNames,
@@ -97,7 +99,7 @@ func testSearchNonLatin(t *testing.T, s Store) {
 	createTitled(t, s, viet, jp, kana, zh, ko, ru, th, hi, plain)
 	checkSearches(t, s, owner, []search{
 		{"tiếng Việt", []string{viet}}, {"việt", []string{viet}}, {"VIỆT", []string{viet}}, {"files", []string{viet, plain}},
-		{"日本語", []string{jp}}, {"日本", []string{jp}}, {"テスト", []string{jp}}, {"本語", nil},
+		{"日本語", []string{jp}}, {"日本", []string{jp}}, {"テスト", []string{jp}}, {"本語", []string{jp}},
 		// A voiced kana is another letter, not an accent.
 		{"がぎ", []string{kana}}, {"か", nil}, {"かき", nil},
 		{"北京", []string{zh}}, {"草稿", []string{zh}},
@@ -105,6 +107,39 @@ func testSearchNonLatin(t *testing.T, s Store) {
 		// So is й.
 		{"йогурт", []string{ru}}, {"иогурт", nil}, {"ПЛАН", []string{ru}},
 		{"ที่ดี", []string{th}}, {"हिन्दी", []string{hi}},
+	})
+}
+
+// A word is found inside text that has no spaces between words; in other
+// scripts by its start only.
+func testSearchInsideRuns(t *testing.T, s Store) {
+	const (
+		viet, zh, jp = "Kế hoạch quý", "北京会议草稿", "東京サーバー設定"
+		th, ar, date = "ฉันกินข้าวแล้ว", "خطة الإطلاق", "2026年12月報告"
+	)
+	createTitled(t, s, viet, zh, jp, th, ar, date)
+	checkSearches(t, s, owner, []search{
+		{"会议", []string{zh}}, {"议", []string{zh}}, {"稿", []string{zh}}, {"京会议草", []string{zh}}, {"会草", nil}, {"京北", nil},
+		{"京", []string{zh, jp}}, {"サーバー", []string{jp}}, {"バー設", []string{jp}}, {"ハー", nil},
+		{"ข้าว", []string{th}}, {"กินข", []string{th}}, {"แล้ว", []string{th}}, {"ขาว", nil},
+		{"12月", []string{date}}, {"2026", []string{date}}, {"報告", []string{date}}, {"3月", nil},
+		{"hoach", []string{viet}}, {"hoạch", []string{viet}}, {"oach", nil},
+		{"الإطلاق", []string{ar}}, {"خط", []string{ar}}, {"طلاق", nil},
+	})
+}
+
+// An emoji is found like a letter. Signs the index doesn't hold find only the
+// names that have them, never everything.
+func testSearchSigns(t *testing.T, s Store) {
+	const launch, done, plain = "🚀 Launch", "Done ✅🔥 100%", "Weekly"
+	createTitled(t, s, launch, done, plain)
+	m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: "ci%box", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
+	must(t, s.Access().CreateMachine(ctx, m))
+	_, sID := seedOn(t, s, m.ID)
+	must(t, s.Library().CreateThread(ctx, library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: m.ID}, "Here", t0)))
+	checkSearches(t, s, owner, []search{
+		{"🚀", []string{launch}}, {"🔥", []string{done}}, {"✅", []string{done}}, {"🐢", nil}, {"done 🔥", []string{done}},
+		{"%", []string{"Here"}}, {"_", nil}, {"!!", nil}, {"‼️", nil}, {"100%", []string{done}}, {"  ", []string{launch, done, plain, "Here"}},
 	})
 }
 
@@ -209,7 +244,7 @@ func CheckOldSearch(t *testing.T, s Store) {
 	t.Helper()
 	const plan = "Kế hoạch Đà Nẵng"
 	checkSearches(t, s, owner, []search{{"kế", []string{plan}}, {"da nang", []string{plan}}, {"steps", []string{plan}},
-		{"báo cáo", []string{"Báo cáo"}}, {"bao", []string{"Báo cáo"}}, {"日本", []string{"日本語"}}, {"họp", []string{"日本語"}},
+		{"báo cáo", []string{"Báo cáo"}}, {"bao", []string{"Báo cáo"}}, {"日本", []string{"日本語"}}, {"本語", []string{"日本語"}}, {"họp", []string{"日本語"}},
 		{"pdf", []string{"日本語"}}, {"x", nil}})
 	th, err := s.Library().GetThread(ctx, owner, "t_1")
 	must(t, err)

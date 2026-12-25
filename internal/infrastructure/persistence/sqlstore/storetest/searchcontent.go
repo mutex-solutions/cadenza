@@ -5,6 +5,7 @@ package storetest
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -25,6 +27,8 @@ func searchContentTests() map[string]func(*testing.T, Store) {
 		"ContentNewestVersion": testContentNewestVersion,
 		"ContentPages":         testContentPages,
 		"ContentLongText":      testContentLongText,
+		"ContentInsideRuns":    testContentInsideRuns,
+		"ContentWholeWord":     testContentWholeWord,
 		"ContentHostileWords":  testContentHostileWords,
 		"ContentTakenBack":     testContentTakenBack,
 		"ContentUndelete":      testContentUndelete,
@@ -274,6 +278,78 @@ func testContentLongText(t *testing.T, s Store) {
 	}
 }
 
+// A word inside text without spaces is found and its place named, also when
+// the text needs several index rows and the word's pieces are in two of them.
+func testContentInsideRuns(t *testing.T, s Store) {
+	var b strings.Builder
+	for i := range 6000 {
+		b.WriteRune(rune('一' + 3*i))
+	}
+	long := newContent(t, s, owner, "Long")
+	long.version("会议，"+b.String()+"，会议室🚀", `{}`)
+	thai := newContent(t, s, owner, "Thai")
+	thai.version("", `{"body": "ฉันกินข้าวแล้ว"}`)
+	thai.question("明日の予定は？")
+	lib := libraryOver(s.Library())
+	for q, want := range map[string]map[string]string{
+		"会议室": {"Long": librarydomain.FoundText}, "议室": {"Long": librarydomain.FoundText}, "🚀": {"Long": librarydomain.FoundText},
+		"ข้าว": {"Thai": librarydomain.FoundText}, "予定": {"Thai": librarydomain.FoundQuestion}, "室议": {}, "%": {},
+	} {
+		page, err := lib.Library(ctx, owner, library.Query{Q: q})
+		must(t, err)
+		got := map[string]string{}
+		for _, it := range page.Items {
+			got[it.Title] = ""
+			if it.Found != nil {
+				got[it.Title] = it.Found.In
+			}
+		}
+		if !maps.Equal(got, want) || page.Counts.Matching != len(want) {
+			t.Errorf("search %q finds %v and counts %d, want %v", q, got, page.Counts.Matching, want)
+		}
+	}
+}
+
+// A word is whole in one place. Two places, or the title and a file's name,
+// that only together have its pairs of letters are neither listed nor
+// counted; one place that has it is, also beside such halves.
+func testContentWholeWord(t *testing.T, s Store) {
+	split := newContent(t, s, owner, "Split")
+	split.version("会议", `{}`)
+	split.question("议室")
+	titled := newContent(t, s, owner, "北京会议")
+	titled.post(library.Post{Attachments: []library.Attachment{{File: &media.FileRef{SHA256: sha('d'), Size: 1, Type: media.TypePNG, Name: "议室.png"}}}})
+	const stranger = kernel.OwnerID("o_2")
+	newContent(t, s, stranger, "Theirs").version("会议室", `{}`)
+	lib := libraryOver(s.Library())
+	check := func(q string, want ...string) {
+		t.Helper()
+		page, err := lib.Library(ctx, owner, library.Query{Q: q})
+		must(t, err)
+		got := []string{}
+		for _, it := range page.Items {
+			got = append(got, it.Title)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) || page.Counts.Matching != len(want) {
+			t.Errorf("search %q finds %v and counts %d, want %v", q, got, page.Counts.Matching, want)
+		}
+	}
+	check("会议室")
+	check("会议", "Split", "北京会议")
+	check("京会议", "北京会议")
+	// Two words may be in two places.
+	check("会议 议室", "Split", "北京会议")
+	whole := newContent(t, s, owner, "Whole")
+	whole.version("会议", `{}`)
+	whole.question("在会议室")
+	check("会议室", "Whole")
+	named := newContent(t, s, owner, "Named")
+	named.post(library.Post{Attachments: []library.Attachment{{File: &media.FileRef{SHA256: sha('e'), Size: 1, Type: media.TypePNG, Name: "会议室.png"}}}})
+	check("会议室", "Whole", "Named")
+}
+
 // No word, however written, reaches the engine's search syntax when the
 // places of a match are read.
 func testContentHostileWords(t *testing.T, s Store) {
@@ -287,10 +363,11 @@ func testContentHostileWords(t *testing.T, s Store) {
 			t.Errorf("word %q: %v", w, err)
 		}
 	}
-	found, err := s.Library().LibraryFound(ctx, owner, []string{c.th.ID}, []string{`harbour" OR "x`})
+	quoted := []string{`harbour" OR "x`}
+	found, err := s.Library().LibraryFound(ctx, owner, []string{c.th.ID}, quoted)
 	must(t, err)
-	if len(found) != 0 {
-		t.Errorf("a quoted word matched: %v", found)
+	if got := library.PickFound("Plain", quoted, found[c.th.ID]); got != nil {
+		t.Errorf("a quoted word matched: %+v", got)
 	}
 }
 
@@ -396,7 +473,7 @@ func testContentSlotNames(t *testing.T, s Store) {
 // A copy others sent is found by its title only: no search, list or count
 // reads its summary or text, also when an own artifact matches the same word.
 func testContentOfCopies(t *testing.T, s Store) {
-	c := sharedCopy(sharedCopySpec{id: "c_sent", title: "Sent plan", at: fixtureNow})
+	c := sharedCopy(sharedCopySpec{id: "c_sent", title: "Sent plan 北京会议室", at: fixtureNow})
 	c.Content.Summary = "harbour"
 	c.Content.Post.Summary = "lighthouse"
 	must(t, s.Sharing().CreateCopy(ctx, c))
@@ -406,7 +483,10 @@ func testContentOfCopies(t *testing.T, s Store) {
 	}
 	newContent(t, s, owner, "Mine").version("harbour", `{"body": "x"}`)
 	wantPlaces(t, s, owner, "harbour", map[string][]string{"Mine": {librarydomain.FoundText}})
-	wantPlaces(t, s, owner, "sent", map[string][]string{"Sent plan": {}})
+	// Its title follows the rules of every title: 会议室 is inside the run.
+	for _, q := range []string{"sent", "会议室"} {
+		wantPlaces(t, s, owner, q, map[string][]string{"Sent plan 北京会议室": {}})
+	}
 	counts, err := s.Library().LibraryCounts(ctx, owner, library.Filter{Words: library.SearchWords("harbour")})
 	must(t, err)
 	matching := 0

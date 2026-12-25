@@ -218,6 +218,7 @@ export {
   GROUP_OPTIONS,
   NO_FILTERS,
   WHO_OPTIONS,
+  clipSearch,
   hasBoxes,
   isFiltered,
   menuFilterCount,

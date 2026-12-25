@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { clipSearch } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
@@ -53,7 +54,7 @@ export function SearchBox({ q, loading }: { q: string; loading: boolean }) {
         onBlur={() => {
           pending.current = false;
         }}
-        onChange={(e) => set(e.target.value)}
+        onChange={(e) => set(clipSearch(e.target.value))}
       />
       {q ? (
         <button type="button" className="qx" aria-label={S.library.clearSearch} onClick={() => (set(""), input.current?.focus())}>

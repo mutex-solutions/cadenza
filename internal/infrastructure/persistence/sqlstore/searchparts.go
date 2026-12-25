@@ -74,27 +74,9 @@ func AgentReplyParts(replyID, text string) []SearchPart {
 func parts(kind, ref string, places []place) []SearchPart {
 	var out []SearchPart
 	for _, pl := range places {
-		for _, words := range cut(searchtext.Index(strings.Join(pl.text, " ")), MaxPartWords) {
+		for _, words := range searchtext.IndexParts(strings.Join(pl.text, " "), MaxPartWords) {
 			out = append(out, SearchPart{Kind: kind, Ref: ref, PageID: pl.pageID, PageTitle: pl.pageTitle, Pos: len(out), Words: words})
 		}
-	}
-	return out
-}
-
-// cut splits words at spaces into pieces of at most limit bytes. No word is
-// longer than a piece (searchtext.MaxWordRunes).
-func cut(words string, limit int) []string {
-	var out []string
-	for len(words) > limit {
-		at := strings.LastIndexByte(words[:limit+1], ' ')
-		if at <= 0 {
-			break
-		}
-		out = append(out, words[:at])
-		words = words[at+1:]
-	}
-	if words != "" {
-		out = append(out, words)
 	}
 	return out
 }

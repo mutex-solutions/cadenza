@@ -13,6 +13,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -24,8 +25,8 @@ type Execer interface {
 
 // PartsVector is the Postgres search document of an index row. It must stay
 // exactly the expression of the search_parts_words index
-// (schema/postgres/0065_search_parts.sql).
-const PartsVector = `array_to_tsvector(string_to_array(p.words, ' '))`
+// (schema/postgres/0066_search_letters.sql).
+const PartsVector = `search_parts_vector(p.words)`
 
 func bind(d Dialect, query string) string { return (&sqlBuilder{d: d}).finish(query) }
 
@@ -280,46 +281,60 @@ func closeRows(rows *sql.Rows) error {
 	return err
 }
 
-// contentMatch is the artifact having a place with a word that starts with
-// part, which holds no ASCII but letters and digits (see indexMatch).
-func (b *sqlBuilder) contentMatch(owner, part string) string {
-	if b.d == SQLite {
-		// One index row per artifact, numbered like the title index.
-		return "t.search_key IN (SELECT rowid FROM search_parts_fts WHERE search_parts_fts MATCH " + b.arg(`"`+part+`"*`) + ")"
+// contentMatch is the artifact having a place with, for each piece, a word
+// that starts with it (see textMatch).
+func (b *sqlBuilder) contentMatch(owner string, pieces []string) string {
+	if b.d == Postgres {
+		return "t.id IN (SELECT p.thread_id FROM search_parts p WHERE p.owner_id = " + b.same(owner) + " AND " + b.partMatch(pieces) + ")"
 	}
-	return "t.id IN (SELECT p.thread_id FROM search_parts p WHERE p.owner_id = " + b.same(owner) + " AND " + b.partMatch(part) + ")"
+	// One index row per artifact, numbered like the title index.
+	if len(pieces) == 1 {
+		return "t.search_key IN (SELECT rowid FROM search_parts_fts WHERE search_parts_fts MATCH " + b.arg(allStart(b.d, pieces)) + ")"
+	}
+	// That row doesn't say whether the pieces are in one place: the words of
+	// the artifacts it gives are read, about 40 µs for a long text.
+	return "t.id IN (SELECT p.thread_id FROM search_parts_fts CROSS JOIN search_keys k ON k.key = search_parts_fts.rowid" +
+		" CROSS JOIN search_parts p ON p.owner_id = " + b.same(owner) + " AND p.thread_id = k.thread_id" +
+		" WHERE search_parts_fts MATCH " + b.arg(allStart(b.d, pieces)) + " AND " + b.partMatch(pieces) + ")"
 }
 
-// partMatch is the index row p having a word that starts with part.
-func (b *sqlBuilder) partMatch(part string) string {
-	if b.d == Postgres {
-		return PartsVector + " @@ CAST(" + b.arg("'"+part+"':*") + " AS tsquery)"
+// partMatch is the index row p having, for each piece, a word that starts
+// with it. All pieces of a word are in one row (searchtext.IndexParts).
+func (b *sqlBuilder) partMatch(pieces []string) string {
+	if len(pieces) == 0 {
+		return "1 = 0"
 	}
-	// The SQLite index knows artifacts, not places: the words of the few
-	// places of a page are read. A part has no LIKE wildcard in it.
-	return "(' ' || p.words) LIKE " + b.arg("% "+part+"%")
+	if b.d == Postgres {
+		return PartsVector + " @@ CAST(" + b.arg(allStart(b.d, pieces)) + " AS tsquery)"
+	}
+	// The SQLite index knows artifacts, not places: the words are read.
+	return b.startIn("p.words", pieces)
+}
+
+// startIn is the words in col having, for each piece, one that starts with
+// it.
+func (b *sqlBuilder) startIn(col string, pieces []string) string {
+	find := "instr"
+	if b.d == Postgres {
+		find = "strpos"
+	}
+	conds := make([]string, len(pieces))
+	for i, p := range pieces {
+		conds[i] = find + "(' ' || " + col + ", " + b.arg(" "+p) + ") > 0"
+	}
+	return strings.Join(conds, " AND ")
 }
 
 // LibraryFoundSQL reads, for the given artifacts of the owner, every place
 // that matches at least one of the words, with a 0 or 1 per word after the
-// place's columns. A word is split as textMatch splits it, and every piece
-// must match the same place.
+// place's columns.
 func LibraryFoundSQL(d Dialect, owner string, ids, words []string) (string, []any) {
 	b := &sqlBuilder{d: d}
 	flags := make([]string, len(words))
 	names := make([]string, len(words))
 	for i, w := range words {
-		pieces := library.SearchWords(w)
-		conds := make([]string, len(pieces))
-		for j, p := range pieces {
-			conds[j] = b.partMatch(p)
-		}
-		cond := "1 = 0"
-		if len(conds) > 0 {
-			cond = strings.Join(conds, " AND ")
-		}
 		names[i] = "m" + strconv.Itoa(i)
-		flags[i] = boolean(cond) + " AS " + names[i]
+		flags[i] = boolean(b.partMatch(searchtext.Pieces(w))) + " AS " + names[i]
 	}
 	query := `SELECT x.thread_id, x.kind, x.ref, x.page_id, x.page_title, x.pos, ` + strings.Join(prefixed("x.", names), ", ") + `
 FROM (SELECT p.thread_id, p.kind, p.ref, p.page_id, p.page_title, p.pos, p.key, ` + strings.Join(flags, ", ") + `

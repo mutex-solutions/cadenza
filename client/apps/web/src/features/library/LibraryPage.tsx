@@ -16,6 +16,7 @@ import { useAllCounts } from "./allCounts.ts";
 import { useLibrary } from "./useLibrary.ts";
 import { useRecent } from "./useRecent.ts";
 import { useRequestsWait } from "../sharing/requestsWait.ts";
+import { useSearchAddress } from "./useSearchAddress.ts";
 import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
@@ -29,6 +30,7 @@ const ROW_FIRST = ".lib-main [data-keylist] [data-row][tabindex='0'], .lib-main 
 
 /** The landing page: the full-page library. */
 export default function LibraryPage() {
+  useSearchAddress();
   const state = useLibrary();
   const counts = useAllCounts(state);
   const recent = useRecent();

@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
+import { navigate } from "../../app/router.tsx";
+import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
@@ -45,6 +47,128 @@ describe("full-page library", () => {
     for (const name of ["Accept this time", "Always accept", "Decline", "Block and report"]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
+  });
+
+  it("keeps the search in the address, so a reload brings it back", async () => {
+    const { services } = makeServices(routes);
+    const first = renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "kế hoạch 100%" } });
+    expect(new URLSearchParams(location.search).get("q")).toBe("kế hoạch 100%");
+    const address = location.href;
+    first.unmount();
+    history.replaceState(null, "", address);
+
+    const { services: again, f } = makeServices(routes);
+    renderWith(<LibraryPage />, again);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("kế hoạch 100%");
+    await waitFor(() => expect(again.library.getState().ready).toBe(true));
+    // The first page asked for is already the search's.
+    expect(queries(f)[0]?.get("q")).toBe("kế hoạch 100%");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    expect(location.pathname + location.search).toBe("/");
+  });
+
+  it("keeps a search over a click on the library's name, and takes the one Back leads to", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    fireEvent.change(input, { target: { value: "plan" } });
+    fireEvent.click(document.querySelector<HTMLElement>("a.brand")!);
+    expect(input.value).toBe("plan");
+    expect(location.search).toBe("?q=plan");
+    history.replaceState(null, "", "/?q=older");
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(input.value).toBe("older");
+  });
+
+  it("keeps the page and what you typed when the browser takes no more address changes for now", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    vi.useFakeTimers();
+    const put = vi.spyOn(history, "replaceState");
+    try {
+      fireEvent.change(input, { target: { value: "pl" } });
+      put.mockImplementation(() => {
+        throw new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
+      });
+      vi.advanceTimersByTime(1000);
+      fireEvent.change(input, { target: { value: "pla" } });
+      fireEvent.change(input, { target: { value: "plan" } });
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(input.value).toBe("plan");
+      expect(location.search).toBe("?q=pl");
+      put.mockRestore();
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(input.value).toBe("plan");
+      expect(location.search).toBe("?q=plan");
+    } finally {
+      put.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("changes the address a few times a second at most while a key is held", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    vi.useFakeTimers();
+    const put = vi.spyOn(history, "replaceState");
+    try {
+      // 10 seconds of a held key. Safari takes 100 changes in that time, and opening an artifact is one of them.
+      for (let n = 1; n <= 250; n++) {
+        fireEvent.change(input, { target: { value: "a".repeat(n) } });
+        act(() => void vi.advanceTimersByTime(40));
+      }
+      expect(put.mock.calls.length).toBeLessThan(50);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(location.search).toBe(`?q=${"a".repeat(250)}`);
+    } finally {
+      put.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the whole search in the address when you go on right after typing", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    const input = await screen.findByRole("searchbox");
+    vi.useFakeTimers();
+    let left = "";
+    const push = vi.spyOn(history, "pushState").mockImplementation(() => void (left = location.search));
+    try {
+      fireEvent.change(input, { target: { value: "p" } });
+      fireEvent.change(input, { target: { value: "plan" } });
+      expect(location.search).toBe("?q=p");
+      act(() => navigate("/settings"));
+      expect(left).toBe("?q=plan");
+    } finally {
+      push.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't take a search from before a sign-out, but one somebody opens", async () => {
+    history.replaceState(null, "", "/?q=opened");
+    const first = renderWith(<LibraryPage />, makeServices(routes).services);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("opened");
+    const entry = history.state as unknown;
+    endSearches();
+    first.unmount();
+    history.replaceState(entry, "", "/?q=opened");
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
+    expect(location.search).toBe("");
+  });
+
+  it("leaves no search in the address when you sign out", async () => {
+    const { services } = makeServices(routes);
+    const view = renderWith(<LibraryPage />, services);
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "private words" } });
+    expect(location.search).toBe("?q=private+words");
+    view.unmount();
+    expect(location.search).toBe("");
   });
 
   it("moves from search to the first result on ArrowDown", async () => {

@@ -188,5 +188,6 @@ test("with single-key shortcuts off, letters do nothing; ctrl keys, the arrows, 
   await press(page, "Space");
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await press(page, "g", "l");
-  await expect.poll(() => path(page)).toBe("/");
+  // The search from before is still there, and in the address.
+  await expect.poll(() => path(page)).toBe("/?q=Webhook+outage");
 });

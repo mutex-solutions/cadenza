@@ -66,9 +66,20 @@ export function canGoBack(): boolean {
   return depth() > 0;
 }
 
+let leaving: (() => void) | undefined;
+
+/** Does something just before `navigate` leaves this address, while it still is the current one. Returns what takes it back. */
+export function beforeLeaving(f: () => void): () => void {
+  leaving = f;
+  return () => {
+    if (leaving === f) leaving = undefined;
+  };
+}
+
 /** Goes to an address in the app without reloading; Back and Forward work. */
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
+  leaving?.();
   if (opts.replace) history.replaceState(history.state, "", to);
   else history.pushState({ depth: depth() + 1, from: location.pathname }, "", to);
   window.scrollTo?.(0, 0);

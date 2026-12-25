@@ -441,6 +441,30 @@ describe("shell", () => {
     expect(services.library.getState().counts).toBeUndefined();
   });
 
+  it("takes your search out of the address that Back leads to after signing out", async () => {
+    const { services } = makeServices({
+      ...signedIn,
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/notifications": () => ({ body: { items: [] } }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
+    renderWith(<App />, services);
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "private words" } });
+    expect(location.search).toBe("?q=private+words");
+    const entry = history.state as unknown;
+    act(() => navigate("/settings/server"));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    // What Back does: the library's entry is the current one again.
+    history.replaceState(entry, "", "/?q=private+words");
+    act(() => void dispatchEvent(new PopStateEvent("popstate")));
+    expect(location.pathname + location.search).toBe("/");
+    // An address somebody opens at sign-in is theirs.
+    history.replaceState(null, "", "/?q=opened");
+    act(() => void dispatchEvent(new PopStateEvent("popstate")));
+    expect(location.search).toBe("?q=opened");
+  });
+
   it("resets the library after logout so the next account fetches its own rows", async () => {
     history.replaceState(null, "", "/settings/server");
     let phase: "a" | "b" = "a";
