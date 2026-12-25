@@ -45,8 +45,8 @@ var rowRules = append([]rule{
 		why: "the text of copies removed more than 7 days ago is deleted for good (changelog)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copy_recipients\.opened_at$`), kind: changed, when: func(d difference) bool { return d.is == "0" },
 		why: "an opening counts only while the person always accepts from the sender, as the sender saw it (migration 38)"},
-	{by: "v0.3.8", where: regexp.MustCompile(`^threads\.(title|block)_words$`), kind: changed, when: func(d difference) bool { return spaceless.MatchString(d.was) },
-		why: "search finds Chinese, Japanese and Thai words anywhere in a title (migration 66)"},
+	{by: "v0.3.8", where: regexp.MustCompile(`^threads\.(title|block)_words$`), kind: changed, when: newWords,
+		why: "search finds emoji, and Chinese, Japanese and Thai words anywhere in a title (migration 66)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 }, volatileRows...)
 
@@ -63,6 +63,19 @@ var searchedRows = append([]rule{
 
 // spaceless are letters of languages written without spaces between words.
 var spaceless = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]`)
+
+var letterOrDigit = regexp.MustCompile(`[\p{L}\p{N}]`)
+
+// newWords says that a title's words changed only as migration 66 makes them:
+// text without spaces is cut anew, and elsewhere only signs were added.
+func newWords(d difference) bool {
+	if spaceless.MatchString(d.was) {
+		return true
+	}
+	was, is := strings.Fields(d.was), strings.Fields(d.is)
+	kept := !slices.ContainsFunc(was, func(w string) bool { return !slices.Contains(is, w) })
+	return kept && !slices.ContainsFunc(is, func(w string) bool { return !slices.Contains(was, w) && letterOrDigit.MatchString(w) })
+}
 
 // noMaker explains the maker's name that is gone from received copies, and only from those.
 const noMaker = "a shared copy no longer says who or which agent made it (changelog)"

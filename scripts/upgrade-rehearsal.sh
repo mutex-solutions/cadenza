@@ -137,9 +137,11 @@ tab=
 
 # Both engines run at the same time, each with its own data and addresses.
 rehearse() {
-  local engine=$1 args=()
+  local engine=$1 args=() store=()
   if [ "$engine" = postgres ]; then
-    docker run -d --rm --name "$pg" -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=cadenza postgres:18 >/dev/null
+    # In memory when the rest of the data is.
+    [ "$(stat -f -c %T "$work")" != tmpfs ] || store=(--tmpfs /var/lib/postgresql)
+    docker run -d --rm --name "$pg" "${store[@]}" -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=cadenza postgres:18 >/dev/null
     # The image starts a private server first; only the final one listens on TCP.
     for _ in $(seq 120); do docker exec "$pg" pg_isready -q -h 127.0.0.1 -U postgres && break; sleep 0.5; done
     args=(-postgres "postgres://postgres:cadenza@$(docker port "$pg" 5432/tcp | head -1)")

@@ -267,7 +267,7 @@ func (r *run) changeEarly(ctx context.Context, owner *person, late []mark) strin
 		"attachments": []obj{{"template": "progress", "data": obj{"summary": "Có " + postedEarly}}}})
 	r.write(ctx, owner, late[0].artifact, "Viết sớm", joined("Bản mới.", writtenEarly))
 	posts := r.do(ctx, owner.token, "GET", "/threads/"+late[1].artifact, nil).list("posts")
-	r.do(ctx, owner.token, "POST", "/replies", obj{"post_id": posts[len(posts)-1].str("id"), "kind": "comment", "text": "Xem " + commentedEarly})
+	r.do(ctx, owner.token, "POST", "/replies", obj{"post_id": posts[len(posts)-1].str("id"), "kind": "note", "text": "Xem " + commentedEarly})
 	r.do(ctx, owner.token, "DELETE", "/artifacts/"+late[2].artifact, nil)
 	r.must(ctx, r.cli, r.oldCLI, cliSession, "post", "--title", "CLI cũ lúc máy chủ đang đọc", "--new", "--template", "progress", "--data", `{"summary":"sớm"}`)
 	r.must(ctx, r.cli, r.oldCLI, cliSession, "list")
