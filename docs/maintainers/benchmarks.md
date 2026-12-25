@@ -132,7 +132,7 @@ the quick tier reports p99 and gates on p50 and p95 (issue #38).
   regression persists. A slowdown of every action's p50 is not the tail's job:
   the quick tier gates p50 and p95 on every pull request. On a failure it opens an issue "Nightly
   benchmarks: p99 regression" (or comments on the open one) with the actions
-  and numbers.
+  and numbers. A night whose budgets failed is compared too.
 
 The job also fails when runs are lost: if either side has fewer than five
 results (when main has the benchmark), or when an action could not even be
