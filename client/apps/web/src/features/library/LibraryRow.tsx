@@ -101,7 +101,9 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
   const access = accessLabel(item);
   const verdict = done ? S.library.done : rowVerdict(item);
   const what = rowLine(item);
-  const place = agentInHeading || isOwn(item) ? "" : item.machine;
+  // "Agents on macbook" names the computer already.
+  const named = !need && !verdict && item.access?.mode === "machine" && item.access.machine === item.machine;
+  const place = agentInHeading || isOwn(item) || named ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
   const { recent, source } = useServices();
   const newLabel = rowNewLabel(item, useRecent().entries, source?.id ?? "");

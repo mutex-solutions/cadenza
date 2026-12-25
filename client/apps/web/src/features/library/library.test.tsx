@@ -49,6 +49,38 @@ describe("full-page library", () => {
     }
   });
 
+  it("says what a filter shows right under the chips, and leaves share requests out of Archived", async () => {
+    const from = { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" };
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByText(/Alex Le wants to share a post/);
+    act(() => services.library.setFilters((x) => ({ ...x, need: true })));
+    const line = await screen.findByRole("button", { name: "Remove Needs you" });
+    const request = screen.getByText(/Alex Le wants to share a post/);
+    expect(line.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => services.library.setFilters((x) => ({ ...x, need: false, also: ["archived"] })));
+    expect(screen.queryByText(/Alex Le wants to share a post/)).toBeNull();
+  });
+
+  it("names a computer once on a row that its agents can read", async () => {
+    const access = { mode: "machine", machine: "macbook", grants: 0 };
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        libPage([
+          libItem("t1", { title: "Notes", machine: "macbook", starred: true, access } as never),
+          libItem("t2", { title: "Plan", machine: "vm0", starred: true, access } as never),
+        ]),
+    });
+    const { container } = renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Notes/ });
+    const places = (id: string) => container.querySelector(`[data-row="${id}"] .place`)?.textContent;
+    expect([places("t1"), places("t2")]).toEqual([undefined, "vm0"]);
+  });
+
   it("keeps the search in the address, so a reload brings it back", async () => {
     const { services } = makeServices(routes);
     const first = renderWith(<LibraryPage />, services);

@@ -17,7 +17,6 @@ async function doubleText(page: Page) {
 /**
  * What reaches past the right edge of the screen or of the open dialog, is cut by its own box without an ellipsis, or
  * is a settings row's text squeezed to a few letters a line or a list squeezed to no height.
- * The filter line is left out: it scrolls sideways by design.
  */
 const cut = (page: Page) =>
   page.evaluate(() => {
@@ -27,7 +26,7 @@ const cut = (page: Page) =>
     const edge = root === document.body ? document.documentElement.clientWidth : root.getBoundingClientRect().right;
     if (document.documentElement.scrollWidth > innerWidth) found.add(`the page is ${document.documentElement.scrollWidth} px wide`);
     for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
-      if (el.closest("svg, option, .sr-only, .cz-body, .chips") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      if (el.closest("svg, option, .sr-only, .cz-body") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
         continue;
       const box = el.getBoundingClientRect();
       const style = getComputedStyle(el);
@@ -142,6 +141,22 @@ peopleTest("Shared with you and a share request fit at 200 % text", async ({ app
   expect.soft(await cut(page)).toEqual([]);
   await app.gotoLibrary();
   await expect(app.button("Accept this time")).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+test("both answers to an agent's publish request fit at 200 % text", async ({ page }) => {
+  await page.route("**/api/v1/publish-requests**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: "p1", artifact_id: "a1", title: "Checkout", agent: "codex", dest: "host", host: "Home", version: 1, status: "pending" },
+        ],
+      },
+    }),
+  );
+  await page.goto("/shared");
+  await expect(page.getByRole("button", { name: "Allow publishing" })).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });

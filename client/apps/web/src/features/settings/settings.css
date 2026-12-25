@@ -36,6 +36,7 @@
 .set-cells + .set-box,
 .set-box + .set-cells,
 .set-seg + .set-cells,
+.set-hint + .set-cells,
 .set-section + .set-cells {
   margin-top: 0.75rem;
 }

@@ -1,6 +1,6 @@
 /* Share requests at the top of the library: compact pencil cards. */
 .share-reqs {
-  margin: 1rem 0 0.25rem;
+  margin: 0.5rem 0 0.25rem;
 }
 /* They show together with the rows, so "Loading…" stays where it is. */
 .lib-main:has(> p.lib-msg) .share-reqs {
@@ -15,10 +15,10 @@
 }
 .share-reqs-h h2 {
   margin: 0;
-  font: 700 1rem/1.375rem var(--mono);
+  font: 700 1rem/1.375rem var(--ui);
 }
 .share-reqs-h span {
-  font: 400 0.8125rem/1.125rem var(--mono);
+  font: 400 0.8125rem/1.125rem var(--ui);
   color: var(--muted);
 }
 .share-list {
@@ -75,7 +75,7 @@
 /* Deny and Allow beside an agent's publish request. */
 .pub-acts {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 /* The agent's reason: a quote of its own, wrapped anywhere so one long word can't widen the page. */

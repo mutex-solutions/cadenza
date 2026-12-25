@@ -118,7 +118,6 @@ export default function SharedPage() {
             Everyone
           </Button>
         )}
-        <PublishRequests />
         {requests.length > 0 && (
           <section className="set-section" aria-labelledby="sh-requests">
             <h2 id="sh-requests" className="set-lbl">
@@ -142,6 +141,7 @@ export default function SharedPage() {
             </li>
           )}
         </ul>
+        <PublishRequests />
         {removing && items && remove && (
           <RemoveDialog id={removing} listed={accepted.find((i) => i.id === removing)} onRemove={remove} onClose={() => setRemoving("")} />
         )}

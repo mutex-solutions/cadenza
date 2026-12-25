@@ -144,7 +144,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
     toast(text, () => recent.restore(before));
   };
   const showingRecent = opened.showing;
-  const requests = view.query.trim() || showingRecent || signedOut.length ? [] : shares.requests;
+  const archived = state.filter.also.includes("archived");
+  const requests = view.query.trim() || showingRecent || archived || signedOut.length ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   // No source has given its saved library or the server's yet.

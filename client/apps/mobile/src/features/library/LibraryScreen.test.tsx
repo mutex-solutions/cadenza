@@ -367,6 +367,13 @@ describe("LibraryScreen share requests", () => {
     expect(screen.getByTestId("share-row-c1")).toBeTruthy();
   });
 
+  it("leaves requests out of Archived", async () => {
+    const { library } = await withRequests({ shared: () => ({ items: [request] }) });
+    await screen.findByTestId("share-row-c1");
+    await act(() => library.emit({ filter: { ...EMPTY_FILTER, also: ["archived"] } }));
+    expect(screen.queryByTestId("share-row-c1")).toBeNull();
+  });
+
   it("keeps requests out of artifact search and restores them on clear", async () => {
     await withRequests({ shared: () => ({ items: [request] }) });
     await screen.findByTestId("share-row-c1");

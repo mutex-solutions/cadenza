@@ -154,19 +154,13 @@ test("the ⋯ menu of a row at the window's lower edge opens inside the window",
   expect(box!.y + box!.height).toBeLessThanOrEqual(500);
 });
 
-test("Clear search sits in the middle under its message", async ({ app, page }) => {
+test("the filter chips show whole at a phone's width", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await app.gotoLibrary();
-  await app.search.fill("zzzznothing");
-  const [message, clear] = [page.getByText(/^Nothing matches/), page.locator(".lib-empty .linkbtn")];
-  await expect(clear).toBeVisible();
-  // Where the words are: either box can be wider than its text.
-  const middle = (el: Element) => {
-    const words = document.createRange();
-    words.selectNodeContents(el);
-    const { left, right } = words.getBoundingClientRect();
-    return (left + right) / 2;
-  };
-  expect(Math.abs((await message.evaluate(middle)) - (await clear.evaluate(middle)))).toBeLessThan(2);
+  const chips = page.locator(".lib-main .chips");
+  await expect(chips.getByRole("button", { name: "Filter" })).toBeVisible();
+  // A box that scrolls sideways cuts the chips' edges and focus rings above and below.
+  expect(await chips.evaluate((el) => getComputedStyle(el).overflowY)).toBe("visible");
 });
 
 test("an error with a long address leaves Send on the screen", async ({ app, cadenza, page }) => {

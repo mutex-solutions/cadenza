@@ -34,7 +34,7 @@ export default function LibraryPage() {
   const state = useLibrary();
   const counts = useAllCounts(state);
   const recent = useRecent();
-  const showsRequests = !recent.showing && !state.filters.q.trim();
+  const showsRequests = !recent.showing && !state.filters.q.trim() && !state.filters.also.includes("archived");
   const [waiting, answered] = useRequestsWait(useServices().client, showsRequests);
   useEnterList(ROW_FIRST, ROWS);
   return (
@@ -63,6 +63,7 @@ export default function LibraryPage() {
           <RecentList compact={false} q={state.filters.q} />
         ) : (
           <>
+            <ResultLine state={state} />
             {showsRequests && (
               <>
                 <Suspense fallback={null}>
@@ -73,10 +74,9 @@ export default function LibraryPage() {
                 </Suspense>
               </>
             )}
-            <ResultLine state={state} />
             <NewPill state={state} />
             {waiting && <p className="muted lib-msg lib-wait">{S.app.loading}</p>}
-            <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />
+            <LazyWelcome empty={state.ready && !state.error && (state.counts?.total ?? state.items.length) === 0} />
             <SourceList />
             <SourceBands compact={false} homeState={state} home={(shut) => <LibraryList state={state} compact={false} shut={shut} />} />
           </>
