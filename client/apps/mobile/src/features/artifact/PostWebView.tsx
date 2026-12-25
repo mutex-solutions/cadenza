@@ -96,6 +96,19 @@ function isHostLoad(url: string, serverUrl: string): boolean {
   return url === "about:blank" || url === "about:srcdoc" || url === serverUrl || url === `${serverUrl}/`;
 }
 
+/** What the reader chose before for single web pages; null until they are read, and the page is built after that. */
+function useKeptLooks(): PageLooks | null {
+  const [looks, setLooks] = useState<PageLooks | null>(null);
+  useEffect(() => {
+    let live = true;
+    void readPageLooks(secureStore).then((kept) => live && setLooks(kept));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return looks;
+}
+
 /**
  * Shows posts with the shared viewer, as tall as its content, so the screen's one scroll view scrolls it with everything
  * above it; in full screen it fills the screen instead, without reloading. The WebView is created after the first frame so
@@ -106,15 +119,7 @@ export function PostWebView(props: Props) {
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const viewerJs = useViewerScript(props.viewer);
-  // What the reader chose before for single web pages; the page is built once they are read.
-  const [looks, setLooks] = useState<PageLooks | null>(null);
-  useEffect(() => {
-    let live = true;
-    void readPageLooks(secureStore).then((kept) => live && setLooks(kept));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const looks = useKeptLooks();
   const [ready, setReady] = useState(false);
   // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
   const [loads, setLoads] = useState(0);
