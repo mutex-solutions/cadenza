@@ -25,7 +25,9 @@ lives in `internal/bench` and runs through `cmd/cadenza-bench`.
   push to a pull request labelled `bench-full`; SQLite and Postgres): the highest
   request rate the server sustains with every action within its p99 budget,
   twice that rate (it must keep serving, only slower), recovery at half of it,
-  and a soak that fits heap size against requests to find leaks. Requests are
+  and a soak that fits heap size against requests to find leaks. Before that each
+  agent gets 40 open artifacts to post to: opening an artifact costs more with
+  every version, so on a few the soak would only measure their length. Requests are
   sent when they are due, whatever the earlier ones are doing, and each is
   timed from its due time, so a server that stops for a moment is charged
   for everything that queued. Each engine is judged on its own budgets. After
@@ -130,7 +132,7 @@ the quick tier reports p99 and gates on p50 and p95 (issue #38).
   regression persists. A slowdown of every action's p50 is not the tail's job:
   the quick tier gates p50 and p95 on every pull request. On a failure it opens an issue "Nightly
   benchmarks: p99 regression" (or comments on the open one) with the actions
-  and numbers.
+  and numbers. A night whose budgets failed is compared too.
 
 The job also fails when runs are lost: if either side has fewer than five
 results (when main has the benchmark), or when an action could not even be

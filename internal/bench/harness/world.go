@@ -17,9 +17,15 @@ import (
 // per action compare across library sizes.
 const fixtureThreads = 20
 
+// loadThreads is how many open threads each agent has during the load test
+// and the soak. An agent has a few in the library, and opening a thread costs
+// more with every version: a long soak on those few would measure threads of
+// a thousand versions instead of the server.
+const loadThreads = 40
+
 // World is everything the actions need: credentials and ids, made at the
 // start of a run and read-only afterwards (except the per-action queues each
-// Setup fills before its action runs).
+// Setup fills before its action runs, and the threads added before the load test).
 type World struct {
 	c        *Client
 	m        dataset.Manifest
@@ -137,21 +143,23 @@ func (w *World) buildFixtures(ctx context.Context) error {
 		}
 		w.fixtures = append(w.fixtures, f)
 	}
-	return w.giveEveryAgentAThread(ctx)
+	return w.giveEveryAgentThreads(ctx, 1)
 }
 
-func (w *World) giveEveryAgentAThread(ctx context.Context) error {
+// giveEveryAgentThreads starts threads for the agents that have fewer than
+// atLeast open ones.
+func (w *World) giveEveryAgentThreads(ctx context.Context, atLeast int) error {
 	for i := range w.agents {
-		if len(w.agents[i].threads) > 0 {
-			continue
+		a := &w.agents[i]
+		for len(a.threads) < atLeast {
+			in := w.postInput("Fresh start", "")
+			in.NewThread = true
+			var out spec.ShowOutput
+			if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/posts", Token: a.key, Body: in}, &out); err != nil {
+				return err
+			}
+			a.threads = append(a.threads, out.ThreadID)
 		}
-		in := w.postInput("Fresh start", "")
-		in.NewThread = true
-		var out spec.ShowOutput
-		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/posts", Token: w.agents[i].key, Body: in}, &out); err != nil {
-			return err
-		}
-		w.agents[i].threads = []string{out.ThreadID}
 	}
 	return nil
 }
