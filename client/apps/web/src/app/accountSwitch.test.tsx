@@ -13,6 +13,7 @@ import { setSyncChoice } from "./settingsSync.ts";
 import { words } from "./unsentStore.ts";
 import { HOME } from "./unsentWords.ts";
 import { libPage, makeServices, renderWith, thread, type Routes } from "./test/helpers.tsx";
+import "./test/screens.ts";
 
 vi.mock("../features/artifact/note/loadEditor.ts", () => ({ loadEditor: () => import("../features/artifact/note/test/fakeEditor.ts") }));
 

@@ -6,6 +6,7 @@ import { App } from "./App.tsx";
 import { sidebarPref } from "./prefs.ts";
 import { navigate } from "./router.tsx";
 import { fakeFetch, libItem, libPage, makeServices, renderWith, thread, threadView } from "./test/helpers.tsx";
+import "./test/screens.ts";
 
 vi.mock("@cadenza/viewer", () => ({
   loadThrough: () => undefined,
@@ -439,6 +440,65 @@ describe("shell", () => {
     expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(1);
     expect(services.library.getState()).toMatchObject({ items: [], ready: false, loading: false });
     expect(services.library.getState().counts).toBeUndefined();
+  });
+
+  it("logs out from settings at the moment the page shows, before the page has asked for the library", async () => {
+    const open = () => {
+      history.replaceState(null, "", "/settings/server");
+      const { services } = makeServices({
+        ...signedIn,
+        "GET /api/v1/library": () => libPage([]),
+        "GET /api/v1/notifications": () => ({ body: { items: [] } }),
+        "POST /api/v1/auth/logout": () => ({ body: {} }),
+      });
+      return { services, ...renderWith(<App />, services) };
+    };
+    // Once before, so that the whole page shows in one step.
+    const before = open();
+    await screen.findByRole("button", { name: "Sign out" });
+    before.unmount();
+
+    const { services } = open();
+    await new Promise<void>((pressed) => {
+      const shown = new MutationObserver(() => {
+        const button = screen.queryByRole("button", { name: "Sign out" });
+        if (!button) return;
+        shown.disconnect();
+        button.click();
+        pressed();
+      });
+      shown.observe(document.body, { childList: true, subtree: true });
+    });
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(services.library.getState()).toMatchObject({ ready: false, loading: false });
+  });
+
+  it("takes the page down before it empties the library, so nothing on it loads the library again", async () => {
+    history.replaceState(null, "", "/settings/server");
+    const storage = memoryStorage();
+    let dropped = () => {};
+    const dropping = new Promise<void>((done) => (dropped = done));
+    const drop = vi.spyOn(storage, "delete").mockReturnValue(dropping);
+    const { services, f } = makeServices(
+      {
+        ...signedIn,
+        "GET /api/v1/library": () => libPage([libItem("t1", { title: "Alice work" })]),
+        "GET /api/v1/notifications": () => ({ body: { items: [] } }),
+        "POST /api/v1/auth/logout": () => ({ body: {} }),
+      },
+      { storage },
+    );
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    // The browser is slow to drop its saved copy, and you press the library's link meanwhile.
+    await waitFor(() => expect(drop).toHaveBeenCalled());
+    const asked = f.of("GET", "/api/v1/library").length;
+    act(() => navigate("/"));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    dropped();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(f.of("GET", "/api/v1/library")).toHaveLength(asked);
+    expect(services.library.getState()).toMatchObject({ items: [], ready: false, loading: false });
   });
 
   it("takes your search out of the address that Back leads to after signing out", async () => {

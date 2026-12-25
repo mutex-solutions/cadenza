@@ -5,6 +5,7 @@ import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
+import { flushSync } from "react-dom";
 
 // The signed-out screens load on use: a signed-in visit never downloads them (bundle budget).
 const signin = () => import("../features/signin/index.ts");
@@ -82,6 +83,9 @@ function SignedIn() {
       (m) => m.dropTraces(),
       () => undefined,
     );
+    // The page goes first: a part of it that shows only now would load the library again after it was emptied. Someone
+    // who is at sign-in already stays there.
+    flushSync(() => setAuth((now) => (now === "in" ? "checking" : now)));
     services.sources.resetSession();
     services.library.stop();
     await sync.clear();
