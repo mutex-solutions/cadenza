@@ -105,18 +105,20 @@ update() {
   printf '\nCadenza %s is running (was %s): %s\n' "$v" "${old:-unpinned}" "$(get CADENZA_PUBLIC_URL)"
 }
 
-# launch starts the stack with release $v, after `docker compose pull` when $1
-# is pull. .env gets the release only when everything before the start went
+# launch starts the stack with release $v. When $1 is pull, or the folder had
+# another release, `docker compose pull` comes first. .env gets the release only when everything before the start went
 # well: until then it names the one from before, for the next start.
 launch() {
   config=$(resolve) || cannot_read
   was=$(update_check_mode)
+  pull="${1:-}"
   if [ "$v" != "$old" ]; then
     # Compose prefers this to .env: what is checked and pulled is what starts.
     export CADENZA_VERSION="$v"
+    pull="$pull$old"
   fi
   check_update_check
-  [ -z "${1:-}" ] || docker compose pull
+  [ -z "$pull" ] || docker compose pull
   say_update_check
   if grep -q '^CADENZA_VERSION=' .env; then
     [ "$v" = "$old" ] || edit_env -e "s/^CADENZA_VERSION=.*/CADENZA_VERSION=$v/"

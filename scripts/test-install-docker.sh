@@ -51,6 +51,7 @@ cat >"$t/fakebin/docker" <<EOF
 echo "\$*" >>"$t/docker.log"
 case "\$*" in "compose config"|"compose -f - config") exec "$real" "\$@" ;; esac
 [ "\${FAKE_NO_COMPOSE:-}" = 1 ] && [ "\$1 \$2" = "compose version" ] && exit 1
+[ "\$1 \$2" != "compose pull" ] || [ ! -e "$t/no-pull" ] || exit 1
 exit 0
 EOF
 chmod +x "$t/fakebin/docker"
@@ -286,6 +287,17 @@ for stack in "$t/v0.3.1.yml" "$t/mine.yml"; do
   has "$t/out" "Still Cadenza v0.3.1"
   grep -qx DO_NOT_TRACK=1 "$old/.env" || fail "$stack: a run that failed before the start lost DO_NOT_TRACK"
 done
+
+# So does an image that can't be pulled, which is found before the start.
+sed '/^DO_NOT_TRACK=/d' "$old/.env" >"$t/env" && cp "$t/env" "$old/.env"
+cp "$t/v0.3.1.yml" "$old/sqlite.yml"
+: >"$t/no-pull"
+: >"$t/docker.log"
+if VER=9.9.10 OPT_OUT=DO_NOT_TRACK=1 DIR="$old" run; then fail "a run without the image went on"; fi
+rm "$t/no-pull"
+grep -qx CADENZA_VERSION=v0.3.1 "$old/.env" || fail "a failed pull moved the pin"
+grep -qx DO_NOT_TRACK=1 "$old/.env" || fail "a failed pull lost DO_NOT_TRACK"
+lacks "$t/docker.log" "compose up"
 
 # 12. The up.sh of a release before the update check reads the release from
 # .env, so it is there before up.sh runs.
