@@ -51,6 +51,9 @@ func TestInviteAndAccept(t *testing.T) {
 	}
 	_, err = e.Accounts.AcceptInvite(ctx, tok, "mai@acme.dev", "Mai")
 	wantKind(t, err, kernel.KindNotFound, "an invite used twice")
+	if n := e.Accounts.Invited(); n != 1 || e.Accounts.SignedUp() != 0 {
+		t.Fatalf("%d invited accounts counted, want 1", n)
+	}
 	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
 	wantKind(t, err, kernel.KindConflict, "inviting someone with an account")
 	if found, err := e.Accounts.ByEmail(ctx, "MAI@acme.dev"); err != nil || found.ID != a.ID {

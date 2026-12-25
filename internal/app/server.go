@@ -148,14 +148,15 @@ func assemble(p parts) *Server {
 	s.handleLinks(mux)
 	s.handlePublicPages(mux, svc)
 	hc := &health{s: s, storage: blobs.Check}
-	if m, ok := p.Mailer.(interface{ Problem() error }); ok {
-		hc.mail = m.Problem
+	mt := &metrics{s: s, token: cfg.MetricsToken, requests: observe.NewRequests(), streams: api.Streams, version: string(p.Version),
+		usage: usageCache{read: svc.Accounts.Totals, log: log}}
+	if m, ok := p.Mailer.(*smtpmail.Mailer); ok {
+		hc.mail, mt.emails = m.Problem, m.Counts
 	}
 	mux.Handle("GET /healthz", hc)
 	mux.HandleFunc("GET /api/v1/server/qr.svg", s.serveQR)
 	api.SetChecks(hc)
-	requests := observe.NewRequests()
-	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
+	mux.Handle("GET /metrics", mt)
 	if cfg.Split() {
 		mux.Handle("/", toWebApp(cfg.Hosted.WebURL))
 		// The /p/ and /s/ pages draw with the viewer from this server.
@@ -166,7 +167,7 @@ func assemble(p parts) *Server {
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
 	h := checkHost(cfg.Hosts(), localOnly(s.secure(site, func() bool { return !local() }), local))
 	s.announceSetup(svc.Access, svc.Signin)
-	s.handler = observe.Handler(h, log, requests, "GET /healthz", "GET /metrics")
+	s.handler = observe.Handler(h, log, mt.requests, "GET /healthz", "GET /metrics")
 	return s
 }
 

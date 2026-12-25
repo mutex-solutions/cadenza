@@ -34,6 +34,9 @@ type Repo interface {
 	// or of every account by id.
 	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
 	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
+	// StoredBytes is the stored bytes of all accounts together, each
+	// account's as Usage counts them.
+	StoredBytes(ctx context.Context) (int64, error)
 	// LastActive is when each account last used a browser, phone, machine
 	// or agent session; accounts that never did are missing.
 	LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, error)

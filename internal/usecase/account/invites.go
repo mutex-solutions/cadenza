@@ -294,6 +294,7 @@ func (s *Service) SignUp(ctx context.Context, email string) (*Account, error) {
 		return err
 	})
 	if err == nil {
+		s.signedUp.Add(1)
 		return out, nil
 	}
 	// The address got an account meanwhile: an invite, or a racing sign-up
@@ -329,5 +330,16 @@ func (s *Service) AcceptInvite(ctx context.Context, token, email, name string) (
 		}
 		return err
 	})
+	if err == nil {
+		s.invited.Add(1)
+	}
 	return out, err
 }
+
+// SignedUp is how many accounts SignUp made since the server started (for
+// metrics and alerts).
+func (s *Service) SignedUp() int64 { return s.signedUp.Load() }
+
+// Invited is how many accounts AcceptInvite made since the server started
+// (for metrics).
+func (s *Service) Invited() int64 { return s.invited.Load() }

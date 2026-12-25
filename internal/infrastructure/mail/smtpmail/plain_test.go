@@ -94,4 +94,10 @@ func TestPlainSMTPToAnotherComputerFailsLoudly(t *testing.T) {
 	if err := local.Send(context.Background(), account.Mail{To: "a@example.com", Subject: "s", Text: "t"}); err != nil || !local.Enabled() {
 		t.Fatalf("local plain: %v", err)
 	}
+	if sent, failed := remote.Counts(); sent != 0 || failed != 1 {
+		t.Errorf("remote counts %d sent, %d failed", sent, failed)
+	}
+	if sent, failed := local.Counts(); sent != 1 || failed != 0 {
+		t.Errorf("local counts %d sent, %d failed", sent, failed)
+	}
 }
