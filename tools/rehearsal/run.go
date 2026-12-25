@@ -19,6 +19,7 @@ type options struct {
 	mockdata          string // the release's own tools/mockdata
 	tab               string // the script that keeps an old web app open; empty: not tried
 	dir               string
+	dumps             string // where to keep what a server that did not stop was doing
 	artifacts         int
 	pg                *postgres
 }
@@ -100,7 +101,7 @@ func newRun(ctx context.Context, o options, r *report) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := host{port: port, smtp: smtp, relay: rl.url}
+	h := host{port: port, smtp: smtp, relay: rl.url, dumps: o.dumps}
 	return &run{client: newClient(h.url(), r), options: o, host: h, site: s, relay: rl, waiting: map[string]*agent{}, busy: firstBusy}, nil
 }
 

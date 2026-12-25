@@ -33,25 +33,6 @@ func TestBroken(t *testing.T) {
 			files: []string{"client/apps/mobile/modules/cadenza-share/index.ts", "client/apps/mobile/app.config.js", "client/apps/mobile/modules/cadenza-share/README.md"},
 			want:  []string{"modules/cadenza-share/index.ts: the phone", "app.config.js: the phone"},
 		},
-		"a permission and the runtime version": {
-			files: []string{AppJSON},
-			after: func(v Version) {
-				v[AppJSON] = `{"expo": {"version": "0.3.5", "runtimeVersion": "0.3.5", "ios": {"supportsTablet": false}}}`
-			},
-		},
-		"native files in a build of its own": {
-			files: []string{"client/apps/mobile/modules/cadenza-share/index.ts", AppJSON},
-			after: func(v Version) {
-				v[AppJSON] = strings.Replace(strings.Replace(v[AppJSON], "0.3.4", "0.3.5", 1), `"runtimeVersion": "0.3.3"`, `"runtimeVersion": "0.3.5"`, 1)
-			},
-		},
-		"a runtime version that is not the release's": {
-			files: []string{AppJSON},
-			after: func(v Version) {
-				v[AppJSON] = `{"expo": {"version": "0.3.5", "runtimeVersion": "0.3.4"}}`
-			},
-			want: []string{"expo.runtimeVersion changes to 0.3.4"},
-		},
 		"a permission under the old runtime version": {
 			files: []string{AppJSON},
 			after: func(v Version) {
@@ -124,22 +105,14 @@ func TestReadsTheRepositorysLockfile(t *testing.T) {
 	}
 }
 
-func TestFirstRelease(t *testing.T) {
-	app := func(version, runtime string) string {
-		return `{"expo": {"version": "` + version + `", "runtimeVersion": "` + runtime + `"}}`
+func TestReadBuild(t *testing.T) {
+	got, err := ReadBuild(`{"expo": {"version": "0.3.5", "runtimeVersion": "0.3.3"}}`)
+	if want := (Build{Release: "0.3.5", Runtime: "0.3.3"}); got != want || err != nil {
+		t.Errorf("%+v, %v; want %+v", got, err, want)
 	}
-	for name, c := range map[string]struct{ before, after, want string }{
-		"a patch":                                {app("0.3.4", "0.3.3"), app("0.3.5", "0.3.3"), "v0.3.3"},
-		"a patch that names itself a new build":  {app("0.3.4", "0.3.3"), app("0.3.5", "0.3.5"), "v0.3.3"},
-		"a new minor":                            {app("0.4.0", "0.4.0"), app("0.4.0", "0.4.0"), "v0.4.0"},
-		"a new minor's versions set late":        {app("0.3.4", "0.3.3"), app("0.4.0", "0.4.0"), "v0.4.0"},
-		"a new minor with the old runtime still": {app("0.4.0", "0.3.3"), app("0.4.0", "0.3.3"), "v0.4.0"},
-		"no version":                             {app("next", "0.3.3"), app("next", "0.3.3"), ""},
-		"the policy of before v0.3.4":            {`{"expo": {"version": "0.3.3", "runtimeVersion": {"policy": "appVersion"}}}`, app("0.3.4", "0.3.3"), ""},
-	} {
-		got, err := FirstRelease(c.before, c.after)
-		if got != c.want || (err == nil) != (c.want != "") {
-			t.Errorf("%s: %q, %v; want %q", name, got, err, c.want)
+	for _, app := range []string{`{`, `{"expo": {"version": "0.3.5"}}`, `{"expo": {"runtimeVersion": "0.3.5"}}`, `{"expo": {"version": "0.3.3", "runtimeVersion": {"policy": "appVersion"}}}`} {
+		if _, err := ReadBuild(app); err == nil || !strings.Contains(err.Error(), AppJSON) {
+			t.Errorf("%s: error = %v", app, err)
 		}
 	}
 }

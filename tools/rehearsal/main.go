@@ -42,6 +42,7 @@ func rehearse(ctx context.Context, args []string) (bool, error) {
 	if err := fs.Parse(args); err != nil {
 		return false, err
 	}
+	o.dumps = filepath.Dir(*out)
 	if *pgURL != "" {
 		o.pg = &postgres{url: strings.TrimRight(*pgURL, "/"), tools: strings.Fields(*pgTools)}
 	}

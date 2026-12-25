@@ -113,11 +113,10 @@ jobs:
       # Here and not only with the Go tests: a change to a release workflow alone skips those.
       - name: Release workflows keep their keys apart, check their tag and sign
         run: go test ./internal/app/workflows_*test.go
-      # On a push it looks at everything since the branch was made or its first release came out,
-      # for what got there without this check on its pull request.
+      # It compares with the release whose build the phones have, so it needs the tags.
       - name: A patch release changes nothing native without a build of its own
         if: startsWith(github.base_ref || github.ref_name, 'release/v')
-        run: go run ./cmd/cadenza-check patch -against "origin/${GITHUB_BASE_REF:-main}"
+        run: go run ./cmd/cadenza-check patch
       # shellcheck and pwsh come with the ubuntu runner.
       - name: Installers and the phone check
         run: |

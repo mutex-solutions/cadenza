@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,20 +66,39 @@ func TestAServerThatDropsAFeatureIsAProblem(t *testing.T) {
 }
 
 func TestAnAgentHearingOfMoreIsExpected(t *testing.T) {
-	const note = "Nothing new for this session. Another session of yours has not read what your human sent in "
+	const (
+		note = "Nothing new for this session. Another session of yours has not read what your human sent in "
+		how  = "; that goes only to that session. If it may still be working, or this is not the work you continue, carry on. " +
+			"If it ended (a new chat, /clear) and you continue its work, read the artifact (`cadenza open <id>`), then ask your human again in a new " +
+			"artifact: `cadenza ask \"…\" --why \"…\" --if-yes \"…\" --if-no \"…\"`, and say in it that the earlier session ended before it read what they sent."
+		one = idA + ` "Kế hoạch, \"bản 2\"; nháp"`
+		two = idB + ` "Two"`
+	)
 	for name, c := range map[string]struct {
 		was, is  string
 		problems int
 	}{
-		"one more":                  {note + idA, note + idA + ", " + idB, 0},
-		"none before":               {"Nothing new from the owner. Carry on.", note + idA, 0},
-		"another one instead":       {note + idA, note + idB, 1},
-		"one less":                  {note + idA + ", " + idB, note + idA, 1},
-		"something else to do next": {note + idA, "Stop", 1},
-		"told to stop, now a note":  {"Stop working on " + idA, note + idA + ", " + idB, 1},
+		"one more":                   {note + one + how, note + one + ", " + two + how, 0},
+		"one more, named first":      {note + one + how, note + two + ", " + one + how, 0},
+		"none before":                {"Nothing new from the owner. Carry on.", note + one + how, 0},
+		"another one instead":        {note + one + how, note + two + how, 1},
+		"one less":                   {note + one + ", " + two + how, note + one + how, 1},
+		"the same one twice":         {note + one + how, note + one + ", " + one + how, 1},
+		"one more, and that twice":   {note + one + how, note + one + ", " + two + ", " + two + how, 1},
+		"one more, another title":    {note + one + how, note + idA + ` "Other", ` + two + how, 1},
+		"one more, told to stop":     {note + one + how, note + one + ", " + two + "; stop", 1},
+		"none before, told to stop":  {"Nothing new from the owner. Carry on.", note + one + "; stop", 1},
+		"something else to do next":  {note + one + how, "Stop", 1},
+		"told to stop, now a note":   {"Stop working on " + idA, note + one + ", " + two + how, 1},
+		"told to stop without an id": {"Stop", note + one + how, 1},
+		"an answer, now a note":      {"Use the answers below and carry on. The owner sent 2 answers.", note + one + how, 1},
 	} {
 		answer := func(s string) map[string][]byte {
-			return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /responses": []byte(`{"next_step":"` + s + `"}`)}
+			b, err := json.Marshal(obj{"next_step": s})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /responses": b}
 		}
 		if _, open := compareAnswers(answer(c.was), answer(c.is)).sort(answerRules); len(open) != c.problems {
 			t.Errorf("%s: %d problems, want %d", name, len(open), c.problems)
@@ -101,17 +121,33 @@ func TestOnlyReportsAboutTheAdminLoseTheirSender(t *testing.T) {
 	}
 }
 
-func TestOnlyAnUnnamedFileMayBecomeText(t *testing.T) {
-	file := func(kind string) map[string][]byte {
-		return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /artifacts/" + idA: []byte(`{"posts":[{"attachments":[{"file":{"type":"` + kind + `"}}]}]}`)}
+func TestAFileMayOnlyGetTheTypeItsNameSays(t *testing.T) {
+	file := func(name, kind string) map[string][]byte {
+		return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /artifacts/" + idA: []byte(`{"posts":[{"id":"p_1","attachments":[{"file":{"name":"` + name + `","type":"` + kind + `"}}]}]}`)}
 	}
 	for _, c := range []struct {
-		was, is  string
-		problems int
-	}{{"application/octet-stream", "text/markdown", 0}, {"application/octet-stream", "image/png", 1}, {"image/png", "text/plain", 1}} {
-		if _, open := compareAnswers(file(c.was), file(c.is)).sort(answerRules); len(open) != c.problems {
-			t.Errorf("%s to %s: %d problems, want %d", c.was, c.is, len(open), c.problems)
+		name, was, is string
+		problems      int
+	}{
+		{"ghi-chú-1.md", "application/octet-stream", "text/markdown", 0},
+		{"bảng.csv", "application/octet-stream", "text/csv", 0},
+		{"ghi-chú-1.md", "application/octet-stream", "text/csv", 1},
+		{"ghi-chú-1.md", "application/octet-stream", "image/png", 1},
+		{"ghi-chú-1.md", "text/plain", "text/markdown", 1},
+		{"unknown.bin", "application/octet-stream", "text/plain", 1},
+		{"unknown.bin", "application/octet-stream", "", 1},
+	} {
+		if _, open := compareAnswers(file(c.name, c.was), file(c.name, c.is)).sort(answerRules); len(open) != c.problems {
+			t.Errorf("%s, %s to %s: %d problems, want %d", c.name, c.was, c.is, len(open), c.problems)
 		}
+	}
+}
+
+func TestTheReportShowsWhereLongTextsDiffer(t *testing.T) {
+	same := strings.Repeat("ế", 200)
+	s := group{difference: difference{where: "x", kind: changed, was: same + "một", is: same + "hai"}, count: 1}.String()
+	if !strings.Contains(s, "một") || !strings.Contains(s, "hai") {
+		t.Errorf("the changed words are missing: %s", s)
 	}
 }
 

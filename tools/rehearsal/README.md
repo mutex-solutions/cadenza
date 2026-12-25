@@ -15,6 +15,7 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
 | `REHEARSAL_ARTIFACTS` | `5000` | how many artifacts, on top of the mock world |
 | `REHEARSAL_BROWSER` | `on` | `off` leaves out the old web app in open tabs |
 | `REHEARSAL_DIR` | a folder under `~/.cache/cadenza-build/rehearsal` | where the two reports go |
+| `CADENZA_WORK` | `~/.cache/cadenza-build` | where the data is while it runs; `/dev/shm/…` keeps a busy disk out of it |
 
 ## What it does
 
@@ -34,6 +35,12 @@ Which migrations there are is read from the database, so a new one needs no chan
 
 Every difference is a problem unless a rule in `rules.go` says why it is right. Add one only for what the changelog
 announces, as narrow as it can be. A field that old servers did not send is listed and is no problem.
+
+## When a server did not stop
+
+The report names the program and a file `did-not-stop-….log` beside it, with what each goroutine was doing. One that
+waits in an `fsync` while SQLite closes has a slow disk: run it again with `CADENZA_WORK=/dev/shm/…`. Anything else is a
+server that hangs.
 
 ## For the next release
 
