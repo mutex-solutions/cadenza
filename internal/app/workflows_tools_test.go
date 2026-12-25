@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -22,5 +24,35 @@ func TestWorkflowsUseTheLockedTools(t *testing.T) {
 			requireAll(t, c.job, workflowJobs(t, c.workflow)[c.job],
 				"working-directory: "+dir, "npm ci --ignore-scripts", c.binary)
 		})
+	}
+}
+
+// firebase-tools 15 asks for tar 7, whose known holes are closed only in 8:
+// package.json overrides it, and the lock file must not bring 7 back.
+func TestFirebaseToolsComeWithTheFixedTar(t *testing.T) {
+	body, err := os.ReadFile("../../.github/tools/firebase-tools/package-lock.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lock struct {
+		Packages map[string]struct {
+			Version string `json:"version"`
+		} `json:"packages"`
+	}
+	if err := json.Unmarshal(body, &lock); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for path, p := range lock.Packages {
+		if path != "node_modules/tar" && !strings.HasSuffix(path, "/node_modules/tar") {
+			continue
+		}
+		found = true
+		if major, _, _ := strings.Cut(p.Version, "."); len(major) == 1 && major < "8" {
+			t.Errorf("%s is tar %s, want 8 or later", path, p.Version)
+		}
+	}
+	if !found {
+		t.Error("the lock file has no tar: is this test still needed?")
 	}
 }
