@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addSource } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
+import { keepPageLook } from "./pageLooks";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
 import { STORE_KEYS, accountKey, shareDestKey, syncNewCopiesKey, unsavedCanvasKey, unsentKey } from "./storeKeys";
@@ -161,6 +162,12 @@ describe("who signs in to a source", () => {
     await store.signOut("home", true);
     expect(mem.data.get(STORE_KEYS.pageLook)).toBe("kept");
     await store.signOut("home");
+    expect(mem.data.has(STORE_KEYS.pageLook)).toBe(false);
+  });
+
+  it("forgets a choice for a web page that was being kept while the person signed out", async () => {
+    const { mem, store } = setup();
+    await Promise.all([keepPageLook(mem, "a".repeat(64), "original"), store.signOut("home")]);
     expect(mem.data.has(STORE_KEYS.pageLook)).toBe(false);
   });
 

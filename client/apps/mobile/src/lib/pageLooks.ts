@@ -27,9 +27,30 @@ export async function readPageLooks(store: SecureStoreLike): Promise<PageLooks> 
   return Object.fromEntries(parse(await store.getItemAsync(STORE_KEYS.pageLook).catch(() => null)));
 }
 
-/** Keeps one choice; a failed write only leaves it unset next time. */
-export async function keepPageLook(store: SecureStoreLike, sha256: string, look: PageLook): Promise<void> {
-  const list = parse(await store.getItemAsync(STORE_KEYS.pageLook).catch(() => null)).filter((e) => e[0] !== sha256);
-  list.push([sha256, look]);
-  await store.setItemAsync(STORE_KEYS.pageLook, JSON.stringify(list.slice(-KEEP))).catch(() => undefined);
+// One after the other, so two choices made together are both kept and none comes back after it was forgotten.
+let last: Promise<unknown> = Promise.resolve();
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const next = last.then(job, job);
+  last = next.catch(() => undefined);
+  return next;
+}
+
+/** Keeps one choice. A list that can't be read is left as it is; a failed write only leaves the choice unset. */
+export function keepPageLook(store: SecureStoreLike, sha256: string, look: PageLook): Promise<void> {
+  return inTurn(async () => {
+    let raw: string | null;
+    try {
+      raw = await store.getItemAsync(STORE_KEYS.pageLook);
+    } catch {
+      return;
+    }
+    const list = parse(raw).filter((e) => e[0] !== sha256);
+    list.push([sha256, look]);
+    await store.setItemAsync(STORE_KEYS.pageLook, JSON.stringify(list.slice(-KEEP))).catch(() => undefined);
+  });
+}
+
+/** Forgets every choice, after any that is being kept right now. */
+export function forgetPageLooks(store: SecureStoreLike): Promise<void> {
+  return inTurn(() => store.deleteItemAsync(STORE_KEYS.pageLook));
 }

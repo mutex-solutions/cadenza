@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepPageLook, readPageLooks } from "./pageLooks";
+import { forgetPageLooks, keepPageLook, readPageLooks } from "./pageLooks";
 import { STORE_KEYS } from "./storeKeys";
 
 function store(data: Record<string, string> = {}) {
@@ -29,6 +29,29 @@ describe("the look chosen for a web page, on the phone", () => {
     expect(kept[sha(4)]).toBeUndefined();
     expect(kept[sha(5)]).toBe("original");
     expect(s.data[STORE_KEYS.pageLook]!.length).toBeLessThan(2000);
+  });
+
+  it("keeps two choices made at the same moment", async () => {
+    const s = store();
+    await Promise.all([keepPageLook(s, sha(1), "theme"), keepPageLook(s, sha(2), "original")]);
+    expect(await readPageLooks(s)).toEqual({ [sha(1)]: "theme", [sha(2)]: "original" });
+  });
+
+  it("leaves the list as it is when it can't be read just now", async () => {
+    const s = store();
+    await keepPageLook(s, sha(1), "theme");
+    await keepPageLook({ ...s, getItemAsync: () => Promise.reject(new Error("locked")) }, sha(2), "original");
+    expect(await readPageLooks(s)).toEqual({ [sha(1)]: "theme" });
+  });
+
+  it("forgets also the choice that was being kept, and says when it can't", async () => {
+    const s = store();
+    await Promise.all([keepPageLook(s, sha(1), "original"), forgetPageLooks(s)]);
+    expect(await readPageLooks(s)).toEqual({});
+    const stuck = { ...s, deleteItemAsync: () => Promise.reject(new Error("storage is busy")) };
+    await expect(forgetPageLooks(stuck)).rejects.toThrow("storage is busy");
+    await keepPageLook(s, sha(2), "theme");
+    expect(await readPageLooks(s)).toEqual({ [sha(2)]: "theme" });
   });
 
   it("reads nothing from a broken or blocked store", async () => {
