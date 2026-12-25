@@ -377,16 +377,18 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 const listDraftsToKeep = `-- name: ListDraftsToKeep :many
 SELECT owner_id, id, updated_at FROM drafts
 WHERE live AND revision <> kept_revision AND updated_at <= ?1
-  AND (updated_at > ?2 OR (updated_at = ?2 AND id > ?3))
-ORDER BY updated_at, id
-LIMIT CAST(?4 AS BIGINT)
+  AND (updated_at > ?2 OR (updated_at = ?2
+    AND (id > ?3 OR (id = ?3 AND owner_id > ?4))))
+ORDER BY updated_at, id, owner_id
+LIMIT CAST(?5 AS BIGINT)
 `
 
 type ListDraftsToKeepParams struct {
-	IdleSince int64
-	AfterAt   int64
-	AfterID   string
-	RowLimit  int64
+	IdleSince  int64
+	AfterAt    int64
+	AfterID    string
+	AfterOwner string
+	RowLimit   int64
 }
 
 type ListDraftsToKeepRow struct {
@@ -402,6 +404,7 @@ func (q *Queries) ListDraftsToKeep(ctx context.Context, arg ListDraftsToKeepPara
 		arg.IdleSince,
 		arg.AfterAt,
 		arg.AfterID,
+		arg.AfterOwner,
 		arg.RowLimit,
 	)
 	if err != nil {

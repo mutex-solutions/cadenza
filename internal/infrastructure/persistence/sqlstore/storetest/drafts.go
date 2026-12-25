@@ -24,6 +24,7 @@ func draftTests() map[string]func(*testing.T, Store) {
 		"PutBack":             testPutBack,
 		"OldAppPublish":       testOldAppPublish,
 		"OldAppKnownBase":     testOldAppPublishKnownBase,
+		"DraftIDOfTwoOwners":  testDraftIDOfTwoOwners,
 	}
 }
 
@@ -179,4 +180,53 @@ func draftsAre(t *testing.T, s Store, lib *library.Service, canvas string, want 
 	if !slices.Equal(got, want) {
 		t.Fatalf("drafts %q, want %q", got, want)
 	}
+}
+
+// Two accounts have a draft with the same id: each reads, saves and discards
+// its own, and the server keeps the text of both.
+func testDraftIDOfTwoOwners(t *testing.T, s Store) {
+	lib := s.Library()
+	const other = kernel.OwnerID("o_other")
+	draft := func(who kernel.OwnerID) *library.Draft {
+		return &library.Draft{ID: "d_same", Owner: who, Body: "of " + string(who), Live: true, Revision: 1, CreatedAt: t0, UpdatedAt: t0}
+	}
+	reads := func(who kernel.OwnerID, body string) {
+		t.Helper()
+		d, err := lib.GetDraft(ctx, who, "d_same")
+		must(t, err)
+		if d.Owner != who || d.Body != body {
+			t.Fatalf("the draft of %s: %+v, want %q", who, d, body)
+		}
+	}
+	must(t, lib.CreateDraft(ctx, draft(owner)))
+	must(t, lib.CreateDraft(ctx, draft(other)))
+	if err := lib.CreateDraft(ctx, draft(owner)); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a second draft of one account with the id: %v, want a conflict", err)
+	}
+
+	var after library.DraftRef
+	var kept []kernel.OwnerID
+	for range 2 {
+		refs, err := lib.ListDraftsToKeep(ctx, t0, after, 1)
+		must(t, err)
+		if len(refs) != 1 {
+			t.Fatalf("after %+v: %+v, want one draft to keep", after, refs)
+		}
+		after = refs[0]
+		kept = append(kept, after.Owner)
+	}
+	if !slices.Equal(kept, []kernel.OwnerID{owner, other}) {
+		t.Fatalf("drafts to keep of %v, one at a time; want both accounts", kept)
+	}
+
+	changed := draft(other)
+	changed.Body = "changed"
+	must(t, lib.UpdateDraft(ctx, changed))
+	reads(owner, "of o_1")
+	reads(other, "changed")
+	must(t, lib.DeleteDraft(ctx, other, "d_same"))
+	if _, err := lib.GetDraft(ctx, other, "d_same"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("the discarded draft: %v, want not found", err)
+	}
+	reads(owner, "of o_1")
 }
