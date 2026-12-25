@@ -70,6 +70,7 @@ type Service struct {
 	quotas    map[kernel.OwnerID]Quota         // accounts with their own limits
 	exports   map[kernel.OwnerID][]*lastExport // oldest first (remember)
 	exporting map[kernel.OwnerID]string        // the id of the export running now (StartExport)
+	deleting  map[kernel.OwnerID]bool          // accounts deleting themselves now (startDeleteSelf)
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
 	// suspending orders the reads that keep suspended as stored (readSuspended).
@@ -127,6 +128,7 @@ func NewService(d Deps) *Service {
 		unended:   map[kernel.OwnerID]bool{},
 		exports:   map[kernel.OwnerID][]*lastExport{},
 		exporting: map[kernel.OwnerID]string{},
+		deleting:  map[kernel.OwnerID]bool{},
 		importing: map[kernel.OwnerID]bool{}}
 	s.mode.Store(s.defaultMode())
 	return s

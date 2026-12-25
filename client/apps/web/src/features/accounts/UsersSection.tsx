@@ -92,9 +92,11 @@ export function UsersSection({ me }: { me: Me }) {
           {shown.map((u) => {
             const you = u.id === me.owner_id;
             const name = accountName(u);
+            // Two people may have the same name: the email tells them apart.
+            const label = [name, u.name && u.email, u.role].filter(Boolean).join(", ");
             return (
               <li key={u.id}>
-                <button type="button" className="set-cell" onClick={() => setOpen(u.id)} aria-label={`${name}, ${u.role}`}>
+                <button type="button" className="set-cell" onClick={() => setOpen(u.id)} aria-label={label}>
                   <span className={`set-acc-badge${you ? " me" : ""}`} aria-hidden="true">
                     {you ? "ME" : initials(name)}
                   </span>
