@@ -42,7 +42,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       if (stackMode) {
         // A running mode stack (scripts/modes): already seeded, shared by every worker.
         const stack = loadStack(stackMode);
-        const server = { url: stack.api, dir: stack.dir, log: () => "", stop: async () => {} };
+        const server = {
+          url: stack.api,
+          dir: stack.dir,
+          log: () => "",
+          stop: async () => {},
+        };
         await use({ server, owner: stackOwner(stack), seed: stackSeed(stack), stack });
         return;
       }

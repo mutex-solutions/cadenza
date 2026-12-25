@@ -11,6 +11,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   can dismiss it until the app starts again, and nothing is blocked.
 - Releases are signed: the container images, `checksums.txt` (which covers every archive) and the Android APK, which is
   no longer listed in `checksums.txt`. [SECURITY.md](SECURITY.md#supply-chain) says how to check them.
+- For contributors: `scripts/e2e-together.sh` tests several agents, browsers and older CLIs on one server, on SQLite and
+  Postgres.
 
 ### Changed
 

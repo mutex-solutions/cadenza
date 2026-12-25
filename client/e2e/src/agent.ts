@@ -28,6 +28,8 @@ export class Machine {
   private constructor(
     readonly name: string,
     private readonly dir: string,
+    /** The CLI installed there: this build's, or an earlier release's. */
+    private readonly bin = cliBin(),
   ) {}
 
   /** A machine an earlier run paired under root (a mode stack's seed). */
@@ -36,11 +38,11 @@ export class Machine {
   }
 
   /** Runs `cadenza login`, reads the pairing code it prints, and approves it as the owner. */
-  static async pair(serverUrl: string, owner: Owner, name: string, root: string): Promise<Machine> {
+  static async pair(serverUrl: string, owner: Owner, name: string, root: string, bin?: string): Promise<Machine> {
     const dir = join(root, "machines", name);
     await mkdir(dir, { recursive: true });
-    const m = new Machine(name, dir);
-    const login = spawn(cliBin(), ["login", serverUrl, "--name", name, "--no-browser"], { env: m.env() });
+    const m = new Machine(name, dir, bin);
+    const login = spawn(m.bin, ["login", serverUrl, "--name", name, "--no-browser"], { env: m.env() });
     let stderr = "";
     const exited = new Promise<number>((r) => login.once("exit", (c) => r(c ?? 1)));
     const code = await new Promise<string>((resolve, reject) => {
@@ -56,14 +58,15 @@ export class Machine {
     return m;
   }
 
-  /** Runs one CLI command as an agent session; never throws on a non-zero exit. */
-  async run(session: Session, args: string[]): Promise<CliResult> {
+  /** Runs one CLI command as an agent session; never throws on a non-zero exit. hear gets stderr while it runs. */
+  async run(session: Session, args: string[], hear?: (text: string) => void): Promise<CliResult> {
     const cwd = await this.checkout(session.repo);
     return new Promise((resolve) => {
-      execFile(cliBin(), args, { cwd, env: this.env(session) }, (err, stdout, stderr) => {
+      const cli = execFile(this.bin, args, { cwd, env: this.env(session) }, (err, stdout, stderr) => {
         const code = err ? (typeof err.code === "number" ? err.code : 1) : 0;
         resolve({ code, stdout, stderr });
       });
+      if (hear) cli.stderr?.on("data", (b: string | Buffer) => hear(b.toString()));
     });
   }
 
