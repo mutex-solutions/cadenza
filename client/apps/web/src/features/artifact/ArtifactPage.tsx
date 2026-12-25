@@ -40,6 +40,8 @@ import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import { useShownPost } from "./useShownPost.ts";
 import { useRetryWhenBack } from "./useRetryWhenBack.ts";
+import { useWidth } from "./width.ts";
+import { WidthButton } from "./WidthButton.tsx";
 import "./artifact.css";
 
 // The menu's letters that are also keys of the page; the rest (p, u) only work with the menu open.
@@ -128,8 +130,9 @@ export default function ArtifactPage({ id }: { id: string }) {
   const setRound = (at: number) => pick(view?.posts[at]?.id);
   const heading = useRef<HTMLHeadingElement>(null);
   const column = useRef<HTMLDivElement>(null);
-  const search = useSearch();
   const loaded = !!view;
+  const { width, said, widen } = useWidth(column, loaded);
+  const search = useSearch();
   // Arriving with nothing focused (j, k, a link, Back), the title takes focus so it never disappears; a row still
   // focused in the sidebar keeps it.
   useEffect(() => {
@@ -248,6 +251,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       if (tab) tab.focus();
       else show(S.keys.oneVersion);
     }),
+    ...(widen && { width: inPane(widen) }),
     undo: (event) => toaster.undo(!!event.key),
   };
   useKeys(view && !dialog ? handlers : {});
@@ -280,8 +284,8 @@ export default function ArtifactPage({ id }: { id: string }) {
   const shownVersion = Math.max(1, versionOnScreen(view.posts, view.posts[round]?.id));
   return (
     <div className="cz-art">
-      <ArtifactHeader crumbs={crumbs} menu={menu} />
-      <div className="cz-col" ref={column}>
+      <ArtifactHeader crumbs={crumbs} menu={menu} width={widen && <WidthButton width={width} said={said} onNext={widen} />} />
+      <div className="cz-col" data-width={width === "normal" ? undefined : width} ref={column}>
         <p className="cz-where">{whereLine(crumbs)}</p>
         <h1 tabIndex={-1} ref={heading}>
           {t.title}

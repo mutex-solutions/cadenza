@@ -1,0 +1,54 @@
+/* Medium and Full (width.ts). Everything starts at the same left edge: lines of text keep the length they have in
+   Normal, and tables, code, charts, comparisons, pictures and web pages take the room. Normal has no rules here. */
+
+.cz-width {
+  /* The same for every word, so it stays under the pointer. */
+  min-width: 5.5rem;
+}
+.cz-width span {
+  font-size: 0.8125rem;
+}
+
+.cz-col[data-width] {
+  /* The text column of Normal: 44rem without its padding. */
+  --line-length: 41.5rem;
+}
+/* Halfway between Normal and Full, so it differs from both on every screen with room. */
+.cz-col[data-width="medium"] {
+  max-width: calc(22rem + 50%);
+}
+.cz-col[data-width="full"] {
+  max-width: none;
+}
+
+/* Text: the title and cards above the body, then what a post says. */
+.cz-col[data-width] > :not(.cz-body),
+.cz-col[data-width] :is(.cz-ask, .post-head, .post-replies, .cz-file, .cz-unavailable, .cz-note, figcaption),
+.cz-col[data-width] .cz-slot > :is(.cz-callout, .cz-list, .cz-checklist, .cz-links, .cz-choices),
+.cz-col[data-width] .cz-text-file:not(.cz-log) > pre,
+.cz-col[data-width] :is(.post-summary, .cz-slot > .cz-md) > :not(table, pre, .cz-md-scroll) {
+  max-width: var(--line-length);
+}
+
+/* A quote is set in 40px at both sides (the browser's own margins), so its line is that much shorter. */
+.cz-col[data-width] .cz-body .cz-slot > .cz-md > blockquote {
+  max-width: calc(var(--line-length) - 80px);
+}
+
+/* A picture in the text takes the room its paragraph leaves. In a post the viewer's own box is the container. */
+.cz-col[data-width] .post-summary {
+  container-type: inline-size;
+}
+.cz-col[data-width] :is(.post-summary, .cz-slot > .cz-md) > p img {
+  max-width: 100cqi;
+}
+
+/* A pin sits at a share of the box around its picture. The box ends where the picture does, and is never narrower
+   than in Normal, so every pin stays on the same spot. A comparison ends with its pictures in the same way. */
+.cz-col[data-width] :is(.cz-compare-block, .cz-image:not(.cz-compare > *, .cz-gallery-item > *)) {
+  width: fit-content;
+  min-width: min(100%, var(--line-length));
+}
+.cz-col[data-width] .cz-gallery-item {
+  flex-basis: min(85%, max(420px, 45cqi));
+}

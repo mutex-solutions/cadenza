@@ -115,6 +115,7 @@ export const WORDS = {
   "copy-link": { help: art("Copy link"), command: "Copy link" },
   "copy-id": { help: art("Copy id for agents"), command: "Copy id for agents" },
   "who-can-read": { help: art("Who can read this"), command: "Who can read this" },
+  width: { help: art("Width: normal, medium or full"), command: "Change the width" },
   edit: { help: art("Edit your canvas"), command: "Edit" },
   export: { help: art("Export"), command: "Export" },
   delete: { help: art("Delete"), command: "Delete" },

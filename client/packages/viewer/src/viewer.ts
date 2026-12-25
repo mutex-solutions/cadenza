@@ -1,5 +1,6 @@
 import { renderBlock } from "./blocks/renderBlock.ts";
 import { h } from "./dom.ts";
+import { keepFile } from "./keep-file.ts";
 import { plainFile } from "./media.ts";
 import { placeAfter } from "./place.ts";
 import { MarkerLayer, spotFor } from "./spots.ts";
@@ -104,6 +105,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     if (w > 0 && track.scrollWidth > w) setCurrent(Math.round(track.scrollLeft / w));
   };
   track.addEventListener("scroll", onScroll, { passive: true });
+  cleanups.push(() => track.removeEventListener("scroll", onScroll), keepFile(track, sections, { get: () => current, set: setCurrent }));
 
   container.replaceChildren(root);
 
@@ -180,7 +182,6 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
       if (pending) finish(null);
       for (const c of cleanups) c();
       cleanups.length = 0;
-      track.removeEventListener("scroll", onScroll);
       root.removeEventListener("pointerdown", onDown, true);
       root.removeEventListener("pointerup", onUp, true);
       root.removeEventListener("click", swallow, true);

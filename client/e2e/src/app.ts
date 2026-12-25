@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import type { CliResult } from "./agent.ts";
+import type { CliResult, Machine } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
 import { sessionCookie } from "./owner.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
@@ -89,6 +89,11 @@ export class App {
     const s = sessions[key];
     const m = this.cadenza.seed.machines[s.machine];
     return { run: (args) => m.run(s, args), json: (args) => m.json(s, args) };
+  }
+
+  /** The machine a scenario session runs on, for posts with files. */
+  agentMachine(key: SessionKey): Machine {
+    return this.cadenza.seed.machines[sessions[key].machine];
   }
 
   /** Lets every agent on a machine read an artifact (a permission beyond the level); returns a function that takes it back. */

@@ -81,6 +81,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   answer on, or work with an open question. If archived artifacts are deleted after 30 or 90 days, the days of one an agent
   archived start when you have seen it in Archived.
 - Settings → Data: **Agents may archive other agents' work**, off until you turn it on.
+- Web: choose how wide artifacts show: Normal, Medium or Full, with the button beside ⋯ or `shift W`. Lines of text stay
+  readable; tables, code, charts, comparisons, pictures and web pages use the room. This browser remembers it, for all
+  its tabs. Where there is no more room beside the sidebar, there is no button.
 
 ### Changed
 
@@ -285,6 +288,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - `cadenza wait` keeps waiting for about five minutes while the server restarts, also behind a proxy that answers 502, 503 or
   504, when only picking up the answer fails, and when it starts during the restart. It doesn't download an answer's
   files again that it has saved.
+- Web: a post with several files keeps the file you were reading when it changes between one at a time and one under the
+  other.
+- A log you scrolled keeps the lines you read when its width changes.
+- A comparison shows both names, "Before" and "After", as small tags on its pictures.
 
 ## v0.3.3
 

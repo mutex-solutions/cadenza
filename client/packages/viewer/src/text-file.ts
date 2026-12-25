@@ -2,6 +2,7 @@
 // download. The text is set as text, never parsed as HTML.
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
+import { keepLine } from "./keep-line.ts";
 import type { Ctx } from "./types.ts";
 
 /** Files larger than this only get their card. */
@@ -27,15 +28,17 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
       .then((text) => {
         if (!text.trim()) return;
         const more = text.length > MAX_CHARS;
+        const pre = h(ctx.doc, "pre", { text: more ? text.slice(0, MAX_CHARS) : text });
         box.prepend(
           h(
             ctx.doc,
             "div",
-            { class: "cz-text-file" },
-            h(ctx.doc, "pre", { text: more ? text.slice(0, MAX_CHARS) : text }),
+            { class: /\.log$/i.test(f.name) ? "cz-text-file cz-log" : "cz-text-file" },
+            pre,
             more ? h(ctx.doc, "p", { class: "cz-note", text: "The start of the file. Download it for the rest." }) : null,
           ),
         );
+        ctx.cleanups.push(keepLine(pre));
       })
       .catch(() => undefined);
   });

@@ -47,8 +47,9 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-compare{display:grid;overflow:hidden;border-radius:var(--_r);border:1px solid var(--_line)}
 .cz-compare>.cz-image{grid-area:1/1}
 .cz-compare img{border:0;border-radius:0;width:100%;cursor:default}
+.cz-compare-line,.cz-tag{z-index:1}
 .cz-compare-line{grid-area:1/1;justify-self:start;margin-left:var(--cz-split,50%);width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none}
-.cz-tag{grid-area:1/1;align-self:start;margin:8px;font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}
+.cz-tag{grid-area:1/1;align-self:start;justify-self:start;margin:8px;font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}
 .cz-tag-after{justify-self:end}
 .cz-compare-range{width:100%;margin:8px 0 0;accent-color:var(--_accent)}
 .cz-video-wrap video{display:block;width:100%;max-height:70vh;border-radius:var(--_r);background:#000}

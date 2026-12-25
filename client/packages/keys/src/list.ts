@@ -54,6 +54,7 @@ export const KEYS = {
   "copy-link": ["y"],
   "copy-id": ["i"],
   "who-can-read": ["w"],
+  width: ["shift W"],
   edit: ["e"],
   export: ["x"],
   delete: ["d"],
