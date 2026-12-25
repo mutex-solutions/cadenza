@@ -1,0 +1,81 @@
+// Sending canvas text that closed pages left in this browser, each as its own editor would have sent it.
+import { isRefused, NoteHold, NoteWaits, serverHas, unsavedWords, type DraftText, type NoteHoldState } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
+import { dropUnsentNote, forgottenMark, unsentNotes } from "../../../app/keptNotes.ts";
+
+/** What is kept in the browser for one editor. */
+export interface KeptNote {
+  text: DraftText;
+  state: NoteHoldState;
+}
+
+/** Holds an editor's place among the tabs: while it is held, no other tab sends this editor's kept text. */
+export async function claim(editor: string): Promise<(() => void) | null> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  if (!locks) return () => undefined;
+  return new Promise((got) => {
+    void locks.request(`cadenza.note.${editor}`, { ifAvailable: true }, (lock) => {
+      if (!lock) return got(null);
+      return new Promise<void>((release) => got(release));
+    });
+  });
+}
+
+/** Sends one kept text and forgets it. Throws when the server can't be reached; the text stays kept. */
+export async function send(client: Client, scope: string, editor: string, kept: KeptNote): Promise<void> {
+  const hold = NoteHold.from(client, kept.state);
+  await hold.save(kept.text);
+  dropUnsentNote(scope, editor);
+  await hold.keep();
+}
+
+/**
+ * Sends the text that closed tabs left in this browser, each as its own editor would have. What a living tab holds
+ * is left to it. Returns how many are still waiting; `say` hears once of each the server refuses, for that one waits
+ * for the person. @internal Exported for its tests.
+ */
+export async function sendUnsentNotes(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
+  let left = 0;
+  const mark = forgottenMark(scope);
+  for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
+    // Signed out meanwhile: this text is not for whoever is signed in now.
+    if (forgottenMark(scope) !== mark) return 0;
+    if ((note && entry.note !== note) || named.has(editor)) continue;
+    const release = await claim(editor);
+    if (!release) continue;
+    try {
+      await send(client, scope, editor, entry.kept);
+    } catch (e) {
+      if (!(e instanceof NoteWaits)) left++;
+      if (say && isRefused(e) && !named.has(editor)) {
+        named.add(editor);
+        say(unsavedWords.refused(entry.kept.text.title, isNew(entry.kept)));
+      }
+    } finally {
+      release();
+    }
+  }
+  return left;
+}
+
+/** The kept texts this page told the person about. */
+const named = new Set<string>();
+
+/** A note the server never took: it has neither a canvas nor a draft there. */
+export const isNew = (kept: KeptNote) => !kept.state.artifactId && !kept.state.draftId;
+
+/** Other sources, as sending needs them. */
+interface Sources {
+  getState(): { sources: { source: { id: string } }[] };
+  scope(id: string): { client: Client } | undefined;
+}
+
+/** The same for this server and every other source that is signed in and has notes: an older one would publish. */
+export async function sendAllUnsentNotes(client: Client, sources: Sources, say?: (message: string) => void): Promise<void> {
+  await sendUnsentNotes(client, "home", undefined, say);
+  for (const { source } of sources.getState().sources) {
+    const scope = sources.scope(source.id);
+    if (scope && unsentNotes(source.id).length && (await serverHas(scope.client, "notes")))
+      await sendUnsentNotes(scope.client, source.id, undefined, say);
+  }
+}

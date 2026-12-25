@@ -3,16 +3,8 @@ import { noteServer } from "@cadenza/app-state/test/notes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepUnsentNote, onNoteLeft, unsentNotes } from "../../../app/keptNotes.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
-import {
-  NoteSession,
-  SAVE_AFTER_MS,
-  sendAllUnsentNotes,
-  sendUnsentNotes,
-  startNote,
-  type KeptNote,
-  type NotePaper,
-  type NoteView,
-} from "./noteSession.ts";
+import { NoteSession, SAVE_AFTER_MS, startNote, type NotePaper, type NoteView } from "./noteSession.ts";
+import { sendAllUnsentNotes, sendUnsentNotes, type KeptNote } from "./noteSending.ts";
 
 const split = (text: string) => {
   const at = text.indexOf("\n");

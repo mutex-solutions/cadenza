@@ -27,16 +27,10 @@ interface Change {
   lines: number[];
 }
 
-/**
- * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now. With keepTheirs,
- * their lines of a clash that mine don't have follow mine. @internal Exported for its tests.
- */
-export function mergeLines(base: string, mine: string, theirs: string, keepTheirs = false): LineMerge {
-  if (mine === theirs || theirs === base) return { text: mine, clashes: 0 };
-  if (mine === base) return { text: theirs, clashes: 0 };
+/** Gives each different line a number, kept in texts, and a text as the numbers of its lines. */
+function numbering(texts: string[]): (text: string) => number[] {
   const words = new Map<string, number>();
-  const texts: string[] = [];
-  const numbered = (text: string) =>
+  return (text) =>
     text.split("\n").map((line) => {
       let n = words.get(line);
       if (n === undefined) {
@@ -46,6 +40,17 @@ export function mergeLines(base: string, mine: string, theirs: string, keepTheir
       }
       return n;
     });
+}
+
+/**
+ * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now. With keepTheirs,
+ * their lines of a clash that mine don't have follow mine. @internal Exported for its tests.
+ */
+export function mergeLines(base: string, mine: string, theirs: string, keepTheirs = false): LineMerge {
+  if (mine === theirs || theirs === base) return { text: mine, clashes: 0 };
+  if (mine === base) return { text: theirs, clashes: 0 };
+  const texts: string[] = [];
+  const numbered = numbering(texts);
   const b = numbered(base);
   const m = changes(b, numbered(mine));
   const t = changes(b, numbered(theirs));
