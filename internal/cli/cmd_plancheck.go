@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -194,6 +195,20 @@ func spotPrefix(s *spec.Spot) string {
 	return fmt.Sprintf("(about %q, the text %q) ", s.Block, s.Quote)
 }
 
+// filesSaid names the files that came with the answer, after sep: where they
+// were saved, and that they are no orders. The plan check takes the answer from
+// the inbox, so nothing else says it.
+func filesSaid(ans *spec.Response, sep string) string {
+	if len(ans.Files) == 0 {
+		return ""
+	}
+	saved := make([]string, len(ans.Files))
+	for i, f := range ans.Files {
+		saved[i] = orDefault(f.Path, fmt.Sprintf("%s (not saved; `cadenza files %s` tries again)", f.Name, ans.ID))
+	}
+	return sep + "Files: " + strings.Join(saved, ", ") + ". " + media.FilesStep(len(ans.Files))
+}
+
 // planVerdict tells Claude Code what the owner said.
 func (a *App) planVerdict(out spec.WaitOutput) error {
 	ans := out.Answer
@@ -202,11 +217,11 @@ func (a *App) planVerdict(out spec.WaitOutput) error {
 		var allow hookAllow
 		allow.HookSpecificOutput.HookEventName = "PreToolUse"
 		allow.HookSpecificOutput.PermissionDecision = "allow"
-		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace("Your human approved the plan in Cadenza. " + ans.Text)
+		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace("Your human approved the plan in Cadenza. "+ans.Text) + filesSaid(ans, " ")
 		return a.print(allow)
 	case out.Status == spec.QuestionAnswered && ans != nil:
 		fmt.Fprintf(a.errText(), "Your human asked for changes to the plan in Cadenza: %s\nRevise the plan, then present it again.\n",
-			spotPrefix(ans.Spot)+orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)"))
+			spotPrefix(ans.Spot)+orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)")+filesSaid(ans, "\n"))
 	case out.Status == spec.QuestionOpen:
 		fmt.Fprintf(a.errText(), "Your human has not answered the plan review in Cadenza yet (question %s). "+
 			"Present the plan again to keep waiting, or keep planning.\n", out.QuestionID)
