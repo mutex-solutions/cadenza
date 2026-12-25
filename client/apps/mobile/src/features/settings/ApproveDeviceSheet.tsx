@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { approveFacts } from "@cadenza/app-state";
+import { approveFacts, spellCode } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
-import { spellCode } from "../../lib/text";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";

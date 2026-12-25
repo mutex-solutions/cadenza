@@ -163,6 +163,9 @@
 .connect-facts dd {
   margin: 0;
 }
+.connect-facts b {
+  font-weight: inherit;
+}
 
 /* Share: where the copy lives, said plainly. */
 .cz-where {

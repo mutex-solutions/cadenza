@@ -8,7 +8,7 @@ import { MONO, useTheme } from "../../theme";
 export function FontPicker(props: { value: FontPairId; onChange: (id: FontPairId) => void }) {
   const { colors } = useTheme();
   return (
-    <View accessibilityLabel="Font" style={styles.grid}>
+    <View style={styles.grid}>
       {FONT_PAIRS.map((p) => {
         const on = p.id === props.value;
         const f = FONT_FAMILIES[p.id];

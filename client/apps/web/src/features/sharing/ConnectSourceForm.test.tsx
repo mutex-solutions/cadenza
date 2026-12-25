@@ -17,6 +17,7 @@ describe("ConnectSourceForm", () => {
     renderWith(<ConnectSourceForm onConnected={connected} pollMs={5} />, services);
     fireEvent.click(screen.getByRole("button", { name: /Connect Cadenza Hosted/ }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
+    expect(screen.getByText("K Q 7, 4 X M")).toBeTruthy();
     expect(screen.getByText(/on Cadenza Hosted, signed in/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open Cadenza Hosted to confirm" }).getAttribute("href")).toBe(pending.confirm_url);
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://cadenza.mutex.solutions" });

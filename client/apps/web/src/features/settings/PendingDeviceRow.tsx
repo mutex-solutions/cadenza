@@ -1,6 +1,7 @@
 import { pendingDetail } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PendingDevice } from "@cadenza/app-transport/api";
+import { SpokenCode } from "../../app/SpokenCode.tsx";
 import type { PendingDevices } from "./usePendingDevices.ts";
 
 /**
@@ -15,7 +16,7 @@ export function PendingDeviceRow({ request: p, actions }: { request: PendingDevi
           <b>{p.name}</b> wants to connect.
         </span>
         <small>
-          Shows code <b className="mono set-req-code">{p.code}</b>
+          Shows code <SpokenCode className="mono set-req-code" code={p.code} />
         </small>
         <small>{pendingDetail(p)}</small>
         <small className="set-req-warn">{S.settings.approveWarning}</small>

@@ -298,7 +298,7 @@ async function codeFromSignedInDevice(browser: Browser, server: RunningServer, o
   const fresh = await other.newPage();
   await fresh.goto(`${server.url}/`);
   await fresh.getByRole("button", { name: "Use a code from a signed-in device" }).click();
-  const code = (await fresh.getByLabel(/^Code /).innerText()).trim();
+  const code = (await fresh.locator(".ob-code b").innerText()).trim();
   await owner.client.call("trusted-device-approve", { body: { code } });
   await expect(fresh.getByRole("heading", { name: /^Library/ })).toBeVisible({ timeout: 15_000 });
   const viaDevice = await fresh.evaluate(async () => (await fetch("/api/v1/me")).status);

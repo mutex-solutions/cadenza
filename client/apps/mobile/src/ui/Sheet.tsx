@@ -16,6 +16,8 @@ import { useOpeningTap } from "./useOpeningTap";
 export function Sheet(props: {
   visible: boolean;
   title: string;
+  /** The title's nativeID, for a field the title names. */
+  titleId?: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -56,7 +58,7 @@ export function Sheet(props: {
             <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
           </View>
           <View style={styles.head}>
-            <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+            <Text nativeID={props.titleId} accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.text }]}>
               {props.title}
             </Text>
             <Pressable

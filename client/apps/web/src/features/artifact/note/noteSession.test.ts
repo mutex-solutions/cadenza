@@ -560,3 +560,112 @@ it("sends every source's text at start, but nothing to a source that would publi
   expect(servers.map((s) => s.server.saves().map((x) => x.body))).toEqual([["for new.example"], []]);
   expect(unsentNotes("old.example").length).toBe(1);
 });
+
+describe("one note in two tabs", () => {
+  /** Two tabs on one note, which has no version yet or one. */
+  const twoTabs = async (kept: boolean) => {
+    const w = world();
+    let at: { artifactId?: string; draftId?: string } = { artifactId: "t_1" };
+    if (kept) w.server.note("t_1", "a\nb");
+    const one = await w.page(kept ? at : {});
+    if (!kept) {
+      one.type("T\na\nb");
+      await settle();
+      at = { draftId: one.session.hold.draftId };
+    }
+    const two = await w.page(at);
+    return { ...w, one, two };
+  };
+
+  for (const kept of [false, true]) {
+    const which = kept ? "with a version" : "without a version";
+
+    it(`${which}: keeps the other tab's words when I start on the same line while they come in`, async () => {
+      const { server, one, two } = await twoTabs(kept);
+      two.type("T\na from two\nb");
+      await settle();
+      one.paper.meanwhile = "T\na from one\nb";
+      one.session.heard();
+      await settle();
+      await settle();
+      expect(one.paper.value).toBe("T\na from one\na from two\nb");
+      expect(server.text("t_1") || [...server.drafts.values()][0]?.body).toBe("a from one\na from two\nb");
+    });
+
+    it(`${which}: loses no word and ends with one text, whatever the order`, async () => {
+      for (let seed = 1; seed <= 40; seed++) {
+        const { server, one, two } = await twoTabs(kept);
+        let n = seed;
+        const random = (below: number) => (n = (n * 48271) % 2147483647) % below;
+        const tabs = [one, two];
+        const words: string[] = [];
+        const edited = (text: string) => {
+          const lines = text.split("\n");
+          const word = `w${seed}x${words.length}`;
+          words.push(word);
+          lines[1 + random(lines.length - 1)] += ` ${word}`;
+          return lines.join("\n");
+        };
+        for (let step = 0; step < 30; step++) {
+          const tab = tabs[random(2)]!;
+          const what = random(4);
+          if (what === 0) tab.type(edited(tab.paper.value));
+          else if (what === 1) await vi.advanceTimersByTimeAsync(random(SAVE_AFTER_MS));
+          else if (what === 2) tab.session.heard();
+          // Typed just as something comes in.
+          else {
+            tab.paper.meanwhile = edited(tab.paper.value);
+            tab.session.heard();
+            await vi.advanceTimersByTimeAsync(0);
+            const waits = tab.paper.meanwhile;
+            tab.paper.meanwhile = undefined;
+            if (waits) tab.type(waits);
+          }
+        }
+        for (let i = 0; i < 4; i++) {
+          await settle();
+          tabs.forEach((t) => t.session.heard());
+        }
+        await settle();
+        expect(one.paper.value, `seed ${seed}`).toBe(two.paper.value);
+        const all = [one.paper.value, ...[...server.notes.keys()].flatMap(server.versions)].join("\n");
+        expect(
+          words.filter((w) => !all.includes(w)),
+          `seed ${seed}`,
+        ).toEqual([]);
+        for (const t of tabs) t.session.close();
+      }
+    });
+  }
+
+  it("looks again by itself when what the other tab saved could not be read", async () => {
+    let away = false;
+    const server = noteServer((call) => (away && call.method === "GET" ? { status: 502, body: {} } : undefined));
+    const client = createClient({ fetch: server.fetch });
+    server.note("t_1", "a");
+    const start = await startNote(client, "home", { artifactId: "t_1" }, () => "e1");
+    const p = paper("T\na");
+    const session = new NoteSession({ scope: "home", paper: p, show: () => undefined }, start);
+    server.agentPost("t_1", "a\nnew");
+    away = true;
+    session.heard();
+    await settle();
+    expect(p.value).toBe("T\na");
+    away = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(p.value).toBe("T\na\nnew");
+  });
+
+  it("says that the note was deleted elsewhere, and no more once it is back", async () => {
+    const { server, one } = await twoTabs(true);
+    server.notes.get("t_1")!.deleted = true;
+    one.session.heard();
+    await settle();
+    expect(String(one.view().error)).toContain("deleted somewhere else");
+    server.notes.get("t_1")!.deleted = false;
+    one.session.heard();
+    await settle();
+    expect(one.view().error).toBeUndefined();
+    expect(one.paper.value).toBe("T\na\nb");
+  });
+});

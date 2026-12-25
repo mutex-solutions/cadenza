@@ -20,6 +20,7 @@ export function usePageLook(web: RefObject<Pick<WebView, "injectJavaScript"> | n
         text: colors.text,
         text2: colors.text2,
         muted: colors.muted,
+        mutedOnFill: colors.mutedOnFill,
         accent: colors.accent,
         good: colors.good,
         bad: colors.danger,

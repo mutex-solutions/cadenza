@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { agentLabel, clock, dayText, fileSize, momentText, postLabel, repoName, statusLabel, timeAgo } from "./format.ts";
+import { agentLabel, clock, dayText, fileSize, momentText, postLabel, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
 
 describe("format", () => {
+  it("spells a code for a screen reader, with a pause between its groups", () => {
+    expect(spellCode("KQ7-4XM")).toBe("K Q 7, 4 X M");
+    expect(spellCode("123 456")).toBe("1 2 3, 4 5 6");
+  });
   it("labels statuses and agents in plain words", () => {
     expect(statusLabel("changes_requested")).toBe("Changes requested");
     expect(statusLabel("ready")).toBe("Ready to review");

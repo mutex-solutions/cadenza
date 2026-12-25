@@ -1,11 +1,12 @@
 /** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
 import { Pressable, View } from "react-native";
-import { Text, TextInput } from "../../../ui/Text";
+import { Text } from "../../../ui/Text";
 import { askedText, recipient, wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
+import { Field } from "../../../ui/Field";
 import { Message } from "../../../ui/Message";
 import { RecipientLine, useRecipient } from "../Recipient";
 import { PhotoRow } from "./PhotoRow";
@@ -63,14 +64,14 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
           </Pressable>
         ))}
       </View>
-      <TextInput
-        accessibilityLabel="Your answer"
-        placeholder={q.choices?.length ? "Add a note (optional)" : "Your answer"}
-        placeholderTextColor={colors.muted}
+      <Field
+        testID="reply-answer"
+        label={q.choices?.length ? "Add a note (optional)" : "Your answer"}
+        inCard
         multiline
         value={text}
         onChangeText={setText}
-        style={[styles.input, { color: colors.text, borderColor: colors.line }]}
+        style={styles.input}
       />
       <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
       <RecipientLine {...to.line} />

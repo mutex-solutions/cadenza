@@ -23,8 +23,8 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
       ]}
     >
       <View style={cardStyles.head}>
-        <FermataIcon size={15} color={card.open ? colors.accentInk : colors.muted} />
-        <Text style={[cardStyles.who, { color: card.open ? colors.accentInk : colors.muted }]}>{card.head}</Text>
+        <FermataIcon size={15} color={card.open ? colors.accentInk : colors.mutedOnFill} />
+        <Text style={[cardStyles.who, { color: card.open ? colors.accentInk : colors.mutedOnFill }]}>{card.head}</Text>
       </View>
       <Text style={[cardStyles.question, { color: colors.text }]}>{htmlToText(card.html)}</Text>
       {card.proposal ? (
@@ -42,7 +42,7 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
           onPress={() => onAct("write")}
           style={[styles.box, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}
         >
-          <Text style={[styles.words, { color: card.words.empty ? colors.muted : colors.text }]}>{card.words.text}</Text>
+          <Text style={[styles.words, { color: card.words.empty ? colors.mutedOnFill : colors.text }]}>{card.words.text}</Text>
         </Pressable>
       ) : null}
       {card.said ? <Text style={[styles.words, { color: colors.text }]}>{card.said}</Text> : null}
@@ -57,11 +57,11 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
         }
       />
       {card.error ? (
-        <Text accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
+        <LiveText accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
           {card.error}
-        </Text>
+        </LiveText>
       ) : null}
-      {card.state ? <LiveText style={[cardStyles.small, { color: colors.muted }]}>{card.state}</LiveText> : null}
+      {card.state ? <LiveText style={[cardStyles.small, { color: colors.mutedOnFill }]}>{card.state}</LiveText> : null}
       <CardButtons card={card} onAct={onAct} />
     </View>
   );

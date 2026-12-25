@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { codeComplete, pairFromLink, type SettingsStore } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { SpokenCode } from "../../app/SpokenCode.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { DiscoverPairings } from "./DiscoverPairings.tsx";
 import { LoginSteps } from "./LoginSteps.tsx";
@@ -58,7 +59,9 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
         {fromLink.code && (
           <dl className="set-details" aria-label="CLI details">
             <dt>Code in the link</dt>
-            <dd className="mono">{fromLink.code}</dd>
+            <dd>
+              <SpokenCode className="mono" code={fromLink.code} />
+            </dd>
             <dt>Computer name in the link</dt>
             <dd>{fromLink.name || "none"}</dd>
           </dl>

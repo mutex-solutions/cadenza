@@ -11,6 +11,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Canvases get an editor of their own: Markdown looks finished as you type it (headings, bold, lists, quotes, code, links), and the text is saved exactly as written.
 - What you type is kept on the device until the server has it. Closing the tab or the app, losing the network or a server that is away loses nothing: the text is sent when the server is back, also if you never open the canvas again. The web page says "Not saved — retry" meanwhile, the phone "Saved on this phone".
 - Two tabs, two devices or an agent can change one canvas at once. Their lines come in around your caret and are joined line by line; your place on the page and your undo stay yours. Where both changed the same lines yours stay, a strip says so, and the other text is one tap away as a version.
+- Web, Phone: the same canvas open in two tabs, or on the web and the phone, follows along within a moment, also before its first version. If both of you change the same line just then, both lines stay. A canvas deleted elsewhere says so at once on the web too.
 - Web: the versions of a canvas open from the editor: who made each, its text, and Put back. Phone: "Show version N" opens that version.
 - A line under the title always says who can read the canvas, and opens Who can read this. A new canvas says Only you until its first version; the library says "Only you" where it said "Draft · not published".
 - Settings → Notes chooses how new canvases start: Follow my access level, or Only you. Settings sync carries it to your other browsers and phones, in a new group Notes. If you chose yourself which settings sync, switch Notes on.
@@ -52,6 +53,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: with a screen reader, Back from an artifact returns to the row you opened.
 - Phone: with large text, a library row's note and the headings wrap instead of being cut.
 - Phone: switching between light and dark changes the page in place: it no longer jumps to the top or closes Contents, and a web address in a diagram can still be copied.
+- Phone: a screen reader says it when an artifact doesn't open, or an answer, a request or a change of who can read it fails.
+- Web, Phone, public pages: a screen reader reads the headings of an artifact's parts without "[]" before each, and no longer says the triangle of a folded part or the arrow of a link.
+- Web: a code to compare or approve (signing in a browser, a phone, a computer, a pairing link, connecting a source) is read character by character, as on the phone.
+- Phone: after **Ask for changes** a screen reader goes to **What should change?** instead of back to the top.
+- Phone: fields to write in keep their name above them: the link to open, what should change, your note, your answer, the reason.
+- Phone: Settings says Style, Colours and Font once to a screen reader, and **Show the welcome again** no longer runs off the edge with large text.
+- Phone: the upload sheet shows file names whole, has a bigger Remove button, and the tile with a file's type grows with large text.
+- Phone: quiet text on the tinted cards of an artifact is easier to read, and the bar at its top grows with large text.
 
 ### For admins and self-hosters
 
@@ -62,6 +71,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - If ending the sign-ins of a suspended account failed, giving the same answer to the report again now ends them.
 - Server: the backup command that `cadenza-server upgrade` names backs up the server it upgrades, whatever settings your shell has.
 - Hosted: the alert for slow requests leaves out the requests the server holds on purpose while an agent waits for an answer.
+- For contributors: the phone app's build leaves out library code the app never runs (two readers of SVG transform text, React Native's own promises and generators) and takes the shared rules file by file, which makes its code 74 KB smaller. `client/apps/mobile/AGENTS.md` says how.
 - For contributors: `scripts/phone-speed.py` measures the phone app on an emulator of its own, with a test server of its own; CONTRIBUTING.md says how.
 - For contributors: the upgrade rehearsal starts from v0.3.4, v0.3.5 or v0.3.6, goes on with canvases that save themselves, and accepts only the changes a release announces.
 - For contributors: the nightly benchmark goes on after a failed answer and compares with the last nights also when a budget was missed.
@@ -100,6 +110,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: signing in to a source again no longer deletes what you hadn't sent when the server can't be reached to say who you are. The sign-in fails, and you can try again.
 - Phone: messages about news no longer hide behind an open sheet or the keyboard, and come one after the other.
 - Phone: a search that finds only a draft or a note no longer says "Nothing matches" under it.
+- Phone: **Who can read this** shows only the error of your last change, and never the result of a change to another artifact you had open before.
 - Phone: Star in an artifact's own menu no longer says "Starred" when the server refused.
 
 ## v0.3.6

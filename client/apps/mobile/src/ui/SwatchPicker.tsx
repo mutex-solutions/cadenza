@@ -9,9 +9,11 @@ export interface Swatch<T extends string> {
   colors: readonly string[];
 }
 
-/** A grid of tiles for Style and Colours: each a strip of its colours over its name, the chosen one ringed. */
+/**
+ * A grid of tiles for Style and Colours: each a strip of its colours over its name, the chosen one ringed. Its heading
+ * names it: a name on the grid too would make a screen reader say it twice.
+ */
 export function SwatchPicker<T extends string>(props: {
-  label: string;
   options: readonly Swatch<T>[];
   value: T | null;
   onChange: (id: T) => void;
@@ -22,7 +24,7 @@ export function SwatchPicker<T extends string>(props: {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   return (
-    <View testID={props.testID} accessibilityLabel={props.label} style={styles.grid}>
+    <View testID={props.testID} style={styles.grid}>
       {props.options.map((o) => {
         const on = o.id === props.value;
         return (
