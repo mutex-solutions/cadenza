@@ -57,6 +57,22 @@ describe("publish and send request cards", () => {
     expect(container.querySelector("blockquote img, blockquote strong")).toBeNull();
   });
 
+  it("says how many pages go public, and nothing about pages without them", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/publish-requests": () => ({
+        body: {
+          requests: [
+            req({ dest: "host", host: "Mutex", version: 2, pages: 5 }),
+            req({ id: "pr2", dest: "person", to: "@mai", version: 2 }),
+          ],
+        },
+      }),
+    });
+    renderWith(<PublishRequestCards artifactId="t_1" notify={{ done: vi.fn(), changed: vi.fn() }} />, services);
+    expect((await screen.findByText("All 5 pages are shared, also folded parts.")).closest("section")?.textContent).toContain("Mutex");
+    expect(screen.getAllByText(/pages are shared/)).toHaveLength(1);
+  });
+
   it("Undo after Don't allow brings the request back", async () => {
     let requests = [req({ dest: "host", host: "Mutex" })];
     const { services, f } = makeServices({

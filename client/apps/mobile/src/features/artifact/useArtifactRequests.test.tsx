@@ -1,7 +1,8 @@
 import { expect, it } from "@jest/globals";
-import { screen, waitFor } from "@testing-library/react-native";
+import { act, screen, waitFor } from "@testing-library/react-native";
 import { Text } from "../../ui/Text";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
+import { PublishCards } from "./PublishCards";
 import { useArtifactRequests } from "./useArtifactRequests";
 
 it("lists a request an interrupted allow left under way, so it can be tried again", async () => {
@@ -28,4 +29,59 @@ it("lists a request an interrupted allow left under way, so it can be tried agai
   }
   await renderInApp(<Ids />, { client, shell: fakeShell() });
   await waitFor(() => expect(screen.getByTestId("ids")).toHaveTextContent("pr1 pr2"));
+});
+
+/** The cards of t1: the first load waits for `first`, and the second one, with version 2 and 5 pages, ends before it. */
+async function overtaken(first: Promise<{ version: number; pages: number }>) {
+  let loads = 0;
+  const answer = () => (loads === 1 ? first : Promise.resolve({ version: 2, pages: 5 }));
+  const row = {
+    id: "pr1",
+    artifact_id: "t1",
+    status: "open",
+    session_id: "s1",
+    machine_id: "m",
+    agent: "codex",
+    dest: "person",
+    to: "@bao",
+  };
+  const client = fakeClient({
+    "access-requests": () => {
+      loads++;
+      return answer().then(() => ({ requests: [] }));
+    },
+    sessions: () => ({ sessions: [] }),
+    "publish-requests": async () => ({ requests: [{ ...row, created_at: 0, ...(await answer()) }] }),
+  });
+  function Cards({ revision }: { revision: number }) {
+    const req = useArtifactRequests("t1", revision);
+    return (
+      <>
+        <PublishCards req={req} above={0} />
+        <Text testID="error">{req.error}</Text>
+      </>
+    );
+  }
+  const parts = { client, shell: fakeShell() };
+  const ui = await renderInApp(<Cards revision={1} />, parts);
+  await ui.rerender(inApp(<Cards revision={2} />, parts));
+  await waitFor(() => expect(screen.getByText(FIVE)).toBeTruthy());
+  expect(loads).toBe(2);
+}
+
+const FIVE = "All 5 pages are shared, also folded parts.";
+
+it("keeps the newer version and its page count when an earlier load ends last", async () => {
+  let release!: (r: { version: number; pages: number }) => void;
+  await overtaken(new Promise((resolve) => (release = resolve)));
+  await act(async () => release({ version: 1, pages: 2 }));
+  expect(screen.getByText(FIVE)).toBeTruthy();
+});
+
+it("shows no error of an earlier load once a newer one is in", async () => {
+  let fail!: (err: Error) => void;
+  await overtaken(new Promise((_, reject) => (fail = reject)));
+  await act(async () => fail(new Error("late")));
+  expect(screen.getByText(FIVE)).toBeTruthy();
+  expect(screen.getByTestId("error")).toHaveTextContent("");
 });

@@ -21,3 +21,4 @@ export { Toaster } from "./toaster.ts";
 export { ToastView } from "./ToastView.tsx";
 export { focusables, trapTab } from "./focus.ts";
 export { useAction } from "./useAction.ts";
+export { useOpeningClick } from "./useOpeningClick.ts";

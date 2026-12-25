@@ -1,8 +1,8 @@
 package main
 
 import (
-	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,13 +64,65 @@ func TestAServerThatDropsAFeatureIsAProblem(t *testing.T) {
 	}
 }
 
-func TestAnAgentHearingOfItsOtherSessionIsExpected(t *testing.T) {
-	for is, problems := range map[string]int{"Nothing new for this session. Another session of yours has not read it": 0, "Stop": 1} {
-		d := compareAnswers(map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /responses": []byte(`{"next_step":"Nothing new from the owner. Carry on."}`)},
-			map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /responses": []byte(`{"next_step":"` + is + `"}`)})
-		if _, open := d.sort(answerRules); len(open) != problems {
-			t.Errorf("%s: %d problems, want %d", is, len(open), problems)
+func TestAnAgentHearingOfMoreIsExpected(t *testing.T) {
+	const note = "Nothing new for this session. Another session of yours has not read what your human sent in "
+	for name, c := range map[string]struct {
+		was, is  string
+		problems int
+	}{
+		"one more":                  {note + idA, note + idA + ", " + idB, 0},
+		"none before":               {"Nothing new from the owner. Carry on.", note + idA, 0},
+		"another one instead":       {note + idA, note + idB, 1},
+		"one less":                  {note + idA + ", " + idB, note + idA, 1},
+		"something else to do next": {note + idA, "Stop", 1},
+		"told to stop, now a note":  {"Stop working on " + idA, note + idA + ", " + idB, 1},
+	} {
+		answer := func(s string) map[string][]byte {
+			return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /responses": []byte(`{"next_step":"` + s + `"}`)}
 		}
+		if _, open := compareAnswers(answer(c.was), answer(c.is)).sort(answerRules); len(open) != c.problems {
+			t.Errorf("%s: %d problems, want %d", name, len(open), c.problems)
+		}
+	}
+}
+
+func TestOnlyReportsAboutTheAdminLoseTheirSender(t *testing.T) {
+	const before = `{"reports":[{"id":"r_1","name":"Ann","email":"a@b.test","details":"spam","signature":"Ann B"}]}`
+	for after, problems := range map[string]int{
+		`{"id":"r_1","own":true,"name":"","email":"","details":""}`:                       0,
+		`{"id":"r_1","name":"","email":"","details":""}`:                                  4,
+		`{"id":"r_1","own":true,"name":"Bo","email":"","details":"","signature":"Ann B"}`: 1,
+	} {
+		d := compareAnswers(map[string][]byte{"owner /reports": []byte(before)}, map[string][]byte{"owner /reports": []byte(`{"reports":[` + after + `]}`)})
+		d = slices.DeleteFunc(d, func(x difference) bool { return x.kind == newField }) // listed, no problem
+		if _, open := d.sort(answerRules); len(open) != problems {
+			t.Errorf("%s: problems %v, want %d", after, open, problems)
+		}
+	}
+}
+
+func TestOnlyAnUnnamedFileMayBecomeText(t *testing.T) {
+	file := func(kind string) map[string][]byte {
+		return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /artifacts/" + idA: []byte(`{"posts":[{"attachments":[{"file":{"type":"` + kind + `"}}]}]}`)}
+	}
+	for _, c := range []struct {
+		was, is  string
+		problems int
+	}{{"application/octet-stream", "text/markdown", 0}, {"application/octet-stream", "image/png", 1}, {"image/png", "text/plain", 1}} {
+		if _, open := compareAnswers(file(c.was), file(c.is)).sort(answerRules); len(open) != c.problems {
+			t.Errorf("%s to %s: %d problems, want %d", c.was, c.is, len(open), c.problems)
+		}
+	}
+}
+
+func TestALongTextIsShownFromWhereItDiffers(t *testing.T) {
+	same := strings.Repeat("ế", 200)
+	was, is := fromWhereTheyDiffer(same+"một", same+"hai")
+	if want := "…" + strings.Repeat("ế", 30); was != want+"một" || is != want+"hai" {
+		t.Errorf("got %q and %q", was, is)
+	}
+	if was, is = fromWhereTheyDiffer("ab", "ac"); was != "ab" || is != "ac" {
+		t.Errorf("short texts: got %q and %q", was, is)
 	}
 }
 
@@ -138,37 +190,21 @@ func TestOnlyTheMakerMayEditAfterTheUpgrade(t *testing.T) {
 	}
 }
 
-func TestOnlyCopiesMayForgetTheirMaker(t *testing.T) {
-	library := func(author, agent string) map[string][]byte {
-		return map[string][]byte{"mai /library?who=shared page 1": []byte(`{"items":[{"id":"` + idA + `","author":"` + author + `","agent":"` + agent + `"}]}`)}
-	}
-	copyOf := func(more string) map[string][]byte {
-		return map[string][]byte{"mai /shared/c_aaaaaaaaaaaa": []byte(`{"content":{"title":"x"` + more + `}}`)}
-	}
-	origin := func(source, id string, version int) map[string][]byte {
-		return map[string][]byte{"mai /shared/c_aaaaaaaaaaaa": []byte(fmt.Sprintf(`{"origin":{"source":%q,"artifact_id":%q,"version":%d}}`, source, id, version))}
-	}
-	cases := []struct {
-		name     string
-		d        differences
-		rules    []rule
-		problems int
+func TestWhatAnEarlierUpgradeExplainedIsAProblemNow(t *testing.T) {
+	for _, c := range []struct {
+		d     difference
+		rules []rule
 	}{
-		{"a copy in the library", compareAnswers(library("shared", "owner"), library("shared", "")), answerRules, 0},
-		{"a copy that names another agent", compareAnswers(library("shared", "owner"), library("shared", "codex")), answerRules, 1},
-		{"your own work", compareAnswers(library("agents", "codex"), library("agents", "")), answerRules, 1},
-		{"an open copy", compareAnswers(copyOf(`,"author":"owner"`), copyOf("")), answerRules, 0},
-		{"an open copy without its Markdown", compareAnswers(copyOf(`,"summary":"**x**","post":{"summary":"**x**"}`), copyOf(`,"post":{}`)), answerRules, 0},
-		{"an open copy that lost its title", compareAnswers(copyOf(""), map[string][]byte{"mai /shared/c_aaaaaaaaaaaa": []byte(`{"content":{}}`)}), answerRules, 1},
-		{"an open copy without the sender's server", compareAnswers(origin("https://a.test", "t_1", 2), origin("", "", 2)), answerRules, 0},
-		{"an open copy that names another server", compareAnswers(origin("https://a.test", "t_1", 2), origin("https://b.test", "t_1", 2)), answerRules, 1},
-		{"an open copy with another version", compareAnswers(origin("https://a.test", "t_1", 2), origin("", "", 3)), answerRules, 1},
-		{"a stored copy", differences{{where: "copies.sent_by", kind: changed, was: "codex"}}, rowRules, 0},
-		{"a stored copy that names another agent", differences{{where: "copies.sent_by", kind: changed, was: "codex", is: "claude"}}, rowRules, 1},
-	}
-	for _, c := range cases {
-		if _, open := c.d.sort(c.rules); len(open) != c.problems {
-			t.Errorf("%s: problems %v, want %d", c.name, open, c.problems)
+		{difference{where: "copies.sent_by", kind: changed, was: "codex"}, rowRules},
+		{difference{where: "copy_recipients.opened_at", kind: changed, was: "5", is: "0"}, rowRules},
+		{difference{where: "mai /shared/{id} content author", kind: lost, was: "owner"}, answerRules},
+		{difference{where: "mai /shared/{id} content summary", kind: lost, was: "**x**"}, answerRules},
+		{difference{where: "mai /shared/{id} origin source", kind: changed, was: "https://a.test"}, answerRules},
+		{difference{where: "mai /library?who=shared page 1 items[] agent", kind: changed, was: "owner", row: row{"author": "shared"}}, answerRules},
+		{difference{where: "an agent of mai {id} /responses next_step", kind: changed, was: "Stop", is: "Nothing new for this session. Another session of yours has not read it"}, answerRules},
+	} {
+		if _, open := (differences{c.d}).sort(c.rules); len(open) != 1 {
+			t.Errorf("%s: a rule still allows it", c.d.where)
 		}
 	}
 }

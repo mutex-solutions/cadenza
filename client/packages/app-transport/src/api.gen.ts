@@ -1276,6 +1276,7 @@ export interface PublishRequest {
   sync?: boolean;
   version?: number;
   number?: number;
+  pages?: number;
   reason?: string;
   status: string;
   created_at: number;

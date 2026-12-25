@@ -69,4 +69,19 @@ func testHiddenShares(t *testing.T, s Store) {
 	_, err = s.Account().SetSuspended(ctx, "o_sender", nil)
 	must(t, err)
 	want("suspension ended", 1)
+
+	// While the copy to show is down, another of the same original is shown.
+	for _, c := range []sharedCopySpec{{id: "c_first", version: 3}, {id: "c_second", version: 2}} {
+		c.title, c.original, c.delivery, c.at = "Phishing "+c.id, "t_twice", sharingdomain.Accept, fixtureNow
+		addSharedCopy(t, s, c)
+	}
+	shows := func(when, title string) {
+		t.Helper()
+		if rows := sharedPage(t, s, library.Filter{Words: library.SearchWords("c_")}); len(rows) != 1 || rows[0].Title != title {
+			t.Errorf("%s: %+v, want only %q", when, rows, title)
+		}
+	}
+	shows("two copies of one original", "Phishing c_first")
+	set(report("/s/slug-c_first"), legal.ReportDisabled)
+	shows("the first taken down", "Phishing c_second")
 }

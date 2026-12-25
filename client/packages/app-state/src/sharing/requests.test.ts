@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PublishRequest, SharedItem } from "@cadenza/app-transport/api";
-import { publishDecision, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./requests.ts";
+import { publishDecision, publishPages, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./requests.ts";
 
 const item = (x: Partial<SharedItem> = {}): SharedItem => ({
   id: "c",
@@ -61,6 +61,13 @@ describe("an agent's publish or send request", () => {
   it("names no version when a server before v0.3.5 sent none", () => {
     expect(publishScope(ask())).toBe("Latest version · Once");
     expect(publishScope(ask({ sync: true }))).toBe("Latest version · Keeps up to date");
+  });
+
+  it("says that every page goes out, only for a version with several pages", () => {
+    expect(publishPages(ask({ version: 2, pages: 5 }))).toBe("All 5 pages are shared, also folded parts.");
+    expect(publishPages(ask({ version: 2, pages: 1 }))).toBe("");
+    // No pages, or an older server that doesn't count them.
+    expect(publishPages(ask({ version: 2 }))).toBe("");
   });
 
   it("an allow names the version shown; a no needs none", () => {

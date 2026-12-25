@@ -1,5 +1,6 @@
 /** Share requests in the library: which copies wait for your answer, and the message after one. */
 import type { PublishRequest, SharedItem } from "@cadenza/app-transport/api";
+import { pagesLine } from "../artifact/pages.ts";
 import { personLabel } from "./wording.ts";
 
 /** The copies sent to you that wait for an answer, newest first. */
@@ -33,6 +34,11 @@ export function shareAnswerLine(it: SharedItem, decision: string): string {
 export function publishScope(r: PublishRequest): string {
   const mode = r.sync ? "Keeps up to date" : "Once";
   return `${r.version ? `Version ${r.number ?? r.version}` : "Latest version"} · ${mode}`;
+}
+
+/** That an agent's request sends every page of its version; empty without pages, and from a server that doesn't count them. */
+export function publishPages(r: PublishRequest): string {
+  return pagesLine(r.pages ?? 0);
 }
 
 /** The answer to an agent's request. An allow names the version shown: the server sends that one, or refuses if there is a newer one. */

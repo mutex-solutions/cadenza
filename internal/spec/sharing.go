@@ -418,6 +418,9 @@ type PublishRequest struct {
 	// Number is Version as the apps' tabs count it, without the posts that
 	// are only a question. Show this one.
 	Number int `json:"number,omitempty"`
+	// Pages is how many pages Version has: Allow sends them all. 0 without
+	// pages, and from a server that doesn't count them.
+	Pages int `json:"pages,omitempty"`
 	// Reason is why, in the agent's own words; nothing checks it.
 	Reason    string `json:"reason,omitempty"`
 	Status    string `json:"status"`

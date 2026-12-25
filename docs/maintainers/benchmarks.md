@@ -36,7 +36,9 @@ lives in `internal/bench` and runs through `cmd/cadenza-bench`.
   machine's waits for disk and CPU), to tell a slow server from a slow runner.
 
 The library is 10,000 artifacts across 20 machines and 500 agent sessions,
-with versions, files, questions, answers, notes and agent replies. It is built
+with versions, files, questions, answers, notes and agent replies, and 600
+artifacts six other people sent the owner, of about 4 KB each; one in ten
+arrived twice (to a handle and to an email) and shows once. It is built
 through the real services (never raw SQL) from a fixed seed and cached under
 `~/.cache/cadenza-build/bench`, keyed on the schema and the generator.
 
@@ -53,6 +55,12 @@ event, another row per post), bump `dataset.GeneratorVersion` in
 `internal/bench/dataset/shape.go`. The cache key includes the schema, but not
 the services' behaviour: without the bump, runs keep using libraries built by
 the old code.
+
+**When the number of received copies changes**, the library pages read more on
+one side than on the other. Those actions (`library-page`, `library-scroll`,
+`library-filter`, `library-search`) are then not compared with main or with
+earlier nights, and the comment says so; their budgets, and every other
+action's comparison, still hold.
 
 ## Running it
 

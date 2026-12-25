@@ -1,5 +1,5 @@
 /** Agents' publish and send requests: reading never grants publishing, and what you allow goes out under your name. */
-import { NO_TOLD_AFTER_MS, agentReasonNote, publishAnswerLine, publishRequestLine, publishScope } from "@cadenza/app-state";
+import { NO_TOLD_AFTER_MS, agentReasonNote, publishAnswerLine, publishPages, publishRequestLine, publishScope } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
@@ -28,6 +28,7 @@ export function PublishRequests() {
             <span className="set-tx">
               {publishRequestLine(r)}
               <small>{publishScope(r)}</small>
+              {publishPages(r) && <small>{publishPages(r)}</small>}
               {r.reason && (
                 <>
                   <q className="pub-why">{r.reason}</q>

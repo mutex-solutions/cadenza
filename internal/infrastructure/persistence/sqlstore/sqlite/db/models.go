@@ -146,6 +146,38 @@ type Copy struct {
 	RemovedAt sql.NullInt64
 }
 
+type CopyHead struct {
+	CopyID     string
+	OwnerID    string
+	KeyID      string
+	Slug       string
+	Source     string
+	ArtifactID string
+	Version    int64
+	Title      string
+	Kind       string
+	Posts      int64
+	CreatedAt  int64
+	UpdatedAt  int64
+	RemovedAt  sql.NullInt64
+}
+
+type CopyHeadsMade struct {
+	CopyID     string
+	OwnerID    string
+	KeyID      string
+	Slug       string
+	Source     interface{}
+	ArtifactID interface{}
+	Version    int64
+	Title      interface{}
+	Kind       interface{}
+	Posts      int64
+	CreatedAt  int64
+	UpdatedAt  int64
+	RemovedAt  sql.NullInt64
+}
+
 type CopyRecipient struct {
 	CopyID    string
 	PersonID  string
