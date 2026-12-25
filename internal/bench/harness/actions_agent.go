@@ -44,12 +44,11 @@ func agentActions() []Action {
 		{Name: "done", Endpoint: "done", Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/api/v1/threads/" + w.fixtureFor(i).id + "/done", Token: w.probe.key, Body: spec.DoneInput{}}
 		}},
-		{Name: "answer", Endpoint: "answer", Setup: openQuestions, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/api/v1/questions/" + w.queue[i] + "/answer", Token: w.owner,
-				Body: spec.AnswerInput{Choice: "b", Text: "go ahead"}}
+		{Name: "answer", Endpoint: "answer", Setup: openQuestions, SetupFor: setupQuestions, Call: func(w *World, i int) Call {
+			return w.answer(w.queue[i%setupQuestions], spec.AnswerInput{Choice: "b", Text: "go ahead"})
 		}},
-		{Name: "dismiss", Endpoint: "dismiss", Setup: openQuestions, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/api/v1/questions/" + w.queue[i] + "/dismiss", Token: w.owner}
+		{Name: "dismiss", Endpoint: "dismiss", Setup: openQuestions, SetupFor: setupQuestions, Call: func(w *World, i int) Call {
+			return w.dismiss(w.queue[i%setupQuestions])
 		}},
 		{Name: "wait", Endpoint: "wait", Setup: answeredQuestions, Call: func(w *World, i int) Call {
 			return Call{Method: "GET", Path: "/api/v1/questions/" + w.queue[i] + "/wait?timeout=0", Token: w.probe.key}
@@ -90,12 +89,12 @@ func (w *World) askAbout(f fixture, i int) spec.AskInput {
 		RetryID: fmt.Sprintf("%s-q%d", w.run, w.seq.Add(1))}
 }
 
+// openQuestions leaves n questions open, at most setupQuestions, for as many calls to close.
 func openQuestions(ctx context.Context, w *World, n int) error {
 	w.queue = w.queue[:0]
 	for i := range n {
 		var out spec.AskOutput
-		in := w.askAbout(w.fixtureFor(i), i)
-		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/questions", Token: w.probe.key, Body: in}, &out); err != nil {
+		if _, err := w.c.Do(ctx, w.askKept(w.probe.key, w.askAbout(w.fixtureFor(i), i)), &out); err != nil {
 			return err
 		}
 		w.queue = append(w.queue, out.QuestionID)
@@ -103,15 +102,18 @@ func openQuestions(ctx context.Context, w *World, n int) error {
 	return nil
 }
 
+// answeredQuestions asks n questions, each answered before the next: any number fits.
 func answeredQuestions(ctx context.Context, w *World, n int) error {
-	if err := openQuestions(ctx, w, n); err != nil {
-		return err
-	}
-	for _, id := range w.queue {
-		call := Call{Method: "POST", Path: "/api/v1/questions/" + id + "/answer", Token: w.owner, Body: spec.AnswerInput{Choice: "a"}}
-		if _, err := w.c.Do(ctx, call, nil); err != nil {
+	w.queue = w.queue[:0]
+	for i := range n {
+		var out spec.AskOutput
+		if _, err := w.c.Do(ctx, w.askKept(w.probe.key, w.askAbout(w.fixtureFor(i), i)), &out); err != nil {
 			return err
 		}
+		if _, err := w.c.Do(ctx, w.answer(out.QuestionID, spec.AnswerInput{Choice: "a"}), nil); err != nil {
+			return err
+		}
+		w.queue = append(w.queue, out.QuestionID)
 	}
 	return nil
 }

@@ -25,14 +25,18 @@ func probe(ctx context.Context, w *World, a Action, samples int) result.Action {
 		out.SetupError = err.Error()
 		return out
 	}
-	if a.Setup != nil {
-		if err := a.Setup(ctx, w, total); err != nil {
-			out.SetupError = err.Error()
-			return out
-		}
+	per := total // calls one Setup prepares
+	if a.SetupFor > 0 {
+		per = min(a.SetupFor, total)
 	}
 	times := make([]time.Duration, 0, samples)
 	for i := range total {
+		if a.Setup != nil && i%per == 0 {
+			if err := a.Setup(ctx, w, min(per, total-i)); err != nil {
+				out.SetupError = err.Error()
+				return out
+			}
+		}
 		took, err := measureOnce(ctx, w, a, i)
 		if err == nil {
 			err = w.takeBack(ctx, takeBackAt) // not timed
