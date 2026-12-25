@@ -102,7 +102,10 @@ func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
 	// load lands on both sides; running all of one side first made the
 	// untouched action look slower too. The pairs swap order (ABBA), as the
 	// benchmark workflow does, so neither side always runs after the other.
-	// 150 ms is well above that noise.
+	// 150 ms is well above that noise. The untouched action may still look a
+	// few milliseconds slower on a busy machine, which is not judged here
+	// (the compare package's tests do, on fixed numbers): it must only not
+	// have the delay.
 	slow := Fault{SlowEndpoint: "thread-view", Delay: 150 * time.Millisecond}
 	var base, head []result.Run
 	for i := range 4 {
@@ -115,14 +118,16 @@ func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
 		}
 	}
 	rep := compare.Judge(compare.Inputs{Base: base, Head: head})
-	var regressed []string
+	cells := map[string]compare.Cell{}
 	for _, row := range rep.Rows {
-		if row.Cells["p50"].Regression {
-			regressed = append(regressed, row.Action)
-		}
+		cells[row.Action] = row.Cells["p50"]
 	}
-	if len(regressed) != 1 || regressed[0] != "thread-view" {
-		t.Fatalf("regressions at p50: %v; failures: %v", regressed, rep.Failures)
+	if c := cells["thread-view"]; !c.Regression {
+		t.Errorf("the slow action was not caught: %+v; failures: %v", c, rep.Failures)
+	}
+	half := float64(slow.Delay.Milliseconds()) / 2
+	if c := cells["me"]; !c.HasBaseline || c.HeadMs-c.BaseMs > half {
+		t.Errorf("the untouched action got the delay too: %+v", c)
 	}
 }
 

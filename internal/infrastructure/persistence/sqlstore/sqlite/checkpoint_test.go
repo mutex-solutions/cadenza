@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -95,26 +96,22 @@ func TestPassRestartsALongLog(t *testing.T) {
 
 // Under a steady stream of overlapping reads and writes there is never a
 // moment without a reader on an old snapshot. The restart still succeeds,
-// every time, because it holds new reads back while the running ones finish.
-// Holding writers alone is not enough: with these reads (a few milliseconds
-// each, like a library list under load) the restart then fails every time.
+// every time, because it holds new reads back while the running ones finish
+// (TestRestartHoldsNewReadsBack).
 func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 	s, path := openFile(t)
 	ctx := context.Background()
 	cp := newTestCheckpointer(t, s, path, 10)
 	seedRows(ctx, t, s, 3000)
-	// With the read pause a restart waits for the running scans to end, so
-	// give it a few scans' time, measured here (-race makes scans several
-	// times slower). Without the pause new scans keep starting and that is
-	// not enough.
-	cp.wait = restartScans * timeScan(ctx, t, s)
+	// The longest scan so far, in nanoseconds.
+	var slowest atomic.Int64
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			scanUntil(ctx, t, s, stop)
+			scanUntil(ctx, t, s, &slowest, stop)
 		}()
 	}
 	writes := make(chan struct{})
@@ -131,6 +128,14 @@ func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 		for range 100 {
 			<-writes
 		}
+		// With the read pause a restart waits for the running scans to end, so
+		// give it a few scans' time. They are measured under this same load: a
+		// scan alone is several times faster than eight at once on a busy
+		// machine.
+		for slowest.Load() == 0 {
+			<-writes
+		}
+		cp.wait = restartScans * time.Duration(slowest.Load())
 		restarted, err := cp.pauseAndRestart(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -138,6 +143,60 @@ func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 		if !restarted {
 			t.Fatalf("round %d: the log did not restart under steady load", round)
 		}
+	}
+}
+
+// While a restart waits for a running read, a read that comes in waits too:
+// it finishes only after the restart, so the log always gets its moment
+// without readers.
+func TestRestartHoldsNewReadsBack(t *testing.T) {
+	s, path := openFile(t)
+	ctx := context.Background()
+	cp := newTestCheckpointer(t, s, path, 10)
+	cp.wait = time.Minute
+	fill(t, s, "before", 20)
+	running := holdSnapshot(t, s.p.Read)
+	defer running.Rollback() // for a failure; the test ends it itself
+	fill(t, s, "during", 20)
+
+	const none = -1
+	cp.stats.logPages.Store(none)
+	type result struct {
+		restarted bool
+		err       error
+	}
+	restart := make(chan result, 1)
+	go func() {
+		restarted, err := cp.pauseAndRestart(ctx)
+		restart <- result{restarted, err}
+	}()
+	// The first try is over, so the pause holds.
+	for deadline := time.Now().Add(30 * time.Second); cp.stats.logPages.Load() == none; {
+		if time.Now().After(deadline) {
+			t.Fatal("the restart never tried")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	read := make(chan error, 1)
+	go func() {
+		var n int
+		read <- s.p.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings`).Scan(&n)
+	}()
+	select {
+	case err := <-read:
+		t.Fatalf("a new read went ahead while the restart waited (err %v)", err)
+	case r := <-restart:
+		t.Fatalf("the restart ended while a read still used the log: %+v", r)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := running.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-restart; r.err != nil || !r.restarted {
+		t.Fatalf("after the running read ended: restarted %v, %v", r.restarted, r.err)
+	}
+	if err := <-read; err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -159,27 +218,23 @@ func seedRows(ctx context.Context, t *testing.T, s *Store, n int) {
 // restartScans is how many scans' time the restart under steady load gets.
 const restartScans = 5
 
-func timeScan(ctx context.Context, t *testing.T, s *Store) time.Duration {
-	t.Helper()
-	began := time.Now()
-	var n int
-	if err := s.p.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE value LIKE '%y%'`).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return time.Since(began)
-}
-
-func scanUntil(ctx context.Context, t *testing.T, s *Store, stop <-chan struct{}) {
+// scanUntil reads the whole table again and again until stop, keeping the
+// longest scan's time in slowest.
+func scanUntil(ctx context.Context, t *testing.T, s *Store, slowest *atomic.Int64, stop <-chan struct{}) {
 	for {
 		select {
 		case <-stop:
 			return
 		default:
 		}
+		began := time.Now()
 		var n int
 		if err := s.p.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE value LIKE '%y%'`).Scan(&n); err != nil {
 			t.Error(err)
 			return
+		}
+		took := int64(time.Since(began))
+		for old := slowest.Load(); took > old && !slowest.CompareAndSwap(old, took); old = slowest.Load() {
 		}
 	}
 }
