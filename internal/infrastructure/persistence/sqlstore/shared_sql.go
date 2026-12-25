@@ -12,43 +12,40 @@ import (
 // own state; these queries show one row for them, and choose it before they
 // count or limit.
 
-func (b *sqlBuilder) json(col, key string) string {
-	if b.d == Postgres {
-		return "COALESCE(" + col + "::jsonb ->> '" + key + "', '')"
-	}
-	return "COALESCE(json_extract(" + col + ", '$." + key + "'), '')"
-}
+// received joins what a person was sent (r) to the heads of the copies (h).
+// The queries read a copy's content only for the rows they return whole.
+const received = "copy_recipients r JOIN copy_heads h ON h.copy_id = r.copy_id"
 
-func (b *sqlBuilder) jsonInt(col, key string) string {
-	if b.d == Postgres {
-		return "COALESCE(CAST(NULLIF(" + col + "::jsonb ->> '" + key + "', '') AS BIGINT), 0)"
-	}
-	return "CAST(COALESCE(json_extract(" + col + ", '$." + key + "'), 0) AS BIGINT)"
-}
-
-// shown is the subquery "(…) shown": of the copies of one original that person
-// sees, from one sender or from anyone (""), the id and state of the one to
-// show. An accepted copy comes before a request, and of accepted copies the
+// shown is the condition, over received, that keeps one copy of each original
+// person sees, from one sender or from anyone (""): the one no other goes
+// before. An accepted copy goes before a request, and of accepted copies the
 // newest version. Then the first received wins, and then the lowest id: a
-// request keeps its id whatever is sent or updated after it. A copy an admin
-// took down, or whose sender is suspended, is not seen until that ends.
+// request keeps its id whatever is sent or updated after it. A copy whose
+// original isn't known stands for itself.
 func (b *sqlBuilder) shown(person, from string) string {
-	artifact := b.json("c.origin", "artifact_id")
-	accepted := "r.state = '" + sharingdomain.ShareAccepted + "'"
-	sql := `(SELECT x.id, x.state FROM (
-  SELECT c.id, r.state, ROW_NUMBER() OVER (
-    PARTITION BY c.owner_id, c.key_id, ` + b.json("c.origin", "source") + `, ` + artifact + `, CASE WHEN ` + artifact + ` = '' THEN c.id ELSE '' END
-    ORDER BY ` + boolean(accepted) + ` DESC, CASE WHEN ` + accepted + ` THEN ` + b.jsonInt("c.origin", "version") + ` ELSE 0 END DESC,
-      r.created_at, ` + b.byteOrder("c.id") + `) AS place
-  FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-  WHERE r.person_id = ` + b.arg(person) + ` AND c.removed_at IS NULL
-    AND NOT EXISTS (SELECT 1 FROM reports d WHERE d.path = '/s/' || c.slug AND d.status IN ('disabled', 'countered', 'upheld'))
-    AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = c.owner_id AND a.suspended_at IS NOT NULL)
-    AND r.state IN ('` + sharingdomain.ShareRequest + `', '` + sharingdomain.ShareAccepted + `')`
+	sql := "r.person_id = " + b.arg(person) + " AND " + seen("h", "r")
 	if from != "" {
-		sql += " AND c.owner_id = " + b.arg(from)
+		sql += " AND h.owner_id = " + b.arg(from)
 	}
-	return sql + ") x WHERE x.place = 1) shown"
+	return sql + ` AND NOT EXISTS (
+  SELECT 1 FROM copy_heads o JOIN copy_recipients q ON q.copy_id = o.copy_id AND q.person_id = r.person_id
+  WHERE h.artifact_id <> '' AND o.artifact_id = h.artifact_id AND o.copy_id <> h.copy_id AND o.owner_id = h.owner_id AND o.key_id = h.key_id AND o.source = h.source
+    AND ` + seen("o", "q") + ` AND ` + b.place("o", "q") + ` < ` + b.place("h", "r") + `)`
+}
+
+// seen is whether the person sees the copy at all. One an admin took down, or
+// whose sender is suspended, is not seen until that ends.
+func seen(head, recipient string) string {
+	return head + ".removed_at IS NULL AND " + recipient + ".state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + `')
+    AND NOT EXISTS (SELECT 1 FROM reports d WHERE d.path = '/s/' || ` + head + `.slug AND d.status IN ('disabled', 'countered', 'upheld'))
+    AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = ` + head + `.owner_id AND a.suspended_at IS NOT NULL)`
+}
+
+// place orders the copies of one original, the one to show first.
+func (b *sqlBuilder) place(head, recipient string) string {
+	accepted := recipient + ".state = '" + sharingdomain.ShareAccepted + "'"
+	return "(CASE WHEN " + accepted + " THEN 0 ELSE 1 END, CASE WHEN " + accepted + " THEN -" + head + ".version ELSE 0 END, " +
+		recipient + ".created_at, " + b.byteOrder(head+".copy_id") + ")"
 }
 
 // SharedInboxSQL is one page of the requests and accepted copies person
@@ -57,8 +54,8 @@ func SharedInboxSQL(d Dialect, person, from string, after *sharing.SharedCursor,
 	b := &sqlBuilder{d: d}
 	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at,
   r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
-FROM ` + b.shown(person, from) + ` JOIN copies c ON c.id = shown.id JOIN copy_recipients r ON r.copy_id = c.id
-WHERE r.person_id = ` + b.arg(person)
+FROM ` + received + ` JOIN copies c ON c.id = r.copy_id
+WHERE ` + b.shown(person, from)
 	if after != nil {
 		at := kernel.Millis(after.ReceivedAt)
 		sql += " AND (r.created_at < " + b.arg(at) + " OR (r.created_at = " + b.arg(at) +
@@ -74,27 +71,27 @@ LIMIT ` + b.arg(limit)
 // Shared with you counts.
 func SharedCountSQL(d Dialect, person string) (string, []any) {
 	b := &sqlBuilder{d: d}
-	return b.finish("SELECT COUNT(*) FROM " + b.shown(person, "") + " WHERE shown.state = '" + sharingdomain.ShareAccepted + "'"), b.args
+	return b.finish("SELECT COUNT(*) FROM " + received + " WHERE " + b.shown(person, "") + " AND r.state = '" + sharingdomain.ShareAccepted + "'"), b.args
 }
 
-// SharedPageSQL is the query for accepted copies as library rows: only the
-// fields the row uses, with the copy's content JSON extracted by the engine
-// so the whole content never crosses into Go. It chooses the page's copies
-// first and reads the content of those only: a content can be large, and a
-// person can have thousands of copies.
-func SharedPageSQL(d Dialect, owner string, after *library.Cursor, limit int) (string, []any) {
+// SharedPageSQL reads the accepted copies person sees after the cursor as
+// library rows, newest first, each with how many there are in all. Limit 0
+// reads them all, for a search, which counts them itself: that number is 0.
+func SharedPageSQL(d Dialect, person string, after *library.Cursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	order := `
-ORDER BY c.updated_at DESC, ` + b.byteOrder("c.id") + " DESC"
-	page := "SELECT c.id FROM " + b.shown(owner, "") + ` JOIN copies c ON c.id = shown.id
-WHERE shown.state = '` + sharingdomain.ShareAccepted + `'`
-	if after != nil {
-		page += " AND (c.updated_at < " + b.arg(after.UpdatedAt) + " OR (c.updated_at = " + b.arg(after.UpdatedAt) +
-			" AND " + b.byteOrder("c.id") + " < " + b.byteOrderArg(after.ID) + "))"
+	total := "0"
+	if limit > 0 {
+		total = "COUNT(*) OVER ()"
 	}
-	page += order + " LIMIT " + b.arg(limit)
-	sql := `SELECT c.id, c.slug, ` + b.json("c.content", "title") + `, ` + b.json("c.content", "kind") + `, ` +
-		b.jsonInt("c.content", "version") + `, c.created_at, c.updated_at
-FROM (` + page + `) page JOIN copies c ON c.id = page.id` + order
+	sql := "SELECT h.copy_id, h.slug, h.title, h.kind, h.posts, h.created_at, h.updated_at, " + total + `
+FROM ` + received + " WHERE " + b.shown(person, "") + " AND r.state = '" + sharingdomain.ShareAccepted + "'"
+	if after != nil {
+		sql += " AND (h.updated_at < " + b.arg(after.UpdatedAt) + " OR (h.updated_at = " + b.arg(after.UpdatedAt) +
+			" AND " + b.byteOrder("h.copy_id") + " < " + b.byteOrderArg(after.ID) + "))"
+	}
+	sql += "\nORDER BY h.updated_at DESC, " + b.byteOrder("h.copy_id") + " DESC"
+	if limit > 0 {
+		sql += " LIMIT " + b.arg(limit)
+	}
 	return b.finish(sql), b.args
 }

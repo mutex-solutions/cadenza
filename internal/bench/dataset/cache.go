@@ -39,8 +39,8 @@ func Key(shape Shape) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("schema-%s-gen%d-n%d-m%d-s%d-seed%d", digest, GeneratorVersion, shape.Artifacts, shape.Machines,
-		shape.SessionsPerMachine, shape.Seed), nil
+	return fmt.Sprintf("schema-%s-gen%d-n%d-m%d-s%d-r%d-seed%d", digest, GeneratorVersion, shape.Artifacts, shape.Machines,
+		shape.SessionsPerMachine, shape.Received, shape.Seed), nil
 }
 
 // Cached is a built SQLite data set on disk.

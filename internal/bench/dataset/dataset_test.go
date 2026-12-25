@@ -10,9 +10,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-func small() Shape { return Shape{Artifacts: 80, Machines: 3, SessionsPerMachine: 2, Seed: 7} }
+func small() Shape {
+	return Shape{Artifacts: 80, Machines: 3, SessionsPerMachine: 2, Received: 20, Seed: 7}
+}
 
 func buildMem(t *testing.T, shape Shape) (*sqlite.Store, Manifest) {
 	t.Helper()
@@ -87,6 +90,47 @@ func checkManifest(t *testing.T, m Manifest) {
 	}
 }
 
+func TestTheOwnerReceivesCopies(t *testing.T) {
+	st, m := buildMem(t, small())
+	if m.Counts.Copies != 22 { // 20 artifacts, two of them sent twice
+		t.Fatalf("%d copies", m.Counts.Copies)
+	}
+	ctx := context.Background()
+	owner := ownerOf(t, st)
+	rows, err := st.Library().LibraryPage(ctx, owner, library.PageQuery{Filter: library.Filter{Who: librarydomain.WhoShared}, Limit: 100})
+	if err != nil || len(rows) != 20 {
+		t.Fatalf("the library shows %d received artifacts: %v", len(rows), err)
+	}
+	// They are spread over the library's life, not all at its end.
+	mixed, err := st.Library().LibraryPage(ctx, owner, library.PageQuery{Limit: 25})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := 0
+	for _, r := range mixed {
+		if r.SharedSlug != "" {
+			shared++
+		}
+	}
+	if shared == 0 || shared > 12 {
+		t.Fatalf("%d of the %d newest rows are received", shared, len(mixed))
+	}
+}
+
+// Received copies change nothing about what the owner's agents made, so
+// results from before them stay comparable.
+func TestReceivedCopiesLeaveTheRestOfTheLibraryAsItIs(t *testing.T) {
+	with := small()
+	without := small()
+	without.Received = 0
+	_, a := buildMem(t, with)
+	_, b := buildMem(t, without)
+	a.Counts.Copies = 0
+	if a.Counts != b.Counts || len(a.Notes) != len(b.Notes) {
+		t.Fatalf("with copies %+v, without %+v", a.Counts, b.Counts)
+	}
+}
+
 func ownerOf(t *testing.T, st *sqlite.Store) kernel.OwnerID {
 	t.Helper()
 	o, err := st.Access().GetOwner(context.Background())
@@ -117,7 +161,7 @@ func TestBuildIsDeterministicForASeed(t *testing.T) {
 
 func TestScaledKeepsProportions(t *testing.T) {
 	s := Standard().Scaled(1000)
-	if s.Artifacts != 1000 || s.Machines != 2 || s.SessionsPerMachine != 2 || s.Seed != Standard().Seed {
+	if s.Artifacts != 1000 || s.Machines != 2 || s.SessionsPerMachine != 2 || s.Received != 60 || s.Seed != Standard().Seed {
 		t.Fatalf("scaled %+v", s)
 	}
 	if Standard().Scaled(10000) != Standard() {

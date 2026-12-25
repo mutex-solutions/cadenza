@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -85,6 +86,40 @@ func checkSharedSearchPastNewer(t *testing.T, s Store, accepted string, at time.
 	must(t, err)
 	if len(rows) != 1 || rows[0].ID != accepted {
 		t.Fatalf("shared search with one-row page: %+v", rows)
+	}
+	checkSharedCountHandedOver(t, s)
+}
+
+// The first page counts every copy on its way, past a full page, and the counts
+// are the same with that count as without it. A later page starts after some
+// copies, so it counts none.
+func checkSharedCountHandedOver(t *testing.T, s Store) {
+	t.Helper()
+	counts := func(f library.Filter) library.Counts {
+		t.Helper()
+		rows, err := s.Library().LibraryCounts(ctx, owner, f)
+		must(t, err)
+		return library.FoldCounts(rows)
+	}
+	for _, words := range []string{"", "unrelated"} {
+		f := library.Filter{Words: library.SearchWords(words)}
+		want := counts(f)
+		f.Received = &library.ReceivedCount{}
+		rows, err := s.Library().LibraryPage(ctx, owner, library.PageQuery{Filter: f, Limit: 1})
+		must(t, err)
+		if len(rows) != 1 || !f.Received.Known || f.Received.Matching != want.Matching || f.Received.Total != want.Total || want.Matching < 3 {
+			t.Fatalf("%q: the page counted %+v on the way to %d rows, want %+v", words, *f.Received, len(rows), want)
+		}
+		if got := counts(f); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: counts with the page's count: %+v, want %+v", words, got, want)
+		}
+		f.Received = &library.ReceivedCount{}
+		after := &library.Cursor{UpdatedAt: kernel.Millis(rows[0].UpdatedAt), ID: rows[0].ID}
+		_, err = s.Library().LibraryPage(ctx, owner, library.PageQuery{Filter: f, After: after, Limit: 1})
+		must(t, err)
+		if f.Received.Known {
+			t.Errorf("%q: a later page counted %+v", words, *f.Received)
+		}
 	}
 }
 

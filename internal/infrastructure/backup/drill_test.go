@@ -20,6 +20,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
@@ -34,6 +35,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 var ctx = context.Background()
@@ -45,6 +47,7 @@ type stores interface {
 	Permission() permission.Store
 	Files() files.Repo
 	Catalog() catalogdomain.Repo
+	Sharing() sharing.Store
 	ClaimWriter(ctx context.Context) (func() error, error)
 	Close() error
 }
@@ -192,6 +195,19 @@ func seed(t *testing.T, st stores, blobDir, title string) {
 		t.Fatal(err)
 	}
 	seedAccess(t, st, acc, m, a, show.ThreadID)
+	seedReceived(t, st, owner.Owner, title)
+}
+
+// seedReceived adds a copy somebody sent the owner, who accepted it.
+func seedReceived(t *testing.T, st stores, owner kernel.OwnerID, title string) {
+	t.Helper()
+	now := kernel.SystemClock{}.Now()
+	c := &sharing.Copy{ID: "c_" + title, Owner: "o_sender", Slug: "slug-" + title, Audience: sharingdomain.AudiencePerson,
+		Content: sharing.CopyContent{Title: "Sent " + title, Version: 1}, CreatedAt: now, UpdatedAt: now}
+	if err := errors.Join(st.Sharing().CreateCopy(ctx, c),
+		st.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, owner, sharingdomain.Accept, false, now))); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // seedOwnerWork adds the owner's own work: an upload attached to the
@@ -265,6 +281,11 @@ func findable(t *testing.T, st stores, titles ...string) {
 		}
 		if len(rows) != 1 || rows[0].Title != title || !rows[0].Starred {
 			t.Fatalf("searching %q finds %+v", title[:4], rows)
+		}
+		sent := library.Filter{Words: library.SearchWords("sent " + title)}
+		rows, err = st.Library().LibraryPage(ctx, o.ID, library.PageQuery{Filter: sent, Limit: 10})
+		if err != nil || len(rows) != 1 || rows[0].Title != "Sent "+title {
+			t.Fatalf("searching the copy sent to the owner finds %+v: %v", rows, err)
 		}
 	}
 }

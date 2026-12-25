@@ -49,13 +49,15 @@ type Engine struct {
 
 // Dataset is the library the run measured on.
 type Dataset struct {
-	Artifacts    int     `json:"artifacts"`
-	Posts        int     `json:"posts"`
-	Questions    int     `json:"questions"`
-	Replies      int     `json:"replies"`
-	Files        int     `json:"files"`
-	Machines     int     `json:"machines"`
-	Sessions     int     `json:"sessions"`
+	Artifacts int `json:"artifacts"`
+	Posts     int `json:"posts"`
+	Questions int `json:"questions"`
+	Replies   int `json:"replies"`
+	Files     int `json:"files"`
+	Machines  int `json:"machines"`
+	Sessions  int `json:"sessions"`
+	// Copies is how many copies the owner received from other people.
+	Copies       int     `json:"copies"`
 	Cached       bool    `json:"cached"`
 	BuildSeconds float64 `json:"build_seconds"`
 }
