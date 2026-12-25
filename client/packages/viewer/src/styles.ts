@@ -101,11 +101,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-page.cz-measuring iframe{position:absolute;inset:0 0 auto;opacity:0;pointer-events:none}
 .cz-page-line{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px}
 .cz-page-line[hidden],.cz-page-line [hidden]{display:none}
-.cz-page-look{display:flex}
 .cz-page-line .cz-button{font-size:12px;min-height:28px;padding:3px 10px;color:var(--_muted);background:none}
-.cz-page-look .cz-button:first-child{border-radius:8px 0 0 8px}
-.cz-page-look .cz-button:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
-.cz-page-look .cz-button[aria-pressed="true"]{color:var(--_text);background:var(--_surface)}
 .cz-webpage>.cz-note{margin:8px 0 0}
 .cz-webpage.cz-fullscreen{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--_bg)}
 .cz-webpage.cz-fullscreen .cz-page{flex:1;min-height:0}

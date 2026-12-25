@@ -47,8 +47,6 @@ export interface HostOptions extends LookOptions {
   fileOrigins?: readonly string[];
   /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
   viewerJs?: string;
-  /** My theme or Original, as the reader chose before for single web pages, by the page's file. */
-  pageLooks?: Readonly<Record<string, "theme" | "original">>;
 }
 
 /** The reading type: the Text size scale and the font pair's families. */
@@ -178,8 +176,6 @@ const BRIDGE = `
   }
 ${LOOK_SCRIPT}
   if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); } });
-  // How the reader wanted single web pages shown; the app keeps a new choice.
-  var LOOKS = __CZ_LOOKS__;
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -212,10 +208,6 @@ ${LOOK_SCRIPT}
       return fetch(url).then(function (r) { return r.ok ? r.text() : Promise.reject(new Error(String(r.status))); });
     },
     openLink: function (url) { send({ type: "open", url: String(url) }); },
-    pageLook: {
-      get: function (sha256) { return Object.prototype.hasOwnProperty.call(LOOKS, sha256) ? LOOKS[sha256] : undefined; },
-      set: function (sha256, look) { LOOKS[sha256] = look; send({ type: "pageLook", sha256: sha256, look: look }); }
-    },
     onMarkerClick: function (id) { send({ type: "marker", id: String(id) }); }
   };
   function clear() {
@@ -494,7 +486,7 @@ ${look.css}
 <body>
 <main id="posts"></main>
 ${viewerTag(o.viewerJs)}
-<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key)).replace("__CZ_LOOKS__", () => safeJson(o.pageLooks ?? {}))}</script>
+<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key))}</script>
 </body>
 </html>`;
 }

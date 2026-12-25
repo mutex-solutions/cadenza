@@ -17,8 +17,6 @@ export type {
   Marker,
   PageMove,
   PagePlace,
-  PageLookName,
-  PageLookStore,
   PagesHost,
   PostViewer,
   Scroller,

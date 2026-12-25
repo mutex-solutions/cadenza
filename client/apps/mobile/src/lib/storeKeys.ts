@@ -41,8 +41,6 @@ export const STORE_KEYS = {
   install: "cadenza.install",
   /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
   signOutsOwed: "cadenza.signout-owed",
-  /** My theme or Original for single web pages, by the page's file (JSON). */
-  pageLook: "cadenza.page-look",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
 } as const;
