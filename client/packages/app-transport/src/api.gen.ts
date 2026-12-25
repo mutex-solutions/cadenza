@@ -437,6 +437,12 @@ export interface DoneInput {
   summary?: string;
 }
 
+export interface DoneOutput {
+  ok: boolean;
+  thread?: string;
+  title?: string;
+}
+
 export interface Draft {
   id: string;
   artifact_id?: string;
@@ -523,6 +529,7 @@ export interface ErrorBody {
   fix?: string;
   request_id?: string;
   artifact_id?: string;
+  reason?: string;
   retry_after?: number;
 }
 
@@ -1501,6 +1508,7 @@ export interface ShowOutput {
   post: string;
   url: string;
   question?: string;
+  question_status?: string;
 }
 
 export interface SigninDevice {
@@ -1706,7 +1714,7 @@ export interface Endpoint {
 }
 
 export const endpoints = {
-  /** Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. */
+  /** Post your work: a filled template or files. Makes a new artifact, or a new version of the one named with thread_id. A repeated identical call returns the first post. */
   "post": { method: "POST", path: "/api/v1/posts", auth: "session" },
   /** Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. */
   "ask": { method: "POST", path: "/api/v1/questions", auth: "session" },
@@ -2106,7 +2114,7 @@ export interface EndpointTypes {
   "inbox": { input: void; output: ResponsesOutput };
   "responses-ack": { input: AckInput; output: void };
   "reply": { input: AgentReplyInput; output: void };
-  "done": { input: DoneInput; output: void };
+  "done": { input: DoneInput; output: DoneOutput };
   "threads": { input: void; output: ThreadList };
   "templates": { input: void; output: TemplateList };
   "template": { input: void; output: TemplateInfo };

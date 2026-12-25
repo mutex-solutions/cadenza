@@ -23,6 +23,15 @@ type prepared struct {
 	path string // as the agent wrote it
 }
 
+// ref names the uploaded file, with its preview.
+func (p prepared) ref() media.FileRef {
+	ref := p.File
+	if p.Preview != nil {
+		ref.PreviewSHA256 = p.Preview.File.SHA256
+	}
+	return ref
+}
+
 // abs resolves an agent-given path against the working directory.
 func (a *App) abs(p string) string {
 	if filepath.IsAbs(p) {
@@ -47,7 +56,10 @@ func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared,
 		}
 		out = append(out, prepared{Prepared: pp, path: p})
 		for _, w := range pp.Warnings {
-			warnings = append(warnings, p+": "+w)
+			if !strings.HasPrefix(w, filepath.Base(p)) {
+				w = p + ": " + w
+			}
+			warnings = append(warnings, w)
 		}
 	}
 	return out, warnings, cleanup, nil

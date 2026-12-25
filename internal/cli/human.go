@@ -80,10 +80,14 @@ func headlineFor(m map[string]any) string {
 		return "✓ Logged out. This computer's pairing and session keys are gone."
 	case m["installed"] != nil && m["guide"] != nil:
 		return "✓ Installed the Cadenza guide for your agents."
+	case m["question"] != nil && m["question_status"] != nil:
+		return "✓ Posted before; nothing new was stored."
 	case m["question"] != nil && m["status"] == nil:
 		return fmt.Sprintf("✓ Asked. Question %v is waiting for your human.", m["question"])
 	case m["ok"] == true && len(m) == 1:
 		return "✓ Done."
+	case m["ok"] == true && m["thread"] != nil:
+		return fmt.Sprintf("✓ Marked %q (%v) ready for review.", m["title"], m["thread"])
 	case m["cadenza"] != nil && len(m) == 1:
 		return fmt.Sprintf("cadenza %v", m["cadenza"])
 	}
@@ -96,10 +100,10 @@ func shownInHeadline(m map[string]any, k string) bool {
 		return k == "paired" || k == "server"
 	case m["logged_out"] != nil:
 		return k == "logged_out"
-	case m["question"] != nil && m["status"] == nil:
+	case m["question"] != nil && m["status"] == nil && m["question_status"] == nil:
 		return k == "question"
-	case m["ok"] == true && len(m) == 1:
-		return k == "ok"
+	case m["ok"] == true && (len(m) == 1 || m["thread"] != nil):
+		return k == "ok" || k == "thread" || k == "title"
 	case m["cadenza"] != nil && len(m) == 1:
 		return k == "cadenza"
 	}

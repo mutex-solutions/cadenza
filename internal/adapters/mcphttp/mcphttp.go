@@ -238,7 +238,7 @@ func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {
 }
 
 func (b *backend) Done(ctx context.Context, threadID, summary string) (any, error) {
-	return map[string]bool{"ok": true}, b.d.Library.Done(ctx, b.actor(), threadID, summary)
+	return specmap.Result(specmap.DoneOutputToSpec)(b.d.Library.Done(ctx, b.actor(), threadID, summary))
 }
 
 func (b *backend) Threads(ctx context.Context) (any, error) {

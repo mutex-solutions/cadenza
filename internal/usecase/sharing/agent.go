@@ -142,6 +142,9 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 		return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: id}, nil
 	case req.Status == sharingdomain.RequestDenied:
 		return AgentShareOutput{Status: sharingdomain.ShareDenied, RequestID: id}, nil
+	case req.Status == sharingdomain.RequestUnsendable:
+		return AgentShareOutput{}, kernel.NotFound("your human allowed it, but nobody is %s there, so nothing was sent", req.To).
+			WithFix("check the handle with your human or use their email, then share again")
 	case req.Status == sharingdomain.RequestExpired:
 		return AgentShareOutput{}, kernel.NotFound("request %s was closed without an answer", id).WithFix("share it again to ask again")
 	}

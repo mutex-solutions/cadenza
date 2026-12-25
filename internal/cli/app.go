@@ -125,6 +125,10 @@ func (a *App) Run(args []string) int {
 	if args[0] == "--version" || args[0] == "-v" {
 		args = append([]string{"version"}, args[1:]...)
 	}
+	if args = globalsLast(args); len(args) == 0 {
+		a.usage()
+		return 0
+	}
 	// Help never dispatches a command, so no command or guide refresh runs.
 	if code, done := a.helpCommand(args); done {
 		return code
@@ -152,6 +156,33 @@ func (a *App) Run(args []string) int {
 		return ex.code
 	}
 	return a.fail(err)
+}
+
+// globalsLast moves global flags typed before the command behind it, where
+// the commands read them: `cadenza --json status` is `cadenza status --json`.
+func globalsLast(args []string) []string {
+	n := 0
+	for n < len(args) {
+		name, _, hasValue := splitFlag(args[n])
+		var global *spec.Flag
+		for i, g := range spec.GlobalFlags {
+			if g.Name == name && name != "help" && strings.HasPrefix(args[n], "--") {
+				global = &spec.GlobalFlags[i]
+			}
+		}
+		if global == nil {
+			break
+		}
+		n++
+		if global.Value && !hasValue && n < len(args) {
+			n++
+		}
+	}
+	if n == 0 || n == len(args) {
+		return args[n:]
+	}
+	out := append([]string{args[n]}, args[:n]...)
+	return append(out, args[n+1:]...)
 }
 
 // wantsJSON reports whether command prints JSON without --json.
@@ -183,14 +214,22 @@ func (a *App) usage() {
 		c := commands()[n]
 		fmt.Fprintf(a.Stdout, "  cadenza %-*s  %s\n", width, c.Usage, firstSentence(c.Summary()))
 	}
-	fmt.Fprintln(a.Stdout, "\nGlobal: --json (output for programs and agents), --session <id> (agent session, if your agent sets none), --server <url>.\nHelp: cadenza help <command>, or cadenza <command> --help.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
+	fmt.Fprintln(a.Stdout, "\nGlobal, before or after the command: --json (output for programs and agents), --session <id> with --agent-name <name> (agent session, if your agent sets none), --server <url>.\nHelp: cadenza help <command>, or cadenza <command> --help.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
 }
 
+// firstSentence cuts s after its first sentence; "e.g." and "i.e." end none.
 func firstSentence(s string) string {
-	if i := strings.Index(s, ". "); i > 0 {
-		return s[:i+1]
+	for from := 0; ; {
+		i := strings.Index(s[from:], ". ")
+		if i < 0 {
+			return s
+		}
+		end := from + i + 1
+		if !strings.HasSuffix(s[:end], "e.g.") && !strings.HasSuffix(s[:end], "i.e.") {
+			return s[:end]
+		}
+		from = end
 	}
-	return s
 }
 
 // exitError ends the command with a specific exit code, having printed its output.

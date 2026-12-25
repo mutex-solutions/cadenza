@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"encoding/json"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"strings"
 	"time"
 
@@ -257,8 +258,8 @@ type named struct {
 	what, id string
 	threadID string
 	loadErr  error
-	// holderOnly refuses a session that could take the thread over but
-	// hasn't: it must post or ask first, which moves the thread to it.
+	// holderOnly refuses every session but the one that holds the thread:
+	// only that one gets the answer.
 	holderOnly bool
 }
 
@@ -275,13 +276,28 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 		}
 	}
 	if err := within(g, a, t, n.what, n.id); err != nil {
-		return err
+		return waitElsewhere(g, t, n, err)
 	}
 	if n.holderOnly && !t.owns(a) {
-		return kernel.Forbidden("%s %s is in an artifact another session of yours holds", n.what, n.id).
-			WithFix("post or ask in artifact %s first, which moves it to this session; then wait again", t.ID)
+		return askedElsewhere(t, n)
 	}
 	return nil
+}
+
+// waitElsewhere words the refusal for waiting on a question the session can
+// read but another session asked: starting a new artifact, the fix for a
+// post, gets no answer.
+func waitElsewhere(g *gate, t *Thread, n named, err error) error {
+	if !n.holderOnly || t == nil || !kernel.Is(err, kernel.KindForbidden) || !g.loaded() || decide(g.policy, t) != permissiondomain.Read {
+		return err
+	}
+	return askedElsewhere(t, n)
+}
+
+// askedElsewhere refuses waiting on another session's question.
+func askedElsewhere(t *Thread, n named) error {
+	return kernel.Forbidden("%s %s was asked by another agent session; only that session gets its answer", n.what, n.id).
+		WithFix("ask your own question with `cadenza ask`; run `cadenza open %s` to read what was asked", t.ID)
 }
 
 // replace marks old as replaced by q. It reads old again, now that the thread
@@ -416,8 +432,13 @@ func decisionPost(in AskInput) (ShowInput, error) {
 			WithFix(`add --why "<the reason and facts that matter>" (and --if-yes/--if-no: what you do on each answer), or ask --about <post id> for a question about work you posted`)
 	}
 	if (in.Review || len(in.Choices) == 0) && (strings.TrimSpace(in.IfYes) == "" || strings.TrimSpace(in.IfNo) == "") {
-		return ShowInput{}, kernel.Invalid("a yes/no question needs what happens on each answer").
-			WithFix(`add --if-yes "<what you do on yes>" and --if-no "<what you do on no>"`)
+		if in.Review {
+			return ShowInput{}, kernel.Invalid("a review on its own needs what happens on each answer").
+				WithFix(`add --if-yes "<what you do when approved>" and --if-no "<what you do when changes are asked>"`)
+		}
+		return ShowInput{}, kernel.Invalid("a question without choices is read as yes/no, and needs what happens on each answer").
+			WithFix(`add --if-yes "<what you do on yes>" and --if-no "<what you do on no>", ` +
+				`or --choice "<answer>" for each answer you expect (your human can add their own words)`)
 	}
 	data := map[string]string{"what": firstLine(in.Text, 500), "why": in.Why}
 	if in.IfYes != "" {

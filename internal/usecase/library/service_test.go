@@ -270,7 +270,7 @@ func TestOtherMachinesCannotSeeThreads(t *testing.T) {
 	if _, _, err := f.Library.QuestionState(ctx, other, ask.QuestionID); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine read the question")
 	}
-	if err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := f.Library.Done(ctx, other, show.ThreadID, ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatal("another machine finished the thread")
 	}
 	list, _ := f.Library.AgentThreads(ctx, other)
@@ -364,7 +364,7 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 	if v.Thread.Status != librarydomain.ThreadActive || v.Replies[0].AgentReply != "fixed in round 2" {
 		t.Fatalf("after round 2: %s %+v", v.Thread.Status, v.Replies[0])
 	}
-	if err := f.Library.Done(ctx, f.a, "", "all fixed"); err != nil { // the session's latest thread
+	if _, err := f.Library.Done(ctx, f.a, "", "all fixed"); err != nil { // the session's latest thread
 		t.Fatal(err)
 	}
 	if err := f.Library.SetThreadStatus(ctx, f.owner, show.ThreadID, library.ThreadStatusInput{Status: librarydomain.ThreadArchived}); err != nil {

@@ -16,7 +16,7 @@ func TestDoneSummaryClearedByNewActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Library.Done(ctx, f.a, show.ThreadID, "shipped"); err != nil {
+	if _, err := f.Library.Done(ctx, f.a, show.ThreadID, "shipped"); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := f.Library.ThreadView(ctx, f.owner, show.ThreadID); v.Thread.Status != librarydomain.ThreadReady || v.Thread.Summary != "shipped" {
@@ -29,7 +29,7 @@ func TestDoneSummaryClearedByNewActivity(t *testing.T) {
 	if v, _ := f.Library.ThreadView(ctx, f.owner, show.ThreadID); v.Thread.Status != librarydomain.ThreadActive || v.Thread.Summary != "" {
 		t.Fatalf("after a new post: %+v", v.Thread)
 	}
-	if err := f.Library.Done(ctx, f.a, show.ThreadID, "all fixed"); err != nil {
+	if _, err := f.Library.Done(ctx, f.a, show.ThreadID, "all fixed"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Library.Ask(ctx, f.a, library.AskInput{ThreadID: show.ThreadID, Text: "Also this?", RetryID: "q1"}); err != nil {

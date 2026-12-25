@@ -107,7 +107,7 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 	}
 	if !r.told {
 		r.told = true
-		fmt.Fprintf(a.errText(), "cadenza: %s failed: %v; retrying\n", what, err)
+		a.notice(fmt.Sprintf("%s failed: %v; retrying", what, err))
 	}
 	if limited {
 		left := time.Until(deadline)
@@ -147,6 +147,9 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	if len(f.pos) != 1 {
 		return kernel.Invalid("wait needs one question or request id").WithFix("cadenza wait q_… [--timeout 10m]")
 	}
+	if err := waitable(f.pos[0]); err != nil {
+		return err
+	}
 	limit, forever, err := parseTimeout(f.str("timeout"))
 	if err != nil {
 		return err
@@ -168,9 +171,34 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	case spec.QuestionDismissed:
 		return a.exit(out, spec.ExitDismissed)
 	case spec.QuestionReplaced:
-		return a.exit(out, spec.ExitReplaced)
+		return a.exit(replaced{WaitOutput: out, Next: replacedNext(out.ReplacedBy)}, spec.ExitReplaced)
 	}
 	return a.exit(out, spec.ExitStillOpen)
+}
+
+// waitable refuses an id wait can't take, saying what does wait for it.
+func waitable(id string) error {
+	if strings.HasPrefix(id, "ar_") {
+		return kernel.Invalid("%s is a request to read an artifact; wait takes a question (q_…) or a share request (pr_…)", id).
+			WithFix("run `cadenza open <artifact id> --wait`: it waits for your human, then prints the artifact")
+	}
+	return nil
+}
+
+// replaced is what wait prints for a question that was replaced.
+type replaced struct {
+	spec.WaitOutput
+	Next string `json:"next,omitempty"`
+}
+
+// replacedNext says what to do when a new version, not a new question,
+// replaced a review: nothing waits for an answer any more.
+func replacedNext(by string) string {
+	if !strings.HasPrefix(by, "p_") {
+		return ""
+	}
+	return "a newer version (" + by + ") without --review closed this review, so nobody will answer it; " +
+		"post the next version with --review to ask for your human's OK again"
 }
 
 // waitAnswer waits until question id is no longer open, or limit passes

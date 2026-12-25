@@ -172,6 +172,11 @@ func TestHostErrors(t *testing.T) {
 	if !errors.As(err, &ke) || ke.Kind != kernel.KindRateLimited || ke.RetryAfter != 7*time.Second {
 		t.Fatalf("a rate limit keeps its wait: %v", err)
 	}
+	h.failing, h.body = http.StatusNotFound, `{"error":{"kind":"not_found","message":"nobody is @x","reason":"nobody"}}`
+	_, err = New(nil, "test").Update(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1", sharing.IncomingCopy{})
+	if !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonNobody) {
+		t.Fatalf("a reason is kept: %v", err)
+	}
 	err = New(nil, "test").Remove(context.Background(), sharing.Conn{URL: "http://127.0.0.1:1", Key: "k"}, "c_1")
 	if !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("unreachable: %v", err)

@@ -428,7 +428,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Debug("request canceled", "error", err, "request_id", id)
 		return
 	}
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID}}
+	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason}}
 	if ke.RetryAfter > 0 {
 		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
 		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))

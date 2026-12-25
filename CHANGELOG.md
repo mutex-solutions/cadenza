@@ -15,6 +15,15 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### Changed
 
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
+- CLI: `cadenza <command> --help` explains every flag and has notes on what goes wrong most. `--json`, `--session`,
+  `--agent-name` and `--server` also work before the command.
+- CLI: `cadenza done` prints the artifact it marked. `cadenza share` says what to do next when your human must OK it.
+  With `--json`, the notice of a `cadenza wait` that keeps trying is a JSON line on stderr. `cadenza templates <name>
+  --json` prints the guide and the example once, inside `definition`.
+- An agent in a new chat is told by `cadenza inbox` when another session of its own, in the same folder or repository,
+  has not read what its human sent, and how to go on. What was sent stays with the session it was for.
+- The agent guide says to pass `--session` and `--agent-name` together, and that secrets in logs, data and code files
+  are only warned about.
 - **A server that holds copies now permanently deletes the content of removed ones.** 7 days after a public link is
   removed or a copy is taken back, its text goes, and its files that nothing else uses. **This includes copies removed
   before the upgrade: deleting those older than 7 days begins when the new version starts, and only a backup can bring
@@ -50,6 +59,16 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   says to answer in the web app or update. **Don't allow** works as before.
 - After you say no, an agent can't ask again for the same place with a newer version or by writing the person's name
   another way. Once you allow sending something to a person, other requests to send it to them close.
+- An agent's request to send a copy to a handle nobody has no longer waits for ever: when you allow it, the request
+  closes, and the agent hears why. Through a connected source this needs v0.3.4 there too.
+- CLI: a question without choices is refused with a message that says it is read as yes/no and how to give choices.
+  `cadenza open` no longer points to `cadenza wait`, which can't wait for a read request. `cadenza wait` on another
+  session's question no longer advises a new artifact. Text over 100,000 characters is no longer advised to be posted
+  as versions, which replace each other. A warning names its file once. The command list shows `reply`'s whole line.
+- CLI: the same `cadenza post` again no longer says to wait for a question that is already answered. Secret-looking
+  text hidden in `--data` gives a warning, as in a file.
+- CLI: `cadenza post` refuses text or a summary that is too long before it uploads any file of the post.
+- MCP: the `post` tool's description names its real arguments.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: secrets in template data are hidden in quoted values too.

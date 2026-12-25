@@ -98,6 +98,9 @@ type ErrorBody struct {
 	// ArtifactID names the existing artifact a conflict is about, when one
 	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string `json:"artifact_id,omitempty"`
+	// Reason names the cause where the kind alone doesn't tell it apart:
+	// "nobody" when nobody has the handle a copy was sent to.
+	Reason string `json:"reason,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).
 	RetryAfter int `json:"retry_after,omitempty"`

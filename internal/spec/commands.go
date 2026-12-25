@@ -76,7 +76,7 @@ var CommonExits = []ExitCode{
 	{ExitOK, "done"},
 	{ExitError, "error (stderr says why)"},
 	{ExitNotFound, "not found"},
-	{ExitUnreachable, "Cadenza unreachable (decide yourself what to do; Cadenza never decides for you)"},
+	{ExitUnreachable, "Cadenza unreachable (you decide what to do next)"},
 }
 
 // GlobalFlags work with every command that talks to the server.
@@ -154,9 +154,9 @@ var Commands = []Command{
 		}},
 	{Name: "hosts", Agent: true, Usage: "hosts", Help: "Where public copies can go (Sharing); whether agents may publish there."},
 	{Name: "share", Agent: true, Usage: `share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]`,
-		Example: `share t_123 --to "Cadenza Hosted"`,
+		Example: `share t_123 --to <host>`,
 		Help: "Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason \"For review\"`. " +
-			"Exit 2 with a `request_id`: your human must OK it, so `cadenza wait <request_id>`. Publishing gives a link; sending gives only its status.",
+			"Exit 2: your human must OK it; `cadenza wait <request_id>`.",
 		Flags: flags(valued("to", "to-person", "host", "reason"), switches("sync")),
 		Exits: []ExitCode{
 			{ExitWaiting, "waiting for your human's OK"},

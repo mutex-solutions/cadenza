@@ -76,6 +76,8 @@ const (
 	RequestAllowed    = "allowed"
 	RequestDenied     = "denied"
 	RequestExpired    = "expired" // closed unanswered: its machine was removed, or the agent asked again for a newer version
+	// RequestUnsendable: allowed, but nobody has the handle it names.
+	RequestUnsendable = "unsendable"
 )
 
 // Limits.

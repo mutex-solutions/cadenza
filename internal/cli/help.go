@@ -11,6 +11,9 @@ import (
 // `help <command>` and `--help`/`-h` on any command. done is false when args
 // is not a help request.
 func (a *App) helpCommand(args []string) (code int, done bool) {
+	if args[0] == "help" {
+		args = append([]string{"help"}, globalsLast(args[1:])...)
+	}
 	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		if args[0] == "help" && len(args) > 1 && args[1] != "-h" && args[1] != "--help" {
 			if args[1] == "help" {
@@ -94,11 +97,17 @@ func (a *App) commandHelp(c command) {
 		fmt.Fprintln(a.Stdout, "  (none)")
 	}
 	for _, f := range flags {
-		a.printFlag(f)
+		a.printFlag(c.Name, f)
 	}
-	fmt.Fprintln(a.Stdout, "\nGlobal flags:")
+	fmt.Fprintln(a.Stdout, "\nGlobal flags (before or after the command):")
 	for _, f := range spec.GlobalFlags {
-		a.printFlag(f)
+		a.printFlag(c.Name, f)
+	}
+	if notes := commandNotes[c.Name]; len(notes) > 0 {
+		fmt.Fprintln(a.Stdout, "\nNotes:")
+		for _, n := range notes {
+			fmt.Fprintf(a.Stdout, "  %s\n", n)
+		}
 	}
 	fmt.Fprintln(a.Stdout, "\nExit codes:")
 	for _, e := range commandExits(c.Command) {
@@ -110,10 +119,10 @@ func (a *App) commandHelp(c command) {
 var flagHelp = map[string]string{
 	"name":       "the name this computer shows under Settings → Clients (default: its hostname)",
 	"no-browser": "print the approval link instead of opening it",
-	"session":    "the agent session to act for (agents set it from their session id)",
-	"agent-name": "the agent's name, shown with what it posts",
+	"session":    "the agent session to act for, if your agent's environment sets none; always pass --agent-name with it, the same each time",
+	"agent-name": "the agent's name, shown with what it posts; it is part of the session: the same --session under another name is another session",
 	"server":     "use this paired server instead of the default one",
-	"json":       "print JSON for programs instead of text",
+	"json":       "print one line of JSON instead of text; errors are JSON on stderr",
 	"help":       "show this help",
 	"why":        "why you ask: what the answer decides (a question needs --why, --if-yes and --if-no, or --about)",
 	"if-yes":     "what happens if your human says yes",
@@ -122,12 +131,12 @@ var flagHelp = map[string]string{
 	"choice":     "one answer your human can pick; repeat for each",
 }
 
-func (a *App) printFlag(f spec.Flag) {
+func (a *App) printFlag(command string, f spec.Flag) {
 	name := "--" + f.Name
 	if f.Value {
 		name += " VALUE"
 	}
-	if h := flagHelp[f.Name]; h != "" {
+	if h := flagText(command, f.Name); h != "" {
 		fmt.Fprintf(a.Stdout, "  %-20s %s\n", name, h)
 		return
 	}

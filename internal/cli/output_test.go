@@ -66,7 +66,7 @@ func TestPostWarnsAboutSecretsLeftInAFile(t *testing.T) {
 	if code := a.Run([]string{"post", "--title", "Log", "app.log"}); code != 0 {
 		t.Fatalf("exit %d: %s", code, w.stderr.String())
 	}
-	if !strings.Contains(w.stderr.String(), "cadenza: warning: app.log: "+want) || strings.Contains(stdout.String(), want) {
+	if !strings.Contains(w.stderr.String(), "cadenza: warning: "+want) || strings.Contains(w.stderr.String(), "app.log: app.log") || strings.Contains(stdout.String(), want) {
 		t.Fatalf("stdout %q\nstderr %q", stdout.String(), w.stderr.String())
 	}
 }

@@ -119,3 +119,11 @@ func TestGeneratedFilesAreUpToDate(t *testing.T) {
 		}
 	}
 }
+
+// The guide must not promise more than the CLI does: it hides secrets in
+// text and pages, and only warns about those in other files.
+func TestGuideSaysWhichSecretsAreOnlyWarnedAbout(t *testing.T) {
+	if !strings.Contains(Guide(), "in other files only warned about") {
+		t.Fatal("the guide doesn't say that secrets in other files are only warned about")
+	}
+}

@@ -80,7 +80,7 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 	}
 	if !sent {
 		if out, err = s.carryOut(ctx, req, snap); err != nil {
-			return AgentShareOutput{}, errors.Join(err, s.releasePublish(ctx, req, errors.Is(err, errHasCopy)))
+			return AgentShareOutput{}, errors.Join(err, s.afterFailedSend(ctx, owner, req, err))
 		}
 	}
 	if err := s.finishAllowed(ctx, owner, req); err != nil {
@@ -172,10 +172,26 @@ func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req 
 	})
 }
 
+// afterFailedSend puts a claimed request whose copy didn't go out back for
+// another try. When nobody has the handle, here or on the source, no later try
+// can send it: the request closes, and the agent that waits hears why.
+func (s *Service) afterFailedSend(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest, cause error) error {
+	if kernel.HasReason(cause, kernel.ReasonNobody) {
+		req.Status = sharingdomain.RequestUnsendable
+		return s.finishRequest(ctx, owner, req)
+	}
+	return s.releasePublish(ctx, req, errors.Is(cause, errHasCopy))
+}
+
 // finishAllowed records the yes. A person now holds their one copy, so other
 // requests to send it to them close.
 func (s *Service) finishAllowed(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
 	req.Status = sharingdomain.RequestAllowed
+	return s.finishRequest(ctx, owner, req)
+}
+
+// finishRequest stores the end of a claimed request and tells who waits.
+func (s *Service) finishRequest(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := holdIfThere(ctx, r, req); err != nil {
 			return err
@@ -183,7 +199,7 @@ func (s *Service) finishAllowed(ctx context.Context, owner kernel.OwnerID, req *
 		if err := r.FinishPublishRequest(ctx, req); err != nil {
 			return err
 		}
-		if req.Dest == sharingdomain.DestPerson {
+		if req.Status == sharingdomain.RequestAllowed && req.Dest == sharingdomain.DestPerson {
 			others, err := samePlace(ctx, r, req)
 			if err != nil {
 				return err

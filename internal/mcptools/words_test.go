@@ -1,0 +1,59 @@
+package mcptools
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// The post tool's description names only arguments the tool has: an agent
+// that reads "artifact" or "retry_id" there loses a call on each.
+func TestPostToolNamesOnlyItsOwnArguments(t *testing.T) {
+	cs, _ := connect(t, false)
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name != "post" {
+			continue
+		}
+		raw, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var schema struct {
+			Properties map[string]any `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(tool.Description, "thread_id") {
+			t.Errorf("the description doesn't say how to add a version: %s", tool.Description)
+		}
+		for _, name := range regexp.MustCompile(`[a-z]+_[a-z_]+`).FindAllString(tool.Description, -1) {
+			if _, ok := schema.Properties[name]; !ok {
+				t.Errorf("the description names %q, which is no argument of post", name)
+			}
+		}
+		if strings.Contains(tool.Description, "named with artifact") {
+			t.Errorf("the description calls the argument artifact: %s", tool.Description)
+		}
+		return
+	}
+	t.Fatal("no post tool")
+}
+
+// A request that waits says how to wait for it: open again with --wait, not
+// `cadenza wait`, which doesn't take the request's id.
+func TestOpenThatWaitsSaysHowToWait(t *testing.T) {
+	got, err := Open(context.Background(), newOpener(), other, "need the prices", 0)
+	if err != nil || got.Status != spec.OpenWaiting || !strings.Contains(got.Next, "cadenza open "+other+" --wait") ||
+		strings.Contains(got.Next, "wait for the answer") {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

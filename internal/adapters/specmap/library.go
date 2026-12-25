@@ -321,6 +321,9 @@ func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
 	}
 }
 
+// DoneOutputToSpec converts the use case's DoneOutput to the contract's.
+func DoneOutputToSpec(v library.DoneOutput) spec.DoneOutput { return spec.DoneOutput(v) }
+
 // ShowOutputToSpec converts the use case's ShowOutput to the contract's.
 func ShowOutputToSpec(v library.ShowOutput) spec.ShowOutput {
 	return spec.ShowOutput(v)

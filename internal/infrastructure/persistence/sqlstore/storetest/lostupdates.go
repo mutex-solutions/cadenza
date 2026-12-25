@@ -200,7 +200,8 @@ func doneKeepsARename(t *testing.T, s Store, latest bool) {
 		id = ""
 	}
 	lib := libraryOver(&meanwhile{Store: s.Library(), on: "thread", change: renameAndCount(w.thread)})
-	must(t, lib.Done(ctx, w.a, id, "finished"))
+	_, err := lib.Done(ctx, w.a, id, "finished")
+	must(t, err)
 	if th := wantRenamed(t, s, w.thread); th.Status != librarydomain.ThreadReady || th.Summary != "finished" {
 		t.Fatalf("done was not saved: %+v", th)
 	}
@@ -217,7 +218,7 @@ func doneKeepsAnArchive(t *testing.T, s Store) {
 		}
 		return firstErr(th.SetStatus(librarydomain.ThreadArchived, t0), r.UpdateThread(ctx, th))
 	}})
-	if err := lib.Done(ctx, w.a, w.thread, "finished"); !kernel.Is(err, kernel.KindConflict) {
+	if _, err := lib.Done(ctx, w.a, w.thread, "finished"); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("done on an artifact archived meanwhile: %v, want a conflict", err)
 	}
 }
@@ -316,7 +317,7 @@ func testAgentOwnerRaces(t *testing.T, s Store) {
 		}
 	}
 	dones, archives := make([]error, racePairs), make([]error, racePairs)
-	raceSides(func(p int) { dones[p] = lib.Done(ctx, works[p].a, works[p].thread, "finished") }, func(p int) {
+	raceSides(func(p int) { _, dones[p] = lib.Done(ctx, works[p].a, works[p].thread, "finished") }, func(p int) {
 		archives[p] = lib.SetThreadStatus(ctx, owner, works[p].thread, library.ThreadStatusInput{Status: librarydomain.ThreadArchived})
 	})
 	for p, w := range works {

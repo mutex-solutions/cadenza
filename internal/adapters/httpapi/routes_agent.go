@@ -60,7 +60,11 @@ func (a *API) agentRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, a.d.Library.Done(r.Context(), actor(p), r.PathValue("id"), in.Summary))
+			out, err := a.d.Library.Done(r.Context(), actor(p), r.PathValue("id"), in.Summary)
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.DoneOutputToSpec(out))
 		},
 		"threads": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var out spec.ThreadList

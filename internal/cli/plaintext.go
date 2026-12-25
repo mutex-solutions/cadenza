@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"unicode"
@@ -22,6 +24,17 @@ func (p plainText) Write(b []byte) (int, error) {
 		return 0, err
 	}
 	return len(b), nil
+}
+
+// notice tells of something that is no error while a command goes on: one
+// line of JSON on stderr with --json, like errors, else a line for a person.
+func (a *App) notice(msg string) {
+	if a.JSON {
+		b, _ := json.Marshal(map[string]string{"notice": msg})
+		fmt.Fprintln(a.Stderr, string(b))
+		return
+	}
+	fmt.Fprintf(a.errText(), "cadenza: %s\n", msg)
 }
 
 // errText is stderr for messages a person reads.

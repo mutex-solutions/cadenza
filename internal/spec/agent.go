@@ -49,6 +49,17 @@ type ShowOutput struct {
 	URL      string `json:"url"`
 	// QuestionID is set when the post also asked a question (the options template).
 	QuestionID string `json:"question,omitempty"`
+	// QuestionStatus is set when this is an earlier post returned again and
+	// its question is no longer open: nothing waits for an answer.
+	QuestionStatus string `json:"question_status,omitempty"`
+}
+
+// DoneOutput says which artifact done marked ready: without an id it is the
+// session's latest, which the agent can't know.
+type DoneOutput struct {
+	OK       bool   `json:"ok"`
+	ThreadID string `json:"thread,omitempty"`
+	Title    string `json:"title,omitempty"`
 }
 
 // AskInput asks the owner a question.

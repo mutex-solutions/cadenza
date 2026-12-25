@@ -338,7 +338,7 @@ func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
 		h := strings.TrimPrefix(to, "@")
 		p, err := s.d.Store.ProfileByHandle(ctx, strings.ToLower(h))
 		if kernel.Is(err, kernel.KindNotFound) {
-			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email")
+			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email").WithReason(kernel.ReasonNobody)
 		}
 		return target{person: p}, err
 	}

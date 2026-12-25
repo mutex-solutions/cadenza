@@ -48,12 +48,14 @@ func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Act
 
 // Done marks a thread ready for review. An empty id or LatestThread means
 // the session's most recent open thread.
-func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) error {
+// It returns which one it marked: without an id the agent can't know.
+func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) (DoneOutput, error) {
 	if err := checkText("summary", summary, false, MaxSummary); err != nil {
-		return err
+		return DoneOutput{}, err
 	}
 	now := s.clock.Now()
-	return s.checked(ctx, a, threadID, func(g *gate) error {
+	var out DoneOutput
+	err := s.checked(ctx, a, threadID, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			t, err := s.doneThread(ctx, r, a, g, threadID)
 			if err != nil {
@@ -66,10 +68,12 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) e
 			if err := r.UpdateThread(ctx, t); err != nil {
 				return err
 			}
+			out = DoneOutput{OK: true, ThreadID: t.ID, Title: t.Title}
 			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadReady, t.ID, t.ID, now))
 			return err
 		})
 	})
+	return out, err
 }
 
 // doneThread is the thread `cadenza done` names: the session's latest open

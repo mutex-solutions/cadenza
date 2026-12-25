@@ -59,7 +59,15 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 			return out, err
 		}
 	}
-	out.NextStep = withUpdates(withCorrections(NextStep(out.Items), out.Items), out.Updates)
+	step := withCorrections(NextStep(out.Items), out.Items)
+	if len(out.Items) == 0 {
+		left, err := s.leftUnread(ctx, a)
+		if err != nil {
+			return out, err
+		}
+		step = withLeftUnread(step, left)
+	}
+	out.NextStep = withUpdates(step, out.Updates)
 	return out, nil
 }
 

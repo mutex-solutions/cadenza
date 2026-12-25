@@ -42,7 +42,7 @@ With `--json` or `CADENZA_OUTPUT=json`, errors from recognized CLI commands go t
 | 0 | done |
 | 1 | error (stderr says why) |
 | 3 | not found |
-| 5 | Cadenza unreachable (decide yourself what to do; Cadenza never decides for you) |
+| 5 | Cadenza unreachable (you decide what to do next) |
 
 ## Exit codes of single commands
 

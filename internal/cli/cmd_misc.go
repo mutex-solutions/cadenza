@@ -101,10 +101,11 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	id := orDefault(threadID, spec.LatestThread)
-	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(f.str("summary"))}, nil); err != nil {
+	out := spec.DoneOutput{OK: true} // a server before 0.3.4 answers nothing
+	if err := c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(f.str("summary"))}, &out); err != nil {
 		return err
 	}
-	return a.print(map[string]bool{"ok": true})
+	return a.print(out)
 }
 
 func cmdThreads(ctx context.Context, a *App, args []string) error {
@@ -136,6 +137,10 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 		var out spec.TemplateInfo
 		if err := c.call(ctx, "template", map[string]string{"name": f.pos[0]}, nil, nil, &out); err != nil {
 			return err
+		}
+		if a.JSON {
+			// The definition holds the guide and the example: once is enough.
+			return a.print(map[string]any{"name": out.Name, "version": out.Version, "source": out.Source, "definition": out.Definition})
 		}
 		return a.print(out)
 	}
@@ -205,7 +210,7 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 		out["agent"], out["agent_session"] = sess.Agent, sess.ID
 		sessionKey = a.loadSessionKey(cfg.Server, sess.Agent, sess.ID)
 	} else {
-		out["agent_session"] = "none: agents have one, you need none"
+		out["agent_session"] = "none: an agent gives --session <id> and --agent-name <name> with every command; a person needs none"
 		if a.Getenv(opencodeEnv) != "" {
 			out["agent_session"] = "none: run `" + opencodeSetup + "`, then quit OpenCode and start it again"
 		}

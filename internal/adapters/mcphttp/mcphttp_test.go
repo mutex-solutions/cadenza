@@ -132,7 +132,7 @@ func TestCloudAgentFlow(t *testing.T) {
 	if len(v.Replies) == 0 || !v.Replies[0].Delivered {
 		t.Fatal("the answer must show as delivered after wait returned it")
 	}
-	if out, isErr = call(t, cs, "done", map[string]any{}); isErr {
+	if out, isErr = call(t, cs, "done", map[string]any{}); isErr || !strings.Contains(out, `"thread":"t_`) || !strings.Contains(out, `"title":"`) {
 		t.Fatalf("done: %s", out)
 	}
 	if out, isErr = call(t, cs, "templates", map[string]any{"name": "ui-change"}); isErr || !strings.Contains(out, "guide") {

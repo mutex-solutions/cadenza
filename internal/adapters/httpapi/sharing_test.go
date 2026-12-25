@@ -200,6 +200,26 @@ func TestKeepInSyncAndForgettingTheHost(t *testing.T) {
 	}
 }
 
+// An agent's send through a source to a handle nobody has there closes when
+// the owner allows it: the source names the reason over HTTP.
+func TestSendToNobodyThroughASourceCloses(t *testing.T) {
+	w := newWorld(t)
+	var asked spec.AgentShareOutput
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{ToPerson: "@nobody", Host: w.hostID}, &asked)
+	if asked.Status != spec.ShareWaiting {
+		t.Fatalf("asked: %+v", asked)
+	}
+	code, e := w.home.call(t, "POST", "/api/v1/publish-requests/"+asked.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: "allow"}, nil)
+	if code != http.StatusNotFound || e.Reason != kernel.ReasonNobody {
+		t.Fatalf("allow: %d %+v", code, e)
+	}
+	var open spec.PublishRequestList
+	w.home.mustCall(t, "GET", "/api/v1/publish-requests", w.owner, nil, &open)
+	if len(open.Requests) != 0 {
+		t.Fatalf("the request still waits: %+v", open.Requests)
+	}
+}
+
 // Removing a copy is its own action, and only the server that made it can.
 func TestRemovingACopyTakesThePageDown(t *testing.T) {
 	w := newWorld(t)

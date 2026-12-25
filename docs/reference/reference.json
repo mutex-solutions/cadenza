@@ -270,7 +270,7 @@
     {
       "name": "share",
       "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--host \u003csource\u003e] [--reason \"…\"]",
-      "summary": "Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason \"For review\"`. Exit 2 with a `request_id`: your human must OK it, so `cadenza wait \u003crequest_id\u003e`. Publishing gives a link; sending gives only its status.",
+      "summary": "Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason \"For review\"`. Exit 2: your human must OK it; `cadenza wait \u003crequest_id\u003e`.",
       "agent": true,
       "flags": [
         {
@@ -498,13 +498,13 @@
     },
     {
       "code": 5,
-      "meaning": "Cadenza unreachable (decide yourself what to do; Cadenza never decides for you)"
+      "meaning": "Cadenza unreachable (you decide what to do next)"
     }
   ],
   "mcp_tools": [
     {
       "name": "post",
-      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.",
+      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of the one named with thread_id. A repeated identical call returns the first post. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.",
       "remote_only": false,
       "arguments": [
         {
@@ -857,7 +857,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.",
+      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of the one named with thread_id. A repeated identical call returns the first post.",
       "input": "ShowInput",
       "output": "ShowOutput"
     },
@@ -920,7 +920,8 @@
       "guard": "artifact",
       "agent": true,
       "summary": "Mark an artifact ready for review: the work is finished.",
-      "input": "DoneInput"
+      "input": "DoneInput",
+      "output": "DoneOutput"
     },
     {
       "name": "threads",

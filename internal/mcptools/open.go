@@ -82,7 +82,7 @@ func settle(ctx context.Context, o Opener, id string, req spec.OpenRequestOutput
 			Next: "nobody answered within 24 hours; open it again to ask again, or carry on without it"}, nil
 	}
 	return Opened{Status: spec.OpenWaiting, RequestID: req.RequestID,
-		Next: fmt.Sprintf("your human was asked; keep working and open %s again later (or wait for the answer)", id)}, nil
+		Next: fmt.Sprintf("your human was asked; keep working and open %s again later, or wait now: `cadenza open %s --wait` (MCP: open with seconds)", id, id)}, nil
 }
 
 // resolve finds the artifact ref names: an id as it is, or a title among

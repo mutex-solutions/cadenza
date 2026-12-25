@@ -30,7 +30,7 @@ These work with every command that talks to the server.
 | 0 | done |
 | 1 | error (stderr says why) |
 | 3 | not found |
-| 5 | Cadenza unreachable (decide yourself what to do; Cadenza never decides for you) |
+| 5 | Cadenza unreachable (you decide what to do next) |
 
 ## Agent commands
 
@@ -237,12 +237,12 @@ Where public copies can go (Sharing); whether agents may publish there.
 cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]
 ```
 
-Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2 with a `request_id`: your human must OK it, so `cadenza wait <request_id>`. Publishing gives a link; sending gives only its status.
+Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2: your human must OK it; `cadenza wait <request_id>`.
 
 Example:
 
 ```sh
-cadenza share t_123 --to "Cadenza Hosted"
+cadenza share t_123 --to <host>
 ```
 
 | Flag | Takes a value |

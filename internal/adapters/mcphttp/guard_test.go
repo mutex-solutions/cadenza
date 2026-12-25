@@ -65,10 +65,10 @@ func TestToolsAreGuarded(t *testing.T) {
 		t.Errorf("inbox delivered vm0's reply: %s", out)
 	}
 	// Another live session on vm0 can read the thread but waiting on its
-	// question is a clean "not yours", at once.
+	// question is a clean "not yours", at once, and says what to do.
 	neighbourKey, _ := e.Session(t, vm0, "neighbour")
 	out, isErr := call(t, connect(t, srv.URL, neighbourKey), "wait", map[string]any{"question_id": ask.QuestionID, "seconds": 5})
-	if !isErr || !strings.Contains(out, "another agent session") {
+	if !isErr || !strings.Contains(out, "only that session gets its answer") || !strings.Contains(out, "ask your own question") {
 		t.Errorf("waiting on another session's question: %s", out)
 	}
 }

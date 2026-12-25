@@ -280,3 +280,11 @@ func TestCompactTruncates(t *testing.T) {
 		t.Fatalf("compact escaped HTML: %s", got)
 	}
 }
+
+// Text no post holds is split into artifacts of their own: a new version
+// would replace the part before it.
+func TestTooLongDocumentIsNotSplitIntoVersions(t *testing.T) {
+	if strings.Contains(DocumentFix, "adds a version") || !strings.Contains(DocumentFix, "its own artifact") {
+		t.Fatalf("fix: %s", DocumentFix)
+	}
+}

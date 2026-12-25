@@ -315,7 +315,7 @@ func (s *Service) showOutput(ctx context.Context, a Actor, p *Post) (ShowOutput,
 	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID)}
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
-		out.QuestionID = q.ID
+		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return out, err
 	}

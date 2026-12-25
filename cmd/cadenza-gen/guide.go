@@ -105,7 +105,7 @@ const guideTemplatesAndFiles = `
 fill them with ` + "`--data`" + ` (JSON or ` + "`@file.json`" + `); file slots take ` + "`{\"file\": \"<path>\"}`" + `. ` + "`options`" + ` also asks a
 question. None fits? ` + "`cadenza add-template`" + `, or post files: ` + "`cadenza post --title \"Perf\" report.html demo.mp4`" + `.
 Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
-network). Other video needs ffmpeg. Secrets in text and pages are redacted; secret files refused.
+network). Other video needs ffmpeg. Secrets in text and pages are hidden, in other files only warned about; secret files refused.
 `
 
 const guideAsking = `
@@ -114,14 +114,14 @@ const guideAsking = `
 ` + "`cadenza ask`" + ` returns an id at once: keep working, and run ` + "`cadenza wait <id>`" + `
 **in the background** (your own ` + "`--timeout`" + `, or none). Exit codes: %s.
 ` + "`--review`" + ` on ` + "`post`" + ` or ` + "`ask`" + ` asks for your human's OK: they approve or ask for changes (the answer's verdict).
-Only a ` + "`plan`" + ` asks without it. ` + "`--replaces <id>`" + ` replaces an older open question; ` + "`--about <post-id>`" + ` ties one to a post.
+Only a ` + "`plan`" + ` asks without it; a new version without it closes the open review. ` + "`--replaces <id>`" + ` replaces an older open question.
 `
 
 const guideReplies = `
 ## Replies
 
 ` + "`cadenza inbox`" + ` says what to do next, then lists what your human sent (answers, notes, verdicts, comments,
-sketches, photos; files go to ` + "`.cadenza/responses/`" + `) and new versions of what you opened. It marks them read;
+sketches; files go to ` + "`.cadenza/responses/`" + `) and new versions of what you opened. It marks them read;
 ` + "`--no-ack`" + ` only looks. A ` + "`correction`" + ` replaces an answer you have. Answer comments with
 ` + "`cadenza reply <id> <text>`" + `. Posts are final: to change one, post a new version.
 `
@@ -142,16 +142,17 @@ The same ` + "`post`" + ` again returns the first; ` + "`--retry-id <new id>`" +
 Does it replace the old one (a revision, the fix after "request changes")? A version. Anything else: new.
 
 A question is about one thing: work you post now (` + "`post --review`" + `), a version (` + "`ask --about <post>`" + `), or else
-` + "`ask`" + ` with ` + "`--why`" + ` and ` + "`--if-yes`" + `/` + "`--if-no`" + `: it becomes its own version, read with no other context.
-An answer covers only its version. ` + "`--notify-title`" + ` sets a short title.
+` + "`ask`" + ` with ` + "`--why`" + ` and ` + "`--if-yes`" + `/` + "`--if-no`" + ` (or ` + "`--choice`" + `s): it becomes its own version, read with no other context.
+An answer covers only its version.
 `
 
 const guideExits = `
 ## Sessions and exit codes
 
-` + "`--help`" + ` lists flags.
-Your session comes from your agent's environment; if none is found, pass ` + "`--session <id>`" + ` (and ` + "`--agent-name <name>`" + `).
-` + "`--server <url>`" + ` picks a paired server; ` + "`cadenza logout`" + ` forgets them all. Every command exits with %s.
+` + "`cadenza <command> --help`" + ` explains each flag, with notes.
+Your session comes from your agent's environment; if none is found, always pass ` + "`--session <id>`" + ` and ` + "`--agent-name <name>`" + `,
+the same each time. A new chat is a new session: ` + "`inbox`" + ` names answers left for the one before.
+` + "`--server <url>`" + ` picks a paired server. Every command exits with %s.
 Error kind ` + "`outdated`" + `: your CLI is too old; tell your human its fix.
 `
 
@@ -161,6 +162,6 @@ const guideMCPHeading = "## MCP tools"
 const guideMCP = `
 ` + guideMCPHeading + `
 
-Prefer MCP? ` + "`cadenza mcp`" + ` serves the same commands as tools: %s. The server's /api/mcp adds %s for agents
+` + "`cadenza mcp`" + ` serves the same commands as tools: %s. The server's /api/mcp adds %s for agents
 with nothing installed: it returns signed links to put files at, then post the refs.
 `

@@ -72,7 +72,7 @@ func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string
 	if limit := d.maxData(); len(data) > limit {
 		fix := "make text shorter or move large content into a file"
 		if d.document() {
-			fix = documentFix
+			fix = DocumentFix
 		}
 		c.add(fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(len(data))), media.HumanSize(int64(limit))), fix)
 		return c, nil
