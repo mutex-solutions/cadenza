@@ -64,7 +64,7 @@ func TestInstallersAreTriedWhereTheyRun(t *testing.T) {
 	mac := workflowJobs(t, "macos.yml")["installers"]
 	requireAll(t, "macos.yml installers", mac,
 		"export PATH=\"/usr/bin:/bin:/usr/sbin:/sbin:$PATH\"\n", "export PATH=\"/usr/bin:/bin:/usr/sbin:/sbin\"\n",
-		"sh scripts/test-install.sh\n",
+		"sh scripts/test-install-release.sh v0.3.5\n",
 		"CADENZA_VERSION: v0.3.5\n", "sh install.sh ", "sh install-server.sh --yes --no-service --no-cli ",
 		"grep -q 'Signature verified' \"$RUNNER_TEMP/install.log\"", "grep -q 'Signature verified' \"$RUNNER_TEMP/server.log\"")
 	requireAll(t, "macos.yml installers: the real install runs also after failed tests", mac,
