@@ -5,7 +5,9 @@
 #
 #   scripts/android-e2e.sh path/to/app.apk
 #
-# Needs: a booted emulator (adb devices), Go, python3 and maestro on PATH
+# Needs: the web app built into the server (make web: the phone gets the
+# viewer of artifacts from there), a booted emulator (adb devices), Go,
+# python3 and maestro on PATH
 # (or MAESTRO=/path/to/maestro). Exits non-zero if any step fails.
 set -eu
 
@@ -45,6 +47,10 @@ server_pid=$!
 if ! curl -sf --retry 30 --retry-all-errors --retry-delay 1 --retry-max-time 29 --max-time 1 "$host_url/healthz" >/dev/null; then
   printf 'Android test server did not answer within 30 seconds at %s/healthz. Server log:\n' "$host_url" >&2
   cat "$work/server.log" >&2
+  exit 1
+fi
+if ! curl -s --max-time 10 "$host_url/viewer/viewer.js" | grep -c CadenzaViewer >/dev/null; then
+  echo 'This server has no viewer, so the phone cannot show an artifact. Run "make web" first.' >&2
   exit 1
 fi
 token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/api/v1/auth/setup" |
