@@ -9,6 +9,7 @@ on:
     paths:
       - install.ps1
       - scripts/test-install.ps1
+      - .gitattributes
       - .github/workflows/windows-installer.yml
   workflow_dispatch:
 
@@ -40,7 +41,9 @@ jobs:
           $PSVersionTable.PSVersion
           & ./scripts/test-install.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # Also when the tests above failed, so one run shows both.
       - name: Install the real v0.3.5
+        if: ${{ always() }}
         env:
           CADENZA_VERSION: v0.3.5
           CADENZA_NO_GUIDE_REFRESH: "1"
