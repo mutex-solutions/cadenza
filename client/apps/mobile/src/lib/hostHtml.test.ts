@@ -75,6 +75,7 @@ describe("hostStyles", () => {
     text: "#E9E9EE",
     text2: "#A6A6B0",
     muted: "#7E7E89",
+    mutedOnFill: "#B3B3BC",
     accent: "#A594FF",
     good: "#59C48B",
     bad: "#F2766E",
@@ -87,12 +88,19 @@ describe("hostStyles", () => {
     expect(css).toContain("--cz-surface:#1E1E21");
     expect(css).not.toMatch(/0b0f14|0f141b/i);
   });
+  it("draws the quiet text of a question on its tinted card in the stronger colour", () => {
+    const css = hostStyles(c, "dark");
+    expect(css).toContain("--cz-muted-on-fill:#B3B3BC");
+    expect(css).toContain("#posts .cz-q{--cz-muted:var(--cz-muted-on-fill);");
+  });
   it("leaves picking instructions and Cancel to the native reader", () => {
     expect(hostStyles(c, "dark")).toContain("#posts .cz-pickbar{display:none}");
   });
   it("letters each block ([A] Summary) and reads at 17/27", () => {
     const css = hostStyles(c, "dark");
     expect(css).toContain("counter(blk,upper-alpha)");
+    // The letter is for the eye: a screen reader would say "[]" before each heading.
+    expect(css).toContain('"]" / ""');
     expect(css).toContain("17px/27px");
   });
   it("is used by the page, and the page no longer repeats each post's title", () => {

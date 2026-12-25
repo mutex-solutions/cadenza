@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { MONO, useTheme } from "../../theme";
+import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 
 /** In place of an artifact that isn't saved on this phone while its source is out of reach. */
@@ -12,9 +13,9 @@ export function UnreachedHead({ title, sourceName }: { title?: string; sourceNam
           {title}
         </Text>
       ) : null}
-      <Text style={[styles.meta, { color: colors.muted }]}>
+      <LiveText style={[styles.meta, { color: colors.muted }]}>
         Can&apos;t reach {sourceName ?? "the source"}, and this isn&apos;t saved on this phone. It opens here once the source is back.
-      </Text>
+      </LiveText>
     </View>
   );
 }

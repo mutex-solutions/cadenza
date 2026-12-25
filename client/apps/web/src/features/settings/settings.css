@@ -278,6 +278,9 @@ button.set-cell {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.set-details b {
+  font-weight: inherit;
+}
 .set-row {
   display: flex;
   align-items: center;

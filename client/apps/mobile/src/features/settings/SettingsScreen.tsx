@@ -40,7 +40,6 @@ export function SettingsScreen() {
         <Note>Kept on this phone. Settings sync can share it with your other phones and browsers.</Note>
         <SectionLabel>Style</SectionLabel>
         <SwatchPicker
-          label="Style"
           options={STYLE_SWATCHES}
           value={look.style}
           onChange={(style) => {
@@ -53,7 +52,6 @@ export function SettingsScreen() {
           <>
             <SectionLabel>Colours</SectionLabel>
             <SwatchPicker
-              label="Colours"
               minWidth={132}
               options={schemeSwatches(scheme)}
               value={look.scheme}
@@ -147,7 +145,7 @@ export function SettingsScreen() {
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 16, paddingBottom: 48, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
   h1: { fontFamily: MONO, fontSize: 34, lineHeight: 40, fontWeight: "700", letterSpacing: -0.68, marginTop: 4, marginBottom: 8 },
-  srcHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  srcHead: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, alignItems: "flex-end", justifyContent: "space-between" },
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
   mono: { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
 });

@@ -98,7 +98,7 @@ describe("ReplyPanel", () => {
     });
     await fireEvent.press(btn("Ask for changes"));
     expect(btn("Send").props.accessibilityState.disabled).toBe(true);
-    await fireEvent.changeText(screen.getByLabelText("What should change"), "Use the new copy");
+    await fireEvent.changeText(screen.getByLabelText("What should change?"), "Use the new copy");
     await fireEvent.press(btn("Send"));
     expect(s.client.call).toHaveBeenLastCalledWith("answer", {
       params: { id: "q1" },
@@ -452,7 +452,7 @@ describe("ReplyPanel", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(btn("Ask for changes"));
     await fireEvent.press(btn("shot.webp"));
-    await fireEvent.changeText(screen.getByLabelText("What should change"), "Crop it");
+    await fireEvent.changeText(screen.getByLabelText("What should change?"), "Crop it");
     await fireEvent.press(btn("Send"));
     expect(s.client.call).toHaveBeenCalledWith("answer", {
       params: { id: "q1" },

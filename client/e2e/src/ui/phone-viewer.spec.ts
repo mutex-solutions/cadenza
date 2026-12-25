@@ -309,6 +309,20 @@ test("looking for a question on another page opens that page first", async ({ pa
   await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeGreaterThan(100);
 });
 
+test("a screen reader hears a section's heading without its letter, which still shows", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  await phone.open([PLAN]);
+  const heading = phone.web.locator(".cz-slot > h3").first();
+  await expect(heading).toBeVisible();
+  expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toContain("counter(blk, upper-alpha)");
+  // Chromium's own accessibility tree, which Android's WebView hands to TalkBack.
+  const cdp = await page.context().newCDPSession(page);
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree", { frameId: frameTree.childFrames![0]!.frame.id });
+  const parts = nodes.filter((n) => n.role?.value === "heading").map((n) => n.name?.value as string);
+  expect(parts).toEqual(["goal", "risks", "cost"]);
+});
+
 const PAGES = [
   { id: "aims", title: "Aims", slots: ["goal"] },
   { id: "money", title: "Money", slots: ["risks", "details", "flow", "sales", "cost"] },

@@ -366,6 +366,8 @@ describe("post layout", () => {
     renderPost(document.createElement("div"), [], options());
     injectStyles(document);
     expect(document.querySelectorAll("#cz-viewer-styles")).toHaveLength(1);
+    // A section's letter is for the eye: a screen reader would say "[]" before each heading.
+    expect(document.querySelector("#cz-viewer-styles")?.textContent).toContain('upper-alpha) "]" / ""');
     expect(v.element.classList.contains("cz-post")).toBe(true);
     v.destroy();
     expect(el.children).toHaveLength(0);

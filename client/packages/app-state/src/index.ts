@@ -13,7 +13,7 @@ export {
   withExtension,
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
-export { agentLabel, clock, dayText, fileSize, momentText, repoName, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
   decisionMessage,

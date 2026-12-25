@@ -180,8 +180,8 @@ export function ArtifactBar(props: {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", height: 48, paddingHorizontal: 8, gap: 4 },
-  back: { flexDirection: "row", alignItems: "center", gap: 2, height: 44, paddingLeft: 2, paddingRight: 10, borderRadius: 22 },
+  bar: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 8, gap: 4 },
+  back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingLeft: 2, paddingRight: 10, borderRadius: 22 },
   backText: { fontFamily: MONO, fontSize: 16 },
   fill: { flex: 1 },
 });

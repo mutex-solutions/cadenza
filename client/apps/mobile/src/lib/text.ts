@@ -23,13 +23,6 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-/** A code as a screen reader should say it: character by character, with a pause between its groups. */
-export const spellCode = (code: string): string =>
-  code
-    .split(/[\s-]+/)
-    .map((group) => [...group].join(" "))
-    .join(", ");
-
 function safeChar(code: number, fallback: string): string {
   if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return fallback;
   return String.fromCodePoint(code);

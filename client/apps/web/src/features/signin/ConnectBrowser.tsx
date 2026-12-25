@@ -16,6 +16,7 @@ import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { installPref, trustedDevicePref } from "../../app/prefs.ts";
+import { SpokenCode } from "../../app/SpokenCode.tsx";
 import { useServices } from "../../app/services.tsx";
 
 /** "Chrome on macOS": how the owner sees this browser when approving it. */
@@ -127,8 +128,9 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
           Settings → Clients and approve <b>{browserName()}</b>
           {local ? ". Check it shows this code." : " with this code."}
         </p>
-        <p className="ob-code" aria-label={`Code ${req.code}`}>
-          {req.code}
+        <p className="ob-code">
+          <span className="sr-only spelled">Code </span>
+          <SpokenCode code={req.code} />
         </p>
         <p className="msg" role="status">
           Waiting for approval…

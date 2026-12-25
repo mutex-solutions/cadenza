@@ -17,6 +17,7 @@ describe("ConnectPage", () => {
     expect(screen.queryByRole("main")).toBeNull();
     expect(await screen.findByText(`Once connected, ${connectionLine("vm2")} It can't read your library.`)).toBeTruthy();
     expect(screen.getByText("203.0.113.4")).toBeTruthy();
+    expect(screen.getByText("K Q 7, 4 X M")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/connections/approve")[0]?.body).toEqual({ code: "KQ7-4XM" }));
     expect((await screen.findByRole("status")).textContent).toBe("Connected. You can close this tab.");

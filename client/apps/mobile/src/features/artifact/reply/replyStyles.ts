@@ -19,13 +19,12 @@ export const replyStyles = StyleSheet.create({
     justifyContent: "center",
   },
   input: {
-    borderWidth: 1,
     borderRadius: 10,
     padding: 10,
     minHeight: 64,
     fontSize: 16,
     textAlignVertical: "top",
-    marginVertical: 6,
+    marginBottom: 6,
   },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
 });
