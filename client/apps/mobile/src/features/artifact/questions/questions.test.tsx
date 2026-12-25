@@ -508,7 +508,7 @@ describe("a review", () => {
         params: { id: "t1" },
         body: {
           send_id: expect.any(String),
-          comments: [{ post_id: "p1", kind: "comment", text: "Shorter", spot }],
+          comments: [{ post_id: "p1", kind: "comment", text: "Shorter", spot, send_id: expect.any(String) }],
           review: { question_id: "ok", verdict: "request_changes", post_id: "p1" },
         },
       },

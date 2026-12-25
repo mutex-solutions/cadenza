@@ -323,8 +323,8 @@ describe("sending the queue", () => {
         { question_id: "c", decision: "reject", note: "no" },
       ],
       comments: [
-        { post_id: "p1", kind: "comment", text: "Too long", spot: { attachment: 0, block: "rules" } },
-        { post_id: "p1", kind: "note", text: "General" },
+        { post_id: "p1", kind: "comment", text: "Too long", spot: { attachment: 0, block: "rules" }, send_id: expect.any(String) },
+        { post_id: "p1", kind: "note", text: "General", send_id: expect.any(String) },
       ],
       review: { question_id: "r", verdict: "request_changes", text: "See comments", post_id: "p1" },
     });

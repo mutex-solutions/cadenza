@@ -204,6 +204,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Web: **Send all** pressed in two tabs at the same moment no longer sends a waiting comment twice.
 - Phone: an artifact on screen no longer turns empty when the phone changes between light and dark.
 - Phone: **Reply** lists what you answered with your decision and note, what you skipped and the item it was about.
 - Web and phone: what an agent posted in the first moments after you opened the app shows without a reload. The same

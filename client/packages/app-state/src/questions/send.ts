@@ -46,7 +46,8 @@ const goes = (session_id: string | undefined) => (session_id ? { session_id } : 
 
 function commentBody(c: QueuedComment, post: PostView, session?: string): NonNullable<Batch["comments"]>[number] {
   const spot = c.spot ?? postParts(post).find((p) => p.key === c.part)?.spot;
-  return { post_id: post.id, kind: spot ? "comment" : "note", text: c.text, ...(spot ? { spot } : {}), ...goes(session) };
+  // Its id goes along: another tab may send the same comment, and the server stores it once.
+  return { post_id: post.id, kind: spot ? "comment" : "note", text: c.text, ...(spot ? { spot } : {}), ...goes(session), send_id: c.id };
 }
 
 function collect(o: SendQueue, view: ThreadView): { batch: Batch; comments: QueuedComment[] } {

@@ -72,17 +72,23 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 			return err
 		}
 		out.Open = t.OpenQuestions
-		result, err := json.Marshal(out.sentResult)
-		if err != nil {
-			return err
-		}
-		return r.CreateAnswerReceipt(ctx, &AnswerReceipt{Owner: owner, SendID: in.SendID, ThreadID: threadID,
-			Fingerprint: mark, Result: string(result), CreatedAt: now})
+		return keepReceipt(ctx, r, AnswerReceipt{Owner: owner, SendID: in.SendID, ThreadID: threadID,
+			Fingerprint: mark, CreatedAt: now}, out.sentResult)
 	})
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
 	return out, s.nameRecipients(ctx, owner, out.Replies)
+}
+
+// keepReceipt keeps what a send stored under the send's id.
+func keepReceipt(ctx context.Context, r Repo, rc AnswerReceipt, sent sentResult) error {
+	result, err := json.Marshal(sent)
+	if err != nil {
+		return err
+	}
+	rc.Result = string(result)
+	return r.CreateAnswerReceipt(ctx, &rc)
 }
 
 // nameRecipients names the agent session each reply of a send went to.
@@ -162,29 +168,13 @@ func sentEarlier(ctx context.Context, r Repo, owner kernel.OwnerID, threadID, se
 // to the session that asked or made the version (recipient); one that can't
 // get it any more refuses the whole send.
 func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, in SendAnswersInput, now time.Time) ([]SentReply, error) {
-	t := w.t
 	sent := make([]SentReply, 0, len(in.Comments)+len(in.Answers)+1)
 	for i, c := range in.Comments {
-		p, err := r.GetPost(ctx, t.Owner, c.PostID)
-		if err == nil && p.ThreadID != t.ID {
-			err = kernel.Invalid("post %s is in another artifact", c.PostID)
-		}
-		if err == nil {
-			err = checkSpot(c.Spot, p)
-		}
-		var to string
-		if err == nil {
-			to, err = recipient(ctx, r, t, now, p.SessionID, c.SessionID)
-		}
+		one, err := s.storeCommentOnce(ctx, r, rec, w, c, in.SendID, now)
 		if err != nil {
 			return nil, ofItem(commentName(i), err)
 		}
-		rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
-			Kind: c.Kind, Text: c.Text, Spot: c.Spot, SendID: in.SendID, CreatedAt: now}
-		if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
-			return nil, err
-		}
-		sent = append(sent, SentReply{ReplyID: rep.ID, SessionID: to})
+		sent = append(sent, one)
 	}
 	answers := make([]queued, 0, len(in.Answers)+1)
 	for _, a := range in.Answers {
@@ -202,6 +192,57 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, 
 		sent = append(sent, SentReply{ReplyID: rep.ID, QuestionID: a.id, SessionID: rep.SessionID})
 	}
 	return sent, nil
+}
+
+// storeCommentOnce stores a comment of a send, unless one with its id and
+// content is stored already: two tabs show one queue, so both may send it.
+// Read under the artifact's lock, as the send's own receipt is.
+func (s *Service) storeCommentOnce(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, sendID string, now time.Time) (SentReply, error) {
+	if c.SendID == "" { // from an older app
+		return s.storeComment(ctx, r, rec, w, c, sendID, now)
+	}
+	// Other words under the same id are another comment: it was changed after it went.
+	mark, err := fingerprint(c)
+	if err != nil {
+		return SentReply{}, err
+	}
+	rc := AnswerReceipt{Owner: w.t.Owner, SendID: "comment:" + mark, ThreadID: w.t.ID, Fingerprint: mark, CreatedAt: now}
+	was, found, err := sentEarlier(ctx, r, rc.Owner, rc.ThreadID, rc.SendID, mark)
+	if err != nil {
+		return SentReply{}, err
+	}
+	if found {
+		return was.Replies[0], nil
+	}
+	one, err := s.storeComment(ctx, r, rec, w, c, sendID, now)
+	if err != nil {
+		return SentReply{}, err
+	}
+	return one, keepReceipt(ctx, r, rc, sentResult{Replies: []SentReply{one}})
+}
+
+func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, sendID string, now time.Time) (SentReply, error) {
+	t := w.t
+	p, err := r.GetPost(ctx, t.Owner, c.PostID)
+	if err != nil {
+		return SentReply{}, err
+	}
+	if p.ThreadID != t.ID {
+		return SentReply{}, kernel.Invalid("post %s is in another artifact", c.PostID)
+	}
+	if err := checkSpot(c.Spot, p); err != nil {
+		return SentReply{}, err
+	}
+	to, err := recipient(ctx, r, t, now, p.SessionID, c.SessionID)
+	if err != nil {
+		return SentReply{}, err
+	}
+	rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
+		Kind: c.Kind, Text: c.Text, Spot: c.Spot, SendID: sendID, CreatedAt: now}
+	if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
+		return SentReply{}, err
+	}
+	return SentReply{ReplyID: rep.ID, SessionID: to}, nil
 }
 
 // queued is one answer of a send; review says it is the send's verdict.
@@ -290,7 +331,7 @@ func checkSendAnswers(in SendAnswersInput) error {
 func checkSend(in SendAnswersInput) error {
 	switch {
 	case !sendIDForm.MatchString(in.SendID):
-		return kernel.Invalid("send_id must be 8 to 64 letters, digits, dashes or underscores")
+		return badSendID()
 	case len(in.Answers) == 0 && len(in.Comments) == 0 && in.Review == nil:
 		return kernel.Invalid("nothing to send").WithFix("send at least one answer, comment or verdict")
 	case len(in.Answers) > MaxSendAnswers:
@@ -318,15 +359,22 @@ func checkSendComment(c QueuedComment) error {
 	if c.Kind != librarydomain.ReplyNote && c.Kind != librarydomain.ReplyComment {
 		return kernel.Invalid("a send carries notes and comments, not %q", c.Kind)
 	}
+	if c.SendID != "" && !sendIDForm.MatchString(c.SendID) {
+		return badSendID()
+	}
 	if err := checkReplyKind(ReplyInput{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: c.Spot}); err != nil {
 		return err
 	}
 	return checkText("text", c.Text, false, MaxReplyText)
 }
 
+func badSendID() error {
+	return kernel.Invalid("send_id must be 8 to 64 letters, digits, dashes or underscores")
+}
+
 // fingerprint is the same for the same send, whatever the order of its JSON
 // fields was on the wire.
-func fingerprint(in SendAnswersInput) (string, error) {
+func fingerprint(in any) (string, error) {
 	b, err := json.Marshal(in)
 	if err != nil {
 		return "", err
