@@ -17,8 +17,8 @@ export function inlineNames(html: string): Set<string> {
 }
 
 /**
- * Puts a canvas's attached files where its text names them: images through the signed link, others as a
- * download link. The server's sanitized HTML keeps the file name as the image's src.
+ * Puts a canvas's attached files where its text names them: images and a video's player through the signed link,
+ * and a download link for everything but images. The server's sanitized HTML keeps the file name as the image's src.
  */
 export async function placeInlineFiles(
   root: HTMLElement,
@@ -42,6 +42,14 @@ export async function placeInlineFiles(
       a.className = "cz-inline-file";
       a.setAttribute("download", f.name);
       img.replaceWith(a);
+      if (!f.type.startsWith("video/")) continue;
+      const v = root.ownerDocument.createElement("video");
+      v.controls = v.playsInline = true;
+      v.preload = "metadata";
+      v.src = url;
+      v.className = "cz-inline-img";
+      v.setAttribute("aria-label", f.name);
+      a.before(v);
     }
   }
 }
