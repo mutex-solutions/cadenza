@@ -1,5 +1,5 @@
 // What one person leaves in the browser must not reach the next one, and must still be there for the same person.
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { RECENT_KEY, artifactOpened, parseSyncChoice, readPictures, serializeRecent, sharpChoice } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -247,6 +247,8 @@ it("signing out deletes note text the server never got", async () => {
   expect(keptNotes()).toContain("never sent");
   go("/settings/server");
   fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  expect(await screen.findByText(/^Not sent yet: text in 1 canvas/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
   await screen.findByLabelText("Password");
   expect(keptNotes()).toBe("");
 });
