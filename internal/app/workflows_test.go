@@ -104,8 +104,11 @@ func TestSingleJobReleaseWorkflowsCheckTrustedTag(t *testing.T) {
 func TestReleaseChecksThePhoneAppsVersion(t *testing.T) {
 	const name = "The phone app's version is the tag's"
 	text := readWorkflow(t, "release.yml")
-	_, step, found := strings.Cut(text, "- name: "+name+"\n        run: |\n")
-	if !found || strings.Index(text, name) > strings.Index(text, "\n  goreleaser:\n    needs: verify\n") {
+	// The verify job, which every job that builds waits for: up to the next job.
+	_, verify, _ := strings.Cut(text, "\n  verify:\n")
+	verify = regexp.MustCompile(`(?m)^  [a-z-]+:$`).Split(verify, 2)[0]
+	_, step, found := strings.Cut(verify, "- name: "+name+"\n        run: |\n")
+	if !found || !strings.Contains(text, "\n    needs: verify\n") {
 		t.Fatalf("release.yml: the verify job must have the step %q", name)
 	}
 	script, _, _ := strings.Cut(step, "\n\n")
