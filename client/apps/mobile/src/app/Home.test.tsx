@@ -127,21 +127,17 @@ describe("Home", () => {
       jest.mocked(placeAnswered).mockClear();
     });
 
-    it("is asked with several sources, nothing picked, and kept only with the tick", async () => {
+    it("is asked once for a note, with nothing picked, and the answer is kept without a tick", async () => {
       const { shell } = await renderHome({ sources: [HOME, WORK] });
       await newCanvas();
       expect(shell.nav).not.toHaveBeenCalled();
       expect(screen.getByRole("header", { name: "Where should it go?" })).toBeTruthy();
       expect(screen.getByTestId("place-go")).toBeDisabled();
+      expect(screen.queryByRole("checkbox", { name: "Don't ask again" })).toBeNull();
+      expect(screen.getByText("New notes go there from now on. You can change this in Settings.")).toBeTruthy();
       await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
       await fireEvent.press(screen.getByTestId("place-go"));
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(WORK.id));
-      expect(placeAnswered).toHaveBeenLastCalledWith(WORK.id, false);
-      await newCanvas();
-      expect(screen.getByRole("radio", { name: "Work" })).not.toBeChecked();
-      await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
-      await fireEvent.press(screen.getByRole("checkbox", { name: "Don't ask again" }));
-      await fireEvent.press(screen.getByTestId("place-go"));
       expect(placeAnswered).toHaveBeenLastCalledWith(WORK.id, true);
     });
 
@@ -160,13 +156,13 @@ describe("Home", () => {
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
     });
 
-    it("is this phone only when the person keeps new notes here, or chooses it when asked", async () => {
+    it("is this phone only once the person chose it when asked, and from then on without a question", async () => {
       const { shell } = await renderHome({ sources: [HOME, WORK] });
       await fireEvent.press(screen.getByRole("button", { name: "New note" }));
       await fireEvent.press(screen.getByTestId("place-phone"));
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
       expect(screen.queryByTestId("place-sheet")).toBeNull();
-      expect(notePrefs.setFlag).not.toHaveBeenCalled();
+      expect(notePrefs.setFlag).toHaveBeenCalledWith("notesOnPhone", true);
       jest.mocked(shell.nav).mockClear();
       jest.mocked(notePrefs.flag).mockResolvedValueOnce(true);
       await fireEvent.press(screen.getByRole("button", { name: "New note" }));
@@ -191,11 +187,10 @@ describe("Home", () => {
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
     });
 
-    it("is asked with one source too, for a note can stay on this phone only, and the tick keeps that", async () => {
+    it("is asked with one source too, for a note can stay on this phone only", async () => {
       const { shell } = await renderHome();
       await newCanvas();
       expect(shell.nav).not.toHaveBeenCalled();
-      await fireEvent.press(screen.getByRole("checkbox", { name: "Don't ask again" }));
       await fireEvent.press(screen.getByTestId("place-phone"));
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
       expect(notePrefs.setFlag).toHaveBeenCalledWith("notesOnPhone", true);
