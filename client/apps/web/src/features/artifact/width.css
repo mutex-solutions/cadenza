@@ -27,7 +27,7 @@
 .cz-col[data-width] .cz-slot > :is(.cz-callout, .cz-list, .cz-checklist, .cz-links, .cz-choices),
 .cz-col[data-width] .cz-text-file:not(.cz-log) > pre,
 .cz-col[data-width] :is(.post-summary, .cz-slot > .cz-md) > :not(table, pre, .cz-md-scroll) {
-  max-width: var(--line-length);
+  max-width: min(100%, var(--line-length));
 }
 
 /* A quote is set in 40px at both sides (the browser's own margins), so its line is that much shorter. */
