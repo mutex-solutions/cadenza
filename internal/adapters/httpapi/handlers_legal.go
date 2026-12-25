@@ -139,6 +139,13 @@ func (a *API) legalHandlers() map[string]handler {
 			}
 			return ok(w, specmap.ReportListToSpec(out))
 		},
+		"report-view": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			out, err := a.d.Legal.ViewAs(r.Context(), p.Owner, r.PathValue("id"))
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.ReportToSpec(out))
+		},
 		"report-decide": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.DecideReportInput
 			if err := decode(r, &in); err != nil {

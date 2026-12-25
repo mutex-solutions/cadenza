@@ -29,6 +29,17 @@ guideCase(
   peopleTest,
 );
 
+// The browser's width decides where the buttons go; "Report" must not squeeze the title.
+peopleTest("the buttons of a shared copy sit below its title on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shared");
+  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
+  const title = await row.getByRole("link").boundingBox();
+  for (const button of [row.getByRole("button", { name: "Report Onboarding flow v2" }), row.getByRole("button", { name: "Only from" })]) {
+    expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+  }
+});
+
 // The copy's own page is drawn by the server and the question by the web app: only a browser sees both.
 peopleTest("a copy someone sent you can be reported from its page after you accepted it", async ({ page, cadenza }) => {
   await page.goto("/shared");

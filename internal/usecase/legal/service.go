@@ -235,7 +235,8 @@ func (s *Service) Down(link string) bool {
 	return down
 }
 
-// List is every report, newest first, for the operator.
+// List is every report, newest first, for the operator. Of a long page it has
+// only the beginning.
 func (s *Service) List(ctx context.Context) (ReportList, error) {
 	rs, err := s.d.Store.ListReports(ctx, listLimit)
 	if err != nil {
@@ -243,7 +244,13 @@ func (s *Service) List(ctx context.Context) (ReportList, error) {
 	}
 	out := ReportList{Reports: make([]OperatorReport, 0, len(rs))}
 	for _, r := range rs {
-		out.Reports = append(out.Reports, toSpec(r))
+		whole := r.Shown.Summary
+		r.Shown.Summary = kernel.ClipChars(whole, ListedText)
+		listed := toSpec(r)
+		if listed.Shown != nil {
+			listed.Shown.Cut = r.Shown.Summary != whole
+		}
+		out.Reports = append(out.Reports, listed)
 	}
 	return out, nil
 }
@@ -271,8 +278,36 @@ func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID) (ReportList,
 			own[r.Path] = mine
 		}
 		if mine {
-			r.Own, r.Name, r.Email, r.Details, r.Signature = true, "", "", "", ""
+			hideReporter(r)
 		}
+	}
+	return out, nil
+}
+
+// hideReporter leaves out of a report about an admin's own page who sent it
+// and their words, which can say it too.
+func hideReporter(r *OperatorReport) {
+	r.Own, r.Name, r.Email, r.Details, r.Signature = true, "", "", "", ""
+}
+
+// ViewAs is one report for one admin, with all of the page's text. It hides
+// what ListAs hides.
+func (s *Service) ViewAs(ctx context.Context, admin kernel.OwnerID, id string) (OperatorReport, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	out := toSpec(*r)
+	other, err := s.otherAdmin(ctx, admin)
+	if err != nil || !other {
+		return out, err
+	}
+	own, err := s.ownPage(ctx, admin, r.Path)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	if own {
+		hideReporter(&out)
 	}
 	return out, nil
 }

@@ -109,6 +109,7 @@ type ShownPage struct {
 	Version     int    `json:"version"`
 	At          int64  `json:"at"`                     // ms; since when it showed that version
 	SeenVersion int    `json:"seen_version,omitempty"` // the older version the reporter had open
+	Cut         bool   `json:"cut,omitempty"`          // Summary is only the beginning, as in the list
 }
 
 // OperatorCounter is a counter-notice as the operator sees it.

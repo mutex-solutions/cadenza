@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -134,7 +135,8 @@ func testInvites(t *testing.T, s Store) {
 	}
 }
 
-// An open report's reason can be replaced; a closed one keeps its own.
+// An open report's reason and the version seen can be replaced; a closed one
+// keeps its own.
 func testReportReason(t *testing.T, s Store) {
 	r := s.Account()
 	must(t, r.CreateAccountReport(ctx, &account.Report{ID: "rp_r", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_r",
@@ -143,21 +145,21 @@ func testReportReason(t *testing.T, s Store) {
 		t.Helper()
 		got, err := r.GetAccountReport(ctx, "rp_r")
 		must(t, err)
-		return got.Reason
+		return fmt.Sprintf("%s, seen %d", got.Reason, got.SeenVersion)
 	}
-	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "scam\n\nit asks for my bank password"); err != nil || !ok {
+	if ok, err := r.AddToAccountReport(ctx, "rp_r", "scam\n\nit asks for my bank password", 1); err != nil || !ok {
 		t.Fatalf("set the reason: %v %v", ok, err)
 	}
-	if got := reason(); got != "scam\n\nit asks for my bank password" {
+	if got := reason(); got != "scam\n\nit asks for my bank password, seen 1" {
 		t.Fatalf("reason = %q", got)
 	}
 	if ok, err := r.CloseAccountReport(ctx, "rp_r", account.ReportDismissed, "", t0); err != nil || !ok {
 		t.Fatalf("close: %v %v", ok, err)
 	}
-	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "later"); err != nil || ok {
+	if ok, err := r.AddToAccountReport(ctx, "rp_r", "later", 2); err != nil || ok {
 		t.Fatalf("set a closed report's reason: %v %v, want false", ok, err)
 	}
-	if got := reason(); got == "later" {
+	if got := reason(); got != "scam\n\nit asks for my bank password, seen 1" {
 		t.Fatal("a closed report's reason changed")
 	}
 }

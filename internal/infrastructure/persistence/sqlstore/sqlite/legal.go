@@ -62,7 +62,7 @@ func (r *repo) ListReports(ctx context.Context, limit int) ([]legal.Report, erro
 	}
 	out := make([]legal.Report, 0, len(rs))
 	for _, x := range rs {
-		out = append(out, toReport(x))
+		out = append(out, toReport(db.Report(x)))
 	}
 	return out, nil
 }

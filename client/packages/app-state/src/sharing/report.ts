@@ -12,6 +12,12 @@ export interface CopyToReport {
   version?: number;
 }
 
+/** The version a link names, when it can be one: anybody can edit an address. */
+export function versionIn(query: URLSearchParams): number | undefined {
+  const v = query.get("version") ?? "";
+  return /^[1-9]\d{0,8}$/.test(v) ? Number(v) : undefined;
+}
+
 /** Tells the server's admins about a copy sent to you. It stays, and nobody is blocked. */
 export async function reportCopy(client: Client, copy: CopyToReport, why: string): Promise<void> {
   const body = { reason: why.trim(), ...(copy.version ? { version: copy.version } : {}) };

@@ -2,6 +2,7 @@ package legal
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -43,6 +44,70 @@ func TestOlderVersion(t *testing.T) {
 		if got := OlderVersion(c.seen, c.kept); got != c.want {
 			t.Errorf("OlderVersion(%d, %d) = %d, want %d", c.seen, c.kept, got, c.want)
 		}
+	}
+}
+
+// The list has only the beginning of a long page and says so; the report
+// alone has all of it. A page that just fits is not called cut.
+func TestALongPageIsWholeInItsReport(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t, "")
+	was := page
+	t.Cleanup(func() { page = was })
+	fits := strings.Repeat("ế", ListedText)
+	for text, cut := range map[string]bool{fits: false, fits + " the last line": true} {
+		page.Summary = text
+		out, err := s.Report(ctx, abuse())
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list.Reports, func(r OperatorReport) bool { return r.ID == out.ID })
+		if got := list.Reports[i].Shown; got.Summary != fits || got.Cut != cut {
+			t.Errorf("listed %d bytes, cut %v; want %d, %v", len(got.Summary), got.Cut, len(fits), cut)
+		}
+		one, err := s.ViewAs(ctx, "o_admin", out.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if one.Shown.Summary != text || one.Shown.Cut {
+			t.Errorf("the report has %d of %d bytes, cut %v", len(one.Shown.Summary), len(text), one.Shown.Cut)
+		}
+	}
+}
+
+// Opening one report must not tell a reported admin what the list hides.
+func TestAReportedAdminOpensTheReportWithoutItsSender(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t, "")
+	in := abuse()
+	in.Signature = "Ana Example"
+	out, err := s.Report(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	others := true
+	s.d.PageOwner = func(context.Context, string) (kernel.OwnerID, error) { return "o_own", nil }
+	s.d.OtherAdmin = func(context.Context, kernel.OwnerID) (bool, error) { return others, nil }
+	view := func(admin kernel.OwnerID) OperatorReport {
+		t.Helper()
+		r, err := s.ViewAs(ctx, admin, out.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := view("o_own"); !r.Own || r.Name+r.Email+r.Details+r.Signature != "" || r.Shown == nil {
+		t.Errorf("the reported admin reads %+v", r)
+	}
+	if r := view("o_else"); r.Own || r.Email != in.Email || r.Details != in.Details {
+		t.Errorf("another admin reads %+v", r)
+	}
+	if others = false; view("o_own").Email != in.Email {
+		t.Error("the only admin can't read who sent it")
 	}
 }
 

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { dayText, timeAgo } from "@cadenza/app-state";
+import { dayText, momentText, timeAgo } from "@cadenza/app-state";
 import type { Report, ShownPage } from "@cadenza/app-transport/api";
 import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { apiUrl } from "../../app/config.ts";
+import { useServices } from "../../app/services.tsx";
 
 const REASONS: Record<string, string> = {
   copyright: "Copyright (takedown notice)",
@@ -23,21 +24,33 @@ const STATUSES: Record<string, string> = {
 export const PENDING = new Set(Object.keys(STATUSES));
 
 /** What the page showed when the report arrived: it can be another by now. Reports from older servers don't have it. */
-function Shown({ page, personal }: { page: ShownPage; personal: boolean }) {
-  const version = `version ${page.version} from ${dayText(page.at)}`;
+function Shown({ id, page, personal }: { id: string; page: ShownPage; personal: boolean }) {
+  const { client } = useServices();
+  const [whole, setWhole] = useState<string | null>(null);
+  const all = useAction(async () => setWhole((await client.call("report-view", { params: { id } })).shown?.summary ?? ""));
+  const version = `version ${page.version} from ${momentText(page.at)}`;
   return (
     <>
       <small>
         {personal
           ? `A copy sent to a person, ${version}. Its title and text are not kept here.`
-          : `Reported: “${page.title || "Untitled"}”, ${version}`}
-        {page.seen_version ? `. The reporter had version ${page.seen_version} open.` : ""}
+          : `Reported: “${page.title || "Untitled"}”, ${version}.`}
+        {page.seen_version ? ` The reporter had version ${page.seen_version} open.` : ""}
       </small>
       {page.summary && (
         <pre className="set-box snapshot" aria-label="Text when it was reported">
-          {page.summary}
+          {whole ?? page.summary}
         </pre>
       )}
+      {page.cut && whole === null && (
+        <small>
+          This is only the beginning.{" "}
+          <Button variant="link" busy={all.busy} onClick={() => void all.run()}>
+            Show all of it
+          </Button>
+        </small>
+      )}
+      <ErrorText error={all.error} />
     </>
   );
 }
@@ -64,7 +77,7 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
           </small>
         )}
         {r.details && <pre className="set-box snapshot">{r.details}</pre>}
-        {r.shown && <Shown page={r.shown} personal={r.path.startsWith("/s/")} />}
+        {r.shown && <Shown id={r.id} page={r.shown} personal={r.path.startsWith("/s/")} />}
         {r.counter && (
           <small>
             Counter-notice from {r.counter.name}; it can be restored from {dayText(r.counter.restore_after)}. “{r.counter.details}”

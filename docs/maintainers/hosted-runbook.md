@@ -215,7 +215,8 @@ curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" -H 'Content-Type: application/
 
 Each report holds what the page showed when the report arrived (`shown`: title, summary, version and since when). Compare
 it with the page as it is now: its publisher may have changed it since. `shown.seen_version` is there when the reporter
-had an older version open than the one kept. Reports from before v0.3.6 have only the address.
+had an older version open than the one kept. In the list a long summary is cut (`shown.cut`);
+`$API/api/v1/reports/<id>` has all of it. Reports from before v0.3.6 have only the address.
 
 Actions: `disable` (the reported page answers `451` from now on and the uploader can send a counter-notice at
 `/report/counter`), `reject` (incomplete or not credible; reply to the sender why), `restore` (bring it back after

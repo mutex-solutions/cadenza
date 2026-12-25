@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import { reportCopy } from "./report.ts";
+import { reportCopy, versionIn } from "./report.ts";
 
 const clientOf = (call: () => Promise<unknown>) => {
   const fn = vi.fn(call);
   return { client: { call: fn } as unknown as Client, fn };
 };
+
+describe("versionIn", () => {
+  it("takes only a whole number that can be a version", () => {
+    const of = (v: string) => versionIn(new URLSearchParams({ version: v }));
+    expect(of("12")).toBe(12);
+    for (const v of ["", "0", "-3", "1.5", "1e3", "abc", "99999999999"]) expect(of(v), v).toBeUndefined();
+    expect(versionIn(new URLSearchParams())).toBeUndefined();
+  });
+});
 
 describe("reportCopy", () => {
   it("sends the reason, and the version on screen when it is known", async () => {

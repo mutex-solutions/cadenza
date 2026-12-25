@@ -38,6 +38,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web, Phone: the list of copies you sent says when an admin took down a copy sent to a person, not only a public one.
 - Phone: a copy you have open leaves the screen as soon as its sender takes it back or an admin takes it down, as on the web.
 - Web: **Report** on a copy someone sent you, also after you accepted it: in Shared with you, in the row's menu and on the copy's own page. The phone had it already.
+- Web: **Report** on a copy that was taken back says that it is no longer shared with you, instead of asking about "Untitled".
 
 ### For admins and self-hosters
 
@@ -67,6 +68,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: deciding a report the same way twice, in two tabs or by two admins, is no longer an error. A different decision says where the report stands.
 - Server, Web, Phone: suspending an account also closes what people have open of the things it shared with them. When the suspension ends, it all comes back.
 - Server: the page "This content was taken down" is dark in dark mode and readable on a phone.
+- Server, Web: a report about a public page keeps its title, summary and version as they were, and since when, so admins can compare. It also says when the reporter had an older version open.
+- Server, Web: a report keeps the longest canvas whole. The admin's list shows the beginning and **Show all of it**, and says since when with day and time.
+- Server: pressing **Update** on a copy with nothing new no longer makes its page look new, or changed, to the admin who reads a report about it.
 
 ### Agents and the CLI
 

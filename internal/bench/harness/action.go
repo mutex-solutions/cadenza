@@ -119,6 +119,7 @@ var Unmeasured = map[string]string{
 	"report":                    "public abuse report form; rare and rate limited",
 	"report-counter":            "counter-notice to a takedown; rare",
 	"reports":                   "admin review list; rare",
+	"report-view":               "one admin review; rare",
 	"report-decide":             "admin decision on a report; rare",
 	"setup":                     "runs once per install",
 	"setup-email":               "runs once per install, before setup, and sends an email",

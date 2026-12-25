@@ -72,7 +72,7 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 				return err
 			}
 			if err == nil {
-				open, err := addReason(ctx, repo, id, r.Reason)
+				open, err := addToReport(ctx, repo, id, r.Reason, r.SeenVersion)
 				if err != nil {
 					return err
 				}
@@ -104,21 +104,28 @@ func cutSnapshot(text string) string {
 	return text
 }
 
-// addReason adds reason to the open report id unless it has it, up to
-// maxReasons. It answers false when an admin closed the report meanwhile.
-func addReason(ctx context.Context, repo Repo, id, reason string) (bool, error) {
+// addToReport adds what reporting the same copy again says to the open report
+// id: a reason it doesn't have, up to maxReasons, and the older version the
+// reporter had open when it names none. It answers false when an admin closed
+// the report meanwhile.
+func addToReport(ctx context.Context, repo Repo, id, reason string, seen int) (bool, error) {
 	rep, err := repo.GetAccountReport(ctx, id)
 	if err != nil || rep.Status != ReportOpen {
 		return false, err
 	}
+	reasons := rep.Reason
 	// Reasons can hold empty lines themselves, so whole ones are compared.
-	if strings.Contains("\n\n"+rep.Reason+"\n\n", "\n\n"+reason+"\n\n") {
+	known := reason == "" || strings.Contains("\n\n"+reasons+"\n\n", "\n\n"+reason+"\n\n")
+	if !known && utf8.RuneCountInString(reasons)+utf8.RuneCountInString(reason)+2 <= maxReasons {
+		reasons += "\n\n" + reason
+	}
+	if rep.SeenVersion != 0 {
+		seen = rep.SeenVersion
+	}
+	if reasons == rep.Reason && seen == rep.SeenVersion {
 		return true, nil
 	}
-	if reason == "" || utf8.RuneCountInString(rep.Reason)+utf8.RuneCountInString(reason)+2 > maxReasons {
-		return true, nil
-	}
-	return repo.SetAccountReportReason(ctx, id, rep.Reason+"\n\n"+reason)
+	return repo.AddToAccountReport(ctx, id, reasons, seen)
 }
 
 // CountOpenReports is how many reports wait for an admin (for metrics and

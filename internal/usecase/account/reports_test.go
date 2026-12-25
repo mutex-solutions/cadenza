@@ -19,11 +19,11 @@ func (s closingStore) InTx(ctx context.Context, fn func(account.Repo) error) err
 
 type closingRepo struct{ account.Repo }
 
-func (r closingRepo) SetAccountReportReason(ctx context.Context, id, reason string) (bool, error) {
+func (r closingRepo) AddToAccountReport(ctx context.Context, id, reason string, seen int) (bool, error) {
 	if _, err := r.CloseAccountReport(ctx, id, account.ReportDismissed, "", testkit.Start); err != nil {
 		return false, err
 	}
-	return r.Repo.SetAccountReportReason(ctx, id, reason)
+	return r.Repo.AddToAccountReport(ctx, id, reason, seen)
 }
 
 // A reason given while an admin closes the report is not lost: it is a new

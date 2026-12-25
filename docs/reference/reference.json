@@ -1953,8 +1953,18 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Every report, newest first.",
+      "summary": "Every report, newest first. Of a long page it has only the beginning.",
       "output": "ReportList"
+    },
+    {
+      "name": "report-view",
+      "method": "GET",
+      "path": "/api/v1/reports/{id}",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "One report, with all of the text the page showed.",
+      "output": "Report"
     },
     {
       "name": "report-decide",

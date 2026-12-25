@@ -17,7 +17,10 @@ UPDATE reports SET status = sqlc.arg(status), note = sqlc.arg(note), decided_at 
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
 -- name: ListReports :many
-SELECT * FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
+  counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,
+  shown_title, CAST(substr(shown_summary, 1, 5001) AS TEXT) AS shown_summary, shown_version, shown_at, seen_version
+FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: DisablingReports :many
 SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld');

@@ -73,10 +73,10 @@ describe("Reports", () => {
     await screen.findByText("snap");
     expect(screen.queryByText(/The copy held this/)).toBeNull();
     old.unmount();
-    kept = { shown_at: Date.UTC(2026, 11, 12), seen_version: 2 };
+    kept = { shown_at: new Date(2026, 11, 12, 9, 5).getTime(), seen_version: 2 };
     renderWith(<Reports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByText("The copy held this since 12 Dec 2026. The reporter had version 2 open.")).toBeTruthy();
+    expect(await screen.findByText("The copy held this since 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
   });
 
   it("asks before removing the page, and keeps the error if it fails", async () => {

@@ -17,7 +17,8 @@ type Repo interface {
 	// if the stored report still has status from; a Conflict error if
 	// another decision changed it meanwhile.
 	UpdateReport(ctx context.Context, r *Report, from string) error
-	// ListReports returns the newest reports first, at most limit.
+	// ListReports returns the newest reports first, at most limit. Of a
+	// longer page text it reads only the first ListedText+1 characters.
 	ListReports(ctx context.Context, limit int) ([]Report, error)
 	// DisablingReports returns every report whose content is down (disabled,
 	// countered or upheld).

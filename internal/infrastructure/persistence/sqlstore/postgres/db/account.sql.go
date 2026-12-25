@@ -50,6 +50,25 @@ func (q *Queries) AddInviteStop(ctx context.Context, arg AddInviteStopParams) er
 	return err
 }
 
+const addToAccountReport = `-- name: AddToAccountReport :execrows
+UPDATE account_reports SET reason = $1, seen_version = $2
+WHERE id = $3 AND status = 'open'
+`
+
+type AddToAccountReportParams struct {
+	Reason      string
+	SeenVersion int64
+	ID          string
+}
+
+func (q *Queries) AddToAccountReport(ctx context.Context, arg AddToAccountReportParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addToAccountReport, arg.Reason, arg.SeenVersion, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const claimAccountReport = `-- name: ClaimAccountReport :execrows
 UPDATE account_reports SET handled_by = $1 WHERE id = $2 AND status = 'open'
 AND handled_by IN ('', account_id)
@@ -764,23 +783,6 @@ func (q *Queries) OwnersWithoutAccount(ctx context.Context) ([]OwnersWithoutAcco
 		return nil, err
 	}
 	return items, nil
-}
-
-const setAccountReportReason = `-- name: SetAccountReportReason :execrows
-UPDATE account_reports SET reason = $1 WHERE id = $2 AND status = 'open'
-`
-
-type SetAccountReportReasonParams struct {
-	Reason string
-	ID     string
-}
-
-func (q *Queries) SetAccountReportReason(ctx context.Context, arg SetAccountReportReasonParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAccountReportReason, arg.Reason, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const setAccountRole = `-- name: SetAccountRole :execrows

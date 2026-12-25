@@ -1,6 +1,6 @@
 /** Shared with you: accepted copies, share requests (which never notify) and agents' publish requests. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CopyToReport } from "@cadenza/app-state";
+import { type CopyToReport, versionIn } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, useSearch } from "../../app/router.tsx";
@@ -24,7 +24,7 @@ function useReporting() {
     const q = new URLSearchParams(search);
     const id = q.get("report");
     if (!id) return;
-    setReporting({ id, version: Number(q.get("version")) || undefined });
+    setReporting({ id, version: versionIn(q) });
     navigate(SHARED_PATH, { replace: true });
   }, [search]);
   return [reporting, setReporting] as const;
@@ -70,6 +70,7 @@ export default function SharedPage() {
   useRowKeys(list, "a[href]", { main: true });
   const requests = (items ?? []).filter((i) => i.state === "request");
   const accepted = (items ?? []).filter((i) => i.state === "accepted");
+  const reported = reporting ? items?.find((i) => i.id === reporting.id) : undefined;
   return (
     <>
       <PageHeader crumbs={[{ label: "Shared with you" }]} />
@@ -84,6 +85,11 @@ export default function SharedPage() {
             <Button variant="link" busy={undo.busy} onClick={() => void undo.run(last.id)}>
               Undo
             </Button>
+          </p>
+        )}
+        {reporting && items && !reported && (
+          <p className="set-box" role="status">
+            This copy is no longer shared with you, so it can't be reported.
           </p>
         )}
         {from && (
@@ -115,9 +121,7 @@ export default function SharedPage() {
             </li>
           )}
         </ul>
-        {reporting && items && (
-          <ReportDialog copy={reporting} title={items.find((i) => i.id === reporting.id)?.title ?? ""} onClose={() => setReporting(null)} />
-        )}
+        {reporting && reported && <ReportDialog copy={reporting} title={reported.title ?? ""} onClose={() => setReporting(null)} />}
       </div>
     </>
   );

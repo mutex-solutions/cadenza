@@ -9,11 +9,13 @@ import (
 
 // Limits on what a report may carry.
 const (
-	maxShort   = 200   // a name, email or signature
-	maxURL     = 2048  // the reported address
-	maxDetails = 10000 // the description
-	maxAddress = 1000  // a postal address
-	maxShown   = 16000 // bytes kept of the reported page's summary
+	maxShort   = 200    // a name, email or signature
+	maxURL     = 2048   // the reported address
+	maxDetails = 10000  // the description
+	maxAddress = 1000   // a postal address
+	maxShown   = 400000 // bytes kept of the reported page's text: the longest canvas whole
+	// ListedText is how many characters of that text the list of reports has.
+	ListedText = 5000
 )
 
 // WaitBusinessDays is how long a counter-noticed takedown stays down before

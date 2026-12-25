@@ -43,26 +43,51 @@ describe("ContentReports", () => {
   });
 
   it("shows what the page held when it was reported, and says when the reporter saw an older version", async () => {
-    const at = Date.UTC(2026, 11, 12);
+    const at = new Date(2026, 11, 12, 9, 5).getTime();
     const { services } = makeServices({
       "GET /api/v1/reports": () => ({
         body: {
           reports: [
             report({ shown: { title: "Prize", summary: "Type your password", version: 3, at, seen_version: 2 } }),
-            report({ id: "rp_2", path: "/s/x", shown: { version: 1, at } }),
+            report({ id: "rp_2", path: "/s/x", shown: { version: 2, at, seen_version: 1 } }),
             report({ id: "rp_3", path: "/p/old" }),
           ],
         },
       }),
     });
     renderWith(<ContentReports />, services);
-    expect(await screen.findByText("Reported: “Prize”, version 3 from 12 Dec 2026. The reporter had version 2 open.")).toBeTruthy();
+    expect(await screen.findByText("Reported: “Prize”, version 3 from 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
     expect(screen.getByLabelText("Text when it was reported").textContent).toBe("Type your password");
     // The reporter's words come under their name, before the page's: the two must not be mixed up.
     const row = screen.getByRole("link", { name: "/p/abc" }).closest("li")?.textContent ?? "";
     expect(row).toMatch(/From Ana.*asks for bank passwords.*Reported: “Prize”.*Type your password/);
-    expect(screen.getByText("A copy sent to a person, version 1 from 12 Dec 2026. Its title and text are not kept here.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "A copy sent to a person, version 2 from 12 Dec 2026, 09:05. Its title and text are not kept here. The reporter had version 1 open.",
+      ),
+    ).toBeTruthy();
     expect(screen.getByRole("link", { name: "/p/old" }).closest("li")?.textContent).not.toContain("version");
+  });
+
+  it("says that a long text is only the beginning, and shows all of it on demand", async () => {
+    let fail = true;
+    const shown = { title: "Prize", summary: "First", version: 1, at: 1 };
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({ body: { reports: [report({ shown: { ...shown, cut: true } })] } }),
+      "GET /api/v1/reports/rp_1": () =>
+        fail
+          ? { status: 500, body: { error: { kind: "internal", message: "down" } } }
+          : { body: report({ shown: { ...shown, summary: "First and last" } }) },
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText(/This is only the beginning/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all of it" }));
+    expect(await screen.findByText("Down.")).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Show all of it" }));
+    await waitFor(() => expect(screen.getByLabelText("Text when it was reported").textContent).toBe("First and last"));
+    expect(screen.queryByText(/only the beginning/)).toBeNull();
+    expect(screen.queryByText("Down.")).toBeNull();
   });
 
   it("rejects a report without asking, and keeps the server's error", async () => {

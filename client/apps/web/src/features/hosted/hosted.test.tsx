@@ -104,6 +104,19 @@ describe("report pages", () => {
     expect(f.of("POST", "/api/v1/reports")[1]!.body).not.toHaveProperty("version");
   });
 
+  it("sends the report without a version that can't be one", async () => {
+    history.replaceState(null, "", "/report?url=https%3A%2F%2Fc.test%2Fp%2Fabc&version=1.5");
+    const { services, f } = makeServices({ "POST /api/v1/reports": () => ({ body: { id: "rp_1", status: "received" } }) });
+    renderWith(<App />, services);
+    fireEvent.change(await screen.findByLabelText("What is wrong"), { target: { value: "malware" } });
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "bad file" } });
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "ana@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByText("Report received");
+    expect(f.of("POST", "/api/v1/reports")[0]!.body).not.toHaveProperty("version");
+  });
+
   it("sends the human check's token when the server uses Turnstile", async () => {
     history.replaceState(null, "", "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fabc");
     const rendered: Record<string, unknown>[] = [];

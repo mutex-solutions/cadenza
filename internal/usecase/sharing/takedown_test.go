@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,6 +76,20 @@ func TestOpenReportSeesAnUpdateWithTheSameText(t *testing.T) {
 	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
 	must(t, err)
 	v, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if v.CopyState != account.CopySame {
+		t.Fatalf("after an update with nothing new: %+v", v)
+	}
+	c, err := f.Store.Sharing().GetCopy(ctx, f.shared(t, f.chi)[0].ID)
+	must(t, err)
+	content := c.Content
+	other := *content.Post.Attachments[0].File
+	other.SHA256 = strings.Repeat("0", 64) // another picture under the same name
+	content.Post.Attachments = slices.Clone(content.Post.Attachments)
+	content.Post.Attachments[0].File = &other
+	must(t, c.Replace(content, c.Origin, f.Clock.Now()))
+	must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+	v, err = f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)
 	if v.CopyState != account.CopyChanged || v.CopyNow != v.Snapshot {
 		t.Fatalf("view %+v", v)

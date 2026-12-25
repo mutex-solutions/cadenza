@@ -1,11 +1,13 @@
 package storetest
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // testReports stores a report, takes it down, counters it, and checks the
@@ -75,6 +77,26 @@ func testReportList(t *testing.T, s Store) {
 	if err != nil || len(list) != 2 || list[0].ID != ids[2] || list[1].ID != ids[1] || list[0].Counter != nil ||
 		list[0].Shown != (legal.Shown{}) {
 		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
+// testLongReport keeps the longest canvas whole, and lists only its beginning
+// (one character more than the list shows, so it is known to be cut).
+func testLongReport(t *testing.T, s Store) {
+	repo := s.Legal()
+	r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/p/x", Name: "A", Email: "a@example.com",
+		Details: "d", Status: legal.ReportReceived, CreatedAt: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC),
+		Shown: legal.Shown{Title: "Long", Summary: strings.Repeat("ế", library.MaxCanvasBody), Version: 1}}
+	must(t, repo.CreateReport(ctx, r))
+	got, err := repo.GetReport(ctx, r.ID)
+	must(t, err)
+	if got.Shown.Summary != r.Shown.Summary {
+		t.Fatalf("kept %d of %d bytes", len(got.Shown.Summary), len(r.Shown.Summary))
+	}
+	list, err := repo.ListReports(ctx, 5)
+	must(t, err)
+	if want := strings.Repeat("ế", legal.ListedText+1); len(list) != 1 || list[0].Shown.Summary != want {
+		t.Fatalf("listed %d reports, the first with %d bytes; want %d", len(list), len(list[0].Shown.Summary), len(want))
 	}
 }
 

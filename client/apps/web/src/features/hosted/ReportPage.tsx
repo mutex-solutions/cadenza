@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { versionIn } from "@cadenza/app-state";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, Select, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
@@ -21,7 +22,7 @@ export default function ReportPage() {
   const { client } = useServices();
   const [from] = useState(() => {
     const q = new URLSearchParams(location.search);
-    return { url: q.get("url") ?? "", version: Number(q.get("version")) || undefined };
+    return { url: q.get("url") ?? "", version: versionIn(q) };
   });
   const [form, setForm] = useState<Input<"report">>({ ...EMPTY, url: from.url });
   const [sent, setSent] = useState<Output<"report"> | null>(null);

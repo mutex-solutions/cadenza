@@ -61,6 +61,11 @@ func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	if got := list.Reports[0].Shown; got == nil || *got != want {
 		t.Fatalf("shown = %+v, want %+v", got, want)
 	}
+	var one spec.Report
+	h.mustCall(t, "GET", "/api/v1/reports/"+rep.ID, owner, nil, &one)
+	if one.Shown == nil || *one.Shown != want || one.Email != "ana@example.com" {
+		t.Fatalf("one report = %+v", one)
+	}
 	takeDownAndCounter(t, h, rep.ID, owner)
 }
 

@@ -6,7 +6,7 @@ export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitW
 export type { ImageConverter } from "./image.ts";
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
 export { typedAddress } from "./links/typedAddress.ts";
-export { agentLabel, clock, dayText, fileSize, repoName, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, clock, dayText, fileSize, momentText, repoName, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
   decisionMessage,
@@ -320,7 +320,7 @@ export {
   removeAgentLinkAsk,
 } from "./sharing/agentPublishing.ts";
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
-export { MAX_REPORT_REASON, reportCopy, type CopyToReport } from "./sharing/report.ts";
+export { MAX_REPORT_REASON, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {

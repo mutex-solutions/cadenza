@@ -41,6 +41,14 @@ describe("reporting an accepted copy", () => {
     await waitFor(() => expect(f.of("POST", REPORT)[0]?.body).toEqual({ reason: "", version: 1 }));
   });
 
+  it("says that a copy its page links to is gone, instead of asking about “Untitled”", async () => {
+    history.replaceState(null, "", "/shared?report=c_gone&version=1");
+    const { services } = withPlan(() => ({ body: {} }));
+    renderWith(<SharedPage />, services);
+    expect(await screen.findByText("This copy is no longer shared with you, so it can't be reported.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("keeps the dialog and says so when the server is too old to take reports", async () => {
     const { services } = withPlan(() => ({
       status: 404,

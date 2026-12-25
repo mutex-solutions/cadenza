@@ -1784,6 +1784,7 @@ export interface ShownPage {
   version: number;
   at: number;
   seen_version?: number;
+  cut?: boolean;
 }
 
 export interface SigninDevice {
@@ -2201,8 +2202,10 @@ export const endpoints = {
   "report": { method: "POST", path: "/api/v1/reports", auth: "none" },
   /** Send a counter-notice against content taken down by a report. */
   "report-counter": { method: "POST", path: "/api/v1/reports/{id}/counter", auth: "none" },
-  /** Every report, newest first. */
+  /** Every report, newest first. Of a long page it has only the beginning. */
   "reports": { method: "GET", path: "/api/v1/reports", auth: "owner" },
+  /** One report, with all of the text the page showed. */
+  "report-view": { method: "GET", path: "/api/v1/reports/{id}", auth: "owner" },
   /** Decide a report: disable, reject, restore or uphold. */
   "report-decide": { method: "POST", path: "/api/v1/reports/{id}/decide", auth: "owner" },
   /** The access level: what agents can read without asking, and what they may edit without asking. */
@@ -2533,6 +2536,7 @@ export interface EndpointTypes {
   "report": { input: ReportInput; output: ReportOutput };
   "report-counter": { input: CounterInput; output: CounterOutput };
   "reports": { input: void; output: ReportList };
+  "report-view": { input: void; output: Report };
   "report-decide": { input: DecideReportInput; output: Report };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
