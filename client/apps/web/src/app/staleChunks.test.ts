@@ -139,6 +139,40 @@ describe("a script that can't be loaded while the server is down", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("asks for the scripts again, past a proxy's page the browser kept, before it reloads", async () => {
+    const untilLoaded = await freshPage();
+    const file = "https://cadenza.example/assets/ArtifactPage.js";
+    const early = "https://cadenza.example/assets/BackBar.js";
+    vi.spyOn(document, "querySelectorAll").mockReturnValue([{ href: early }] as never);
+    const kept = new Set([file, early]);
+    vi.stubGlobal("fetch", async (url: string, how?: RequestInit) => {
+      if (url === "/") return new Response(page(ENTRY));
+      if (how?.cache === "reload") kept.delete(url);
+      return new Response("", { headers: { "content-type": kept.has(url) ? "text/html; charset=utf-8" : "text/javascript" } });
+    });
+    const load = vi.fn(async () => {
+      if (kept.size) throw new TypeError(`'text/html' is not a valid JavaScript MIME type for module script '${file}'.`);
+      return "screen";
+    });
+    await expect(untilLoaded(load)).resolves.toBe("screen");
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("leaves a script the browser has right as it is", async () => {
+    const untilLoaded = await freshPage();
+    vi.spyOn(document, "querySelectorAll").mockReturnValue([{ href: "https://cadenza.example/assets/BackBar.js" }] as never);
+    const how: (string | undefined)[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url !== "/") how.push(init?.cache);
+      return new Response(url === "/" ? page(ENTRY) : "", { headers: { "content-type": "text/javascript" } });
+    });
+    void untilLoaded(gone);
+    await pass(0);
+    expect(how).toEqual(["force-cache"]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("asks once for all the scripts that wait", async () => {
     const untilLoaded = await freshPage();
     answer = null;
