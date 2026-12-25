@@ -103,6 +103,40 @@ test("a page with white boxes is in the reader's dark theme, and can be seen as 
   expect(await card()).toBe("rgb(255, 255, 255)");
 });
 
+// A template with every kind of part, for the pictures.
+const ALL_PARTS = {
+  name: "all-parts",
+  use_for: "Every kind of part at once.",
+  guide: "For comparing looks.",
+  slots: [
+    { name: "text", block: "text", label: "Text", required: true },
+    { name: "numbers", block: "metrics", label: "Numbers" },
+    { name: "table", block: "table", label: "Table" },
+    { name: "code", block: "code", label: "Code" },
+    { name: "diagram", block: "diagram", label: "Diagram" },
+    { name: "page", block: "webpage", label: "Web page" },
+  ],
+  example: {},
+};
+/** What fills it; the web page is one of the sample pages. */
+const allParts = (page: unknown) => ({
+  text: "A paragraph of **Markdown** with `code`, a [link](https://example.org) and a list:\n\n- one\n- two\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n> A quote.",
+  numbers: [
+    { label: "p95", value: 120, unit: "ms" },
+    { label: "Errors", value: 3 },
+  ],
+  table: {
+    columns: ["Service", "State"],
+    rows: [
+      ["api", "ok"],
+      ["worker", "slow"],
+    ],
+  },
+  code: { language: "ts", code: 'const retry = 5;\nexport function pool() {\n  return "blue";\n}' },
+  diagram: { mermaid: "graph LR\n A[Copy]-->B[Switch]-->C[Remove]" },
+  page,
+});
+
 // Pictures for the eye: a filled template, Markdown, code, a table, a diagram and a web page in one artifact.
 if (SHOTS)
   for (const mode of ["light", "dark"] as const)
@@ -120,37 +154,8 @@ if (SHOTS)
           });
           const m = app.agentMachine("s1");
           const s = sessions.s1;
-          const template = {
-            name: "all-parts",
-            use_for: "Every kind of part at once.",
-            guide: "For comparing looks.",
-            slots: [
-              { name: "text", block: "text", label: "Text", required: true },
-              { name: "numbers", block: "metrics", label: "Numbers" },
-              { name: "table", block: "table", label: "Table" },
-              { name: "code", block: "code", label: "Code" },
-              { name: "diagram", block: "diagram", label: "Diagram" },
-              { name: "page", block: "webpage", label: "Web page" },
-            ],
-            example: {},
-          };
-          const data = {
-            text: "A paragraph of **Markdown** with `code`, a [link](https://example.org) and a list:\n\n- one\n- two\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n> A quote.",
-            numbers: [
-              { label: "p95", value: 120, unit: "ms" },
-              { label: "Errors", value: 3 },
-            ],
-            table: {
-              columns: ["Service", "State"],
-              rows: [
-                ["api", "ok"],
-                ["worker", "slow"],
-              ],
-            },
-            code: { language: "ts", code: 'const retry = 5;\nexport function pool() {\n  return "blue";\n}' },
-            diagram: { mermaid: "graph LR\n A[Copy]-->B[Switch]-->C[Remove]" },
-            page: { file: await m.file(s, "plan.html", sample("variables")) },
-          };
+          const data = allParts({ file: await m.file(s, "plan.html", sample("variables")) });
+          const template = ALL_PARTS;
           await m
             .json(s, ["add-template", await m.file(s, "all-parts.json", JSON.stringify({ ...template, example: data }))])
             .catch(() => undefined);
