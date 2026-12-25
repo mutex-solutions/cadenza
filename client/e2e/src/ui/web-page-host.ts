@@ -15,7 +15,7 @@ const FRAME_POLICY = `${/WebPagePolicy = "([^"]+)"/.exec(headers)![1]!}; sandbox
 // As internal/adapters/publicpage builds it for a copy's page.
 const COPY_POLICY = `default-src 'none'; script-src 'self' ${HASH}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' blob: data:; font-src 'self' data:; base-uri 'none'; form-action 'none'`;
 /** Where pictures go when CADENZA_SHOTS names a folder. */
-export const SHOTS = process.env.CADENZA_SHOTS;
+const SHOTS = process.env.CADENZA_SHOTS;
 
 type Kind = "web" | "public";
 export interface Theme {
@@ -50,10 +50,8 @@ body{margin:0;font:1rem/1.6 system-ui,sans-serif;color:var(--ink);background:var
 
 const BOOT = (kind: Kind) => `
 const posts = JSON.parse(document.getElementById("posts").textContent);
-const kept = { get: (sha) => localStorage.getItem("look-" + sha) || undefined, set: (sha, look) => localStorage.setItem("look-" + sha, look) };
 window.viewer = CadenzaViewer.renderPost(document.getElementById("view"), posts, {
   resolveFile: (sha, name) => Promise.resolve("/files/" + name),
-  pageLook: kept,
   openLink: (url) => (window.opened = url),
   ${kind === "web" ? 'pageFrame: "/page-frame.html",' : ""}
 });`;
@@ -166,13 +164,31 @@ export class Host {
         color: body.color,
         font: body.fontFamily,
         size: body.fontSize,
-        scheme: html.colorScheme,
+        // The reader's theme as the page is offered it.
+        offered: html.getPropertyValue("--cz-bg").trim(),
         // Nothing is cut off and nothing scrolls up and down inside.
         fits: document.documentElement.scrollHeight <= window.innerHeight + 1,
         need: document.documentElement.scrollHeight,
         wide: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       };
     });
+  }
+
+  /** The color really painted at a place of the screen, as [red, green, blue]. */
+  async painted(x: number, y: number): Promise<number[]> {
+    const png = await this.page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+    return this.page.evaluate(
+      async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        const pen = canvas.getContext("2d")!;
+        pen.drawImage(img, 0, 0);
+        return [...pen.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+      },
+      `data:image/png;base64,${png.toString("base64")}`,
+    );
   }
 
   async shot(name: string) {
@@ -189,20 +205,6 @@ export const OTHER_LIGHT: Theme = { scheme: "solarized", mode: "light" };
 export const OTHER_DARK: Theme = { scheme: "nord", mode: "dark" };
 export const screenPart = (height = 900) => Math.round(height * 0.7);
 
-export const rgbOf = (text: string) =>
-  (/rgba?\(([^)]+)\)/.exec(text)?.[1] ?? "0,0,0").split(/[ ,/]+/).map(Number) as [number, number, number];
-/** 0 for black to 1 for white. */
-export const light = (text: string) => (Math.max(...rgbOf(text).slice(0, 3)) + Math.min(...rgbOf(text).slice(0, 3))) / 510;
-const lum = (text: string) => {
-  const [r, g, b] = rgbOf(text).map((v) => (v / 255 <= 0.03928 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [
-    number,
-    number,
-    number,
-  ];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-export const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-
 /** Computed values in the agent's page: "selector|property" each. */
 export const styles = (frame: Frame, asked: string[]) =>
   frame.evaluate(
@@ -213,76 +215,3 @@ export const styles = (frame: Frame, asked: string[]) =>
       }),
     asked,
   );
-
-/**
- * Run in the agent's page: text a reader could not read (under 4.5 to 1 on what is behind it) and, on a dark screen,
- * blocks left light. Words straight in the body count, and a label in a drawing against the shape under it; text on
- * pictures is not judged.
- */
-export function audit(dark: boolean) {
-  const parse = (text: string) => {
-    const m = /rgba?\(([^)]+)\)/.exec(text);
-    if (!m) return null;
-    const n = m[1]!.split(/[ ,/]+/).map(Number);
-    return [n[0]!, n[1]!, n[2]!, n.length > 3 ? n[3]! : 1] as const;
-  };
-  const lumOf = (c: readonly number[]) => {
-    const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  };
-  const own = (el: Element) => {
-    const cs = getComputedStyle(el);
-    if (cs.backgroundImage.includes("url(")) return "picture" as const;
-    const c = parse(cs.backgroundImage.includes("gradient") ? cs.backgroundImage : cs.backgroundColor);
-    return c && c[3] >= 0.5 ? c : null;
-  };
-  const behind = (el: Element) => {
-    for (let at: Element | null = el; at; at = at.parentElement) {
-      const c = own(at);
-      if (c) return c;
-    }
-    return [255, 255, 255, 1] as const;
-  };
-  const name = (el: Element) =>
-    `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].join(".")}` : ""}`;
-  const unreadable: string[] = [];
-  const blocks: string[] = [];
-  const judge = (who: string, ink: readonly number[] | null, under: readonly number[] | "picture" | null) => {
-    if (!under || under === "picture" || !ink || !ink[3]) return;
-    const seen = [0, 1, 2].map((i) => under[i]! + (ink[i]! - under[i]!) * ink[3]!);
-    const ratio = (Math.max(lumOf(seen), lumOf(under)) + 0.05) / (Math.min(lumOf(seen), lumOf(under)) + 0.05);
-    if (ratio < 4.45) unreadable.push(`${who} ${ink.slice(0, 3).join(",")} on ${under.slice(0, 3).join(",")} = ${ratio.toFixed(2)}`);
-  };
-  // What a shape in a drawing is painted with; one that repeats another has that one's color.
-  const paint = (hit: Element) => {
-    const id = hit.tagName === "use" ? (hit.getAttribute("href") ?? "") : "";
-    const shape = id ? document.querySelector(`${id} [fill]`) : null;
-    return parse(getComputedStyle(shape ?? hit).fill);
-  };
-  for (const el of document.body.querySelectorAll<SVGElement>("svg text")) {
-    const box = el.getBoundingClientRect();
-    if (!box.width) continue;
-    let under: readonly number[] | "picture" | null = null;
-    for (const hit of document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)) {
-      if (hit === el || hit.parentNode === el) continue;
-      under = hit instanceof SVGElement && hit.ownerSVGElement ? paint(hit) : behind(hit);
-      if (under && (under === "picture" || (under[3] ?? 1) >= 0.5)) break;
-      under = null;
-    }
-    judge(name(el), parse(getComputedStyle(el).fill), under);
-  }
-  for (const el of [document.body, ...document.body.querySelectorAll<HTMLElement>("*")]) {
-    if (el instanceof SVGElement || el.closest("svg")) continue;
-    const box = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
-    if (!box.width || !box.height || cs.visibility !== "visible") continue;
-    const back = own(el);
-    if (dark && back && back !== "picture" && box.width >= 120 && box.height >= 40) {
-      if ((Math.max(back[0], back[1], back[2]) + Math.min(back[0], back[1], back[2])) / 510 > 0.75)
-        blocks.push(`${name(el)} ${cs.backgroundColor}`);
-    }
-    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue!.trim())) continue;
-    judge(name(el), parse(cs.color), behind(el));
-  }
-  return { unreadable, blocks, took: performance.getEntriesByName("cz-look")[0]?.duration ?? -1 };
-}

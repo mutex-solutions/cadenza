@@ -61,9 +61,9 @@ Pass file paths, never contents.
 `cadenza templates NAME` shows slots and example;
 fill them with `--data` (JSON or `@file.json`); file slots take `{"file": "<path>"}`. `options` also asks a
 question. None fits? `cadenza add-template`, pages (`post --help`), or files: `cadenza post --title "Perf" report.html demo.mp4`.
-Text files: 100,000 characters. A webpage is **one self-contained HTML file** (no network) in
-your human's theme: set backgrounds and fonts only if the design needs them, colors: `var(--cz-text)` (also bg, surface,
-line, muted, accent, good, bad, warn). Secrets in text and pages are hidden, in other files only warned about; secret files refused.
+Text files: 100,000 characters. A webpage is **one self-contained HTML file** (no network), shown
+as you made it. To match your human's theme, light or dark, use `var(--cz-text)` (also bg, surface,
+line, muted, accent, good, bad, warn, font, mono). Secrets in text and pages are hidden, in other files only warned about; secret files refused.
 
 ## Asking, reviews and waiting
 

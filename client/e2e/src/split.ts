@@ -84,7 +84,7 @@ async function serveWebApp(port: number, api: string): Promise<HttpServer> {
     throw new Error(`${webDist} has no index.html: build the web app first (make web)`);
   });
   const csp =
-    "default-src 'self'; script-src 'self' 'sha256-WwvCeWahI/oiWVlNlhWykzz2hSPQhc9bIPLJyQuQcR0='; style-src 'self' 'unsafe-inline'; " +
+    "default-src 'self'; script-src 'self' 'sha256-9CkyBKsWbgdO1y+QOwFUvw/mUrNrBmZt9zVL2dTqI1U='; style-src 'self' 'unsafe-inline'; " +
     `img-src 'self' data: blob: ${api}; media-src 'self' blob: ${api}; connect-src 'self' ${api}; ` +
     "frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
     "frame-ancestors 'none'; form-action 'self'";

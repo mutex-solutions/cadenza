@@ -10,8 +10,6 @@ import { newBridgeKey } from "../../native/bridgeKey";
 import { fileOrigins, sawFileLink } from "../../lib/fileOrigins";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { fileHints } from "../../lib/kept/files";
-import { keepPageLook, readPageLooks, type PageLooks } from "../../lib/pageLooks";
-import { secureStore } from "../../native/secureStore";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { SidewaysArea } from "../../../modules/cadenza-sideways";
@@ -96,19 +94,6 @@ function isHostLoad(url: string, serverUrl: string): boolean {
   return url === "about:blank" || url === "about:srcdoc" || url === serverUrl || url === `${serverUrl}/`;
 }
 
-/** What the reader chose before for single web pages; null until they are read, and the page is built after that. */
-function useKeptLooks(): PageLooks | null {
-  const [looks, setLooks] = useState<PageLooks | null>(null);
-  useEffect(() => {
-    let live = true;
-    void readPageLooks(secureStore).then((kept) => live && setLooks(kept));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return looks;
-}
-
 /**
  * Shows posts with the shared viewer, as tall as its content, so the screen's one scroll view scrolls it with everything
  * above it; in full screen it fills the screen instead, without reloading. The WebView is created after the first frame so
@@ -119,7 +104,6 @@ export function PostWebView(props: Props) {
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const viewerJs = useViewerScript(props.viewer);
-  const looks = useKeptLooks();
   const [ready, setReady] = useState(false);
   // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
   const [loads, setLoads] = useState(0);
@@ -135,9 +119,8 @@ export function PostWebView(props: Props) {
         key,
         ...(viewerJs ? { viewerJs } : {}),
         fileOrigins: origins,
-        ...(looks ? { pageLooks: looks } : {}),
       }),
-    [props.serverUrl, firstLook, key, viewerJs, origins, looks],
+    [props.serverUrl, firstLook, key, viewerJs, origins],
   );
 
   const window = useWindowDimensions();
@@ -278,10 +261,6 @@ export function PostWebView(props: Props) {
       case "fullscreen":
         props.onFull(m.on);
         break;
-      case "pageLook":
-        // Kept for the next time; the open page already shows it.
-        void keepPageLook(secureStore, m.sha256, m.look);
-        break;
       case "page":
         pageOf.current[m.postId] = { page: m.page };
         props.onPage?.(m);
@@ -322,7 +301,7 @@ export function PostWebView(props: Props) {
       style={[full ? StyleSheet.absoluteFill : { height: Math.max(height, ready ? 1 : 160) }, { backgroundColor: colors.bg }]}
     >
       {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
-      {mounted && viewerJs !== null && looks !== null ? (
+      {mounted && viewerJs !== null ? (
         <Web
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}

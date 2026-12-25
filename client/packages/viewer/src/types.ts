@@ -108,8 +108,6 @@ export interface ViewerOptions {
    * host's own policy blocks inline scripts; default: a srcdoc frame, which inherits the host's policy.
    */
   pageFrame?: string;
-  /** Where the reader's choice between My theme and Original is kept for each web page. Default: this browser. */
-  pageLook?: PageLookStore;
   /** A line to show under a webpage, given its HTML. */
   pageNote?: (html: string) => string | undefined;
   /** Opens a link or file. Default: window.open(url, "_blank", "noopener,noreferrer"). */
@@ -181,27 +179,15 @@ export interface PagesModule {
   openPages(args: PagesArgs): PagedView;
 }
 
-/** How a web page is shown: in the reader's theme, or as its author made it. */
-export type PageLookName = "theme" | "original";
-
-/** Keeps the look the reader chose for a web page, by the page's file. */
-export interface PageLookStore {
-  get(sha256: string): PageLookName | undefined;
-  set(sha256: string, look: PageLookName): void;
-}
-
 /** What the part that draws a web page in the page works on. */
 export interface InPageArgs {
   doc: Document;
   /** The area around the page's frame, and the frame. */
   wrap: HTMLElement;
   frame: HTMLIFrameElement;
-  /** The line under the page, and its Full screen button. */
+  /** The line under the page, with its Full screen button. */
   line: HTMLElement;
   full: HTMLButtonElement;
-  /** The page's file. */
-  sha: string;
-  store?: PageLookStore;
   /** Sends to our script in the frame. */
   post(message: object): void;
   /** Who scrolls the post where the page itself does not. */
