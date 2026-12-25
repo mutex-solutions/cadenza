@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -30,8 +31,9 @@ const (
 // SearchFill puts the artifacts search_read doesn't name into the index of
 // search inside the content, the last changed first. An artifact and its mark
 // are written in one transaction under the artifact's lock: a stop loses
-// nothing, two servers don't read one twice, and one that is deleted before
-// its turn stays out.
+// nothing, two servers don't write one twice, and one that is deleted before
+// its turn stays out. Its words are made before that transaction, however long
+// they take, so no other write waits for them.
 type SearchFill struct {
 	d    Dialect
 	hold time.Duration
@@ -41,14 +43,25 @@ type SearchFill struct {
 	// wakes counts the calls of Wake, from 1; caughtUp is the count at which
 	// there was last nothing to read.
 	wakes, caughtUp atomic.Int64
-	// failed counts the failures by artifact; only CatchUp uses it.
+	// Only CatchUp uses these. failed counts the failures by artifact, and
+	// ready holds those whose words are made but not written yet.
 	failed map[string]int
+	ready  map[string]madeThread
+	// words makes an artifact's rows; tests watch when.
+	words func(threadText) []SearchPart
+}
+
+// madeThread is an artifact's text as it was read, and the rows made of it.
+type madeThread struct {
+	text  threadText
+	parts []SearchPart
 }
 
 // NewSearchFill reads through read and writes in the transactions inTx makes.
 // One takes artifacts for as long as hold: at least one.
 func NewSearchFill(d Dialect, hold time.Duration, read Querier, inTx func(context.Context, func(*sql.Tx) error) error) *SearchFill {
-	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), failed: map[string]int{}}
+	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), failed: map[string]int{},
+		words: threadText.parts}
 	f.wakes.Store(1)
 	return f
 }
@@ -88,8 +101,8 @@ func (f *SearchFill) Run(ctx context.Context, log *slog.Logger) {
 	}
 }
 
-// CatchUp reads every artifact that is not read. After each transaction it
-// rests as long as that took, so other writes have at least half the time.
+// CatchUp reads every artifact that is not read. After each step it rests as
+// long as that took, so other writes have at least half the time.
 func (f *SearchFill) CatchUp(ctx context.Context, log *slog.Logger) error {
 	began, said, done := time.Now(), time.Now(), 0
 	for {
@@ -108,6 +121,7 @@ func (f *SearchFill) CatchUp(ctx context.Context, log *slog.Logger) error {
 		if done == 0 {
 			log.Info("reading older artifacts for search; until then their titles are found")
 		}
+		f.ready = map[string]madeThread{}
 		for len(list) > 0 {
 			start := time.Now()
 			n, err := f.some(ctx, list)
@@ -176,10 +190,15 @@ ORDER BY t.updated_at DESC, t.id DESC LIMIT `+strconv.Itoa(fillList+len(f.failed
 	return out, closeRows(rows)
 }
 
-// some reads the first of the artifacts in one transaction, and says how many.
+// some reads the first of the artifacts, writes them in one transaction, and
+// says how many. With an error the last of them is the one that failed.
 func (f *SearchFill) some(ctx context.Context, list []unreadThread) (int, error) {
+	made, err := f.make(ctx, list)
+	if err != nil {
+		return 1, err
+	}
 	n := 0
-	err := f.inTx(ctx, func(tx *sql.Tx) error {
+	err = f.inTx(ctx, func(tx *sql.Tx) error {
 		if f.d == Postgres {
 			// A crash may lose the last few, marks and words together, and
 			// they are read again: no need to wait for the disk.
@@ -187,7 +206,7 @@ func (f *SearchFill) some(ctx context.Context, list []unreadThread) (int, error)
 				return err
 			}
 		}
-		for start := time.Now(); n < len(list); {
+		for start := time.Now(); n < made; {
 			t := list[n]
 			n++
 			if err := f.one(ctx, tx, t); err != nil {
@@ -199,10 +218,37 @@ func (f *SearchFill) some(ctx context.Context, list []unreadThread) (int, error)
 		}
 		return nil
 	})
+	for _, t := range list[:n] {
+		delete(f.ready, t.id)
+	}
 	return n, err
 }
 
-// one reads an artifact, unless it was deleted or read since it was listed.
+// make makes the words of the first of the artifacts, for as long as hold: at
+// least one. It says how many are ready, with an error only for the first.
+func (f *SearchFill) make(ctx context.Context, list []unreadThread) (int, error) {
+	start := time.Now()
+	for i, t := range list {
+		if i > 0 && time.Since(start) >= f.hold {
+			return i, nil
+		}
+		if _, ok := f.ready[t.id]; ok {
+			continue
+		}
+		text, err := readThreadText(ctx, f.read, f.d, t.owner, t.id)
+		if err != nil && i > 0 {
+			return i, nil // its turn comes, and says so
+		}
+		if err != nil {
+			return 0, err
+		}
+		f.ready[t.id] = madeThread{text, f.words(text)}
+	}
+	return len(list), nil
+}
+
+// one writes an artifact, unless it was deleted or read since it was listed.
+// Its words are made again when its text changed since.
 func (f *SearchFill) one(ctx context.Context, tx *sql.Tx, t unreadThread) error {
 	there, err := lockThread(ctx, tx, f.d, t.owner, t.id)
 	if err != nil || !there {
@@ -211,5 +257,13 @@ func (f *SearchFill) one(ctx context.Context, tx *sql.Tx, t unreadThread) error 
 	if read, err := marked(ctx, tx, f.d, t.id); err != nil || read {
 		return err
 	}
-	return IndexThread(ctx, tx, f.d, t.owner, t.id)
+	text, err := readThreadText(ctx, tx, f.d, t.owner, t.id)
+	if err != nil {
+		return err
+	}
+	made := f.ready[t.id]
+	if !reflect.DeepEqual(text, made.text) {
+		made.parts = f.words(text)
+	}
+	return replaceParts(ctx, tx, f.d, t.owner, t.id, made.parts)
 }

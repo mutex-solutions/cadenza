@@ -74,7 +74,12 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 		return kernel.Internal(err, "begin transaction")
 	}
 	defer done()
-	if err := fn(&repo{q: s.q.WithTx(tx), tx: tx, read: tx, write: tx}); err != nil {
+	write := sqlstore.NewDocsOnce(tx)
+	err = fn(&repo{q: s.q.WithTx(tx), tx: tx, read: tx, write: write})
+	if err == nil {
+		err = wrap(write.Refresh(ctx), "index the artifacts")
+	}
+	if err != nil {
 		tx.Rollback()
 		return retryable(err)
 	}

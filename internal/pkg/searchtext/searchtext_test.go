@@ -3,7 +3,9 @@ package searchtext
 import (
 	"encoding/json"
 	"os"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/quick"
@@ -109,6 +111,54 @@ func TestHasInsideARun(t *testing.T) {
 		if got := Has(Index(c.text), c.word); got != c.want {
 			t.Errorf("%q has %q: %v, want %v (index %q, pieces %q)", c.text, c.word, got, c.want, Index(c.text), Pieces(c.word))
 		}
+	}
+}
+
+// Letters that stay together, right before or after one that stands alone, are
+// one word, with their marks.
+func TestIndexWhereScriptsMeet(t *testing.T) {
+	for in, want := range map[string]string{
+		"ab水":     "ab b水 水",
+		"水ab":     "水a ab",
+		"ab水cd":   "ab b水 水c cd",
+		"a水b火c":   "a a水 水b b b火 火c c",
+		"ẹ́x水":    "ẹ́x ex x水 水",
+		"水":       "水",
+		"abc12水火": "abc12 2水 水火 火",
+	} {
+		if got := Index(in); got != want {
+			t.Errorf("Index(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// longRun is text without a space: n letters that stay together, then one of
+// a script that writes none.
+func longRun(n int) string { return strings.Repeat("a", n) + "水" }
+
+// Twice the text costs about twice the memory, not four times.
+func TestALongRunIsReadOnce(t *testing.T) {
+	allocated := func(n int) uint64 {
+		text := longRun(n)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		Index(text)
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	if one, two := allocated(20_000), allocated(40_000); two > 3*one {
+		t.Errorf("20,000 letters take %d bytes, 40,000 take %d", one, two)
+	}
+}
+
+func BenchmarkIndexALongRun(b *testing.B) {
+	for _, n := range []int{10_000, 20_000, 40_000} {
+		text := longRun(n)
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			for b.Loop() {
+				Index(text)
+			}
+		})
 	}
 }
 
