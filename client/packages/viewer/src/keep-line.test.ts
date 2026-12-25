@@ -62,6 +62,13 @@ function log(text: string) {
       resized();
       box.dispatchEvent(new Event("scroll"));
     },
+    /** The same when something measured the page first: the scrolling is told of before the width. */
+    resizeMeasured(w: number) {
+      width = w;
+      box.scrollTop = top;
+      box.dispatchEvent(new Event("scroll"));
+      resized();
+    },
     entry: () => Math.floor([...text].findIndex((c, i) => c !== "\n" && rowOf(i) * ROW >= top) / 101),
   };
 }
@@ -77,6 +84,15 @@ describe("a log that gets another width", () => {
     expect(p.entry()).toBe(50);
     p.resize(40);
     expect(p.box.scrollTop).toBe(50 * 3 * ROW);
+  });
+
+  it("keeps the entry when the shorter text first pushes the box to its end", () => {
+    const p = log(entries);
+    p.scroll(70 * 3 * ROW);
+    p.resizeMeasured(100);
+    expect(p.entry()).toBe(70);
+    p.resizeMeasured(40);
+    expect(p.entry()).toBe(70);
   });
 
   it("keeps the end at the end and the start at the start", () => {

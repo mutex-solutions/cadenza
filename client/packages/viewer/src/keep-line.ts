@@ -23,7 +23,8 @@ export function keepLine(box: HTMLElement): () => void {
   const onScroll = () => {
     const room = box.scrollHeight - box.clientHeight;
     // Its own scrolling, or all of it shows: the text you scrolled to is still the one.
-    if (box.scrollTop === mine || room <= 0) return;
+    // Another width already: the new layout moved it, before the observer hears of the width.
+    if (box.scrollTop === mine || room <= 0 || box.clientWidth !== width) return;
     mine = -1;
     if (box.scrollTop <= 0) at = "top";
     else if (room - box.scrollTop < 2) at = "end";
