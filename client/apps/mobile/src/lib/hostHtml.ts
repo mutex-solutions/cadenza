@@ -172,10 +172,10 @@ const BRIDGE = `
       at: at,
       // The app shows Contents and the arrows above its scroll view, where they stay on screen.
       ownBar: true,
-      onMove: function (m) { send({ type: "page", postId: postId, page: m.page, part: m.part || "", depth: m.depth, contents: !!m.contents }); },
+      onMove: function (m) { send({ type: "page", postId: postId, page: m.page, part: m.part || "", depth: m.depth, contents: !!m.contents }); whereNow(); },
       scroller: {
         top: function () { return screenTop; },
-        by: function (dy) { measure(); send({ type: "scrollBy", px: Math.round(dy) }); }
+        by: function (dy) { measure(); send({ type: "scrollBy", px: Math.round(dy) }); whereNow(); }
       }
     };
   }
@@ -211,6 +211,7 @@ ${QUESTIONS_SCRIPT}
     // at: the place each paged post opens on, by its id.
     render: function (posts, at) {
       shown = true;
+      unfollow();
       clear();
       if (!V) {
         var p = document.createElement("p");
@@ -278,14 +279,17 @@ ${QUESTIONS_SCRIPT}
     },
     scrolled: function (y) { screenTop = y; },
     openPage: function (postId, place, how) {
+      unfollow();
       var v = viewers[postId];
       if (v && v.openPage) v.openPage(place, how);
     },
     pressPage: function (postId, what) {
+      unfollow();
       var v = viewers[postId];
       if (v && v.pressPage) v.pressPage(what);
     },
     pageBack: function (postId) {
+      unfollow();
       var v = viewers[postId];
       if (v && v.pageBack) v.pageBack();
     },
@@ -311,6 +315,8 @@ ${QUESTIONS_SCRIPT}
     if (att && att.parentNode) att.parentNode.scrollLeft = att.offsetLeft - att.parentNode.offsetLeft;
     measure();
   }
+  // Before a link opens its page. Also without a touch: a screen reader only clicks.
+  root.addEventListener("click", unfollow, true);
   root.addEventListener("click", function (e) {
     if (!e.isTrusted || !e.target.closest(".cz-fullscreen-btn")) return;
     var box = root.querySelector(FULL);
@@ -324,7 +330,7 @@ ${QUESTIONS_SCRIPT}
   function measure() {
     if (fullBox || !shown) return;
     var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
-    if (h !== lastH) { lastH = h; send({ type: "height", px: h }); }
+    if (h !== lastH) { lastH = h; send({ type: "height", px: h }); whereNow(); }
   }
   if (window.ResizeObserver) new ResizeObserver(measure).observe(root);
   window.addEventListener("load", measure);

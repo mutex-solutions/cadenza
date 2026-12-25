@@ -1,6 +1,6 @@
 // The questions of a version on the phone: at the top and at a part of the post, the bar, your own words in a sheet, and
 // the queue until it is sent.
-import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { ScrollView } from "react-native";
 import { ApiError } from "@cadenza/app-transport";
@@ -277,6 +277,66 @@ describe("questions at a part of the post", () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 688, animated: true });
     expect(bar().getByText("2 of 3 · 3 left")).toBeTruthy();
     scrollTo.mockRestore();
+  });
+
+  describe("in a post with pages", () => {
+    const pages = [
+      { id: "one", title: "One", slots: ["goal"] },
+      { id: "two", title: "Two", slots: ["plan"] },
+    ];
+    const paged = { ...p1, attachments: [{ ...p1.attachments[0]!, data: { ...(p1.attachments[0]!.data as object), pages } }] };
+    const scroll = () => screen.getByTestId("artifact-scroll");
+    const grows = (height: number) => fireEvent(scroll(), "contentSizeChange", 390, height);
+    const opens = (page: string) => pageSays({ type: "page", postId: "p1", page, part: "", depth: 0, contents: false });
+    let scrollTo: ReturnType<typeof jest.spyOn>;
+    const setup = async (questions = [ask("top"), ask("goal", { at: at("goal") }), ask("plan", { at: at("plan") })]) => {
+      scrollTo = jest
+        .spyOn(ScrollView.prototype as unknown as { scrollTo: (to: object) => void }, "scrollTo")
+        .mockImplementation(() => undefined) as never;
+      await openArtifact(asking(questions, { posts: [paged] }));
+      await pageSays({ type: "ready" });
+      await opens("one");
+      await fireEvent(screen.getByTestId("artifact-around"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 500 } },
+      });
+    };
+    afterEach(() => scrollTo.mockRestore());
+
+    it("the arrow ends at the question, not at the start of its part, once the page is laid out", async () => {
+      await setup();
+      await press("question-previous");
+      await opens("two");
+      await pageSays({ type: "scrollBy", px: 300 });
+      await pageSays({ type: "where", id: "plan", px: 2000 });
+      await grows(4000);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 2488, animated: false });
+      // A picture above it loaded.
+      await pageSays({ type: "where", id: "plan", px: 2400 });
+      await grows(4400);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 2888, animated: false });
+    });
+
+    it("the arrow to a question at the top is not undone by the page before", async () => {
+      await setup();
+      await press("question-previous");
+      await opens("two");
+      await pageSays({ type: "scrollBy", px: 1300 });
+      await pageSays({ type: "where", id: "plan", px: 2000 });
+      await press("question-next");
+      await grows(900);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: false });
+    });
+
+    it("the screen is yours again once you touch it", async () => {
+      await setup();
+      await press("question-previous");
+      await pageSays({ type: "where", id: "plan", px: 2000 });
+      const before = scrollTo.mock.calls.length;
+      await fireEvent(scroll(), "touchStart");
+      await pageSays({ type: "where", id: "plan", px: 2400 });
+      await grows(4400);
+      expect(scrollTo).toHaveBeenCalledTimes(before);
+    });
   });
 
   it("are answered there: a choice, your words in the sheet, the queue", async () => {

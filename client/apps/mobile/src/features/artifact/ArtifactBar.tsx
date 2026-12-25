@@ -21,7 +21,7 @@ import { useArchive } from "./useArchive";
 import { ExportSheet } from "../fileshare/ExportSheet";
 import { SaveCopySheet } from "../fileshare/SaveCopySheet";
 
-/** The artifact's bar: back to the library (or the sidebar icon on a Fold or tablet) and ⋯. */
+/** The artifact's bar: back through its pages, then to the library (or the sidebar icon on a Fold or tablet), and ⋯. */
 export function ArtifactBar(props: {
   view: ThreadView | undefined;
   /** The version on screen: Export as a file saves this one. */
@@ -29,6 +29,8 @@ export function ArtifactBar(props: {
   /** What the page on screen adds to the artifact's link, e.g. "?post=p_1&page=plan". */
   linkQuery?: string;
   onBack: () => void;
+  /** Back goes to where you were in the pages before it leaves the artifact. */
+  backInPages?: boolean;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
   onReply: () => void;
   /** Comment on a part: pick a block or spot in the body. */
@@ -89,12 +91,12 @@ export function ArtifactBar(props: {
         <Pressable
           testID="back"
           accessibilityRole="button"
-          accessibilityLabel="Back to the library"
+          accessibilityLabel={props.backInPages ? "Back to where you were in this artifact" : "Back to the library"}
           onPress={props.onBack}
           style={({ pressed }) => [styles.back, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}
         >
           <Icon name="back" size={26} color={colors.text} />
-          <Text style={[styles.backText, { color: colors.text }]}>Library</Text>
+          <Text style={[styles.backText, { color: colors.text }]}>{props.backInPages ? "Back" : "Library"}</Text>
         </Pressable>
       )}
       <View style={styles.fill} />

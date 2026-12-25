@@ -187,19 +187,30 @@ export const QUESTIONS_SCRIPT = `
     asked[postId] = list;
     placeQuestions(postId);
   }
+  // The question the reader was taken to: the app hears again where it is each time the page changes, until the reader
+  // or the app does something else. Its page may only be laid out, or its pictures loaded, after it was opened.
+  var following = "";
+  function whereNow() {
+    var card = following && cardOf(following);
+    if (!card || card.closest("[hidden]")) return;
+    send({ type: "where", id: following, px: Math.max(0, Math.round(card.getBoundingClientRect().top + window.scrollY)) });
+  }
+  function unfollow() { following = ""; }
   function whereQuestion(id) {
+    unfollow();
     var card = cardOf(id);
     if (!card) return;
-    // Its page or folded part opens first.
+    // Its page or folded part opens first, without a step for Back: many questions must not need as many to leave.
     for (var postId in asked) {
       var q = asked[postId].find(function (x) { return x.id === id; });
-      if (q && viewers[postId] && viewers[postId].showSpot) viewers[postId].showSpot(q.at);
+      if (q && viewers[postId] && viewers[postId].showSpot) viewers[postId].showSpot(q.at, "replace");
     }
     // Attachments lie side by side on a phone: bring its own into view before measuring.
     var track = card.closest(".cz-track");
     var att = card.closest(".cz-attachment");
     if (track && att) track.scrollLeft = att.offsetLeft - track.offsetLeft;
-    send({ type: "where", id: id, px: Math.max(0, Math.round(card.getBoundingClientRect().top + window.scrollY)) });
+    following = id;
+    whereNow();
   }
 `;
 

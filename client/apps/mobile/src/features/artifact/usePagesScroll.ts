@@ -27,6 +27,10 @@ export function usePagesScroll(under: Under, paged: boolean, inject: RefObject<(
       pending.current = null;
       tellTop();
     }, [tellTop]),
+    /** The screen goes somewhere else: no jump is waiting any more. */
+    giveUp: () => {
+      pending.current = null;
+    },
     onTop: (offset: number) => {
       top.current = offset;
       tellTop();

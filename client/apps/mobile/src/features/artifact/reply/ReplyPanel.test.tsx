@@ -18,7 +18,15 @@ jest.mock("../../../native/photos", () => ({ pickPhotos: jest.fn() }));
 /** The panel with the questions of the version, as the artifact screen gives them. */
 function ReplyPanel(props: Omit<ComponentProps<typeof Panel>, "questions">) {
   const editors = useEditors(props.view);
-  const questions = useQuestions({ ...props, agent: "Claude Code", editors, place: {}, setSheet: () => undefined, toTop: () => undefined });
+  const questions = useQuestions({
+    ...props,
+    agent: "Claude Code",
+    editors,
+    place: {},
+    setSheet: () => undefined,
+    toTop: () => undefined,
+    seek: () => undefined,
+  });
   return <Panel {...props} questions={questions} />;
 }
 

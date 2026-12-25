@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildHostHtml } from "./hostHtml";
 import type { HostQuestion } from "./hostQuestions";
 
@@ -8,6 +8,7 @@ interface Bridge {
   render: (posts: { id: string; attachments: unknown[] }[]) => void;
   questions: (postId: string, list: HostQuestion[]) => void;
   where: (id: string) => void;
+  pressPage: (postId: string, what: string) => void;
 }
 
 const POST = { id: "p1", attachments: [] };
@@ -30,7 +31,7 @@ const ask = (over: Partial<HostQuestion> = {}): HostQuestion => ({
 
 let sent: Sent[] = [];
 /** The host page with a viewer whose posts have the parts "goal" and "risks"; an older viewer has no places. */
-function boot(older = false): Bridge {
+function boot(older = false, viewer: object = {}): Bridge {
   const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.body.innerHTML = '<main id="posts"></main>';
@@ -41,7 +42,7 @@ function boot(older = false): Bridge {
     renderPost: (box: HTMLElement) => {
       box.innerHTML = '<div data-part="goal"></div><div data-part="risks"></div>';
       const placeAfter = (_a: number, block?: string) => box.querySelector(`[data-part="${block}"]`);
-      return { destroy: () => undefined, ...(older ? {} : { placeAfter }) };
+      return { destroy: () => undefined, ...(older ? {} : { placeAfter }), ...viewer };
     },
   };
   new Function(script)();
@@ -132,6 +133,32 @@ describe("a question at its part", () => {
     expect(card()?.querySelector<HTMLButtonElement>('[role="radio"]')?.disabled).toBe(true);
   });
 
+  it("says again where it is each time the page's height changes, until you tap or another page opens", () => {
+    cz.questions("p1", [ask()]);
+    let [height, top] = [100, 40];
+    document.getElementById("posts")!.getBoundingClientRect = () => ({ height }) as DOMRect;
+    card()!.getBoundingClientRect = () => ({ top }) as DOMRect;
+    const grows = (by: number) => {
+      height += by;
+      top += by;
+      window.dispatchEvent(new Event("load"));
+    };
+    const places = () => messages("where").map((m) => m.px);
+    grows(10);
+    expect(places()).toEqual([]);
+    cz.where("q1");
+    grows(300);
+    window.dispatchEvent(new Event("load"));
+    expect(places()).toEqual([50, 350]);
+    tap(card());
+    grows(20);
+    expect(places()).toEqual([50, 350]);
+    cz.where("q1");
+    cz.pressPage("p1", "next");
+    grows(20);
+    expect(places()).toEqual([50, 350, 370]);
+  });
+
   it("says how far down it is", () => {
     cz.questions("p1", [ask()]);
     cz.where("q1");
@@ -139,6 +166,16 @@ describe("a question at its part", () => {
     expect(messages("where")).toHaveLength(1);
     expect(messages("where")[0]).toMatchObject({ id: "q1", px: 0 });
   });
+});
+
+it("has its page opened first, without a step for Back, and says where it is after the page scrolled to its part", () => {
+  const showSpot = vi.fn();
+  const cz = boot(false, { showSpot });
+  cz.render([POST]);
+  cz.questions("p1", [ask()]);
+  cz.where("q1");
+  expect(showSpot.mock.calls).toEqual([[{ attachment: 0, block: "goal" }, "replace"]]);
+  expect(messages("where")).toHaveLength(1);
 });
 
 it("on a viewer from before questions had places, none is placed and the app shows them", () => {

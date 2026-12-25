@@ -90,9 +90,11 @@ describe("usePostPages", () => {
     const leave = jest.fn();
     result.current.bar(leave).onBack();
     expect(leave).toHaveBeenCalledTimes(1);
+    expect(result.current.bar(leave).backInPages).toBe(false);
     await act(() => result.current.viewer.onPage({ type: "page", postId: "p_1", page: "plan", depth: 1, contents: false }));
     result.current.bar(leave).onBack();
     expect(leave).toHaveBeenCalledTimes(1);
+    expect(result.current.bar(leave).backInPages).toBe(true);
     expect(result.current.bar(leave).linkQuery).toBe("?post=p_1&page=plan");
   });
 

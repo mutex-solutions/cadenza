@@ -33,13 +33,11 @@ import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
 import { useOpenAt } from "./useOpenAt";
 import { usePostPages } from "./usePostPages";
+import { useQuestionScroll } from "./useQuestionScroll";
 import { useReadingPlace } from "./useReadingPlace";
 import { useScrollBack } from "./useScrollBack";
 import { useRememberOpened } from "./useRememberOpened";
 import { useShownPost, useUnsentMark } from "./useWords";
-
-/** How much shows above a question you go to. */
-const ABOVE = 12;
 
 // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
 // was gone and is back has none either.
@@ -117,7 +115,18 @@ export function ArtifactScreen(props: {
   const topAt = useRef(0);
   const pageAt = useRef(0);
   const agent = view ? agentLabel(view.thread.agent) : "the agent";
-  const qs = useQuestions({ view, postId: shown?.id, agent, editors, place, setSheet, toTop: () => full.scrollTo(topAt.current - ABOVE) });
+  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
+  const toQuestion = useQuestionScroll({
+    scrollTo: full.scrollTo,
+    topAt: () => topAt.current,
+    pageAt: () => pageAt.current,
+    giveUp: () => {
+      pages.giveUp();
+      back.onDrag();
+    },
+    jumps: pages.nav !== null,
+  });
+  const qs = useQuestions({ view, postId: shown?.id, agent, editors, place, setSheet, toTop: toQuestion.toTop, seek: toQuestion.seek });
   const pickPart = shown ? () => setPicking(shown.id) : undefined;
   const posts: HostPost[] = useMemo(
     () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
@@ -127,7 +136,6 @@ export function ArtifactScreen(props: {
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const archive = useArchive(props.id, () => void refresh());
   const kept = useKeptFiles(shown?.attachments);
-  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
   useOpenAt(props.at === linked ? undefined : props.at, all, setRound, pages.goTo);
   const missing = notSaved(kept.notKept);
 
@@ -183,7 +191,11 @@ export function ArtifactScreen(props: {
             contentContainerStyle={full.on ? styles.whole : styles.content}
             scrollEnabled={!full.on}
             onLayout={(e) => back.onLayout(e.nativeEvent.layout.height)}
-            onScrollBeginDrag={back.onDrag}
+            onTouchStart={toQuestion.stop}
+            onScrollBeginDrag={() => {
+              toQuestion.stop();
+              back.onDrag();
+            }}
             onScroll={(e) => {
               pages.onScroll(e.nativeEvent.contentOffset.y);
               if (!full.on) back.onScroll(e.nativeEvent.contentOffset.y);
@@ -191,6 +203,7 @@ export function ArtifactScreen(props: {
             scrollEventThrottle={64}
             onContentSizeChange={(_, h) => {
               pages.onContentSizeChange();
+              if (!full.on && toQuestion.onSize()) return;
               back.onSize(h);
             }}
             keyboardShouldPersistTaps="handled"
@@ -257,11 +270,26 @@ export function ArtifactScreen(props: {
               onQuestion={qs.act}
               onUnplaced={qs.unplaced}
               find={qs.find}
-              onWhere={(_, px) => full.scrollTo(pageAt.current + px - ABOVE)}
+              onWhere={toQuestion.onWhere}
               pickFor={picking}
               {...pages.viewer}
+              onPage={(m) => {
+                toQuestion.onPageMoved();
+                pages.viewer.onPage(m);
+              }}
+              onScrollBy={(px) => {
+                toQuestion.onPageMoved();
+                pages.viewer.onScrollBy(px);
+              }}
+              onDraw={() => {
+                toQuestion.stop();
+                pages.viewer.onDraw();
+              }}
               full={full.on}
-              onFull={full.set}
+              onFull={(on) => {
+                if (on) toQuestion.stop();
+                full.set(on);
+              }}
               onSpot={(postId, spot) => {
                 setPicking(null);
                 if (spot) setComment({ postId, spot });

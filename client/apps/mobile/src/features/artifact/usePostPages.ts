@@ -36,7 +36,7 @@ export function usePostPages(under: Under, { id: postId, pages, latest = true }:
   const inject = useRef<((js: string) => void) | null>(null);
   const [at, setAt] = useState<PageAt | null>(null);
   const [go, setGo] = useState<GoTo | null>(() => (postId && reading.page ? { postId, place: reading.page, how: "replace" } : null));
-  const { restart, onTop, onScrollBy, onScroll, onContentSizeChange } = usePagesScroll(under, paged, inject);
+  const { restart, giveUp, onTop, onScrollBy, onScroll, onContentSizeChange } = usePagesScroll(under, paged, inject);
   const here = at && at.postId === postId ? at : null;
   const depth = here?.depth ?? 0;
   useEffect(() => {
@@ -82,6 +82,8 @@ export function usePostPages(under: Under, { id: postId, pages, latest = true }:
     nav,
     /** Opens a page of a post once it is on screen. */
     goTo,
+    /** Drops the jump that waits for a longer page. */
+    giveUp,
     /** What a link to the page on screen adds to the artifact's address. */
     query,
     /** For the bar: Back undoes the steps first, then leaves through `leave`. */
@@ -90,6 +92,7 @@ export function usePostPages(under: Under, { id: postId, pages, latest = true }:
         if (!back()) leave();
       },
       linkQuery: query,
+      backInPages: depth > 0,
     }),
     /** For the view that holds the viewer: `inject` runs script in it, `onTop` hears where it starts. */
     viewer: { inject, onPage: setAt, onScrollBy, onDraw, go, onTop },

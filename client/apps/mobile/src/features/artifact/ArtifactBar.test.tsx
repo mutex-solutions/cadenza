@@ -43,6 +43,16 @@ describe("ArtifactBar", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Back to the library" }));
     expect(s.props.onBack).toHaveBeenCalledTimes(1);
   });
+  it("says Back while there is a step to go back in the pages, and Library when it leaves", async () => {
+    const s = setup(aView());
+    const bar = (backInPages: boolean) => inApp(<ArtifactBar view={aView()} {...s.props} backInPages={backInPages} />, s);
+    const { rerender } = await renderInApp(<ArtifactBar view={aView()} {...s.props} backInPages />, s);
+    expect(screen.getByRole("button", { name: "Back to where you were in this artifact" })).toBeTruthy();
+    expect(screen.getByText("Back")).toBeTruthy();
+    expect(screen.queryByText("Library")).toBeNull();
+    await rerender(bar(false));
+    expect(screen.getByText("Library")).toBeTruthy();
+  });
   it("shows the sidebar toggle with the needs-you count on large screens", async () => {
     const toggle = jest.fn();
     const s = setup(aView(), { shown: false, toggle, needsYou: 2 });

@@ -89,6 +89,8 @@ export function useQuestions(o: {
   setSheet: Dispatch<SetStateAction<QuestionSheet | null>>;
   /** Brings the question at the top into view. */
   toTop: () => void;
+  /** The page is about to be asked where a question is. */
+  seek: (id: string) => void;
 }) {
   const { view, postId, agent, editors } = o;
   const at = useAsked(view, postId, o.place);
@@ -125,8 +127,10 @@ export function useQuestions(o: {
 
   const go = (id: string) => {
     at.setCurrent(id);
-    if (asked.find((a) => a.q.id === id)?.at) setFind({ id });
-    else o.toTop();
+    if (asked.find((a) => a.q.id === id)?.at) {
+      o.seek(id);
+      setFind({ id });
+    } else o.toTop();
   };
   const step = (dir: 1 | -1) => {
     const id = bar.steps && stepOpen(asked, current, dir);
