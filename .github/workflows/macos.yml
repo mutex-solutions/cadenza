@@ -1,6 +1,6 @@
 name: macOS and iOS
 
-# The Go tests on macOS and the iOS simulator build. macOS runners are scarce
+# The Go tests on macOS, the installers there and the iOS simulator build. macOS runners are scarce
 # (jobs have waited 15+ minutes for one and been cancelled), so these don't run
 # on pull requests or pushes to main (CONTRIBUTING.md "CI"). That also keeps the
 # code of a stranger's pull request off our own Macs:
@@ -57,13 +57,46 @@ jobs:
           FLAKY: ${{ steps.flaky.outputs.pattern }}
         run: go test -tags nodynamic -race -timeout 25m ${FLAKY:+-skip "$FLAKY"} ./...
 
+  # macOS has LibreSSL as /usr/bin/openssl, and the installers check a
+  # release's signature with it. Homebrew's OpenSSL must not stand in for it.
+  installers:
+    name: Installers (macOS)
+    runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"macos-latest"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Installer tests with the system's openssl
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+          command -v openssl && openssl version
+          sh scripts/test-install.sh
+          sh scripts/test-install-server.sh
+          sh scripts/test-install-docker.sh
+      # The first release with signed checksums, from GitHub, signature checked.
+      - name: Install the real v0.3.5
+        env:
+          CADENZA_VERSION: v0.3.5
+          CADENZA_NO_GUIDE_REFRESH: "1"
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          export HOME="$RUNNER_TEMP/home" CADENZA_INSTALL_DIR="$RUNNER_TEMP/bin"
+          mkdir -p "$HOME" "$CADENZA_INSTALL_DIR"
+          sh install.sh 2>&1 | tee "$RUNNER_TEMP/install.log"
+          grep -q 'Signature verified' "$RUNNER_TEMP/install.log"
+          "$CADENZA_INSTALL_DIR/cadenza" version
+          sh install-server.sh --yes --no-service --no-cli --data-dir "$RUNNER_TEMP/data" 2>&1 | tee "$RUNNER_TEMP/server.log"
+          grep -q 'Signature verified' "$RUNNER_TEMP/server.log"
+          "$CADENZA_INSTALL_DIR/cadenza-server" version
+
   ios:
     name: iOS
     uses: ./.github/workflows/ios.yml
 
   report:
     name: Report the nightly run
-    needs: [go, ios]
+    needs: [go, installers, ios]
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.attempt != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

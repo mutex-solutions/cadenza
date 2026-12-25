@@ -210,6 +210,11 @@ Plan a change of any of them ahead, because an installed program cannot learn it
 - The check does not read the transparency log entry in the signature file, so a change of that log's format or keys
   breaks nothing here.
 
+The installers are tried where they run: the nightly and pre-release macOS run (`.github/workflows/macos.yml`, job
+"Installers") runs the shell installers' tests and installs the real v0.3.5 with the system's LibreSSL, and
+`windows-installer.yml` does the same for `install.ps1` with Windows PowerShell 5.1 and PowerShell 7. Start the
+Windows one by hand after a change to `install.ps1`: `gh workflow run windows-installer.yml --ref <branch>`.
+
 ## Android app
 
 After the Release workflow succeeds for a version tag, `.github/workflows/android-release.yml` builds (with
