@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { personLabel, shortAgo } from "@cadenza/app-state";
+import { personLabel, receivedLine, shortAgo } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
@@ -40,9 +40,7 @@ export function SharedPages(props: {
     <View testID="shared-pages" style={styles.list}>
       {props.pages.map((p) => {
         const { item } = p;
-        const line = [`From ${personLabel(item.from)}`, `Public page · v${item.version ?? 1}`, props.sources ? p.sourceName : ""]
-          .filter(Boolean)
-          .join(" · ");
+        const line = [`From ${personLabel(item.from)}`, receivedLine(item), props.sources ? p.sourceName : ""].filter(Boolean).join(" · ");
         return (
           <View key={`${p.sourceId}/${item.id}`} style={[styles.row, { borderBottomColor: colors.line }]}>
             <Pressable

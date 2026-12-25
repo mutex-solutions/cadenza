@@ -10,7 +10,17 @@ import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
 import { Text, TextInput } from "../../ui/Text";
 
-export function PeopleField({ people, label, onSubmit }: { people: PeopleList; label: string; onSubmit: () => void }) {
+export function PeopleField({
+  people,
+  label,
+  tell,
+  onSubmit,
+}: {
+  people: PeopleList;
+  label: string;
+  /** About a public page: they are told, not sent a copy. */ tell?: boolean;
+  onSubmit: () => void;
+}) {
   const { colors } = useTheme();
   const state = useSyncExternalStore(people.subscribe, people.getState);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -72,7 +82,7 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
-          placeholder={peoplePlaceholder(state)}
+          placeholder={peoplePlaceholder(state, tell)}
           placeholderTextColor={colors.mutedOnFill}
           style={[styles.input, { color: colors.text }]}
           testID="share-to"

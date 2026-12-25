@@ -150,7 +150,7 @@ export function PublishTab(
           {`A public page of ${shown ? `version ${shown}` : "the newest version"}. Anybody with the address reads it, without an account.`}
         </Text>
       )}
-      {tells ? <PeopleField people={people} label="Tell people: @handle or email" onSubmit={() => void tell.send()} /> : null}
+      {tells ? <PeopleField people={people} label="Tell people: @handle or email" tell onSubmit={() => void tell.send()} /> : null}
       {tells && props.here.mode === "public" ? <Lately people={people} /> : null}
       <CellGroup>
         <Cell

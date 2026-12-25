@@ -213,7 +213,8 @@ connect_share_host() {
   CADENZA_MODE=public CADENZA_ADDR="127.0.0.1:$share_port" CADENZA_PUBLIC_URL="http://127.0.0.1:$share_port" \
     CADENZA_DATA_DIR="$share_host/data" CADENZA_DATABASE="sqlite:$share_host/data/cadenza.db" \
     start_server "$share_host" "$share_port"
-  owner_setup "$share_host" "" "$(setup_token <"$share_host/server.log")"
+  # In a shell of its own: it sets $password, which the flows sign in with.
+  (owner_setup "$share_host" "" "$(setup_token <"$share_host/server.log")")
   key=$(api "$share_host" POST /api/v1/host-keys '{"label":"Phone flows"}' | json_field key)
   api "$state" POST /api/v1/share-hosts "{\"name\":\"Pages\",\"url\":\"http://127.0.0.1:$share_port\",\"key\":\"$key\"}" >/dev/null
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { newestOnly, personLabel, retryDelay, serverHas, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { newestOnly, personLabel, receivedItems, retryDelay, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { ApiError } from "@cadenza/app-transport";
@@ -82,11 +82,9 @@ export function useShareRequests() {
       const tries = retries.get(id)?.tries ?? 0;
       clearTimeout(retries.get(id)?.timer);
       try {
-        // Public pages only from a server that has all of it: they can then be reported and removed as a copy can.
-        const pages = await serverHas(conn.client, "give");
-        const r = await conn.client.call("shared", { query: pages ? { pages } : {} });
+        const items = await receivedItems(conn.client);
         if (!newest()) return;
-        setBySource((m) => ({ ...m, [id]: r.items }));
+        setBySource((m) => ({ ...m, [id]: items }));
         setError(id, "");
         retries.delete(id);
       } catch (err) {
