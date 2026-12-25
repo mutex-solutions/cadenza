@@ -261,6 +261,33 @@ func TestAlertsNameRealMetrics(t *testing.T) {
 	}
 }
 
+// TestSlowRequestsLeavesOutHeldRoutes: a request the server holds until there
+// is an answer is not slow, and one waiting agent must not raise the alert.
+func TestSlowRequestsLeavesOutHeldRoutes(t *testing.T) {
+	rules, err := os.ReadFile("../../deploy/hosted/monitoring/alerts.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`duration_seconds_bucket\{route!~"([^"]+)"\}`).FindStringSubmatch(string(rules))
+	if m == nil {
+		t.Fatal("SlowRequests leaves out no routes")
+	}
+	out := regexp.MustCompile("^(?:" + m[1] + ")$")
+	held := 0
+	for _, e := range spec.Endpoints {
+		holds := strings.Contains(e.Summary, "The server holds the ")
+		if holds {
+			held++
+		}
+		if route := e.Method + " " + e.Path; holds && !out.MatchString(route) {
+			t.Errorf("SlowRequests counts %s, which waits on purpose", route)
+		}
+	}
+	if held == 0 {
+		t.Error("no endpoint says that the server holds it: is the text of the spec different now?")
+	}
+}
+
 func TestBucketCORSOriginsAreTheWebAppsOrigins(t *testing.T) {
 	s3 := map[string]string{"CADENZA_S3_BUCKET": "cadenza", "CADENZA_S3_ACCESS_KEY": "k", "CADENZA_S3_SECRET_KEY": "s"}
 	with := func(more map[string]string) map[string]string {
