@@ -62,7 +62,7 @@ type Repo interface {
 	// SetAccountReportReason replaces an open report's reason; false if it is
 	// closed.
 	SetAccountReportReason(ctx context.Context, id, reason string) (bool, error)
-	// ClaimAccountReport makes admin the report's handler unless it has one
+	// ClaimAccountReport makes admin the open report's handler unless it has one
 	// other than the account the report is about.
 	ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error
 	// CloseAccountReport closes an open report; false if it was closed already.

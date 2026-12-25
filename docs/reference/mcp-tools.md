@@ -13,7 +13,7 @@ Every tool returns JSON text. A failed call returns the error text with `isError
 
 ## post
 
-Post your work: a filled template or files. Makes a new artifact, or a new version of the one named with thread_id. A repeated identical call returns the first post. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters.
+Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

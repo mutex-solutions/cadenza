@@ -36,7 +36,9 @@ func (o *openCalls) enter(owner kernel.OwnerID) (leave func(), err error) {
 	defer o.mu.Unlock()
 	if o.by[owner] >= openCallsPerAccount {
 		o.refused.Add(1)
-		return nil, kernel.RateLimited(10 * time.Second)
+		e := kernel.RateLimited(10 * time.Second)
+		e.Msg = "too many waits and live pages are open on this account"
+		return nil, e
 	}
 	if o.by == nil {
 		o.by = map[kernel.OwnerID]int{}

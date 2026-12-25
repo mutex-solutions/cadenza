@@ -58,6 +58,7 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 		return a.openFailed(err)
 	}
 	if res.Status != spec.OpenReadable {
+		res.Next = strings.Replace(res.Next, mcptools.WaitWithSeconds, "with --wait", 1)
 		return a.exit(res, spec.ExitWaiting)
 	}
 	shown, err := a.showOpened(ctx, c, res, f.bool("html"))

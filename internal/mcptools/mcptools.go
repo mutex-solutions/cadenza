@@ -239,7 +239,8 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return e.Summary + extra
 	}
 	s.AddReceivingMiddleware(readableArgumentErrors)
-	add(s, "post", desc("post", " Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters."), func(ctx context.Context, in ShowArgs) (any, error) {
+	post := strings.Replace(desc("post", ""), "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
+	add(s, "post", post+" Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.", func(ctx context.Context, in ShowArgs) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
@@ -256,14 +257,15 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	add(s, "withdraw", desc("withdraw", ""), func(ctx context.Context, in WithdrawArgs) (any, error) {
 		return b.Withdraw(ctx, in.IDs)
 	})
-	add(s, "wait", desc("wait", " Each call waits at most 45 s."), func(ctx context.Context, in WaitArgs) (any, error) {
-		d := time.Duration(in.Seconds) * time.Second
-		if d <= 0 || d > MaxWait {
-			d = MaxWait
+	add(s, "wait", desc("wait", " Each call waits at most 45 s."), func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
+	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) {
+		out, err := b.Responses(ctx)
+		if r, ok := out.(spec.ResponsesOutput); ok {
+			r.NextStep = toolFix(r.NextStep)
+			out = r
 		}
-		return b.Wait(ctx, in.QuestionID, d)
+		return out, err
 	})
-	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Responses(ctx) })
 	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) {
 		return b.Reply(ctx, in.ReplyID, media.Redact(in.Text))
 	})
@@ -298,6 +300,22 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		add(s, uploadTool, desc("upload", " PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": <ref>}."),
 			func(ctx context.Context, in spec.UploadRequest) (any, error) { return b.Upload(ctx, in.Files) })
 	}
+}
+
+// wait is the wait tool: for a question, a post's questions or a share request.
+func wait(ctx context.Context, b Backend, in WaitArgs) (any, error) {
+	d := time.Duration(in.Seconds) * time.Second
+	if d <= 0 || d > MaxWait {
+		d = MaxWait
+	}
+	if strings.TrimSpace(in.QuestionID) == "" {
+		return nil, kernel.Invalid("question_id is required").WithFix(`pass "question_id": the id from ask, or a request id from share`)
+	}
+	if kernel.HasPrefix(in.QuestionID, "ar") {
+		return nil, kernel.Invalid("%s is a request to open an artifact, not a question", in.QuestionID).
+			WithFix("call open with the same artifact again, " + WaitWithSeconds)
+	}
+	return b.Wait(ctx, in.QuestionID, d)
 }
 
 func add[In any](s *mcp.Server, name, description string, fn func(context.Context, In) (any, error)) {

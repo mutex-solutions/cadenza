@@ -532,7 +532,7 @@
   "mcp_tools": [
     {
       "name": "post",
-      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of the one named with thread_id. A repeated identical call returns the first post. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.",
+      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.",
       "remote_only": false,
       "arguments": [
         {
@@ -934,7 +934,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of the one named with thread_id. A repeated identical call returns the first post.",
+      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to retry with the same retry_id.",
       "input": "ShowInput",
       "output": "ShowOutput"
     },

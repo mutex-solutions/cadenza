@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
@@ -30,6 +31,9 @@ type Service struct {
 	log       *slog.Logger
 	// unversioned is in memory: one server runs per database.
 	unversioned unversionedSaves
+	// pendingAfter is the last pending file Sweep tried when it stopped early.
+	// Sweeps may overlap, so each works on its own copy.
+	pendingAfter atomic.Value
 }
 
 // Deps are the Service's collaborators.

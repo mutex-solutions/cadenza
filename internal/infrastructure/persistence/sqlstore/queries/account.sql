@@ -117,7 +117,8 @@ ORDER BY created_at, id LIMIT 1;
 UPDATE account_reports SET reason = sqlc.arg(reason) WHERE id = sqlc.arg(id) AND status = 'open';
 
 -- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by IN ('', account_id);
+UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND status = 'open'
+AND handled_by IN ('', account_id);
 
 -- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = sqlc.arg(status), note = sqlc.arg(note), closed_at = sqlc.arg(closed_at)

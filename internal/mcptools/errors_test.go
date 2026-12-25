@@ -22,6 +22,8 @@ func TestFixesNameToolsAndArguments(t *testing.T) {
 		"run `cadenza hosts` to see the names":                                         "call hosts to see the names",
 		"run `cadenza login <server-url>` to pair it again":                            "run `cadenza login <server-url>` to pair it again",
 		"pass --session <id>, or run cadenza inside an agent that sets its session id": "pass --session <id>, or run cadenza inside an agent that sets its session id",
+		"reply to comments with `cadenza reply <id> <text>` when done":                 "reply to comments with the reply tool when done",
+		"upload it first: cadenza does this for you; retry the command":                "send its bytes to storage, then make this call again",
 	} {
 		if got := toolFix(in); got != want {
 			t.Errorf("%s\n got %s\nwant %s", in, got, want)

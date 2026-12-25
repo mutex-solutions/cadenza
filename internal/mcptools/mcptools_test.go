@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,7 @@ func (f *fakeBackend) Wait(_ context.Context, id string, d time.Duration) (any, 
 }
 func (f *fakeBackend) Responses(context.Context) (any, error) {
 	f.rec("inbox")
-	return spec.ResponsesOutput{}, nil
+	return spec.ResponsesOutput{NextStep: "Reply with `cadenza reply <id> <text>`."}, nil
 }
 func (f *fakeBackend) Reply(_ context.Context, _ string, text string) (any, error) {
 	f.rec("reply")
@@ -223,6 +224,33 @@ func TestToolCalls(t *testing.T) {
 	call(t, cs, "add-template", map[string]any{"definition": map[string]any{"name": "x"}})
 	if len(b.calls) != 12 {
 		t.Fatalf("calls %v", b.calls)
+	}
+}
+
+// What the tools say names tools and arguments an agent has.
+func TestToolsNameNoCommandsOfTheCLI(t *testing.T) {
+	cs, b := connect(t, false)
+	if out := text(call(t, cs, "inbox", map[string]any{})); !strings.Contains(out, "Reply with the reply tool.") {
+		t.Errorf("inbox: %s", out)
+	}
+	if r := call(t, cs, "wait", map[string]any{"question_id": " "}); !r.IsError || !strings.Contains(text(r), "question_id is required") || slices.Contains(b.calls, "wait") {
+		t.Errorf("wait without an id: %s, calls %v", text(r), b.calls)
+	}
+	request := "ar_" + strings.Repeat("a", 26)
+	if r := call(t, cs, "wait", map[string]any{"question_id": request}); !r.IsError || !strings.Contains(text(r), "call open with the same artifact again, "+WaitWithSeconds) || slices.Contains(b.calls, "wait") {
+		t.Errorf("wait for a request to open: %s, calls %v", text(r), b.calls)
+	}
+	list, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range list.Tools {
+		if tool.Name == "post" && (strings.Contains(tool.Description, "retry_id") || !strings.Contains(tool.Description, "the same call twice posts once")) {
+			t.Errorf("post names an argument it doesn't have: %s", tool.Description)
+		}
+		if tool.Name == "post" && !strings.Contains(tool.Description, "named with thread_id") {
+			t.Errorf("post must name the argument for a new version: %s", tool.Description)
+		}
 	}
 }
 

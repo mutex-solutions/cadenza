@@ -116,6 +116,33 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   text hidden in `--data` gives a warning, as in a file.
 - CLI: `cadenza post` refuses text or a summary that is too long before it uploads any file of the post.
 - MCP: the `post` tool's description names its real arguments.
+- Docker: `up.sh` finds a free port on Alpine, and stops when there is none instead of starting without one.
+- `install-server.sh --uninstall --purge` deletes only the server's own files. Anything else in the settings or data folder
+  stays, and it says so.
+- Installers: a relative `CADENZA_CONFIG_DIR` or `CADENZA_INSTALL_DIR` and a `%` in a folder's name work with the service, and
+  a data folder with a quote in its name is refused before anything is installed.
+- CLI: a new agent session that runs several commands at once no longer gets “unknown session key”, also when the server
+  is slow to answer.
+- CLI: an empty answer or a web page from a proxy is an error that names the server; it counted as success, also
+  for `reply` and `done`.
+- CLI: a damaged `config.json` is reported before `cadenza login` asks for an approval, and the fix says to delete it.
+- CLI: two session ids that differ only in special characters no longer share a key. Such a session gets a new one once.
+- CLI: signing in on the server's own computer says where to find the setup token when the server asks for one.
+- CLI: `cadenza setup` with an extra word and a switch with a wrong value (`--review=maybe`) are refused, a file's warning
+  names its path once, and `add-template` errors use its own name.
+- MCP: tools no longer point agents at commands and arguments they don't have, and `wait` with the id of a request to open
+  an artifact says to call `open` again.
+- A review asked without its two outcomes is told to add them, no longer to add choices, which a review refuses.
+- MCP over `/api/mcp`: a wait whose client hung up, timed out or cancelled ends at once. An answer given later stays new
+  in the agent's `inbox`, and the wait no longer counts towards the 200 open calls. An answer you replace at the moment it
+  is picked up reaches the same wait.
+- MCP over `/api/mcp` works behind a proxy on the server's own computer; it answered 403.
+- MCP over `/api/mcp`: a wait no longer holds up stopping the server for 10 seconds, and an agent session you revoke during
+  its wait no longer gets the answer.
+- An account with 200 calls open is told so, not “too many attempts”.
+- A closed report stays with the admin who handled it: opening it later no longer changes that or shows its content.
+- Files that storage is slow to delete no longer keep every later file from being deleted.
+- An artifact you archive again while the server clears old archived ones is no longer deleted.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.
@@ -164,6 +191,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
 - Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
 - Web: text no longer jumps while the fonts load, and the main font starts loading with the page.
+- `cadenza open` and the text inside a `.cadenza` file show a report's figures: tables, key numbers, checklists and chart data
+  print one line per row, and a change you gave with a key number is there too.
+- A `.cadenza` file from 0.3.3 opens again if its sender's name holds a text direction mark, as Arabic and Hebrew names
+  can. The mark is left out of the name shown.
+- Hints for agents name what works: how to wait for an artifact they asked to open, how to ask without choices, the MCP
+  argument for a new version, and that flags go after the command.
 
 ## v0.3.3
 

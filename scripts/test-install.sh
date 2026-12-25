@@ -81,6 +81,13 @@ has "$t/out" "checksum mismatch"
 has "$t/bin/cadenza" "cadenza 0.2.11"
 cp "$t/sums" "$t/release-9.9.9/checksums.txt"
 
+# 7. A relative CADENZA_INSTALL_DIR is named in full, so the PATH line works
+# from every folder.
+mkdir -p "$t/here"
+cd "$t/here"
+DIR=./bin run || { cat "$t/out"; fail "a relative install folder"; }
+has "$t/out" "export PATH=\"$t/here/bin:"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails install.sh test(s) failed" >&2
   exit 1

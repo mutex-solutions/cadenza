@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -217,5 +218,27 @@ func TestConcurrentRetriesOfAnAskAreOneQuestion(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A review has two answers of its own: the refusal names what each needs and
+// no choices, which a review refuses.
+func TestAReviewIsToldItsTwoOutcomes(t *testing.T) {
+	f := setup(t)
+	_, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Ship it?", Why: "all green", RetryID: "q1", Review: true, RequireContext: true})
+	var e *kernel.Error
+	if !errors.As(err, &e) || strings.Contains(e.Msg+e.Fix, "choice") || !strings.Contains(e.Fix, "--if-yes") || !strings.Contains(e.Fix, "--if-no") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// A question without choices is taken as yes or no: the refusal says so and
+// names both ways on, as an agent may have meant an open question.
+func TestAQuestionWithoutChoicesIsToldBothWays(t *testing.T) {
+	f := setup(t)
+	_, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "What port?", Why: "8080 is taken", RetryID: "q1", RequireContext: true})
+	var e *kernel.Error
+	if !errors.As(err, &e) || !strings.Contains(e.Msg, "without choices") || !strings.Contains(e.Fix, "--choice") || !strings.Contains(e.Fix, "--if-yes") {
+		t.Fatalf("got %v", err)
 	}
 }

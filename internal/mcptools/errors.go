@@ -18,6 +18,8 @@ var toolPhrases = strings.NewReplacer(
 	"ask --about <post id>", `pass "post_id": the post's id,`,
 	"--to <host>", `"to": a name from hosts`,
 	"--to-person <email|@handle>", `"to_person": an email or @handle`,
+	"upload it first: cadenza does this for you; retry the command", "send its bytes to storage, then make this call again",
+	"`cadenza reply <id> <text>`", "the reply tool",
 	"add --", "pass --",
 )
 

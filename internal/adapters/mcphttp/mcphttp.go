@@ -7,14 +7,12 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -39,26 +37,42 @@ type Deps struct {
 	// HoldOpen counts a wait against its account's open calls until leave
 	// runs, or refuses it; nil doesn't count.
 	HoldOpen func(kernel.OwnerID) (leave func(), err error)
+	// StreamContext ends a wait's context when the server stops, too; nil
+	// leaves it.
+	StreamContext func(context.Context) (ctx context.Context, stop func())
 }
 
-type principalKey struct{}
+type callerKey struct{}
+
+// caller is who a request comes from, and the key it came with.
+type caller struct {
+	*accessdomain.Principal
+	key string
+}
 
 // New returns the /api/mcp handler.
 func New(d Deps) http.Handler {
+	var calls runningCalls
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		p, _ := r.Context().Value(principalKey{}).(*accessdomain.Principal)
+		c, _ := r.Context().Value(callerKey{}).(caller)
 		s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: d.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
-		mcptools.Register(s, &backend{d: d, p: p}, true)
+		mcptools.Register(s, &backend{d: d, p: c.Principal, key: c.key, client: r.Context()}, true)
 		return s
-	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true,
+		// A proxy on this computer passes on the public host name, which the
+		// library would refuse. The app checks host names, and every call needs
+		// a session key, which no web page has.
+		DisableLocalhostProtection: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		p, err := d.Access.Authenticate(r.Context(), strings.TrimSpace(token))
+		token = strings.TrimSpace(token)
+		p, err := d.Access.Authenticate(r.Context(), token)
 		if err != nil || p.Role != accessdomain.RoleSession {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="cadenza"`)
 			http.Error(w, "a Cadenza session key is required as a Bearer token", http.StatusUnauthorized)
 			return
 		}
+		ctx := context.WithValue(r.Context(), callerKey{}, caller{Principal: p, key: token})
 		if r.Method == http.MethodPost {
 			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 			if err != nil {
@@ -72,8 +86,11 @@ func New(d Deps) http.Handler {
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(raw))
+			var end func()
+			ctx, end = calls.track(ctx, p.SessionID, raw)
+			defer end()
 		}
-		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		h.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -82,8 +99,12 @@ const maxRequest = 4 << 20
 
 // backend runs tools as one agent session, calling the services directly.
 type backend struct {
-	d Deps
-	p *accessdomain.Principal
+	d   Deps
+	p   *accessdomain.Principal
+	key string
+	// client ends when the client hangs up or cancels the call; the library
+	// ends a tool's own context for neither.
+	client context.Context //nolint:containedctx // a backend serves one request
 }
 
 func (b *backend) actor() library.Actor {
@@ -112,123 +133,6 @@ func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	return specmap.Result(specmap.AskOutputToSpec)(b.d.Library.Ask(ctx, b.actor(), specmap.AskInputFromSpec(in)))
 }
 
-// hold counts a wait against the account's open calls until leave runs.
-func (b *backend) hold() (leave func(), err error) {
-	if b.d.HoldOpen == nil {
-		return func() {}, nil
-	}
-	return b.d.HoldOpen(b.p.Owner)
-}
-
-// Wait checks the question until it changes or d passes, again as soon
-// as an event says it changed, and at least every second.
-func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
-	leave, err := b.hold()
-	if err != nil {
-		return nil, err
-	}
-	defer leave()
-	deadline := time.Now().Add(d)
-	sub := b.subscribe()
-	defer sub.close()
-	if strings.HasPrefix(id, postPrefix) {
-		return b.waitPost(ctx, id, deadline, func(thread string) bool {
-			return sub.napFor(ctx, deadline, func(e eventlogdomain.Event) bool {
-				return e.Kind == spec.EventQuestionChanged && e.ThreadID == thread
-			})
-		})
-	}
-	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
-		for {
-			out, err := b.d.Sharing.PublishRequestState(ctx, b.actor(), id)
-			if err != nil || out.Status != spec.ShareWaiting || !time.Now().Before(deadline) {
-				return specmap.AgentShareOutputToSpec(out), err
-			}
-			if !sub.nap(ctx, deadline, spec.EventPublishDecided, id) {
-				return specmap.AgentShareOutputToSpec(out), nil
-			}
-		}
-	}
-	for {
-		out, err := b.takeAnswer(ctx, id)
-		if err != nil || out.Status != spec.QuestionOpen || !time.Now().Before(deadline) {
-			return specmap.WaitOutputToSpec(out), err
-		}
-		if !sub.nap(ctx, deadline, spec.EventQuestionChanged, id) {
-			return specmap.WaitOutputToSpec(out), nil
-		}
-	}
-}
-
-// takeAnswer is a question's state; its answer, if any, counts as delivered.
-func (b *backend) takeAnswer(ctx context.Context, id string) (library.WaitOutput, error) {
-	out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
-	if err != nil || out.Answer == nil {
-		return out, err
-	}
-	// A cloud agent gets files by signed link itself: delivered now.
-	// Taken back at that moment: the question is open again.
-	err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID})
-	if kernel.Is(err, kernel.KindNotFound) {
-		return library.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, nil
-	}
-	return out, err
-}
-
-// waker wakes a polling wait when an event names what it waits on; without
-// a bus it only sleeps.
-type waker struct {
-	bus *eventlog.Bus
-	sub *eventlog.Subscription
-}
-
-func (b *backend) subscribe() *waker {
-	w := &waker{bus: b.d.Bus}
-	if w.bus != nil {
-		w.sub = w.bus.Subscribe(64)
-	}
-	return w
-}
-
-func (w *waker) close() {
-	if w.sub != nil {
-		w.sub.Close()
-	}
-}
-
-// nap waits up to a second (or until deadline) for an event of kind about
-// ref; false when ctx ended.
-func (w *waker) nap(ctx context.Context, deadline time.Time, kind, ref string) bool {
-	return w.napFor(ctx, deadline, func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == ref })
-}
-
-// napFor is nap for the events about says it waits on.
-func (w *waker) napFor(ctx context.Context, deadline time.Time, about func(eventlogdomain.Event) bool) bool {
-	t := time.NewTimer(min(time.Second, time.Until(deadline)))
-	defer t.Stop()
-	var events <-chan eventlogdomain.Event
-	var lagged <-chan struct{}
-	if w.sub != nil {
-		events, lagged = w.sub.C, w.sub.Lagged
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return false
-		case <-t.C:
-			return true
-		case <-lagged:
-			w.sub.Close()
-			w.sub = w.bus.Subscribe(64)
-			return true
-		case e := <-events:
-			if about(e) {
-				return true
-			}
-		}
-	}
-}
-
 // Responses returns and acknowledges new replies; a cloud agent downloads
 // any files from the signed links itself.
 func (b *backend) Responses(ctx context.Context) (any, error) {
@@ -238,7 +142,8 @@ func (b *backend) Responses(ctx context.Context) (any, error) {
 	}
 	wire := specmap.ResponsesOutputToSpec(out)
 	if len(wire.Items) > 0 || len(wire.Updates) > 0 {
-		if err := b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))); err != nil {
+		// With the client's context: what nobody listens for any more stays new.
+		if err := b.d.Library.Acknowledge(b.client, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))); err != nil { //nolint:contextcheck // see client
 			return nil, err
 		}
 	}
@@ -292,28 +197,6 @@ func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, erro
 
 func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error) {
 	return specmap.Result(specmap.OpenRequestOutputToSpec)(o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason))
-}
-
-// RequestState checks the request until the owner answers or d passes,
-// again as soon as an event says it was answered.
-func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
-	leave, err := o.b.hold()
-	if err != nil {
-		return spec.OpenRequestOutput{}, err
-	}
-	defer leave()
-	deadline := time.Now().Add(d)
-	sub := o.b.subscribe()
-	defer sub.close()
-	for {
-		out, err := o.b.d.Library.AccessRequestState(ctx, o.b.actor(), id)
-		if err != nil || out.Status != spec.OpenWaiting || !time.Now().Before(deadline) {
-			return specmap.OpenRequestOutputToSpec(out), err
-		}
-		if !sub.nap(ctx, deadline, spec.EventAccessDecided, id) {
-			return specmap.OpenRequestOutputToSpec(out), nil
-		}
-	}
 }
 
 func (b *backend) Hosts(ctx context.Context) (any, error) {

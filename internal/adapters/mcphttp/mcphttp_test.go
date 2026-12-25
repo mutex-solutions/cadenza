@@ -33,12 +33,17 @@ func setup(t *testing.T) (*testkit.Env, *httptest.Server, string) { return setup
 
 // setupWith is setup with holdOpen counting the waits.
 func setupWith(t *testing.T, holdOpen func(kernel.OwnerID) (func(), error)) (*testkit.Env, *httptest.Server, string) {
+	return setupDeps(t, func(_ *testkit.Env, d *mcphttp.Deps) { d.HoldOpen = holdOpen })
+}
+
+func setupDeps(t *testing.T, change func(*testkit.Env, *mcphttp.Deps)) (*testkit.Env, *httptest.Server, string) {
 	e := testkit.New(t)
 	e.Owner(t)
 	mk := e.Machine(t, "cloud-1")
 	sk, _ := e.Session(t, mk, "cloud-session")
-	srv := httptest.NewServer(mcphttp.New(mcphttp.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test",
-		HoldOpen: holdOpen}))
+	d := mcphttp.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test"}
+	change(e, &d)
+	srv := httptest.NewServer(mcphttp.New(d))
 	t.Cleanup(srv.Close)
 	return e, srv, sk
 }

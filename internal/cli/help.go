@@ -45,7 +45,11 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 }
 
 func (a *App) unknownCommand(name string) {
-	fmt.Fprintf(a.errText(), "cadenza: unknown command %q\n\n", name)
+	if strings.HasPrefix(name, "-") {
+		fmt.Fprint(a.errText(), "cadenza: flags go after the command, like `cadenza status --json`\n\n")
+	} else {
+		fmt.Fprintf(a.errText(), "cadenza: unknown command %q\n\n", name)
+	}
 	a.usage()
 }
 

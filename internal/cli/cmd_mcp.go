@@ -71,7 +71,7 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	set("title", in.Title)
 	set("summary", in.Summary)
 	set("template", in.Template)
-	set("thread", in.ThreadID)
+	set("artifact", in.ThreadID)
 	set("notify-title", in.NotifyTitle)
 	if d := in.DataJSON(); d != nil {
 		set("data", string(d))

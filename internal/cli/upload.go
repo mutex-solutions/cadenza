@@ -56,8 +56,9 @@ func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared,
 		}
 		out = append(out, prepared{Prepared: pp, path: p})
 		for _, w := range pp.Warnings {
-			if !strings.HasPrefix(w, filepath.Base(p)) {
-				w = p + ": " + w
+			// Each starts with the file's name; two files may share one.
+			if rest, ok := strings.CutPrefix(w, filepath.Base(a.abs(p))); ok {
+				w = p + rest
 			}
 			warnings = append(warnings, w)
 		}

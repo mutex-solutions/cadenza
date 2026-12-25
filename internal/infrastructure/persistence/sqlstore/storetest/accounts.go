@@ -192,6 +192,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportSuspended, "", t0); ok {
 		t.Fatal("a report closes once")
 	}
+	testClosedReportKeepsItsHandler(t, r)
 	_, err = r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Connect your wallet")
 	wantNotFound(t, err) // closed
 	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 0 {
@@ -203,6 +204,21 @@ func testReportsAndLog(t *testing.T, s Store) {
 	must(t, err)
 	if len(acts) != 2 || acts[0].ID != "al_2" {
 		t.Fatalf("log = %+v (newest first)", acts)
+	}
+}
+
+// A closed report keeps who handled it, also when that is whom it is about.
+func testClosedReportKeepsItsHandler(t *testing.T, r account.Repo) {
+	t.Helper()
+	must(t, r.CreateAccountReport(ctx, &account.Report{ID: "rp_own", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_own",
+		Status: account.ReportOpen, CreatedAt: t0}))
+	must(t, r.ClaimAccountReport(ctx, "rp_own", "o_2"))
+	if ok, err := r.CloseAccountReport(ctx, "rp_own", account.ReportDismissed, "", t0); !ok || err != nil {
+		t.Fatalf("close: %v %v", ok, err)
+	}
+	must(t, r.ClaimAccountReport(ctx, "rp_own", "o_admin"))
+	if got, err := r.GetAccountReport(ctx, "rp_own"); err != nil || got.HandledBy != "o_2" {
+		t.Fatalf("closed report = %+v, %v; want it still handled by o_2", got, err)
 	}
 }
 

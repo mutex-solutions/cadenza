@@ -67,7 +67,7 @@ func testPurgeLeavesUnheldFiles(t *testing.T, s Store) {
 	if !slices.Contains(gone, held.SHA256) || slices.Contains(gone, unheld.SHA256) {
 		t.Errorf("the purge forgot %v, want %s and not %s", gone, held.SHA256, unheld.SHA256)
 	}
-	pending, err := s.Library().PendingFiles(ctx, 10)
+	pending, err := s.Library().PendingFiles(ctx, "", 10)
 	must(t, err)
 	if slices.Contains(pending, unheld.SHA256) {
 		t.Error("the bytes of a file the purge did not hold are to be deleted")

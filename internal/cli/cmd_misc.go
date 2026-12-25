@@ -157,7 +157,7 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	if len(f.pos) != 1 {
-		return kernel.Invalid("make-template needs a JSON file, or - for stdin").WithFix("cadenza make-template ./template.json")
+		return kernel.Invalid("add-template needs a JSON file, or - for stdin").WithFix("cadenza add-template ./template.json")
 	}
 	var b []byte
 	if f.pos[0] == "-" {

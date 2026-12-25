@@ -101,6 +101,9 @@ func TestOpenWaitsForTheAnswer(t *testing.T) {
 		o := newOpener()
 		o.decision = decision
 		got, err := Open(context.Background(), o, other, "", time.Minute)
+		if want == spec.OpenWaiting && !strings.Contains(got.Next, "again later, with seconds to wait") {
+			t.Errorf("a waiting request says: %s", got.Next)
+		}
 		if err != nil || got.Status != want || o.waited != time.Minute {
 			t.Fatalf("%q: %+v %v (waited %v)", decision, got, err, o.waited)
 		}

@@ -48,12 +48,12 @@ func TestPostToolNamesOnlyItsOwnArguments(t *testing.T) {
 	t.Fatal("no post tool")
 }
 
-// A request that waits says how to wait for it: open again with --wait, not
-// `cadenza wait`, which doesn't take the request's id.
+// A request that waits says how to wait for it: open again with seconds (the
+// CLI says --wait), not the wait tool, which doesn't take the request's id.
 func TestOpenThatWaitsSaysHowToWait(t *testing.T) {
 	got, err := Open(context.Background(), newOpener(), other, "need the prices", 0)
-	if err != nil || got.Status != spec.OpenWaiting || !strings.Contains(got.Next, "cadenza open "+other+" --wait") ||
-		strings.Contains(got.Next, "wait for the answer") {
+	if err != nil || got.Status != spec.OpenWaiting || !strings.Contains(got.Next, "open "+other+" again later, "+WaitWithSeconds) ||
+		strings.Contains(got.Next, "cadenza wait") {
 		t.Fatalf("%+v %v", got, err)
 	}
 }

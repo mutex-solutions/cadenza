@@ -71,6 +71,7 @@ if [ -z "$install_dir" ]; then
     install_dir="$HOME/.local/bin"
   fi
 fi
+case "$install_dir" in /*) ;; *) install_dir="$(pwd)/${install_dir#./}" ;; esac # for the PATH line below
 mkdir -p "$install_dir"
 old=$(installed_version "$install_dir/$BINARY")
 

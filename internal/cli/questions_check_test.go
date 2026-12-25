@@ -151,7 +151,9 @@ func TestWaitOnAPostAfterATakeBack(t *testing.T) {
 	f.handle(ackCall, func(w http.ResponseWriter, _ *http.Request) {
 		if f.called(ackCall) == 1 {
 			writeFakeError(w, http.StatusNotFound, "not_found", "reply r_1 was taken back", "")
+			return
 		}
+		_, _ = w.Write([]byte("{}"))
 	})
 	f.polls(allClosed(answered("1")), stillOpen(), allClosed(answered("2")))
 	if res := f.run("", "wait", "p_1"); res.code != spec.ExitAnswered || strings.Contains(res.out.String(), "r_1") || !strings.Contains(res.out.String(), "r_2") {

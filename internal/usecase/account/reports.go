@@ -186,6 +186,9 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 		if rep, err = r.GetAccountReport(ctx, id); err != nil {
 			return err
 		}
+		if rep.HandledBy != admin && rep.Status != ReportOpen {
+			return kernel.Forbidden("another admin closed this report").WithFix("reload the list; only the admin who handled a report sees its snapshot")
+		}
 		if rep.HandledBy != admin {
 			return kernel.Forbidden("another admin is handling this report").WithFix("only the admin handling a report sees its snapshot")
 		}

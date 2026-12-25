@@ -51,7 +51,8 @@ func (q *Queries) AddInviteStop(ctx context.Context, arg AddInviteStopParams) er
 }
 
 const claimAccountReport = `-- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = $1 WHERE id = $2 AND handled_by IN ('', account_id)
+UPDATE account_reports SET handled_by = $1 WHERE id = $2 AND status = 'open'
+AND handled_by IN ('', account_id)
 `
 
 type ClaimAccountReportParams struct {

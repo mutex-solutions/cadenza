@@ -29,6 +29,10 @@ type Opener interface {
 	RequestState(ctx context.Context, requestID string, d time.Duration) (spec.OpenRequestOutput, error)
 }
 
+// WaitWithSeconds is how a waiting open says to wait over MCP; the CLI puts
+// its own flag there.
+const WaitWithSeconds = "with seconds to wait"
+
 // Opened is the result of opening an artifact: its content, or where the
 // access request stands.
 type Opened struct {
@@ -82,7 +86,7 @@ func settle(ctx context.Context, o Opener, id string, req spec.OpenRequestOutput
 			Next: "nobody answered within 24 hours; open it again to ask again, or carry on without it"}, nil
 	}
 	return Opened{Status: spec.OpenWaiting, RequestID: req.RequestID,
-		Next: fmt.Sprintf("your human was asked; keep working and open %s again later, or wait now: `cadenza open %s --wait` (MCP: open with seconds)", id, id)}, nil
+		Next: fmt.Sprintf("your human was asked; keep working and open %s again later, "+WaitWithSeconds+" for the answer", id)}, nil
 }
 
 // resolve finds the artifact ref names: an id as it is, or a title among

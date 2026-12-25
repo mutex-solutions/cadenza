@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -16,8 +17,8 @@ func TestOpenCallsAreCappedPerAccount(t *testing.T) {
 		}
 		leaves = append(leaves, leave)
 	}
-	if _, err := o.enter("a"); !kernel.Is(err, kernel.KindRateLimited) {
-		t.Fatalf("one call too many: %v", err)
+	if _, err := o.enter("a"); !kernel.Is(err, kernel.KindRateLimited) || !strings.Contains(err.Error(), "are open on this account") {
+		t.Fatalf("one call too many: %v, want it to say that too many are open", err)
 	}
 	if _, err := o.enter("b"); err != nil {
 		t.Fatalf("another account: %v", err)

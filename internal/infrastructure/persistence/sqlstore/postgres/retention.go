@@ -221,8 +221,9 @@ func (r *repo) forgetFiles(ctx context.Context, owner string, shas []string) err
 	return nil
 }
 
-// PendingFiles lists the files whose bytes still need deleting.
-func (r *repo) PendingFiles(ctx context.Context, limit int) ([]string, error) {
-	shas, err := r.q.ListPendingFiles(ctx, int64(limit))
+// PendingFiles lists the files whose bytes still need deleting, after the
+// hash after.
+func (r *repo) PendingFiles(ctx context.Context, after string, limit int) ([]string, error) {
+	shas, err := r.q.ListPendingFiles(ctx, db.ListPendingFilesParams{AfterSha256: after, RowLimit: int64(limit)})
 	return shas, wrap(err, "list pending file deletions")
 }

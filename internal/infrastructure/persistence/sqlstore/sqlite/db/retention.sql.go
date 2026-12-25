@@ -235,14 +235,20 @@ func (q *Queries) GetRetention(ctx context.Context, ownerID string) (int64, erro
 }
 
 const listPendingFiles = `-- name: ListPendingFiles :many
-SELECT sha256 FROM pending_file_deletions WHERE sha256 NOT IN (SELECT f.sha256 FROM files f)
-ORDER BY sha256 LIMIT CAST(?1 AS BIGINT)
+SELECT p.sha256 FROM pending_file_deletions p WHERE p.sha256 NOT IN (SELECT f.sha256 FROM files f)
+AND p.sha256 > ?1
+ORDER BY p.sha256 LIMIT CAST(?2 AS BIGINT)
 `
+
+type ListPendingFilesParams struct {
+	AfterSha256 string
+	RowLimit    int64
+}
 
 // A file somebody has again is not to be deleted; its mark says that an
 // earlier delete may still be carried out.
-func (q *Queries) ListPendingFiles(ctx context.Context, rowLimit int64) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listPendingFiles, rowLimit)
+func (q *Queries) ListPendingFiles(ctx context.Context, arg ListPendingFilesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingFiles, arg.AfterSha256, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
