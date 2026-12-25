@@ -347,6 +347,22 @@ describe("two answers on one version", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_2/answer")[0]?.body).toEqual({ choice: "No", again: true }));
   });
 
+  it("close the form of a correction once the agent has it", async () => {
+    const { arrives } = open(view, { "POST /api/v1/questions/q_2/answer": sent });
+    const name = { name: "Your answer Show annotations?" };
+    const card = await screen.findByRole("region", name);
+    fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
+    fireEvent.click(within(card).getByRole("radio", { name: /No/ }));
+    fireEvent.click(within(card).getByRole("button", { name: /^Send/ }));
+    expect(await screen.findByText(/^Correction sent/)).toBeTruthy();
+    const fix = (delivered: boolean) => reply({ id: "r_3", question: "q_2", choice: "No", correction: true, delivered });
+    await arrives({ ...view, replies: [...view.replies, fix(false)] });
+    await arrives({ ...view, replies: [...view.replies, fix(true)] });
+    const corrected = screen.getByRole("region", name);
+    expect(within(corrected).getByRole("button", { name: "Answer again" })).toBeTruthy();
+    expect(within(corrected).queryByRole("form")).toBeNull();
+  });
+
   it("open a half-written correction again after a new version took its place", async () => {
     const { arrives } = open(view);
     const card = await screen.findByRole("region", { name: "Your answer Show annotations?" });

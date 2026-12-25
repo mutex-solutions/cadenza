@@ -43,13 +43,16 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 // (mine), or the one in the artifact's history. loadErr is what reading the
 // question said.
 func (s *Service) waitAnswer(ctx context.Context, a Actor, q *Question, questionID string, loadErr error) (*Reply, bool, error) {
-	rep, err := s.currentAnswer(ctx, q)
+	rep, mine, made, err := s.currentAnswer(ctx, a, q)
 	if err != nil {
 		return nil, false, err
 	}
-	mine := rep != nil && rep.SessionID == a.SessionID
+	// The maker gets its answers while it lives: nothing else to read for it.
+	if mine && made {
+		return rep, true, nil
+	}
 	if mine {
-		if mine, err = newReader(s.store, a, s.clock.Now()).gets(ctx, rep.ThreadID); err != nil {
+		if mine, err = newReader(s.store, a, s.clock.Now()).asked(ctx, rep.ThreadID); err != nil {
 			return nil, false, err
 		}
 		if !mine {

@@ -63,6 +63,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: messages no longer show raw ids: "Question is already withdrawn." Agents still see them.
 - Server, Web, Phone: the boxes of a task list have a name for screen readers, "Done" or "To do".
 - Web: the headings in Settings follow each other without skipping a level, for screen readers.
+- Web: after a correction is sent and the agent has it, the answer's form stays closed; it came back open and empty.
 
 ### For admins and self-hosters
 
@@ -118,6 +119,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Who can read this** opens faster: the sessions that can edit are read only when one could.
 - Server, CLI: two agents that post the same picture at the same moment both get through. The CLI uploads the file once more when the other upload replaced its own.
 - Server: an agent that sent a copy to a person hears when an admin took it down, instead of "sent". For public links it already did.
+- Server: an agent that waits for your answer gets it with less work for the server: 4 reads of the database instead of 6. A session that ended gets no waiting answer.
 
 ### Fixed
 

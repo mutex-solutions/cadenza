@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // Corrections: a second answer to a question whose first answer the agent
@@ -67,16 +68,26 @@ func sessionEnded(ctx context.Context, find findSession, owner kernel.OwnerID, i
 	return err == nil && !as.Usable(now), err
 }
 
-// currentAnswer is q's answer as it stands, or nil when it has none.
-func (s *Service) currentAnswer(ctx context.Context, q *Question) (*Reply, error) {
+// currentAnswer is q's answer as it stands for session a, or nil when it has
+// none: mine when it is for a, which then also made the artifact or not. A
+// session that ended since its key was checked is refused its own answer.
+func (s *Service) currentAnswer(ctx context.Context, a Actor, q *Question) (rep *Reply, mine, made bool, err error) {
 	if q == nil || q.Status != librarydomain.QuestionAnswered {
-		return nil, nil
+		return nil, false, false, nil
 	}
-	rep, err := s.store.AnswerFor(ctx, q.Owner, q.ID)
+	w, err := s.store.WaitedAnswer(ctx, q.Owner, q.ID, liveSince(s.clock.Now()))
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, nil
+		return nil, false, false, nil
 	}
-	return rep, err
+	if err != nil {
+		return nil, false, false, err
+	}
+	mine = w.SessionID == a.SessionID
+	if mine && !w.Live {
+		return nil, false, false, permission.SessionEnded()
+	}
+	w.inbox = &InboxQuestion{FirstAnswerSeq: &w.FirstSeq}
+	return &w.Reply, mine, w.Made, nil
 }
 
 // answerAsHistory is what a session that rep, a question's answer, is not
@@ -97,6 +108,7 @@ func (s *Service) answerAsHistory(ctx context.Context, rep *Reply) (*Reply, erro
 	if err != nil {
 		return nil, err
 	}
+	prev.inbox = rep.inbox // the same question's first answer
 	return wordsOnly(prev), nil
 }
 
@@ -131,7 +143,7 @@ func isHistory(ctx context.Context, r Repo, a Actor, rep *Reply) (bool, error) {
 }
 
 // earlierAnswer returns the sequence of an earlier answer, if any. The
-// inbox already has the first sequence; a single wait looks it up instead.
+// inbox and a wait already have the first sequence; others look it up.
 func earlierAnswer(ctx context.Context, r Repo, rep *Reply) (*int64, error) {
 	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
 		return nil, nil
