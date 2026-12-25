@@ -215,6 +215,61 @@ func TestAUsedSendIDCostsNoStorage(t *testing.T) {
 	}
 }
 
+// An answer, a comment or a batch that is refused costs no storage, also when
+// its files were fine, and the same files go with the next try.
+func TestWhatIsRefusedCostsNoStorage(t *testing.T) {
+	f := setup(t)
+	out := f.postAsking(t, "r1", manyQuestions(1))
+	other := f.postAsking(t, "r2", manyQuestions(1))
+	used := func() int64 {
+		t.Helper()
+		u, err := f.Accounts.Usage(ctx, f.owner)
+		mustOK(t, err)
+		return u.Bytes
+	}
+	before := used()
+	file := f.sentFile("shot.webp", strings.Repeat("x", 5000))
+	file.PreviewSHA256 = f.sentFile("small.webp", "preview").SHA256
+	fresh := []media.FileRef{file}
+	batch := library.SendAnswersInput{SendID: "send-0001", Answers: []library.QueuedAnswer{
+		{QuestionID: out.QuestionIDs[0], Text: "lighthouse", Files: fresh}, {QuestionID: other.QuestionIDs[0], Text: "elsewhere"}}}
+	missing := batch
+	missing.Answers = []library.QueuedAnswer{batch.Answers[0], {QuestionID: "q_2", Text: "no",
+		Files: []media.FileRef{{SHA256: strings.Repeat("d", 64), Size: 4, Type: media.TypeWebP, Name: "missing.webp"}}}}
+	for name, send := range map[string]func() error{
+		"a question of another artifact": func() error { _, err := f.Library.SendAnswers(ctx, f.owner, out.ThreadID, batch); return err },
+		"a later file is missing":        func() error { _, err := f.Library.SendAnswers(ctx, f.owner, out.ThreadID, missing); return err },
+		"no such question": func() error {
+			_, err := f.Library.Answer(ctx, f.owner, "q_nope", library.AnswerInput{Text: "x", Files: fresh})
+			return err
+		},
+		"no such version": func() error {
+			_, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: "p_nope", Kind: librarydomain.ReplyNote, Text: "x", Files: fresh})
+			return err
+		},
+	} {
+		if err := send(); err == nil {
+			t.Errorf("%s: it was stored", name)
+		}
+		if now := used(); now != before {
+			t.Errorf("%s: %d bytes became %d", name, before, now)
+		}
+	}
+	if left := f.inbox(t); len(left) != 0 {
+		t.Errorf("a refused reply was stored: %+v", left)
+	}
+	page, err := f.Library.Library(ctx, f.owner, library.Query{Q: "lighthouse"})
+	mustOK(t, err)
+	if len(page.Items) != 0 {
+		t.Errorf("a refused answer is found: %+v", page.Items)
+	}
+	batch.Answers = batch.Answers[:1]
+	f.send(t, out.ThreadID, batch)
+	if now := used(); now != before+5000+int64(len("preview")) {
+		t.Errorf("once it is stored: %d bytes became %d", before, now)
+	}
+}
+
 // A file sent to one session is not another's, though it reads the artifact:
 // it can't download it nor post it. One a version shows is everybody's.
 func TestAReplysFilesAreNotTheArtifacts(t *testing.T) {
