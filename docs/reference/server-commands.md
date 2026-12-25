@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-The commands of the `cadenza-server` program. Except for `version` and `upgrade`, each one reads the same
+The commands of the `cadenza-server` program. Except for `version`, `update-check` and `upgrade`, each one reads the same
 [configuration](configuration.md) as the server, so run it with the server's environment, as the account that runs
 the server. `cadenza-server <command> --help` explains each one.
 
@@ -23,6 +23,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server unused-files` | Lists the stored files nothing uses, and why, as JSON. It only reads and deletes nothing; safe while the server runs. |
 | `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz`. |
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
+| `cadenza-server update-check` | Prints what the [daily update check](../update-check.md) sends, and sends nothing. |
 | `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. |
 
 ## When someone can't sign in

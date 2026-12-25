@@ -100,6 +100,12 @@ both called `cadenza` are one stack: set `COMPOSE_PROJECT_NAME` in each folder's
 | `CADENZA_S3_PORT` | `24681` | `*-rustfs`: the host port of RustFS's S3 API |
 | `CADENZA_S3_PUBLIC_ENDPOINT` | `http://localhost:$CADENZA_S3_PORT` | `*-rustfs`: how phones and browsers reach RustFS |
 | `CADENZA_S3_BUCKET` | `cadenza` | `*-rustfs`; Cadenza creates it on first start |
+| `CADENZA_UPDATE_CHECK` | `on` | all: the daily [update check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md); `off` turns it off |
+| `DO_NOT_TRACK` | empty | all: `1` also turns the update check off |
+
+From its first start the server asks the project once a day for the newest version, and the project counts servers by it.
+`CADENZA_UPDATE_CHECK=off ./up.sh` turns that off from the start and keeps it in `.env`. A folder from before v0.3.7
+passes neither variable to the server until it has the new stack files ([Upgrade](#upgrade-stop-remove)).
 
 The RustFS stacks also set `CADENZA_S3_CORS=1`: at every start Cadenza sets the bucket's CORS rule so browsers on
 `CADENZA_PUBLIC_URL` can upload and download, with no step on the bucket by hand. A changed `CADENZA_PUBLIC_URL`
@@ -167,6 +173,15 @@ volumes. To pick a release yourself, set `CADENZA_VERSION` in `.env` and run `do
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh   # the same, and it brings the release's stack files; keeps .env, compose.override.yml and the data
 docker compose down          # stop; data stays in the volumes
 docker compose down -v       # stop and delete every volume: all data is gone
+```
+
+From a version before v0.3.7, `./up.sh update` keeps the old stack file, which does not pass `CADENZA_UPDATE_CHECK` or
+`DO_NOT_TRACK` to the server: the new version starts with the
+[update check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md#a-compose-folder-from-before-v037)
+on, whatever `.env` says. To upgrade with it off, bring the new stack files:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | CADENZA_UPDATE_CHECK=off sh   # CADENZA_COMPOSE_DIR=<folder> too, if it is not ~/cadenza
 ```
 
 Postgres 18 keeps its data under `/var/lib/postgresql` and will not start on a volume Postgres 17 wrote; move with a

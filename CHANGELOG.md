@@ -3,6 +3,15 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.7 (unreleased)
+
+### For admins and self-hosters
+
+- **Upgrade: from this version a server asks the project once a day for the newest version, and the project counts servers by it.** The first request leaves when the new version first starts. To send none at all, set `CADENZA_UPDATE_CHECK=off` (or `DO_NOT_TRACK=1`) before you update: in front of `sh` for `install-server.sh` and `install-docker.sh`, or in the server's settings. A server built from source never asks. [What is sent, and what the project keeps](docs/update-check.md).
+- **Upgrade with Docker Compose: to keep the update check off, run `install-docker.sh` with `CADENZA_UPDATE_CHECK=off`, not `./up.sh update`.** The stack file of an older folder does not pass the setting to the server, so `./up.sh update` starts v0.3.7 with the check on, even with `off` in `.env`. [The command, and a way that keeps the old files](docs/update-check.md#a-compose-folder-from-before-v037).
+- Server, Web: the server's owner and admins see a line when a newer version is out, in the library's menu and under **Admin → Server → Updates**. The same place shows the exact request of the daily update check and turns it off. Nothing is downloaded.
+- Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them.
+
 ## v0.3.6
 
 ### What you notice

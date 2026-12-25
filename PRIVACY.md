@@ -5,12 +5,15 @@ Last updated: 2026-12-25
 Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
 only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
 [cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions operates that server for you using the
-same open-source code. The Cadenza project itself does not collect data from self-hosted servers.
+same open-source code. The Cadenza project itself collects no work, names, addresses or accounts from self-hosted
+servers. From v0.3.7 a server asks the project once a day for the newest version, and the project counts servers by that
+request; the person who runs the server can turn it off, also before the first start
+([The daily update check of a server](#the-daily-update-check-of-a-server)).
 
-Mutex Solutions runs three network services, described below: Cadenza Hosted, the default push relay for configured
-official phone app builds, and the update service for the official phone apps. The first two are optional: a
-self-hoster can leave Cadenza Hosted out, and turn the relay off or run their own. The official phone apps check the
-update service each time they start.
+Mutex Solutions runs these network services, described below: Cadenza Hosted, the default push relay for configured
+official phone app builds, the update service for the official phone apps, and the update check of servers. All but the
+update service are optional: a self-hoster can leave Cadenza Hosted out, turn the relay off or run their own, and turn the
+update check off. The official phone apps check the update service each time they start.
 
 ## What the apps handle
 
@@ -78,6 +81,22 @@ update service each time they start.
   from what an error message may contain, it does not carry your work, your account or your server's address. The
   update service does not store or log the id or the error text.
 
+## The daily update check of a server
+
+Releases of the server from v0.3.7 on ask `updates.mutex.solutions` for the newest version when the server first starts
+and then once a day. The request carries a random id that was made for this and is kept in the server's database, the
+server's version, how it was installed (Docker Compose, Homebrew, the plain program or unknown) and its mode (local or
+public). It carries no address or domain of the server, no name, no email address, no content and no numbers about them.
+
+Mutex Solutions counts servers by it. It keeps a hash of the id with the times and versions for 90 days after the last
+request. A copy under that hash goes to PostHog, an analytics service, in the US, which keeps it as long as our plan there
+does (one year on the free plan). Like any web request it comes from the server's IP address, and it passes through
+Cloudflare; our service does not read, store or log the address.
+
+Whoever runs the server turns it off under **Admin → Server → Updates**, with `CADENZA_UPDATE_CHECK=off` or with
+`DO_NOT_TRACK=1`, also before the first start. Every field, what is kept and how to see the request yourself:
+[The update check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md).
+
 ## What the apps do not do
 
 - No analytics, advertising or tracking, and no crash reports other than the error text described under App updates.
@@ -92,11 +111,13 @@ update service each time they start.
 - No access to your location or contacts, and none to the microphone except to record a video (above).
 - No data is sold or shared with anyone other than your own server, the share hosts you publish or send to (see
   Publishing and sharing), the update service (see App updates), and for notifications only the push services
-  described above (which may include the Cadenza push relay if your server uses it).
-- A self-hosted server contacts other services only when configured or used: the default push relay (for
-  configured official phone apps), the SMTP server its operator sets, the S3-compatible storage bucket it is
-  configured with, the browser push services for Web Push, Cloudflare's Turnstile check when its operator turns it
-  on (above), and any share host you add or publish/send to (below).
+  described above (which may include the Cadenza push relay if your server uses it). The daily update check of a
+  server goes to the update service, and a copy of it to PostHog
+  ([what it holds](#the-daily-update-check-of-a-server)).
+- Apart from the daily update check (above), a self-hosted server contacts other services only when configured or
+  used: the default push relay (for configured official phone apps), the SMTP server its operator sets, the
+  S3-compatible storage bucket it is configured with, the browser push services for Web Push, Cloudflare's Turnstile
+  check when its operator turns it on (above), and any share host you add or publish/send to (below).
   It does not connect to the hosted service unless you add it as a share host.
 - **LAN discovery** is on by default in Local mode (off in Public mode unless `CADENZA_DISCOVERY=on`): the
   server answers probes on the local network and announces only its host name, mode (local or public), private

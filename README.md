@@ -130,6 +130,10 @@ Homebrew: `brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-
 4. Start a new agent session and tell your agent: "post this to Cadenza".
 5. [Get the mobile app](#get-the-mobile-app) and connect it to your server.
 
+From v0.3.7 your own server asks us once a day for the newest version, and we count servers by it;
+`CADENZA_UPDATE_CHECK=off` in front of `sh` turns that off from the first start.
+[What is sent](docs/update-check.md).
+
 Every step in detail: [Run with Docker](https://mutex.solutions/docs/cadenza/self-host/docker/). To use Postgres or
 S3-compatible storage, see [which stack to pick](deploy/compose/README.md).
 
