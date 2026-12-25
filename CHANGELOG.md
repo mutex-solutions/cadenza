@@ -83,6 +83,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: an agent that waits for your answer goes on waiting when you delete the artifact and undo it at that moment. It could be told that its question doesn't exist, or that you took its permission to edit away.
 - Server: an agent you removed from an artifact no longer gets an answer it had not read when you delete that artifact. An agent that may still edit it gets the answer when you undo.
 - Server: an agent is no longer told that no answer will come when you answered just before deleting the artifact.
+- Server: an agent that waits for you goes on waiting when you delete the artifact and undo it within 10 seconds. Over MCP it gave up within a second.
+- CLI: when you delete an artifact an agent waits on, `cadenza wait` asks once more after 10 seconds before it gives up, in case you undo it.
+- Server: when the server stops during an agent's wait on several questions over MCP, the agent no longer gets an answer you had just taken back.
+- Server: an agent whose access you took away no longer gets the link of a share it had asked for.
 - Server: enabling an account right after it was suspended no longer leaves it refused until a restart.
 - Updating a copy on a server older than 0.3.5 no longer turns "Taken down" into "Sent" while its page is still down.
 - Web: the open page of a copy sent to you connects again when the server answered with an error, for example during a restart, and hears what it missed.
