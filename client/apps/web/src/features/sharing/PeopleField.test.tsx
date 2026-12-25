@@ -71,3 +71,35 @@ it("shows why one is wrong, and puts it back to be corrected", () => {
   expect([field.value, names()]).toEqual(["b!o", ["mai"]]);
   expect(document.activeElement).toBe(field);
 });
+
+it("replaces the selected text with a pasted list", () => {
+  const { field, type, names } = show();
+  type("alex");
+  field.setSelectionRange(0, 4);
+  fireEvent.paste(field, { clipboardData: { getData: () => "mai, bao" } });
+  expect([names(), field.value]).toEqual([["mai", "bao"], ""]);
+});
+
+it("doesn't send while Enter is still held down from adding somebody", () => {
+  const { field, type } = show();
+  type("mai");
+  fireEvent.keyDown(field, { key: "Enter" });
+  // False: the browser doesn't go on to submit the form.
+  expect(fireEvent.keyDown(field, { key: "Enter", repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
+});
+
+it("scrolls to the end of the boxes when some are added, not when one is removed", () => {
+  const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(500);
+  try {
+    const { field, type } = show();
+    const box = field.closest(".people-box")!;
+    type("mai, bao,");
+    expect(box.scrollTop).toBe(500);
+    box.scrollTop = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Remove mai" }));
+    expect(box.scrollTop).toBe(0);
+  } finally {
+    height.mockRestore();
+  }
+});

@@ -36,7 +36,7 @@ export function SendSection({
   const { client, toaster } = useServices();
   const [people] = useState(() => new PeopleList(readRecipient));
   const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
-  const [result, setResult] = useState({ sent: "", failed: "", press: 0 });
+  const [result, setResult] = useState({ sent: "", failed: "", typed: "", press: 0 });
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
@@ -51,7 +51,8 @@ export function SendSection({
     const done = await sendCopies(client, people, { id, hostId, version });
     if (!done) return;
     onDone();
-    if (open.current) setResult(({ press }) => ({ sent: copiesSentLine(done), failed: copiesNotSentLine(done), press: press + 1 }));
+    const now = { sent: copiesSentLine(done), failed: copiesNotSentLine(done), typed: people.getState().typed };
+    if (open.current) setResult(({ press }) => ({ ...now, press: press + 1 }));
     else if (done.failed.length) toaster.show(copiesNotSentLine(done, true));
   };
   return (
@@ -82,8 +83,8 @@ export function SendSection({
         <span className="sr-only" role="status">
           {!busy && !result.failed && result.sent}
         </span>
-        {/* A new one for each press, so the same refusal comes into view again. */}
-        <ErrorText key={result.press} error={!busy && !typed && result.failed} />
+        {/* A new one for each press, so the same refusal comes into view again. It goes once something else is typed. */}
+        <ErrorText key={result.press} error={!busy && (!typed || typed === result.typed) && result.failed} />
       </form>
       {personCopies(copies).length > 0 && (
         <ul className="share-list" aria-label="Copies people have">

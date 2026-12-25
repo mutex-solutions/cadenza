@@ -2,7 +2,7 @@
  * A field that takes several people: a box for each, by Enter, a comma or a pasted list. What a person is, and what
  * they are chosen for, is up to the PeopleList it is given.
  */
-import { useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { fullLine, peoplePlaceholder, type PeopleList, type PersonBox } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
 
@@ -17,15 +17,27 @@ export function PeopleField({
   input: RefObject<HTMLInputElement | null>;
 }) {
   const state = useSyncExternalStore(people.subscribe, people.getState);
+  // A long list makes the field scroll: what was added last and the input stay in view.
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef(0);
+  const n = state.boxes.length;
+  useLayoutEffect(() => {
+    if (n > shown.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+    shown.current = n;
+  }, [n]);
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
-    // In the empty field Enter is the form's.
-    if (e.key === "Enter" && state.typed) {
+    // In the empty field Enter is the form's, but not one still held down from adding somebody.
+    if (e.key === "Enter" && (state.typed || e.repeat)) {
       e.preventDefault();
-      people.add();
+      if (!e.repeat) people.add();
     }
     // Not while the key is held down: clearing a word would take the boxes too.
     if (e.key === "Backspace" && !state.typed && !e.repeat) people.removeLast();
+  };
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    if (people.paste(e.clipboardData.getData("text"), selectionStart ?? 0, selectionEnd ?? 0)) e.preventDefault();
   };
   const back = (change: () => void) => () => {
     change();
@@ -34,7 +46,7 @@ export function PeopleField({
   const full = fullLine(state);
   return (
     <div className="people">
-      <div className="people-box">
+      <div ref={box} className="people-box">
         {state.boxes.length > 0 && (
           <ul aria-label="People added">
             {state.boxes.map((b) => (
@@ -53,7 +65,7 @@ export function PeopleField({
           value={state.typed}
           onChange={(e) => people.type(e.target.value)}
           onKeyDown={onKey}
-          onPaste={(e) => people.paste(e.clipboardData.getData("text")) && e.preventDefault()}
+          onPaste={onPaste}
           placeholder={peoplePlaceholder(state)}
           aria-label={label}
           autoCapitalize="none"

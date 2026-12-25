@@ -68,6 +68,23 @@ describe("SendSection", () => {
     expect(f.of("POST", SEND).map((c) => (c.body as { to: string }).to)).toEqual(["mai@example.com", "@bao", "@chi", "@bao"]);
   });
 
+  it("says who got it and who didn't, also when the next person is typed while it sends", async () => {
+    let answer = () => {};
+    const waits = new Promise<void>((r) => (answer = r));
+    const { services } = makeServices({
+      ["POST " + SEND]: (({ body }: { body: { to: string } }) =>
+        waits.then(() => (body.to === "@bao" ? refuse() : { body: sent() }))) as never,
+    });
+    show(services);
+    type("@mai, @bao,");
+    press("Send to 2");
+    type("chi");
+    answer();
+    expect((await screen.findByRole("alert")).textContent).toBe("Sent to @mai. Not sent to @bao: still in the field.");
+    type("chin");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says before sending when the list is over what is left", () => {
     const { services } = makeServices({});
     show(services, { left: { copies: 1, invites: 20 } });

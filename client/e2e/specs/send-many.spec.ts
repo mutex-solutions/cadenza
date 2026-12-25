@@ -96,3 +96,40 @@ test("at 390 px with text at 200 %, long addresses break and nothing runs off th
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
   }
 });
+
+test("a list pasted over selected text replaces it, and holding Enter adds without sending", async ({ app, page, cadenza }) => {
+  const { to, boxes, copies } = await share(app, page, cadenza, "Replace and hold");
+  await to.fill("@alex");
+  await to.selectText();
+  await paste(page, "@mai, @bao");
+  await expect(boxes).toHaveText(["@mai", "@bao"]);
+  const sends: string[] = [];
+  page.on("request", (r) => void (r.url().endsWith("/send") && sends.push(r.url())));
+  await page.keyboard.type("@alex");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(boxes).toHaveCount(3);
+  await expect(copies).toHaveCount(0);
+  expect(sends).toEqual([]);
+});
+
+test("at 1440 px Send keeps its height beside several rows", async ({ app, page, cadenza }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { dialog, to, boxes } = await share(app, page, cadenza, "Button height");
+  const send = dialog.getByRole("button", { name: /^Send( to \d+)?$/ });
+  const before = (await send.boundingBox())!.height;
+  await to.fill("@alex, wrong@, another@, bad@,");
+  await expect(boxes).toHaveCount(4);
+  expect((await send.boundingBox())!.height).toBeLessThanOrEqual(before + 1);
+});
+
+test("after a long pasted list the place to type in is in view", async ({ app, page, cadenza }) => {
+  const { dialog, to, boxes } = await share(app, page, cadenza, "Long list");
+  await to.focus();
+  await paste(page, Array.from({ length: 40 }, (_, i) => `somebody${i}@else.example`).join("\n"));
+  await expect(boxes).toHaveCount(40);
+  const field = (await dialog.locator(".people-box").boundingBox())!;
+  const input = (await to.boundingBox())!;
+  expect(input.y + input.height).toBeLessThanOrEqual(field.y + field.height + 1);
+});
