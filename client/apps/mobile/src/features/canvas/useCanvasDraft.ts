@@ -158,6 +158,16 @@ function useShelf(hold: DraftHold, { owner, slot, artifactId }: Place, { latest,
 }
 
 /** The text on the screen, and saving it after each pause, one save at a time. */
+type Timer = MutableRefObject<ReturnType<typeof setTimeout> | undefined>;
+
+/** Drops the save that is due and waits for the one on its way. */
+function useSettled(timer: Timer, chain: MutableRefObject<Promise<unknown>>): () => Promise<void> {
+  return useCallback(async () => {
+    clearTimeout(timer.current);
+    await chain.current;
+  }, [timer, chain]);
+}
+
 function useSaving(hold: DraftHold, place: Place) {
   const { owner, sync } = place;
   const [content, setContent] = useState<DraftText>(EMPTY);
@@ -232,11 +242,7 @@ function useSaving(hold: DraftHold, place: Place) {
     if (loaded.current && dirty.current && !discarding.current) await save();
   }, [save]);
 
-  /** Drops the save that is due and waits for the one on its way. */
-  const settled = useCallback(async () => {
-    clearTimeout(timer.current);
-    await chain.current;
-  }, []);
+  const settled = useSettled(timer, chain);
 
   return { ...outcome, content, shown, latest, dirty, loaded, chain, show, save, change, flush, settled, discarding, shelve, done };
 }

@@ -20,27 +20,11 @@ import {
   sameText,
   type DraftChoice,
   type DraftText,
+  type HoldState,
   type NewerVersion,
   type SavedDraft,
 } from "./draftTexts.ts";
 import { canvasReaders } from "./readers.ts";
-
-/** What an editor knew of its draft, as plain data: kept with text that could not be saved, for when the app starts again. */
-export interface HoldState {
-  id?: string;
-  newId: string;
-  artifactId?: string;
-  moved?: boolean;
-  chosen?: boolean;
-  unsure?: boolean;
-  base?: number;
-  openedTitle?: string;
-  canvasTitle?: string;
-  revision?: number;
-  old?: boolean;
-  seen?: DraftText;
-  unanswered?: DraftText[];
-}
 
 /** How long an editor waits for Publish or Discard: some phones never give up on a dead connection. */
 export const DRAFT_REQUEST_WAIT_MS = 30_000;

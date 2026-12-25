@@ -19,7 +19,8 @@ import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { useReaders } from "./useReaders.ts";
-import { useDraft, type DraftStatus } from "./useDraft.ts";
+import { useDraft } from "./useDraft.ts";
+import type { DraftStatus } from "./useStartingDraft.ts";
 
 const tab: InFront = {
   now: () => document.visibilityState === "visible",

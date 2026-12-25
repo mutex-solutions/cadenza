@@ -12,6 +12,23 @@ export interface DraftText {
   files: FileRef[];
 }
 
+/** What an editor knew of its draft, as plain data: kept with text that could not be saved, for when the app starts again. */
+export interface HoldState {
+  id?: string;
+  newId: string;
+  artifactId?: string;
+  moved?: boolean;
+  chosen?: boolean;
+  unsure?: boolean;
+  base?: number;
+  openedTitle?: string;
+  canvasTitle?: string;
+  revision?: number;
+  old?: boolean;
+  seen?: DraftText;
+  unanswered?: DraftText[];
+}
+
 /** A draft as the server has it now. */
 export interface SavedDraft {
   id: string;
