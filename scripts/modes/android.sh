@@ -36,6 +36,7 @@ adb="$sdk/platform-tools/adb"
 state="$modes_dir/local"
 port="${CADENZA_MODES_LOCAL_PORT:-18480}"
 second_port="${CADENZA_MODES_SECOND_PORT:-$((port + 1))}"
+share_port="${CADENZA_MODES_SHARE_PORT:-$((port + 2))}"
 flows_dir="$root/client/apps/mobile/e2e"
 out_dir="$modes_dir/android"
 maestro_version=2.12.0
@@ -136,9 +137,10 @@ shared_file() {
   files_app=$("$adb" shell pm list packages documentsui | tr -d '\r' | sed -n 's/^package:\(com\.\(google\.\)\{0,1\}android\.documentsui\)$/\1/p')
 }
 
-# clean_up: what a run leaves behind goes: the second server, the Fold's screen and the shared file.
+# clean_up: what a run leaves behind goes: the other servers, the Fold's screen and the shared file.
 clean_up() {
   stop_server "$second"
+  [ -z "$share_host" ] || stop_server "$share_host"
   fold_off >/dev/null 2>&1 || true
   [ -z "$SHARED_FILE" ] || "$adb" shell "rm -f /sdcard/Download/$SHARED_FILE" || true
 }
@@ -196,6 +198,24 @@ second_source() {
     CADENZA_DATA_DIR="$second/data" CADENZA_DATABASE="sqlite:$second/data/cadenza.db" \
     start_server "$second" "$second_port"
   owner_setup "$second"
+}
+
+# connect_share_host: a Public server the Local one publishes pages on, for the flow that publishes; stopped on exit.
+share_host=""
+connect_share_host() {
+  share_host="$modes_dir/android-share"
+  stop_server "$share_host"
+  rm -rf "$share_host"
+  mkdir -p "$share_host"
+  (umask 077 && touch "$share_host/credentials.env")
+  printf 'http://127.0.0.1:%s' "$share_port" >"$share_host/api_url"
+  say "Start a server for public pages (Public mode) on port $share_port"
+  CADENZA_MODE=public CADENZA_ADDR="127.0.0.1:$share_port" CADENZA_PUBLIC_URL="http://127.0.0.1:$share_port" \
+    CADENZA_DATA_DIR="$share_host/data" CADENZA_DATABASE="sqlite:$share_host/data/cadenza.db" \
+    start_server "$share_host" "$share_port"
+  owner_setup "$share_host" "" "$(setup_token <"$share_host/server.log")"
+  key=$(api "$share_host" POST /api/v1/host-keys '{"label":"Phone flows"}' | json_field key)
+  api "$state" POST /api/v1/share-hosts "{\"name\":\"Pages\",\"url\":\"http://127.0.0.1:$share_port\",\"key\":\"$key\"}" >/dev/null
 }
 
 # all_flows: every flow file, without those tagged known-issue.
@@ -265,6 +285,7 @@ signin_link="http://10.0.2.2:$port/signin?app_challenge=$challenge&app_redirect=
 if [ ${#picked[@]} -eq 0 ]; then mapfile -t picked < <(all_flows); fi
 for name in "${picked[@]}"; do [ -f "$flows_dir/$name.yaml" ] || die "no flow $name in $flows_dir"; done
 case " ${picked[*]} " in *' share-file '*) shared_file ;; esac
+case " ${picked[*]} " in *' share-publish '*) connect_share_host ;; esac
 
 wait_pid=""
 passed=()

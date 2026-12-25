@@ -1,0 +1,59 @@
+# Publish a page and take it down again (test guide sh-page): Share has Send a
+# copy and Publish. One press publishes and copies the address; the page is in
+# the list with its switch; switched off it is no longer active; Unpublish asks
+# first and removes it.
+# Inputs: SERVER_URL, PASSWORD, THREAD_TITLE. The server has a place for public
+# pages (android.sh connects one).
+appId: solutions.mutex.cadenza
+---
+- runFlow: steps/sign-in.yaml
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: ${THREAD_TITLE}
+- tapOn: "Share"
+- extendedWaitUntil:
+    visible:
+      id: "give-tabs"
+    timeout: 15000
+- assertVisible: "A private copy of version .*"
+- assertVisible: "Link for yourself"
+- tapOn: "Publish"
+- tapOn:
+    id: "page-change"
+- tapOn: "7 days"
+- tapOn:
+    id: "choices-done"
+- assertVisible: "Ends in 7 days"
+- tapOn:
+    id: "page-copy"
+- extendedWaitUntil:
+    visible: "Version .* is public"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "public-pages"
+    direction: DOWN
+- tapOn:
+    id: "public-pages"
+- tapOn:
+    text: "Page on .*"
+- tapOn:
+    id: "page-switch"
+- extendedWaitUntil:
+    visible: "Nobody can open it.*"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "page-unpublish"
+    direction: DOWN
+- tapOn:
+    id: "page-unpublish"
+- assertVisible: "The address stops working for good.*"
+- tapOn:
+    id: "page-yes"
+- extendedWaitUntil:
+    visible:
+      id: "page-new"
+    timeout: 15000
+- assertNotVisible: "Page on .*"

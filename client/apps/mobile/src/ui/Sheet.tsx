@@ -21,6 +21,8 @@ export function Sheet(props: {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** For a step inside the sheet: a button before the title, and Android's Back, go one step back instead of closing it. */
+  onBack?: () => void;
   /** Names what the sheet shows now, when a press in it puts other buttons in the place of the one pressed. */
   step?: string;
   testID?: string;
@@ -35,7 +37,7 @@ export function Sheet(props: {
   useSheetOpen(props.visible);
   const opening = useOpeningTap(props.visible && (props.step ?? true));
   return (
-    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
+    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onBack ?? props.onClose} statusBarTranslucent>
       <View
         testID={props.testID ? `${props.testID}-root` : undefined}
         style={[styles.root, { paddingTop: top + 12, paddingBottom: keyboard }]}
@@ -58,6 +60,17 @@ export function Sheet(props: {
             <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
           </View>
           <View style={styles.head}>
+            {props.onBack ? (
+              <Pressable
+                testID="sheet-back"
+                accessibilityRole="button"
+                accessibilityLabel="Back"
+                onPress={props.onBack}
+                style={({ pressed }) => [styles.x, styles.back, { backgroundColor: pressed ? colors.surface : "transparent" }]}
+              >
+                <Icon name="back" size={22} color={colors.text} />
+              </Pressable>
+            ) : null}
             <Text nativeID={props.titleId} accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.text }]}>
               {props.title}
             </Text>
@@ -105,6 +118,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 16, paddingBottom: 10 },
   title: { flex: 1, fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2 },
   x: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  back: { marginLeft: -12 },
   footer: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, gap: 10 },
   body: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16, gap: 14 },
 });

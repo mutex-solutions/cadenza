@@ -36,7 +36,7 @@ export function ConnectSteps({
       );
     }
     case "connected":
-      return <Note tone="done">Connected. Public links from this source can now go to {there}.</Note>;
+      return <Note tone="done">Connected. This source can now publish on {there}.</Note>;
     case "denied":
       return <Note tone="error">{hosted ? "Cadenza Hosted" : "The source"} refused the connection.</Note>;
     case "expired":

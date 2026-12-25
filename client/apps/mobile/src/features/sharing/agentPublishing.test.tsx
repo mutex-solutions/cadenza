@@ -24,7 +24,7 @@ const LINK = {
   version: 7,
   sync: "manual",
 };
-const LINE = /can also make public links/;
+const LINE = /can also publish/;
 const home = { id: "home", name: "Home", url: "http://cz.local", addedAt: 0 };
 const work = { id: "work", name: "Work", url: "http://work.local", addedAt: 0 };
 
@@ -47,7 +47,7 @@ describe("the notice after the update", () => {
   it("turns publishing off for a place, and OK hides it for good", async () => {
     const { client, call } = fakeClient(newer({ "share-host-set": HOST, "agent-publishing-seen": undefined }));
     await notices(client);
-    expect(await screen.findByText("Agents can now make public links")).toBeTruthy();
+    expect(await screen.findByText("Agents can now publish")).toBeTruthy();
     await fireEvent.press(screen.getByRole("switch", { name: "Agents may publish to Mutex" }));
     expect(call).toHaveBeenCalledWith("share-host-set", { params: { id: "h1" }, body: { agents_may_publish: false } });
     await waitFor(() => expect(screen.getByRole("switch").props.accessibilityState.checked).toBe(false));
@@ -67,7 +67,7 @@ describe("the notice after the update", () => {
 
   it("names the source when there are several", async () => {
     await notices(fakeClient(newer()).client, [home, work]);
-    expect(await screen.findByText("Agents can now make public links · Work")).toBeTruthy();
+    expect(await screen.findByText("Agents can now publish · Work")).toBeTruthy();
   });
 
   it("isn't shown once seen, nor for an older server", async () => {
@@ -85,9 +85,9 @@ describe("the notice after the update", () => {
 describe("the line beside Allow", () => {
   const card = <AccessCard req={anAccessRequest()} onDone={jest.fn()} />;
 
-  it("says reading includes making public links", async () => {
+  it("says reading includes publishing", async () => {
     await renderInApp(card, { client: fakeClient(newer()).client, shell: fakeShell() });
-    expect(await screen.findByText("It can also make public links.")).toBeTruthy();
+    expect(await screen.findByText("It can also publish pages anybody can open.")).toBeTruthy();
   });
 
   it("isn't there when agents may publish nowhere", async () => {
@@ -107,7 +107,7 @@ describe("the line beside Allow", () => {
         </InSource>
       </Wrapper>,
     );
-    expect(await screen.findByText("Agents that can read something can also make public links to it.")).toBeTruthy();
+    expect(await screen.findByText("Agents that can read something can also publish it.")).toBeTruthy();
   });
 });
 
@@ -126,7 +126,7 @@ describe("Settings → Sharing", () => {
     return call;
   }
 
-  it("lists the links agents made and removes one after asking", async () => {
+  it("lists the pages agents published and unpublishes one after asking", async () => {
     let copies: unknown[] = [LINK];
     const call = await show(
       newer({
@@ -138,10 +138,10 @@ describe("Settings → Sharing", () => {
     expect(await screen.findByText(/Codex on laptop · Mutex · version 7/)).toBeTruthy();
     expect(screen.getByText(/anything they can open online/)).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
-    await fireEvent.press(screen.getByRole("button", { name: "Remove the link to Plan" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Unpublish Plan" }));
     expect(call).not.toHaveBeenCalledWith("copy-remove", expect.anything());
     await fireEvent.press(screen.getByTestId("confirm-action"));
-    expect(await screen.findByText("No agent has made a public link.")).toBeTruthy();
+    expect(await screen.findByText("No agent has published anything.")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } });
   });
 
@@ -155,11 +155,11 @@ describe("Settings → Sharing", () => {
         "copy-remove": () => void (copies = []),
       }),
     );
-    await screen.findByRole("button", { name: "Remove the link to Plan" });
+    await screen.findByRole("button", { name: "Unpublish Plan" });
     await fireEvent.press(screen.getByRole("button", { name: "Copies on Mutex" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy of Plan" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Unpublish: Plan" }));
     await fireEvent.press(screen.getByTestId("host-copy-remove"));
-    expect(await screen.findByText("No agent has made a public link.")).toBeTruthy();
+    expect(await screen.findByText("No agent has published anything.")).toBeTruthy();
   });
 
   it("takes the line under Access away when the last switch goes off", async () => {

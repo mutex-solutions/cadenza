@@ -54,6 +54,22 @@ describe("Sheet", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("in a step, Back in the header and Android's Back go one step back and don't close it", async () => {
+    const onClose = jest.fn();
+    const onBack = jest.fn();
+    await render(
+      <Sheet visible title="Step" onClose={onClose} onBack={onBack} testID="sheet">
+        <Text>Body</Text>
+      </Sheet>,
+      { wrapper: SafeArea },
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    await fireEvent(screen.getByTestId("sheet-root").parent!, "requestClose");
+    expect(onBack).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screenReaderProblems()).toEqual([]);
+  });
+
   it("takes the second tap of a double tap for nothing: it neither closes the sheet nor presses a button in it", async () => {
     const onClose = jest.fn();
     const onSend = jest.fn();

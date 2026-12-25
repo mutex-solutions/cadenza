@@ -1,0 +1,229 @@
+/** One public page: its switch, its address, what holds for it, New address and Unpublish. */
+import { useState, type ComponentProps } from "react";
+import { StyleSheet } from "react-native";
+import {
+  copyWaitLine,
+  endLine,
+  endsAfter,
+  newAddressAsk,
+  OLD_HOST,
+  pagePlace,
+  pageState,
+  pageStateLabels,
+  pageStateLine,
+  pageTitle,
+  renewPage,
+  setPage,
+  shareAgain,
+  unpublishAsk,
+} from "@cadenza/app-state";
+import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
+import { useShell } from "../../app/shell";
+import { useApp } from "../../context";
+import { MONO, useTheme } from "../../theme";
+import { Button } from "../../ui/Button";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { Sheet } from "../../ui/Sheet";
+import { SwitchCell } from "../../ui/SwitchCell";
+import { Text } from "../../ui/Text";
+import type { GiveProps } from "./give";
+import { PageForm, type PageFormValue } from "./PageForm";
+import { ShareLink } from "./ShareLink";
+import { StateWord } from "./StateWord";
+import { useAct } from "./useAct";
+import { useHostCan } from "./useHostCan";
+
+type Asking = "change" | "address" | "unpublish";
+
+export function OnePage(
+  props: GiveProps & {
+    page: SentCopy;
+    sheet: Omit<ComponentProps<typeof Sheet>, "title" | "children">;
+    /** Opens on Change, from Publish; Done and Back then lead there. */
+    changing: boolean;
+  },
+) {
+  const { colors } = useTheme();
+  const { client } = useApp();
+  const { toast } = useShell();
+  const { page, sheet, here, data, onChanged } = props;
+  const act = useAct(onChanged);
+  const [asking, setAsking] = useState<Asking | undefined>(props.changing ? "change" : undefined);
+  const [form, setForm] = useState<PageFormValue>({ name: page.name ?? "", sync: page.sync === "auto" });
+  const place = pagePlace(page, here, data.hosts);
+  const can = useHostCan(place.disconnected ? undefined : page.host_id);
+  const title = pageTitle(page, place);
+  const named = page.name ? `“${page.name}”` : "this page";
+  const state = pageState(page);
+  const stands = !place.disconnected && (state === "active" || state === "off" || state === "ended");
+  const sets = stands && can?.setPages !== false;
+  const params = { id: page.id };
+  const newest = page.version + page.behind;
+  const waits = page.sync === "auto" && copyWaitLine(page).updateNow;
+  const close = () => {
+    act.forget();
+    if (props.changing) sheet.onBack?.();
+    else setAsking(undefined);
+  };
+  const ask = (what: Asking) => () => {
+    act.forget();
+    setForm({ name: page.name ?? "", sync: page.sync === "auto" });
+    setAsking(what);
+  };
+  const run = async (f: () => Promise<unknown>, said: string) => {
+    if (!(await act.run(f))) return;
+    toast(said);
+    close();
+  };
+  const save = () => {
+    const name = form.name.trim();
+    const change: CopySetInput = {
+      ...(name !== (page.name ?? "") ? { name } : {}),
+      ...(form.days !== undefined ? { ends_at: endsAfter(form.days) } : {}),
+    };
+    const sync = form.sync !== (page.sync === "auto");
+    if (!sync && !Object.keys(change).length) return close();
+    void run(async () => {
+      if (Object.keys(change).length) await setPage(client, page.id, change);
+      if (sync) await client.call("copy-sync", { params, body: { sync: form.sync } });
+    }, "Saved");
+  };
+  const steps = {
+    change: { title: "Change" },
+    address: {
+      title: `New address for ${named}?`,
+      message: newAddressAsk,
+      action: "Make a new address",
+      go: () => run(() => renewPage(client, page), "New address made"),
+    },
+    unpublish: {
+      title: `Unpublish ${named}?`,
+      message: unpublishAsk(place, here),
+      action: "Unpublish",
+      go: () => run(() => client.call("copy-remove", { params }), "Unpublished"),
+    },
+  };
+  const error = act.error ? (
+    <Note tone="error" testID="page-error">
+      {act.error}
+    </Note>
+  ) : null;
+  const shell = { ...sheet, step: `${sheet.step ?? ""} ${asking ?? ""}`, onBack: asking ? close : sheet.onBack };
+  if (asking === "change") {
+    return (
+      <Sheet {...shell} title={steps.change.title}>
+        <PageForm
+          value={form}
+          onChange={setForm}
+          oldHost={can?.setPages === false}
+          endNow={endLine(page.ends_at)}
+          syncLine={
+            page.behind > 0 && form.sync && page.sync !== "auto"
+              ? `Updates the page to version ${newest} now, then with every new version.`
+              : "New versions go to the page on their own."
+          }
+        />
+        {error}
+        <Button title="Done" kind="primary" busy={act.busy} onPress={save} testID="page-save" />
+      </Sheet>
+    );
+  }
+  if (asking) {
+    const it = steps[asking];
+    return (
+      <Sheet {...shell} title={it.title}>
+        <Text style={[styles.line, { color: colors.text2 }]}>{it.message}</Text>
+        {error}
+        <Button
+          title={it.action}
+          kind={asking === "unpublish" ? "danger" : "primary"}
+          busy={act.busy}
+          onPress={() => void it.go()}
+          testID="page-yes"
+        />
+        <Button title="Cancel" disabled={act.busy} onPress={close} testID="page-no" />
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet {...shell} title={title}>
+      <CellGroup>
+        {sets && state !== "ended" ? (
+          <SwitchCell
+            title={pageStateLabels[state]}
+            sub={pageStateLine(page)}
+            label="Anybody can open it"
+            value={!page.off}
+            disabled={act.busy}
+            onChange={(on) => void act.run(() => setPage(client, page.id, { on }))}
+            testID="page-switch"
+          />
+        ) : (
+          <Cell
+            title={place.name}
+            sub={place.disconnected && state !== "taken_down" ? `${place.name} is not connected any more.` : pageStateLine(page)}
+            right={<StateWord state={state} />}
+            testID="page-state"
+          />
+        )}
+      </CellGroup>
+      {page.link ? <ShareLink link={page.link} label={title} /> : null}
+      <CellGroup>
+        {stands ? (
+          <Cell
+            title={endLine(page.ends_at)}
+            sub={`Keep up to date is ${page.sync === "auto" ? "on" : "off"}`}
+            right={<LinkButton label="Change" disabled={act.busy} onPress={ask("change")} testID="page-change" />}
+          />
+        ) : null}
+        <Cell
+          title={`Version ${page.version}`}
+          sub={page.behind > 0 ? `You are at version ${newest}.` : `On ${place.name}`}
+          right={
+            stands && (page.behind > 0 || waits) ? (
+              <LinkButton
+                label="Update"
+                disabled={act.busy}
+                accessibilityLabel={`Update the page to version ${newest}`}
+                onPress={() => void act.run(() => client.call("copy-update", { params }))}
+                testID="page-update"
+              />
+            ) : null
+          }
+        />
+      </CellGroup>
+      {stands && !sets ? <Note>{OLD_HOST}</Note> : null}
+      <CellGroup>
+        {state === "unconfirmed" && !place.disconnected ? (
+          <Cell
+            title="Try again"
+            sub="Finishes it. No second page is made."
+            disabled={act.busy}
+            onPress={() => void act.run(() => shareAgain(client, page))}
+            testID="page-again"
+          />
+        ) : null}
+        {sets ? (
+          <Cell title="New address" sub="The old one stops." chevron disabled={act.busy} onPress={ask("address")} testID="page-renew" />
+        ) : null}
+        <Cell
+          title="Unpublish"
+          sub="For good. Your artifact stays."
+          tone="danger"
+          chevron
+          disabled={act.busy}
+          onPress={ask("unpublish")}
+          testID="page-unpublish"
+        />
+      </CellGroup>
+      {error}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
+});

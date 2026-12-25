@@ -6,7 +6,7 @@ import { CreateLink } from "./CreateLink";
 const ROW = {
   kind: "create" as const,
   hostId: "h1",
-  title: "Public link on Work",
+  title: "Publish on Work",
   name: "Work",
   address: "cz.work.test",
   line: "A copy goes to Work (cz.work.test). Anyone with the link can read it.",
@@ -18,11 +18,11 @@ describe("CreateLink", () => {
     const client = fakeClient({ "copy-publish": () => ({}) });
     const onDone = jest.fn();
     await renderInApp(<CreateLink id="t1" row={ROW} onDone={onDone} />, { client });
-    expect(screen.getByText("Public link on Work")).toBeTruthy();
+    expect(screen.getByText("Publish on Work")).toBeTruthy();
     expect(screen.getByText("cz.work.test")).toBeTruthy();
     expect(screen.getByText(ROW.line)).toBeTruthy();
-    expect(screen.getByText("Create link")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Create link on Work" }));
+    expect(screen.getByText("Publish")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Publish on Work" }));
     await waitFor(() =>
       expect(client.call).toHaveBeenCalledWith("copy-publish", { params: { id: "t1" }, body: { host_id: "h1", sync: false } }),
     );

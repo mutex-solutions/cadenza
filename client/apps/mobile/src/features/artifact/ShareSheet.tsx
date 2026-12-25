@@ -1,7 +1,8 @@
 /**
- * Share: where should the link live? One card per place, each named with its address: the private link on this
- * source, a public link on each connected source (the link itself once it exists), and the sources you could
- * connect. It starts on the place used last on this phone. Then Send to a person.
+ * Share: one card per place a page can live, each named with its address: the private link on this
+ * source, the public page on each connected source (its link once it exists), and the sources you could
+ * connect. It starts on the place used last on this phone. Then Send a copy. A source that keeps several public
+ * pages has the new sheet instead (GiveSheet).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
@@ -25,6 +26,7 @@ import { Text } from "../../ui/Text";
 import { ConnectDest } from "../sharing/ConnectDest";
 import { CopyActions } from "../sharing/CopyActions";
 import { CreateLink } from "../sharing/CreateLink";
+import { GiveSheet } from "../sharing/GiveSheet";
 import { SendToPerson } from "../sharing/SendToPerson";
 import { ShareDest } from "../sharing/ShareDest";
 import { ShareLink } from "../sharing/ShareLink";
@@ -81,6 +83,26 @@ export function ShareSheet(props: {
     mode: data?.mode,
     hostedOff: data?.hostedOff,
   };
+  if (data?.pages) {
+    return (
+      <GiveSheet
+        key={id}
+        id={id}
+        title={props.title}
+        note={props.note}
+        linkQuery={props.linkQuery}
+        version={props.version}
+        latest={props.latest}
+        here={here}
+        data={data}
+        error={error}
+        onChanged={load}
+        onConnected={onConnected}
+        onClose={props.onClose}
+        pollMs={props.pollMs ?? 2000}
+      />
+    );
+  }
   // Until the answers arrive only the private link shows: it needs none of them.
   const rows = data ? shareRows(here, data.hosts, data.copies, lastUsed) : shareRows(here, [], []).slice(0, 1);
   const card = (r: ShareRow) => {
@@ -127,7 +149,7 @@ export function ShareSheet(props: {
     <Sheet visible title={`Share “${props.title}”`} onClose={props.onClose} testID="share-sheet">
       {props.version !== undefined && props.latest !== undefined && props.latest > 1 ? (
         <Text testID="share-version" style={[styles.line, styles.note, { color: colors.text2 }]}>
-          Sharing version {props.version} of {props.latest}
+          Version {props.version} of {props.latest}
         </Text>
       ) : null}
       {props.note ? (
@@ -135,7 +157,7 @@ export function ShareSheet(props: {
           {props.note}
         </Text>
       ) : null}
-      <SectionLabel inSheet>Where should the link live?</SectionLabel>
+      <SectionLabel inSheet>Publish</SectionLabel>
       {rows.map(card)}
       {error ? (
         <Note tone="error" testID="share-load-error">

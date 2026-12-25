@@ -383,17 +383,31 @@ describe("NoteScreen", () => {
     });
   });
 
-  it("says that a public link shows the note, when it takes new text, and updates it now", async () => {
+  it("doesn't call a note published while its page is switched off or ended", async () => {
+    const s = source();
+    s.server.note("t1", "one");
+    const copy = { id: "c1", audience: "public", state: "public", sync: "manual", version: 1, behind: 0 };
+    s.says.copies = [
+      { ...copy, off: true },
+      { ...copy, id: "c2", ended: true, ends_at: 1 },
+    ];
+    await show({ place: HOME.id, artifactId: "t1" }, s.place);
+    await waitFor(() => expect(s.server.calls.some((c) => c.path === "/api/v1/artifacts/t1/copies")).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("note-who")).not.toHaveTextContent("…"));
+    expect(screen.getByTestId("note-who")).not.toHaveTextContent(/Published/);
+  });
+
+  it("says that a public page shows the note, when it takes new text, and updates it now", async () => {
     const s = source();
     s.server.note("t1", "one");
     const copy = { id: "c1", audience: "public", state: "live", sync: "auto", version: 1, behind: 0 };
     s.says.copies = [{ ...copy, waits_until: Date.now() + 60_000 }];
     await show({ place: HOME.id, artifactId: "t1" }, s.place);
-    expect(await screen.findByText("Public link · updates 10 min after the last change")).toBeTruthy();
-    expect(screen.getByTestId("note-who")).toHaveTextContent("Public link");
+    expect(await screen.findByText("Published · updates 10 min after the last change")).toBeTruthy();
+    expect(screen.getByTestId("note-who")).toHaveTextContent("Published");
     s.says.copies = [copy];
     await fireEvent.press(screen.getByText("Update now"));
-    expect(await screen.findByText("Public link · up to date")).toBeTruthy();
+    expect(await screen.findByText("Published · up to date")).toBeTruthy();
     expect(s.server.calls.filter((c) => c.path === "/api/v1/copies/c1/update")).toHaveLength(1);
     expect(screen.queryByText("Update now")).toBeNull();
   });

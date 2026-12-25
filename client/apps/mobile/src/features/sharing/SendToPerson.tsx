@@ -1,9 +1,8 @@
-/** Share → Send to a person: one or several, by @handle or email, then the copies people have. Via shows only with a choice. */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+/** Share → Send a copy, on an older server: one or several, by @handle or email, then the copies people have. Via shows only with a choice. */
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   limitLine,
-  copiesNotSentLine,
   PeopleList,
   personCopies,
   personCopy,
@@ -11,12 +10,10 @@ import {
   sendCopies,
   sendLabel,
   sendVia,
-  copiesSentLine,
   viaChoice,
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
-import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -28,6 +25,7 @@ import { Text } from "../../ui/Text";
 import { CopyActions } from "./CopyActions";
 import { PeopleField } from "./PeopleField";
 import { ShareDest } from "./ShareDest";
+import { usePeopleSend } from "./usePeopleSend";
 
 export function SendToPerson(props: {
   id: string;
@@ -39,31 +37,20 @@ export function SendToPerson(props: {
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const { toast } = useShell();
   const { hosts, copies, left } = props.data;
   const [people] = useState(() => new PeopleList(readRecipient));
-  const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
-  const [failed, setFailed] = useState({ line: "", typed: "" });
   const [chosen, setHostId] = useState("");
-  const open = useRef(false);
-  useEffect(() => {
-    open.current = true;
-    return () => void (open.current = false);
-  }, []);
   const via = sendVia(props.here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
   const limit = limitLine(people, hostId, left);
-  async function send() {
-    const done = await sendCopies(client, people, { id: props.id, hostId, version: props.version });
-    if (!done) return;
-    props.onDone();
-    setFailed({ line: copiesNotSentLine(done), typed: people.getState().typed });
-    if (!done.failed.length) toast(copiesSentLine(done));
-    else if (!open.current) toast(copiesNotSentLine(done, true));
-  }
+  const { busy, empty, failed, send } = usePeopleSend(
+    people,
+    () => sendCopies(client, people, { id: props.id, hostId, version: props.version }),
+    props.onDone,
+  );
   return (
     <>
-      <SectionLabel inSheet>Send to a person</SectionLabel>
+      <SectionLabel inSheet>Send a copy</SectionLabel>
       <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
         <View style={styles.row}>
           <PeopleField people={people} label="Email or @handle" onSubmit={() => void send()} />
@@ -72,7 +59,7 @@ export function SendToPerson(props: {
             kind="primary"
             size="small"
             busy={busy}
-            disabled={!typed && !people.count()}
+            disabled={empty}
             onPress={() => void send()}
             testID="share-send"
           />
@@ -80,9 +67,9 @@ export function SendToPerson(props: {
         {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
         <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
         {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
-        {failed.line && !busy && (!typed || typed === failed.typed) ? (
+        {failed ? (
           <Note tone="error" testID="share-error">
-            {failed.line}
+            {failed}
           </Note>
         ) : null}
       </View>
