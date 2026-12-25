@@ -80,12 +80,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   install it, not only its checksum. The shell scripts need `openssl`. Releases before v0.3.5 have no signature and
   install only when you name one. [SECURITY.md](SECURITY.md#supply-chain) has the details.
 - Server: `cadenza-server owner remove-passkeys` lets the owner back in after losing every passkey. It says how the owner signs in now, and it never leaves them without a way in.
-- Server, Web: an admin somebody reported no longer sees who sent the report or what they wrote, while another admin can handle it. The report says so in their list.
+- Server, Web: an admin somebody reported no longer sees who sent the report or what they wrote, while another admin can handle it, nor the note of the admin who decided it. The report says so in their list, and isn't counted as theirs to decide.
 - Server, Web: a report about a public page keeps its title, summary and version as they were, and since when, so admins can compare. It also says when the reporter had an older version open.
 - Server, Web: a report keeps the longest canvas whole. The admin's list shows the beginning and **Show all of it**, and says since when with day and time.
 - An admin who opens a report about a copy sent to a person sees whether the copy is still as it was reported, was changed
   by its sender since (with its present text), or is gone. Only the admin handling the report sees this, while it is open.
 - Server, Web: a reason for **Block and report** or **Report** may hold 1,000 characters in every language. A longer one is refused before anybody is blocked, instead of losing its end.
+- Web, Phone: a reason that is too long stays as you typed it, with a message that says how long it is. The field used to cut it at the end without a word, some emoji and rare characters after 500.
 - Server: when your open report about something already holds several long reasons, a further one that doesn't fit is refused with a message. It was left out before, though the app said "Reported". With **Block and report**, nobody is blocked then.
 - Server: deciding a report the same way twice, in two tabs or by two admins, also at the same moment, is no longer an error, and nobody is told or suspended twice. A different decision says where the report stands.
 - Server, Web, Phone: suspending an account also closes what people have open of the things it shared with them. When the suspension ends, it all comes back.
