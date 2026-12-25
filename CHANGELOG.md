@@ -26,6 +26,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   of being cut off.
 - Phone: quiet text on tinted cards, in form fields and on disabled buttons is easier to read, in light and dark.
 - Web: the Preview of a canvas shows a picture attached a moment ago as soon as the draft is saved.
+- Web, Phone: a computer you haven't used for long is "seen 2026-01-05", not "seen 2026-01-05 ago".
+- Server: a shared page names the server once for a sender without a name.
 
 ### For admins and self-hosters
 
@@ -44,6 +46,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: importing an account stores four files at a time, so a large one into S3 is done sooner.
 - Server: after an import, a question and its reasons are drawn as they were asked. A code block left open no longer swallows the reasons.
 - Server: an account moved to another server still shows which artifacts came from a file, and from whom. A server older than this one refuses such an export and says to upgrade first.
+- Server: `install-server.sh` says "Started" only once the server answers. If the server did not start, the installer ends with an error, where the log is and how to start it again.
+- Server: the installer says why when the service could not be set up or restarted, and asks only the server it installed, whatever `CADENZA_ADDR` is in your shell.
+- Server: `up.sh` repairs a `.env` whose ports are empty, as 0.3.2 could leave it: it writes the ports the server already uses (24680 and 24681) and completes its addresses.
+- Server: `up.sh` changes its `.env` whole or not at all. A full disk or a stop in the middle no longer empties it, and no copy of its passwords is readable by others.
+- Server: `cadenza-server upgrade` says that the new version is running only once that version answers. If it doesn't within 30 seconds, the command fails and names the log and the way back to the version before.
+- For contributors: a phone test shares a file from Android's Files app into Cadenza, with the app open and closed (#70).
 
 ### Agents and the CLI
 
