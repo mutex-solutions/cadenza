@@ -14,7 +14,7 @@ func (b *sqlBuilder) starred(owner string) string {
 }
 
 func (b *sqlBuilder) starredIDs(owner string) string {
-	return "SELECT st.artifact_id FROM stars st WHERE st.owner_id = " + b.arg(owner)
+	return "SELECT st.artifact_id FROM stars st WHERE st.owner_id = " + b.same(owner)
 }
 
 // needsYou is whether the artifact waits on the owner: an open question, or
@@ -26,13 +26,13 @@ func (b *sqlBuilder) needsYou(owner string, now int64) string {
 }
 
 func (b *sqlBuilder) wantsReadIDs(owner string, now int64) string {
-	return "SELECT ar.artifact_id FROM access_requests ar WHERE ar.owner_id = " + b.arg(owner) +
-		" AND ar.status = '" + permissiondomain.RequestOpen + "' AND ar.expires_at > " + b.arg(now)
+	return "SELECT ar.artifact_id FROM access_requests ar WHERE ar.owner_id = " + b.same(owner) +
+		" AND ar.status = '" + permissiondomain.RequestOpen + "' AND ar.expires_at > " + b.same(now)
 }
 
 // anyOf is whether the artifact is one of ids, for a query that asks it of
 // the whole library: with no ids at all, as is usual, a row costs no lookup.
-// ids is called twice, for its arguments.
+// ids is called twice; its values are bound once (see same).
 func anyOf(ids func() string) string {
 	return "(EXISTS (" + ids() + ") AND t.id IN (" + ids() + "))"
 }
@@ -43,7 +43,7 @@ func anyOf(ids func() string) string {
 // it shows every explicit choice that lets agents in, even one the level
 // already allows.
 func (b *sqlBuilder) readable(owner string) string {
-	return "(t.id IN (SELECT g.artifact_id FROM grants g WHERE g.owner_id = " + b.arg(owner) + ")" +
-		" OR t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE aa.owner_id = " + b.arg(owner) +
+	return "(t.id IN (SELECT g.artifact_id FROM grants g WHERE g.owner_id = " + b.same(owner) + ")" +
+		" OR t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE aa.owner_id = " + b.same(owner) +
 		" AND aa.rule IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "')))"
 }

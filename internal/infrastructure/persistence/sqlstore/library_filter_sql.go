@@ -33,6 +33,8 @@ func (b *sqlBuilder) byteOrderArg(v string) string {
 type sqlBuilder struct {
 	d    Dialect
 	args []any
+	// said is the number of each value written with same.
+	said map[any]int
 }
 
 func (b *sqlBuilder) arg(v any) string {
@@ -40,7 +42,22 @@ func (b *sqlBuilder) arg(v any) string {
 	return "?"
 }
 
-// finish numbers the marks for Postgres ($1, $2, …). A ? inside a quoted
+// same is the mark of a value the query names in many places, such as the
+// owner: it is bound once and later named by its number (?3), which both
+// engines read. So a long query stays under the engine's limit of arguments.
+func (b *sqlBuilder) same(v any) string {
+	if n, ok := b.said[v]; ok {
+		return "?" + strconv.Itoa(n)
+	}
+	if b.said == nil {
+		b.said = map[any]int{}
+	}
+	b.said[v] = len(b.args) + 1
+	return b.arg(v)
+}
+
+// finish numbers the marks for Postgres ($1, $2, …). A mark that has its
+// number already (see same) keeps it. A ? inside a quoted
 // string or name ('…' or "…", with doubled quotes inside) is text, not a
 // mark, and is left as it is. Values always go in through arg, so the
 // only ? in such quotes is one written into the query by hand.
@@ -50,8 +67,9 @@ func (b *sqlBuilder) finish(sql string) string {
 	}
 	var out strings.Builder
 	n := 0
-	var quote rune // the quote we are inside, or 0
-	for _, c := range sql {
+	var quote byte // the quote we are inside, or 0
+	for i := 0; i < len(sql); i++ {
+		c := sql[i]
 		switch {
 		case quote != 0:
 			// A doubled quote closes and reopens: the state is right either way.
@@ -61,17 +79,21 @@ func (b *sqlBuilder) finish(sql string) string {
 		case c == '\'' || c == '"':
 			quote = c
 		case c == '?':
+			out.WriteByte('$')
+			if i+1 < len(sql) && sql[i+1] >= '0' && sql[i+1] <= '9' {
+				continue // a mark with its number, written by same
+			}
 			n++
-			out.WriteString("$" + strconv.Itoa(n))
+			out.WriteString(strconv.Itoa(n))
 			continue
 		}
-		out.WriteRune(c)
+		out.WriteByte(c)
 	}
 	return out.String()
 }
 
 func (b *sqlBuilder) base(owner string, archived bool) string {
-	w := "t.owner_id = " + b.arg(owner)
+	w := "t.owner_id = " + b.same(owner)
 	if !archived {
 		w += " AND t.status <> '" + librarydomain.ThreadArchived + "'"
 	}
@@ -151,7 +173,7 @@ func (b *sqlBuilder) placeMatch(owner string, p librarydomain.PlaceMatch) string
 		return w
 	}
 	// Marks in text order: the owner, then the agents, then the repos.
-	w += " OR t.session_id IN (SELECT ss.id FROM agent_sessions ss WHERE ss.owner_id = " + b.arg(owner) + " AND ("
+	w += " OR t.session_id IN (SELECT ss.id FROM agent_sessions ss WHERE ss.owner_id = " + b.same(owner) + " AND ("
 	var by []string
 	if len(p.Agents) > 0 {
 		by = append(by, "ss.agent IN ("+b.list(p.Agents)+")")
@@ -198,7 +220,7 @@ func (b *sqlBuilder) indexMatch(owner string, parts []string) string {
 	}
 	conds := make([]string, len(parts))
 	for i, p := range parts {
-		conds[i] = "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.arg(owner) + " AND " + SearchVector +
+		conds[i] = "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.same(owner) + " AND " + SearchVector +
 			" @@ CAST(" + b.arg("'"+p+"':*") + " AS tsquery))"
 	}
 	return "(" + strings.Join(conds, " AND ") + ")"
