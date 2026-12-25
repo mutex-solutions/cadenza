@@ -40,6 +40,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: a reload draws only the library rows that changed, and a row's picture no longer goes blank for a moment. A picture that failed is tried again with the next reload.
 - Web, Phone: on a first load the sessions of a library get their rows together, and one slow session no longer holds back the others.
 - Phone: Back returns to where a fast fling stopped in the library.
+- Phone: pulling the library down without a connection ends with "Can't reach" and the source's name. "Up to date" shows only when every server answered.
+- Phone: a source is called Local or Public only once its server has said which. A Public one was called Local until then.
+- Phone: the library goes on loading by itself when a page lands in folded sessions, as on the web. Work older than three days waits for you.
+- Phone: starring from a row's menu says "Starred" or "Unstarred", or that it did not work.
+- Web, Phone: when no answer comes after you star something, the message says that it may have gone through, and of several quick taps on the phone the last one counts.
+- Phone: with a screen reader, Back from an artifact returns to the row you opened.
+- Phone: with large text, a library row's note and the headings wrap instead of being cut.
 - Phone: switching between light and dark changes the page in place: it no longer jumps to the top or closes Contents, and a web address in a diagram can still be copied.
 
 ### For admins and self-hosters
@@ -76,6 +83,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: text with line breaks that the browser puts in by itself under a long canvas no longer joins two lines further up.
 - Web, Phone: a double click or double tap on Checklist, or on Show in a strip, no longer presses the button that takes its place.
 - Phone: Show more can't bring rows back after you signed out of their source.
+- Phone: a search that finds only a draft or a note no longer says "Nothing matches" under it.
+- Phone: Star in an artifact's own menu no longer says "Starred" when the server refused.
 
 ## v0.3.6
 
