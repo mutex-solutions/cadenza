@@ -26,6 +26,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   no longer listed in `checksums.txt`. [SECURITY.md](SECURITY.md#supply-chain) says how to check them.
 - For contributors: `scripts/e2e-together.sh` tests several agents, browsers and older CLIs on one server, on SQLite and
   Postgres.
+- For contributors: `scripts/upgrade-rehearsal.sh <commit>` rehearses the upgrade of a used server, kills it inside each
+  migration and tries the way back, on SQLite and Postgres.
 - Web and phone: answers and comments you haven't sent, and canvas text that isn't saved, are still there after you close
   the app or the tab. Only you find them again, on the server you wrote them for. Signing out deletes them.
 - Web and phone: canvas text that couldn't be saved saves itself when the connection is back, also after the editor or the

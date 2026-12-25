@@ -114,6 +114,12 @@ CADENZA_E2E_PREBUILT=1 scripts/e2e-together.sh --repeat-each 10  # look for race
   that brings the part adds it to the list in `next.ts`; a server that names the part in its `features` without
   that fails `waiting.spec.ts`. `CADENZA_E2E_JOINED=editing` runs them on another build.
 
+## The upgrade of a used server
+
+`scripts/upgrade-rehearsal.sh <commit>` fills the released server, replaces it with the commit's and compares what
+everybody sees, on SQLite and on Postgres. It also kills the server inside each migration and tries the way back.
+[tools/rehearsal](../../tools/rehearsal/README.md) says what it tries and what to do with a difference.
+
 ## The phone
 
 `scripts/modes/android.sh [app.apk] [flow ...]` runs the Maestro flows in `client/apps/mobile/e2e` against the Local
