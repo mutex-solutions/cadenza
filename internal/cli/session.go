@@ -53,7 +53,7 @@ func (a *App) resolveSession(f *flags) (agentSession, error) {
 			WithFix("run `" + opencodeSetup + "`, then quit OpenCode and start it again; or pass --session <your session id> and --agent-name opencode, the same each time")
 	}
 	return agentSession{}, kernel.Invalid("no agent session id found").
-		WithFix("pass --session <your session id> and --agent-name <your name>, the same each time, or set CADENZA_SESSION and CADENZA_AGENT; Claude Code, Codex, Gemini and DeepSeek Harness set one automatically, OpenCode after `cadenza setup`")
+		WithFix("pass --session <your session id> and --agent-name <your name>, the same each time (by hand, for example: --session my-notes --agent-name me), or set CADENZA_SESSION and CADENZA_AGENT; Claude Code, Codex, Gemini and DeepSeek Harness set one automatically, OpenCode after `cadenza setup`")
 }
 
 func detectAgent(getenv func(string) string) string {

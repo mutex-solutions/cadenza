@@ -1,0 +1,43 @@
+import { act, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { DeviceWaits } from "./DeviceWaits.tsx";
+
+const phone = { id: "d1", name: "Pixel 9", code: "482 193", kind: "phone", requested_at: 0 };
+
+function open(mode: string, first: object[] = []) {
+  let requests = first;
+  const { services, f } = makeServices({
+    "GET /api/v1/version": () => ({ body: { mode } }),
+    "GET /api/v1/trusted-devices/requests": () => ({ body: { requests } }),
+  });
+  renderWith(<DeviceWaits />, services);
+  return { asked: () => f.of("GET", "/api/v1/trusted-devices/requests").length, now: (r: object[]) => (requests = r), f };
+}
+
+describe("a device that waits for approval", () => {
+  it("is named over the library, with the way to approve it", async () => {
+    open("local", [phone]);
+    expect((await screen.findByRole("status")).textContent).toContain("Pixel 9 waits for your approval.");
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/settings/clients");
+  });
+
+  it("shows when you come back to the library after pressing Connect elsewhere, and goes once answered", async () => {
+    const t = open("local");
+    await waitFor(() => expect(t.asked()).toBe(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    t.now([phone, { ...phone, id: "d2" }]);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect((await screen.findByRole("status")).textContent).toContain("2 devices wait for your approval.");
+    t.now([]);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("is not asked for on a Public server", async () => {
+    const t = open("public", [phone]);
+    await waitFor(() => expect(t.f.of("GET", "/api/v1/version")).toHaveLength(1));
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(t.asked()).toBe(0);
+  });
+});

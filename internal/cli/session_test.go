@@ -58,6 +58,9 @@ func TestNoSessionNamesTheAgentsThatSetOne(t *testing.T) {
 	if !errors.As(err, &ke) || !strings.Contains(ke.Fix, "Claude Code, Codex, Gemini and DeepSeek Harness set one automatically, OpenCode after `cadenza setup`") {
 		t.Errorf("got %v", err)
 	}
+	if ke != nil && !strings.Contains(ke.Fix, "for example: --session my-notes --agent-name me") {
+		t.Errorf("no example for a person typing it: %s", ke.Fix)
+	}
 }
 
 // OpenCode sets OPENCODE for its commands but no session id: without the

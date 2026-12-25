@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { dayLabel } from "@cadenza/app-state/web";
-import type { Invite, InviteOutput } from "@cadenza/app-transport/api";
+import type { Invite, InviteOutput, SigninSettings } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useLatest } from "../../app/useLatest.ts";
+import { Link } from "../../app/router.tsx";
+import { EmailSetup } from "./EmailSetup.tsx";
 import { InviteReceipt } from "./InviteReceipt.tsx";
 import { InviteForm } from "./InviteForm.tsx";
 
@@ -28,6 +30,10 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
     );
   }, [client, begin]);
   useEffect(load, [load]);
+  // When they can't be read, the form is there and the server says what is missing.
+  const [signin, setSignin] = useState<SigninSettings | null>(null);
+  useEffect(() => void client.call("signin-settings").then(setSignin, () => undefined), [client]);
+  const noCode = !!signin && (!signin.email_link || (!!signin.sso?.on && !!signin.sso.only));
   const update = useAction(async (i: Invite, resend: boolean) => {
     setDone("");
     try {
@@ -59,14 +65,23 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
         </h2>
         <div className="set-cells">
           <div className="set-form">
-            <InviteForm
-              owner={owner}
-              onSent={(invite) => {
-                setSent({ invite, resent: false });
-                setDone("");
-                load();
-              }}
-            />
+            {signin && !signin.mail_ready ? (
+              <EmailSetup />
+            ) : noCode ? (
+              <p>
+                Invites need the sign-in method Email code, which is off. Turn it on under{" "}
+                <Link to="/admin/signin">Sign-up and sign-in</Link>, then invite people here.
+              </p>
+            ) : (
+              <InviteForm
+                owner={owner}
+                onSent={(invite) => {
+                  setSent({ invite, resent: false });
+                  setDone("");
+                  load();
+                }}
+              />
+            )}
           </div>
         </div>
       </section>

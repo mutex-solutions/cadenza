@@ -85,6 +85,9 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
       testID="question-sheet"
       footer={recommended || approvals.open || qs.waiting ? footer : undefined}
     >
+      {qs.canQueue && qs.asked.some((a) => a.state === "open") ? (
+        <Text style={[styles.none, { color: colors.text2 }]}>{questionWords.queueHint}</Text>
+      ) : null}
       {qs.waiting ? <SectionLabel inSheet>{questionWords.waiting}</SectionLabel> : null}
       {waiting.map((a) => (
         <WaitingRow

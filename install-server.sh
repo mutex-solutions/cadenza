@@ -8,7 +8,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --yes
 #
-# Options (without --yes it asks for anything not given):
+# Options (without --yes it asks for what is not given, but never about the database and the file storage):
 #   --db sqlite|postgres     database (default sqlite, in the data folder)
 #   --postgres-url URL       the postgres:// URL (or set CADENZA_DATABASE)
 #   --storage disk|s3        where uploaded files live (default disk, in the data folder)
@@ -21,7 +21,9 @@
 #   --port N                 the port the server listens on (default: a free one, picked on the first
 #                            start and kept). Never asked. On an existing install it changes only the port.
 #   --data-dir DIR           where the server keeps its files
-#   --service / --no-service run it as a user service, started now and at login (default with --yes: yes)
+#   --service / --no-service run it as a user service, started now and at login (default with --yes: yes).
+#                            Without a systemd user session (a container, WSL) it runs in the background
+#                            until the computer or container stops.
 #   --cli / --no-cli         install the cadenza CLI if it is missing, pair it with this server (no
 #                            approval step: the server's console key never leaves this computer) and
 #                            run `cadenza setup` for your agents (default with --yes: yes). When no
@@ -132,7 +134,7 @@ main() {
   keep_update_check
   say_update_check
 
-  if [ -z "$service" ] && [ "$upgrading" = 1 ] && has_service; then
+  if [ -z "$service" ] && [ "$upgrading" = 1 ] && { has_service || [ -n "$(background_pid)" ]; }; then
     service=1
   fi
   if [ -z "$service" ]; then
@@ -404,8 +406,8 @@ choose_database() {
   pg_url=${pg_url-$(saved CADENZA_DATABASE "${CADENZA_DATABASE:-}")}
   if [ -z "$db" ]; then
     if [ -n "$pg_url" ]; then db=postgres; else
-      ans=$(ask "Database: 1) SQLite in the data folder (simple)  2) Postgres  [1]" "1")
-      case "$ans" in 2|p*|P*) db=postgres ;; *) db=sqlite ;; esac
+      db=sqlite
+      info "Database: SQLite, in the data folder. For Postgres, run this with --db postgres."
     fi
   fi
   case "$db" in
@@ -428,8 +430,8 @@ choose_storage() {
   s3_secret=${s3_secret-$(saved CADENZA_S3_SECRET_KEY "${CADENZA_S3_SECRET_KEY:-}")}
   if [ -z "$storage" ]; then
     if [ -n "$s3_bucket" ]; then storage=s3; else
-      ans=$(ask "Files: 1) on disk in the data folder (simple)  2) S3 object storage  [1]" "1")
-      case "$ans" in 2|s*|S*) storage=s3 ;; *) storage=disk ;; esac
+      storage=disk
+      info "Files: on disk, in the data folder. For S3 object storage, run this with --storage s3."
     fi
   fi
   case "$storage" in
@@ -593,12 +595,59 @@ install_service() {
   if [ "$os" = darwin ]; then
     install_launchd
   elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    stop_background # from an install before there was a session
     install_systemd
   else
-    info "No systemd user session here; start the server yourself:"
-    printf '    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
+    install_background
+  fi
+}
+
+# install_background runs the server without a service manager, where there is
+# no systemd user session: in a container, or WSL without systemd. The file
+# server.pid beside the settings names its process, for the next update and
+# --uninstall.
+install_background() {
+  info "No systemd user session here, so the server runs in the background and does not start again by itself."
+  stop_background
+  if answers; then
+    info "A server that was started by hand runs already. Stop it and start it again to run this version."
+    started=1
+    show_address
     return 0
   fi
+  log="$config_dir/server.log"
+  (umask 077 && : >>"$log")
+  # shellcheck disable=SC2016 # sh -c expands them
+  as_service sh -c 'nohup "$0" serve >>"$1" 2>&1 </dev/null & echo $! >"$2"' "$install_dir/$BINARY" "$log" "$config_dir/server.pid"
+  again="set -a; . \"$env_file\"; set +a; nohup \"$install_dir/$BINARY\" serve >>\"$log\" 2>&1 & echo \$! >\"$config_dir/server.pid\""
+  if wait_service "server in the background" background_pid "$log" "$again"; then
+    info "After a restart of this computer or container, start it again: $again"
+    show_address
+  fi
+}
+
+# background_pid prints the process install_background started, while it still
+# runs: another program may have its number later.
+background_pid() {
+  pid_file="$config_dir/server.pid"
+  [ -f "$pid_file" ] || return 0
+  bg=$(sed -n 's/^\([1-9][0-9]*\)$/\1/p' "$pid_file")
+  if [ -n "$bg" ] && tr '\0' ' ' 2>/dev/null <"/proc/$bg/cmdline" | grep -qF "$install_dir/$BINARY serve"; then printf '%s' "$bg"; fi
+}
+
+# stop_background ends that process and waits until its database is free.
+stop_background() {
+  bg_was=$(background_pid)
+  if [ -n "$bg_was" ]; then
+    kill "$bg_was" 2>/dev/null || true
+    i=0
+    while [ -n "$(background_pid)" ] && [ $i -lt 40 ]; do
+      i=$((i + 1))
+      sleep 0.5 2>/dev/null || sleep 1
+    done
+    [ -z "$(background_pid)" ] || err "the server (process $bg_was) does not stop; stop it, then run this again"
+  fi
+  rm -f "$config_dir/server.pid"
 }
 
 # wait_service says that the service $1 started only once the server answers.
@@ -881,6 +930,12 @@ do_uninstall() {
       systemctl --user daemon-reload >/dev/null 2>&1 || true
       info "Removed the systemd user service."
     fi
+    if [ -n "$(background_pid)" ]; then
+      stop_background
+      found=1
+      info "Stopped the server that ran in the background."
+    fi
+    rm -f "$config_dir/server.pid"
   fi
   if [ -f "$install_dir/$BINARY" ]; then
     rm -f "$install_dir/$BINARY"
@@ -894,7 +949,7 @@ do_uninstall() {
       ""|/|"$HOME"|"$HOME/") dir="" ;;
       *) delete_data; info "Deleted the server's data in $dir" ;;
     esac
-    rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told"
+    rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told" "$config_dir/server.log"
     info "Deleted the settings in $config_dir"
     [ -z "$dir" ] || remove_empty "$dir"
     [ "$dir" = "$config_dir" ] || remove_empty "$config_dir"

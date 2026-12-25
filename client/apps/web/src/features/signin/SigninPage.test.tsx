@@ -91,6 +91,20 @@ describe("sign-in page", () => {
     trustedDevicePref.set("");
   });
 
+  it("gives the whole command that approves it on the server, with and without Docker", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+      "POST /api/v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "KQ7-4XM", secret: "s", expires: 0 } }),
+      "POST /api/v1/trusted-devices/requests/d1/poll": () => ({ body: { status: "pending" } }),
+      "POST /api/v1/trusted-devices/requests/d1/cancel": () => ({ body: {} }),
+    });
+    renderWith(<SigninPage onDone={() => {}} here={false} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect this browser" }));
+    expect(await screen.findByText("cadenza-server device approve KQ7-4XM")).toBeTruthy();
+    expect(screen.getByText("docker compose exec cadenza /cadenza-server device approve KQ7-4XM")).toBeTruthy();
+  });
+
   it("signs in with a code from a signed-in device in Public mode, as the same install each time", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/auth/methods": () => ({ body: methods }),

@@ -28,7 +28,32 @@ function setup(emailed: boolean) {
   });
 }
 
+const settings = { passkey: true, email_link: true, password: false, mail_ready: true };
+const withSettings = (s: object) =>
+  makeServices({
+    "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+    "GET /api/v1/auth/settings": () => ({ body: { ...settings, ...s } }),
+  }).services;
+
 describe("Admin → Invites", () => {
+  it("says which settings email needs, and where, instead of a form that can't work", async () => {
+    renderWith(<InvitesSection owner />, withSettings({ mail_ready: false }));
+    const lines = await screen.findByText(/CADENZA_SMTP_URL=/);
+    expect(lines.textContent).toContain("CADENZA_SMTP_FROM='Cadenza <cadenza@example.com>'");
+    expect(screen.getByText("~/.config/cadenza-server/env")).toBeTruthy();
+    expect(screen.getByText("compose.override.yml")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  });
+
+  it.each([
+    ["Email code is off", { email_link: false }],
+    ["only company SSO signs in", { sso: { on: true, only: true } }],
+  ])("sends you to the sign-in methods when %s", async (_, s) => {
+    renderWith(<InvitesSection owner />, withSettings(s));
+    expect((await screen.findByRole("link", { name: "Sign-up and sign-in" })).getAttribute("href")).toBe("/admin/signin");
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  });
+
   it("shows a local error for an invalid email without sending", () => {
     const { services, f } = setup(false);
     renderWith(<InvitesSection owner />, services);

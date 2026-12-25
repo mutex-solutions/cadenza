@@ -4,6 +4,7 @@ import type { Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
+import { PasswordNote } from "./PasswordNote.tsx";
 import { TermsCheck } from "./TermsCheck.tsx";
 
 type Legal = Output<"version">["legal"];
@@ -55,9 +56,10 @@ export function Login({ setup, tokenNeeded = false, legal, onDone }: LoginProps)
     <AuthPage title={setup ? "Set your password" : S.signin.title} fine={<LegalLinks legal={legal} />}>
       <p className="auth-lede">
         {setup
-          ? "This is a new Cadenza server. Choose the password you'll use to sign in. Only you can see what your agents show."
+          ? "This is a new Cadenza server. Choose the owner's password. Only you can see what your agents show."
           : "Enter your Cadenza password."}
       </p>
+      {setup && <PasswordNote elsewhere={tokenNeeded} />}
       <form className="form" onSubmit={submit} noValidate>
         <TextField
           id="pw"
@@ -92,7 +94,7 @@ export function Login({ setup, tokenNeeded = false, legal, onDone }: LoginProps)
             onChange={(e) => setToken(e.target.value)}
             hint={
               tokenNeeded
-                ? "Needed here. It starts cz_setup_ and is in the server's log (with Docker: docker logs and the container's name). On the server, cadenza-server address shows it too."
+                ? "Needed here. It starts cz_setup_ and is in the server's log. With Docker: docker compose logs cadenza, in the folder with the stack. Without: cadenza-server address, on the server."
                 : "Not needed here: this page is open on the server's own computer."
             }
           />

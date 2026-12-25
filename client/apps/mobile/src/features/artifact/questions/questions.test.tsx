@@ -270,6 +270,12 @@ describe("your own words", () => {
     expect(screen.getByRole("tab", { name: /Version 1/ }).props.accessibilityState.selected).toBe(true);
   });
 
+  it("say in the list what Add to queue and Skip do, while a question is open", async () => {
+    await openArtifact(asking([ask("a"), ask("b")]), {}, ["questions"]);
+    await press("question-list");
+    expect(within(screen.getByTestId("question-sheet")).getByText(/until you press Send all\. Skip tells the agent/)).toBeTruthy();
+  });
+
   it("can't change while they are on their way, and sending closes only its own sheet", async () => {
     let done: (v: unknown) => void = () => undefined;
     await openArtifact(asking([ask("a"), ask("b")]), { answer: () => new Promise((ok) => (done = ok)) });

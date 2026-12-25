@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 
 	"rsc.io/qr"
@@ -134,7 +135,25 @@ func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
 	}
 	printSetup(w, c, setupToken, running)
 	printPairing(w, c, phone, vpn)
+	printDataFolder(w, c)
 	fmt.Fprintln(w)
+}
+
+// printDataFolder names the folder with everything the server keeps. In a
+// container it is a volume, which the folder inside doesn't tell.
+func printDataFolder(w io.Writer, c Config) {
+	if c.container || c.DataDir == "" {
+		return
+	}
+	full, err := filepath.Abs(c.DataDir)
+	if err != nil {
+		full = c.DataDir
+	}
+	fmt.Fprintf(w, "\nData folder: %s\n", full)
+	if !filepath.IsAbs(c.DataDir) {
+		fmt.Fprintln(w, "Start the server from this same folder each time: from another one it begins as a new, empty server.\n"+
+			"To start it from anywhere, set CADENZA_DATA_DIR to the data folder above.")
+	}
 }
 
 func printPairing(w io.Writer, c Config, phone, vpn string) {

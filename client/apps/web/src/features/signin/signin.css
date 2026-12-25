@@ -56,6 +56,11 @@
 .ob-code b {
   font-weight: inherit;
 }
+.connect-browser .cmd-line {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 
 /* The owner's way in under SSO only: room between its note and the first button. */
 .auth .owner-note + .btn {

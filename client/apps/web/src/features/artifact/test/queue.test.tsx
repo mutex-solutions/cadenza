@@ -5,6 +5,7 @@ import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import { questionWords } from "@cadenza/app-state";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { forgetWords } from "../../../app/unsentWords.ts";
+import { answeredBeforePref } from "../cards/QueueHint.tsx";
 import { settle } from "../../sharing/useSettled.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
 
@@ -30,6 +31,21 @@ async function openList() {
   fireEvent.click(within(await bar()).getAllByRole("button", { name: /left|waiting/ })[0]!);
   return screen.findByRole("dialog", { name: "Questions" });
 }
+
+describe("what Add to queue and Skip do", () => {
+  const line = /keeps your answer here until you press Send all\. Skip tells the agent/;
+
+  it("is said under the first question, and no more once you used one", async () => {
+    answeredBeforePref.set(false);
+    openArtifact(view([ask(1), ask(2)]), version);
+    expect(await screen.findByText(line)).toBeTruthy();
+    await queueOne();
+    await goOn();
+    expect(screen.getByText("Question 2?")).toBeTruthy();
+    expect(screen.queryByText(line)).toBeNull();
+    answeredBeforePref.set(false);
+  });
+});
 
 describe("the queue", () => {
   it("sends nothing until Send all, then everything in one call", async () => {

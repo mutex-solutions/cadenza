@@ -17,10 +17,27 @@ describe("ServerMode", () => {
     expect(screen.queryByText(/No login|share host/)).toBeNull();
     expect(screen.getByRole("radio", { name: "Local" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Public" }));
+    const confirm = screen.getByRole("dialog", { name: "Switch to Public mode?" });
+    expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
+    // This server has no email: what invites need is said before the switch.
+    expect(confirm.textContent).toContain("CADENZA_SMTP_URL=");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Public" }));
     expect(await screen.findByText(/You invite them, and each signs in/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/server/mode")[0]?.body).toEqual({ mode: "public" });
     expect(screen.getByRole("radio", { name: "Public" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("https://cadenza.example.com")).toBeTruthy();
+  });
+
+  it("leaves the mode alone when you cancel, and asks for no email settings a server has", async () => {
+    const { services, f } = makeServices({ "GET /api/v1/server/mode": () => ({ body: { ...mode("local"), email: true } }) });
+    renderWith(<ServerMode />, services);
+    fireEvent.click(await screen.findByRole("radio", { name: "Public" }));
+    const confirm = screen.getByRole("dialog", { name: "Switch to Public mode?" });
+    expect(confirm.textContent).not.toContain("CADENZA_SMTP");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Local" }).getAttribute("aria-checked")).toBe("true");
+    expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
   });
 
   it("has no switch when CADENZA_MODE sets it", async () => {

@@ -72,7 +72,8 @@ approved on a Local server.
 
 With company sign-in only, press **Owner sign-in** on the sign-in page first.
 
-On a Local server, `cadenza-server device approve <code>` also lets a browser or phone in again.
+On a Local server, `cadenza-server device approve <code>` also lets a browser or phone in again. With Docker
+Compose, run `docker compose exec cadenza /cadenza-server device approve <code>` in the folder with the stack.
 
 ## Update the server
 

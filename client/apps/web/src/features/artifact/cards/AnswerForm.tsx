@@ -19,6 +19,7 @@ import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import type { Notify } from "../notify.ts";
 import { useAnswers } from "./answers.ts";
 import { ChoiceList, type Choice } from "./ChoiceList.tsx";
+import { answeredBeforePref, QueueHint } from "./QueueHint.tsx";
 
 const DECISIONS: readonly (Choice & { value: ProposalDecision })[] = [
   { value: "approve", label: questionWords.approve, hint: "a", shortcut: "a" },
@@ -102,11 +103,13 @@ export function AnswerForm({
       () => client.call("answer", { params: { id: q.id }, body: { ...body, ...(goes.session ? { session_id: goes.session } : {}) } }),
       notify.changed,
     );
-  const said = (out: ReplyOutput, done: string) =>
+  const said = (out: ReplyOutput, done: string) => {
+    answeredBeforePref.set(true);
     notify.done(done, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });
+  };
   const send = useAction(async () => {
     const body = { ...answerBody(q, words), ...(again ? { again } : {}) };
     const out = await sendWords(answers.whileSending(key, words), words, () => post(body));
@@ -158,6 +161,7 @@ export function AnswerForm({
         />
       )}
       <GoesTo goes={goes} />
+      {canQueue && !again && <QueueHint />}
       <div className="cz-send">
         {canQueue && !again ? (
           <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => void skip.run()}>

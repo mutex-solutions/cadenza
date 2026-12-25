@@ -289,6 +289,7 @@ guideCase(
     await expect(mode.getByRole("radio", { name: "Local" })).toBeChecked();
     await expect(page.getByText(/Only you, from this computer and your network/)).toBeVisible();
     await mode.getByRole("radio", { name: "Public" }).click();
+    await page.getByRole("dialog", { name: "Switch to Public mode?" }).getByRole("button", { name: "Switch to Public" }).click();
     await expect(mode.getByRole("radio", { name: "Public" })).toBeChecked();
     await expect(page.getByText(/Accounts for several people/)).toBeVisible();
     await expect(page.getByText("http://192.168.1.5:7380")).toBeVisible();

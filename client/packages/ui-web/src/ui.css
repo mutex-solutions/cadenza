@@ -70,8 +70,39 @@
   box-shadow: none;
   cursor: default;
 }
-.btn[aria-busy="true"] {
+.btn[aria-busy="true"],
+.linkbtn[aria-busy="true"] {
+  position: relative;
   cursor: progress;
+}
+/* The line along a button that works. A quick answer comes before it shows. */
+.btn-busy {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.btn-busy::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  height: 0.1875rem;
+  background: currentColor;
+  opacity: 0;
+  animation: btn-busy 0.9s ease-in-out 0.3s infinite alternate;
+}
+@keyframes btn-busy {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 1;
+    transform: translateX(150%);
+  }
 }
 @media (hover: hover) {
   .btn:hover:not(:disabled) {
@@ -941,5 +972,10 @@ html:has(main.auth):not([data-text-size]) {
     animation-iteration-count: 1 !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  /* A busy button says so without the movement. */
+  .btn-busy::after {
+    width: 100%;
+    opacity: 1;
   }
 }

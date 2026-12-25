@@ -42,6 +42,13 @@ describe("Button", () => {
     fireEvent.click(b);
     expect(click).not.toHaveBeenCalled();
   });
+
+  it("shows that it works while its action runs, and only then", () => {
+    const { container, rerender } = render(<Button busy>Save password</Button>);
+    expect(container.querySelector(".btn-busy")).toBeTruthy();
+    rerender(<Button>Save password</Button>);
+    expect(container.querySelector(".btn-busy")).toBeNull();
+  });
 });
 
 describe("TextField", () => {
