@@ -443,7 +443,7 @@ describe("sending the queue", () => {
       return ok(1);
     });
     await w.send(open);
-    expect(w.bodies[0]?.comments).toEqual([{ post_id: "p1", kind: "comment", text: "Why?", spot: line }]);
+    expect(w.bodies[0]?.comments).toEqual([{ post_id: "p1", send_id: kept!.id, kind: "comment", text: "Why?", spot: line }]);
     expect(commentsOf(s.read, "p1").map((c) => c.spot?.line)).toEqual([13]);
   });
 
