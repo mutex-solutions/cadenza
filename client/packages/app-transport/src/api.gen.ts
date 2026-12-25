@@ -36,6 +36,7 @@ export interface Account {
   id: string;
   email: string;
   name: string;
+  handle?: string;
   role: string;
   suspended: boolean;
   status: string;
@@ -46,6 +47,10 @@ export interface Account {
 
 export interface AccountDeleteInput {
   confirm: string;
+}
+
+export interface AccountHandleInput {
+  handle: string;
 }
 
 export interface AccountList {
@@ -632,6 +637,7 @@ export interface ErrorBody {
   request_id?: string;
   artifact_id?: string;
   reason?: string;
+  free?: string[];
   retry_after?: number;
 }
 
@@ -707,6 +713,15 @@ export interface FileURL {
   expires: number;
 }
 
+export interface FoundPerson {
+  id: string;
+  handle: string;
+  name: string;
+  known?: boolean;
+  was?: string;
+  was_until?: number;
+}
+
 export interface Grant {
   id: string;
   artifact_id: string;
@@ -780,6 +795,7 @@ export interface IncomingCopy {
   to?: string;
   content: CopyContent;
   origin: CopyOrigin;
+  as?: string;
 }
 
 export interface IncomingCopyOutput {
@@ -1066,6 +1082,11 @@ export interface NotificationSettingsChange {
   quiet?: QuietHoursChange;
 }
 
+export interface OldHandle {
+  handle: string;
+  until: number;
+}
+
 export interface OpenFileInput {
   file: FileRef;
   accept?: boolean;
@@ -1180,11 +1201,20 @@ export interface PendingPairingList {
   pending: PendingPairing[];
 }
 
+export interface PeopleFindQuery {
+  q?: string;
+}
+
+export interface PeopleFound {
+  people: FoundPerson[];
+}
+
 export interface PeopleInput {
   handle?: string;
   name?: string;
   email?: string;
   who_can_send?: string;
+  handle_seen?: boolean;
 }
 
 export interface PeopleSettings {
@@ -1195,6 +1225,13 @@ export interface PeopleSettings {
   contacts: Person[];
   blocked: Person[];
   sent_to: Person[];
+  people_field?: string;
+  suggested?: string;
+  suggested_from?: string;
+  ask_handle?: boolean;
+  handle_change_at?: number;
+  old_handles?: OldHandle[];
+  handle_taken?: string;
 }
 
 export interface Person {
@@ -1203,6 +1240,10 @@ export interface Person {
   name: string;
   server: string;
   looks_like?: string;
+  was?: string;
+  was_until?: number;
+  used_before?: string;
+  used_before_until?: number;
 }
 
 export interface PersonPage {
@@ -1269,6 +1310,7 @@ export interface PostView {
 export interface PublishDecisionInput {
   decision: string;
   version?: number;
+  as?: string;
 }
 
 export interface PublishDraftQuery {
@@ -1618,6 +1660,7 @@ export interface SendInput {
   host_id?: string;
   sync?: boolean;
   version?: number;
+  as?: string;
   send_id?: string;
 }
 
@@ -1729,6 +1772,7 @@ export interface SetupInput {
 export interface ShareDecisionInput {
   decision: string;
   reason?: string;
+  as?: string;
 }
 
 export interface ShareHost {
@@ -1886,6 +1930,13 @@ export interface SigninSettingsChange {
   email_link?: boolean;
   password?: boolean;
   sso?: SSOSettings;
+}
+
+export interface SourceHandle {
+  handle?: string;
+  suggested?: string;
+  suggested_from?: string;
+  server: string;
 }
 
 export interface Spot {
@@ -2381,6 +2432,8 @@ export const endpoints = {
   "account-remove": { method: "POST", path: "/api/v1/accounts/{id}/remove", auth: "owner" },
   /** Set one account's limits; 0 uses the server's default. */
   "account-quota": { method: "POST", path: "/api/v1/accounts/{id}/quota", auth: "owner" },
+  /** Take an account's handle away: nobody can have it here again, and the person gets another. */
+  "account-handle-remove": { method: "POST", path: "/api/v1/accounts/{id}/handle/remove", auth: "owner" },
   /** Invites not yet used. */
   "invites": { method: "GET", path: "/api/v1/invites", auth: "owner" },
   /** Invite someone by email. The link lasts 14 days. */
@@ -2397,7 +2450,7 @@ export const endpoints = {
   "account-report": { method: "GET", path: "/api/v1/admin/reports/{id}", auth: "owner" },
   /** Close a report: dismiss it, remove the copy or suspend the account. */
   "account-report-resolve": { method: "POST", path: "/api/v1/admin/reports/{id}/resolve", auth: "owner" },
-  /** What admins did: roles, suspensions, invites, quotas, reports and mode changes. */
+  /** What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. */
   "admin-log": { method: "GET", path: "/api/v1/admin/log", auth: "owner" },
   /** The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. */
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner" },
@@ -2435,6 +2488,8 @@ export const endpoints = {
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** Forget a share host. The copies on it stay until you remove them there. */
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner" },
+  /** How the people on a share host see you: your handle there, or the one kept for you. */
+  "share-host-handle": { method: "GET", path: "/api/v1/share-hosts/{id}/handle", auth: "owner" },
   /** Whether agents may make public links to what they can open, where, and whether you still have to be told. */
   "agent-publishing": { method: "GET", path: "/api/v1/agent-publishing", auth: "owner" },
   /** You saw the notice about what agents may publish: no device shows it again. */
@@ -2469,6 +2524,8 @@ export const endpoints = {
   "incoming-copy-update": { method: "POST", path: "/api/v1/incoming/copies/{id}", auth: "host-key" },
   /** Remove a copy this key made. */
   "incoming-copy-remove": { method: "DELETE", path: "/api/v1/incoming/copies/{id}", auth: "host-key" },
+  /** The handle of the host key's account here, or the one kept for it, to show before a send. */
+  "incoming-handle": { method: "GET", path: "/api/v1/incoming/handle", auth: "host-key" },
   /** Shared with you, and share requests from people you haven't accepted. */
   "shared": { method: "GET", path: "/api/v1/shared", auth: "owner" },
   /** An accepted copy with its content. */
@@ -2489,6 +2546,8 @@ export const endpoints = {
   "people": { method: "GET", path: "/api/v1/people", auth: "owner" },
   /** Change your handle, name, email or who can send to you. */
   "people-set": { method: "POST", path: "/api/v1/people", auth: "owner" },
+  /** Whom the people field offers: people you know, or everybody here with a live handle, as the server is set. At most 20, never an email. */
+  "people-find": { method: "GET", path: "/api/v1/people/find", auth: "owner" },
   /** Everything with one person: what you sent them and what they sent you. */
   "person": { method: "GET", path: "/api/v1/people/{id}", auth: "owner" },
   /** Always accept from this person. */
@@ -2666,6 +2725,7 @@ export interface EndpointTypes {
   "account-suspend": { input: AccountSuspendInput; output: void };
   "account-remove": { input: AccountDeleteInput; output: void };
   "account-quota": { input: AccountQuotaInput; output: void };
+  "account-handle-remove": { input: AccountHandleInput; output: void };
   "invites": { input: void; output: InviteList };
   "invite-create": { input: InviteInput; output: InviteOutput };
   "invite-revoke": { input: void; output: void };
@@ -2693,6 +2753,7 @@ export interface EndpointTypes {
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };
   "share-host-remove": { input: void; output: void };
+  "share-host-handle": { input: void; output: SourceHandle };
   "agent-publishing": { input: void; output: AgentPublishing };
   "agent-publishing-seen": { input: void; output: void };
   "agent-links": { input: void; output: SentCopyList };
@@ -2710,6 +2771,7 @@ export interface EndpointTypes {
   "incoming-copy": { input: IncomingCopy; output: IncomingCopyOutput };
   "incoming-copy-update": { input: IncomingCopy; output: IncomingCopyOutput };
   "incoming-copy-remove": { input: void; output: void };
+  "incoming-handle": { input: void; output: SourceHandle };
   "shared": { input: void; output: SharedList };
   "shared-copy": { input: void; output: SharedCopy };
   "shared-file": { input: void; output: FileURL };
@@ -2720,6 +2782,7 @@ export interface EndpointTypes {
   "shared-report": { input: ShareReportInput; output: void };
   "people": { input: void; output: PeopleSettings };
   "people-set": { input: PeopleInput; output: PeopleSettings };
+  "people-find": { input: void; output: PeopleFound };
   "person": { input: void; output: PersonPage };
   "person-always": { input: void; output: void };
   "person-always-remove": { input: void; output: void };
@@ -2744,6 +2807,7 @@ export interface EndpointQueries {
   "account-export-status": ExportQuery;
   "account-import": ImportQuery;
   "shared": SharedQuery;
+  "people-find": PeopleFindQuery;
 }
 
 export const QuestionOpen = "open";

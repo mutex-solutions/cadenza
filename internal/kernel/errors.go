@@ -39,6 +39,13 @@ const ReasonNotUploaded = "not_uploaded"
 // tells whether they meant it.
 const ReasonDeleted = "deleted"
 
+// ReasonHandleNotFree is a conflict because a handle is taken, kept, reserved
+// or looks like another: the answer never says which.
+const ReasonHandleNotFree = "handle_not_free"
+
+// ReasonHandleTooSoon is a conflict because a handle changed not long ago.
+const ReasonHandleTooSoon = "handle_too_soon"
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {
@@ -51,6 +58,8 @@ type Error struct {
 	// Reason names the cause for a program, where Kind alone doesn't tell it
 	// apart: one of the Reason constants, or empty.
 	Reason string
+	// Free are handles that are free, when the one asked for is not.
+	Free []string
 	// RetryAfter, when set, is how long to wait before trying again (a
 	// rate limit, or storage that is briefly busy).
 	RetryAfter time.Duration

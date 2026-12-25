@@ -23,6 +23,8 @@ type ProfileChange struct {
 	Name       *string
 	Email      *string
 	WhoCanSend *string
+	// Seen says the screen that asks for a handle was shown.
+	Seen *bool
 }
 
 // DefaultProfile is an account that never set anything: it asks first.

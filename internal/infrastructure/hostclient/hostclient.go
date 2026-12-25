@@ -51,11 +51,12 @@ type uploadRequest struct {
 // errorBody is the contract's Error.
 type errorBody struct {
 	Error struct {
-		Kind       string `json:"kind"`
-		Message    string `json:"message"`
-		Fix        string `json:"fix"`
-		Reason     string `json:"reason"`
-		RetryAfter int    `json:"retry_after"` // seconds
+		Kind       string   `json:"kind"`
+		Message    string   `json:"message"`
+		Fix        string   `json:"fix"`
+		Reason     string   `json:"reason"`
+		Free       []string `json:"free"`
+		RetryAfter int      `json:"retry_after"` // seconds
 	} `json:"error"`
 }
 
@@ -280,7 +281,7 @@ func hostError(res *http.Response) error {
 		return kernel.Unavailable("the source answered %s", res.Status)
 	}
 	msg := fmt.Sprintf("the source says: %s", e.Error.Message)
-	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, Reason: e.Error.Reason, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
+	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, Reason: e.Error.Reason, Free: e.Error.Free, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
 	switch ke.Kind {
 	case kernel.KindUnauthorized:
 		// The host refused this server's key, not the person's sign-in here:

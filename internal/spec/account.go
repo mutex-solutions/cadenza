@@ -50,9 +50,11 @@ type Usage struct {
 
 // Account is one account as admins see it: names and numbers, never content.
 type Account struct {
-	ID        string `json:"id"`
-	Email     string `json:"email"`
-	Name      string `json:"name"`
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	// Handle is its live handle, empty when it has none.
+	Handle    string `json:"handle,omitempty"`
 	Role      string `json:"role"`
 	Suspended bool   `json:"suspended"`
 	// Status is active or disabled (AccountActive, AccountDisabled); a

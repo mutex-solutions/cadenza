@@ -220,6 +220,10 @@ type SendInput struct {
 	// dashes or underscores. The same send again with it sends nothing and
 	// returns the first copy.
 	SendID string `json:"send_id,omitempty"`
+	// As is the handle the app showed the sender ("They will see you as").
+	// Without a live handle, theirs or a free one they typed goes live with
+	// the send; once one is live, As changes nothing.
+	As string `json:"as,omitempty"`
 }
 
 // CopySyncInput turns Keep up to date on or off.
@@ -283,6 +287,8 @@ type IncomingCopy struct {
 	To       string      `json:"to,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
+	// As is SendInput.As, for the account of the host key.
+	As string `json:"as,omitempty"`
 }
 
 // IncomingCopyOutput is where the copy now lives.
@@ -302,6 +308,14 @@ type Person struct {
 	// LooksLike is set when the name or handle looks confusingly like a
 	// contact's (that contact's handle).
 	LooksLike string `json:"looks_like,omitempty"`
+	// Was is the handle they had before, for 90 days after a change
+	// (WasUntil, Unix milliseconds). Only people who know them see it.
+	Was      string `json:"was,omitempty"`
+	WasUntil int64  `json:"was_until,omitempty"`
+	// UsedBefore is somebody you know who had this handle until
+	// UsedBeforeUntil: this is not them.
+	UsedBefore      string `json:"used_before,omitempty"`
+	UsedBeforeUntil int64  `json:"used_before_until,omitempty"`
 }
 
 // SharedItem is a copy sent to you. A request shows only who sent it and
@@ -347,6 +361,9 @@ type ShareDecisionInput struct {
 	// Reason is why, for Block and report: the admins read it with the
 	// report. Optional; ignored for the other answers.
 	Reason string `json:"reason,omitempty"`
+	// As is the handle the app showed ("The others there will see you as"),
+	// for the two accepts: see SendInput.As.
+	As string `json:"as,omitempty"`
 }
 
 // ShareReportInput is why a person reports a copy sent to them: the admins
@@ -368,6 +385,27 @@ type PeopleSettings struct {
 	// SentTo is the people here who hold a copy from you and are in neither
 	// list above.
 	SentTo []Person `json:"sent_to"`
+	// PeopleField says whom people-find offers: PeopleFieldEverybody or
+	// PeopleFieldKnown. A Local server, which has no people, and a server
+	// before v0.3.8 leave it and everything below out.
+	PeopleField string `json:"people_field,omitempty"`
+	// Suggested is the handle this server keeps for you while Handle is
+	// empty. Nobody else sees it or can take it. SuggestedFrom says what it
+	// was made from (SuggestedFromEmail and the others).
+	Suggested     string `json:"suggested,omitempty"`
+	SuggestedFrom string `json:"suggested_from,omitempty"`
+	// AskHandle says to show the screen that asks for a handle: a new
+	// account that has not seen it.
+	AskHandle bool `json:"ask_handle,omitempty"`
+	// HandleChangeAt is when you may change your handle again (Unix
+	// milliseconds); 0 when you may now.
+	HandleChangeAt int64 `json:"handle_change_at,omitempty"`
+	// OldHandles are the ones you had, kept from others until then. You may
+	// take one back.
+	OldHandles []OldHandle `json:"old_handles,omitempty"`
+	// HandleTaken is a handle an admin took away from you, until you have
+	// a live one again.
+	HandleTaken string `json:"handle_taken,omitempty"`
 }
 
 // PeopleInput changes your handle, name, email or who can send to you;
@@ -377,6 +415,9 @@ type PeopleInput struct {
 	Name       *string `json:"name,omitempty"`
 	Email      *string `json:"email,omitempty"`
 	WhoCanSend *string `json:"who_can_send,omitempty"`
+	// HandleSeen says the screen that asks for a handle was shown: no device
+	// shows it again.
+	HandleSeen *bool `json:"handle_seen,omitempty"`
 }
 
 // PersonPage is everything with one person.
@@ -457,4 +498,7 @@ type PublishRequestList struct {
 type PublishDecisionInput struct {
 	Decision string `json:"decision"`
 	Version  int    `json:"version,omitempty"`
+	// As is the handle the card showed ("It goes out as"), for an allowed
+	// send to a person: see SendInput.As.
+	As string `json:"as,omitempty"`
 }

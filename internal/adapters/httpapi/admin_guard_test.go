@@ -17,7 +17,7 @@ var serverWide = []string{
 	"reports", "report-view", "report-decide", // legal reports against anyone's shared copies
 	"trusted-device-requests", // the server's device queue, with codes
 	"discover-pending",        // the server's pairing queue, with codes
-	"server-mode-set", "accounts", "account-role", "account-suspend", "account-remove", "account-quota",
+	"server-mode-set", "accounts", "account-role", "account-suspend", "account-remove", "account-quota", "account-handle-remove",
 	"invites", "invite-create", "invite-revoke",
 	"account-reports", "account-report", "account-report-resolve", "admin-log", "admin-status",
 	"update-check", "update-check-set",

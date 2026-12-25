@@ -101,8 +101,13 @@ type ErrorBody struct {
 	// Reason names the cause where the kind alone doesn't tell it apart:
 	// "nobody" when nobody has the handle a copy was sent to, "not_uploaded"
 	// when a file has to be uploaded (again) first, "deleted" when a wait ends
-	// because the owner deleted the artifact.
+	// because the owner deleted the artifact, "handle_not_free"
+	// when a handle can't be had and "handle_too_soon" when yours changed less
+	// than 30 days ago.
 	Reason string `json:"reason,omitempty"`
+	// Free are handles that are free, when the one asked for is not
+	// (reason "handle_not_free").
+	Free []string `json:"free,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).
 	RetryAfter int `json:"retry_after,omitempty"`

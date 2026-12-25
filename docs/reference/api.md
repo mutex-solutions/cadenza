@@ -173,13 +173,14 @@ A signed-in person: the web and phone apps.
 | `account-suspend` | `POST /api/v1/accounts/{id}/suspend` | admin | Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again. | `AccountSuspendInput` |  |
 | `account-remove` | `POST /api/v1/accounts/{id}/remove` | admin | Delete an account and everything it keeps; admins delete members, the owner deletes admins too. | `AccountDeleteInput` |  |
 | `account-quota` | `POST /api/v1/accounts/{id}/quota` | admin | Set one account's limits; 0 uses the server's default. | `AccountQuotaInput` |  |
+| `account-handle-remove` | `POST /api/v1/accounts/{id}/handle/remove` | admin | Take an account's handle away: nobody can have it here again, and the person gets another. | `AccountHandleInput` |  |
 | `invites` | `GET /api/v1/invites` | admin | Invites not yet used. |  | `InviteList` |
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |
 | `invite-revoke` | `DELETE /api/v1/invites/{id}` | admin | Cancel an invite; its link stops working. |  |  |
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
 | `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
-| `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, invites, quotas, reports and mode changes. |  | `AdminLog` |
+| `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. |  | `AdminLog` |
 | `admin-status` | `GET /api/v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |
 | `update-check` | `GET /api/v1/admin/update-check` | admin | The daily update check: whether it is on, exactly what it sends, and a newer version if one is out. |  | `UpdateCheck` |
 | `update-check-set` | `POST /api/v1/admin/update-check` | admin | Switch the daily update check. Refused when the server's environment sets it. | `UpdateCheckInput` | `UpdateCheck` |
@@ -193,6 +194,7 @@ A signed-in person: the web and phone apps.
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
+| `share-host-handle` | `GET /api/v1/share-hosts/{id}/handle` | owner-only | How the people on a share host see you: your handle there, or the one kept for you. |  | `SourceHandle` |
 | `agent-publishing` | `GET /api/v1/agent-publishing` | owner-only | Whether agents may make public links to what they can open, where, and whether you still have to be told. |  | `AgentPublishing` |
 | `agent-publishing-seen` | `POST /api/v1/agent-publishing/seen` | owner-only | You saw the notice about what agents may publish: no device shows it again. |  |  |
 | `agent-links` | `GET /api/v1/agent-links` | owner-only | The public links agents made that are still there, newest first. |  | `SentCopyList` |
@@ -216,6 +218,7 @@ A signed-in person: the web and phone apps.
 | `shared-report` | `POST /api/v1/shared/{id}/report` | owner-only | Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. | `ShareReportInput` |  |
 | `people` | `GET /api/v1/people` | owner-only | Your handle, who can send to you, the always-accept list and the blocked list. |  | `PeopleSettings` |
 | `people-set` | `POST /api/v1/people` | owner-only | Change your handle, name, email or who can send to you. | `PeopleInput` | `PeopleSettings` |
+| `people-find` | `GET /api/v1/people/find` | owner-only | Whom the people field offers: people you know, or everybody here with a live handle, as the server is set. At most 20, never an email. | `PeopleFindQuery` (query) | `PeopleFound` |
 | `person` | `GET /api/v1/people/{id}` | owner-only | Everything with one person: what you sent them and what they sent you. |  | `PersonPage` |
 | `person-always` | `POST /api/v1/people/{id}/always` | owner-only | Always accept from this person. |  |  |
 | `person-always-remove` | `DELETE /api/v1/people/{id}/always` | owner-only | Ask first again for this person's shares. |  |  |
@@ -237,6 +240,7 @@ Another server publishing copies with a host key.
 | `incoming-copy` | `POST /api/v1/incoming/copies` | host-key | Another server publishes a copy here, or sends one to a person here. | `IncomingCopy` | `IncomingCopyOutput` |
 | `incoming-copy-update` | `POST /api/v1/incoming/copies/{id}` | host-key | Replace a copy this key made with a newer version. | `IncomingCopy` | `IncomingCopyOutput` |
 | `incoming-copy-remove` | `DELETE /api/v1/incoming/copies/{id}` | host-key | Remove a copy this key made. |  |  |
+| `incoming-handle` | `GET /api/v1/incoming/handle` | host-key | The handle of the host key's account here, or the one kept for it, to show before a send. |  | `SourceHandle` |
 
 ## Public calls
 

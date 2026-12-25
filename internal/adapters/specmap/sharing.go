@@ -85,7 +85,7 @@ func CopyContentFromSpec(v spec.CopyContent) sharing.CopyContent {
 // IncomingCopyFromSpec converts the contract's IncomingCopy to the use case's.
 func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
 	return sharing.IncomingCopy{ID: v.ID, Audience: v.Audience, To: v.To, Content: CopyContentFromSpec(v.Content),
-		Origin: sharing.CopyOrigin(v.Origin)}
+		Origin: sharing.CopyOrigin(v.Origin), As: v.As}
 }
 
 // IncomingUploadToSpec converts the use case's IncomingUploadOutput to the contract's.
@@ -129,7 +129,9 @@ func ShareTitleToSpec(v sharing.ShareTitle) spec.ShareTitle {
 // PeopleSettingsToSpec converts the use case's PeopleSettings to the contract's.
 func PeopleSettingsToSpec(v sharing.PeopleSettings) spec.PeopleSettings {
 	return spec.PeopleSettings{Handle: v.Handle, Name: v.Name, Email: v.Email, WhoCanSend: v.WhoCanSend,
-		Contacts: mapSlice(v.Contacts, PersonToSpec), Blocked: mapSlice(v.Blocked, PersonToSpec), SentTo: mapSlice(v.SentTo, PersonToSpec)}
+		Contacts: mapSlice(v.Contacts, PersonToSpec), Blocked: mapSlice(v.Blocked, PersonToSpec), SentTo: mapSlice(v.SentTo, PersonToSpec),
+		PeopleField: v.PeopleField, Suggested: v.Suggested, SuggestedFrom: v.SuggestedFrom, AskHandle: v.AskHandle, HandleChangeAt: v.HandleChangeAt,
+		OldHandles: mapSlice(v.OldHandles, func(o sharing.OldHandle) spec.OldHandle { return spec.OldHandle(o) }), HandleTaken: v.HandleTaken}
 }
 
 // PeopleInputFromSpec converts the contract's PeopleInput to the use case's.
@@ -158,3 +160,11 @@ func PublishRequestListToSpec(v sharing.PublishRequestList) spec.PublishRequestL
 	return spec.PublishRequestList{Requests: mapSlice(v.Requests,
 		func(r sharing.PublishRequestView) spec.PublishRequest { return spec.PublishRequest(r) })}
 }
+
+// PeopleFoundToSpec converts the use case's PeopleFound to the contract's.
+func PeopleFoundToSpec(v sharing.PeopleFound) spec.PeopleFound {
+	return spec.PeopleFound{People: mapSlice(v.People, func(p sharing.FoundPerson) spec.FoundPerson { return spec.FoundPerson(p) })}
+}
+
+// SourceHandleToSpec converts the use case's SourceHandle to the contract's.
+func SourceHandleToSpec(v sharing.SourceHandle) spec.SourceHandle { return spec.SourceHandle(v) }

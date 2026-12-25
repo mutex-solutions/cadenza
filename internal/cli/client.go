@@ -192,7 +192,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	if res.StatusCode >= 300 {
 		var se spec.Error
 		if json.Unmarshal(raw, &se) == nil && se.Error.Kind != "" {
-			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix, Reason: se.Error.Reason,
+			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix, Reason: se.Error.Reason, Free: se.Error.Free,
 				RetryAfter: time.Duration(se.Error.RetryAfter) * time.Second}
 			return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
 		}

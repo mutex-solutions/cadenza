@@ -99,6 +99,9 @@ func (a *API) personHandlers() map[string]handler {
 			out, err := sh.SetPeople(r.Context(), p.Owner, specmap.PeopleInputFromSpec(in))
 			return respond(w)(specmap.PeopleSettingsToSpec(out), err)
 		},
+		"people-find": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.PeopleFoundToSpec)(sh.FindPeople(r.Context(), p.Owner, r.URL.Query().Get("q"))))
+		},
 		"person": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.PersonPageToSpec)(sh.Person(r.Context(), p.Owner, r.PathValue("id"))))
 		},

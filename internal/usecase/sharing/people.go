@@ -76,7 +76,7 @@ func (s *Service) SetPeople(ctx context.Context, owner kernel.OwnerID, in People
 	if err != nil {
 		return PeopleSettings{}, err
 	}
-	if err := p.Apply(sharingdomain.ProfileChange(in)); err != nil {
+	if err := p.Apply(sharingdomain.ProfileChange{Handle: in.Handle, Name: in.Name, Email: in.Email, WhoCanSend: in.WhoCanSend, Seen: in.HandleSeen}); err != nil {
 		return PeopleSettings{}, err
 	}
 	if err := s.d.Store.SaveProfile(ctx, p); err != nil {

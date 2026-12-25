@@ -42,6 +42,7 @@ type View struct {
 	ID        string `json:"id"`
 	Email     string `json:"email"`
 	Name      string `json:"name"`
+	Handle    string `json:"handle,omitempty"` // the live one
 	Role      string `json:"role"`
 	Suspended bool   `json:"suspended"`
 	// Status is StatusActive or StatusDisabled.

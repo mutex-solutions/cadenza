@@ -55,6 +55,8 @@ type SendInput struct {
 	HostID  string `json:"host_id,omitempty"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// As is the handle the app showed the sender.
+	As string `json:"as,omitempty"`
 	SendID  string `json:"send_id,omitempty"`
 }
 
@@ -86,6 +88,8 @@ type IncomingCopy struct {
 	To       string      `json:"to,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
+	// As is SendInput.As, for the account of the host key.
+	As string `json:"as,omitempty"`
 }
 
 // IncomingCopyOutput is the host's answer: the copy's id, link and state.

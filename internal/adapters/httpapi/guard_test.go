@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -204,7 +205,7 @@ func TestHiddenLooksMissing(t *testing.T) {
 		mc, me := g.call(t, method, "/api/v1/artifacts/"+missing+suffix, g.intruder, in, nil)
 		he.Message = strings.ReplaceAll(he.Message, g.hidden, "ID")
 		me.Message = strings.ReplaceAll(me.Message, missing, "ID")
-		if hc != http.StatusNotFound || hc != mc || he != me {
+		if hc != http.StatusNotFound || hc != mc || !reflect.DeepEqual(he, me) {
 			t.Errorf("%q: hidden %d %+v, missing %d %+v", suffix, hc, he, mc, me)
 		}
 	}

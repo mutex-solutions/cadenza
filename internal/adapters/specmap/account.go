@@ -11,6 +11,7 @@ func AccountToSpec(v account.View) spec.Account {
 		ID:           v.ID,
 		Email:        v.Email,
 		Name:         v.Name,
+		Handle:       v.Handle,
 		Role:         v.Role,
 		Suspended:    v.Suspended,
 		Status:       v.Status,

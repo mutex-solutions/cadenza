@@ -111,6 +111,13 @@ func (a *API) accountHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.Suspend(r.Context(), p.Owner, acc(r), specmap.AccountSuspendInputFromSpec(in)))
 		},
+		"account-handle-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.AccountHandleInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, a.d.Accounts.RemoveHandle(r.Context(), p.Owner, acc(r), in.Handle))
+		},
 		"account-quota": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AccountQuotaInput
 			if err := decode(r, &in); err != nil {

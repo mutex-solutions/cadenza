@@ -2541,6 +2541,16 @@
       "input": "AccountQuotaInput"
     },
     {
+      "name": "account-handle-remove",
+      "method": "POST",
+      "path": "/api/v1/accounts/{id}/handle/remove",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Take an account's handle away: nobody can have it here again, and the person gets another.",
+      "input": "AccountHandleInput"
+    },
+    {
       "name": "invites",
       "method": "GET",
       "path": "/api/v1/invites",
@@ -2628,7 +2638,7 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "What admins did: roles, suspensions, invites, quotas, reports and mode changes.",
+      "summary": "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes.",
       "output": "AdminLog"
     },
     {
@@ -2819,6 +2829,16 @@
       "summary": "Forget a share host. The copies on it stay until you remove them there."
     },
     {
+      "name": "share-host-handle",
+      "method": "GET",
+      "path": "/api/v1/share-hosts/{id}/handle",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "How the people on a share host see you: your handle there, or the one kept for you.",
+      "output": "SourceHandle"
+    },
+    {
       "name": "agent-publishing",
       "method": "GET",
       "path": "/api/v1/agent-publishing",
@@ -2993,6 +3013,16 @@
       "summary": "Remove a copy this key made."
     },
     {
+      "name": "incoming-handle",
+      "method": "GET",
+      "path": "/api/v1/incoming/handle",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "The handle of the host key's account here, or the one kept for it, to show before a send.",
+      "output": "SourceHandle"
+    },
+    {
       "name": "shared",
       "method": "GET",
       "path": "/api/v1/shared",
@@ -3093,6 +3123,17 @@
       "summary": "Change your handle, name, email or who can send to you.",
       "input": "PeopleInput",
       "output": "PeopleSettings"
+    },
+    {
+      "name": "people-find",
+      "method": "GET",
+      "path": "/api/v1/people/find",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Whom the people field offers: people you know, or everybody here with a live handle, as the server is set. At most 20, never an email.",
+      "query": "PeopleFindQuery",
+      "output": "PeopleFound"
     },
     {
       "name": "person",
