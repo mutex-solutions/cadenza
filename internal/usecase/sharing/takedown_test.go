@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -80,9 +81,8 @@ func TestOpenReportSeesAnUpdateWithTheSameText(t *testing.T) {
 	}
 }
 
-// The present text has the snapshot's size limit, and a snapshot made before
-// it named the version is no change.
-func TestOpenReportComparesLongAndOldSnapshots(t *testing.T) {
+// The present text has the snapshot's size limit.
+func TestOpenReportComparesLongSnapshots(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@chi")
 	c, err := f.Store.Sharing().GetCopy(ctx, f.shared(t, f.chi)[0].ID)
@@ -93,18 +93,11 @@ func TestOpenReportComparesLongAndOldSnapshots(t *testing.T) {
 		must(t, err)
 		return v
 	}
-	report := func(kind, snapshot string) string {
-		t.Helper()
-		id, err := f.Accounts.FileReport(ctx, account.NewReport{Kind: kind, AccountID: f.ana, TargetRef: c.ID, Snapshot: snapshot})
-		must(t, err)
-		return id
-	}
-	if v := open(report(account.ReportCopy, "Plan\n\n**bold**\n[file: a.png, image/png]")); v.CopyState != account.CopySame {
-		t.Fatalf("an old snapshot: %+v", v)
-	}
 	c.Content.Summary = strings.Repeat("é", account.MaxSnapshot)
 	must(t, f.Store.Sharing().UpdateCopy(ctx, c))
-	id := report(account.ReportAccount, "Plan\nVersion 1\n\n"+c.Content.Summary)
+	id, err := f.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: f.ana, TargetRef: c.ID,
+		Snapshot: "Plan\nVersion 1\n\n" + c.Content.Summary})
+	must(t, err)
 	if v := open(id); v.CopyState != account.CopySame {
 		t.Fatalf("a long copy that didn't change is %s", v.CopyState)
 	}
@@ -112,5 +105,56 @@ func TestOpenReportComparesLongAndOldSnapshots(t *testing.T) {
 	must(t, f.Store.Sharing().UpdateCopy(ctx, c))
 	if v := open(id); v.CopyState != account.CopyChanged || len(v.CopyNow) > account.MaxSnapshot {
 		t.Fatalf("a long copy that changed is %s with %d bytes", v.CopyState, len(v.CopyNow))
+	}
+}
+
+// Reports from before an upgrade have snapshots without the version, and up to
+// v0.3.2 without the files: a copy nobody touched is still no change.
+func TestOpenReportWithAnOldSnapshot(t *testing.T) {
+	const summary = "News\nVersion 2 is out"
+	for name, snapshot := range map[string]string{
+		"v0.3.2": "Plan\n\n" + summary,
+		"v0.3.3": "Plan\n\n" + summary + "\n[file: a.png, image/png]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.send(t, "@chi")
+			c, err := f.Store.Sharing().GetCopy(ctx, f.shared(t, f.chi)[0].ID)
+			must(t, err)
+			c.Content.Summary = summary
+			must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+			id, err := f.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportAccount, AccountID: f.ana, TargetRef: c.ID, Snapshot: snapshot})
+			must(t, err)
+			v, err := f.Accounts.OpenReport(ctx, f.ana, id)
+			must(t, err)
+			if v.CopyState != account.CopySame || v.CopyNow != "" {
+				t.Fatalf("an untouched copy: %+v", v)
+			}
+
+			c.UpdatedAt = f.Clock.Now().Add(time.Minute)
+			must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+			v, err = f.Accounts.OpenReport(ctx, f.ana, id)
+			must(t, err)
+			if v.CopyState != account.CopyChanged || v.CopyNow != "Plan\nVersion 1\n\n"+summary+"\n[file: a.png, image/png]" {
+				t.Fatalf("an updated copy: %+v", v)
+			}
+		})
+	}
+}
+
+// A title may have more than one line.
+func TestOpenReportWithATitleOfTwoLines(t *testing.T) {
+	f := setup(t)
+	out, err := f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Plan\nfor Q1", Summary: "**bold**",
+		RetryID: kernel.NewID("r"), Attachments: []library.AttachmentInput{{File: &f.file}}})
+	must(t, err)
+	f.sendOf(t, out.ThreadID, "@chi")
+	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, ""))
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	v, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if v.CopyState != account.CopySame || !strings.HasPrefix(v.Snapshot, "Plan\nfor Q1\nVersion 1\n") {
+		t.Fatalf("view %+v", v)
 	}
 }

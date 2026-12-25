@@ -2,7 +2,6 @@ package sharing
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -47,10 +46,10 @@ func (t *Takedowns) ReportedNow(ctx context.Context, r account.Report) (string, 
 	if c.Removed() {
 		return "", time.Time{}, kernel.NotFound("copy %s was removed", c.ID)
 	}
-	text := snapshotOf(c.Content)
-	// Up to v0.3.3 a snapshot had no line with the version.
-	if _, rest, _ := strings.Cut(r.Snapshot, "\n"); !strings.HasPrefix(rest, "Version ") {
-		text = strings.Replace(text, fmt.Sprintf("\nVersion %d\n", c.Content.Version), "\n", 1)
+	// Up to v0.3.3 a snapshot had no line with the version, and before that no
+	// files either: with one of those only the time tells.
+	if strings.HasPrefix(r.Snapshot, c.Content.Title+"\n\n") && !c.UpdatedAt.After(r.CreatedAt) {
+		return r.Snapshot, c.UpdatedAt, nil
 	}
-	return text, c.UpdatedAt, nil
+	return snapshotOf(c.Content), c.UpdatedAt, nil
 }
