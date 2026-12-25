@@ -72,7 +72,7 @@ func checkMeasured(t *testing.T, a result.Action) {
 		return
 	}
 	if (a.Errors > 0 && a.KnownIssue == "") || a.Latency.N+a.Errors != samplesWant(a.Name) {
-		t.Errorf("%s: %d errors (%s), %d samples", a.Name, a.Errors, a.FirstError, a.Latency.N)
+		t.Errorf("%s: %d errors (%s), %d samples, setup: %s", a.Name, a.Errors, a.FirstError, a.Latency.N, a.SetupError)
 	}
 	if action, _ := byName(a.Name); action.Call != nil && (a.Cost == nil || a.Cost.AllocBytes == 0) {
 		t.Errorf("%s has no cost", a.Name)

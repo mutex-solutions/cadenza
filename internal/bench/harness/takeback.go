@@ -29,7 +29,7 @@ const setupQuestions = 240
 type asked struct {
 	mu   sync.Mutex
 	open map[string][]string
-	kept map[string][]string // asked by a Setup: the action's calls still need them
+	kept map[string][]string // still needed: asked by a Setup for its calls, or waited for
 }
 
 // ask is the call that asks in as the session with key, and remembers the question.
@@ -37,8 +37,8 @@ func (w *World) ask(key string, in spec.AskInput) Call {
 	return w.askInto(&w.asked.open, key, in)
 }
 
-// askKept is ask for a Setup: the question stays open until its call used it
-// or the next action starts.
+// askKept is ask for a question that is still needed: it stays open until a
+// call used it, it is released, or the next Setup or action starts.
 func (w *World) askKept(key string, in spec.AskInput) Call {
 	return w.askInto(&w.asked.kept, key, in)
 }
@@ -65,8 +65,8 @@ func (w *World) dismiss(id string) Call {
 }
 
 // takeBack withdraws the remembered questions of every session that has at
-// least atLeast of them open. Zero, between two actions, withdraws them all,
-// also those a Setup asked. What could not be withdrawn stays remembered.
+// least atLeast of them open. Zero, before a Setup or an action, withdraws them
+// all, also those kept for calls. What could not be withdrawn stays remembered.
 func (w *World) takeBack(ctx context.Context, atLeast int) error {
 	var failed error
 	for key, ids := range w.asked.due(atLeast) {
@@ -119,6 +119,21 @@ func (a *asked) forget(key, id string) {
 			list[key] = slices.Delete(list[key], i, i+1)
 		}
 	}
+}
+
+// release gives a kept question that is still open to the ordinary ones, to be taken back with them.
+func (a *asked) release(key, id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	i := slices.Index(a.kept[key], id)
+	if i < 0 {
+		return
+	}
+	a.kept[key] = slices.Delete(a.kept[key], i, i+1)
+	if a.open == nil {
+		a.open = map[string][]string{}
+	}
+	a.open[key] = append(a.open[key], id)
 }
 
 // due hands over the questions of the sessions with atLeast open.

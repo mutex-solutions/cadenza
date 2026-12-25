@@ -73,7 +73,7 @@ type Action struct {
 	Skipped    string        `json:"skipped,omitempty"`
 	KnownIssue string        `json:"known_issue,omitempty"`
 	// SetupError is set when preparing the action's calls failed: the
-	// action was not measured, and the run fails.
+	// action was not measured, or only in part, and the run fails.
 	SetupError string `json:"setup_error,omitempty"`
 	Cost       *Cost  `json:"cost,omitempty"`
 }
