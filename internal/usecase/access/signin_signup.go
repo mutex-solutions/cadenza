@@ -61,12 +61,14 @@ const AppSignupsPerHour = 30
 const AppSignupsPerAddress = 5
 
 // appSignups counts sign-up emails the phone app's requests started this
-// hour. Only counted ones enter from, so it never holds more than the cap.
+// hour. Only counted ones enter from and mails, so neither holds more than
+// the cap.
 type appSignups struct {
 	mu    sync.Mutex
 	start time.Time
 	n     int
 	from  map[string]int
+	mails map[string]bool // the addresses counted; asking again costs nothing
 	// told is whether onFull ran this hour; refused counts, since the server
 	// started, the ones refused because the hour's were used.
 	told    bool
@@ -99,13 +101,19 @@ func (s *Signin) OnAppSignupsAddressFull(f func()) { s.appJoins.onAddressFull = 
 // trust, every person has the proxy's address.
 func (s *Signin) AppSignupsRefusedForAddress() int64 { return s.appJoins.refusedAddress.Load() }
 
-// allow counts one from ip at now, false once the hour's or ip's are used.
-func (a *appSignups) allow(ip string, now time.Time) bool {
+// allow counts one for email from ip at now, false once the hour's or ip's
+// are used. An email counted this hour passes without counting again: a
+// person who asks for a second code takes nobody's place.
+func (a *appSignups) allow(ip, email string, now time.Time) bool {
 	key := ipkey.Key(ip)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if now.Sub(a.start) >= time.Hour {
 		a.start, a.n, a.from, a.told, a.toldAddress = now, 0, map[string]int{}, false, false
+		a.mails = map[string]bool{}
+	}
+	if a.mails[email] {
+		return true
 	}
 	if a.n >= AppSignupsPerHour {
 		a.refused.Add(1)
@@ -125,6 +133,7 @@ func (a *appSignups) allow(ip string, now time.Time) bool {
 	}
 	a.n++
 	a.from[key]++
+	a.mails[email] = true
 	return true
 }
 

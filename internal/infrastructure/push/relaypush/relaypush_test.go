@@ -332,3 +332,62 @@ func askThroughRelay(t *testing.T, private bool) relaytest.Delivery {
 	}
 	return d[0]
 }
+
+// A relay that says "too many" is asked once more after a pause, and not a
+// third time.
+func TestSendAsksOnceMoreAfterTooMany(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		refuse, calls int
+		wantErr       bool
+	}{
+		{"it passes the second time", 1, 2, false},
+		{"it is refused twice", 5, 2, true},
+		{"it passes at once", 0, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if calls++; calls <= tc.refuse {
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				w.WriteHeader(http.StatusAccepted)
+			}))
+			defer srv.Close()
+			var waited []time.Duration
+			s, err := relaypush.New(relaypush.Config{URL: srv.URL, Key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
+				Wait: func(_ context.Context, d time.Duration) error { waited = append(waited, d); return nil }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.Send(ctx, json.RawMessage(`{"handle":"h"}`), notify.Message{Kind: notifydomain.KindQuestion, ThreadID: "t_1"})
+			if (err != nil) != tc.wantErr || calls != tc.calls || len(waited) != tc.calls-1 {
+				t.Fatalf("error %v after %d calls and %d pauses", err, calls, len(waited))
+			}
+			for _, d := range waited {
+				if d != 2*time.Second {
+					t.Fatalf("it paused %s, want 2s", d)
+				}
+			}
+		})
+	}
+}
+
+// Another failure is not asked again: only "too many" passes by waiting.
+func TestSendDoesNotRepeatOtherFailures(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	s, err := relaypush.New(relaypush.Config{URL: srv.URL, Key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
+		Wait: func(context.Context, time.Duration) error { t.Fatal("it paused"); return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Send(ctx, json.RawMessage(`{"handle":"h"}`), notify.Message{Kind: notifydomain.KindQuestion, ThreadID: "t_1"}); err == nil || calls != 1 {
+		t.Fatalf("error %v after %d calls", err, calls)
+	}
+}

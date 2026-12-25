@@ -43,18 +43,20 @@ func NewNotify(p NotifyPorts) *notify.Service {
 
 // LegalPorts connect reports to live copies and optional email notifications.
 type LegalPorts struct {
-	Store   legal.Repo
-	Sharing *sharing.Service
-	Notify  legal.Notifier
-	Clock   kernel.Clock
-	Log     *slog.Logger
+	Store    legal.Repo
+	Sharing  *sharing.Service
+	Accounts *account.Service
+	Notify   legal.Notifier
+	Clock    kernel.Clock
+	Log      *slog.Logger
 }
 
 // NewLegal builds reports, takedowns and the terms people accept. A takedown
 // tells the account it concerns, and the copies they sent show it.
 func NewLegal(ctx context.Context, s Settings, p LegalPorts) (*legal.Service, error) {
 	svc, err := legal.NewService(ctx, legal.Deps{Store: p.Store, CheckTarget: p.Sharing.CheckReportTarget, Clock: p.Clock, Log: p.Log,
-		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Notify: p.Notify, TellTakenDown: p.Sharing.TellTakenDown})
+		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Notify: p.Notify, TellTakenDown: p.Sharing.TellTakenDown,
+		PageOwner: p.Sharing.PageOwner, OtherAdmin: p.Accounts.OtherAdmin})
 	if err != nil {
 		return nil, err
 	}

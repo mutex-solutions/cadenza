@@ -18,11 +18,7 @@ func (s *Service) UseTakedowns(down func(link string) bool) { s.down = down }
 // /s/<slug> or one of its files) and returns the account it belongs to: the
 // event notifies that account's apps.
 func (s *Service) TellTakenDown(ctx context.Context, path string) (kernel.OwnerID, error) {
-	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	if len(parts) < 2 {
-		return "", kernel.NotFound("no such page")
-	}
-	c, err := s.d.Store.GetCopyBySlug(ctx, parts[1])
+	c, err := s.copyAt(ctx, path)
 	if err != nil {
 		return "", err
 	}
@@ -30,6 +26,24 @@ func (s *Service) TellTakenDown(ctx context.Context, path string) (kernel.OwnerI
 	return c.Owner, s.tx(ctx, func(_ Repo, rec *recorder) error {
 		return rec.add(ctx, c.Owner, eventlogdomain.EventCopyTakenDown, s.artifactHere(c), c.ID, now)
 	})
+}
+
+// PageOwner is the account the copy at path belongs to.
+func (s *Service) PageOwner(ctx context.Context, path string) (kernel.OwnerID, error) {
+	c, err := s.copyAt(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	return c.Owner, nil
+}
+
+// copyAt is the copy at /p/<slug>, /s/<slug> or one of its files.
+func (s *Service) copyAt(ctx context.Context, path string) (*Copy, error) {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) < 2 {
+		return nil, kernel.NotFound("no such page")
+	}
+	return s.d.Store.GetCopyBySlug(ctx, parts[1])
 }
 
 // DescribeTakenDown explains a taken-down copy to the account it belongs to.

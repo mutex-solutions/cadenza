@@ -1238,6 +1238,7 @@ export interface ReportSummary {
 
 export interface ReportView extends ReportSummary {
   snapshot: string;
+  since?: string;
 }
 
 export interface Response {

@@ -48,7 +48,16 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   `CADENZA_TRUSTED_PROXIES`, or all visitors share one address's 5. The log says when the hour's 30 are used, and
   `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`. It also says, once an hour, when an
   address used its 5, and counts those in `cadenza_app_signups_refused_address_total`.
+- Sign-ups from the phone app: an email address counts once an hour, so asking for another code takes nobody's place.
+- `/metrics` counts the streams and waits refused for an account that holds too many, in
+  `cadenza_open_calls_refused_total`.
+- One account's devices get at most 120 notifications a minute together. What is past that is not sent, and the
+  account's delivery log says so once a minute.
+- A phone notification the push relay refuses as "too many" is tried once more two seconds later.
 - A report about a copy an admin sent is opened and decided by another admin, if the server has one.
+- A report about a public page an admin published is decided by another admin too, if the server has one.
+- Reporting the same copy again with another reason adds that reason to the open report. The admin who opens a report
+  is told when the sender has changed the copy since, or when it is no longer shared.
 - Pictures and video in artifacts load only from your server, its file store and the servers you added, also in Local
   mode and on the phone. A picture linked from another website no longer loads; attach it instead. The web app keeps the
   addresses of the servers you added in a cookie for this, which `PRIVACY.md` describes.

@@ -48,6 +48,7 @@ type Service struct {
 	// process, so a concurrent tick cannot finish another's in-flight claim.
 	summariesMu sync.Mutex
 	summaries   map[kernel.OwnerID]bool
+	pace        pace
 }
 
 // NewService returns the notification service.
@@ -294,6 +295,10 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	now := s.clock.Now()
 	entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind,
 		Title: msg.Title, Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
+	if ok, first := s.pace.allow(d.Owner, now); !ok {
+		// Not sent, but tried: a quiet-hours summary is kept for the next tick.
+		return oneSend{attempted: true}, s.notePaced(ctx, entry, first)
+	}
 	sctx, cancel := context.WithTimeout(ctx, SendTimeout)
 	res, err := sender.Send(sctx, d.Token, msg)
 	cancel()
@@ -328,6 +333,19 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 		s.log.Warn("notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
 	}
 	return out, nil
+}
+
+// notePaced records, once a minute for an account, that its notifications
+// past SendsPerMinute are not sent: one line in its delivery log and one in
+// the server's.
+func (s *Service) notePaced(ctx context.Context, entry *notifydomain.Entry, first bool) error {
+	if !first {
+		return nil
+	}
+	s.log.Warn("an account's notifications are past the limit for this minute; the rest are not sent",
+		"owner", entry.Owner, "per_minute", SendsPerMinute)
+	entry.Status, entry.Error = notifydomain.StatusFailed, "too many notifications in one minute; the rest of this minute's were not sent"
+	return s.repo.CreateNotification(ctx, entry)
 }
 
 // summaryFailureLogEvery is how often a retried summary may add another

@@ -757,6 +757,23 @@ func (q *Queries) OwnersWithoutAccount(ctx context.Context) ([]OwnersWithoutAcco
 	return items, nil
 }
 
+const setAccountReportReason = `-- name: SetAccountReportReason :execrows
+UPDATE account_reports SET reason = ?1 WHERE id = ?2 AND status = 'open'
+`
+
+type SetAccountReportReasonParams struct {
+	Reason string
+	ID     string
+}
+
+func (q *Queries) SetAccountReportReason(ctx context.Context, arg SetAccountReportReasonParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAccountReportReason, arg.Reason, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setAccountRole = `-- name: SetAccountRole :execrows
 UPDATE accounts SET role = ?1, role_from_sso = ?2 WHERE id = ?3 AND role <> 'owner'
 `

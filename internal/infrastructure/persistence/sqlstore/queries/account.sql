@@ -113,6 +113,9 @@ SELECT id FROM account_reports WHERE status = 'open' AND kind = sqlc.arg(kind) A
 AND snapshot = sqlc.arg(snapshot)
 ORDER BY created_at, id LIMIT 1;
 
+-- name: SetAccountReportReason :execrows
+UPDATE account_reports SET reason = sqlc.arg(reason) WHERE id = sqlc.arg(id) AND status = 'open';
+
 -- name: ClaimAccountReport :execrows
 UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by IN ('', account_id);
 

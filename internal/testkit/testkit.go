@@ -91,7 +91,8 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	e.wireSharing()
 	legalSvc, err := legal.NewService(context.Background(), legal.Deps{CheckTarget: e.Sharing.CheckReportTarget, Store: st.Legal(), Clock: e.Clock,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}, TellTakenDown: e.Sharing.TellTakenDown})
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}, TellTakenDown: e.Sharing.TellTakenDown,
+		PageOwner: e.Sharing.PageOwner, OtherAdmin: e.Accounts.OtherAdmin})
 	if err != nil {
 		t.Fatal(err)
 	}

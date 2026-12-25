@@ -74,6 +74,12 @@ groups:
         annotations:
           summary: "New people can't sign up from the phone app: the hour's sign-ups are used"
           runbook: docs/maintainers/hosted-runbook.md#appsignupsfull
+      - alert: AppSignupsOneAddress
+        expr: increase(cadenza_app_signups_refused_address_total[1h]) > 10
+        labels: {severity: ticket}
+        annotations:
+          summary: "Sign-ups from the phone app are refused for an address that used its share of the hour"
+          runbook: docs/maintainers/hosted-runbook.md#appsignupsfull
 
   - name: cadenza-takedown
     rules:

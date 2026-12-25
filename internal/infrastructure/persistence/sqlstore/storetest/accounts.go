@@ -128,6 +128,34 @@ func testInvites(t *testing.T, s Store) {
 	}
 }
 
+// An open report's reason can be replaced; a closed one keeps its own.
+func testReportReason(t *testing.T, s Store) {
+	r := s.Account()
+	must(t, r.CreateAccountReport(ctx, &account.Report{ID: "rp_r", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_r",
+		Title: "Airdrop", Reason: "scam", Reporter: "Chi", Snapshot: "s", Status: account.ReportOpen, CreatedAt: t0}))
+	reason := func() string {
+		t.Helper()
+		got, err := r.GetAccountReport(ctx, "rp_r")
+		must(t, err)
+		return got.Reason
+	}
+	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "scam\n\nit asks for my bank password"); err != nil || !ok {
+		t.Fatalf("set the reason: %v %v", ok, err)
+	}
+	if got := reason(); got != "scam\n\nit asks for my bank password" {
+		t.Fatalf("reason = %q", got)
+	}
+	if ok, err := r.CloseAccountReport(ctx, "rp_r", account.ReportDismissed, "", t0); err != nil || !ok {
+		t.Fatalf("close: %v %v", ok, err)
+	}
+	if ok, err := r.SetAccountReportReason(ctx, "rp_r", "later"); err != nil || ok {
+		t.Fatalf("set a closed report's reason: %v %v, want false", ok, err)
+	}
+	if got := reason(); got == "later" {
+		t.Fatal("a closed report's reason changed")
+	}
+}
+
 func testReportsAndLog(t *testing.T, s Store) {
 	r := s.Account()
 	rep := &account.Report{ID: "rp_1", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",

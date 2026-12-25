@@ -66,3 +66,53 @@ func (h *harness) openCall(t *testing.T, path, token string) (code int, retryAft
 	defer res.Body.Close()
 	return res.StatusCode, res.Header.Get("Retry-After")
 }
+
+// A stream that ends gives its place back, and what was refused is counted.
+// The streams here are real connections, as many as one account may hold.
+func TestAStreamThatEndsGivesItsPlaceBack(t *testing.T) {
+	h := newHarness(t)
+	_, token := h.Public(t)
+	open := func() (code int, end func()) {
+		c, cancel := context.WithCancel(t.Context())
+		req, err := http.NewRequestWithContext(c, http.MethodGet, h.srv.URL+"/api/v1/events/stream", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, func() { cancel(); res.Body.Close() }
+	}
+	var ends []func()
+	for {
+		code, end := open()
+		ends = append(ends, end)
+		if code == http.StatusTooManyRequests {
+			break
+		}
+		if code != http.StatusOK || len(ends) > 1000 {
+			t.Fatalf("stream %d: %d", len(ends), code)
+		}
+	}
+	if n := h.API.OpenCallsRefused(); n != 1 {
+		t.Fatalf("%d refused calls counted, want 1", n)
+	}
+	held := len(ends) - 1
+	ends[0]()
+	// The server sees the client leave a moment later, so ask until it has.
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		code, end := open()
+		ends = append(ends, end)
+		if code == http.StatusOK {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a stream after one of %d ended: %d", held, code)
+		}
+	}
+	for _, end := range ends[1:] {
+		end()
+	}
+}
