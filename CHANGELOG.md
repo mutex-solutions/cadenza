@@ -26,6 +26,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Files sent together with several answers now reach the agent. The server dropped them before.
 - Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
 - MCP: agents see the pictures you send as pictures, up to 4 at once and at most 1568 px on the longer side. The others stay links.
+- CLI: a file you send that is named like an agent's own settings, such as `CLAUDE.md` or `AGENTS.md`, is saved with `sent-` before its name.
+- A file that comes with an answer has a name on one line. One with a line break in its name is refused, with a hint to rename it.
+- MCP: the pictures of one account no longer hold up those of the others on the same server.
 - CLI, MCP: `cadenza files <reply id>` gives an agent the files of one of your replies again.
 - A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
