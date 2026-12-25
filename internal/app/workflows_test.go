@@ -2,11 +2,14 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func readWorkflow(t *testing.T, name string) string {
@@ -162,6 +165,164 @@ func TestUpdateTagName(t *testing.T) {
 			t.Errorf("%s: %v, want %t", ref, err, want)
 		}
 	}
+}
+
+// security-gate is a required check: whatever keeps it from running blocks
+// every pull request, and whatever lets it pass without a scan lets a
+// vulnerability in.
+func TestSecurityGate(t *testing.T) {
+	text := readWorkflow(t, "security-scan.yml")
+	head, jobs, _ := strings.Cut(text, "\njobs:\n")
+	requireAll(t, "security-scan.yml", head, "\n  pull_request:\n", "\n  merge_group:\n", "\n  schedule:\n",
+		"push:\n    branches: [main, \"release/v[0-9]+.[0-9]+\"]", "permissions:\n  contents: read\n")
+	gate, writers, ok := strings.Cut(jobs, "\n  report:\n")
+	if !ok || strings.Contains(head, "paths") {
+		t.Fatal("security-scan.yml: want no path filter, and the job report after security-gate")
+	}
+	// The whole step, from its name to the empty line after it, so that a
+	// condition fits nowhere.
+	requireAll(t, "security-gate", gate, "  security-gate:\n    name: security-gate\n",
+		"- name: Scan\n        env:\n          IMAGES: ${{ steps.images.outputs.names }}\n        run: |\n"+
+			"          read -ra images <<< \"$IMAGES\"\n          scripts/security-scan.sh lockfiles \"${images[@]}\"\n\n",
+		"- name: Images to scan\n        id: images\n        env:\n",
+		"changes -base \"$BASE\" > \"$RUNNER_TEMP/areas.txt\" ;;\n            *) go run ./cmd/cadenza-check changes -all > \"$RUNNER_TEMP/areas.txt\" ;;\n          esac\n"+
+			"          if grep -qE '^(go|web)=true$' \"$RUNNER_TEMP/areas.txt\"; then\n            echo 'names=cadenza:scan cadenza-web:scan' >> \"$GITHUB_OUTPUT\"\n")
+	requireAll(t, "report", writers, "    needs: [security-gate, release-branch]\n",
+		"always() && (needs.security-gate.result != 'success' || !contains('success skipped', needs.release-branch.result)) &&")
+	for _, never := range []string{"\n    if:", "\n    needs:", "continue-on-error", "permissions:"} {
+		if strings.Contains(gate, never) {
+			t.Errorf("security-gate has %q", never)
+		}
+	}
+	if strings.Contains(writers, "uses:") {
+		t.Error("a job with a write token runs an action or checks out code")
+	}
+}
+
+func TestSecurityScan(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("needs jq")
+	}
+	pkg, err := os.ReadFile("../../client/package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := regexp.MustCompile(`"packageManager": "pnpm@([\d.]+)`).FindSubmatch(pkg)
+	if pin == nil {
+		t.Fatal("client/package.json pins no pnpm")
+	}
+	fresh := time.Now().UTC().Format(time.RFC3339Nano)
+	const all = "client/apps/mobile/Gemfile.lock client/pnpm-lock.yaml go.mod"
+	for _, c := range []struct {
+		name, updated, read, pnpm, blocks string
+		ok                                bool
+	}{
+		{"nothing to fix", fresh, all, "pnpm", "none", true},
+		{"a lockfile finding with a fix", fresh, all, "pnpm", "lockfiles", false},
+		{"a pnpm finding with a fix", fresh, all, "pnpm", "pnpm", false},
+		{"an image finding with a fix", fresh, all, "pnpm", "image", false},
+		{"a lockfile not read", fresh, "client/pnpm-lock.yaml go.mod", "pnpm", "none", false},
+		{"pnpm not read", fresh, all, "other", "none", false},
+		{"an old database", "2026-01-01T00:00:00.5Z", all, "pnpm", "none", false},
+		{"no database", "", all, "pnpm", "none", false},
+	} {
+		// Stands in for trivy: writes the report, and fails when it is asked to
+		// block, or called with other arguments or settings than these. Every
+		// flag here is part of what the scan blocks.
+		fake := `#!/bin/sh
+args=$*
+target=${args%% --config *}
+flags=${args#"$target"}
+case $target in
+version) echo '{"VulnerabilityDB": {"UpdatedAt": "` + c.updated + `"}}'; exit ;;
+convert) exit ;;
+image) [ "$flags" = " --config  --download-db-only" ]; exit ;;
+"fs --include-dev-deps --skip-dirs **/node_modules .") name=lockfiles ;;
+"fs /"*/pnpm) name=pnpm; grep -qF '"version": "` + string(pin[1]) + `"' "${target#fs }/package-lock.json" || exit 2 ;;
+"image --image-src docker cadenza:scan") name=image ;;
+*) exit 2 ;;
+esac
+settings="TRIVY_DISABLE_TELEMETRY=true TRIVY_IGNOREFILE=.trivyignore.yaml TRIVY_QUIET=true TRIVY_SCANNERS=vuln TRIVY_SKIP_VERSION_CHECK=true "
+case $flags in
+" --config  --skip-db-update --show-suppressed --format json --output /"*)
+	for file; do :; done
+	printf '%s\n' ` + c.read + ` | jq -R '{Target: ., Class: "lang-pkgs", Packages: [{Name: "` + c.pnpm + `"}]}' |
+		jq -s '{Metadata: {OS: {Family: "debian"}}, Results: (. + [{Class: "os-pkgs", Packages: [{}]}])}' >"$file" ;;
+" --config  --skip-db-update --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1")
+	settings="TRIVY_DISABLE_TELEMETRY=true TRIVY_EXIT_ON_EOL=1 ${settings#* }"
+	[ "$name" != ` + c.blocks + ` ] || exit 1 ;;
+*) exit 2 ;;
+esac
+[ "$(env | grep '^TRIVY_' | LC_ALL=C sort | tr '\n' ' ')" = "$settings" ]
+`
+		bin := t.TempDir()
+		if err := os.WriteFile(filepath.Join(bin, "trivy"), []byte(fake), 0o755); err != nil { //nolint:gosec // a program for this test
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "../../scripts/security-scan.sh", "lockfiles", "cadenza:scan")
+		// Not the caller's whole environment: it may have Trivy settings.
+		cmd.Env = []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
+		if out, err := cmd.CombinedOutput(); (err == nil) != c.ok {
+			t.Errorf("%s: %v\n%s", c.name, err, out)
+		}
+	}
+}
+
+// Every exception of the scan names one vulnerability, exact files and package
+// versions, a reason and a near end. Trivy itself takes one without them.
+func TestScanExceptions(t *testing.T) {
+	body, err := os.ReadFile("../../.trivyignore.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkExceptions(string(body)); err != nil {
+		t.Error(err)
+	}
+	soon := time.Now().AddDate(0, 0, 30).Format(time.DateOnly)
+	good := "vulnerabilities:\n  - id: CVE-2026-12345\n    paths:\n      - go.mod\n    purls:\n      - pkg:golang/x/y@v1.2.3\n" +
+		"    statement: No release has the fix; we never call it.\n    expired_at: " + soon + "\n"
+	for text, ok := range map[string]bool{
+		"vulnerabilities: []\n": true,
+		good:                    true,
+		strings.Replace(good, "CVE-2026-12345", "CVE-2026-*", 1):     false,
+		strings.Replace(good, "- go.mod", "- \"**/go.mod\"", 1):      false,
+		strings.Replace(good, "@v1.2.3", "", 1):                      false,
+		strings.Replace(good, "    paths:\n      - go.mod\n", "", 1): false,
+		good[:strings.Index(good, "    statement")]:                  false,
+		good[:strings.Index(good, "    expired_at")]:                 false,
+		strings.Replace(good, soon, "2099-01-01", 1):                 false,
+		good + "licenses:\n  - id: MIT\n":                            false,
+	} {
+		if err := checkExceptions(text); (err == nil) != ok {
+			t.Errorf("%v, want ok %t:\n%s", err, ok, text)
+		}
+	}
+}
+
+var (
+	exception = `  - id: (?:CVE-\d{4}-\d{4,}|GHSA(?:-[0-9a-z]{4}){3}|GO-\d{4}-\d{4,})\n` +
+		`    paths:\n(?:      - [\w./-]+\n)+` +
+		`    purls:\n(?:      - pkg:[\w./%+-]+@[\w.%+-]+\n)+` +
+		`    statement: .{20,}\n` +
+		`    expired_at: (?:\d{4}-\d\d-\d\d)\n`
+	exceptions = regexp.MustCompile(`^(?:#.*\n)*vulnerabilities:(?: \[\]\n|\n(?:` + exception + `)+)$`)
+	expiry     = regexp.MustCompile(`(?m)^    expired_at: (.*)$`)
+)
+
+func checkExceptions(text string) error {
+	if !exceptions.MatchString(text) {
+		return errors.New(".trivyignore.yaml: an exception has, in this order, id, paths and purls without wildcards, statement and expired_at, and nothing else")
+	}
+	for _, m := range expiry.FindAllStringSubmatch(text, -1) {
+		end, err := time.Parse(time.DateOnly, m[1])
+		if err != nil {
+			return err
+		}
+		if time.Until(end) > 90*24*time.Hour {
+			return errors.New(".trivyignore.yaml: " + m[1] + " is more than 90 days ahead")
+		}
+	}
+	return nil
 }
 
 // runScript runs a script of scripts/ with one variable and a gh that answers
