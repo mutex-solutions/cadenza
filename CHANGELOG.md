@@ -390,6 +390,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Library: a search finds, and counts, copies you accepted behind more than 1,000 newer ones.
 - Settings → Clients in the web app follows what another tab or phone approves or removes, and removing a phone that is
   already gone takes it off the list instead of showing an error, on the phone too.
+- Web: **Add a passkey** and the notice that agents can make public links lie in a corner over the library instead of
+  pushing the page down. **Add a passkey** waits while you read, write or answer.
 
 ## v0.3.4
 

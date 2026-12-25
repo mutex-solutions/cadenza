@@ -1,10 +1,10 @@
-/** Shown once at the top of the library after the update that lets agents publish what they can open, with the switch to stop it. */
+/** Shown once over the library after the update that lets agents publish what they can open, with the switch to stop it. */
 import { useEffect, useState } from "react";
 import { agentPublishing, agentPublishWords as words, agentSwitchLabel } from "@cadenza/app-state";
 import type { AgentPublishing, AgentPublishingHost } from "@cadenza/app-transport/api";
 import { ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import "./sharing.css";
+import { CornerNote } from "../../app/shell/CornerNote.tsx";
 
 export function AgentPublishNotice() {
   const { client } = useServices();
@@ -24,22 +24,18 @@ export function AgentPublishNotice() {
   const busy = flip.busy || seen.busy;
   if (!state?.notice) return null;
   return (
-    <section className="share-reqs" aria-labelledby="agent-publish-h">
-      <div className="share-req">
-        <div className="share-reqs-h">
-          <h2 id="agent-publish-h">{words.noticeTitle}</h2>
-        </div>
-        <p className="share-what">{words.noticeBody}</p>
-        {state.hosts.map((h) => (
-          <SwitchRow key={h.id} label={agentSwitchLabel(h)} on={h.agents_may_publish} disabled={busy} onToggle={() => void flip.run(h)} />
-        ))}
-        <ErrorText error={flip.error ?? seen.error} />
-        <div>
-          <button type="button" className="btn sm" disabled={busy} onClick={() => void seen.run()}>
-            {words.noticeOk}
-          </button>
-        </div>
+    <CornerNote label={words.noticeTitle}>
+      <h2>{words.noticeTitle}</h2>
+      <p>{words.noticeBody}</p>
+      {state.hosts.map((h) => (
+        <SwitchRow key={h.id} label={agentSwitchLabel(h)} on={h.agents_may_publish} disabled={busy} onToggle={() => void flip.run(h)} />
+      ))}
+      <ErrorText error={flip.error ?? seen.error} />
+      <div className="corner-acts">
+        <button type="button" className="btn sm" disabled={busy} onClick={() => void seen.run()}>
+          {words.noticeOk}
+        </button>
       </div>
-    </section>
+    </CornerNote>
   );
 }
