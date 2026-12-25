@@ -38,7 +38,7 @@ func sharedBefore() []string {
 		`INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES ('bob', 'ana', 5)`,
 		`INSERT INTO invite_stops (email, created_at) VALUES ('stopped@example.com', 5)`,
 		`INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version)
-			VALUES ('pr_1', 'ana', 's_1', 'm_1', 'codex', 't_1', 'public', 'h_team', '', 1, 'waiting', 5, 0, 'the client asks', 2)`,
+			VALUES ('pr_1', 'ana', 's_1', 'm_1', 'codex', 't_1', 'public', 'h_team', '', 1, 'open', 5, 0, 'the client asks', 2)`,
 	}
 	copyRow := func(id, audience, key, artifact, removed string) {
 		q = append(q, fmt.Sprintf(`INSERT INTO copies (id, owner_id, slug, audience, content, origin, sent_by, key_id, created_at, updated_at, removed_at)
