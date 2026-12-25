@@ -27,6 +27,9 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
   loaded only when scrolled into view; pages (`pages*.ts`: Contents, Find,
   links, folds, Back), loaded only when a post has a page map and the host
   passes `pages`. `src/paged.ts` is the core's small side of it.
+- `src/theme-colors.ts`: the reader's colors for charts and diagrams, mixed until they can be read;
+  `src/blocks/diagramColors.ts` gives them Mermaid's names. `src/blocks/redraw.ts` draws both again when the look
+  changes, for a host that sets `followsLook`; the phone does it itself (`apps/mobile/src/lib/hostLook.ts`).
 - `src/core.ts`: the public API. `src/iife.ts` exposes it as the
   `CadenzaViewer` global for the phone; `src/index.ts` is the web entry.
 

@@ -73,6 +73,9 @@ describe("buildHostHtml", () => {
 
 describe("hostStyles", () => {
   const c = {
+    a1: "#F0A35E",
+    a2: "#59C48B",
+    a3: "#7DA7FF",
     bg: "#09090B",
     surface: "#1E1E21",
     line: "#2F2F33",
@@ -85,6 +88,9 @@ describe("hostStyles", () => {
     bad: "#F2766E",
     warn: "#E3A84E",
   };
+  it("hands charts and diagrams the theme's three extra colours", () => {
+    expect(hostStyles(c, "dark")).toContain("--cz-a1:#F0A35E;--cz-a2:#59C48B;--cz-a3:#7DA7FF;");
+  });
   it("paints the page in the app's own colours, never the viewer's navy defaults (UP-7)", () => {
     const css = hostStyles(c, "dark");
     expect(css).toContain("background:#09090B");

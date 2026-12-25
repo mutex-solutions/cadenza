@@ -23,13 +23,13 @@ import (
 // variables the viewer reads, so a copy reads as it does in the app; the
 // rest styles the script-free drawing the viewer replaces.
 const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c0c0e;--text2:#45454b;--muted:#6a6a72;` +
-	`--line:#dcdcdf;--surface:#f2f2f3;--link:#4c30db;--good:#1b6e3f;--bad:#b3261e;--warn:#8a5700;` +
+	`--line:#dcdcdf;--surface:#f2f2f3;--link:#4c30db;--good:#1b6e3f;--bad:#b3261e;--warn:#8a5700;--a1:#b4530b;--a3:#2563eb;` +
 	`--mono:ui-monospace,SFMono-Regular,Consolas,monospace}` +
 	`@media (prefers-color-scheme:dark){:root{--bg:#09090b;--sheet:#111114;--ink:#e9e9ee;--text2:#a6a6b0;--muted:#8a8a95;` +
-	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e}}` +
+	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e;--a1:#f0a35e;--a3:#7da7ff}}` +
 	`body{margin:0;overflow-wrap:break-word;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);` +
 	`--cz-bg:var(--sheet);--cz-page:var(--bg);--cz-surface:var(--surface);--cz-line:var(--line);--cz-text:var(--ink);--cz-muted:var(--muted);` +
-	`--cz-accent:var(--link);--cz-good:var(--good);--cz-bad:var(--bad);--cz-warn:var(--warn);--cz-mono:var(--mono)}` +
+	`--cz-accent:var(--link);--cz-good:var(--good);--cz-bad:var(--bad);--cz-warn:var(--warn);--cz-a1:var(--a1);--cz-a2:var(--good);--cz-a3:var(--a3);--cz-mono:var(--mono)}` +
 	`main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0}` +
 	`h2{font-size:1rem;margin:1.5rem 0 .25rem}h3{font-size:.95rem;margin:0 0 .6rem}h4{margin:.5rem 0 .25rem}.slot>h2{font-size:.95rem;margin:0 0 .6rem}.choice>h3{font-size:1rem;margin:.5rem 0 .25rem}` +
 	`.by,.meta{color:var(--muted);font-size:.875rem;margin:0}header{margin-bottom:1.25rem}` +

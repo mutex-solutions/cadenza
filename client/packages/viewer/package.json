@@ -32,6 +32,7 @@
     "vega-lite": "6.5.0"
   },
   "devDependencies": {
+    "@cadenza/tokens": "workspace:*",
     "@types/d3-dsv": "3.0.7",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",

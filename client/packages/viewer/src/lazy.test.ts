@@ -1,11 +1,70 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderAttachment, setLazyLoaders } from "./core.ts";
+import { renderAttachment, renderPost, setLazyLoaders } from "./core.ts";
 import { slotAttachment } from "./test/fixtures.ts";
 import { FakeIO, flush, installIO, options } from "./test/setup.ts";
 
 const spec = { mark: "bar", data: { values: [{ x: "a", y: 1 }] } };
 
 beforeEach(() => installIO(false));
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await flush();
+};
+/** A diagram on the page that says which color it was drawn in. */
+async function onPage(followsLook: boolean) {
+  document.documentElement.style.setProperty("--cz-text", "rgb(17, 17, 17)");
+  const drawn: string[] = [];
+  const renderDiagram = vi.fn(async (el: HTMLElement, _source: string, id: string) => {
+    drawn.push(getComputedStyle(el).color);
+    el.innerHTML = `<svg id="${id}"></svg>`;
+  });
+  setLazyLoaders({ chart: vi.fn(), diagram: async () => ({ renderDiagram }) } as never);
+  const box = document.createElement("div");
+  document.body.append(box);
+  const viewer = renderPost(box, [slotAttachment("diagram", { mermaid: "graph TD; A-->B" })], options({ followsLook }));
+  FakeIO.fireAll();
+  await settle();
+  return { drawn, box, viewer };
+}
+const wear = (color: string) => document.documentElement.style.setProperty("--cz-text", color);
+
+describe("another look while the artifact is open", () => {
+  it("draws a diagram again once it is on the screen, and only when its look changed", async () => {
+    const { drawn, box, viewer } = await onPage(true);
+    expect(drawn).toEqual(["rgb(17, 17, 17)"]);
+    const first = box.querySelector("svg")!.id;
+    document.documentElement.setAttribute("data-other", "1");
+    wear("rgb(34, 34, 34)");
+    await settle();
+    expect(drawn).toHaveLength(1); // not on the screen yet
+    wear("rgb(51, 51, 51)");
+    await settle();
+    FakeIO.fireAll();
+    await settle();
+    expect(drawn).toEqual(["rgb(17, 17, 17)", "rgb(51, 51, 51)"]);
+    expect(box.querySelector("svg")!.id).not.toBe(first);
+    expect(box.querySelector<HTMLElement>(".cz-diagram-canvas")!.style.minHeight).toBe("");
+    viewer.destroy();
+    wear("rgb(68, 68, 68)");
+    await settle();
+    FakeIO.fireAll();
+    await settle();
+    expect(drawn).toHaveLength(2);
+    document.documentElement.removeAttribute("data-other");
+    box.remove();
+  });
+
+  it("leaves it to a host that draws again itself", async () => {
+    const { drawn, box, viewer } = await onPage(false);
+    wear("rgb(34, 34, 34)");
+    await settle();
+    FakeIO.fireAll();
+    await settle();
+    expect(drawn).toEqual(["rgb(17, 17, 17)"]);
+    viewer.destroy();
+    box.remove();
+  });
+});
 
 describe("lazy charts and diagrams", () => {
   it("loads the chart code only when the chart scrolls into view, once", async () => {

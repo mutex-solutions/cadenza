@@ -29,6 +29,7 @@ export function usePageLook(web: RefObject<Pick<WebView, "injectJavaScript"> | n
         good: colors.good,
         bad: colors.danger,
         warn: colors.warn,
+        ...colors.agents,
       },
     }),
     [scheme, colors, scale, sans, mono],

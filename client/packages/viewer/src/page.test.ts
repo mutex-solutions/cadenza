@@ -101,6 +101,8 @@ describe("bootPage", () => {
     bootPage(document, spy);
     const opts = spy.mock.calls[0]![2];
     await expect(opts.resolveFile("ab/c")).resolves.toBe("/p/abc/files/ab%2Fc");
+    // A copy's page changes with the device's light and dark.
+    expect(opts.followsLook).toBe(true);
   });
 
   it("shows a copy with pages as pages, on the page its address names", async () => {

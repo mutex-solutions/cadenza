@@ -33,9 +33,6 @@ const COMPOSED = ["facet", "repeat", "concat", "hconcat", "vconcat"];
 
 const DEFAULT_HEIGHT = 180;
 
-/** In px: a longer axis title is cut off, or it takes the room of the chart itself. */
-const AXIS_TITLE_LIMIT = 240;
-
 /**
  * A single-view Vega-Lite spec with no width fills the post's width and gets a moderate height: Vega-Lite's own
  * defaults draw a few ordinal points about 60 px wide and 300 px tall.
@@ -52,52 +49,13 @@ export function sizedToContainer(spec: unknown): unknown {
   };
 }
 
-/**
- * The app's chart look, read from the viewer's CSS variables so a chart follows the theme.
- * @internal Exported for its tests.
- */
-export function themedConfig(el: HTMLElement): Record<string, unknown> {
-  const css = el.ownerDocument.defaultView?.getComputedStyle?.(el);
-  const v = (name: string, fallback: string) => css?.getPropertyValue(name).trim() || fallback;
-  const ink = v("--cz-text", "#1b1f24");
-  const muted = v("--cz-muted", "#5d6875");
-  const line = v("--cz-line", "#dfe3e8");
-  const font = css?.fontFamily || "system-ui, sans-serif";
-  const axis = {
-    domainColor: line,
-    gridColor: line,
-    gridDash: [2, 3],
-    tickColor: line,
-    labelColor: muted,
-    titleColor: muted,
-    labelFont: font,
-    titleFont: font,
-    labelFontSize: 11,
-    titleFontSize: 11,
-    titleFontWeight: 500,
-    titleLimit: AXIS_TITLE_LIMIT,
-  };
-  return {
-    background: "transparent",
-    font,
-    view: { stroke: null },
-    mark: { color: ink },
-    bar: { color: ink, cornerRadiusEnd: 2, discreteBandSize: { band: 0.55 } },
-    line: { color: ink, strokeWidth: 2 },
-    point: { color: ink, filled: true },
-    area: { color: ink, opacity: 0.25 },
-    arc: { stroke: v("--cz-bg", "#fff") },
-    axis,
-    axisX: { labelAngle: 0, domain: true, ticks: false, grid: false },
-    axisY: { domain: false, ticks: false, labelPadding: 6 },
-    legend: { labelColor: muted, titleColor: muted, labelFont: font, titleFont: font },
-    title: { color: ink, font, fontWeight: 600 },
-    range: { category: [ink, muted, line, v("--cz-accent", "#0b6bcb")], ramp: [line, ink] },
-  };
-}
+/** Takes down the chart an element had: it listens to the window's size. */
+const takeDown = new WeakMap<HTMLElement, () => void>();
 
-export async function renderChart(el: HTMLElement, spec: unknown): Promise<void> {
-  await embed(el, sizedToContainer(withoutUsermeta(spec)) as Parameters<typeof embed>[1], {
+/** `look` gives the colors and type to draw with. An older viewer.js gives none: then the chart brings its own page. */
+export async function renderChart(el: HTMLElement, spec: unknown, look?: () => Record<string, unknown>): Promise<void> {
+  takeDown.get(el)?.();
+  const drawn = await embed(el, sizedToContainer(withoutUsermeta(spec)) as Parameters<typeof embed>[1], {
     // No eval: with ast: true, vega-embed runs expressions through its bundled vega-interpreter, so charts work
     // under a CSP without 'unsafe-eval' (the Android WebView).
     ast: true,
@@ -105,6 +63,7 @@ export async function renderChart(el: HTMLElement, spec: unknown): Promise<void>
     renderer: "svg",
     loader: offlineLoader(),
     // The page's own background shows through: the dark theme's grey card looks like a hole in a dark page.
-    config: themedConfig(el),
+    config: look?.() ?? { background: "#fff" },
   });
+  takeDown.set(el, () => drawn.finalize());
 }

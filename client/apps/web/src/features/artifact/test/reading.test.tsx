@@ -7,7 +7,8 @@ afterEach(() => singleKeysPref.set(true));
 
 vi.mock("@cadenza/viewer", () => ({
   loadThrough: () => undefined,
-  renderPost: (el: HTMLElement, attachments: unknown[]) => {
+  renderPost: (el: HTMLElement, attachments: unknown[], opts: { followsLook?: boolean }) => {
+    el.dataset.followsLook = String(opts.followsLook);
     el.textContent = `viewer with ${attachments.length} attachment(s)`;
     return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };
   },
@@ -16,6 +17,11 @@ vi.mock("@cadenza/viewer", () => ({
 const ok = () => ({ body: {} });
 
 describe("reading an artifact", () => {
+  it("has its charts and diagrams change with the theme while it is open", async () => {
+    openArtifact();
+    expect((await screen.findAllByText(/^viewer with/))[0]!.dataset.followsLook).toBe("true");
+  });
+
   it("shows the path, title, meta and the latest round, and marks it read", async () => {
     const { f } = openArtifact();
     expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();

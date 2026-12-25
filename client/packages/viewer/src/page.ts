@@ -77,6 +77,7 @@ export function bootPage(doc: Document, renderPost: RenderPost): boolean {
     const viewer: PostViewer = renderPost(box, attachments, {
       resolveFile: (sha) => Promise.resolve(`${base}/files/${encodeURIComponent(sha)}`),
       document: doc,
+      followsLook: true,
       // This page's policy keeps a webpage's scripts from running.
       pageNote: (html) => (hasScripts(html) ? "Parts of this page work only in Cadenza." : undefined),
       // Without a comment button: nobody would get what a reader of a copy says.

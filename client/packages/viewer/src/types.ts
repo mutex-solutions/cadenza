@@ -108,6 +108,8 @@ export interface ViewerOptions {
    * host's own policy blocks inline scripts; default: a srcdoc frame, which inherits the host's policy.
    */
   pageFrame?: string;
+  /** Draws charts and diagrams again when the look of the page changes. A host that does so itself leaves it out. */
+  followsLook?: boolean;
   /** A line to show under a webpage, given its HTML. */
   pageNote?: (html: string) => string | undefined;
   /** Opens a link or file. Default: window.open(url, "_blank", "noopener,noreferrer"). */
@@ -186,7 +188,7 @@ export interface PostViewer {
 }
 
 export interface ChartModule {
-  renderChart(el: HTMLElement, spec: unknown): Promise<void>;
+  renderChart(el: HTMLElement, spec: unknown, look?: () => Record<string, unknown>): Promise<void>;
 }
 export interface DiagramModule {
   renderDiagram(el: HTMLElement, source: string, id: string, rules: MermaidConfig, clean: (drawn: ParentNode) => void): Promise<void>;

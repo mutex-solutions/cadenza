@@ -73,6 +73,7 @@ export function PostCard({
     const v = renderPost(el, shown, {
       resolveFile,
       pageFrame: "/page-frame.html",
+      followsLook: true,
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: glide(), block: "center" }),
       ...(pages ? { pages: pages.host } : {}),
       media: {
