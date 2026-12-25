@@ -58,7 +58,7 @@ mkdir -p "$home"
 run() {
   env -i PATH="${XPATH:-$t/fakebin:/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
-    ${DIR:+CADENZA_COMPOSE_DIR=$DIR} ${FAKE_NO_COMPOSE:+FAKE_NO_COMPOSE=1} \
+    ${DIR:+CADENZA_COMPOSE_DIR=$DIR} ${OPT_OUT:+"$OPT_OUT"} ${FAKE_NO_COMPOSE:+FAKE_NO_COMPOSE=1} \
     /bin/sh "$t/install-docker.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 dir="$home/cadenza"
@@ -224,7 +224,9 @@ printf '#!/bin/sh\n' >"$old/up.sh"
 printf '%s\n' COMPOSE_PROJECT_NAME=cadenza-sqlite-abc123 COMPOSE_FILE=sqlite.yml CADENZA_VERSION=v0.3.1 CADENZA_PORT=24999 \
   CADENZA_PUBLIC_URL=https://cadenza.example.com >"$old/.env"
 cp -R "$old" "$t/old-edited"
+for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do cp -R "$old" "$t/old-$off"; done
 VER=9.9.11 DIR="$old" run || { cat "$t/out"; fail "update from v0.3.1"; }
+has "$t/out" "Update check: once a day, from a day after this version first starts"
 has "$old/sqlite.yml" "# from 9.9.11"
 [ ! -e "$old/sqlite.yml.new" ] || fail "an untouched v0.3.1 file counted as edited"
 has "$old/.env" "COMPOSE_FILE=sqlite.yml:compose.override.yml"
@@ -238,6 +240,24 @@ cp "$old/sqlite.yml" "$t/mine.yml"
 VER=9.9.11 DIR="$old" run || { cat "$t/out"; fail "update from an edited v0.3.1"; }
 cmp -s "$old/sqlite.yml" "$t/mine.yml" || fail "the update lost the port, mode or mail of a v0.3.1 server"
 has "$t/out" "You edited sqlite.yml, so yours stays in use."
+VER=9.9.11 DIR="$t/old" run || { cat "$t/out"; fail "second update from v0.3.1"; }
+lacks "$t/out" "Update check:"
+
+# 10. The documented way to update a folder from before the update check with it
+# off: the choice is saved, and the new stack file passes it to the server.
+for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do
+  old="$t/old-$off"
+  VER=9.9.10 OPT_OUT="$off" DIR="$old" run || { cat "$t/out"; fail "update from v0.3.1 with $off"; }
+  lacks "$t/out" "Update check:"
+  grep -qx "$off" "$old/.env" || fail "the update did not save $off"
+  has "$old/sqlite.yml" "${off%=*}: \${${off%=*}:-"
+  # An edited stack file would drop it: up.sh stops before the server starts.
+  cp "$t/mine.yml" "$old/sqlite.yml"
+  : >"$t/docker.log"
+  if VER=9.9.10 OPT_OUT="$off" DIR="$old" run; then fail "started an edited old stack file that ignores $off"; fi
+  has "$t/out" "does not pass ${off%=*} to the server"
+  lacks "$t/docker.log" "compose up"
+done
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-docker.sh test(s) failed" >&2

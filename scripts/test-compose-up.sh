@@ -240,7 +240,7 @@ lacks "$t/out" "Update check:"
 echo v0.3.7 >"$t/latest"
 fresh
 new || fail "run with the update check failed: $(cat "$t/out")"
-has "$t/out" "Update check: when it first starts and then once a day"
+has "$t/out" "Update check: once a day, from a day after this version first starts"
 has "$t/out" "add the line CADENZA_UPDATE_CHECK=off to $t/new/.env"
 lacks "$t/new/.env" "CADENZA_UPDATE_CHECK="
 new || fail "second run with the update check failed"
@@ -284,12 +284,35 @@ grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml
 if new; then fail "started a stack that ignores DO_NOT_TRACK"; fi
 has "$t/out" "does not pass DO_NOT_TRACK to the server"
 [ ! -s "$t/docker.log" ] || fail "a stack that ignores DO_NOT_TRACK ran docker"
+# The name in a comment passes nothing either.
+printf 'services: # DO_NOT_TRACK\n  cadenza:\n    environment:\n      # DO_NOT_TRACK: "1"\n' >"$t/new/compose.override.yml"
+if new; then fail "a comment counted as passing DO_NOT_TRACK"; fi
+[ ! -s "$t/docker.log" ] || fail "a stack that names DO_NOT_TRACK in a comment ran docker"
 printf 'services: {cadenza: {environment: {DO_NOT_TRACK: "1"}}}\n' >"$t/new/compose.override.yml"
 new || fail "DO_NOT_TRACK in compose.override.yml was not seen: $(cat "$t/out")"
 # An override file that Compose does not read passes nothing.
 sed 's/^COMPOSE_FILE=.*/COMPOSE_FILE=sqlite.yml/' "$t/new/.env" >"$t/env" && cp "$t/env" "$t/new/.env"
 if new; then fail "started a stack whose compose.override.yml is not in use"; fi
 has "$t/out" "does not pass DO_NOT_TRACK to the server"
+# update: from a release before the check it is said once, and off in the shell
+# is saved. With an old stack file, which would drop that, nothing changes.
+new_update() { env "$@" PATH="$t/bin:$PATH" sh "$t/new/up.sh" update >"$t/out" 2>&1; }
+before() { fresh; echo v0.3.6 >"$t/latest"; new || fail "run of v0.3.6 failed: $(cat "$t/out")"; echo v0.3.7 >"$t/latest"; : >"$t/docker.log"; }
+before
+new_update || fail "update to the update check failed: $(cat "$t/out")"
+has "$t/out" "Update check: once a day, from a day after this version first starts"
+new_update || fail "second update failed: $(cat "$t/out")"
+lacks "$t/out" "Update check:"
+before
+new_update CADENZA_UPDATE_CHECK=off || fail "update with the check off failed: $(cat "$t/out")"
+lacks "$t/out" "Update check:"
+grep -qx CADENZA_UPDATE_CHECK=off "$t/new/.env" || fail "update did not save CADENZA_UPDATE_CHECK=off"
+before
+grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml" >"$t/new/sqlite.yml"
+if new_update CADENZA_UPDATE_CHECK=off; then fail "update started an old stack file that ignores CADENZA_UPDATE_CHECK"; fi
+has "$t/out" "does not pass CADENZA_UPDATE_CHECK to the server"
+has "$t/new/.env" "CADENZA_VERSION=v0.3.6"
+[ ! -s "$t/docker.log" ] || fail "the refused update ran docker"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failure(s)" >&2

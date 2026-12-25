@@ -118,6 +118,7 @@ main() {
   [ "$set_db" = 0 ] || choose_database
   [ "$set_storage" = 0 ] || choose_storage
   install_binary "$BINARY"
+  server_old=$old
   # The CLI next to the server comes from the same release, so it is updated with it.
   if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
     install_binary cadenza
@@ -130,7 +131,7 @@ main() {
     write_env
   fi
   keep_update_check
-  [ "$new_server" = 0 ] || say_update_check
+  if [ "$new_server" = 1 ] || newer_than 0.3.7-0 "$server_old"; then say_update_check; fi
 
   if [ -z "$service" ] && [ "$upgrading" = 1 ] && has_service; then
     service=1
@@ -517,14 +518,14 @@ keep_update_check() {
   done
 }
 
-# say_update_check tells about the update check before a new server starts,
-# unless it is off or the release is from before it.
+# say_update_check tells about the update check before a server starts that had
+# none, unless it is off or the release is from before it.
 say_update_check() {
   case "$(saved DO_NOT_TRACK)" in ""|0|false) ;; *) return 0 ;; esac
   case "$(saved CADENZA_UPDATE_CHECK)" in ""|on) ;; *) return 0 ;; esac
   ! newer_than 0.3.7-0 "$version" || return 0
-  info "Update check: when it first starts and then once a day, the server asks the Cadenza project for the newest version, and the project counts servers by it."
-  info "To turn it off now, press Ctrl-C, add the line CADENZA_UPDATE_CHECK=off to $env_file and run this again; later, use Admin → Server. What is sent: https://github.com/$REPO/blob/main/docs/update-check.md"
+  info "Update check: once a day, from a day after this version first starts, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  info "To turn it off before anything is sent, use Admin → Server within that day, or add the line CADENZA_UPDATE_CHECK=off to $env_file and restart the server. What is sent: https://github.com/$REPO/blob/main/docs/update-check.md"
 }
 
 # service_data_dir is the saved data folder. An older installer kept a

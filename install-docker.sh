@@ -108,7 +108,8 @@ main() {
   fi
 
   # up.sh fills in the rest of .env and runs docker compose up.
-  if [ -n "$stack" ]; then sh "$dir/up.sh" "$stack"; else sh "$dir/up.sh"; fi
+  if [ -n "$stack" ]; then set -- "$stack"; else set --; fi
+  CADENZA_UPDATED_FROM="$old" sh "$dir/up.sh" "$@"
   [ -z "$old" ] || return 0
   printf '\n  Next:\n  New server: open the address above and choose a password. It asks for the setup token in the log:\n'
   printf '    cd "%s" && docker compose logs cadenza\n' "$dir"
