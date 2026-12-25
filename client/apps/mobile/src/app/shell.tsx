@@ -19,6 +19,8 @@ export interface Shell {
   setLook: (l: Partial<LookPrefs>) => void;
   /** A short message at the bottom; with undo, an Undo button. It stays for ms when that is not the usual time. */
   toast: (text: string, undo?: () => void, ms?: number) => void;
+  /** Says what happened by itself, with Open when there is something to open. It waits while there is an Undo. */
+  news: (text: string, open?: () => void) => void;
   /** Hides the notice that a source needs a newer app until the app starts again; absent once hidden. */
   dismissUpdate: (() => void) | undefined;
   /** Settings sync for this phone; absent in tests that don't need it. */

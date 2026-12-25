@@ -67,6 +67,7 @@ export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock
     appearance: "light",
     setAppearance: jest.fn(),
     toast: jest.fn<Shell["toast"]>(),
+    news: jest.fn<Shell["news"]>(),
     ...over,
   } as Shell & { toast: jest.Mock<Shell["toast"]> };
 }

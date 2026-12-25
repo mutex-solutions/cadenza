@@ -31,7 +31,10 @@ function Card({ item, questions, agent, access, posts, notify }: Omit<SpotProps,
   if (state === "withdrawn") return <WithdrawnCard q={q} agent={asker.agent} />;
   const card = questions.answers.find((c) => c.question.id === q.id);
   if (!card) return null;
-  return <AnsweredCard card={card} {...answeredBy(card.reply.to, q.asked_by, access, agent)} posts={posts} notify={notify} />;
+  // By its reply: a correction that arrived is a card of its own, with the form closed.
+  return (
+    <AnsweredCard key={card.reply.id} card={card} {...answeredBy(card.reply.to, q.asked_by, access, agent)} posts={posts} notify={notify} />
+  );
 }
 
 /** The question a place shows. When its answer replaces the form that had the focus, the focus stays on its card. */

@@ -2,7 +2,9 @@ package library
 
 import (
 	"context"
+	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -32,7 +34,7 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	}
 	title := in.Title
 	if title == "" {
-		title = in.Files[0].Name
+		title = titleOf(in.Files[0])
 	}
 	if err := checkText("retry_id", in.RetryID, false, MaxRetryID); err != nil {
 		return PublishOutput{}, err
@@ -62,6 +64,21 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 		out.Rule, out.MachineID, out.Hidden = rule.Kind(), rule.MachineID(), in.Hidden
 	}
 	return out, err
+}
+
+// pictureEndings are the endings a title goes without, the same as in the
+// apps (uploadTitle). Some pictures, such as an SVG, are stored as plain files.
+var pictureEndings = []string{".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".avif", ".gif", ".bmp", ".tif", ".tiff", ".svg"}
+
+// titleOf names an upload after its file: a picture without its ending,
+// unless nothing else is left.
+func titleOf(f media.FileRef) string {
+	ext := path.Ext(f.Name)
+	base := strings.TrimSuffix(f.Name, ext)
+	if strings.TrimSpace(base) == "" || !slices.Contains(pictureEndings, strings.ToLower(ext)) {
+		return f.Name
+	}
+	return base
 }
 
 // uploadAttempt is one try at storing a new owner upload.

@@ -230,6 +230,18 @@ WHERE s.owner_id = sqlc.arg(owner_id) AND s.id IN (
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1;
 
+-- name: WaitedAnswer :one
+-- AnswerFor with what a wait asks about it, so a waiting agent's call reads
+-- once: which answer was the first, and whether the session it is for made the
+-- artifact and is live, as in SessionLiveSince.
+SELECT sqlc.embed(r),
+  CAST((SELECT MIN(f.seq) FROM replies f WHERE f.owner_id = r.owner_id AND f.question_id = r.question_id AND f.kind = 'answer') AS BIGINT) AS first_seq,
+  CAST((SELECT COUNT(*) FROM threads t WHERE t.id = r.thread_id AND t.owner_id = r.owner_id AND t.session_id = r.session_id AND t.author <> 'owner') AS BIGINT) AS made,
+  CAST((SELECT COUNT(*) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+    WHERE s.id = r.session_id AND s.owner_id = r.owner_id AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at > sqlc.arg(used_since)) AS BIGINT) AS live
+FROM replies r WHERE r.owner_id = sqlc.arg(owner_id) AND r.question_id = sqlc.arg(question_id) AND r.kind = 'answer'
+ORDER BY r.seq DESC LIMIT 1;
+
 -- name: AnswerBefore :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
   AND seq < sqlc.arg(before_seq)

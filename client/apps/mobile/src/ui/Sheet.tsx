@@ -5,6 +5,7 @@ import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { useKeyboardHeight } from "./useKeyboardHeight";
+import { useOpeningTap } from "./useOpeningTap";
 
 /**
  * A bottom sheet: every menu and dialog on phones and tablets. The scrim, ×
@@ -17,6 +18,8 @@ export function Sheet(props: {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Names what the sheet shows now, when a press in it puts other buttons in the place of the one pressed. */
+  step?: string;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -26,11 +29,13 @@ export function Sheet(props: {
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
   // A Modal doesn't resize for the keyboard: ride above it so fields and buttons stay in sight.
   const keyboard = useKeyboardHeight();
+  const opening = useOpeningTap(props.visible && (props.step ?? true));
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
       <View
         testID={props.testID ? `${props.testID}-root` : undefined}
         style={[styles.root, { paddingTop: top + 12, paddingBottom: keyboard }]}
+        {...opening}
       >
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}

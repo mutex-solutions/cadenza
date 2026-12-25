@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
-import { HOSTED_LINK_HOST, HOSTED_URL, type Source } from "@cadenza/app-state";
+import { countWaiting, HOSTED_LINK_HOST, HOSTED_URL, leavingWords, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
+import { unsent } from "../../lib/unsent";
 import { MONO, useTheme } from "../../theme";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { CardButton } from "../artifact/CardButton";
+import { unsavedCanvases } from "../canvas/unsavedCanvases";
 import { ScreenBar } from "../settings/ScreenBar";
 
 /** Settings → Sources: sign in or out of each, rename it (names are per device), or remove it from this phone. */
@@ -36,20 +39,39 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
   );
 }
 
+/** What leaving a source deletes from this phone, in words; empty when nothing waits. */
+const lostHere = (doing: "Signing out" | "Removing it", id: string) =>
+  leavingWords.lost(countWaiting(unsent.all(id), unsavedCanvases.count(id)), doing, "phone");
+
 function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => void; toast: (t: string) => void }) {
   const { colors } = useTheme();
   const { sources } = useShell();
   const [name, setName] = useState(props.source.name);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  /** What waited when the question was asked. */
+  const [lost, setLost] = useState("");
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
+  const opening = useOpeningTap(props.signedIn); // Sign out becomes Sign in
   const s = props.source;
-  const act = (f: () => Promise<void>, done: string) => () =>
-    void f().then(
-      () => props.toast(done),
-      (e: unknown) => props.toast(errorText(e)),
-    );
+  const signOut = () => {
+    setSigningOut(false);
+    setBusy(true);
+    void sources
+      .signOut(s.id)
+      .then(
+        () => props.toast("Signed out"),
+        (e: unknown) => props.toast(errorText(e)),
+      )
+      .finally(() => setBusy(false));
+  };
+  const askSignOut = () => {
+    const waits = lostHere("Signing out", s.id);
+    setLost(waits);
+    if (waits) setSigningOut(true);
+    else signOut();
+  };
   const remove = () => {
     setBusy(true);
     setRemoveError("");
@@ -76,13 +98,14 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       <Text style={[styles.small, { color: colors.muted }]}>
         {new URL(s.url).host} · {props.signedIn ? S.account.signedIn : S.account.signedOut}
       </Text>
-      <View style={styles.row}>
+      <View style={styles.row} {...opening}>
         {props.signedIn ? (
           <CardButton
             testID="source-sign-out"
             label={S.account.signOut}
             accessibilityLabel={`${S.account.signOut} of ${s.name}`}
-            onPress={() => setSigningOut(true)}
+            disabled={busy}
+            onPress={askSignOut}
           />
         ) : (
           <CardButton label={S.account.signIn} accessibilityLabel={`${S.account.signIn} to ${s.name}`} primary onPress={props.onSignIn} />
@@ -93,6 +116,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
           disabled={busy}
           onPress={() => {
             setRemoveError("");
+            setLost(lostHere("Removing it", s.id));
             setConfirming(true);
           }}
         />
@@ -100,20 +124,17 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       <ConfirmSheet
         visible={signingOut}
         title={S.sources.signOutQuestion(s.name)}
-        message={S.sources.signOutNote(s.name)}
-        confirmLabel={S.account.signOut}
-        cancelLabel={S.sources.staySignedIn}
+        message={`${lost} ${S.sources.signOutNote(s.name)}`}
+        confirmLabel={leavingWords.confirm}
+        cancelLabel={leavingWords.stay}
         danger
-        onConfirm={() => {
-          setSigningOut(false);
-          act(() => sources.signOut(s.id), "Signed out")();
-        }}
+        onConfirm={signOut}
         onCancel={() => setSigningOut(false)}
       />
       <ConfirmSheet
         visible={confirming}
         title={S.sources.removeQuestion(s.name)}
-        message={S.sources.removeNote(s.name, new URL(s.url).host)}
+        message={[S.sources.removeNote(s.name, new URL(s.url).host), lost].filter(Boolean).join(" ")}
         confirmLabel={S.sources.remove}
         cancelLabel={S.sources.keepIt}
         error={removeError}

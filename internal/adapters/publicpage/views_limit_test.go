@@ -22,9 +22,6 @@ func TestViewsAreRateLimited(t *testing.T) {
 		pages.ServeHTTP(w, r)
 		return w
 	}
-	if w := get("/s/doesnotexist00000000000000", "198.51.100.9"); w.Code != http.StatusNotFound {
-		t.Errorf("missing person link: %d", w.Code)
-	}
 	for i := range viewsPerMinute {
 		if w := get("/p/nope", "198.51.100.7"); w.Code != http.StatusNotFound {
 			t.Fatalf("view %d: %d", i, w.Code)

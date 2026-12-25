@@ -6,6 +6,7 @@ import type { AttachmentView, FileRef } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
 import { KEPT_SCHEME } from "./scheme";
 import { sizeAt } from "./size";
+import { utf16Text } from "./utf16";
 
 /** Size limits in bytes. */
 interface Limits {
@@ -153,7 +154,12 @@ export class KeptFiles {
   async text(sha256: string, hints: FileHints): Promise<string | undefined> {
     const hint = hints[sha256];
     if (!hint || !SHA.test(sha256) || (hint.size ?? 0) > this.limits.file) return undefined;
-    return this.o.disk.read(nameOf(sha256)).catch(() => undefined);
+    const { disk } = this.o;
+    try {
+      return utf16Text((await disk.base64(nameOf(sha256))) ?? "") ?? (await disk.read(nameOf(sha256)));
+    } catch {
+      return undefined;
+    }
   }
 
   /** An image as a data: link, for a page that can load nothing by itself: kept like the others, a big one as its preview. */

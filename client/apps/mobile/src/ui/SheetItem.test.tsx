@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { SheetItem } from "./SheetItem";
 import { screenReaderProblems } from "../test/a11y";
 
@@ -38,5 +38,15 @@ describe("SheetItem", () => {
   it("reads a danger item in red", async () => {
     await render(<SheetItem label="Archive" danger onPress={() => undefined} />);
     expect(screen.getByText("Archive")).toHaveStyle({ color: "#B3261E" });
+  });
+
+  it("flips a switch from its words, and is read as one switch", async () => {
+    const onPress = jest.fn();
+    await render(<SheetItem kind="switch" label="Also remove the copies" hint="2 people have one" onPress={onPress} />);
+    const row = within(screen.getByRole("switch"));
+    await fireEvent.press(row.getByText("Also remove the copies"));
+    await fireEvent.press(row.getByText("2 people have one"));
+    expect(onPress).toHaveBeenCalledTimes(2);
+    expect(screenReaderProblems()).toEqual([]);
   });
 });

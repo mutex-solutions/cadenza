@@ -52,6 +52,7 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
       visible={props.visible}
       title={found ? "Approve this device?" : "Approve a phone or browser"}
       onClose={props.onClose}
+      step={found?.id}
       testID="approve-device-sheet"
     >
       {found ? (

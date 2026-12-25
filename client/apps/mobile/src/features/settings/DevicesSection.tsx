@@ -14,6 +14,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 
@@ -113,6 +114,8 @@ export function DevicesSection() {
   const named = (p: PendingDevice) =>
     pending.some((o) => o.id !== p.id && o.name === p.name) ? `${p.name}, code ${spellCode(p.code)}` : p.name;
 
+  // When one is answered, the next moves up under the finger.
+  const opening = useOpeningTap(pending.map((p) => p.id).join());
   if (!local) return null;
   const groups = byClientKind(devices);
   return (
@@ -124,7 +127,7 @@ export function DevicesSection() {
       <Note>Local mode has no accounts. Each new phone or browser is approved once from a client you already trust.</Note>
       {pending.length > 0 ? <Note tone="strong">{S.settings.approveWarning}</Note> : null}
       {pending.map((p) => (
-        <View key={p.id} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
+        <View key={p.id} {...opening} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
           <Text accessibilityLabel={pendingLine({ ...p, code: spellCode(p.code) })} style={[styles.p, { color: colors.text }]}>
             {pendingLine(p)}
           </Text>

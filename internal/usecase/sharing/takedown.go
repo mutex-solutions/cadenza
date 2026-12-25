@@ -23,17 +23,10 @@ func NewTakedowns(store Store, clock kernel.Clock) *Takedowns {
 	return &Takedowns{store: store, clock: clock}
 }
 
-// RemoveReported removes the reported copy; its link stops working. One
-// already gone counts as removed.
-func (t *Takedowns) RemoveReported(ctx context.Context, r account.Report) error {
-	c, err := t.store.GetCopy(ctx, r.TargetRef)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return t.store.RemoveCopy(ctx, c.ID, t.clock.Now())
+// RemoveReported removes the reported copy, in the transaction that closes
+// the report; its link stops working. One already gone counts as removed.
+func (t *Takedowns) RemoveReported(ctx context.Context, repo account.Repo, r account.Report) error {
+	return repo.RemoveCopy(ctx, r.TargetRef, t.clock.Now())
 }
 
 // ReportedNow is the reported copy's text as it is now, made as its snapshot

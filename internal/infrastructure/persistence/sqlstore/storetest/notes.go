@@ -228,7 +228,7 @@ func testNoteDraftsToKeep(t *testing.T, s Store) {
 
 // beforeNotes is the schema before canvases saved themselves: one less than
 // the number of the live_drafts schema file. The only place that names it.
-const beforeNotes = 58
+const beforeNotes = 60
 
 // UpgradeNotes checks that drafts saved before the upgrade stay private: the
 // server keeps none of them as a version, however long they rest, and an

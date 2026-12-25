@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSpokenOnIOS } from "../../ui/spoken";
 import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -33,7 +34,6 @@ import { CanvasPlace } from "./CanvasPlace";
 import { CanvasPreview } from "./CanvasPreview";
 import { useCanvasDraft } from "./useCanvasDraft";
 import { useCaretInView } from "./useCaretInView";
-import { useSpokenOnIOS } from "../../ui/spoken";
 
 type Mode = "write" | "preview";
 const MODES = [

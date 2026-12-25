@@ -2,9 +2,11 @@ package httpapi_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
@@ -23,7 +25,7 @@ func phishing() spec.ReportInput {
 
 func TestReportMustNameExistingContent(t *testing.T) {
 	h := newHarness(t)
-	for _, path := range []string{"/p/missing", "/s/missing", "/nope"} {
+	for _, path := range []string{"/p/missing", "/nope"} {
 		in := phishing()
 		in.URL = "https://cadenza.test" + path
 		if code, _ := h.call(t, "POST", "/api/v1/reports", "", in, nil); code != 400 {
@@ -32,10 +34,39 @@ func TestReportMustNameExistingContent(t *testing.T) {
 	}
 }
 
+// Signed out, a private link looks the same whether it exists or not, also to
+// somebody who reports it and then answers the report.
+func TestReportsDontTellWhetherAPrivateLinkExists(t *testing.T) {
+	h := newHarness(t)
+	id, _ := h.Public(t)
+	c, err := sharing.NewCopy(id, "person", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Slug = "abc"
+	if err := h.Store.Sharing().CreateCopy(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(path string) (answers [2]string) {
+		in := phishing()
+		in.URL = "https://cadenza.test" + path
+		var rep spec.ReportOutput
+		h.mustCall(t, "POST", "/api/v1/reports", "", in, &rep)
+		code, body := h.call(t, "POST", "/api/v1/reports/"+rep.ID+"/counter", "", spec.CounterInput{}, nil)
+		return [2]string{rep.Status, fmt.Sprint(code, strings.ReplaceAll(fmt.Sprint(body), rep.ID, "rp"))}
+	}
+	live := ask("/s/abc")
+	for _, path := range []string{"/s/missing", "/s/abc/files/missing", "/s/abc/other"} {
+		if got := ask(path); got != live {
+			t.Errorf("%s answers %q, a live link %q", path, got, live)
+		}
+	}
+}
+
 func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	h := newHarness(t)
 	id, owner := h.Public(t)
-	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Summary: "Log in here", Version: 3}, sharing.CopyOrigin{}, testkit.Start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +76,9 @@ func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	}
 	agent, _ := h.Session(t, h.Machine(t, "vm0"), "a1")
 	var rep spec.ReportOutput
-	h.mustCall(t, "POST", "/api/v1/reports", "", phishing(), &rep)
+	in := phishing()
+	in.Version = 2
+	h.mustCall(t, "POST", "/api/v1/reports", "", in, &rep)
 	if rep.Status != spec.ReportReceived {
 		t.Fatalf("report = %+v", rep)
 	}
@@ -54,6 +87,15 @@ func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	h.mustCall(t, "GET", "/api/v1/reports", owner, nil, &list)
 	if len(list.Reports) != 1 || list.Reports[0].Path != "/p/abc" || list.Reports[0].Email != "ana@example.com" {
 		t.Fatalf("list = %+v", list)
+	}
+	want := spec.ShownPage{Title: "Plan", Summary: "Log in here", Version: 3, At: kernel.Millis(testkit.Start), SeenVersion: 2}
+	if got := list.Reports[0].Shown; got == nil || *got != want {
+		t.Fatalf("shown = %+v, want %+v", got, want)
+	}
+	var one spec.Report
+	h.mustCall(t, "GET", "/api/v1/reports/"+rep.ID, owner, nil, &one)
+	if one.Shown == nil || *one.Shown != want || one.Email != "ana@example.com" {
+		t.Fatalf("one report = %+v", one)
 	}
 	takeDownAndCounter(t, h, rep.ID, owner)
 }

@@ -79,32 +79,50 @@ func (s *Service) ExportAs(ctx context.Context, owner kernel.OwnerID, id string,
 	return nil
 }
 
-// ExportStatus is how the account's download with this id goes. Only the last
-// one is remembered, until the server stops.
+// ExportStatus is how the account's download with this id goes. The last few
+// are remembered, until the server stops.
 func (s *Service) ExportStatus(owner kernel.OwnerID, id string) ExportStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if last := s.exports[owner]; last != nil && last.id == id {
-		return last.ExportStatus
+	for _, e := range s.exports[owner] {
+		if e.id == id {
+			return e.ExportStatus
+		}
 	}
 	return ExportStatus{State: ExportUnknown}
 }
+
+// keptExports is how many downloads per account ExportStatus knows: enough
+// for every tab that exports at once to hear how its own went.
+const keptExports = 8
 
 type lastExport struct {
 	id string
 	ExportStatus
 }
 
-// beginExport remembers a download as the account's last. How it ended counts
-// only while it still is: another may have begun since, even with the same id.
+// remember keeps how a download goes, in place of an earlier one with its id
+// and of the oldest that isn't running. The caller holds mu.
+func (s *Service) remember(owner kernel.OwnerID, id, state string) *lastExport {
+	this := &lastExport{id, ExportStatus{State: state}}
+	kept := slices.DeleteFunc(s.exports[owner], func(e *lastExport) bool { return e.id == id })
+	if len(kept) >= keptExports {
+		oldest := slices.IndexFunc(kept, func(e *lastExport) bool { return e.State != ExportRunning })
+		kept = slices.Delete(kept, max(oldest, 0), max(oldest, 0)+1)
+	}
+	s.exports[owner] = append(kept, this)
+	return this
+}
+
+// beginExport remembers a download. How it ended counts only while it is
+// remembered: another may have begun since with the same id.
 func (s *Service) beginExport(owner kernel.OwnerID, id string) (ended func(ExportStatus)) {
 	if id == "" {
 		return func(ExportStatus) {}
 	}
-	this := &lastExport{id, ExportStatus{State: ExportRunning}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.exports[owner] = this
+	this := s.remember(owner, id, ExportRunning)
 	return func(st ExportStatus) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -257,10 +275,31 @@ func (e *exporter) copyFile(sha string, r io.Reader) (whole bool, err error) {
 		return false, kernel.Internal(err, "write export")
 	}
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(r, media.MaxVideoBytes)); err != nil {
-		return false, kernel.Unavailable("reading file %s failed", sha)
+	stored := &storedFile{r: r}
+	if _, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(stored, media.MaxVideoBytes)); err != nil {
+		if stored.err == nil {
+			return false, kernel.Internal(err, "write export") // the client stopped reading
+		}
+		failed := kernel.Unavailable("reading file %s failed", sha)
+		failed.Err = stored.err
+		return false, failed
 	}
 	return hex.EncodeToString(h.Sum(nil)) == sha, nil
+}
+
+// storedFile notes why reading a file failed, so that isn't mixed up with a
+// client that no longer takes the export.
+type storedFile struct {
+	r   io.Reader
+	err error
+}
+
+func (f *storedFile) Read(b []byte) (int, error) {
+	n, err := f.r.Read(b)
+	if err != nil && err != io.EOF {
+		f.err = err
+	}
+	return n, err
 }
 
 func (e *exporter) finish() error {

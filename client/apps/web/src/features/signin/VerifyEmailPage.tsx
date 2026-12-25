@@ -4,6 +4,7 @@ import { ApiError } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { forgetWords } from "../../app/unsentWords.ts";
+import { useAskSignOut } from "../../app/useAskSignOut.tsx";
 
 const VERIFY_PATH = "/account/verify-email";
 const TOKEN_STORAGE = "cadenza.verifyEmailToken";
@@ -68,6 +69,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
     if (tokenRef.current) sessionStorage.setItem(TOKEN_STORAGE, tokenRef.current);
     go(`/signin?return=${encodeURIComponent(VERIFY_PATH)}`);
   };
+  const leaving = useAskSignOut(signOut);
   return (
     <AuthPage
       title={
@@ -100,10 +102,11 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
         </>
       )}
       {wrongAccount && (
-        <Button variant="pri" block busy={signingOut} onClick={() => void signOut()}>
+        <Button variant="pri" block busy={signingOut} onClick={leaving.ask}>
           Sign out and continue
         </Button>
       )}
+      {leaving.question}
       <ErrorText error={error} />
       {error !== null && (
         <a className="btn block auth-act" href="/">

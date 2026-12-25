@@ -62,14 +62,18 @@ type Repo interface {
 	// OpenAccountReportOn is the id of the first open report of that kind
 	// about targetRef with that snapshot.
 	OpenAccountReportOn(ctx context.Context, kind, targetRef, snapshot string) (string, error)
-	// SetAccountReportReason replaces an open report's reason; false if it is
-	// closed.
-	SetAccountReportReason(ctx context.Context, id, reason string) (bool, error)
+	// AddToAccountReport replaces an open report's reason and the older
+	// version its reporter had open; false if it is closed.
+	AddToAccountReport(ctx context.Context, id, reason string, seen int) (bool, error)
 	// ClaimAccountReport makes admin the open report's handler unless it has one
 	// other than the account the report is about.
 	ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error
 	// CloseAccountReport closes an open report; false if it was closed already.
 	CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error)
+
+	// RemoveCopy removes a copy sent from this server, unless it is gone
+	// already.
+	RemoveCopy(ctx context.Context, id string, at time.Time) error
 
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)
@@ -160,14 +164,16 @@ type Blobs interface {
 // other imports, and removes bytes no owner holds any more.
 type BlobSweeper interface {
 	LockFiles(sha256s []string) func()
-	// DropUnused deletes the bytes of each file no owner keeps a record of.
+	// DropUnused deletes the bytes of each file nothing uses any more.
 	DropUnused(ctx context.Context, sha256s []string) error
 }
 
 // Remover shows and takes down what a report was about (a copy on a share
 // host); share hosts provide it. Nil until they do.
 type Remover interface {
-	RemoveReported(ctx context.Context, r Report) error
+	// RemoveReported removes the reported copy in repo's transaction, the one
+	// that closes the report. A copy already gone counts as removed.
+	RemoveReported(ctx context.Context, repo Repo, r Report) error
 	// ReportedNow is the reported copy's text as it is now, made as the
 	// report's snapshot was, and when its sender last updated it. A NotFound
 	// error if the copy is gone.

@@ -75,9 +75,12 @@ async function expectStill(browser: Browser, world: World, screen: "library" | "
     await page.goto(screen === "library" ? world.url : `${world.url}/a/${world.ids.a1}`, { waitUntil: "commit" });
     const ready = screen === "library" ? page.getByText(/Alex Le wants/) : page.getByText(/Keep the promo field/);
     await ready.first().waitFor();
-    // A picture that arrives moves the text below it too, which has nothing to do with fonts.
+    // A picture without a known size moves the text below it when it arrives, which has nothing to do with fonts.
+    // One that keeps its place may wait: the browser loads it only once it is near.
     const waiting = () =>
-      page.locator(".cz-body img").evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).naturalWidth).length);
+      page
+        .locator(".cz-body img")
+        .evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).naturalWidth && !i.hasAttribute("width")).length);
     await expect.poll(waiting).toBe(0);
     const result = await moved(page, release);
     console.log(`${screen} ${width}px`, JSON.stringify(result));

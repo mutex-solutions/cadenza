@@ -177,8 +177,8 @@ func (s *Service) accepted(ctx context.Context, r Repo, owner kernel.OwnerID, id
 	return row, nil
 }
 
-func missingShare(id string) error {
-	return kernel.NotFound("nothing shared with you is %s", id)
+func missingShare() error {
+	return kernel.NotFound("this isn't shared with you")
 }
 
 // shared is the copy sent to owner with its recipient row, unless the copy
@@ -186,20 +186,20 @@ func missingShare(id string) error {
 func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
 	c, err := r.GetCopy(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, missingShare(id)
+		return nil, missingShare()
 	}
 	if err != nil {
 		return nil, err
 	}
 	rc, err := r.GetRecipient(ctx, id, owner)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, missingShare(id)
+		return nil, missingShare()
 	}
 	if err != nil {
 		return nil, err
 	}
 	if c.Removed() || s.suspended(c.Owner) || s.TakenDown(c) {
-		return nil, missingShare(id)
+		return nil, missingShare()
 	}
 	return &Shared{Copy: *c, Recipient: *rc}, nil
 }
@@ -212,7 +212,7 @@ func (s *Service) visible(ctx context.Context, r Repo, owner kernel.OwnerID, id 
 		return nil, err
 	}
 	if !row.Recipient.Visible() {
-		return nil, missingShare(id)
+		return nil, missingShare()
 	}
 	return row, nil
 }
@@ -225,7 +225,7 @@ func (s *Service) undoable(ctx context.Context, r Repo, owner kernel.OwnerID, id
 		return nil, err
 	}
 	if !row.Recipient.Visible() && row.Recipient.Prev == "" {
-		return nil, missingShare(id)
+		return nil, missingShare()
 	}
 	return row, nil
 }

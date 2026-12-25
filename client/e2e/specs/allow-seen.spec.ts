@@ -16,6 +16,12 @@ function agents({ seed, owner }: Cadenza) {
       const args = ["post", ...where, "--title", title, "--summary", summary, "--template", "data-report", "--data", data];
       return (await m.json<{ thread: string }>(sessions.s1, args)).thread;
     },
+    async pages(title: string, n: number, artifact?: string): Promise<string> {
+      const page = (i: number) => ({ id: `p${i}`, title: `Page ${i}`, blocks: [{ block: "text", value: `Text ${i}` }] });
+      const data = JSON.stringify({ $pages: Array.from({ length: n }, (_, i) => page(i + 1)) });
+      const where = artifact ? ["--artifact", artifact] : ["--new"];
+      return (await m.json<{ thread: string }>(sessions.s1, ["post", ...where, "--title", title, "--data", data])).thread;
+    },
     async asks(artifact: string, ...more: string[]): Promise<void> {
       const r = await whileAgentsAsk(owner, seed.host!, () => m.run(sessions.s2, ["share", artifact, "--to", "Mutex share", ...more]));
       expect(r.code, r.stderr).toBe(2);
@@ -138,4 +144,18 @@ test("a stale Allow sends nothing, and the next one sends the version shown", as
   await allow(page).click();
   await expect(cards(page)).toHaveCount(0);
   expect(await a.out(id)).toEqual(["version 2 manual"]);
+});
+
+test("the card says how many pages go out, and follows a newer version", async ({ page, cadenza }) => {
+  const a = agents(cadenza);
+  const id = await a.pages("Pages go out", 3);
+  await a.asks(id);
+  await page.goto(`/t/${id}`);
+  await expect(cards(page)).toContainText("All 3 pages are shared, also folded parts.");
+  await a.pages("Pages go out", 5, id);
+  await expect(cards(page)).toContainText("Version 2 · Once");
+  await expect(cards(page)).toContainText("All 5 pages are shared, also folded parts.");
+  await a.pages("Pages go out", 1, id);
+  await expect(cards(page)).toContainText("Version 3 · Once");
+  await expect(cards(page)).not.toContainText("pages are shared");
 });

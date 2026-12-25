@@ -1,7 +1,9 @@
 package sharing
 
 import (
+	"bytes"
 	"cmp"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -62,6 +64,8 @@ func checkContent(c CopyContent) error {
 }
 
 // Replace moves the copy to a newer version of its original (Update copy).
+// UpdatedAt is since when the copy holds what it shows, which a report about
+// it says, so replacing it with the same content doesn't move it.
 func (c *Copy) Replace(content CopyContent, origin CopyOrigin, now time.Time) error {
 	if c.Removed() {
 		return kernel.NotFound("copy %s was removed", c.ID).WithFix("publish a new copy")
@@ -69,8 +73,26 @@ func (c *Copy) Replace(content CopyContent, origin CopyOrigin, now time.Time) er
 	if err := checkContent(content); err != nil {
 		return err
 	}
-	c.Content, c.Origin, c.UpdatedAt = content, origin, now
+	same, err := sameContent(c.Content, content)
+	if err != nil {
+		return err
+	}
+	if !same {
+		c.UpdatedAt = now
+	}
+	c.Content, c.Origin = content, origin
 	return nil
+}
+
+// sameContent compares everything a copy holds, as it is stored: a version
+// number alone is only what the source says.
+func sameContent(a, b CopyContent) (bool, error) {
+	x, err := json.Marshal(a)
+	if err != nil {
+		return false, err
+	}
+	y, err := json.Marshal(b)
+	return bytes.Equal(x, y), err
 }
 
 // Remove ends the copy: its link stops working.

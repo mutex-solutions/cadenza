@@ -66,6 +66,27 @@ func (r *Recipient) Decide(decision string, now time.Time) error {
 	return nil
 }
 
+// Remove takes an accepted copy out of the person's library; Undo brings it
+// back. Again on a removed one changes nothing, as after a lost answer.
+func (r *Recipient) Remove(now time.Time) error {
+	switch r.State {
+	case ShareRemoved:
+	case ShareAccepted:
+		r.Leave(now)
+	default:
+		return kernel.Conflict("this isn't in your library yet: it waits for your answer").WithFix("choose Decline to turn it down")
+	}
+	return nil
+}
+
+// Leave is Remove reaching another copy of the same original, whether the
+// person accepted that one or not.
+func (r *Recipient) Leave(now time.Time) {
+	if r.Visible() {
+		r.Prev, r.State, r.UpdatedAt = r.State, ShareRemoved, now
+	}
+}
+
 // Undo puts the share back as it was before the last answer.
 func (r *Recipient) Undo(now time.Time) error {
 	if r.Prev == "" {
@@ -100,10 +121,11 @@ func (r *Recipient) Unhide(now time.Time) {
 }
 
 // LastDecision is the decision that repeats the person's latest answer among
-// rs: accept once, decline, or "" when they gave none. A block says nothing
-// here: it holds for the sender, for as long as it stands.
+// rs: accept once, decline, or "" when they gave none or removed it since, so
+// what is sent anew asks again. A block says nothing here: it holds for the
+// sender, for as long as it stands.
 func LastDecision(rs []Recipient) string {
-	decision, last := "", time.Time{}
+	decision, last, answered := "", time.Time{}, false
 	for i := range rs {
 		r := &rs[i]
 		var d string
@@ -112,11 +134,12 @@ func LastDecision(rs []Recipient) string {
 			d = ShareAcceptOnce
 		case r.State == ShareDeclined && r.Prev != "": // not one dropped on arrival
 			d = ShareDecline
+		case r.State == ShareRemoved:
 		default:
 			continue
 		}
-		if decision == "" || r.UpdatedAt.After(last) || r.UpdatedAt.Equal(last) && d == ShareDecline {
-			decision, last = d, r.UpdatedAt
+		if !answered || r.UpdatedAt.After(last) || r.UpdatedAt.Equal(last) && d == ShareDecline {
+			decision, last, answered = d, r.UpdatedAt, true
 		}
 	}
 	return decision

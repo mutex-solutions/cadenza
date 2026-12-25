@@ -35,7 +35,7 @@ export function useExportDownload() {
         const s = await client.call("account-export-status", { query: { id } });
         if (over) return;
         unknown = s.state === "unknown" ? unknown + 1 : 0;
-        if (s.state === "done" || s.state === "failed") return stop(exportSummary(s));
+        if (s.state === "done" || s.state === "failed" || s.state === "busy") return stop(exportSummary(s));
       } catch {
         unknown++;
       } finally {
@@ -52,6 +52,8 @@ export function useExportDownload() {
   return {
     href: href(id || first),
     onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+      // The second click of a double click: the server would refuse it, and the browser list a failed download.
+      if (e.detail > 1) return e.preventDefault();
       const next = newId();
       e.currentTarget.href = href(next); // the browser follows it right after this
       setNote("Exporting. Keep this page open to see what the server put in.");

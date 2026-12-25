@@ -1,8 +1,9 @@
 // The answers and comments that wait until you press Send all. They are the words an app keeps for a question anyway,
 // marked as queued, so they live, survive and go exactly like a half-written answer.
-import type { PostView, QuestionView, Spot } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { describeSpot, postParts } from "../artifact/spots.ts";
-import { wordsKey, type Words } from "../artifact/unsent.ts";
+import { newId } from "../artifact/newId.ts";
+import { tryOf, wordsKey, written, type Words } from "../artifact/unsent.ts";
 import { decisionNames } from "../artifact/wording.ts";
 import type { Asked } from "./order.ts";
 
@@ -102,6 +103,39 @@ export function queueRecommended(store: WordsStore, asked: readonly Asked[]): nu
   return rest.length;
 }
 
+/** The proposals one press approves: the open ones you have said nothing about. */
+export function openProposals(asked: readonly Asked[], read: (key: string) => Words): Asked[] {
+  return asked.filter(({ q, state }) => {
+    if (state !== "open" || !q.proposal_html) return false;
+    const w = read(wordsKey.answer(q.id));
+    return !w.decision && !w.note?.trim() && !w.why?.trim() && !w.sending;
+  });
+}
+
+/** Puts Approve in the queue for each of them. Returns their ids, for Undo. */
+export function queueApprovals(store: WordsStore, asked: readonly Asked[]): string[] {
+  const open = openProposals(asked, (key) => store.read(key));
+  for (const { q } of open) queueAnswer(store, q, { ...store.read(wordsKey.answer(q.id)), decision: "approve" });
+  return open.map(({ q }) => q.id);
+}
+
+/** Which of these approvals Undo can still take out: not the ones that went, or that you changed since. */
+export function undoableApprovals(asked: readonly Asked[], ids: readonly string[], read: (key: string) => Words): Asked[] {
+  return asked.filter(({ q, state }) => {
+    if (state !== "waiting" || !ids.includes(q.id)) return false;
+    const w = read(wordsKey.answer(q.id));
+    return w.decision === "approve" && !w.note?.trim() && !w.why?.trim() && !w.sending;
+  });
+}
+
+/** Takes these approvals out of the queue again. Who you picked to get the answer stays. */
+export function undoApprovals(store: WordsStore, asked: readonly Asked[], ids: readonly string[]): void {
+  for (const { q } of undoableApprovals(asked, ids, (key) => store.read(key))) {
+    const key = wordsKey.answer(q.id);
+    store.keep(key, { to: store.read(key).to });
+  }
+}
+
 /** A comment you collected on a version, to go with your decision. */
 export interface QueuedComment {
   id: string;
@@ -139,7 +173,11 @@ export function commentsOf(read: (key: string) => Words, postId: string | undefi
   return postId ? parseComments(read(wordsKey.comments(postId)).list) : [];
 }
 
+/** Keeps the comments that wait. One that is gone takes its half changed words along: nothing shows them any more. */
 export function keepComments(store: WordsStore, postId: string, comments: readonly QueuedComment[]): void {
+  const left = new Set(comments.map((c) => c.id));
+  for (const { id } of commentsOf((key) => store.read(key), postId))
+    if (!left.has(id) && written(store.read(wordsKey.edit(id)))) store.keep(wordsKey.edit(id), {});
   store.keep(wordsKey.comments(postId), { list: comments.length ? JSON.stringify(comments) : undefined });
 }
 
@@ -168,25 +206,72 @@ export function dropComment(store: WordsStore, postId: string, id: string): void
 
 const partOf = (spot: Spot) => `${spot.attachment}:${spot.block ?? ""}`;
 
+/** A comment begun on a part, with the id and content of its last try. */
+type SpotDraft = QueuedComment & Pick<Words, "send_id" | "body">;
+
+const spotDrafts = (read: (key: string) => Words, postId: string): SpotDraft[] => parseComments(read(wordsKey.spots(postId)).list);
+
+const keepSpots = (store: WordsStore, postId: string, list: readonly SpotDraft[]) =>
+  store.keep(wordsKey.spots(postId), { list: list.length ? JSON.stringify(list) : undefined });
+
+const draftOn = (read: (key: string) => Words, postId: string, spot: Spot): SpotDraft | undefined =>
+  spotDrafts(read, postId).find((c) => c.id === partOf(spot));
+
 /** The words begun for a comment on this part of a version. */
 export function spotDraft(read: (key: string) => Words, postId: string, spot: Spot): string {
-  return parseComments(read(wordsKey.spots(postId)).list).find((c) => c.id === partOf(spot))?.text ?? "";
+  return draftOn(read, postId, spot)?.text ?? "";
 }
 
 /** Keeps the words begun for a comment on a part, until it is sent or collected. Without words it goes. */
-export function keepSpotDraft(store: WordsStore, postId: string, spot: Spot, text: string): void {
-  const key = wordsKey.spots(postId);
-  const others = parseComments(store.read(key).list).filter((c) => c.id !== partOf(spot));
-  const list = text.trim() ? [...others, { id: partOf(spot), text }] : others;
-  store.keep(key, { list: list.length ? JSON.stringify(list) : undefined });
+export function keepSpotDraft(store: WordsStore, postId: string, spot: Spot, text: string, tried?: Words): void {
+  const read = (key: string) => store.read(key);
+  const { send_id, body } = tried ?? draftOn(read, postId, spot) ?? {};
+  const others = spotDrafts(read, postId).filter((c) => c.id !== partOf(spot));
+  keepSpots(store, postId, text.trim() ? [...others, { id: partOf(spot), text, send_id, body }] : others);
+}
+
+/** The comment on a part as it is sent: with an id that is kept, so pressing Send again after a lost answer sends it once. */
+export function spotOnce<B extends object>(store: WordsStore, postId: string, spot: Spot, body: B): B & { send_id: string } {
+  const draft = draftOn((key) => store.read(key), postId, spot);
+  const tried = tryOf(draft ?? {}, body);
+  if (draft) keepSpotDraft(store, postId, spot, draft.text, tried);
+  return { ...body, send_id: tried.send_id };
+}
+
+/**
+ * Ends the try of a comment on a part. Its words go when they are the ones that were sent; others stay for a new
+ * comment, and so do all when it was taken back (without sent).
+ */
+export function endSpotTry(store: WordsStore, postId: string, spot: Spot, sendId: string, sent?: string): void {
+  const draft = draftOn((key) => store.read(key), postId, spot);
+  if (draft?.send_id !== sendId) return;
+  keepSpotDraft(store, postId, spot, draft.text.trim() === sent ? "" : draft.text, {});
+}
+
+/** Whether the server has a begun comment as it stands now, and not as it was before a change. */
+function spotArrived({ send_id, body, text }: SpotDraft, view: ThreadView): boolean {
+  if (!send_id || !view.replies.some((r) => r.send_id === send_id)) return false;
+  return (JSON.parse(body || "{}") as { text?: string }).text === text.trim();
+}
+
+/** The versions with begun comments on parts that arrived after all, though their answers got lost. */
+export function arrivedSpots(view: ThreadView, read: (key: string) => Words): string[] {
+  return view.posts.map((p) => p.id).filter((id) => spotDrafts(read, id).some((d) => spotArrived(d, view)));
+}
+
+/** Takes the begun comments off the device that arrived. Call it whenever the artifact is read again. */
+export function settleSpots(view: ThreadView, store: WordsStore): void {
+  const read = (key: string) => store.read(key);
+  for (const id of arrivedSpots(view, read))
+    keepSpots(
+      store,
+      id,
+      spotDrafts(read, id).filter((d) => !spotArrived(d, view)),
+    );
 }
 
 /** Where a comment points, in the words the version uses for it. */
 export function commentPart(comment: QueuedComment, post: PostView | undefined): string | undefined {
   if (comment.spot) return describeSpot(comment.spot, post);
   return postParts(post).find((p) => p.key === comment.part)?.label;
-}
-
-export function newId(): string {
-  return [...globalThis.crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

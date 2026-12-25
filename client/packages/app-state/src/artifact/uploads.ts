@@ -96,8 +96,22 @@ export function uploadProblem(file: { name: string; size: number; type: string }
   return null;
 }
 
-/** The default name of one upload made of several files: "a.png and 2 more". */
+/**
+ * What a file is, in a word, by its name's ending: "MD", "PDF", or "File" when the name doesn't say.
+ * A PDF is one by its type too. A library row names its file in the same way (fileExt on the server).
+ */
+export function fileKind(file: { name: string; type: string }): string {
+  const ext = /\.(?=[^.]*[a-z])([a-z0-9]{1,8})$/i.exec(file.name)?.[1];
+  return ext?.toUpperCase() ?? (file.type === "application/pdf" ? "PDF" : "File");
+}
+
+const PICTURE_ENDING = /(\S\s*)\.(?:png|jpe?g|webp|heic|heif|avif|gif|bmp|tiff?|svg)$/i;
+
+/**
+ * The default name of an upload: its file, or "a.pdf and 2 more". A picture goes without its ending, which may be the
+ * one from before it was converted. The server names an upload sent without a name in the same way (titleOf).
+ */
 export function uploadTitle(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "Upload";
-  return `${names[0]} and ${names.length - 1} more`;
+  const first = names[0]?.replace(PICTURE_ENDING, "$1") ?? "Upload";
+  return names.length > 1 ? `${first} and ${names.length - 1} more` : first;
 }

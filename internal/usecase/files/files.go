@@ -55,6 +55,10 @@ type Repo interface {
 	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (Use, error)
 	// FileHolders is how many owners keep a record of the file.
 	FileHolders(ctx context.Context, sha256 string) (int, error)
+	// FilesNamed are those of the files that anything stored names, in any
+	// account and any spelling, record or not. It reads the whole database as
+	// it is at one moment.
+	FilesNamed(ctx context.Context, sha256s []string) (map[string]bool, error)
 	// MarkDeletion notes that the file's bytes are about to be deleted, and
 	// ClearDeletion that storage confirmed it. DeletionPending is whether a
 	// mark is left: a delete that wasn't confirmed may still be carried out.
@@ -457,11 +461,4 @@ func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error
 		return FileURL{}, kernel.Unavailable("file storage is not reachable")
 	}
 	return u, nil
-}
-
-// DropUnused deletes the bytes of each file no owner keeps a record of any
-// more. A purge forgets the owner's record first, in its transaction; a
-// file another owner still has stays.
-func (s *Service) DropUnused(ctx context.Context, sha256s []string) error {
-	return s.dropper.DropUnused(ctx, sha256s)
 }

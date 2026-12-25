@@ -1,5 +1,6 @@
 // Forgets everything one account left in this browser and in this page. Loaded only when someone else signs in or the
 // account is deleted. How the browser looks and behaves (theme, text size, keys, grouping) is nobody's content: it stays.
+import { forgetPictures } from "@cadenza/app-state";
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
 import { ACCOUNT_KEY, write } from "./kept.ts";
 import { everythingSeenPref } from "./notePrefs.ts";
@@ -7,13 +8,14 @@ import { foldedPref, shareDestPref, syncNewCopiesPref } from "./prefs.ts";
 import type { Services } from "./services.tsx";
 import { forgetSync } from "./settingsSync.ts";
 
-export async function forgetAccount({ library, recent, sources, sync }: Services): Promise<void> {
+export async function forgetAccount({ client, library, recent, sources, sync }: Services): Promise<void> {
   recent.show(false);
   recent.clear();
   forgetUnsavedDrafts();
   // The next person hasn't seen that agents can read along. "Only you" for new notes stays: it only keeps more private.
   everythingSeenPref.set(false);
   forgetSync();
+  forgetPictures(client);
   foldedPref.set("");
   shareDestPref.set("");
   syncNewCopiesPref.set(false);

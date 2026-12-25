@@ -14,7 +14,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
-import { Switch } from "../../ui/Switch";
+import { SwitchCell } from "../../ui/SwitchCell";
 import { ConnectAddress } from "../sharing/ConnectAddress";
 import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
@@ -97,10 +97,12 @@ export function PublicCopiesSection({
     <View>
       <SectionLabel>{title}</SectionLabel>
       <CellGroup>
-        <Cell
+        <SwitchCell
           title="Keep new public copies up to date"
           sub="Off: a copy changes only when you press Update. You can change it for each artifact in Share."
-          right={<Switch value={sync} onChange={setSync} label="Keep new public copies up to date" testID="sync-new-copies" />}
+          value={sync}
+          onChange={setSync}
+          testID="sync-new-copies"
         />
       </CellGroup>
       <Note>
@@ -134,18 +136,14 @@ export function PublicCopiesSection({
             {h.disconnected ? (
               <Note>{`${h.name} disconnected ${source}, so nothing goes there any more. Connect it again, or remove it here.`}</Note>
             ) : (
-              <Cell
+              <SwitchCell
                 title="Agents may publish here"
                 sub={anything ? agentPublishWords.switchHint : agentPublishWords.switchHintOwn}
-                right={
-                  <Switch
-                    value={h.agents_may_publish}
-                    disabled={busy}
-                    label={`Agents may publish to ${h.name}`}
-                    onChange={(on) =>
-                      void act(() => client.call("share-host-set", { params: { id: h.id }, body: { agents_may_publish: on } }), "Saved")
-                    }
-                  />
+                value={h.agents_may_publish}
+                disabled={busy}
+                label={`Agents may publish to ${h.name}`}
+                onChange={(on) =>
+                  void act(() => client.call("share-host-set", { params: { id: h.id }, body: { agents_may_publish: on } }), "Saved")
                 }
               />
             )}

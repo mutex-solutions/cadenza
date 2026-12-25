@@ -33,4 +33,12 @@ describe("the host page's HTML", () => {
     expect(out).toContain('<a href="https://ok.test">ok</a>');
     expect(out).toContain("Hi ");
   });
+
+  it("names a task list's boxes for a screen reader", () => {
+    const { cz } = boot();
+    const summary_html = '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>';
+    cz.render([{ id: "p1", title: "t", attachments: [], summary_html }]);
+    const boxes = [...document.querySelectorAll(".cz-host-summary input")];
+    expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(["Done", "To do"]);
+  });
 });

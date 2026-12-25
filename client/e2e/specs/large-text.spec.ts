@@ -1,0 +1,194 @@
+// Text at 200 % on a phone-size screen: nothing runs past the right edge and no word is cut.
+import type { Page } from "@playwright/test";
+import { expect, peopleTest, test } from "../src/fixtures.ts";
+
+const WIDTH = 390;
+const phone = { viewport: { width: WIDTH, height: 844 } };
+test.use(phone);
+peopleTest.use(phone);
+
+/** As a browser with a text size of 32 px instead of 16 px draws the page; asked again after each new page. */
+async function doubleText(page: Page) {
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+}
+
+/**
+ * What reaches past the right edge of the screen or of the open dialog, or is cut by its own box without an ellipsis.
+ * The filter line is left out: it scrolls sideways by design.
+ */
+const cut = (page: Page) =>
+  page.evaluate(() => {
+    const found = new Set<string>();
+    if (getComputedStyle(document.documentElement).fontSize !== "32px") found.add("the text is not doubled");
+    const root = document.querySelector('[role="dialog"], dialog[open]') ?? document.body;
+    const edge = root === document.body ? document.documentElement.clientWidth : root.getBoundingClientRect().right;
+    if (document.documentElement.scrollWidth > innerWidth) found.add(`the page is ${document.documentElement.scrollWidth} px wide`);
+    for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+      if (el.closest("svg, option, .sr-only, .cz-body, .chips") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+        continue;
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const what = `${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? ""} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
+      if (box.width > 1 && box.right > edge + 1) found.add(`${what} ends at ${Math.round(box.right)}`);
+      const scrolls = style.overflowX === "auto" || style.overflowX === "scroll";
+      const typed = el.matches("input, textarea, select");
+      if (
+        el.scrollWidth > el.clientWidth + 1 &&
+        el.clientWidth > 1 &&
+        !typed &&
+        style.overflowX !== "visible" &&
+        style.textOverflow !== "ellipsis"
+      )
+        found.add(`${what} ${scrolls ? "scrolls sideways" : "is cut"}: ${el.scrollWidth} in ${el.clientWidth}`);
+    }
+    return [...found];
+  });
+
+/** The page behind one title, once it has loaded. */
+async function fits(page: Page) {
+  await expect(page.getByRole("heading", { level: 1 }).last()).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+}
+
+test("the library fits at 200 % text", async ({ app, page }) => {
+  await app.gotoLibrary();
+  await expect(app.row(/Checkout tests/).first()).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+test("Share fits at 200 % text", async ({ app, page }) => {
+  await app.open("u1");
+  await app.moreMenu("Share");
+  await expect(app.dialog(/^Share/).getByText("Send to a person")).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+for (const section of [
+  "appearance",
+  "keyboard",
+  "sync",
+  "web-sources",
+  "clients",
+  "access",
+  "sharing",
+  "pictures",
+  "notifications",
+  "server",
+])
+  test(`Settings, ${section} fits at 200 % text`, async ({ app, page }) => {
+    await app.settings(section);
+    await fits(page);
+  });
+for (const section of ["people", "account"])
+  peopleTest(`Settings, ${section} fits at 200 % text`, async ({ app, page }) => {
+    await app.settings(section);
+    await fits(page);
+  });
+
+for (const section of ["users", "invites", "signin", "reports", "log", "server"])
+  peopleTest(`Admin, ${section} fits at 200 % text`, async ({ page }) => {
+    await page.goto(`/admin/${section}`);
+    await fits(page);
+  });
+
+test("the canvas editor fits at 200 % text", async ({ page }) => {
+  await page.goto("/new");
+  await expect(page.getByRole("textbox", { name: "Body" })).toBeEnabled();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+  await page.getByRole("textbox", { name: "Body" }).fill("Some words to look at");
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await expect(page.getByRole("paragraph").filter({ hasText: "Some words" })).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+peopleTest("Shared with you and a share request fit at 200 % text", async ({ app, page }) => {
+  await page.goto("/shared");
+  await expect(page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").first()).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+  await app.gotoLibrary();
+  await expect(app.button("Accept this time")).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+peopleTest("a sender's long name without spaces fits at 200 % text", async ({ page }) => {
+  const name = "W".repeat(40);
+  await page.route("**/api/v1/shared", async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { items: { state: string; from: { name: string } }[] };
+    for (const item of json.items) item.from.name = name;
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/shared");
+  await expect(page.getByRole("button", { name: `Only from ${name}` }).first()).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a sidebar row keeps its whole time after a long line", async ({ app }) => {
+    await app.open("a1");
+    const rows = app.sidebar.locator(".lrow .meta:has(> .when)");
+    await expect(rows.first()).toBeVisible();
+    // Every row says something long, as "Codex on a computer with a long name wants to read it" does.
+    const cutTimes = await rows.evaluateAll((all) =>
+      all.flatMap((meta) => {
+        const said = meta.querySelector(":scope > :is(.flag, .verdict, .acc) > span, :scope > :is(.flag, .verdict, .acc)")!;
+        said.append(" and every agent on a computer with a long name");
+        const when = meta.querySelector(".when")!.getBoundingClientRect();
+        return when.width > 0 && when.right <= meta.getBoundingClientRect().right + 0.5 ? [] : [meta.textContent];
+      }),
+    );
+    expect(cutTimes).toEqual([]);
+    const icons = await rows.locator("svg").evaluateAll((all) => all.map((icon) => Math.round(icon.getBoundingClientRect().width)));
+    expect(icons.length).toBeGreaterThan(0);
+    expect(icons.filter((px) => px < 12)).toEqual([]);
+  });
+
+  test("Send's error in a long Share dialog comes into view", async ({ app, page }) => {
+    await page.route("**/api/v1/artifacts/*/send", (r) =>
+      r.fulfill({ status: 404, json: { error: { kind: "not_found", message: "nobody here is called @nobody", fix: "check the handle" } } }),
+    );
+    await app.open("u1");
+    await app.moreMenu("Share");
+    const dialog = app.dialog(/^Share/);
+    // Taller cards than this seed has, as with several places and copies.
+    await expect(dialog.getByLabel("Email or @handle")).toBeVisible();
+    await dialog
+      .locator(".share-list")
+      .first()
+      .evaluate((el) => (el.style.paddingBottom = "20rem"));
+    const to = dialog.getByLabel("Email or @handle");
+    const alert = dialog.getByRole("alert");
+    /** Leaves the field as the last thing in sight, so what comes under it is not. */
+    const fieldLast = () =>
+      dialog.locator(".dlg-b").evaluate((body) => {
+        const field = body.querySelector("[aria-label='Email or @handle']")!;
+        body.scrollTop += field.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 4;
+      });
+    await to.fill("@nobody");
+    await fieldLast();
+    await to.press("Enter");
+    await expect(alert).toHaveText(/Nobody here is called @nobody/);
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    // Then words the form itself refuses, twice: each press shows its answer.
+    await to.fill("@!");
+    for (let press = 0; press < 2; press++) {
+      await fieldLast();
+      await expect(alert).not.toBeInViewport({ ratio: 1 });
+      await to.press("Enter");
+      await expect(alert).toHaveText(/Enter an @handle/);
+      await expect(alert).toBeInViewport({ ratio: 0.95 });
+    }
+  });
+});

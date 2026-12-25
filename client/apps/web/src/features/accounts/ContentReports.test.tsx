@@ -42,6 +42,54 @@ describe("ContentReports", () => {
     expect(screen.getByRole("button", { name: "Keep down for good" })).toBeTruthy();
   });
 
+  it("shows what the page held when it was reported, and says when the reporter saw an older version", async () => {
+    const at = new Date(2026, 11, 12, 9, 5).getTime();
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({
+        body: {
+          reports: [
+            report({ shown: { title: "Prize", summary: "Type your password", version: 3, at, seen_version: 2 } }),
+            report({ id: "rp_2", path: "/s/x", shown: { version: 2, at, seen_version: 1 } }),
+            report({ id: "rp_3", path: "/p/old" }),
+          ],
+        },
+      }),
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText("Reported: “Prize”, version 3 from 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
+    expect(screen.getByLabelText("Text when it was reported").textContent).toBe("Type your password");
+    // The reporter's words come under their name, before the page's: the two must not be mixed up.
+    const row = screen.getByRole("link", { name: "/p/abc" }).closest("li")?.textContent ?? "";
+    expect(row).toMatch(/From Ana.*asks for bank passwords.*Reported: “Prize”.*Type your password/);
+    expect(
+      screen.getByText(
+        "A copy sent to a person, version 2 from 12 Dec 2026, 09:05. Its title and text are not kept here. The reporter had version 1 open.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "/p/old" }).closest("li")?.textContent).not.toContain("version");
+  });
+
+  it("says that a long text is only the beginning, and shows all of it on demand", async () => {
+    let fail = true;
+    const shown = { title: "Prize", summary: "First", version: 1, at: 1 };
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({ body: { reports: [report({ shown: { ...shown, cut: true } })] } }),
+      "GET /api/v1/reports/rp_1": () =>
+        fail
+          ? { status: 500, body: { error: { kind: "internal", message: "down" } } }
+          : { body: report({ shown: { ...shown, summary: "First and last" } }) },
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText(/This is only the beginning/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all of it" }));
+    expect(await screen.findByText("Down.")).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Show all of it" }));
+    await waitFor(() => expect(screen.getByLabelText("Text when it was reported").textContent).toBe("First and last"));
+    expect(screen.queryByText(/only the beginning/)).toBeNull();
+    expect(screen.queryByText("Down.")).toBeNull();
+  });
+
   it("rejects a report without asking, and keeps the server's error", async () => {
     let calls = 0;
     const { services, f } = makeServices({
@@ -85,6 +133,29 @@ describe("ContentReports", () => {
     );
     expect(await screen.findByText("Kept down for good")).toBeTruthy();
     expect(f.of("POST", "/api/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "uphold" });
+  });
+
+  it("leaves a report about your own page to another admin, without who sent it", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({ body: { reports: [report({ own: true, name: "", email: "", details: "" })] } }),
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText(/This is about your own page, so another admin decides it/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "/p/abc" })).toBeTruthy();
+    expect(screen.queryByText(/^From/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take down" })).toBeNull();
+  });
+
+  it("doesn't say that a report about your own page waits for you", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({
+        body: { reports: [report({ own: true, name: "", email: "", details: "" }), report({ id: "rp_2", path: "/p/other" })] },
+      }),
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText("1 to decide · 1 for another admin")).toBeTruthy();
+    expect(screen.getAllByText(/waiting for another admin/)).toHaveLength(1);
+    expect(screen.getAllByText(/waiting for you/)).toHaveLength(1);
   });
 
   it("shows a retryable error when reports fail to load", async () => {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -27,12 +28,18 @@ type view struct {
 	// Live is the copy's id on a page sent to a person (/s/): the page
 	// script follows the reader's changes and drops the copy when it is
 	// taken back. Empty on public pages, which have no reader to follow.
-	Live    string
+	Live string
+	// After is the last change from before the server read that copy: the
+	// script listens from there, so it hears what changes while the page loads.
+	After   int64
 	Message string
 	Form    *form
 	Link    *link
 	// Report links to the report form about this page; empty hides it.
 	Report string
+	// Leave asks in the web app whether the reader takes this copy, sent to
+	// them, out of their library; empty hides it.
+	Leave string
 	// Remove links to the page that takes this public page down, for the
 	// account it was published to and admins; empty hides it.
 	Remove string
@@ -45,13 +52,26 @@ type link struct {
 }
 
 // reportLink is the report form (in the web app, at /report on this server
-// or redirected to it) with the page's full address filled in. Without a
+// or redirected to it) with the page's full address filled in, and the
+// version shown, since the page can change before the form is sent. Without a
 // public URL the form opens empty, since it needs the whole address.
-func reportLink(publicURL, path string) string {
+func reportLink(publicURL, path string, version int) string {
 	if publicURL == "" {
 		return "/report"
 	}
-	return "/report?url=" + url.QueryEscape(strings.TrimRight(publicURL, "/")+path)
+	return "/report?url=" + url.QueryEscape(strings.TrimRight(publicURL, "/")+path) + "&version=" + strconv.Itoa(version)
+}
+
+// personReportLink asks in the web app's Shared with you before a copy sent to
+// the reader is reported: the admins get its text, so it needs their sign-in.
+func personReportLink(appURL string, c *sharing.Copy) string {
+	return strings.TrimRight(appURL, "/") + "/shared?report=" + url.QueryEscape(c.ID) + "&version=" + strconv.Itoa(c.Content.Version)
+}
+
+// personRemoveLink asks in the web app's Shared with you before the copy leaves
+// the reader's library: opening an address must change nothing by itself.
+func personRemoveLink(appURL string, c *sharing.Copy) string {
+	return strings.TrimRight(appURL, "/") + "/shared?remove=" + url.QueryEscape(c.ID)
 }
 
 // form is a one-button form posting an invite's secret and its CSRF token.
@@ -67,7 +87,9 @@ type part struct {
 	Name  string
 	Href  string
 	Image bool
-	Slots markup
+	// Width and Height are the image's size in pixels, 0 when not known.
+	Width, Height int
+	Slots         markup
 }
 
 // copyView lays out a copy from its readable content (sharing.Readable).
@@ -77,7 +99,7 @@ type part struct {
 // summary already shows is in neither.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
-	v := view{Copy: c, Note: note, Summary: markup(scrollTables(summary)), Base: base}
+	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base}
 	for _, a := range content.Post.Attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			continue
@@ -86,13 +108,20 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 		switch {
 		case a.File != nil:
 			v.Parts = append(v.Parts, part{Name: a.File.Name, Href: base + "/files/" + a.File.SHA256,
-				Image: isImage(*a.File)})
+				Image: isImage(*a.File), Width: a.File.Width, Height: a.File.Height})
 		case len(a.Data) > 0:
 			v.Parts = append(v.Parts, part{Name: a.Template, Slots: slotsHTML(a.Data, base)})
 		}
 	}
 	return v
 }
+
+// nameChecks gives a task list's boxes a name for screen readers. The renderer
+// writes them only this way, and escapes HTML that people type.
+var nameChecks = strings.NewReplacer(
+	`<input checked="" disabled="" type="checkbox">`, `<input checked="" disabled="" type="checkbox" aria-label="Done">`,
+	`<input disabled="" type="checkbox">`, `<input disabled="" type="checkbox" aria-label="To do">`,
+).Replace
 
 // inlineFile is one of the copy's files as this server's renderer writes it.
 var inlineFile = regexp.MustCompile(`<img src="` + library.FileScheme + `([^"]*)" alt="([^"]*)"[^>]*>`)
@@ -117,7 +146,7 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 		placed[sha] = true
 		href := base + "/files/" + url.PathEscape(sha)
 		if isImage(f) {
-			return fmt.Sprintf(`<img src="%s" alt="%s">`, esc(href), alt)
+			return picture(esc(href), alt, f.Width, f.Height)
 		}
 		link := fmt.Sprintf(`<a href="%s" rel="noopener">%s</a>`, esc(href), esc(f.Name))
 		if media.KindOf(f.Type) == media.KindVideo { // the link saves it

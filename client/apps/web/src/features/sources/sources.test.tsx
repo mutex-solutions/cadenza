@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { Sidebar } from "../library/Sidebar.tsx";
-import { libItem, libPage, makeServices, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
+import { libItem, libPage, makeServices, press, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
 import { ServicesProvider, useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
 import { App } from "../../app/App.tsx";
@@ -379,14 +379,66 @@ describe("several sources in the library", () => {
     });
     renderWith(<SourcesSettings />, services);
     fireEvent.click(await screen.findByRole("button", { name: /^Work/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    await screen.findByRole("button", { name: "Sign in again" });
+    const signIn = vi.spyOn(services.sources, "signIn").mockResolvedValue();
+    press(await screen.findByRole("button", { name: "Sign out" }));
+    // The button stays and becomes this one: the second click of a double click isn't for it.
+    press(await screen.findByRole("button", { name: "Sign in again" }), 2);
+    expect(signIn).not.toHaveBeenCalled();
     expect(localStorage.getItem("cadenza.source-token.work.example")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove from this device" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]));
     await waitFor(() => expect(parseRecent(localStorage.getItem(RECENT_KEY)).map((e) => e.title)).toEqual(["home"]));
   });
+});
+
+it("says what was not sent before leaving a source deletes it, and lets the person stay", async () => {
+  withWork();
+  const answer = "cadenza.unsent/work.example/answer/q_1";
+  localStorage.setItem(answer, JSON.stringify({ note: "Monday" }));
+  // Nothing of this one goes.
+  localStorage.setItem("cadenza.unsent/home/answer/q_2", JSON.stringify({ note: "Tuesday" }));
+  const { services } = makeServices(routes);
+  act(() => {
+    services.sources.setEnabled(true, "local");
+    services.sources.start();
+  });
+  renderWith(<SourcesSettings />, services);
+  fireEvent.click(await screen.findByRole("button", { name: /^Work/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove from this device" }));
+  expect(screen.getByText(/Not sent yet: 1 answer\. Removing it deletes it from this browser\.$/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  expect(screen.getByRole("dialog", { name: "Sign out of Work?" }).textContent).toContain("Not sent yet: 1 answer. Signing out deletes it");
+  fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+  expect(localStorage.getItem(answer)).not.toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
+  await screen.findByRole("button", { name: "Sign in again" });
+  expect(localStorage.getItem(answer)).toBeNull();
+  localStorage.removeItem("cadenza.unsent/home/answer/q_2");
+});
+
+it("does not remove a source with an answer written in another tab after the question opened", async () => {
+  withWork();
+  const { services } = makeServices(routes);
+  act(() => {
+    services.sources.setEnabled(true, "local");
+    services.sources.start();
+  });
+  renderWith(<SourcesSettings />, services);
+  fireEvent.click(await screen.findByRole("button", { name: /^Work/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove from this device" }));
+  expect(screen.queryByText(/Not sent yet/)).toBeNull();
+  const answer = "cadenza.unsent/work.example/answer/q_1";
+  localStorage.setItem(answer, JSON.stringify({ note: "Monday" }));
+  const remove = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Remove" })));
+  await remove();
+  expect(localStorage.getItem(answer)).not.toBeNull();
+  expect(screen.getByText(/Not sent yet: 1 answer\. Removing it deletes it from this browser\.$/)).toBeTruthy();
+  await remove();
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]));
+  expect(localStorage.getItem(answer)).toBeNull();
 });
 
 describe("a page opened by plain http on the network", () => {
@@ -466,11 +518,21 @@ describe("Add a source", () => {
     renderWith(<AddSourceDialog />, services);
     const dialog = screen.getByRole("dialog", { name: "Add a source" });
     fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "work.example" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+    press(within(dialog).getByRole("button", { name: "Continue" }));
     await within(dialog).findByText(/work\.example is a .* source\. You sign in there next\./);
     return { services, signIn, dialog };
   }
   const also = () => JSON.parse(sessionStorage.getItem("cadenza.source-also") ?? "null") as unknown;
+
+  it("shows what it found after a double click on Continue, and adds nothing", async () => {
+    const { signIn, dialog } = await found("public");
+    // `found` pressed Continue; this is the second click of a double click there.
+    const add = within(dialog).getByRole("button", { name: "Add and sign in" });
+    press(add, 2);
+    expect(signIn).not.toHaveBeenCalled();
+    fireEvent.click(add);
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
 
   it("offers, in the same step, to sync settings through a Public source and publish public links there", async () => {
     const { services, signIn, dialog } = await found("public");

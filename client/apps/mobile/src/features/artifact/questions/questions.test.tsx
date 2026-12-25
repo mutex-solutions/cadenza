@@ -11,6 +11,8 @@ import { screenReaderProblems } from "../../../test/a11y";
 import { aQuestion, aReply, aView } from "../../../test/artifact";
 import { fakeKeyboard } from "../../../test/keyboard";
 import { openArtifact, pageSays } from "../../../test/openArtifact";
+import { tap, withClock } from "../../../test/tap";
+import { settle } from "../useSettled";
 
 const mockInject = jest.fn<(js: string) => void>();
 jest.mock("react-native-webview", () => {
@@ -57,7 +59,9 @@ function drawn(): HostQuestion[] {
   return list ? (JSON.parse(list) as HostQuestion[]) : [];
 }
 
+const usual = settle.ms;
 beforeEach(() => void mockInject.mockReset());
+afterEach(() => void (settle.ms = usual));
 
 describe("questions at the top", () => {
   it("shows one at a time, with arrows between the open ones and what is left", async () => {
@@ -381,6 +385,7 @@ describe("the queue", () => {
   };
 
   it("collects answers and sends them in one call", async () => {
+    settle.ms = 0;
     const s = await openArtifact(three(), { "send-answers": () => ({ replies: [{}, {}], open: 1 }) });
     await queueFirst();
     expect(s.sent("answer")).toEqual([]);
@@ -388,6 +393,8 @@ describe("the queue", () => {
     await press("question-waiting");
     await fireEvent.press(button("Use recommended for the rest (1)"));
     expect(screen.queryByTestId("use-recommended")).toBeNull();
+    // Send all is held back for a moment after that press.
+    await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
     await press("list-send-all");
     expect(s.sent("send-answers")).toEqual([
       {
@@ -448,6 +455,20 @@ describe("the queue", () => {
     await fireEvent.press(button("Take out: a?"));
     expect(screen.queryByTestId("list-send-all")).toBeNull();
     expect(screen.getAllByTestId("question-row")).toHaveLength(3);
+  });
+
+  it("takes one answer out on a double tap, not the one that moves up too", async () => {
+    await openArtifact(three());
+    await queueFirst();
+    await press("question-waiting");
+    await fireEvent.press(button("Use recommended for the rest (1)"));
+    await withClock(async (later) => {
+      later(1000);
+      await tap(button("Take out: a?"));
+      later(200);
+      await tap(button("Take out: b?"));
+      expect(button("Take out: b?")).toBeTruthy();
+    });
   });
 
   it("is still there after the app closed", async () => {

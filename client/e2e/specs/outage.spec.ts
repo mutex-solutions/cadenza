@@ -35,7 +35,7 @@ test.afterAll(async () => server?.stop());
 
 const link = (page: Page, title: string) => page.getByRole("link", { name: title }).first();
 const words = (page: Page, title: string) => page.getByText(`Words of the ${title}.`);
-const away = (page: Page) => page.getByRole("status").filter({ hasText: "What you opened shows up by itself" });
+const away = (page: Page) => page.getByRole("status").filter({ hasText: "Cadenza keeps trying" });
 const elsewhere = (page: Page) => page.getByRole("status").filter({ hasText: "Another page answers in Cadenza's place." });
 const byHand = (page: Page) => page.getByRole("status").filter({ hasText: "Copy words you haven't saved" });
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Find an artifact" });

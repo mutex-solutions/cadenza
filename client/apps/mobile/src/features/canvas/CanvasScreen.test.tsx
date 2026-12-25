@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
-import { AccessibilityInfo, AppState } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { canvasServer, pause, publish, scrolls, type } from "../../test/canvasServer";
 import { CanvasScreen } from "./CanvasScreen";
@@ -175,6 +175,26 @@ describe("CanvasScreen", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "Preview" }));
     for (const cell of ["a", "b", "1", "2"]) expect(screen.getByText(cell)).toBeTruthy();
     expect(screen.queryByText(/\|/)).toBeNull();
+  });
+
+  it("keeps a picture's place in the preview, and draws a small one no larger than it is", async () => {
+    const picture = (sha256: string, height: number) => ({ sha256, name: `${sha256}.png`, type: "image/png", size: 1, width: 60, height });
+    const files = [picture("small", 40), picture("big", 900)];
+    const client = fakeClient({ draft: () => ({ id: "d1", title: "Plan", body: "![s](small.png)\n\n![b](big.png)", files, revision: 1 }) });
+    const link = { answer: (_: string) => {} };
+    const get = () => new Promise<string>((ok) => (link.answer = ok));
+    await renderInApp(<CanvasScreen draftId="d1" />, { client, files: { get } as never });
+    await screen.findByDisplayValue("Plan");
+    await fireEvent.press(screen.getByRole("tab", { name: "Preview" }));
+    const height = (el: { props: { style?: unknown } } | null) =>
+      (StyleSheet.flatten(el?.props.style as never) as { height?: number })?.height;
+    const preview = within(screen.getByTestId("canvas-preview"));
+    expect([height(preview.getByText("small.png").parent), height(preview.getByText("big.png").parent)]).toEqual([40, 200]);
+    await act(async () => link.answer("https://files.test/big"));
+    expect(height(screen.getByLabelText("b"))).toBe(200);
+    // Its entry said 900: once it is there, its own size counts.
+    await fireEvent(screen.getByLabelText("b"), "load", { nativeEvent: { source: { width: 60, height: 50 } } });
+    expect(height(screen.getByLabelText("b"))).toBe(50);
   });
 
   it("Cancel saves what was typed and goes back; Discard draft throws it away", async () => {

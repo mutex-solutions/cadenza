@@ -55,6 +55,8 @@ export function PeopleSection(props: { title: string }) {
   }
 
   if (!people) return ownError ? <Note tone="error">{ownError}</Note> : null;
+  // Missing from a server before 0.3.1.
+  const sentTo = (people.sent_to as Person[] | undefined) ?? [];
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
@@ -77,7 +79,7 @@ export function PeopleSection(props: { title: string }) {
         {people.contacts.map((p) => (
           <Cell key={p.id} title={p.name || p.handle} sub={`Always accept · @${p.handle}`} chevron onPress={() => setOpen(p)} />
         ))}
-        {people.sent_to.map((p) => (
+        {sentTo.map((p) => (
           <Cell key={p.id} title={p.name || p.handle} sub={`You sent to · @${p.handle}`} chevron onPress={() => setOpen(p)} />
         ))}
         {people.blocked.map((p) => (
@@ -94,7 +96,7 @@ export function PeopleSection(props: { title: string }) {
             }
           />
         ))}
-        {!people.contacts.length && !people.blocked.length && !people.sent_to.length ? (
+        {!people.contacts.length && !people.blocked.length && !sentTo.length ? (
           <Cell title="No one yet" sub="Choose “Always accept” on a share request." />
         ) : null}
       </CellGroup>

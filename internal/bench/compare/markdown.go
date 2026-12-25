@@ -43,6 +43,9 @@ func (r Report) notes(b *strings.Builder) {
 	for _, n := range r.Notes {
 		fmt.Fprintf(b, "ℹ️ %s; p99 is reported, not gated, in the quick tier.\n\n", n)
 	}
+	for _, n := range r.NotCompared {
+		fmt.Fprintf(b, "ℹ️ %s.\n\n", n)
+	}
 	for _, w := range r.TailWatch {
 		fmt.Fprintf(b, "👀 %s.\n\n", w)
 	}
@@ -128,9 +131,9 @@ func (r Report) healthTable(b *strings.Builder) {
 	b.WriteString("<details><summary>Server health and cost per call</summary>\n\n")
 	for _, e := range r.Head.Engines {
 		h := e.Health
-		fmt.Fprintf(b, "**%s** on %d artifacts, %d posts, %d machines, %d sessions. Startup %.0f ms; goroutines %d → %d and database "+
+		fmt.Fprintf(b, "**%s** on %d artifacts, %d posts, %d machines, %d sessions, %d received copies. Startup %.0f ms; goroutines %d → %d and database "+
 			"connections %d → %d after load (settled: %v); heap %.1f MB.\n\n", e.Name, e.Dataset.Artifacts, e.Dataset.Posts,
-			e.Dataset.Machines, e.Dataset.Sessions, h.StartupMs, h.GoroutinesBaseline, h.GoroutinesAfter, h.ConnsBaseline,
+			e.Dataset.Machines, e.Dataset.Sessions, e.Dataset.Copies, h.StartupMs, h.GoroutinesBaseline, h.GoroutinesAfter, h.ConnsBaseline,
 			h.ConnsAfter, h.Settled, h.HeapAfterMB)
 		costTable(b, e)
 		loadSection(b, e)

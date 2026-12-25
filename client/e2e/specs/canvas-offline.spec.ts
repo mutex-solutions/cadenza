@@ -64,7 +64,7 @@ test("one new canvas opened offline in two tabs opens in both, and both keep the
   await context.setOffline(true);
   for (const p of [page, two]) {
     await p.goto(`/new/${id}`);
-    await expect(failed(p).or(p.getByText("What you opened shows up by itself")).first()).toBeVisible();
+    await expect(failed(p).or(p.getByText("Cadenza keeps trying")).first()).toBeVisible();
   }
   await context.setOffline(false);
   for (const p of [page, two]) await expect(canvasText(p)).toContainText("one", { timeout: 40_000 });

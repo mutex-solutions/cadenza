@@ -109,7 +109,7 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
       </div>
     ) : null;
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
-  if (state.error && !state.items.length)
+  if (state.error && !state.items.length && !drafts.length)
     return (
       <div className="lib-msg">
         <ErrorText error={state.error} />

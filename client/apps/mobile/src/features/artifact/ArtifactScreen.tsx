@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { agentLabel, artifactCards, followSessions, keepComment, postPages, type AddressPlace, type RowItem } from "@cadenza/app-state";
-import { useTitleFocus } from "../../ui/useTitleFocus";
 import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
@@ -40,6 +39,11 @@ import { useScrollBack } from "./useScrollBack";
 import { useRememberOpened } from "./useRememberOpened";
 import { useShownPost, useUnsentMark } from "./useWords";
 
+/** The reply sheet, open; at: the comment whose pin was tapped. */
+interface ReplySheet {
+  at?: string;
+}
+
 // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
 // was gone and is back has none either.
 function shownError(failure: unknown, has: boolean): string {
@@ -68,7 +72,7 @@ export function ArtifactScreen(props: {
   const view: ThreadView | undefined = syncState.threads[props.id];
   const unavailable = syncState.unavailable[props.id];
   const [failure, setFailure] = useState<unknown>();
-  const [panel, setPanel] = useState(false);
+  const [panel, setPanel] = useState<ReplySheet | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [sheet, setSheet] = useState<QuestionSheet | null>(null);
@@ -111,7 +115,7 @@ export function ArtifactScreen(props: {
   const all = useMemo(() => view?.posts ?? [], [view?.posts]);
   const latest = all[all.length - 1];
   // A new round arriving moves the tabs to it unless another round was picked, or something is being written here.
-  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, panel || !!picking || !!comment || !!sheet, place);
+  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, !!panel || !!picking || !!comment || !!sheet, place);
   // Where the questions at the top and the page start, to scroll to a question.
   const topAt = useRef(0);
   const pageAt = useRef(0);
@@ -133,7 +137,6 @@ export function ArtifactScreen(props: {
   const missing = notSaved(kept.notKept);
 
   const t = view?.thread;
-  const heading = useTitleFocus(t ? props.id : "");
   // A comment can wait where something is sent later: your decision, or answers.
   const canCollect =
     qs.canQueue &&
@@ -147,7 +150,7 @@ export function ArtifactScreen(props: {
           {...pages.bar(props.bar.onBack)}
           view={view}
           version={shown?.seq}
-          onReply={() => setPanel(true)}
+          onReply={() => setPanel({})}
           onComment={pickPart}
           onChanged={() => void refresh()}
         />
@@ -222,7 +225,6 @@ export function ArtifactScreen(props: {
                 onNewer={showNewer}
                 onRestore={() => archive(false)}
                 onChanged={() => void refresh()}
-                heading={heading}
               />
               {offline ? (
                 <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>
@@ -262,6 +264,7 @@ export function ArtifactScreen(props: {
               onUnplaced={qs.unplaced}
               find={qs.find}
               pickFor={picking}
+              onMarker={(id) => setPanel({ at: id })}
               {...guarded.viewer}
               full={full.on}
               onSpot={(postId, spot) => {
@@ -275,11 +278,12 @@ export function ArtifactScreen(props: {
               view={view}
               postId={shown?.id}
               questions={qs}
-              visible={panel}
-              onClose={() => setPanel(false)}
+              visible={!!panel}
+              at={panel?.at}
+              onClose={() => setPanel(null)}
               onSent={() => void refresh()}
               onShow={(postId, place) => {
-                setPanel(false);
+                setPanel(null);
                 setRound(postId);
                 pages.goTo(postId, place, "push");
               }}

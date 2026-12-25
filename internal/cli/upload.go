@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,31 @@ func (p prepared) ref() media.FileRef {
 		ref.PreviewSHA256 = p.Preview.File.SHA256
 	}
 	return ref
+}
+
+// slotRefs are the references that go into a template's data, by path. They
+// say how big a picture is only where the server knows that: one from before
+// refuses the whole post for it.
+func (c *client) slotRefs(ctx context.Context, paths []string, byPath map[string]prepared) (map[string]media.FileRef, error) {
+	refs, sized := map[string]media.FileRef{}, false
+	for _, p := range paths {
+		refs[p] = byPath[p].ref()
+		sized = sized || refs[p].Width > 0
+	}
+	if !sized {
+		return refs, nil
+	}
+	v, err := c.version(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(v.Features, spec.FeaturePictureSizes) {
+		for p, ref := range refs {
+			ref.Width, ref.Height = 0, 0
+			refs[p] = ref
+		}
+	}
+	return refs, nil
 }
 
 // abs resolves an agent-given path against the working directory.

@@ -14,6 +14,9 @@ type Action struct {
 	Endpoint string
 	// Setup prepares n calls before they are measured (not timed). Optional.
 	Setup func(ctx context.Context, w *World, n int) error
+	// SetupFor caps how many calls one Setup prepares: more calls run Setup
+	// again in between (not timed). Zero prepares them all at once.
+	SetupFor int
 	// Call returns the i-th measured call.
 	Call func(w *World, i int) Call
 	// Background returns the i-th call of this action in the background mix,
@@ -102,6 +105,7 @@ var Unmeasured = map[string]string{
 	"shared-title":              "sharing (v0.2.2): measured once its load model exists",
 	"shared-decide":             "sharing (v0.2.2): measured once its load model exists",
 	"shared-undo":               "sharing (v0.2.2): measured once its load model exists",
+	"shared-remove":             "sharing (v0.3.6): rare, one update",
 	"shared-report":             "sharing (v0.3.2): rare, one insert",
 	"people":                    "measured separately in BenchmarkSharingReads on a multi-account server",
 	"people-set":                "sharing (v0.2.2): measured once its load model exists",
@@ -119,6 +123,7 @@ var Unmeasured = map[string]string{
 	"report":                    "public abuse report form; rare and rate limited",
 	"report-counter":            "counter-notice to a takedown; rare",
 	"reports":                   "admin review list; rare",
+	"report-view":               "one admin review; rare",
 	"report-decide":             "admin decision on a report; rare",
 	"setup":                     "runs once per install",
 	"setup-email":               "runs once per install, before setup, and sends an email",

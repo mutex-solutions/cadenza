@@ -199,6 +199,8 @@ const (
 	FeaturePutBack = "put-back"
 	// FeaturePictures: pictures and pictures-set.
 	FeaturePictures = "pictures"
+	// FeatureRemoveReceived: shared-remove.
+	FeatureRemoveReceived = "remove-received"
 	// FeatureAgentPublishing: agent-publishing, agent-publishing-seen and
 	// agent-links; reading then includes publishing where that is on.
 	FeatureAgentPublishing = "agent-publishing"
@@ -213,12 +215,15 @@ const (
 	// FeatureNotes: canvases save themselves (live in draft-save, keep in
 	// draft-publish); the server keeps their versions.
 	FeatureNotes = "notes"
+	// FeaturePictureSizes: a file in a template's data may say its width and
+	// height; an older server refuses such a file.
+	FeaturePictureSizes = "picture-sizes"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureNotes}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes}
 }
 
 // Discovery is whether the server announces itself on the local network.

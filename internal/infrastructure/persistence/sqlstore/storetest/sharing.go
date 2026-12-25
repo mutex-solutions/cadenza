@@ -87,6 +87,7 @@ func testCopies(t *testing.T, s Store) {
 	if rows, _ := st.ListShared(ctx, "bao", "someone-else", nil, 10); len(rows) != 0 {
 		t.Fatalf("filtered by another sender: %+v", rows)
 	}
+	checkRemovedByPerson(t, st, c.ID)
 	checkDueCursor(t, st, sent)
 	if n, err := st.CountPersonCopiesSince(ctx, owner, at); err != nil || n != 1 {
 		t.Fatalf("count: %d %v", n, err)
@@ -121,6 +122,34 @@ func checkRecipients(t *testing.T, st sharing.Store, copyID string) {
 	}
 	if to, err := st.ListRecipients(ctx, "c_missing"); err != nil || len(to) != 0 {
 		t.Fatalf("recipients of a missing copy: %+v %v", to, err)
+	}
+	if to, err := st.ListReached(ctx, owner); err != nil || len(to) != 1 || to[0].CopyID != copyID || to[0].Person != "bao" {
+		t.Fatalf("who the account's copies reached: %+v %v", to, err)
+	}
+	if to, err := st.ListReached(ctx, "bao"); err != nil || len(to) != 0 {
+		t.Fatalf("reached by an account that sent nothing: %+v %v", to, err)
+	}
+}
+
+// checkRemovedByPerson checks that a copy its person removed isn't listed, is
+// kept with the state before, and lists again once it is back.
+func checkRemovedByPerson(t *testing.T, st sharing.Store, copyID string) {
+	t.Helper()
+	ctx := context.Background()
+	rc, err := st.GetRecipient(ctx, copyID, "bao")
+	must(t, err)
+	before := *rc
+	rc.State, rc.Prev = sharingdomain.ShareRemoved, sharingdomain.ShareAccepted
+	must(t, st.UpdateRecipient(ctx, rc))
+	if rows, err := st.ListShared(ctx, "bao", "", nil, 10); err != nil || len(rows) != 0 {
+		t.Fatalf("a copy its person removed shows: %+v %v", rows, err)
+	}
+	if got, err := st.GetRecipient(ctx, copyID, "bao"); err != nil || got.State != rc.State || got.Prev != rc.Prev {
+		t.Fatalf("removed: %+v %v", got, err)
+	}
+	must(t, st.UpdateRecipient(ctx, &before))
+	if rows, err := st.ListShared(ctx, "bao", "", nil, 10); err != nil || len(rows) != 1 {
+		t.Fatalf("back again: %+v %v", rows, err)
 	}
 }
 
@@ -159,6 +188,9 @@ func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdo
 	must(t, st.RemoveCopy(ctx, c.ID, at))
 	if rows, _ := st.ListShared(ctx, "bao", "", nil, 10); len(rows) != 0 {
 		t.Fatalf("a removed copy is still shared: %+v", rows)
+	}
+	if to, err := st.ListReached(ctx, c.Owner); err != nil || len(to) != 0 {
+		t.Fatalf("a removed copy still reaches %+v %v", to, err)
 	}
 	sent.Remove(at)
 	must(t, st.RemoveSent(ctx, sent.Owner, sent.ID, at))

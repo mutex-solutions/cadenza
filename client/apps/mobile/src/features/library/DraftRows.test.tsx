@@ -125,6 +125,36 @@ describe("DraftRows", () => {
     expect(await screen.findByText("Plan")).toBeTruthy();
   });
 
+  it("follows drafts changed on another device, source by source, and keeps them while a source is out of reach", async () => {
+    const work = aSource("http://work.local", "Work");
+    let drafts: object[] | Error = [];
+    const { client, call } = fakeClient({
+      drafts: () => {
+        if (drafts instanceof Error) throw drafts;
+        return { drafts };
+      },
+    });
+    const { sources, Wrapper } = shellOf([HOME, work], { signedIn: [HOME.id], client });
+    let changed = (_id: string, _kind?: string) => {};
+    Object.assign(sources, { onChange: (f: typeof changed) => ((changed = f), () => undefined) });
+    await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    await act(async () => undefined);
+
+    drafts = [{ id: "d1", title: "From the web", updated_at: 1 }];
+    await act(async () => changed(HOME.id, "post.added"));
+    await act(async () => changed(work.id, "draft.changed"));
+    expect(call).toHaveBeenCalledTimes(1);
+    await act(async () => changed(HOME.id, "draft.changed"));
+    expect(screen.getByText("From the web")).toBeTruthy();
+
+    drafts = new Error("offline");
+    await act(async () => changed(HOME.id));
+    expect(screen.getByText("From the web")).toBeTruthy();
+    drafts = [];
+    await act(async () => changed(HOME.id));
+    expect(screen.queryByText("From the web")).toBeNull();
+  });
+
   const offline = () => Promise.reject(new Error("offline"));
   const PLAN = { id: "d1", title: "Plan", updated_at: 1 };
 

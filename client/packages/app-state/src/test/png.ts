@@ -8,7 +8,10 @@ function crc(bytes: Uint8Array): number {
   return ~c >>> 0;
 }
 
-export function pngChunk(name: string, data: string | number[] = ""): Uint8Array<ArrayBuffer> {
+/** What an IHDR says of a picture of one pixel. */
+const HEAD = [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+
+export function pngChunk(name: string, data: string | number[] = name === "IHDR" ? HEAD : ""): Uint8Array<ArrayBuffer> {
   const body = [...name, ...data].map((c) => (typeof c === "string" ? c.charCodeAt(0) : c));
   const out = new Uint8Array(8 + body.length);
   const view = new DataView(out.buffer);

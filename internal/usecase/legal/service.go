@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path"
+	"strings"
 	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -14,7 +15,9 @@ const listLimit = 500
 
 // Deps are what the service needs.
 type Deps struct {
-	CheckTarget func(context.Context, string) error
+	// CheckTarget is what the address shows now, and KindNotFound when it
+	// shows nothing.
+	CheckTarget func(ctx context.Context, path string) (Shown, error)
 	Store       Repo
 	Clock       kernel.Clock
 	Log         *slog.Logger
@@ -46,13 +49,16 @@ type Service struct {
 	// down holds what is down, by path. The server is the database's only
 	// writer, so the copy here stays current.
 	down atomic.Pointer[map[string]Takedown]
+	// loading holds one token while down is loaded, so an older read never
+	// replaces a newer one.
+	loading chan struct{}
 	// mails limits the emails about reports people make while signed in.
 	mails mailLimit
 }
 
 // NewService loads which content is down, so Disabled answers from memory.
 func NewService(ctx context.Context, d Deps) (*Service, error) {
-	s := &Service{d: d}
+	s := &Service{d: d, loading: make(chan struct{}, 1)}
 	return s, s.reload(ctx)
 }
 
@@ -66,16 +72,21 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 	if s.d.CheckTarget == nil {
 		return ReportOutput{}, kernel.Unavailable("reporting is unavailable")
 	}
-	if err := s.d.CheckTarget(ctx, r.Path); err != nil {
-		if kernel.Is(err, kernel.KindNotFound) {
+	shown, err := s.d.CheckTarget(ctx, r.Path)
+	missing := kernel.Is(err, kernel.KindNotFound)
+	// A private link looks the same whether it exists or not, so its report is
+	// kept either way. The log tells the operator.
+	if err != nil && (!missing || !strings.HasPrefix(r.Path, "/s/")) {
+		if missing {
 			return ReportOutput{}, kernel.Invalid("there is no content at this address").WithFix("paste the link to the copy or file")
 		}
 		return ReportOutput{}, err
 	}
+	r.keepShown(shown, in.Version)
 	if err := s.d.Store.CreateReport(ctx, r); err != nil {
 		return ReportOutput{}, err
 	}
-	s.d.Log.Warn("content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path)
+	s.d.Log.Warn("content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path, "exists", !missing)
 	s.notify(ctx, *r)
 	return ReportOutput{ID: r.ID, Status: r.Status}, nil
 }
@@ -129,22 +140,37 @@ func (s *Service) DecideAs(ctx context.Context, admin kernel.OwnerID, id string,
 	if err != nil {
 		return OperatorReport{}, err
 	}
-	if s.d.PageOwner != nil && s.d.OtherAdmin != nil {
-		owner, err := s.d.PageOwner(ctx, r.Path)
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+	other, err := s.otherAdmin(ctx, admin)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	if other {
+		own, err := s.ownPage(ctx, admin, r.Path)
+		if err != nil {
 			return OperatorReport{}, err
 		}
-		if err == nil && owner == admin {
-			other, err := s.d.OtherAdmin(ctx, admin)
-			if err != nil {
-				return OperatorReport{}, err
-			}
-			if other {
-				return OperatorReport{}, kernel.Forbidden("this report is about your own page").WithFix("another admin of this server decides it")
-			}
+		if own {
+			return OperatorReport{}, kernel.Forbidden("this report is about your own page").WithFix("another admin of this server decides it")
 		}
 	}
 	return s.Decide(ctx, id, in)
+}
+
+// otherAdmin reports whether an admin besides this one can decide.
+func (s *Service) otherAdmin(ctx context.Context, admin kernel.OwnerID) (bool, error) {
+	if s.d.PageOwner == nil || s.d.OtherAdmin == nil {
+		return false, nil
+	}
+	return s.d.OtherAdmin(ctx, admin)
+}
+
+// ownPage reports whether the page at path belongs to admin.
+func (s *Service) ownPage(ctx context.Context, admin kernel.OwnerID, path string) (bool, error) {
+	owner, err := s.d.PageOwner(ctx, path)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	return err == nil && owner == admin, err
 }
 
 // Decide applies the operator's decision and takes the content down or
@@ -155,14 +181,22 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		return OperatorReport{}, err
 	}
 	from := r.Status
+	if r.Decided(in.Action) {
+		// Decided so in another tab or by another admin: that decision stands.
+		return toSpec(*r), s.reload(context.WithoutCancel(ctx))
+	}
 	if err := r.Decide(in.Action, in.Note, s.d.Clock.Now()); err != nil {
 		return OperatorReport{}, err
 	}
 	if err := s.d.Store.UpdateReport(ctx, r, from); err != nil {
+		if kernel.Is(err, kernel.KindConflict) {
+			return s.overtaken(ctx, id, from, in.Action, err)
+		}
 		return OperatorReport{}, err
 	}
 	s.d.Log.Info("report decided", "report", r.ID, "action", in.Action, "status", r.Status)
-	if err := s.reload(ctx); err != nil {
+	// The decision is stored: the caller hanging up must not leave the page as it was.
+	if err := s.reload(context.WithoutCancel(ctx)); err != nil {
 		return OperatorReport{}, err
 	}
 	if from == ReportReceived && r.Status == ReportDisabled {
@@ -174,6 +208,24 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		}
 	}
 	return toSpec(*r), nil
+}
+
+// overtaken answers a decision that another one, or a counter-notice, came
+// before: the same decision stands and nobody is told again, any other says
+// where the report is now.
+func (s *Service) overtaken(ctx context.Context, id, from, action string, lost error) (OperatorReport, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	if r.Decided(action) {
+		return toSpec(*r), s.reload(context.WithoutCancel(ctx))
+	}
+	if r.Status == from {
+		return OperatorReport{}, lost
+	}
+	return OperatorReport{}, kernel.Conflict("report %s changed meanwhile: %s", id, standing(r.Status)).
+		WithFix("reload the reports to see where it stands")
 }
 
 // isDown reports whether a report with this status keeps its content down.
@@ -212,7 +264,8 @@ func (s *Service) Down(link string) bool {
 	return down
 }
 
-// List is every report, newest first, for the operator.
+// List is every report, newest first, for the operator. Of a long page it has
+// only the beginning.
 func (s *Service) List(ctx context.Context) (ReportList, error) {
 	rs, err := s.d.Store.ListReports(ctx, listLimit)
 	if err != nil {
@@ -220,7 +273,70 @@ func (s *Service) List(ctx context.Context) (ReportList, error) {
 	}
 	out := ReportList{Reports: make([]OperatorReport, 0, len(rs))}
 	for _, r := range rs {
-		out.Reports = append(out.Reports, toSpec(r))
+		whole := r.Shown.Summary
+		r.Shown.Summary = kernel.ClipChars(whole, ListedText)
+		listed := toSpec(r)
+		if listed.Shown != nil {
+			listed.Shown.Cut = r.Shown.Summary != whole
+		}
+		out.Reports = append(out.Reports, listed)
+	}
+	return out, nil
+}
+
+// ListAs is List for one admin. Of a report about that admin's own page,
+// while another admin can decide it, it leaves out who sent it and their
+// words, which can say it too.
+func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID) (ReportList, error) {
+	out, err := s.List(ctx)
+	if err != nil {
+		return ReportList{}, err
+	}
+	other, err := s.otherAdmin(ctx, admin)
+	if err != nil || !other {
+		return out, err
+	}
+	own := map[string]bool{} // by path: a page is often reported more than once
+	for i := range out.Reports {
+		r := &out.Reports[i]
+		mine, known := own[r.Path]
+		if !known {
+			if mine, err = s.ownPage(ctx, admin, r.Path); err != nil {
+				return ReportList{}, err
+			}
+			own[r.Path] = mine
+		}
+		if mine {
+			hideReporter(r)
+		}
+	}
+	return out, nil
+}
+
+// hideReporter leaves out of a report about an admin's own page who sent it,
+// and their words and the deciding admin's note, which can say it too.
+func hideReporter(r *OperatorReport) {
+	r.Own, r.Name, r.Email, r.Details, r.Signature, r.Note = true, "", "", "", "", ""
+}
+
+// ViewAs is one report for one admin, with all of the page's text. It hides
+// what ListAs hides.
+func (s *Service) ViewAs(ctx context.Context, admin kernel.OwnerID, id string) (OperatorReport, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	out := toSpec(*r)
+	other, err := s.otherAdmin(ctx, admin)
+	if err != nil || !other {
+		return out, err
+	}
+	own, err := s.ownPage(ctx, admin, r.Path)
+	if err != nil {
+		return OperatorReport{}, err
+	}
+	if own {
+		hideReporter(&out)
 	}
 	return out, nil
 }
@@ -257,7 +373,11 @@ func (s *Service) get(ctx context.Context, id string) (*Report, error) {
 	return r, err
 }
 
+// reload reads what is down and publishes it, one caller at a time from
+// before the read on: the last to read has seen every decision stored so far.
 func (s *Service) reload(ctx context.Context) error {
+	s.loading <- struct{}{}
+	defer func() { <-s.loading }()
 	downs, err := s.d.Store.DisablingReports(ctx)
 	if err != nil {
 		return err
@@ -278,6 +398,10 @@ func toSpec(r Report) OperatorReport {
 		Signature: r.Signature, Status: r.Status, Note: r.Note, CreatedAt: kernel.Millis(r.CreatedAt)}
 	if !r.DecidedAt.IsZero() {
 		out.DecidedAt = kernel.Millis(r.DecidedAt)
+	}
+	if r.Shown.Version > 0 {
+		out.Shown = &ShownPage{Title: r.Shown.Title, Summary: r.Shown.Summary, Version: r.Shown.Version,
+			At: kernel.Millis(r.Shown.At), SeenVersion: r.SeenVersion}
 	}
 	if c := r.Counter; c != nil {
 		out.Counter = &OperatorCounter{Name: c.Name, Email: c.Email, Address: c.Address, Details: c.Details,

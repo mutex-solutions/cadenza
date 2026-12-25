@@ -75,10 +75,12 @@ describe("PNG pictures", () => {
     expect(whole!.type).toBe("image/png");
     expect(await whole!.data.text()).not.toContain("Secret");
     const cut = new File([noted().slice(0, 40)], "cut.png", { type: "image/png" });
-    for (const keep of [true, false])
-      await expect(toUploadItems([cut], broken, account(keep))).rejects.toThrow(
-        "cut.png couldn't be read as an image, so it wasn't uploaded.",
-      );
+    const headless = new File([pngBytes(pngChunk("IEND"))], "headless.png", { type: "image/png" });
+    for (const file of [cut, headless])
+      for (const keep of [true, false])
+        await expect(toUploadItems([file], broken, account(keep))).rejects.toThrow(
+          `${file.name} couldn't be read as an image, so it wasn't uploaded.`,
+        );
   });
 
   it("become WebP when they can't be kept, and stay without notes when no preview can be made", async () => {
@@ -96,5 +98,18 @@ describe("storedType", () => {
     expect(storedType(new File(["<p>"], "page.html", { type: "text/html" }))).toBe("text/html");
     expect(storedType(new File(["<p>"], "Page.HTM", { type: "" }))).toBe("text/html");
     expect(storedType(new File(["a,b"], "refunds.csv", { type: "text/csv" }))).toBe("application/octet-stream");
+  });
+});
+
+describe("a picture's size", () => {
+  it("goes up with it: of what is stored, made smaller or kept sharp", async () => {
+    const head = pngChunk("IHDR", [0, 0, 1, 44, 0, 0, 0, 200, 8, 6, 0, 0, 0]);
+    const png = new File([pngBytes(head, pngChunk("IDAT", "px"), pngChunk("IEND"))], "a.png", { type: "image/png" });
+    const size = async (keep: boolean) => {
+      const [item] = await toUploadItems([png], fakeConverter, account(keep));
+      return [item!.width, item!.height];
+    };
+    expect(await size(true)).toEqual([300, 200]);
+    expect(await size(false)).toEqual([100, 100]);
   });
 });

@@ -299,8 +299,11 @@ describe("Settings → Machines", () => {
     const dialog = screen.getByRole("dialog", { name: "vm-01" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code · 1" }));
     const confirm = screen.getByRole("dialog", { name: "Revoke Claude Code · 1?" });
-    expect(f.of("DELETE", "/api/v1/sessions/s_1")).toHaveLength(0);
-    fireEvent.click(within(confirm).getByRole("button", { name: "Revoke" }));
+    // The second click of a double click on "Revoke" is no answer.
+    const revoke = within(confirm).getByRole<HTMLButtonElement>("button", { name: "Revoke" });
+    fireEvent.click(revoke, { detail: 2 });
+    expect(revoke.disabled).toBe(false); // it would be while it runs
+    fireEvent.click(revoke);
     await waitFor(() => expect(f.of("DELETE", "/api/v1/sessions/s_1")).toHaveLength(1));
     expect(await within(dialog).findByText("No live sessions.")).toBeTruthy();
 
@@ -315,10 +318,15 @@ describe("Settings → Machines", () => {
     await waitFor(() => expect(mute.getAttribute("aria-checked")).toBe("true"));
     expect(f.of("POST", "/api/v1/mutes")[0]!.body).toEqual({ scope: "machine", subject_id: "m_1" });
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove vm-01" }));
+    const ask = within(dialog).getByRole("button", { name: "Remove vm-01" });
+    fireEvent.mouseDown(ask, { detail: 1 });
+    fireEvent.click(ask, { detail: 1 });
     expect(f.of("DELETE", "/api/v1/machines/m_1")).toHaveLength(0);
     expect(within(dialog).getByText(/its open requests close/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("group", { name: "Remove vm-01" })).getByRole("button", { name: "Remove" }));
+    const sure = within(screen.getByRole("group", { name: "Remove vm-01" })).getByRole<HTMLButtonElement>("button", { name: "Remove" });
+    fireEvent.click(sure, { detail: 2 });
+    expect(sure.disabled).toBe(false);
+    fireEvent.click(sure);
     await waitFor(() => expect(f.of("DELETE", "/api/v1/machines/m_1")).toHaveLength(1));
     expect(await screen.findByText(/Removed vm-01/)).toBeTruthy();
   });

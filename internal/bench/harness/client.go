@@ -29,6 +29,14 @@ type Call struct {
 	Then func(body []byte)
 }
 
+// statusError is a call the server answered with a status of 300 or more.
+type statusError struct {
+	status int
+	text   string
+}
+
+func (e *statusError) Error() string { return e.text }
+
 // Client sends calls to one server.
 type Client struct {
 	base string
@@ -95,7 +103,7 @@ func (c *Client) Do(ctx context.Context, call Call, out any) (time.Duration, err
 		return took, err
 	}
 	if res.StatusCode >= 300 {
-		return took, fmt.Errorf("%s %s: %d %s", call.Method, call.Path, res.StatusCode, bytes.TrimSpace(raw))
+		return took, &statusError{status: res.StatusCode, text: fmt.Sprintf("%s %s: %d %s", call.Method, call.Path, res.StatusCode, bytes.TrimSpace(raw))}
 	}
 	if call.Then != nil {
 		call.Then(raw)

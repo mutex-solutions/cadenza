@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
-import { AppState, BackHandler } from "react-native";
+import { AppState, BackHandler, StyleSheet } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
@@ -425,6 +425,36 @@ describe("ArtifactScreen", () => {
     expect(screen.queryByRole("menuitem", { name: "Comment on a block" })).toBeNull();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Reply" }));
     expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
+  });
+
+  it("opens Reply at a comment whose pin is tapped, and at none from the menu", async () => {
+    const pinned = (id: string, text: string) => aReply({ id, kind: "comment", text, spot: { attachment: 0 } });
+    await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView({ replies: [pinned("r1", "Too long"), pinned("r2", "Good")] }), []));
+    const border = (id: string) =>
+      StyleSheet.flatten(within(screen.getByTestId(`reply-${id}`)).getByTestId("sent-reply").props.style).borderColor;
+    await fireEvent(screen.getByTestId("webview"), "message", {
+      nativeEvent: { data: JSON.stringify({ type: "marker", id: "r2", k: "test-key" }) },
+    });
+    expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
+    expect(border("r2")).not.toBe(border("r1"));
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    await fireEvent.press(screen.getByRole("button", { name: "More" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Reply" }));
+    expect(border("r2")).toBe(border("r1"));
+  });
+
+  it.each([
+    ["shows a comment on your own version, with nowhere to write one nobody reads", "owner", false],
+    ["takes a note on a version an agent made of your work", "agent", true],
+  ])("a tapped pin %s", async (_, kind, writes) => {
+    const view = aView({ thread: aThread({ kind: "upload" }), replies: [aReply({ id: "r1", kind: "comment", spot: { attachment: 0 } })] });
+    view.posts = view.posts.map((p) => ({ ...p, made_by: { kind } }) as typeof p);
+    await show(<ArtifactScreen id="t1" bar={bar} />, setup(view, []));
+    await fireEvent(screen.getByTestId("webview"), "message", {
+      nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
+    });
+    expect(screen.getByTestId("reply-r1")).toBeTruthy();
+    expect(!!screen.queryByLabelText("Your note")).toBe(writes);
   });
 
   describe("a version with pages", () => {

@@ -83,6 +83,8 @@ type Repo interface {
 	ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]SessionName, error)
 	// AnswerFor is the answer reply to a question.
 	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
+	// WaitedAnswer is AnswerFor with what a wait asks about it, in one read.
+	WaitedAnswer(ctx context.Context, owner kernel.OwnerID, questionID string, usedSince time.Time) (*WaitedAnswer, error)
 	// AnswerBefore is the answer rep, itself an answer, corrects: the one
 	// sent before it to the same question.
 	AnswerBefore(ctx context.Context, rep *Reply) (*Reply, error)
@@ -186,6 +188,17 @@ type LeftReply struct {
 	ChangedAt, Sent time.Time
 }
 
+// WaitedAnswer is a question's answer as it stands, with the sequence of the
+// question's first answer (its own when it corrects none) and whether the
+// session it is for made the artifact itself, as MadeBy says it, and is live,
+// as SessionLiveSince says it.
+type WaitedAnswer struct {
+	Reply
+	FirstSeq int64
+	Made     bool
+	Live     bool
+}
+
 // PickedUp is a reply its agent picked up, with the question it answers
 // (Asked: there is one), that question's key, and the agent and computer it
 // was for ("" when gone).
@@ -245,9 +258,11 @@ type Files interface {
 	// ConfirmAgent is Confirm for an agent's post, recording the session as
 	// the uploader of files confirmed for the first time.
 	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error
-	// DropUnused deletes the bytes of files no owner keeps a record of any
-	// more (after a purge forgot them).
-	DropUnused(ctx context.Context, sha256s []string) error
+	// DropEach deletes the bytes of files nothing uses any more (after a purge
+	// forgot them), reports each file to tried and stops when it returns false.
+	// It searches everything stored once per call, so call it for many files. The
+	// error is that of the search: the files not reported then stay marked.
+	DropEach(ctx context.Context, sha256s []string, tried func(sha256 string, err error) (goOn bool)) error
 }
 
 // Permissions decides what agents may read: the permission context's

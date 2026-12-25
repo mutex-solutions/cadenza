@@ -7,6 +7,7 @@ import {
   agentReasonNote,
   agoText,
   publishDecision,
+  publishPages,
   publishScope,
   repoName,
   serverHas,
@@ -105,6 +106,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
         </View>
       ) : null}
       <Text style={[reqStyle.body, { color: colors.text, fontWeight: "700" }]}>{publishScope(req)}</Text>
+      {publishPages(req) ? <Text style={[reqStyle.body, { color: colors.text }]}>{publishPages(req)}</Text> : null}
       <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
         {person
           ? "They get a read-only copy."

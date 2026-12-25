@@ -23,6 +23,7 @@ export const questionWords = {
   takeOut: "Take out",
   sendAll: "Send all",
   useRecommended: "Use recommended for the rest",
+  approveOpen: "Approve open proposals",
   all: "All",
   open: "Open",
   questions: "Questions",
@@ -76,6 +77,11 @@ export function togetherLine(together: boolean | undefined, unreached: boolean):
 /** "5 waiting": answers and comments you haven't sent. */
 export function waitingLine(n: number): string {
   return `${n} waiting`;
+}
+
+/** After "Approve open proposals": nothing has gone to the agent yet. */
+export function approvedLine(n: number): string {
+  return `${n} approved, not sent yet`;
 }
 
 export function withdrawnLine(agent: string): string {

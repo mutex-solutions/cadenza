@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   answerSummary,
+  approvedLine,
   askedLine,
   changeWaiting,
-  queueRecommended,
   questionWords,
   recommendedRest,
   takeOut,
@@ -16,6 +16,7 @@ import { useAnswers } from "../cards/answers.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { CommentRows } from "./ReviewComments.tsx";
 import { SendAll, SendProblem } from "./SendAll.tsx";
+import { useApprovals } from "./useApprovals.ts";
 import type { Questions } from "./useQuestions.ts";
 import { WaitingRow } from "./WaitingRow.tsx";
 
@@ -39,14 +40,46 @@ function stateLine(a: Asked, posts: PostView[]): string {
   }
 }
 
+/** What "Approve open proposals" did, with Undo. It takes the focus of the button that went, so it is read out. */
+function Approved({ count, onUndo }: { count: number; onUndo: () => void }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => line.current?.focus(), []);
+  return (
+    <p ref={line} tabIndex={-1} className="cz-approved">
+      {approvedLine(count)}{" "}
+      <button type="button" className="cz-link" onClick={onUndo}>
+        Undo
+      </button>
+    </p>
+  );
+}
+
 /** What waits to be sent: look it over, change or take out, then send all of it. */
 function Queue({ questions, post, onGo }: { questions: Questions; post?: PostView; onGo: (id: string) => void }) {
   const answers = useAnswers();
   const { asked, comments, bar, canQueue } = questions;
   const waiting = asked.filter((a) => a.state === "waiting");
+  const box = useRef<HTMLElement>(null);
+  const approvals = useApprovals(asked, canQueue);
   const rest = canQueue ? recommendedRest(asked, answers.read) : [];
+  const recommend = () => {
+    approvals.recommend();
+    // The button goes with what it answered: the focus stays in the dialog, and the list where it is.
+    box.current?.focus({ preventScroll: true });
+  };
   return (
-    <section className="cz-queue" aria-label={questionWords.waiting}>
+    <section ref={box} tabIndex={-1} className="cz-queue" aria-label={questionWords.waiting}>
+      {approvals.approved > 0 && (
+        <Approved
+          key={approvals.approvals}
+          count={approvals.approved}
+          onUndo={() => {
+            approvals.undo();
+            // Undo goes with its line: the focus stays in the dialog.
+            box.current?.focus();
+          }}
+        />
+      )}
       {bar.waiting > 0 && <h3>{questionWords.waiting}</h3>}
       {waiting.length > 0 && (
         <ul className="cz-waiting">
@@ -72,11 +105,16 @@ function Queue({ questions, post, onGo }: { questions: Questions; post?: PostVie
       {comments.length > 0 && post && <CommentRows comments={comments} post={post} />}
       <div className="cz-send">
         {rest.length > 0 && (
-          <button type="button" className="cz-btn" onClick={() => queueRecommended(answers, asked)}>
+          <button type="button" className="cz-btn" disabled={approvals.fresh} onClick={recommend}>
             {questionWords.useRecommended} ({rest.length})
           </button>
         )}
-        {bar.waiting > 0 && <SendAll questions={questions} />}
+        {approvals.open > 0 && (
+          <button type="button" className="cz-btn" disabled={approvals.fresh} onClick={approvals.approve}>
+            {questionWords.approveOpen} ({approvals.open})
+          </button>
+        )}
+        {bar.waiting > 0 && <SendAll questions={questions} wait={approvals.fresh} />}
       </div>
       <SendProblem questions={questions} />
     </section>

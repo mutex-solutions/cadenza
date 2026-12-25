@@ -290,7 +290,7 @@ func (s *Signin) openBrowser(ctx context.Context, r Repo, b *eventlog.Batch, c C
 	if err != nil {
 		return Grant{}, err
 	}
-	if err := s.endOld(ctx, r, c.OldToken, now); err != nil {
+	if err := s.endOld(ctx, r, b, c.OldToken, now); err != nil {
 		return Grant{}, err
 	}
 	if err := s.addDevice(ctx, r, b, d); err != nil {
@@ -312,7 +312,7 @@ func (s *Signin) addDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *ac
 }
 
 // endOld signs out the session a browser had before signing in again.
-func (s *Signin) endOld(ctx context.Context, r Repo, token string, now time.Time) error {
+func (s *Signin) endOld(ctx context.Context, r Repo, b *eventlog.Batch, token string, now time.Time) error {
 	if token == "" {
 		return nil
 	}
@@ -323,8 +323,10 @@ func (s *Signin) endOld(ctx context.Context, r Repo, token string, now time.Time
 	if err != nil {
 		return err
 	}
-	_, err = r.EndSigninDevice(ctx, old.Account, old.ID, now)
-	return err
+	if ended, err := r.EndSigninDevice(ctx, old.Account, old.ID, now); err != nil || !ended {
+		return err
+	}
+	return s.tellEnded(ctx, r, b, old.Account, old.ID)
 }
 
 // ownerHasPasskey reports whether the server has an owner with a passkey.

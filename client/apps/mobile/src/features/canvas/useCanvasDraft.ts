@@ -90,7 +90,7 @@ const app: InFront = {
   },
 };
 
-/** The person sees why Publish stopped, or what they have to choose. */
+/** The person has seen why Publish stopped. */
 function useTold(stopped: unknown, hold: DraftHold): void {
   // An effect: it runs once the message is on the screen, and never in an editor that was left.
   useEffect(() => {

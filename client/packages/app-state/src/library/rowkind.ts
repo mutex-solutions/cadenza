@@ -54,7 +54,9 @@ export function rowKind(it: RowItem): string {
   }
   // Files an agent posted as they are ("cadenza post shot.png") are named like an upload.
   const parts = [it.template ? templateLabel(it.template) : it.files ? filesText(it.files) : ""];
-  if (it.posts > 1) parts.push(`version ${it.posts}`);
+  // As the version tabs count; a server that doesn't tell the questions apart counts them too.
+  const versions = it.posts - (it.question_posts ?? 0);
+  if (versions > 1) parts.push(`version ${versions}`);
   if (it.status === "changes_requested") parts.push("changes requested");
   return parts.filter(Boolean).join(" · ");
 }

@@ -67,6 +67,8 @@ type Report struct {
 	// TailWatch are p99s above the last nights tonight only, as sentences:
 	// they fail if the next night repeats them.
 	TailWatch []string
+	// NotCompared are actions with earlier runs on another library only, as sentences.
+	NotCompared []string
 }
 
 // Inputs are the runs to judge.
@@ -90,8 +92,8 @@ type Inputs struct {
 // Judge judges in.Head against in.Base, with the one-off checks from
 // in.Health, and fails when runs are missing.
 func Judge(in Inputs) Report {
-	base, head := in.Base, in.Head
-	r := Report{BaseRuns: len(base), HeadRuns: len(head), Head: withHealth(Fold(head), in.Health)}
+	head := in.Head
+	r := Report{BaseRuns: len(in.Base), HeadRuns: len(head), Head: withHealth(Fold(head), in.Health)}
 	r.Head.BinaryBytes = max(r.Head.BinaryBytes, in.BinaryBytes)
 	r.Failures = append(r.Failures, missingRuns(in)...)
 	for _, e := range r.Head.Engines {
@@ -100,6 +102,10 @@ func Judge(in Inputs) Report {
 				continue
 			}
 			row := Row{Engine: e.Name, Action: a.Name, Cells: map[string]Cell{}}
+			base := runsAlike(in.Base, e, a)
+			if len(base) < len(in.Base) {
+				r.addNotCompared(e.Name, a.Name, e.Dataset.Copies)
+			}
 			for _, q := range budget.Quantiles {
 				c := judge(q.Name, values(base, e.Name, a.Name, q.Of), values(head, e.Name, a.Name, q.Of))
 				if b, ok := budget.For(e.Name, a.Name); ok {

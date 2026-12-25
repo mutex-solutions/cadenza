@@ -114,8 +114,8 @@ type LeftoverReport struct {
 	// them, or a trace of them is younger than LeftoverAge.
 	KeptNamed int `json:"kept_named"`
 	KeptNew   int `json:"kept_new"`
-	// AtRisk are files the server is about to delete although something
-	// stored names them.
+	// AtRisk are files marked for deletion although something stored names
+	// them. The last check before the delete keeps them.
 	AtRisk []string `json:"at_risk"`
 }
 

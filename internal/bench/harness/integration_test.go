@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 }
 
 func smallShape() dataset.Shape {
-	return dataset.Shape{Artifacts: 60, Machines: 2, SessionsPerMachine: 2, Seed: 5}
+	return dataset.Shape{Artifacts: 60, Machines: 2, SessionsPerMachine: 2, Received: 12, Seed: 5}
 }
 
 func smallOptions(t *testing.T) Options {

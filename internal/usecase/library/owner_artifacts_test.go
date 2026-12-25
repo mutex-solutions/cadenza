@@ -95,7 +95,7 @@ func TestUploadIsOneArtifactAtVersionOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Thread.Kind != librarydomain.KindUpload || v.Thread.Title != "before.webp" || len(v.Posts) != 1 || len(v.Posts[0].Attachments) != 2 ||
+	if v.Thread.Kind != librarydomain.KindUpload || v.Thread.Title != "before" || len(v.Posts) != 1 || len(v.Posts[0].Attachments) != 2 ||
 		v.Thread.Unread {
 		t.Fatalf("one artifact named after its first file, both files in it: %+v", v)
 	}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Image, Linking, StyleSheet, View } from "react-native";
+import { Image, Linking, StyleSheet, View, type ImageLoadEvent } from "react-native";
 import { markdownBlocks, type DraftText, type MdBlock, type Span } from "@cadenza/app-state";
 import { useApp } from "../../context";
 import { MONO, SANS, useTheme } from "../../theme";
@@ -24,6 +24,7 @@ function PreviewFile({ block: { file, alt } }: { block: Extract<MdBlock, { kind:
   const { files } = useApp();
   const { colors } = useTheme();
   const [uri, setUri] = useState("");
+  const [height, setHeight] = useState(file.height);
   useEffect(() => {
     let active = true;
     void files.get(file.sha256).then(
@@ -36,9 +37,20 @@ function PreviewFile({ block: { file, alt } }: { block: Extract<MdBlock, { kind:
       active = false;
     };
   }, [files, file.sha256]);
-  if (!uri) return <Text style={{ color: colors.muted }}>{file.name}</Text>;
-  if (file.type.startsWith("image/"))
-    return <Image accessibilityLabel={alt} source={{ uri }} resizeMode="contain" style={{ width: "100%", height: 200 }} />;
+  // Its place is kept while it loads, and a small picture isn't drawn larger than it is. Once it is there, its own
+  // height counts, not the one its entry says.
+  const box = { width: "100%", height: Math.min(200, height || 200) } as const;
+  const picture = file.type.startsWith("image/");
+  if (!uri)
+    return (
+      <View style={picture && box}>
+        <Text style={{ color: colors.muted }}>{file.name}</Text>
+      </View>
+    );
+  if (picture) {
+    const came = (e: ImageLoadEvent) => height && setHeight(e.nativeEvent.source.height);
+    return <Image accessibilityLabel={alt} source={{ uri }} resizeMode="contain" style={box} onLoad={came} />;
+  }
   return <LinkButton label={file.name} onPress={() => void Linking.openURL(uri)} />;
 }
 

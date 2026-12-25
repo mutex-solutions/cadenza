@@ -132,6 +132,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"NotifySettings":         testNotifySettings,
 		"Reports":                testReports,
 		"ReportList":             testReportList,
+		"LongReport":             testLongReport,
 		"Terms":                  testTerms,
 		"Retention":              testRetention,
 		"KeepSharp":              testKeepSharp,
@@ -141,6 +142,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 func sharingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"ShareHosts":           testShareHosts,
+		"ChangedShares":        testChangedShares,
 		"AgentLinks":           testAgentLinks,
 		"Copies":               testCopies,
 		"People":               testPeople,
@@ -244,7 +246,7 @@ func testPosts(t *testing.T, s Store) {
 	mID, sID := seed(t, s)
 	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
-	ref := &media.FileRef{SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", Size: 3, Type: media.TypeHTML, Name: "a.html"}
+	ref := &media.FileRef{SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", Size: 3, Type: media.TypeWebP, Name: "a.webp", Width: 40, Height: 30}
 	p := &library.Post{ID: "p_1", Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", Summary: "s", SummaryHTML: "<p>s</p>",
 		SessionID: sID, RetryID: "r1", CreatedAt: t0, Attachments: []library.Attachment{
 			{Index: 0, Template: "ui-change", Version: 1, Data: json.RawMessage(`{"a":1}`), View: json.RawMessage(`{"v":1}`)},
@@ -353,7 +355,7 @@ func testReplies(t *testing.T, s Store) {
 	mID, sID := seed(t, s)
 	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
 	must(t, r.CreateThread(ctx, th))
-	files := []media.FileRef{{SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", Size: 3, Type: media.TypeWebP, Name: "photo.webp"}}
+	files := []media.FileRef{{SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", Size: 3, Type: media.TypeWebP, Name: "photo.webp", Width: 40, Height: 30}}
 	mk := func(id string, seq int64, kind string) *library.Reply {
 		return &library.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: kind, Seq: seq, CreatedAt: t0}
 	}
@@ -368,7 +370,7 @@ func testReplies(t *testing.T, s Store) {
 	}
 	got, err := r.AnswerFor(ctx, owner, "q_1")
 	must(t, err)
-	if got.ID != "r_1" || len(got.Files) != 1 || got.Files[0].Name != "photo.webp" {
+	if got.ID != "r_1" || len(got.Files) != 1 || got.Files[0] != files[0] {
 		t.Fatalf("AnswerFor: %+v", got)
 	}
 	gc, _ := r.GetReply(ctx, owner, "r_2")

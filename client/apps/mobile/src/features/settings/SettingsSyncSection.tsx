@@ -4,7 +4,6 @@ import { timeAgo, type JoinMode, type SyncCategory } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { Button } from "../../ui/Button";
-import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Note } from "../../ui/Note";
@@ -12,7 +11,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
-import { Switch } from "../../ui/Switch";
+import { SwitchCell } from "../../ui/SwitchCell";
 import { Text } from "../../ui/Text";
 import { useTheme } from "../../theme";
 
@@ -104,38 +103,28 @@ export function SettingsSyncSection() {
     <View>
       <SectionLabel>Settings sync</SectionLabel>
       <CellGroup>
-        <Cell
+        <SwitchCell
           title="Sync this phone's settings"
           sub={
             signedIn.length === 0
               ? "Sign in to a source first: settings sync through a source you are signed in to."
               : "Your other phones and browsers that sync through the same source get the same settings."
           }
-          right={
-            <Switch
-              value={choice.on}
-              onChange={turn}
-              disabled={signedIn.length === 0 || busy}
-              label="Sync this phone's settings"
-              testID="settings-sync"
-            />
-          }
+          value={choice.on}
+          onChange={turn}
+          disabled={signedIn.length === 0 || busy}
+          testID="settings-sync"
         />
         {choice.on
           ? WHAT.map((w) => (
-              <Cell
+              <SwitchCell
                 key={w.category}
                 title={w.title}
                 sub={w.sub}
-                right={
-                  <Switch
-                    value={choice.categories.includes(w.category)}
-                    onChange={() => toggle(w.category)}
-                    disabled={busy}
-                    label={w.title}
-                    testID={`sync-${w.category}`}
-                  />
-                }
+                value={choice.categories.includes(w.category)}
+                onChange={() => toggle(w.category)}
+                disabled={busy}
+                testID={`sync-${w.category}`}
               />
             ))
           : null}
@@ -182,22 +171,17 @@ export function SettingsSyncSection() {
         <SectionLabel inSheet>What syncs</SectionLabel>
         <CellGroup>
           {WHAT.map((w) => (
-            <Cell
+            <SwitchCell
               key={w.category}
               title={w.title}
               sub={w.sub}
-              right={
-                <Switch
-                  value={!!choosing?.categories.includes(w.category)}
-                  onChange={(on) =>
-                    setChoosing(
-                      (x) => x && { ...x, categories: on ? [...x.categories, w.category] : x.categories.filter((y) => y !== w.category) },
-                    )
-                  }
-                  label={w.title}
-                  testID={`choose-${w.category}`}
-                />
+              value={!!choosing?.categories.includes(w.category)}
+              onChange={(on) =>
+                setChoosing(
+                  (x) => x && { ...x, categories: on ? [...x.categories, w.category] : x.categories.filter((y) => y !== w.category) },
+                )
               }
+              testID={`choose-${w.category}`}
             />
           ))}
         </CellGroup>

@@ -1,6 +1,6 @@
 import { Cell } from "./Cell";
 import type { IconName } from "./icons";
-import { Switch } from "./Switch";
+import { SwitchCell } from "./SwitchCell";
 
 /**
  * One row in a sheet's group: a menu item with its icon, a radio option (a
@@ -20,19 +20,14 @@ export function SheetItem(props: {
   const kind = props.kind ?? "item";
   if (kind === "switch") {
     return (
-      <Cell
+      <SwitchCell
         testID={props.testID}
         title={props.label}
         sub={props.hint}
         icon={props.icon}
-        right={
-          <Switch
-            label={props.hint ? `${props.label}, ${props.hint}` : props.label}
-            value={!!props.checked}
-            disabled={props.disabled}
-            onChange={() => props.onPress()}
-          />
-        }
+        value={!!props.checked}
+        disabled={props.disabled}
+        onChange={() => props.onPress()}
       />
     );
   }

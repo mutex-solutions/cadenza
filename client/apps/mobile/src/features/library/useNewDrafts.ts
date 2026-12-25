@@ -25,8 +25,8 @@ function rowsOf(sourceId: string, drafts: KeptDraft[], unsaved: UnsavedCanvas[])
 
 /**
  * New canvases on every signed-in source, newest first: at once those kept on the phone, then what each source says. It
- * asks again when `again` changes, a canvas was saved in the background, or a source can be reached again; one that
- * can't be reached keeps the rows it had.
+ * asks again when `again` changes, a canvas was saved in the background, one changed on another device, or a source can
+ * be reached again; one that can't be reached keeps the rows it had.
  */
 export function useNewDrafts(again: number): NewDraft[] {
   const { sources } = useShell();
@@ -40,6 +40,14 @@ export function useNewDrafts(again: number): NewDraft[] {
   const [unsaved, setUnsaved] = useState<Record<string, UnsavedCanvas[]>>({});
   const [saves, setSaves] = useState(0);
   useEffect(() => onCanvasSaved(() => setSaves((n) => n + 1)), []);
+  const { onChange } = sources;
+  useEffect(
+    () =>
+      onChange?.((id, kind) => {
+        if ((!kind || kind === "draft.changed") && signedIn.some(([own]) => own === id)) setSaves((n) => n + 1);
+      }),
+    [onChange, signedIn],
+  );
   useEffect(() => {
     const look = () => setUnsaved(Object.fromEntries(signedIn.map(([id, c]) => [id, unsavedNewCanvases(id, c.client)])));
     look();

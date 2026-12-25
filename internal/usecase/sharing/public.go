@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
 // PublicCopy is the copy at /p/<slug>: public and not removed.
@@ -70,11 +71,14 @@ func (s *Service) CheckPersonLink(ctx context.Context, slug string) error {
 	return err
 }
 
-// CheckReportTarget accepts only a live copy or one of that copy's files.
-func (s *Service) CheckReportTarget(ctx context.Context, path string) error {
+// CheckReportTarget accepts only a live copy or one of that copy's files, and
+// returns what a report about it keeps. Anyone with the address can report,
+// and every admin reads these reports, so a copy sent to a person gives only
+// its version: its recipient reports it with its text (ReportShared).
+func (s *Service) CheckReportTarget(ctx context.Context, path string) (legal.Shown, error) {
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if len(parts) != 2 && len(parts) != 4 {
-		return kernel.NotFound("no such page")
+		return legal.Shown{}, kernel.NotFound("no such page")
 	}
 	var audience string
 	switch parts[0] {
@@ -83,16 +87,20 @@ func (s *Service) CheckReportTarget(ctx context.Context, path string) error {
 	case "s":
 		audience = sharingdomain.AudiencePerson
 	default:
-		return kernel.NotFound("no such page")
+		return legal.Shown{}, kernel.NotFound("no such page")
 	}
 	c, err := s.bySlug(ctx, parts[1], audience)
 	if err != nil {
-		return err
+		return legal.Shown{}, err
 	}
 	if len(parts) == 4 && (parts[2] != "files" || !c.HasFile(parts[3])) {
-		return kernel.NotFound("no such page")
+		return legal.Shown{}, kernel.NotFound("no such page")
 	}
-	return nil
+	shown := legal.Shown{Version: c.Content.Version, At: c.UpdatedAt}
+	if audience == sharingdomain.AudiencePublic {
+		shown.Title, shown.Summary = c.Content.Title, c.Content.Summary
+	}
+	return shown, nil
 }
 
 // PersonCopy is the copy at /s/<slug> for a signed-in viewer: its

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
+import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
@@ -202,6 +203,45 @@ describe("full-page library", () => {
     renderWith(<LibraryPage />, services);
     expect(await screen.findByRole("link", { name: "Draft one, Only you" })).toBeTruthy();
     expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+  });
+
+  it("keeps drafts on screen when the server goes away and there are no artifacts", async () => {
+    let down = false;
+    const { services } = makeServices({
+      "GET /api/v1/library": () => {
+        if (down) throw new Error("down");
+        return libPage([]);
+      },
+      "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d1", title: "Plan", updated_at: Date.now() }] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: "Plan, Draft · not published" });
+    down = true;
+    await act(() => services.library.reload());
+    expect(services.library.getState().error).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Plan, Draft · not published" })).toBeTruthy();
+    expect(screen.getByText(/Showing what was loaded before/)).toBeTruthy();
+  });
+
+  it("reads the drafts again after one changes on another device, and when a change may have been missed", async () => {
+    let drafts: unknown[] = [];
+    const { services, f } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts } }) });
+    const told = new Set<(e?: ChangeEvent) => void>();
+    const tell = (e?: ChangeEvent) => act(() => told.forEach((hear) => hear(e)));
+    const onChange: typeof services.onChange = (hear) => {
+      told.add(hear);
+      return () => told.delete(hear);
+    };
+    renderWith(<LibraryPage />, { ...services, onChange });
+    await waitFor(() => expect(f.of("GET", "/api/v1/drafts")).toHaveLength(1));
+    drafts = [{ id: "d2", title: "From the phone", updated_at: Date.now() }];
+    tell({ seq: 1, kind: "draft.changed", at: 1 });
+    expect(await screen.findByRole("link", { name: "From the phone, Draft · not published" })).toBeTruthy();
+    tell({ seq: 2, kind: "post.added", at: 2 });
+    drafts = [];
+    tell();
+    await waitFor(() => expect(screen.queryByRole("link", { name: /From the phone/ })).toBeNull());
+    expect(f.of("GET", "/api/v1/drafts")).toHaveLength(3);
   });
 
   it("refetches drafts after a draft changes", async () => {

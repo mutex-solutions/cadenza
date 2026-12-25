@@ -2,11 +2,11 @@
   "expo": {
     "name": "Cadenza",
     "slug": "cadenza",
-    "version": "0.3.5",
+    "version": "0.3.7",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "runtimeVersion": "0.3.5",
+    "runtimeVersion": "0.3.7",
     "updates": {
       "enabled": true,
       "url": "https://updates.mutex.solutions/manifest",
@@ -385,7 +385,9 @@
       [
         "expo-notifications",
         {
-          "defaultChannel": "default"
+          "defaultChannel": "default",
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#4aa3ff"
         }
       ],
       [

@@ -1,5 +1,17 @@
 // How a call to a server fails.
 
+/** An id as the server makes them (internal/kernel/id.go), bare or in quotes: a short prefix, then 26 or, before v0.2, 16 characters. */
+const ID = /(^|\s)("?)[a-z]{1,5}_(?:[a-z2-7]{26}|[a-z2-7]{16})\2(?=[\s;:,)]|\.?$|\.\s)/g;
+/** What an id after it stands for something on its own, not for the name of the word before. */
+const ALONE = /(?:^|[;:,]|\b(?:of|is|in|on|for|to|by|from|with|and|or))$/;
+
+/** A message without its ids: they are for agents, who name things by them, and mean nothing to a person. */
+function withoutIds(message: string): string {
+  return message.replace(ID, (_, gap: string, _quote: string, at: number, all: string) =>
+    ALONE.test(all.slice(0, at)) ? `${gap}this` : "",
+  );
+}
+
 /** An error from the server ({error: {kind, message, fix}}) or from the network. */
 export class ApiError extends Error {
   readonly kind: string;
@@ -12,7 +24,7 @@ export class ApiError extends Error {
   readonly retryAfter: number | undefined;
 
   constructor(kind: string, message: string, status: number, fix?: string, artifactId?: string, retryAfter?: number) {
-    super(message);
+    super(withoutIds(message));
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;

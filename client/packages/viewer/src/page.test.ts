@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost } from "./core.ts";
 import { RECENT_KEY, parseRecent } from "@cadenza/app-state";
-import { bootPage, rememberPage, watchPage } from "./page.ts";
+import { bootPage, ownSizes, rememberPage, watchPage } from "./page.ts";
 import { setLazyLoaders } from "./lazy.ts";
 import { openPages } from "./lazy/pages.ts";
 import { pagedView } from "./test/fixtures.ts";
@@ -22,6 +22,28 @@ const metrics = {
     slots: [{ name: "numbers", block: "metrics", label: "Numbers", value: [{ label: "Signups", value: 1234, unit: "users" }] }],
   },
 };
+
+describe("pictures the server drew", () => {
+  it("are drawn in their own size once they are there, also those that came before the script", () => {
+    document.body.innerHTML = `<main><section class="summary"><img width="300" height="200"><img width="300" height="200"></section></main>`;
+    const [here, late] = [...document.querySelectorAll("img")] as [HTMLImageElement, HTMLImageElement];
+    for (const [img, width] of [
+      [here, 60],
+      [late, 0],
+    ] as const) {
+      Object.defineProperty(img, "complete", { value: width > 0 });
+      Object.defineProperty(img, "naturalWidth", { value: width });
+    }
+    ownSizes(document);
+    const sides = () => [here, late].map((i) => [i.getAttribute("width"), i.getAttribute("height")]);
+    expect(sides()).toEqual([
+      [null, null],
+      ["300", "200"],
+    ]);
+    late.dispatchEvent(new Event("load"));
+    expect(sides()[1]).toEqual([null, null]);
+  });
+});
 
 describe("bootPage", () => {
   beforeEach(() => {
@@ -139,15 +161,16 @@ describe("a web page on a copy's page", () => {
 
 /** A fake event stream the test pushes changes into. */
 function fakeStream() {
-  const listeners: ((e: MessageEvent) => void)[] = [];
+  const listeners: [string, (e: MessageEvent) => void][] = [];
   const s = {
     url: "",
     closed: false,
-    addEventListener: (_: string, l: (e: MessageEvent) => void) => listeners.push(l),
+    addEventListener: (type: string, l: (e: MessageEvent) => void) => listeners.push([type, l]),
     close: () => {
       s.closed = true;
     },
-    push: (data: unknown) => listeners.forEach((l) => l({ data: JSON.stringify(data) } as MessageEvent)),
+    push: (data: unknown, type = "change") =>
+      listeners.forEach(([t, l]) => t === type && l({ data: JSON.stringify(data) } as MessageEvent)),
   };
   return s;
 }
@@ -189,6 +212,24 @@ describe("watchPage", () => {
     s.push({ kind: "shared.changed", ref: "c_1" });
     expect(document.body.textContent).not.toContain("secret plan");
     expect(document.body.textContent).not.toContain("took it back");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(s.closed).toBe(true);
+  });
+
+  it("hears what changed since the server drew the page, not only since it listens", () => {
+    document.getElementById("cz-view")!.dataset.after = "41";
+    let url = "";
+    watchPage(document, (u) => ((url = u), fakeStream()), vi.fn());
+    expect(url).toBe("/api/v1/events/stream?after=41");
+  });
+
+  it("loads the page again when the server can't say what changed since", () => {
+    const s = fakeStream();
+    const reload = vi.fn();
+    watchPage(document, () => s, reload);
+    s.push({ ready: true }, "ready");
+    expect(reload).not.toHaveBeenCalled();
+    s.push({ reset: true }, "reset");
     expect(reload).toHaveBeenCalledTimes(1);
     expect(s.closed).toBe(true);
   });

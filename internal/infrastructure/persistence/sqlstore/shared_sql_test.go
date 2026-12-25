@@ -9,9 +9,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// A page of the copies a person accepted reads the content of its own rows
-// only: the copy after it holds content no engine can read as JSON.
-func TestSharedPageReadsOnlyItsOwnContent(t *testing.T) {
+// A page of the copies a person accepted has its own rows only, and a copy
+// whose content isn't JSON doesn't stop it.
+func TestSharedPageHasOnlyItsOwnRows(t *testing.T) {
 	eachEngine(t, "cadenza_shared_page_test", func(t *testing.T, d *sql.DB, engine string) {
 		ctx := context.Background()
 		if err := Migrate(ctx, d, engine); err != nil {
@@ -43,8 +43,8 @@ func TestSharedPageReadsOnlyItsOwnContent(t *testing.T) {
 			var out []string
 			for rows.Next() {
 				var id, slug, title, kind string
-				var version, created, updated int64
-				if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated); err != nil {
+				var version, created, updated, total int64
+				if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated, &total); err != nil {
 					t.Fatal(err)
 				}
 				out = append(out, title)

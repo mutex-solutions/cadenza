@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@cadenza/app-transport";
-import { fileLine, publishUpload, storedType, uploadAudienceApplied, uploadRetryId, uploadTitle } from "./uploads";
+import { fileLine, publishUpload, storedType, uploadAudienceApplied, uploadRetryId } from "./uploads";
 
 describe("storedType", () => {
   it.each([
@@ -19,11 +19,7 @@ describe("upload sheet lines", () => {
   it("names the kind and size", () => {
     expect(fileLine({ uri: "u", name: "brand-guide.pdf", type: "application/pdf", size: 2_400_000 })).toBe("PDF · 2.3 MB");
     expect(fileLine({ uri: "u", name: "notes", type: "text/plain" })).toBe("File");
-  });
-  it("titles one or several files", () => {
-    const f = (name: string) => ({ uri: name, name, type: "x" });
-    expect(uploadTitle([f("a.pdf")])).toBe("a.pdf");
-    expect(uploadTitle([f("a.pdf"), f("b.png"), f("c.csv")])).toBe("a.pdf and 2 more");
+    expect(fileLine({ uri: "u", name: "report.2026", type: "text/plain", size: 12 })).toBe("File · 12 B");
   });
   it("names a phone upload retry id", () => {
     expect(uploadRetryId()).toMatch(/^phone-/);

@@ -110,5 +110,6 @@ export async function preparePhoto(p: PickedPhoto, index: number, deps: PhotoDep
   const full = png ?? (await deps.readBlob((await deps.toWebP(p.uri, s.full.width, s.full.height, WEBP_QUALITY)).uri));
   const preview = await deps.readBlob((await deps.toWebP(p.uri, s.preview.width, s.preview.height, WEBP_QUALITY)).uri);
   const name = photoName(p, index, Date.now(), png ? "png" : "webp");
-  return { data: full, preview, name, type: png ? "image/png" : "image/webp" };
+  const { width, height } = png ? p : s.full;
+  return { data: full, preview, name, type: png ? "image/png" : "image/webp", width, height };
 }

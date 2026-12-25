@@ -40,8 +40,9 @@ const stored = (page: Page) =>
 const signOut = async (page: Page) => {
   await page.goto(`${a.server.url}/settings/server`);
   await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
-  const sure = page.getByRole("dialog").getByRole("button", { name: /Sign out/ });
-  await sure.click({ timeout: 1500 }).catch(() => undefined);
+  const question = page.getByRole("dialog", { name: "Sign out?" });
+  await expect(question).toContainText("Not sent yet: 1 answer and text in 1 canvas.");
+  await question.getByRole("button", { name: "Delete and sign out" }).click();
 };
 
 for (const look of LOOKS)
@@ -154,6 +155,31 @@ test("a comment that arrived while the browser closed is not offered again", asy
   await expect(page.getByText("Please add numbers").first()).toBeVisible();
   await page.keyboard.press("c");
   await expect(page.getByRole("dialog").getByRole("textbox")).toHaveValue("");
+});
+
+test("a comment sent again after its answer was lost is stored once", async () => {
+  const q = await a.ask(a.claude, "Queue", "When do we switch?");
+  const b = await browser();
+  const page = await b.tab(`/a/${q.thread}`);
+  await card(page).waitFor();
+  // The artifact isn't read again meanwhile, so the page doesn't hear that the comment arrived.
+  await page.route("**/api/v1/threads/**", (r) => r.abort());
+  await page.route(
+    "**/api/v1/replies",
+    async (r) => {
+      await r.fetch();
+      await r.abort();
+    },
+    { times: 1 },
+  );
+  await page.keyboard.press("c");
+  await page.getByRole("dialog").getByRole("textbox").fill("Please add numbers");
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const { replies } = await a.owner.client.call("thread-view", { params: { id: q.thread } });
+  expect(replies.map((r) => r.text)).toEqual(["Please add numbers"]);
 });
 
 test("words in one tab stay to copy when another tab answers the same question", async () => {

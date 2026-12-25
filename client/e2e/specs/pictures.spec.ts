@@ -2,6 +2,7 @@ import { crc32 } from "node:zlib";
 import { canvasText, writeCanvas } from "../src/canvas.ts";
 import { test, expect } from "../src/fixtures.ts";
 import { greyPng } from "../src/png.ts";
+import { sessions } from "../src/scenario.ts";
 
 /** A PNG 60 wide and 20 high whose EXIF says to show it turned by 90 degrees, as tools that convert a phone photo write it. */
 function turnedPng(): Buffer {
@@ -52,3 +53,59 @@ test("the arrow keys change the picture choice and back again", async ({ app, pa
   await expect(app.toast("New pictures are made smaller")).toBeVisible();
   await expect(choices.getByRole("radio", { name: "Smaller files" })).toBeFocused();
 });
+
+for (const width of ["normal", "full"])
+  test(`text stays where it is when pictures come, and small ones aren't blown up (${width})`, async ({ app, page }) => {
+    const m = app.agentMachine("s1");
+    const s = sessions.s1;
+    for (const [name, png] of [
+      ["wide.png", greyPng(1000, 500)],
+      ["small.png", greyPng(60, 40)],
+    ] as const)
+      await m.file(s, name, png);
+    const f = (n: string) => ({ file: `./${n}` });
+    const data = {
+      image: f("wide.png"),
+      compare: { before: f("wide.png"), after: f("wide.png") },
+      gallery: [f("small.png"), f("wide.png")],
+      text: "Below",
+    };
+    const template = {
+      name: `place-${width}`,
+      use_for: "Pictures with text below.",
+      guide: "For checking that nothing moves.",
+      slots: Object.keys(data).map((name) => ({ name, block: name, label: name, ...(name === "text" ? { required: true } : {}) })),
+      example: data,
+    };
+    await m.json(s, ["add-template", await m.file(s, "place.json", JSON.stringify(template))]);
+    const post = ["post", "--new", "--title", "Place", "--template", template.name, "--data", JSON.stringify(data)];
+    const { thread } = await m.json<{ thread: string }>(s, post);
+
+    let come = () => {};
+    const held = new Promise<void>((done) => (come = done));
+    await page.route("**/*", async (route) => {
+      if (route.request().resourceType() === "image") await held;
+      await route.fallback();
+    });
+    await page.goto(`/t/${thread}`);
+    await page.evaluate((w) => localStorage.setItem("cadenza.width", w), width);
+    await page.reload();
+    const tops = () =>
+      page
+        .locator(".cz-slot")
+        .evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top - all[0]!.getBoundingClientRect().top)));
+    await expect.poll(async () => (await tops()).length).toBe(4);
+    for (const slot of await page.locator(".cz-slot").all()) await slot.scrollIntoViewIfNeeded();
+    const before = await tops();
+    come();
+    const drawn = () => page.locator(".cz-slot img").evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
+    await expect.poll(drawn).toEqual([1000, 1000, 1000, 60, 1000]);
+    expect(before[1]).toBeGreaterThan(250);
+    expect(await tops()).toEqual(before);
+    expect(
+      await page
+        .locator(".cz-gallery-item img")
+        .first()
+        .evaluate((i) => i.clientWidth),
+    ).toBe(60);
+  });

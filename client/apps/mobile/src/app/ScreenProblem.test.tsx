@@ -12,4 +12,13 @@ describe("ScreenProblem", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it("offers Back only where there is a screen to go back to", async () => {
+    const onBack = jest.fn();
+    const { rerender } = await render(<ScreenProblem onRetry={jest.fn()} onBack={onBack} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    await rerender(<ScreenProblem onRetry={jest.fn()} />);
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
 });

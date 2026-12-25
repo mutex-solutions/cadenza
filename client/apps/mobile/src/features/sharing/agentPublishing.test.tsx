@@ -176,7 +176,7 @@ describe("Settings → Sharing", () => {
       <AccessSection title="Access" />,
     );
     await screen.findByText(LINE);
-    await fireEvent.press(await screen.findByRole("switch", { name: "Agents may publish to Mutex" }));
+    await fireEvent.press(await screen.findByRole("switch", { name: /^Agents may publish to Mutex/ }));
     await waitFor(() => expect(screen.queryByText(LINE)).toBeNull());
   });
 

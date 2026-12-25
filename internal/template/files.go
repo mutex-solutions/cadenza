@@ -130,6 +130,7 @@ func (c *checker) storedRef(where string, m map[string]any, b Block) any {
 		c.add(where+" has a bad file reference", "pass "+c.fileShape(want))
 		return nil
 	}
+	ref = ref.Stored()
 	if err := ref.Validate(); err != nil {
 		var ke *kernel.Error
 		fix := "upload the file again and pass the reference the server returned"

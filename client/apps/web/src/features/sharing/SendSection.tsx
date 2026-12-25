@@ -24,6 +24,7 @@ export function SendSection({
 }) {
   const { client } = useServices();
   const [issue, setIssue] = useState("");
+  const [presses, setPresses] = useState(0);
   const [to, setTo] = useState("");
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
@@ -37,6 +38,7 @@ export function SendSection({
     e.preventDefault();
     const problem = recipientError(to);
     setIssue(problem);
+    setPresses((n) => n + 1);
     if (!problem) void send.run();
   };
   return (
@@ -51,6 +53,7 @@ export function SendSection({
             value={to}
             onChange={(e) => {
               setIssue("");
+              send.setError(null);
               setTo(e.target.value);
             }}
             placeholder="@handle or email"
@@ -64,7 +67,8 @@ export function SendSection({
           <small>They get a read-only copy. Someone new gets a request first.</small>
         </p>
         {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} />}
-        {issue ? <p role="alert">{issue}</p> : <ErrorText error={send.error} />}
+        {/* A new one for each press, so the same refusal comes into view again. */}
+        <ErrorText key={presses} error={issue || send.error} />
       </form>
       {personCopies(copies).length > 0 && (
         <ul className="share-list" aria-label="Copies people have">

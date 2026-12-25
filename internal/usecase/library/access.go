@@ -348,6 +348,7 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) 
 	for _, post := range published(row.Thread, posts) {
 		pv := withMaker(postView(post), post, t)
 		pv.QuestionOnly = post.Question
+		showTypes(pv.Attachments)
 		out.Posts = append(out.Posts, pv)
 	}
 	if out.CanEdit {
@@ -356,6 +357,16 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) 
 		}
 	}
 	return out, nil
+}
+
+// showTypes gives attached files the type their name says, for agents.
+func showTypes(attachments []AttachmentView) {
+	for i, at := range attachments {
+		if at.File != nil {
+			shown := at.File.Shown()
+			attachments[i].File = &shown
+		}
+	}
 }
 
 // AccessRequestState is where the agent's own access request stands.

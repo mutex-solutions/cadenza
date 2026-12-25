@@ -9,7 +9,10 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Switch } from "../../ui/Switch";
 import { Text } from "../../ui/Text";
+import { useOpeningTap } from "../../ui/useOpeningTap";
 import { useAct } from "./useAct";
+
+const KEEP_HINT = "New versions go to the copy on their own.";
 
 export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words: CopyWords; onChanged: () => void }) {
   const { colors } = useTheme();
@@ -17,6 +20,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const act = useAct(onChanged);
   // Removing a copy, and turning Keep up to date on for one that is behind, each ask first.
   const [asking, setAsking] = useState<"sync" | "remove">();
+  const opening = useOpeningTap(asking);
   // Only a confirmed copy on a connected source takes changes.
   const changes = !words.disconnected && !words.unconfirmed;
   const params = { id: copy.id };
@@ -34,23 +38,20 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   return (
     <>
       {!changes ? null : (
-        <View style={styles.row}>
+        <Switch
+          value={copy.sync === "auto"}
+          disabled={act.busy}
+          label={`Keep the copy ${words.where} up to date, ${KEEP_HINT}`}
+          onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
+        >
           <View style={styles.tx}>
             <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
-            <Text style={[styles.small, { color: colors.muted }]}>
-              {waits ? "Updates 10 min after the last change." : "New versions go to the copy on their own."}
-            </Text>
+            <Text style={[styles.small, { color: colors.muted }]}>{waits ? "Updates 10 min after the last change." : KEEP_HINT}</Text>
           </View>
-          <Switch
-            value={copy.sync === "auto"}
-            disabled={act.busy}
-            label={`Keep the copy ${words.where} up to date`}
-            onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
-          />
-        </View>
+        </Switch>
       )}
       {asking ? (
-        <View>
+        <View {...opening}>
           <Text style={[styles.small, { color: colors.text2 }]}>
             {asking === "sync" ? `Keep up to date will update this copy to version ${newest}.` : words.removeAsk}
           </Text>
@@ -64,7 +65,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
           </View>
         </View>
       ) : (
-        <View style={styles.acts}>
+        <View {...opening} style={styles.acts}>
           {words.unconfirmed && !words.disconnected ? (
             <LinkButton
               label="Share again"
@@ -95,7 +96,6 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
   tx: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontFamily: MONO, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },

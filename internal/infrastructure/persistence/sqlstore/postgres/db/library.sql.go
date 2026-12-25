@@ -1824,3 +1824,63 @@ func (q *Queries) VersionsSeen(ctx context.Context, arg VersionsSeenParams) (Ver
 	err := row.Scan(&i.LatestSeq, &i.OwnSeq, &i.OthersSeq)
 	return i, err
 }
+
+const waitedAnswer = `-- name: WaitedAnswer :one
+SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id,
+  CAST((SELECT MIN(f.seq) FROM replies f WHERE f.owner_id = r.owner_id AND f.question_id = r.question_id AND f.kind = 'answer') AS BIGINT) AS first_seq,
+  CAST((SELECT COUNT(*) FROM threads t WHERE t.id = r.thread_id AND t.owner_id = r.owner_id AND t.session_id = r.session_id AND t.author <> 'owner') AS BIGINT) AS made,
+  CAST((SELECT COUNT(*) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+    WHERE s.id = r.session_id AND s.owner_id = r.owner_id AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at > $1) AS BIGINT) AS live
+FROM replies r WHERE r.owner_id = $2 AND r.question_id = $3 AND r.kind = 'answer'
+ORDER BY r.seq DESC LIMIT 1
+`
+
+type WaitedAnswerParams struct {
+	UsedSince  int64
+	OwnerID    string
+	QuestionID string
+}
+
+type WaitedAnswerRow struct {
+	Reply    Reply
+	FirstSeq int64
+	Made     int64
+	Live     int64
+}
+
+// AnswerFor with what a wait asks about it, so a waiting agent's call reads
+// once: which answer was the first, and whether the session it is for made the
+// artifact and is live, as in SessionLiveSince.
+func (q *Queries) WaitedAnswer(ctx context.Context, arg WaitedAnswerParams) (WaitedAnswerRow, error) {
+	row := q.db.QueryRowContext(ctx, waitedAnswer, arg.UsedSince, arg.OwnerID, arg.QuestionID)
+	var i WaitedAnswerRow
+	err := row.Scan(
+		&i.Reply.ID,
+		&i.Reply.OwnerID,
+		&i.Reply.ThreadID,
+		&i.Reply.PostID,
+		&i.Reply.QuestionID,
+		&i.Reply.SessionID,
+		&i.Reply.Kind,
+		&i.Reply.Choice,
+		&i.Reply.Text,
+		&i.Reply.Verdict,
+		&i.Reply.Spot,
+		&i.Reply.Files,
+		&i.Reply.Extra,
+		&i.Reply.Seq,
+		&i.Reply.CreatedAt,
+		&i.Reply.DeliveredAt,
+		&i.Reply.AgentReply,
+		&i.Reply.AgentReplyAt,
+		&i.Reply.Artifacts,
+		&i.Reply.Decision,
+		&i.Reply.Note,
+		&i.Reply.Skipped,
+		&i.Reply.SendID,
+		&i.FirstSeq,
+		&i.Made,
+		&i.Live,
+	)
+	return i, err
+}

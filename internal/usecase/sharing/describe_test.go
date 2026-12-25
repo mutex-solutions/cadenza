@@ -23,6 +23,9 @@ func TestDescribeShared(t *testing.T) {
 	}
 	_, err = f.Sharing.DescribeShared(ctx, f.chi, id)
 	wantKind(t, err, kernel.KindNotFound, "someone it wasn't sent to")
+	if err.Error() != "this isn't shared with you" {
+		t.Fatalf("the refusal reads %q", err)
+	}
 	if info, err := d.Describe(ctx, eventlogdomain.Event{Owner: f.ana, Kind: eventlogdomain.EventThreadReady, ThreadID: f.artifact}); err != nil || info.Title == "" {
 		t.Fatalf("library event %+v %v", info, err)
 	}

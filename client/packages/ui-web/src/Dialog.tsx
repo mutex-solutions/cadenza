@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { createPortal } from "react-dom";
 import { focusables, trapTab } from "./focus.ts";
 import { Icon } from "./Icon.tsx";
+import { useOpeningClick } from "./useOpeningClick.ts";
 
 export interface DialogProps {
   title: string;
@@ -19,6 +20,8 @@ export function Dialog({ title, onClose, children, className }: DialogProps) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const pressedBeside = useRef(false);
+  useOpeningClick();
   // Read before the content mounts: a field in it with autofocus has the focus by the time effects run.
   const [from] = useState(() => document.activeElement as HTMLElement | null);
 
@@ -62,7 +65,13 @@ export function Dialog({ title, onClose, children, className }: DialogProps) {
   };
 
   return createPortal(
-    <div className="dlg-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- for the mouse; Esc and × close it too
+    <div
+      className="dlg-scrim"
+      onPointerDown={(e) => (pressedBeside.current = e.target === e.currentTarget)}
+      // Only a press that also began here: selecting text past the dialog's edge ends in a click on the scrim.
+      onClick={(e) => pressedBeside.current && e.target === e.currentTarget && onClose()}
+    >
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the dialog keeps Tab inside and closes on Esc (WAI-ARIA dialog pattern) */}
       <div
         ref={box}

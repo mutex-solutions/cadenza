@@ -246,7 +246,9 @@ var Endpoints = append([]Endpoint{
 		Summary: "Send a counter-notice against content taken down by a report.",
 		Input:   CounterInput{}, Output: CounterOutput{}},
 	{Name: "reports", Method: "GET", Path: "/api/v1/reports", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "Every report, newest first.", Output: ReportList{}},
+		Summary: "Every report, newest first. Of a long page it has only the beginning.", Output: ReportList{}},
+	{Name: "report-view", Method: "GET", Path: "/api/v1/reports/{id}", Auth: AuthOwner, Guard: GuardAdmin,
+		Summary: "One report, with all of the text the page showed.", Output: Report{}},
 	{Name: "report-decide", Method: "POST", Path: "/api/v1/reports/{id}/decide", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Decide a report: disable, reject, restore or uphold.", Input: DecideReportInput{}, Output: Report{}},
 

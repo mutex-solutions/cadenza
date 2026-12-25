@@ -35,6 +35,11 @@ func (x *reader) gets(ctx context.Context, threadID string) (bool, error) {
 	if ok, seen := x.thread[threadID]; seen {
 		return ok, nil
 	}
+	return x.asked(ctx, threadID)
+}
+
+// asked is gets for an artifact the session is known not to have made.
+func (x *reader) asked(ctx context.Context, threadID string) (bool, error) {
 	t, err := x.r.GetThread(ctx, x.a.Owner, threadID)
 	ok := true
 	switch {

@@ -151,26 +151,34 @@ func (s *Service) SetRole(ctx context.Context, actor kernel.OwnerID, id kernel.O
 // changeOther runs change on another account than actor's, after checking
 // actor may change it: admins change members, only the owner changes admins.
 func (s *Service) changeOther(ctx context.Context, actor, id kernel.OwnerID, change func(r Repo, actor, target *Account) error) error {
-	if actor == id {
-		return kernel.Forbidden("you can't change your own account here")
-	}
 	return s.d.Store.InTx(ctx, func(r Repo) error {
-		me, err := r.GetAccount(ctx, actor)
+		me, target, err := mayChange(ctx, r, actor, id)
 		if err != nil {
 			return err
-		}
-		target, err := r.GetAccount(ctx, id)
-		if err != nil {
-			return err
-		}
-		switch {
-		case target.Role == RoleOwner:
-			return kernel.Forbidden("the owner's account can't be changed")
-		case target.Role == RoleAdmin && me.Role != RoleOwner:
-			return kernel.Forbidden("only the owner changes an admin's account")
 		}
 		return change(r, me, target)
 	})
+}
+
+// mayChange reads both accounts and refuses a change the rules of changeOther
+// don't allow.
+func mayChange(ctx context.Context, r Repo, actor, id kernel.OwnerID) (me, target *Account, err error) {
+	if actor == id {
+		return nil, nil, kernel.Forbidden("you can't change your own account here")
+	}
+	if me, err = r.GetAccount(ctx, actor); err != nil {
+		return nil, nil, err
+	}
+	if target, err = r.GetAccount(ctx, id); err != nil {
+		return nil, nil, err
+	}
+	switch {
+	case target.Role == RoleOwner:
+		return nil, nil, kernel.Forbidden("the owner's account can't be changed")
+	case target.Role == RoleAdmin && me.Role != RoleOwner:
+		return nil, nil, kernel.Forbidden("only the owner changes an admin's account")
+	}
+	return me, target, nil
 }
 
 func orOwner(err error, ok bool) error {

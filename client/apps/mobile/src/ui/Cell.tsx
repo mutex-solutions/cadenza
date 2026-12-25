@@ -18,9 +18,9 @@ export function Cell(props: {
   chevron?: boolean;
   onPress?: () => void;
   tone?: "add" | "danger" | "ink";
-  /** A selected radio cell: a check on the right in the accent. */
+  /** A selected radio cell: a check on the right in the accent. On a switch cell: on. */
   checked?: boolean;
-  role?: "button" | "radio" | "menuitem" | "text";
+  role?: "button" | "radio" | "switch" | "menuitem" | "text";
   disabled?: boolean;
   accessibilityLabel?: string;
   /** Buttons inside a pressable cell, offered to screen readers as actions: they can't focus a button inside one. */
@@ -42,7 +42,7 @@ export function Cell(props: {
         {sub}
       </View>
       {props.right}
-      {props.checked ? <Icon name="check" size={20} color={colors.accent} strokeWidth={2.2} /> : null}
+      {props.checked && props.role !== "switch" ? <Icon name="check" size={20} color={colors.accent} strokeWidth={2.2} /> : null}
       {props.chevron ? <Icon name="chev" size={18} color={colors.lineStrong} /> : null}
     </>
   );
@@ -59,19 +59,21 @@ export function Cell(props: {
     );
   }
   const role = props.role ?? "button";
+  const disabled = !!props.disabled;
   return (
     <Pressable
       testID={props.testID}
       accessibilityRole={role === "text" ? "button" : role}
       accessibilityLabel={props.accessibilityLabel ?? (typeof props.sub === "string" ? `${props.title}, ${props.sub}` : props.title)}
-      accessibilityState={role === "radio" ? { checked: !!props.checked, disabled: !!props.disabled } : { disabled: !!props.disabled }}
+      accessibilityState={role === "radio" || role === "switch" ? { checked: !!props.checked, disabled } : { disabled }}
       accessibilityActions={props.actions?.map((a) => ({ name: a.label, label: a.label }))}
       onAccessibilityAction={(e) => props.actions?.find((a) => a.label === e.nativeEvent.actionName)?.onPress()}
-      disabled={props.disabled}
+      disabled={disabled}
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.cell,
-        { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: props.disabled ? 0.5 : 1 },
+        // A switch dims by itself: its words stay readable while a change is saved.
+        { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: disabled && role !== "switch" ? 0.5 : 1 },
       ]}
     >
       {body}

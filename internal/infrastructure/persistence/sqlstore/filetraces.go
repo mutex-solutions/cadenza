@@ -1,8 +1,9 @@
 // What the database knows about stored files, for the report of files nothing
-// uses. A file counts as named when its hash stands anywhere in any table,
-// whoever's row it is and however it is spelled: only the tables that are the
-// file bookkeeping itself are not read. So a use that no index has, and a
-// table added later, still keep a file off the report.
+// uses and for the last check before a file's bytes are deleted. A file counts
+// as named when its hash stands anywhere in any table, whoever's row it is and
+// however it is spelled: only reports and the tables that are the file
+// bookkeeping itself are not read. So a use that no index has, and a table added
+// later, still keep a file. What can't be read is an error, never an answer.
 
 package sqlstore
 
@@ -22,11 +23,16 @@ var fileBookkeeping = map[string]bool{
 	"files": true, "file_uploads": true, "upload_grants": true, "pending_file_deletions": true, "schema_migrations": true,
 }
 
+// reportTables hold words about shared copies: an address, what somebody wrote,
+// the text at that moment. They stay after a report is settled and show no
+// file: while a report is open, the reported copy keeps its own content.
+var reportTables = map[string]bool{"reports": true, "account_reports": true}
+
 // FileTraces reads the records, upload grants and pending deletions, then
 // looks in every other table for those files and the ones in also. q must be
 // a snapshot, so that all of it is true at one moment.
 func FileTraces(ctx context.Context, q Querier, d Dialect, also []string) (files.Traces, error) {
-	t := files.Traces{Named: map[string]bool{}, Posted: map[string]time.Time{}}
+	t := files.Traces{Posted: map[string]time.Time{}}
 	want := map[string]bool{}
 	for _, sha := range also {
 		want[sha] = true
@@ -75,24 +81,65 @@ func FileTraces(ctx context.Context, q Querier, d Dialect, also []string) (files
 	if err != nil {
 		return files.Traces{}, kernel.Internal(err, "read the pending file deletions")
 	}
+	t.Named, err = filesNamed(ctx, q, d, want)
+	if err != nil {
+		return files.Traces{}, err
+	}
+	return t, nil
+}
+
+// FilesNamed returns which of the files anything stored names, in any account
+// and any spelling. It reads the whole database at one moment.
+func FilesNamed(ctx context.Context, p *Pools, d Dialect, sha256s []string) (named map[string]bool, err error) {
+	want := make(map[string]bool, len(sha256s))
+	for _, sha := range sha256s {
+		want[sha] = true
+	}
+	err = p.ReadSnapshot(ctx, d, func(q Querier) error {
+		if err := refuseHiddenRows(ctx, q, d); err != nil {
+			return err
+		}
+		named, err = filesNamed(ctx, q, d, want)
+		return err
+	})
+	return named, err
+}
+
+// refuseHiddenRows makes rows that a policy hides from the database user an
+// error in the rest of q's transaction, instead of leaving them out.
+func refuseHiddenRows(ctx context.Context, q Querier, d Dialect) error {
+	if d != Postgres {
+		return nil
+	}
+	err := eachRow(ctx, q, `SELECT set_config('row_security', 'off', true)`, nil, func(*sql.Rows) error { return nil })
+	if err != nil {
+		return kernel.Internal(err, "begin reading")
+	}
+	return nil
+}
+
+// filesNamed looks for the wanted files in everything stored but
+// fileBookkeeping and reportTables.
+func filesNamed(ctx context.Context, q Querier, d Dialect, want map[string]bool) (map[string]bool, error) {
+	named := map[string]bool{}
 	tables, err := tableNames(ctx, q, d)
 	if err != nil {
-		return files.Traces{}, kernel.Internal(err, "list the tables")
+		return nil, kernel.Internal(err, "list the tables")
 	}
 	found := func(sha string) {
 		if want[sha] {
-			t.Named[sha] = true
+			named[sha] = true
 		}
 	}
 	for _, table := range tables {
-		if fileBookkeeping[table] {
+		if fileBookkeeping[table] || reportTables[table] {
 			continue
 		}
 		if err := scanTable(ctx, q, table, found); err != nil {
-			return files.Traces{}, kernel.Internal(err, "look for files in %s", table)
+			return nil, kernel.Internal(err, "look for files in %s", table)
 		}
 	}
-	return t, nil
+	return named, nil
 }
 
 // tableNames are all tables with rows of their own, those the database user
@@ -243,11 +290,8 @@ func Snapshot(ctx context.Context, db *sql.DB, d Dialect, engine string, read fu
 		return kernel.Internal(err, "begin reading")
 	}
 	defer func() { _ = tx.Rollback() }()
-	if d == Postgres {
-		// Rows a policy hides from this user are an error, not left out.
-		if _, err := tx.ExecContext(ctx, `SET LOCAL row_security = off`); err != nil {
-			return kernel.Internal(err, "begin reading")
-		}
+	if err := refuseHiddenRows(ctx, tx, d); err != nil {
+		return err
 	}
 	// The first read fixes the moment.
 	have, err := SchemaVersion(ctx, tx)

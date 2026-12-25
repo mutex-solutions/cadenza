@@ -55,6 +55,26 @@ describe("DataSection", () => {
       expect(screen.getByRole("status").textContent).toContain("can't tell how the export went");
     });
 
+    it("says when another export of the account is still running", async () => {
+      const { services, f } = makeServices({
+        "GET /api/v1/account/export/status": () => ({ body: { state: "busy", files: 0, missing_files: 0 } }),
+      });
+      renderWith(<DataSection account="o_1" />, services);
+      click();
+      await tick(3);
+      expect(screen.getByRole("status").textContent).toContain("Another export of this account is still running.");
+      expect(f.of("GET", "/api/v1/account/export/status")).toHaveLength(1);
+    });
+
+    it("takes a double click for one export", () => {
+      const { services } = makeServices({});
+      renderWith(<DataSection account="o_1" />, services);
+      const first = click();
+      const link = screen.getByRole("link", { name: "Export everything" });
+      expect(fireEvent.click(link, { detail: 2 })).toBe(false);
+      expect(new URL(link.getAttribute("href")!, "http://x").searchParams.get("id")).toBe(first);
+    });
+
     it("gives each download its own id, and tells only of the last", async () => {
       const waiting: ((state: string) => void)[] = [];
       const { services, f } = makeServices({

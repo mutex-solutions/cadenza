@@ -30,6 +30,14 @@ describe("Toast", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);
   });
+  it("shows Open for news", async () => {
+    const onOpen = jest.fn();
+    await render(<Toast text="Mai shared “Plan” with you" onOpen={onOpen} />, { wrapper: SafeArea });
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Open" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
+  });
   it("sits above the keyboard while it's up, so Undo can be reached", async () => {
     const keyboard = fakeKeyboard();
     await render(<Toast text="Renamed" onUndo={jest.fn()} />, { wrapper: SafeArea });
