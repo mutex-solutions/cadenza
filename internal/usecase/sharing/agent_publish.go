@@ -126,13 +126,22 @@ func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdoma
 			owners = c
 		}
 	}
-	if owners == nil && down {
-		return nil, errTakenDown()
-	}
-	if owners == nil && shut {
-		return nil, errSwitchedOff()
+	if owners == nil {
+		return nil, mayMakeLink(down, shut)
 	}
 	return owners, nil
+}
+
+// mayMakeLink refuses a new link where an admin took the page down, or the
+// owner switched an agent's off.
+func mayMakeLink(down, shut bool) error {
+	switch {
+	case down:
+		return errTakenDown()
+	case shut:
+		return errSwitchedOff()
+	}
+	return nil
 }
 
 // usable is the state of c's page; an agent's link is first made what req

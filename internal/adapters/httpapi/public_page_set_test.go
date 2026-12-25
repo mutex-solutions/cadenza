@@ -9,11 +9,11 @@ import (
 )
 
 // A page on another server that its owner switches off says so to a visitor,
-// closes its files, and offers Remove link to the account that holds it; its
+// closes its files and offers Remove link to the account that holds it; its
 // name never reaches that server.
-func TestAPageOnAnotherServerIsSwitchedOffAndMoved(t *testing.T) {
+func TestAPageOnAnotherServerIsSwitchedOff(t *testing.T) {
 	w := newWorld(t)
-	var pub, set, moved spec.SentCopy
+	var pub, set spec.SentCopy
 	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Name: "Secret customer"}, &pub)
 	at := "/api/v1/copies/" + pub.ID
 	w.home.mustCall(t, "POST", at, w.owner, spec.CopySetInput{On: new(false)}, &set)
@@ -34,7 +34,15 @@ func TestAPageOnAnotherServerIsSwitchedOffAndMoved(t *testing.T) {
 	if _, body := w.page(t, pub.Link, w.bao); strings.Contains(body, "/remove") {
 		t.Error("another account is offered Remove link")
 	}
-	w.home.mustCall(t, "POST", at, w.owner, spec.CopySetInput{On: new(true)}, nil)
+}
+
+// A page on another server moves to a new address once, however often the same
+// link is replaced, and the app learns what that server is able to do.
+func TestAPageOnAnotherServerMovesOnce(t *testing.T) {
+	w := newWorld(t)
+	var pub, moved spec.SentCopy
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Name: "Secret customer"}, &pub)
+	at := "/api/v1/copies/" + pub.ID
 	w.home.mustCall(t, "POST", at+"/renew", w.owner, spec.CopyRenewInput{Link: pub.Link}, &moved)
 	if code, body := w.page(t, pub.Link, ""); code != http.StatusNotFound || strings.Contains(body, "switched off") {
 		t.Errorf("the old address answers %d: %s", code, body)

@@ -143,6 +143,7 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.legalHandlers())
 	maps.Copy(hs, a.linkHandlers())
 	maps.Copy(hs, a.sharingHandlers())
+	maps.Copy(hs, a.pageHandlers())
 	maps.Copy(hs, a.agentLinkHandlers())
 	maps.Copy(hs, a.connectionHandlers())
 	maps.Copy(hs, a.syncHandlers())

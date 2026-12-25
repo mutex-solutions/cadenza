@@ -69,11 +69,8 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 			return IncomingCopyOutput{}, err
 		}
 	}
-	if in.ID != "" {
-		if !kernel.HasPrefix(in.ID, "sc") {
-			return IncomingCopyOutput{}, kernel.Invalid("the copy's id is not one a server makes")
-		}
-		c.ID = heldID(k, in.ID)
+	if err := keepID(c, k, in.ID); err != nil {
+		return IncomingCopyOutput{}, err
 	}
 	var state string
 	var mail *account.Mail
@@ -97,6 +94,18 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	}
 	s.sendMail(ctx, mail)
 	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
+}
+
+// keepID gives c the id that stands for its sender's own, if it sent one.
+func keepID(c *Copy, k *sharingdomain.HostKey, id string) error {
+	if id == "" {
+		return nil
+	}
+	if !kernel.HasPrefix(id, "sc") {
+		return kernel.Invalid("the copy's id is not one a server makes")
+	}
+	c.ID = heldID(k, id)
+	return nil
 }
 
 // receiveNew stores a copy that is new here, and delivers one for a person.

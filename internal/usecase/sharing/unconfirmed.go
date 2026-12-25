@@ -108,7 +108,7 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		}
 		for i := range active {
 			x := &active[i]
-			if x.Unfinished() && x.HostID == sent.HostID && x.Audience == sent.Audience && sharingdomain.Address(x.To) == sharingdomain.Address(sent.To) && x.Name == sent.Name && (!sent.Pressed || x.ID == sent.ID) {
+			if goesOn(sent, x) {
 				sent.ID, sent.CreatedAt = x.ID, x.CreatedAt
 				if x.SentBy == "" {
 					sent.SentBy = ""
@@ -123,6 +123,13 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		return r.CreateSent(ctx, sent)
 	})
 	return fresh, err
+}
+
+// goesOn reports whether making sent goes on with x, which was never confirmed.
+func goesOn(sent, x *sharingdomain.Sent) bool {
+	return x.Unfinished() && x.HostID == sent.HostID && x.Audience == sent.Audience &&
+		sharingdomain.Address(x.To) == sharingdomain.Address(sent.To) && x.Name == sent.Name &&
+		(!sent.Pressed || x.ID == sent.ID)
 }
 
 // finish records the source's answer; ownWork also tells the owner that an

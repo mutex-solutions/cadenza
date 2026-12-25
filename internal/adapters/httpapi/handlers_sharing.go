@@ -46,10 +46,6 @@ func (a *API) sharingHandlers() map[string]handler {
 			out, err := sh.SetHost(r.Context(), p.Owner, r.PathValue("id"), specmap.ShareHostSettingsFromSpec(in))
 			return respond(w)(specmap.ShareHostToSpec(out), err)
 		},
-		"share-host-can": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := sh.HostCan(r.Context(), p.Owner, r.PathValue("id"))
-			return respond(w)(spec.ShareHostCan(out), err)
-		},
 		"share-host-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sh.RemoveHost(r.Context(), p.Owner, r.PathValue("id")))
 		},
@@ -81,28 +77,6 @@ func (a *API) sharingHandlers() map[string]handler {
 				return err
 			}
 			return respond(w)(specmap.Result(specmap.SentCopyToSpec)(sh.SetSync(r.Context(), p.Owner, r.PathValue("id"), in.Sync)))
-		},
-		"copy-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.CopySetInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			out, err := sh.SetPage(r.Context(), p.Owner, r.PathValue("id"), specmap.CopySetInputFromSpec(in))
-			return respond(w)(specmap.SentCopyToSpec(out), err)
-		},
-		"copy-renew": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.CopyRenewInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			return respond(w)(specmap.Result(specmap.SentCopyToSpec)(sh.RenewPage(r.Context(), p.Owner, r.PathValue("id"), in.Link)))
-		},
-		"publish-tell": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.PageTellInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			return respond(w)(specmap.Result(specmap.PageToldToSpec)(sh.TellPage(r.Context(), p.Owner, r.PathValue("id"), in.To)))
 		},
 		"copy-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sh.RemoveCopy(r.Context(), p.Owner, r.PathValue("id")))
