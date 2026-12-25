@@ -33,7 +33,9 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
    words must have been read by nobody else.
 6. Upgrades a second copy that nobody uses and compares every row and file.
 7. Measures the start, then kills the server inside each migration and starts it again.
-8. Goes back: the old release on the backup from before, and what is missing then.
+8. Goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
+   `close`. It says what is missing then, and checks that a link removed and a page taken down after the backup are closed
+   again while the others open.
 
 Which migrations there are is read from the database, so a new one needs no change here.
 

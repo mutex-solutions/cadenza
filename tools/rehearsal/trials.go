@@ -15,9 +15,10 @@ type before struct {
 	site  site
 	rows  tables
 	files map[string]string // file on disk → hash
-	dump  string            // pg_dump's file; empty on SQLite
-	seen  map[string][]byte // what everybody saw
-	notes []*note           // the canvases of notes.go as they were
+	// archive is the backup the old release's own command made.
+	archive string
+	seen    map[string][]byte // what everybody saw
+	notes   []*note           // the canvases of notes.go as they were
 }
 
 // upgradeAlone upgrades a copy that nobody uses and compares every row and

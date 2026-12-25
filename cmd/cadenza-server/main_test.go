@@ -30,7 +30,7 @@ func TestRunCommands(t *testing.T) {
 	}
 	// Each command's --help is help, not a usage error, even with a bad config.
 	t.Setenv("CADENZA_PUBLIC_URL", "not a url")
-	for _, cmd := range []string{"serve", "address", "backup", "restore", "owner", "export", "open", "health", "upgrade"} {
+	for _, cmd := range []string{"serve", "address", "backup", "restore", "open-links", "owner", "export", "open", "health", "upgrade"} {
 		if err := run([]string{cmd, "--help"}); err != nil {
 			t.Fatalf("%s --help: %v", cmd, err)
 		}

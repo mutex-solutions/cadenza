@@ -118,7 +118,7 @@ rehearse() {
     docker run -d --rm --name "$pg" -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=cadenza postgres:18 >/dev/null
     # The image starts a private server first; only the final one listens on TCP.
     for _ in $(seq 120); do docker exec "$pg" pg_isready -q -h 127.0.0.1 -U postgres && break; sleep 0.5; done
-    args=(-postgres "postgres://postgres:cadenza@$(docker port "$pg" 5432/tcp | head -1)" -postgres-tools "docker exec -i $pg")
+    args=(-postgres "postgres://postgres:cadenza@$(docker port "$pg" 5432/tcp | head -1)")
   fi
   mkdir "$work/$engine"
   "$work/rehearsal" -from "$release" -old-server "$work/old/cadenza-server" -old-cli "$work/old/cadenza" -mockdata "$cache/$release/mockdata" \

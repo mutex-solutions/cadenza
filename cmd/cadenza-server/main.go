@@ -35,6 +35,9 @@ Usage:
   cadenza-server backup <file>           write a backup of the database (and files on disk) to <file>; safe while serving
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
+  cadenza-server open-links save|check|close <file>
+                                         going back to a backup: save which links are open, then list or close
+                                         the ones the restore opened again (see open-links --help)
   cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
   cadenza-server owner remove-passkeys   remove the owner's passkeys when they are lost, and say how the owner
                                          signs in now; stop the server first
@@ -82,7 +85,7 @@ func run(args []string) error {
 	switch cmd {
 	case "upgrade":
 		return upgradeCommand(args[1:])
-	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "unused-files", "health":
+	case "serve", "address", "owner", "backup", "restore", "open-links", "device", "export", "open", "unused-files", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -199,6 +202,8 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 		return runBackup(cfg, args)
 	case "restore":
 		return runRestore(cfg, args)
+	case "open-links":
+		return runOpenLinks(cfg, args)
 	case "device":
 		return runDevice(cfg, args, os.Stdout)
 	case "export":
@@ -245,8 +250,12 @@ server first. --force restores over a database that already has data.
 
 A stored file that is already there is checked: a damaged one is replaced with
 the backup's. The backup may be of any size that fits on the disk.
+
+Links and accounts closed after the backup are open again: see
+cadenza-server open-links --help before you let people in.
 `,
-	"owner": ownerHelp,
+	"open-links": openLinksHelp,
+	"owner":      ownerHelp,
 	"unused-files": `usage: cadenza-server unused-files
 
 Lists the stored files nothing uses, as JSON: what a cleanup would delete, and
@@ -370,8 +379,12 @@ func runRestore(cfg app.Config, args []string) error {
 		return err
 	}
 	return report(map[string]any{"restored": file, "made_by": m.CadenzaVersion, "created_at": m.CreatedAt, "engine": m.Engine,
-		"files": m.Files, "note": storageNote(m.Storage)})
+		"files": m.Files, "note": storageNote(m.Storage), "before_you_start_the_server": "links and accounts closed after this backup are open again; " +
+			"cadenza-server open-links closes them: " + goBackDoc})
 }
+
+// goBackDoc has the steps for going back to a backup.
+const goBackDoc = "https://mutex.solutions/docs/cadenza/reference/server-commands/#go-back-to-an-earlier-version"
 
 // storageNote reminds S3 users that the bucket has its own backup.
 func storageNote(storage string) string {

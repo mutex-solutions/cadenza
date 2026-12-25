@@ -40,7 +40,6 @@ func rehearse(ctx context.Context, args []string) (bool, error) {
 	fs.StringVar(&o.dir, "dir", "", "an empty folder for the data")
 	fs.IntVar(&o.artifacts, "artifacts", 5000, "how many artifacts to make")
 	pgURL := fs.String("postgres", "", "a PostgreSQL server's URL without a database; empty: SQLite")
-	pgTools := fs.String("postgres-tools", "", "what to put before pg_dump and pg_restore, e.g. \"docker exec -i NAME\"")
 	out := fs.String("report", "", "write the report here")
 	name := fs.String("title", "Upgrade rehearsal", "the report's title")
 	if err := fs.Parse(args); err != nil {
@@ -48,7 +47,7 @@ func rehearse(ctx context.Context, args []string) (bool, error) {
 	}
 	o.dumps = filepath.Dir(*out)
 	if *pgURL != "" {
-		o.pg = &postgres{url: strings.TrimRight(*pgURL, "/"), tools: strings.Fields(*pgTools)}
+		o.pg = &postgres{url: strings.TrimRight(*pgURL, "/")}
 	}
 	rep := newReport(os.Stderr)
 	err := rehearsal(ctx, o, rep)
@@ -173,9 +172,7 @@ func (r *run) readBefore(ctx context.Context, b *before) error {
 	if b.files, err = hashes(b.site.data()); err != nil {
 		return err
 	}
-	if b.site.pg == nil {
-		return nil
-	}
-	b.dump = filepath.Join(r.dir, "before.dump")
-	return b.site.dump(ctx, b.dump)
+	b.archive = filepath.Join(r.dir, "before.tar.gz")
+	_, err = r.host.command(ctx, r.oldServer, b.site, "backup", b.archive)
+	return err
 }
