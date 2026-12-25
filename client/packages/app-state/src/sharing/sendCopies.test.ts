@@ -134,3 +134,12 @@ it("goes by the usual limits for another server, and for one that doesn't say", 
   expect(limitLine(list, "h1", { copies: 1, invites: 1 })).toBe(usual);
   expect(limitLine(list, "", undefined)).toBe(usual);
 });
+
+it("counts the addresses of the next press, also when several are still typed", () => {
+  const { list } = setup(Array.from({ length: 62 }, (_, i) => `p${i}@x.com`).join(", "));
+  for (const b of list.ready()) list.done(b.id);
+  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe(
+    "People without an account get an invite, and at most 1 more can go out today.",
+  );
+  expect(limitLine(list, "", { copies: 5, invites: 2 })).toBe("");
+});

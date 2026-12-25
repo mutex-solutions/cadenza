@@ -84,10 +84,10 @@ export const sendLabel = (n: number): string => (n > 1 ? `Send to ${n}` : "Send"
  */
 export function limitLine(people: PeopleList, hostId: string, left: SendsLeft | undefined): string {
   const { copies, invites } = (!hostId && left) || USUAL;
-  const n = people.count();
+  const next = people.next();
+  const n = next.length;
   if (!n) return "";
-  const typed = people.getState().typed;
-  const emails = people.ready().filter((b) => validEmail(b.name)).length + (validEmail(typed) ? 1 : 0);
+  const emails = next.filter(validEmail).length;
   const lines: string[] = [];
   if (n > copies)
     lines.push(

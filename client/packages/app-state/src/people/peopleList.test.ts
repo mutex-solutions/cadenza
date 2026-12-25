@@ -130,3 +130,71 @@ it("changes nothing by hand while busy; a failed one keeps its id unless the nex
   p.busy(true);
   expect(p.getState().boxes.some((b) => b.failed)).toBe(false);
 });
+
+it("keeps what was typed beside a person copied from a mail program, on the web and as a phone gives it", () => {
+  const web = list();
+  web.type("bao");
+  web.paste("Mai Tran <mai@x.com>");
+  const phone = list();
+  phone.type("bao");
+  phone.type("baoMai Tran <mai@x.com>");
+  expect([names(web), names(phone)]).toEqual([
+    ["bao", "mai@x.com"],
+    ["bao", "mai@x.com"],
+  ]);
+});
+
+it("doesn't join a typed name to the first of a list that arrives after it", () => {
+  const p = list();
+  p.type("mai");
+  p.type("maibao@x.com, chi@x.com");
+  expect(names(p)).toEqual(["mai", "bao@x.com", "chi@x.com"]);
+});
+
+it("takes a list that replaces the text on a phone, also when it starts with the same letters", () => {
+  const p = list();
+  p.type("mai");
+  p.type("mai@x.com, bao@x.com");
+  expect(names(p)).toEqual(["mai@x.com", "bao@x.com"]);
+  p.type("@chi");
+  p.type("@dan, @lan");
+  expect(names(p).slice(2)).toEqual(["@dan", "@lan"]);
+});
+
+it("drops the selected text a paste replaces, and an @ typed before it", () => {
+  const p = list();
+  p.type("@alex");
+  p.paste("@mai, @bao", 0, 5);
+  expect([names(p), p.getState().typed]).toEqual([["@mai", "@bao"], ""]);
+  p.type("chi x");
+  p.paste("dan, lan", 3, 5);
+  expect(names(p).slice(2)).toEqual(["chi", "dan", "lan"]);
+  p.type("@");
+  p.paste("@kim, @ngoc");
+  expect(names(p).slice(5)).toEqual(["@kim", "@ngoc"]);
+});
+
+it("doesn't put a box back to be corrected while the rest of a long list fills the field, and says so", () => {
+  const p = list();
+  p.paste(["b!d", ...Array.from({ length: 61 }, (_, i) => `p${i}`)].join(", "));
+  const before = p.getState();
+  expect(before.typed).toBe("p59, p60");
+  expect(fullLine(before)).toMatch(/Send or remove some before you change a marked one\.$/);
+  p.change(before.boxes[0]!.id);
+  expect([p.getState().boxes, p.getState().typed]).toEqual([before.boxes, before.typed]);
+  expect(p.getState().said).toBe("Send or remove some before you change a marked one.");
+  // With room for all that is typed it goes, and nobody is lost.
+  p.remove(before.boxes[5]!.id);
+  expect(fullLine(p.getState())).toBe("");
+  p.change(before.boxes[0]!.id);
+  expect([names(p).length, names(p).at(-1), p.getState().typed]).toEqual([60, "p60", "b!d"]);
+});
+
+it("names who a press takes: what fits, without the wrong ones", () => {
+  const p = list();
+  p.paste(["b!d", ...Array.from({ length: 61 }, (_, i) => `p${i}`)].join(", "));
+  expect(p.count()).toBe(59);
+  expect(p.next()).toHaveLength(59);
+  for (const b of p.ready()) p.done(b.id);
+  expect(p.next()).toEqual(["p59", "p60"]);
+});

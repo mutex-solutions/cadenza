@@ -31,9 +31,24 @@ export type ReadPerson = (typed: string) => { name: string; wrong?: string };
 /** The most boxes at once; more stays typed. */
 const MOST = 60;
 
+const CANT_CHANGE = "Send or remove some before you change a marked one.";
+
 const countPeople = (n: number): string => (n === 1 ? "1 person" : `${n} people`);
 /** One person however their address is written. */
 const sameAs = (name: string): string => name.replace(/^@/, "").toLowerCase();
+
+/** Whether all that is typed fits in boxes once one of them is back in the field. */
+const roomToChange = ({ boxes, typed }: PeopleState): boolean => boxes.length - 1 + splitPeople(typed).length <= MOST;
+
+/**
+ * Whether people arrived behind the text there was, as a phone gives a paste. A list that replaced the text can start with
+ * the same letters: "mai", then "mai@x.com, bao@x.com".
+ */
+function arrivedAfter(before: string, text: string): boolean {
+  const added = text.slice(before.length);
+  const oneAddress = added.startsWith("@") && /^[^@]+@[^@]+\.[^@]+$/.test(splitPeople(text)[0] ?? "");
+  return text.startsWith(before) && isPeople(added) && !oneAddress;
+}
 
 export class PeopleList {
   private state: PeopleState = { boxes: [], typed: "", said: "", busy: false };
@@ -55,27 +70,46 @@ export class PeopleList {
 
   /** The field's text as it is now. Each entry a comma ended becomes a box, and all of a list that arrived at once. */
   type(text: string): void {
-    const pasted = text.length - this.state.typed.length > 1 && isPeople(text);
+    const before = this.state.typed;
+    const pasted = text.length - before.length > 1 && isPeople(text);
+    if (pasted && arrivedAfter(before, text)) return void this.paste(text.slice(before.length));
     const end = pasted ? text.length : endOfPeople(text);
-    if (end) this.take(text.slice(0, end), text.slice(end).trimStart());
+    if (end) this.take(splitPeople(text.slice(0, end)), text.slice(end).trimStart());
     else this.set({ typed: text.trimStart() });
   }
 
-  /** Pasted text with several people in it: each is a box, and so is what was typed before it. False for anything else. */
-  paste(text: string): boolean {
+  /**
+   * Pasted text with several people in it: each is a box, and so is what was typed before it, without what was selected
+   * (from, to). False for anything else.
+   */
+  paste(text: string, from = 0, to = 0): boolean {
     if (!isPeople(text)) return false;
-    this.take(`${this.state.typed},${text}`, "");
+    const { typed } = this.state;
+    const kept = splitPeople(typed.slice(0, from) + typed.slice(to)).filter((name) => name !== "@");
+    this.take([...kept, ...splitPeople(text)]);
     return true;
   }
 
   /** What is typed becomes a box (Enter). */
   add(): void {
-    this.take(this.state.typed, "");
+    this.take(splitPeople(this.state.typed));
   }
 
-  private take(text: string, typed: string): void {
+  private take(entries: string[], typed = ""): void {
+    const { boxes, rest, said } = this.fill(entries);
+    // A long list isn't read out name by name.
+    const change = said.length > 3 ? `${boxes.length - this.state.boxes.length} added.` : said.join(" ");
+    this.set({
+      boxes,
+      typed: [...rest, typed].filter(Boolean).join(", "),
+      said: change && `${change} ${countPeople(boxes.length)}.`,
+    });
+  }
+
+  /** The boxes with these entries added, as many as fit. */
+  private fill(entries: string[]): { boxes: PersonBox[]; rest: string[]; said: string[] } {
     const boxes = [...this.state.boxes];
-    const names = splitPeople(text);
+    const names = [...entries];
     const said: string[] = [];
     while (names.length && boxes.length < MOST) {
       const { name, wrong } = this.read(names.shift() ?? "");
@@ -86,13 +120,7 @@ export class PeopleList {
       boxes.push(wrong ? { id: newId(), name, wrong } : { id: newId(), name });
       said.push(wrong ? `${name}: ${wrong}` : `${name} added.`);
     }
-    // A long list isn't read out name by name.
-    const change = said.length > 3 ? `${boxes.length - this.state.boxes.length} added.` : said.join(" ");
-    this.set({
-      boxes,
-      typed: [...names, typed].filter(Boolean).join(", "),
-      said: change && `${change} ${countPeople(boxes.length)}.`,
-    });
+    return { boxes, rest: names, said };
   }
 
   remove(id: string): void {
@@ -112,6 +140,7 @@ export class PeopleList {
   change(id: string): void {
     const box = this.state.boxes.find((b) => b.id === id);
     if (!box || this.state.busy) return;
+    if (!roomToChange(this.state)) return this.set({ said: CANT_CHANGE });
     this.set({ boxes: this.state.boxes.filter((b) => b !== box) });
     if (this.state.typed.trim()) this.add();
     this.set({ typed: box.name, said: `Change ${box.name}.` });
@@ -122,14 +151,13 @@ export class PeopleList {
     return this.state.boxes.filter((b) => !b.wrong);
   }
 
-  /** How many `ready` has once what is typed is a box too. */
+  /** The names `ready` has once what is typed is boxes too. */
+  next(): string[] {
+    return this.fill(splitPeople(this.state.typed)).boxes.flatMap((b) => (b.wrong ? [] : b.name));
+  }
+
   count(): number {
-    const seen = new Set(this.ready().map((b) => sameAs(b.name)));
-    for (const typed of splitPeople(this.state.typed)) {
-      const { name, wrong } = this.read(typed);
-      if (!wrong) seen.add(sameAs(name));
-    }
-    return Math.min(seen.size, MOST);
+    return this.next().length;
   }
 
   /** While busy the boxes only change by done and failed. */
@@ -151,9 +179,13 @@ export class PeopleList {
   }
 }
 
-/** Why some text stays in the field, or "". */
-export function fullLine({ boxes, typed }: PeopleState): string {
-  return boxes.length >= MOST && typed ? `At most ${MOST} people at a time. The rest stays in the field until these are done.` : "";
+/** Why some text stays in the field, and why a marked box can't be put back into it, or "". */
+export function fullLine(state: PeopleState): string {
+  const { boxes, typed } = state;
+  const lines: string[] = [];
+  if (boxes.length >= MOST && typed) lines.push(`At most ${MOST} people at a time. The rest stays in the field until these are done.`);
+  if (boxes.some((b) => b.wrong ?? b.failed) && !roomToChange(state)) lines.push(CANT_CHANGE);
+  return lines.join(" ");
 }
 
 /** What the empty field says. */

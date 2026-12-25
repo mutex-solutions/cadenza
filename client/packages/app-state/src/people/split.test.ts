@@ -27,6 +27,25 @@ it("takes the addresses out of a list copied from a mail, never the names", () =
   ]);
 });
 
+it("takes a name and its address in <> as one person, whatever the name holds, and drops nobody beside them", () => {
+  expect(splitPeople("Mai @work <mai@example.com>")).toEqual(["mai@example.com"]);
+  expect(splitPeople('"mai@old.example" <mai@example.com>')).toEqual(["mai@example.com"]);
+  expect(splitPeople("bao, Mai Tran <mai@example.com>, broken!")).toEqual(["bao", "mai@example.com", "broken!"]);
+  expect(splitPeople("Mai <mai@example.com> bao\n")).toEqual(["mai@example.com", "bao"]);
+});
+
+it("knows a comma inside a name when something else separates the people", () => {
+  expect(splitPeople("Tran, Mai <mai@example.com>\nLe, Bao <bao@example.com>")).toEqual(["mai@example.com", "bao@example.com"]);
+  expect(splitPeople("@chi, Bao <bao@example.com>; dan@example.com, Mai <mai@example.com>; x!, y")).toEqual([
+    "@chi",
+    "bao@example.com",
+    "dan@example.com",
+    "mai@example.com",
+    "x!",
+    "y",
+  ]);
+});
+
 it("tells a list, or one person as mail programs copy it, from an address", () => {
   expect(["a@example.com, b@example.com", "Mai <mai@example.com>"].map(isPeople)).toEqual([true, true]);
   expect(["a@example.com", "a@example.com, ", "Mai Tran", ""].map(isPeople)).toEqual([false, false, false, false]);
