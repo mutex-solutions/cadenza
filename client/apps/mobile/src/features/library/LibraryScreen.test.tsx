@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { FlatList } from "react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { FlatList, StyleSheet } from "react-native";
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { EMPTY_VIEW } from "@cadenza/app-state/test/library";
 import { ApiError } from "@cadenza/app-transport";
@@ -52,6 +52,30 @@ async function setup(
 }
 
 describe("LibraryScreen", () => {
+  it("lays the notice about agents' public links over the list, which can be scrolled clear of it", async () => {
+    const hosts = [{ id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true }];
+    const { client } = fakeClient({
+      version: { features: ["agent-publishing"] },
+      "agent-publishing": { on: true, notice: true, hosts },
+      "agent-publishing-seen": undefined,
+      shared: { items: [] },
+      drafts: { drafts: [] },
+    });
+    const library = fakeLibrary({ libs: [sourceLib("home", items, { counts })] });
+    const { Wrapper } = shellWith(library, undefined, { home: { signedIn: true, client } });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    const notice = await screen.findByTestId("agent-publish-notice");
+    expect(within(screen.getByTestId("library")).queryByTestId("agent-publish-notice")).toBeNull();
+    expect(notice).toHaveStyle({ position: "absolute" });
+    await fireEvent(notice, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 260 } } });
+    const room = () => (StyleSheet.flatten(screen.getByTestId("library-end").props.style) as { paddingBottom: number }).paddingBottom;
+    expect(room()).toBeGreaterThanOrEqual(260);
+    await fireEvent.press(screen.getByTestId("agent-publish-ok"));
+    await waitFor(() => expect(screen.queryByTestId("agent-publish-notice")).toBeNull());
+    expect(room()).toBe(0);
+  });
+
   it("shows the title with the server's totals, headings and rows", async () => {
     await setup();
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();

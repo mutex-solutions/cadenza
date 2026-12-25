@@ -21,13 +21,13 @@ import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { haptics } from "../../native/haptics";
-import { htmlToText } from "../../lib/text";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { Field } from "../../ui/Field";
 import { FermataIcon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
+import { RichText } from "../../ui/RichText";
 import { LiveText } from "../../ui/spoken";
 import { useFieldFocus } from "../../ui/useFieldFocus";
 import { useOpeningTap } from "../../ui/useOpeningTap";
@@ -142,7 +142,7 @@ export function ReviewCard(props: {
         <Text style={[cardStyles.who, { color: colors.accentInk }]}>{agent} wants your OK</Text>
         <Text style={[styles.when, { color: colors.mutedOnFill }]}>{agoText(q.created_at)}</Text>
       </View>
-      <Text style={[cardStyles.question, { color: colors.text }]}>{htmlToText(q.text_html)}</Text>
+      <RichText style={[cardStyles.question, { color: colors.text }]} html={q.text_html} />
       {stale ? <Text style={[cardStyles.small, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
       {props.again ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.correctionHint(agent)}</Text> : null}
       {queue && post ? (

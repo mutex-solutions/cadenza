@@ -3,6 +3,7 @@
 // your own words open a sheet of the app, which knows where the keyboard is.
 
 import type { Goes } from "@cadenza/app-state";
+import { OPENING_TAP } from "./openingTap";
 
 /** What a tap on a question asks the app to do. "choose" comes with the number of the choice, "to" with the number of the agent that gets it instead; "list" shows all questions. */
 export const QUESTION_ACTS = [
@@ -64,6 +65,8 @@ export const QUESTIONS_SCRIPT = `
     return function (e) {
       // Only the reader's own tap answers.
       if (!e.isTrusted) return;
+      // Answer after all came where Skip was: the second tap of a double tap doesn't press it.
+      if (Date.now() - (e.currentTarget.closest(".cz-q").czTurned || 0) < ${OPENING_TAP}) return;
       var m = { type: "question", id: id, act: act };
       if (choice !== undefined) m.choice = choice;
       send(m);
@@ -71,6 +74,8 @@ export const QUESTIONS_SCRIPT = `
   }
   function fillQuestion(card, q) {
     var had = card.contains(document.activeElement) && document.activeElement.getAttribute("data-k");
+    if (card.czOpen !== undefined && card.czOpen !== q.open) card.czTurned = Date.now();
+    card.czOpen = q.open;
     card.textContent = "";
     card.className = "cz-q" + (q.open ? "" : " cz-q-done");
     card.setAttribute("aria-label", q.head);

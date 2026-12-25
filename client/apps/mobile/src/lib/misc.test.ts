@@ -3,7 +3,7 @@ import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
 import { deviceRows, shouldMarkRead } from "./inbox";
 import { findNotificationSource, navReducer, notificationTarget, sourceForNotification, type Screen } from "./nav";
 import { photoName, photoSizes, preparePhoto } from "./photo";
-import { htmlToText } from "./text";
+import { htmlToText, textRuns } from "./text";
 
 describe("FileUrlCache", () => {
   it("reuses links until shortly before they expire and shares requests in flight", async () => {
@@ -51,6 +51,27 @@ describe("htmlToText", () => {
   });
   it("drops scripts and styles and leaves unknown entities alone", () => {
     expect(htmlToText("<script>alert(1)</script><style>p{}</style>ok &bogus; &#0;")).toBe("ok &bogus; &#0;");
+  });
+});
+
+describe("textRuns", () => {
+  it("keeps bold, italic, code and web links", () => {
+    expect(
+      textRuns('<p>Use <strong>the <em>new</em></strong> <code>a&lt;b</code>, see <a href="https://x.test/?a=1&amp;b=2">this</a>.</p>'),
+    ).toEqual([
+      { text: "Use " },
+      { text: "the ", bold: true },
+      { text: "new", bold: true, italic: true },
+      { text: " " },
+      { text: "a<b", code: true },
+      { text: ", see " },
+      { text: "this", url: "https://x.test/?a=1&b=2" },
+      { text: "." },
+    ]);
+  });
+  it("shows a link that leads nowhere on the web as text, and isn't misled by marks in the text", () => {
+    expect(textRuns('<a href="javascript:x()">a</a><a href="/t/1">b</a>').some((r) => r.url)).toBe(false);
+    expect(textRuns("\uE000x\uE001 &#xE000;&#57345;<b>y</b>")).toEqual([{ text: "x " }, { text: "y", bold: true }]);
   });
 });
 

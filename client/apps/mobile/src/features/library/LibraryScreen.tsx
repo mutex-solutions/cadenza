@@ -98,6 +98,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const { always, fold, showNew, forget } = useAlwaysShown(state, selected, toggle);
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
   const [pulls, setPulls] = useState(0);
+  const [covered, setCovered] = useState(0);
   const [draftsShown, setDraftsShown] = useState(false);
   const shares = useShareRequests();
   const { restore, list: seen } = useArchived();
@@ -212,7 +213,6 @@ export function LibraryScreen(props: LibraryScreenProps) {
             {props.sidebar || showingRecent || isFiltering({ ...state.filter, q: "" }) ? null : (
               <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
             )}
-            {view.query.trim() || showingRecent ? null : <AgentPublishNotices />}
             {requests.length ? <ShareRequestsHead /> : null}
             {!view.query.trim() && shares.error && !offline ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
@@ -263,7 +263,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         onEndReachedThreshold={NEAR_END}
         {...loadAtEnd(() => !showingRecent && loadMore(), stoppedAt)}
         ListFooterComponent={
-          <View style={styles.foot}>
+          <View testID="library-end" style={[styles.foot, { paddingBottom: covered }]}>
             {/* Folded rows add no height, so the end may never be reached by scrolling. */}
             {!showingRecent && state.libs.some((l) => l.reachable && l.view?.next) ? (
               <LinkButton testID="load-more" label={S.library.loadMore} onPress={loadMore} />
@@ -271,6 +271,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           </View>
         }
       />
+      {view.query.trim() || showingRecent ? null : <AgentPublishNotices onHeight={setCovered} />}
       <NewPill
         count={showingRecent ? 0 : view.waiting}
         onPress={() => {

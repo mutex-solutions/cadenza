@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import type { HostQuestion, QuestionAct } from "../../../lib/hostQuestions";
-import { htmlToText } from "../../../lib/text";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { FermataIcon } from "../../../ui/Icon";
+import { RichText } from "../../../ui/RichText";
 import { LiveText } from "../../../ui/spoken";
 import { Text } from "../../../ui/Text";
 import { cardStyles } from "../cardStyles";
@@ -26,11 +26,13 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
         <FermataIcon size={15} color={card.open ? colors.accentInk : colors.mutedOnFill} />
         <Text style={[cardStyles.who, { color: card.open ? colors.accentInk : colors.mutedOnFill }]}>{card.head}</Text>
       </View>
-      <Text style={[cardStyles.question, { color: colors.text }]}>{htmlToText(card.html)}</Text>
+      <RichText style={[cardStyles.question, { color: colors.text }]} html={card.html} />
       {card.proposal ? (
-        <Text testID="ask-proposal" style={[styles.box, { color: colors.text, borderColor: colors.line, backgroundColor: colors.sheet }]}>
-          {htmlToText(card.proposal)}
-        </Text>
+        <RichText
+          testID="ask-proposal"
+          style={[styles.box, { color: colors.text, borderColor: colors.line, backgroundColor: colors.sheet }]}
+          html={card.proposal}
+        />
       ) : null}
       <Choices choices={card.choices} disabled={!card.open} onChoose={(i) => onAct("choose", i)} />
       {card.reason ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{card.reason}</Text> : null}
