@@ -182,6 +182,13 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if spec.detail, spec.textHTML, warnings, err = s.askDetail(ctx, r, a, in); err != nil {
 		return AskOutput{}, err
 	}
+	freed := 0
+	if replaced != nil {
+		freed = 1
+	}
+	if err := roomToAsk(ctx, r, a, 1, freed); err != nil {
+		return AskOutput{}, err
+	}
 	q, err := s.newQuestion(ctx, r, rec, a, t, spec)
 	if err != nil {
 		return AskOutput{}, err

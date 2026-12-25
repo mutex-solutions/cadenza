@@ -46,6 +46,25 @@ func checkPostQuestions(qs []PostQuestion, asks bool) error {
 	return nil
 }
 
+// roomToAsk refuses n more questions of the session when it would then have
+// more than MaxOpenQuestions waiting; freed are open ones this call closes.
+// The caller holds the session's machine, so two calls can't both take the
+// last place.
+func roomToAsk(ctx context.Context, r Repo, a Actor, n, freed int) error {
+	if n == 0 {
+		return nil
+	}
+	open, err := r.CountOpenQuestions(ctx, a.Owner, a.SessionID)
+	if err != nil {
+		return err
+	}
+	if open-freed+n > MaxOpenQuestions {
+		return kernel.Invalid("this session has %d questions waiting for your human; the limit is %d", open, MaxOpenQuestions).
+			WithFix("wait for answers, or take back questions you no longer need with `cadenza withdraw`")
+	}
+	return nil
+}
+
 // numbered says which question of a post an error is about.
 func numbered(i int, err error) error {
 	var ke *kernel.Error
@@ -72,6 +91,13 @@ func checkQuestionParts(q PostQuestion) error {
 	}{{"reason", q.Reason, MaxReason}, {"group", q.Group, MaxGroup}, {"proposal", q.Proposal, MaxQuestion}, {"at", q.At, MaxPlace}} {
 		if err := checkText(f.name, f.v, false, f.limit); err != nil {
 			return err
+		}
+	}
+	// The apps show these two beside their own words, so they are one clean line.
+	for name, v := range map[string]string{"reason": q.Reason, "group": q.Group} {
+		if !kernel.OneCleanLine(v) {
+			return kernel.Invalid("%s must be one line of plain text", name).
+				WithFix("leave out line breaks, tabs and characters that change the direction of the text")
 		}
 	}
 	if q.Key != "" && !questionKey.MatchString(q.Key) {
@@ -165,6 +191,13 @@ func adviceLine(d QuestionDetail) string {
 // the first, if any, and the ids of the others.
 func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, pl postPlan) (*Question, []string, error) {
 	now, post := pl.post.CreatedAt, pl.post
+	n := len(pl.in.Questions)
+	if pl.question != nil {
+		n++
+	}
+	if err := roomToAsk(ctx, r, a, n, 0); err != nil {
+		return nil, nil, err
+	}
 	var asked *Question
 	if pl.question != nil {
 		text := pl.question.Text

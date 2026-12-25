@@ -122,6 +122,10 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id
 -- name: GetQuestionByRetry :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND retry_id = sqlc.arg(retry_id);
 
+-- name: CountOpenQuestionsOfSession :one
+-- How many questions of one session wait for the owner.
+SELECT COUNT(*) FROM questions WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status = 'open';
+
 -- name: LockQuestionThread :exec
 -- Takes the row lock of a question's thread. Run before UpdateQuestion: the
 -- open-questions trigger locks the thread after the question, while asking

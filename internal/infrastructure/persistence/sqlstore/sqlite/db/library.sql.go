@@ -124,6 +124,23 @@ func (q *Queries) CloseQuestion(ctx context.Context, arg CloseQuestionParams) (i
 	return result.RowsAffected()
 }
 
+const countOpenQuestionsOfSession = `-- name: CountOpenQuestionsOfSession :one
+SELECT COUNT(*) FROM questions WHERE owner_id = ?1 AND session_id = ?2 AND status = 'open'
+`
+
+type CountOpenQuestionsOfSessionParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+// How many questions of one session wait for the owner.
+func (q *Queries) CountOpenQuestionsOfSession(ctx context.Context, arg CountOpenQuestionsOfSessionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOpenQuestionsOfSession, arg.OwnerID, arg.SessionID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAttachment = `-- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)

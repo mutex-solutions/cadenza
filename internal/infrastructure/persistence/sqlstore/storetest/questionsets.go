@@ -29,6 +29,7 @@ func testQuestionSets(t *testing.T, s Store) {
 		must(t, r.CreateQuestion(ctx, &q))
 	}
 	checkQuestionOrder(t, r, th.ID, detail)
+	checkOpenCount(t, s, th.ID, sID)
 
 	rep := &library.Reply{ID: "r_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: librarydomain.ReplyAnswer, QuestionID: "q_b",
 		Decision: librarydomain.DecisionChange, Text: "Shorter", Skipped: true, SendID: "send-0001", CreatedAt: t0}
@@ -94,5 +95,23 @@ func checkReceipts(t *testing.T, r library.Store, th *library.Thread) {
 	}
 	if _, err := r.GetAnswerReceipt(ctx, "o_someone_else", "send-0001"); err != nil {
 		t.Fatalf("purging took another account's receipt: %v", err)
+	}
+}
+
+// checkOpenCount: a session's open questions are counted, and only its own.
+func checkOpenCount(t *testing.T, s Store, threadID, sID string) {
+	t.Helper()
+	r := s.Library()
+	before, err := r.CountOpenQuestions(ctx, owner, sID)
+	must(t, err)
+	for i, q := range []library.Question{
+		{ID: "q_open1", SessionID: sID, Status: librarydomain.QuestionOpen}, {ID: "q_open2", SessionID: sID, Status: librarydomain.QuestionOpen},
+		{ID: "q_done", SessionID: sID, Status: librarydomain.QuestionAnswered}, {ID: "q_theirs", SessionID: "s_other", Status: librarydomain.QuestionOpen},
+	} {
+		q.Owner, q.ThreadID, q.PostID, q.Ordinal, q.RetryID, q.Text, q.CreatedAt = owner, threadID, "p_3", i+1, q.ID, "OK?", t0
+		must(t, r.CreateQuestion(ctx, &q))
+	}
+	if got, err := r.CountOpenQuestions(ctx, owner, sID); err != nil || got != before+2 {
+		t.Fatalf("open questions of the session: %d, want %d (%v)", got, before+2, err)
 	}
 }

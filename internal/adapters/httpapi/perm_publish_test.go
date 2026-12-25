@@ -259,11 +259,28 @@ func TestAccountsStayApartInNewCalls(t *testing.T) {
 	x.missing(t, x.bao, [][3]any{
 		{"POST", "/api/v1/grants", jsonObj{"artifact_id": x.thread, "scope": "session", "subject_id": x.baoAgent, "can_edit": true}},
 		{"POST", "/api/v1/threads/" + x.thread + "/answers", jsonObj{"send_id": "send-0001", "answers": []jsonObj{{"question_id": x.question, "text": "yes"}}}},
-		{"POST", "/api/v1/threads/" + x.theirs + "/answers", jsonObj{"send_id": "send-0002", "answers": []jsonObj{{"question_id": x.question, "text": "yes"}}}},
-		{"POST", "/api/v1/threads/" + x.theirs + "/answers", jsonObj{"send_id": "send-0003", "comments": []jsonObj{{"post_id": x.post, "kind": "note", "text": "hi"}}}},
 		{"POST", "/api/v1/questions/" + x.question + "/answer", jsonObj{"text": "yes", "session_id": x.baoAgent}},
 		{"POST", "/api/v1/artifacts/" + x.thread + "/unsent", jsonObj{"unsent": true}},
 	})
+	// In a send from Bao's own artifact, Ana's question and Ana's post are
+	// refused in the very words of ones that never existed.
+	send := func(id string, item jsonObj) (int, string) {
+		code, out := x.h.raw(t, "POST", "/api/v1/threads/"+x.theirs+"/answers", x.bao, jsonObj{"send_id": id, "answers": item["answers"], "comments": item["comments"]})
+		e, _ := out["error"].(jsonObj)
+		msg, _ := e["message"].(string)
+		return code, msg
+	}
+	for i, pair := range [][2]jsonObj{
+		{{"answers": []jsonObj{{"question_id": x.question, "text": "yes"}}}, {"answers": []jsonObj{{"question_id": "q_neverexisted", "text": "yes"}}}},
+		{{"comments": []jsonObj{{"post_id": x.post, "kind": "note", "text": "hi"}}}, {"comments": []jsonObj{{"post_id": "p_neverexisted", "kind": "note", "text": "hi"}}}},
+	} {
+		code, msg := send(fmt.Sprintf("send-foreign-%d", i), pair[0])
+		none, noneMsg := send(fmt.Sprintf("send-nothing-%d", i), pair[1])
+		named := strings.NewReplacer(x.question, "ID", x.post, "ID", "q_neverexisted", "ID", "p_neverexisted", "ID")
+		if code != none || code < 400 || code >= 500 || named.Replace(msg) != named.Replace(noneMsg) || !strings.Contains(msg, "not found") {
+			t.Errorf("a send naming another account's item: %d %q; one naming nothing: %d %q", code, msg, none, noneMsg)
+		}
+	}
 	// Bao's own artifact can't be opened for Ana's agent either.
 	code, out := x.h.raw(t, "POST", "/api/v1/grants", x.bao, jsonObj{"artifact_id": x.theirs, "scope": "session", "subject_id": x.anaID, "can_edit": true})
 	wantStatus(t, "a grant for another account's agent", code, out, http.StatusNotFound, http.StatusBadRequest)

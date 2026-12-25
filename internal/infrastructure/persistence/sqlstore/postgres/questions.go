@@ -52,6 +52,11 @@ func (r *repo) GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, ses
 	return toQuestion(q)
 }
 
+func (r *repo) CountOpenQuestions(ctx context.Context, owner kernel.OwnerID, sessionID string) (int, error) {
+	n, err := r.q.CountOpenQuestionsOfSession(ctx, db.CountOpenQuestionsOfSessionParams{OwnerID: string(owner), SessionID: sessionID})
+	return int(n), wrap(err, "count open questions")
+}
+
 // UpdateQuestion locks the question's thread before the question, the order
 // every other change to both takes (see LockQuestionThread).
 func (r *repo) UpdateQuestion(ctx context.Context, q *library.Question) error {

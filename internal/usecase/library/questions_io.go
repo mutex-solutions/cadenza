@@ -3,6 +3,9 @@ package library
 // Limits on questions sent with a post and on answers sent together.
 const (
 	MaxPostQuestions = 100
+	// MaxOpenQuestions is how many questions of one session may wait for
+	// its human at a time, over all its posts.
+	MaxOpenQuestions = 300
 	MaxReason        = 300
 	MaxGroup         = 120
 	MaxKey           = 64
