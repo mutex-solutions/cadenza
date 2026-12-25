@@ -7,6 +7,7 @@ import {
   draftKey,
   DraftMoved,
   onceSeen,
+  openDraft,
   SaveAgain,
   type DraftChoice,
   type DraftText,
@@ -28,7 +29,7 @@ export const SAVE_AFTER_MS = 800;
 /** Text not saved for this long is put on the phone too, in case the app closes. */
 const SHELVE_AFTER_MS = 2000;
 
-/** Loads the start once per canvas, and hands it (or the error) over while the editor is open. */
+/** Loads the start once per canvas, trying again while there is no connection, and hands it (or the error) over. */
 function useStartContent(
   hold: DraftHold,
   draftId: string | undefined,
@@ -38,14 +39,7 @@ function useStartContent(
 ) {
   useEffect(() => {
     if (kept) return undefined;
-    let live = true;
-    hold.open(draftId).then(
-      (got) => live && onLoad(got),
-      (e: unknown) => live && onError(errorText(e)),
-    );
-    return () => {
-      live = false;
-    };
+    return openDraft(hold, draftId, onLoad, (e) => onError(errorText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onLoad and onError write refs and setters: load again only for another canvas
   }, [hold, draftId, kept]);
 }

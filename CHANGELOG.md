@@ -204,6 +204,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   can. The mark is left out of the name shown.
 - Hints for agents name what works: how to wait for an artifact they asked to open, how to ask without choices, the MCP
   argument for a new version, and that flags go after the command.
+- Phone: the saved library no longer disappears when two saves meet; the last good copy stays until the new one is
+  in place.
+- Phone and web: a request that gets no answer ends after a while and says so, instead of staying on "Loading…",
+  "Uploading" or "Checking…". A change that got no answer may have gone through, and the message says that too.
+- Phone and web: a canvas opened without a connection shows its text by itself once the connection is back.
+- Phone: switching between light and dark no longer leaves an open artifact empty, and keeps your place.
 
 ## v0.3.3
 

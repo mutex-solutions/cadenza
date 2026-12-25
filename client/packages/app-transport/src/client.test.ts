@@ -166,6 +166,20 @@ describe("createClient", () => {
     expect(e.kind).toBe("offline");
   });
 
+  it("tells an answer cut short from a caller who stopped and from an answer that isn't JSON", async () => {
+    const cut = (err: Error) => new Response(new ReadableStream({ start: (c) => c.error(err) }));
+    const client = (res: () => Response) => createClient({ fetch: async () => res() });
+    const lost = client(() => cut(new TypeError("terminated")));
+    await expect(lost.call("threads")).rejects.toMatchObject({ offline: true, message: expect.stringContaining("Can't reach") });
+    await expect(lost.call("star", { params: { id: "t1" } })).rejects.toMatchObject({
+      offline: true,
+      message: expect.stringContaining("may have gone through"),
+    });
+    const stopped = client(() => cut(new DOMException("Aborted", "AbortError")));
+    await expect(stopped.call("threads")).rejects.toMatchObject({ name: "AbortError" });
+    await expect(client(() => new Response("<p>hi</p>")).call("threads")).rejects.toBeInstanceOf(SyntaxError);
+  });
+
   it("builds URLs and auth headers", () => {
     const c = createClient({ baseUrl: "https://a.b", token: () => "t" });
     expect(c.url("file-url", { sha256: "abc" })).toBe("https://a.b/api/v1/files/abc");

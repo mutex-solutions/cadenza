@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { DraftConflict, DraftHold, draftKey, SaveAgain, unsavedWords, type DraftChoice, type DraftText } from "@cadenza/app-state";
+import {
+  DraftConflict,
+  DraftHold,
+  draftKey,
+  openDraft,
+  SaveAgain,
+  unsavedWords,
+  type DraftChoice,
+  type DraftText,
+} from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { Toaster } from "@cadenza/ui-web";
 import { draftsChanged } from "../../../app/drafts.ts";
@@ -69,6 +78,7 @@ function useStartingDraft({ client, artifactId, startDraft, attempt, editing, se
       ready.current = true;
       settle(text, status, error);
     };
+    let stop = () => {};
     const start = async () => {
       // After the effect has settled, so a first run undone at once (StrictMode) takes nothing.
       await lookElsewhere();
@@ -81,14 +91,17 @@ function useStartingDraft({ client, artifactId, startDraft, attempt, editing, se
         return onKept(kept.saving);
       }
       const fresh = new DraftHold(client, artifactId);
-      const { text } = await fresh.open(startDraft);
-      if (live) show(fresh, text, false, fresh.id ? "restored" : "clean");
+      stop = openDraft(
+        fresh,
+        startDraft,
+        ({ text }) => show(fresh, text, false, fresh.id ? "restored" : "clean"),
+        (e) => settle(latest.current, "load-error", e),
+      );
     };
-    start().catch((e: unknown) => {
-      if (live) settle(latest.current, "load-error", e);
-    });
+    void start();
     return () => {
       live = false;
+      stop();
     };
   }, [client, artifactId, startDraft, attempt, editing, settle, onKept]);
 }

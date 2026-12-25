@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { uploadProblem } from "@cadenza/app-state";
+import { retryDelay, uploadProblem } from "@cadenza/app-state";
 import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
-import { retryDelay } from "../../lib/retry";
 import { readFiles } from "../../native/files";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
