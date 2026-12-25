@@ -87,6 +87,9 @@ func (s *Service) offer(out *PeopleFound, v *viewer, people []sharingdomain.Prof
 		if len(out.People) == sharingdomain.HandlesOffered {
 			return
 		}
+		if strings.Contains(p.Name, "@") {
+			p.Name = "" // somebody wrote their address there
+		}
 		if skip[p.Owner] || s.suspended(p.Owner) || !matches(p, words) {
 			continue
 		}

@@ -457,6 +457,21 @@ func TestWhomThePeopleFieldOffers(t *testing.T) {
 	}
 }
 
+// Somebody may have written their address as their name: the field neither
+// shows it nor finds them by it.
+func TestThePeopleFieldNeverSaysAnEmail(t *testing.T) {
+	f := setup(t)
+	name := "Chi chi@secret.example"
+	_, err := f.Sharing.SetPeople(ctx, f.chi, sharing.PeopleInput{Name: &name})
+	must(t, err)
+	if got := f.find(t, f.everybody(), f.ana, "chi"); len(got) != 1 || got[0].Name != "" {
+		t.Errorf("found %+v", got)
+	}
+	if got := f.find(t, f.everybody(), f.ana, "secret"); len(got) != 0 {
+		t.Errorf("found by address: %+v", got)
+	}
+}
+
 func TestThePeopleFieldOffersTwentyAtMost(t *testing.T) {
 	f := setup(t)
 	for i := range 25 {
