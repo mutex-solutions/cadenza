@@ -2,7 +2,9 @@ package permission
 
 import (
 	"testing"
+	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -121,6 +123,39 @@ func TestEditorsOfAnArtifact(t *testing.T) {
 	acc, err := f.svc.ArtifactAccess(ctx, owner, file.ID)
 	noErr(t, err)
 	eq(t, "an upload", len(acc.Editors), 0)
+}
+
+// The access panel reads the level and the choice together. With nobody who
+// could edit it reads no sessions and no refusals; the refusals only when
+// the choice could let a session edit; and it hands on the maker's session
+// when that was among the live ones.
+func TestTheAccessPanelReadsOnlyWhatCanChangeIt(t *testing.T) {
+	f := editFixture()
+	reads := func(when string, choices, refusals, lives int, maker bool) {
+		t.Helper()
+		f.store.choices, f.store.refusals, f.store.lives = 0, 0, 0
+		acc, err := f.svc.ArtifactAccess(ctx, owner, work.ID)
+		noErr(t, err)
+		if f.store.choices != choices || f.store.refusals != refusals || f.store.lives != lives || (acc.Maker != nil) != maker {
+			t.Fatalf("%s: %d reads of the choices, %d of refusals, %d of live sessions, maker %+v; want %d, %d, %d, maker %v",
+				when, f.store.choices, f.store.refusals, f.store.lives, acc.Maker, choices, refusals, lives, maker)
+		}
+		if maker && (acc.Maker.SessionID != work.SessionID || acc.Maker.By != "") {
+			t.Fatalf("%s: the maker is %+v", when, acc.Maker)
+		}
+	}
+	f.store.usedAt = map[string]time.Time{work.SessionID: f.svc.clock.Now()}
+	reads("nobody could edit", 1, 0, 0, false)
+	_, err := f.svc.AddGrant(ctx, owner, GrantInput{ArtifactID: work.ID, Scope: permissiondomain.ScopeSession, SubjectID: s2.SessionID})
+	noErr(t, err)
+	reads("a session may only view", 1, 0, 0, false)
+	_, err = f.svc.AddGrant(ctx, owner, GrantInput{ArtifactID: work.ID, Scope: permissiondomain.ScopeSession, SubjectID: s3.SessionID, CanEdit: true})
+	noErr(t, err)
+	reads("a session was let edit", 1, 0, 1, true)
+	setAgentsEdit(t, f, permissiondomain.AgentsEditEachOther)
+	reads("each other's work too", 1, 1, 1, true)
+	f.store.usedAt[work.SessionID] = f.svc.clock.Now().Add(-accessdomain.SessionKeyIdleTTL)
+	reads("the maker's key stopped working this instant", 1, 1, 1, false)
 }
 
 // Don't allow beats "Each other's work too" until the owner lets that session

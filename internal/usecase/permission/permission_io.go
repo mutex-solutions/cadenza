@@ -32,6 +32,9 @@ type ArtifactAccess struct {
 	Editors []EditorSession `json:"-"`
 	// MadeBy is the agent session that made it; "" for the owner's own work.
 	MadeBy string `json:"-"`
+	// Maker is that session with its names when it was read on the way: it
+	// lives and its key works. Nil says nothing about it.
+	Maker *EditorSession `json:"-"`
 }
 
 // ArtifactAccessInput sets who can read one artifact and whether agents see

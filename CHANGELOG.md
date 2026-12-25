@@ -30,6 +30,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   only for the one that made it, and a later question in another project no longer ends that note.
 - An agent's empty inbox is read faster: what its earlier sessions left unread is found in one read from its latest
   50 sessions on that computer.
+- **Who can read this** opens faster: the sessions that can edit are read only when one could.
 
 ## v0.3.5
 

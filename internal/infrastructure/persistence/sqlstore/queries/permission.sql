@@ -30,8 +30,9 @@ WHERE x.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) =
 SELECT DISTINCT session_id FROM access_requests
 WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'denied' AND wants = 'edit';
 
--- name: GetAgentsEdit :one
-SELECT agents_edit FROM access_levels WHERE owner_id = sqlc.arg(owner_id);
+-- name: GetAccessChoices :one
+-- The level and what agents may edit, which the owner's screens read together.
+SELECT level, agents_edit FROM access_levels WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: SetAgentsEdit :exec
 -- An account that never chose a level gets the default one with its row.
@@ -150,7 +151,7 @@ WHERE s.owner_id = sqlc.arg(owner_id) AND s.id = sqlc.arg(session_id) AND s.revo
 
 -- name: ListLiveSessions :many
 -- The live sessions used since a moment, the latest first.
-SELECT s.id, s.machine_id, s.agent, m.name AS machine_name
+SELECT s.id, s.machine_id, s.agent, s.last_used_at, m.name AS machine_name
 FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
 WHERE s.owner_id = sqlc.arg(owner_id) AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at >= sqlc.arg(since)
 ORDER BY s.last_used_at DESC, s.id;

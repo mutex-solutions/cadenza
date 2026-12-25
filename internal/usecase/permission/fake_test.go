@@ -24,11 +24,15 @@ type memStore struct {
 	requests   map[string]*Request
 	mutes      map[string]Mute
 	events     []eventlogdomain.Event
-	policies   int               // PolicyFor calls
-	dead       map[string]bool   // revoked sessions and removed machines
-	sessions   map[string]string // the sessions SubjectLive knows, with their machine
-	machines   map[string]bool   // the machines SubjectLive knows
-	deleted    map[string]bool   // deleted artifacts, for LockArtifact
+	policies   int // PolicyFor calls
+	// choices, refusals and lives count the reads of the choices, of the
+	// refused requests to edit and of the live sessions.
+	choices, refusals, lives int
+	dead                     map[string]bool      // revoked sessions and removed machines
+	sessions                 map[string]string    // the sessions SubjectLive knows, with their machine
+	usedAt                   map[string]time.Time // when LiveSessions says each was last used; zero when not set
+	machines                 map[string]bool      // the machines SubjectLive knows
+	deleted                  map[string]bool      // deleted artifacts, for LockArtifact
 	// staleRead, if set, changes what GetRequest returns: a copy read before
 	// another transaction committed.
 	staleRead func(*Request)
@@ -81,11 +85,13 @@ func (m *memStore) PolicyFor(_ context.Context, v permissiondomain.Viewer, artif
 	return d, nil
 }
 
-func (m *memStore) GetAgentsEdit(_ context.Context, owner kernel.OwnerID) (permissiondomain.AgentsEdit, error) {
+func (m *memStore) Choices(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, permissiondomain.AgentsEdit, error) {
+	m.choices++
+	l, err := m.GetLevel(ctx, owner)
 	if v, ok := m.agentsEdit[owner]; ok {
-		return v, nil
+		return l, v, err
 	}
-	return permissiondomain.AgentsEditOwn, nil
+	return l, permissiondomain.AgentsEditOwn, err
 }
 
 func (m *memStore) SetAgentsEdit(_ context.Context, owner kernel.OwnerID, v permissiondomain.AgentsEdit, _ time.Time) error {
@@ -94,6 +100,7 @@ func (m *memStore) SetAgentsEdit(_ context.Context, owner kernel.OwnerID, v perm
 }
 
 func (m *memStore) EditRefusals(_ context.Context, _ kernel.OwnerID, artifactID string) ([]permissiondomain.Refusal, error) {
+	m.refusals++
 	var out []permissiondomain.Refusal
 	for _, r := range m.requests {
 		if r.Status == permissiondomain.RequestDenied && r.WantsEdit && r.ArtifactID == artifactID {
@@ -104,10 +111,11 @@ func (m *memStore) EditRefusals(_ context.Context, _ kernel.OwnerID, artifactID 
 }
 
 func (m *memStore) LiveSessions(_ context.Context, owner kernel.OwnerID, _ time.Time) ([]LiveSession, error) {
+	m.lives++
 	var out []LiveSession
 	for id, machine := range m.sessions {
 		if !m.dead[id] && !m.dead[machine] {
-			out = append(out, LiveSession{Viewer: permissiondomain.Viewer{Owner: owner, MachineID: machine, SessionID: id}})
+			out = append(out, LiveSession{Viewer: permissiondomain.Viewer{Owner: owner, MachineID: machine, SessionID: id}, LastUsedAt: m.usedAt[id]})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].SessionID < out[j].SessionID })

@@ -12,11 +12,7 @@ import (
 // Settings returns the access level, how many agent sessions it lets read a
 // new canvas, and what agents may edit without asking.
 func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSettings, error) {
-	l, err := s.store.GetLevel(ctx, owner)
-	if err != nil {
-		return AccessSettings{}, err
-	}
-	edit, err := s.store.GetAgentsEdit(ctx, owner)
+	l, edit, err := s.store.Choices(ctx, owner)
 	if err != nil {
 		return AccessSettings{}, err
 	}
@@ -97,7 +93,7 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
-	level, err := s.store.GetLevel(ctx, owner)
+	level, agentsEdit, err := s.store.Choices(ctx, owner)
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
@@ -105,12 +101,13 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
-	editors, err := s.editors(ctx, art, permissiondomain.PolicyData{Level: level, Settings: []permissiondomain.Setting{set}, Grants: grants})
+	editors, maker, err := s.editors(ctx, art, permissiondomain.PolicyData{Level: level, AgentsEdit: agentsEdit,
+		Settings: []permissiondomain.Setting{set}, Grants: grants})
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
 	out := ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
-		Grants: wireGrants(grants), Readers: readers, Editors: editors}
+		Grants: wireGrants(grants), Readers: readers, Editors: editors, Maker: maker}
 	if art.Author == permissiondomain.AuthorAgent {
 		out.MadeBy = art.SessionID
 	}
