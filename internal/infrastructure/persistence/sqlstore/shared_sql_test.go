@@ -42,9 +42,9 @@ func TestSharedPageReadsOnlyItsOwnContent(t *testing.T) {
 			defer rows.Close()
 			var out []string
 			for rows.Next() {
-				var id, slug, title, kind, author string
+				var id, slug, title, kind string
 				var version, created, updated int64
-				if err := rows.Scan(&id, &slug, &title, &kind, &author, &version, &created, &updated); err != nil {
+				if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated); err != nil {
 					t.Fatal(err)
 				}
 				out = append(out, title)
