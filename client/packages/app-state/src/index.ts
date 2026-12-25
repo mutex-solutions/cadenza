@@ -43,6 +43,7 @@ export { saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
 export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
 export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftTexts.ts";
+export { openDraft } from "./artifact/openDraft.ts";
 export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
@@ -309,3 +310,4 @@ export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPla
 export { RecentStore } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export type { RecentState } from "./recent/store.ts";
+export { retryDelay } from "./retry.ts";

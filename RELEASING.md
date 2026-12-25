@@ -15,7 +15,7 @@ Releases are built by GoReleaser when a version tag is pushed.
    go run github.com/goreleaser/goreleaser/v2@v2.20.5 release --snapshot --clean --skip=publish
    ```
 
-2. Merge through the merge queue and wait until **CI passed** is green on `main`. The release workflow checks
+2. Merge it and wait until **CI passed** is green on `main`. The release workflow checks
    that the tagged commit is an ancestor of `main` and that CI succeeded on it, so tag only after this.
 
    macOS and iOS don't run on pushes, and the release needs them on the same commit. Start them and wait for green:

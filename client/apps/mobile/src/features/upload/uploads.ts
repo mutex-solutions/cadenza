@@ -1,5 +1,5 @@
 import { fileSize } from "@cadenza/app-state";
-import { errorFromResponse, type Client } from "@cadenza/app-transport";
+import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 /** Content types the server stores as they are; anything else is kept as plain bytes. */
@@ -61,26 +61,21 @@ export function uploadRetryId(): string {
 }
 
 /** publishUpload adds stored files as one artifact of yours, version 1, with who can read it in the same call. */
-export async function publishUpload(
+export function publishUpload(
   client: Client,
   files: FileRef[],
   title: string,
   audience: UploadAudience,
   retryId: string,
-  fetchFn: typeof fetch = globalThis.fetch,
 ): Promise<Published> {
-  const res = await fetchFn(`${client.baseUrl}/api/v1/artifacts/uploads`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", ...client.authHeaders() },
-    body: JSON.stringify({
+  return client.call("artifact-upload", {
+    body: {
       title,
       files,
       retry_id: retryId,
       rule: audience.rule,
       ...(audience.machine_id ? { machine_id: audience.machine_id } : {}),
       hidden: audience.hidden,
-    }),
+    },
   });
-  if (!res.ok) throw await errorFromResponse(res);
-  return (await res.json()) as Published;
 }

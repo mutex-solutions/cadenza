@@ -69,7 +69,8 @@ export function PostWebView(props: Props) {
   const [mounted, setMounted] = useState(false);
   // null while the phone is still reading its kept copy.
   const [viewerJs, setViewerJs] = useState<string | null | undefined>(props.viewer ? null : undefined);
-  const [ready, setReady] = useState(false);
+  /** Counts the pages loaded: another look (light or dark, text size) loads a new, empty one. 0 until the first is ready. */
+  const [ready, setReady] = useState(0);
   const [height, setHeight] = useState(0);
   const [origins, setOrigins] = useState(() => fileOrigins(props.serverUrl));
   const key = useMemo(newBridgeKey, []);
@@ -118,11 +119,6 @@ export function PostWebView(props: Props) {
   }, [viewer]);
 
   useEffect(() => {
-    if (props.pickFor) web.current?.injectJavaScript(jsCall("pick", props.pickFor));
-    else web.current?.injectJavaScript(jsCall("cancelPick"));
-  }, [props.pickFor]);
-
-  useEffect(() => {
     let inner = 0;
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => setMounted(true));
@@ -138,14 +134,22 @@ export function PostWebView(props: Props) {
   }, [ready, full]);
 
   // Drawing again reloads the web page, so what arrives in full screen waits.
-  const drawn = useRef<Pick<Props, "posts" | "markers"> | null>(null);
+  const drawn = useRef<(Pick<Props, "posts" | "markers"> & { on: number }) | null>(null);
   useEffect(() => {
     if (!ready || full) return;
-    if (drawn.current?.posts === props.posts && drawn.current.markers === props.markers) return;
-    drawn.current = { posts: props.posts, markers: props.markers };
+    const last = drawn.current;
+    if (last?.on === ready && last.posts === props.posts && last.markers === props.markers) return;
+    drawn.current = { posts: props.posts, markers: props.markers, on: ready };
     web.current?.injectJavaScript(jsCall("render", props.posts));
     for (const [postId, list] of Object.entries(props.markers)) web.current?.injectJavaScript(jsCall("markers", postId, list));
   }, [ready, full, props.posts, props.markers]);
+
+  // After drawing, so a new page has the post to pick on.
+  useEffect(() => {
+    if (!ready) return;
+    if (props.pickFor) web.current?.injectJavaScript(jsCall("pick", props.pickFor));
+    else web.current?.injectJavaScript(jsCall("cancelPick"));
+  }, [ready, props.pickFor]);
 
   // A page keeps its policy: one that can't draw from where the files are is loaded again, and asks for them anew.
   const page = useRef(html);
@@ -159,7 +163,7 @@ export function PostWebView(props: Props) {
     const type = fileHints(props.posts.flatMap((p) => p.attachments))[sha256]?.type ?? "";
     if (now === origins || !/^(image|video)\//.test(type)) return web.current?.injectJavaScript(jsCall("resolved", id, url));
     drawn.current = null;
-    setReady(false);
+    setReady(0);
     setOrigins(now);
   }
 
@@ -168,7 +172,7 @@ export function PostWebView(props: Props) {
     if (!m) return;
     switch (m.type) {
       case "ready":
-        setReady(true);
+        setReady((n) => n + 1);
         props.onFull(false);
         break;
       case "resolve":

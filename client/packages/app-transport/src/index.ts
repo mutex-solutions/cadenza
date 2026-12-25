@@ -5,6 +5,8 @@
 export { ApiError, createClient, csrfFromCookies, errorFromResponse } from "./client.ts";
 export type { Client, Input, Output } from "./client.ts";
 export { errorLine, errorParts } from "./errorText.ts";
+export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
+export { downloadCopy } from "./download.ts";
 export { uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";

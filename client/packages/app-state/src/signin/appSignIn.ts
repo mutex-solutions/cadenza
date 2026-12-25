@@ -1,6 +1,6 @@
 // How the phone app signs in to a source: the browser's sign-in page returns a one-time code, which the app
 // redeems with its PKCE verifier for an access token and a refresh token that rotates on every use.
-import { errorFromResponse } from "@cadenza/app-transport";
+import { errorFromResponse, withTimeLimit } from "@cadenza/app-transport";
 
 /** Where the browser returns to after signing in; the server adds the code. */
 export const APP_REDIRECT = "cadenza://signin";
@@ -89,16 +89,22 @@ interface TokenBody {
   expires: number;
 }
 
-async function postToken(fetchFn: typeof fetch, origin: string, body: object): Promise<Tokens> {
-  const res = await fetchFn(`${origin.replace(/\/+$/, "")}${TOKEN_PATH}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(body),
-    credentials: "omit",
+/** How long the server has to answer. Every call of a source waits for a refresh, so one that hangs would stop them all. */
+const TOKEN_LIMIT_MS = 30_000;
+
+function postToken(fetchFn: typeof fetch, origin: string, body: object): Promise<Tokens> {
+  return withTimeLimit(TOKEN_LIMIT_MS, async (signal) => {
+    const res = await fetchFn(`${origin.replace(/\/+$/, "")}${TOKEN_PATH}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      credentials: "omit",
+      signal,
+    });
+    if (!res.ok) throw await errorFromResponse(res);
+    const t = (await res.json()) as TokenBody;
+    return { access: t.access_token, refresh: t.refresh_token, expiresAt: t.expires };
   });
-  if (!res.ok) throw await errorFromResponse(res);
-  const t = (await res.json()) as TokenBody;
-  return { access: t.access_token, refresh: t.refresh_token, expiresAt: t.expires };
 }
 
 /** Redeems a sign-in code with the verifier, naming this device for the owner's device list. */
