@@ -215,11 +215,11 @@ describe("full-page library", () => {
       "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d1", title: "Plan", updated_at: Date.now() }] } }),
     });
     renderWith(<LibraryPage />, services);
-    await screen.findByRole("link", { name: "Plan, Draft · not published" });
+    await screen.findByRole("link", { name: "Plan, Only you" });
     down = true;
     await act(() => services.library.reload());
     expect(services.library.getState().error).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Plan, Draft · not published" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Plan, Only you" })).toBeTruthy();
     expect(screen.getByText(/Showing what was loaded before/)).toBeTruthy();
   });
 
@@ -236,7 +236,7 @@ describe("full-page library", () => {
     await waitFor(() => expect(f.of("GET", "/api/v1/drafts")).toHaveLength(1));
     drafts = [{ id: "d2", title: "From the phone", updated_at: Date.now() }];
     tell({ seq: 1, kind: "draft.changed", at: 1 });
-    expect(await screen.findByRole("link", { name: "From the phone, Draft · not published" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "From the phone, Only you" })).toBeTruthy();
     tell({ seq: 2, kind: "post.added", at: 2 });
     drafts = [];
     tell();
