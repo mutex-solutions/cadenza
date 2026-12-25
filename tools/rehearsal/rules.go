@@ -5,12 +5,32 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
 // The differences an upgrade may make, each with its reason. Everything else
-// is a problem: add a rule only when the changelog or a decision says so.
+// is a problem: add a rule only when the changelog or a decision says so, and
+// name the release that made the change: an upgrade from that release or a
+// later one must not make it again.
+
+// from is the rules for an upgrade that starts at a release.
+func from(release string, rules []rule) []rule {
+	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool { return r.by != "" && !older(release, r.by) })
+}
+
+// older says that release a, such as v0.3.6, came before b.
+func older(a, b string) bool { return slices.Compare(numbers(a), numbers(b)) < 0 }
+
+func numbers(release string) []int {
+	var out []int
+	for part := range strings.SplitSeq(strings.TrimPrefix(release, "v"), ".") {
+		n, _ := strconv.Atoi(part)
+		out = append(out, n)
+	}
+	return out
+}
 
 // clocks are fields that change by themselves with every use.
 var clocks = rule{where: regexp.MustCompile(` (last_used_at|last_active_at|last_seen_at|expires|as_of|last)$`), kind: changed, why: "a clock"}
@@ -22,7 +42,17 @@ var volatileRows = []rule{
 var rowRules = append([]rule{
 	{where: regexp.MustCompile(`^copies\.content$`), kind: changed, when: removedOver7Days,
 		why: "the text of copies removed more than 7 days ago is deleted for good (changelog)"},
+	{by: "v0.3.5", where: regexp.MustCompile(`^copy_recipients\.opened_at$`), kind: changed, when: func(d difference) bool { return d.is == "0" },
+		why: "an opening counts only while the person always accepts from the sender, as the sender saw it (migration 38)"},
+	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 }, volatileRows...)
+
+// noMaker explains the maker's name that is gone from received copies, and only from those.
+const noMaker = "a shared copy no longer says who or which agent made it (changelog)"
+
+func isEmpty(d difference) bool { return d.is == "" }
+
+func ofACopy(d difference) bool { return isEmpty(d) && d.row["author"] == "shared" }
 
 func removedOver7Days(d difference) bool {
 	at, _ := d.row["removed_at"].(int64)
@@ -38,17 +68,27 @@ var version = rule{where: regexp.MustCompile(` (/version server|/admin/status ve
 var answerRules = []rule{
 	clocks, version, byLastUse,
 	{where: regexp.MustCompile(`^anyone /version features$`), kind: changed, when: onlyMore, why: "the new server says what else it can do"},
-	{where: regexp.MustCompile(`^an agent of \S+ \{id\} /artifacts/\{id\} posts\[\] attachments\[\] file type$`), kind: changed,
+	{by: "v0.3.5", where: regexp.MustCompile(`^\S+ /shared/\{id\} (content|origin) author$`), kind: lost, why: noMaker},
+	{by: "v0.3.5", where: regexp.MustCompile(`^\S+ /shared/\{id\} content (post )?summary$`), kind: lost,
+		why: "a copy is read as it is shown, without the Markdown it was made from (changelog)"},
+	{by: "v0.3.5", where: regexp.MustCompile(`^\S+ /shared/\{id\} origin (source|artifact_id)$`), kind: changed, when: isEmpty,
+		why: "a copy no longer tells the address of the sender's server or the original's id there (changelog)"},
+	{by: "v0.3.5", where: regexp.MustCompile(`^\S+ /library\?\S* page \d+ items\[\] agent$`), kind: changed, when: ofACopy, why: noMaker},
+	{by: "v0.3.6", where: regexp.MustCompile(`^an agent of \S+ \{id\} /artifacts/\{id\} posts\[\] attachments\[\] file type$`), kind: changed,
 		when: func(d difference) bool {
 			name, _ := d.row["name"].(string)
 			return d.was == "application/octet-stream" && d.is != "" && d.is == textFiles[path.Ext(name)]
 		},
 		why: "agents read what a text file is (changelog)"},
-	{where: regexp.MustCompile(`^\S+ /reports reports\[\] (name|email|details)$`), kind: changed, when: reporterHidden, why: noReporter},
-	{where: regexp.MustCompile(`^\S+ /reports reports\[\] signature$`), kind: lost, when: reporterHidden, why: noReporter},
-	{where: regexp.MustCompile(`^an agent of \S+ \{id\} /responses next_step$`), kind: changed, when: namesMore,
+	{by: "v0.3.6", where: regexp.MustCompile(`^\S+ /reports reports\[\] (name|email|details)$`), kind: changed, when: reporterHidden, why: noReporter},
+	{by: "v0.3.6", where: regexp.MustCompile(`^\S+ /reports reports\[\] signature$`), kind: lost, when: reporterHidden, why: noReporter},
+	{by: "v0.3.6", where: regexp.MustCompile(`^an agent of \S+ \{id\} /responses next_step$`), kind: changed, when: namesMore,
 		why: "an empty inbox looks through the agent's latest 50 sessions, so it can also name older work (changelog)"},
+	{by: "v0.3.7", where: agentThreads, kind: changed, when: func(d difference) bool { return d.was == oneOrder && d.is == newestFirst },
+		why: "what an agent may continue is listed newest first; before, what it was let edit came last, in any order"},
 }
+
+var agentThreads = regexp.MustCompile(`^an agent of \S+ \{id\} /threads threads$`)
 
 // textFiles are the types of the text files the rehearsal stores, by the ending of their name.
 var textFiles = map[string]string{".md": "text/markdown", ".csv": "text/csv"}
@@ -115,4 +155,7 @@ func onlyMore(d difference) bool {
 }
 
 // backRules are for the old release on the restored backup.
-var backRules = []rule{clocks, byLastUse}
+var backRules = []rule{clocks, byLastUse,
+	{where: agentThreads, kind: changed, when: func(d difference) bool { return d.was == oneOrder },
+		why: "releases before v0.3.7 list what an agent was let edit in another order each time"},
+}

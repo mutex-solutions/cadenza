@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +18,7 @@ func (f standIn) RoundTrip(q *http.Request) (*http.Response, error) {
 
 func TestAnAdminTakesDownOnlySomebodyElsesPage(t *testing.T) {
 	admin, other := &person{token: "admin"}, &person{token: "other"}
-	r := run{client: newClient("https://example.test", newReport(io.Discard)), people: []*person{admin, other}, links: []publicLink{
+	r := run{client: newClient("https://example.test", newReport(io.Discard), "v0.3.6"), people: []*person{admin, other}, links: []publicLink{
 		{owner: admin, url: "mine", live: true}, {owner: admin, url: "also mine", live: true},
 		{owner: other, url: "removed"}, {owner: other, url: "theirs", live: true},
 	}}
@@ -48,16 +47,10 @@ func TestAnAdminTakesDownOnlySomebodyElsesPage(t *testing.T) {
 }
 
 func TestThePhoneIsOfTheReleaseTheRehearsalStartsFrom(t *testing.T) {
-	script, err := os.ReadFile("../../scripts/upgrade-rehearsal.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rest, _ := strings.Cut(string(script), "\nrelease=v")
-	release, _, _ := strings.Cut(rest, "\n")
-	c := newClient("https://example.test", newReport(io.Discard))
+	c := newClient("https://example.test", newReport(io.Discard), "v1.2.3")
 	c.app = true
 	c.http.Transport = standIn(func(q *http.Request) string {
-		if want := "Cadenza/" + release + " (Android)"; q.UserAgent() != want {
+		if want := "Cadenza/1.2.3 (Android)"; q.UserAgent() != want {
 			t.Errorf("the phone says %q, want %q", q.UserAgent(), want)
 		}
 		return "{}"

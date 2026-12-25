@@ -14,10 +14,13 @@ import (
 
 // options are the programs and the size of one rehearsal.
 type options struct {
+	release           string // the released version, such as v0.3.6
 	oldServer, oldCLI string // the released programs
 	newServer, newCLI string // the commit's
 	mockdata          string // the release's own tools/mockdata
 	tab               string // the script that keeps an old web app open; empty: not tried
+	oldEditor         string // the release's canvas editor, without its screen
+	editors           string // the script that writes with it
 	dir               string
 	dumps             string // where to keep what a server that did not stop was doing
 	artifacts         int
@@ -33,12 +36,17 @@ type run struct {
 	mail  *postbox
 	relay *relay
 
-	people  []*person
-	phones  []phone
-	links   []publicLink
-	drafts  []draft
-	deleted []deleted
-	open    []question // asked before, answered after the upgrade
+	people []*person
+	phones []phone
+	links  []publicLink
+	drafts []draft
+	notes  []*note
+	// upgraded is when the new server started on the used data.
+	upgraded time.Time
+	written  map[*person][]string // every text of a note, which no upgrade may lose
+	editing  map[string]bool      // session and artifact, where the owner lets an agent edit
+	deleted  []deleted
+	open     []question // asked before, answered after the upgrade
 	// waiting are replies the owner sent that no agent has picked up.
 	waiting map[string]*agent
 	cli     *computer
@@ -102,7 +110,8 @@ func newRun(ctx context.Context, o options, r *report) (*run, error) {
 		return nil, err
 	}
 	h := host{port: port, smtp: smtp, relay: rl.url, dumps: o.dumps}
-	return &run{client: newClient(h.url(), r), options: o, host: h, site: s, relay: rl, waiting: map[string]*agent{}, busy: firstBusy}, nil
+	return &run{client: newClient(h.url(), r, o.release), options: o, host: h, site: s, relay: rl, waiting: map[string]*agent{},
+		written: map[*person][]string{}, editing: map[string]bool{}, busy: firstBusy}, nil
 }
 
 func (r *run) close() {

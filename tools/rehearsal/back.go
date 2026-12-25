@@ -42,6 +42,7 @@ func (r *run) wayBack(ctx context.Context, b before, used site) {
 		r.report.say("lost on the way back: a public link removed after the upgrade is open again, until its owner removes it again")
 	}
 	r.signedOut(ctx)
+	r.notes = b.notes
 	seen := r.look(ctx)
 	r.report.differences(compareAnswers(b.seen, seen), backRules)
 	r.report.failed(srv.stop(), "stop the old release")

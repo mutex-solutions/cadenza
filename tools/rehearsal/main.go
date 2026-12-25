@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func main() {
@@ -27,11 +28,14 @@ func main() {
 func rehearse(ctx context.Context, args []string) (bool, error) {
 	var o options
 	fs := flag.NewFlagSet("rehearsal", flag.ContinueOnError)
+	fs.StringVar(&o.release, "from", "", "the release to upgrade from, such as v0.3.6")
 	fs.StringVar(&o.oldServer, "old-server", "", "the released server program")
 	fs.StringVar(&o.oldCLI, "old-cli", "", "the released CLI")
 	fs.StringVar(&o.newServer, "new-server", "", "the commit's server program")
 	fs.StringVar(&o.newCLI, "new-cli", "", "the commit's CLI")
 	fs.StringVar(&o.mockdata, "mockdata", "", "tools/mockdata built from the release")
+	fs.StringVar(&o.oldEditor, "old-editor", "", "the release's own client/packages/app-state/src/artifact/drafts.ts")
+	fs.StringVar(&o.editors, "editors", "", "client/e2e/src/rehearsal/old-editor.ts, which uses it")
 	fs.StringVar(&o.tab, "tab", "", "client/e2e/src/rehearsal/old-tab.ts; empty: no browser")
 	fs.StringVar(&o.dir, "dir", "", "an empty folder for the data")
 	fs.IntVar(&o.artifacts, "artifacts", 5000, "how many artifacts to make")
@@ -134,6 +138,10 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	}
 	defer t.close()
 	b.seen = r.look(ctx)
+	for _, n := range r.notes {
+		was := *n
+		b.notes = append(b.notes, &was)
+	}
 	r.report.say("%d answers compared", len(b.seen))
 	if err := srv.stop(); err != nil {
 		return b, nil, err
@@ -145,8 +153,9 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	if err != nil {
 		return b, nil, err
 	}
+	r.upgraded = time.Now()
 	r.settle(ctx, r.site)
-	r.report.differences(compareAnswers(b.seen, r.look(ctx)), answerRules)
+	r.report.differences(compareAnswers(b.seen, r.look(ctx)), from(r.options.release, answerRules))
 
 	r.report.section("Going on where the old server stopped (%s)", r.site.engine())
 	waiting.finish(ctx, r)

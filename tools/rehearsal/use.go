@@ -13,14 +13,16 @@ import (
 const patience = 90 * time.Second
 
 // until asks again until ok, or gives up.
-func until(ctx context.Context, ok func() bool) bool {
+func until(ctx context.Context, ok func() bool) bool { return untilEvery(ctx, 20*poll, ok) }
+
+func untilEvery(ctx context.Context, pause time.Duration, ok func() bool) bool {
 	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	for !ok() {
 		select {
 		case <-ctx.Done():
 			return false
-		case <-time.After(20 * poll):
+		case <-time.After(pause):
 		}
 	}
 	return true
@@ -33,6 +35,7 @@ func (r *run) use(ctx context.Context) {
 	r.restoreDeleted(ctx) // first: nobody can answer a question in a deleted artifact
 	r.lateAnswers(ctx)
 	r.publishDrafts(ctx)
+	r.useNotes(ctx)
 	r.followLinks(ctx)
 	r.removeLink(ctx)
 	r.decideShares(ctx)
@@ -135,9 +138,11 @@ func (r *run) restoreDeleted(ctx context.Context) {
 }
 
 // followLinks publishes new versions of work whose public links follow it.
-// The server brings such links up to date every 30 seconds, all together.
+// They wait until a canvas was left alone for ten minutes; then the server
+// brings them up to date every 30 seconds, all together.
 func (r *run) followLinks(ctx context.Context) {
 	waiting := map[string]string{} // link → what it must show
+	var written []string
 	open, kept := 0, 0
 	for i, l := range r.links {
 		if !l.live || i%5 != 0 {
@@ -152,9 +157,11 @@ func (r *run) followLinks(ctx context.Context) {
 		}
 		waiting[l.url] = fmt.Sprintf("Bản mới sau nâng cấp %d", i)
 		r.write(ctx, l.owner, l.follows, l.text, joined(l.text, waiting[l.url]))
+		written = append(written, l.follows)
 	}
 	following := len(waiting)
-	until(ctx, func() bool {
+	r.letTimePass(ctx, quietFor, written)
+	untilEvery(ctx, betweenPages, func() bool {
 		maps.DeleteFunc(waiting, func(address, news string) bool {
 			_, body := r.get(ctx, address)
 			return strings.Contains(string(body), news)
@@ -201,6 +208,8 @@ func (r *run) decideShares(ctx context.Context) {
 func (r *run) pushes(ctx context.Context) {
 	reached := 0
 	for i, p := range r.phones {
+		// The mock owner has quiet hours: by night nothing would come.
+		r.do(ctx, p.who.token, "POST", "/notifications/settings/change", obj{"quiet": obj{"on": false}})
 		before := r.relay.pushes()[p.token]
 		r.do(ctx, p.who.agents[0].key, "POST", "/questions", obj{"text": "Sau nâng cấp: nghe thấy không?", "why": "Thử thông báo", "if_yes": "xong", "if_no": "sửa",
 			"new_thread": true, "title": "Thử thông báo", "retry_id": fmt.Sprintf("push-%d", i)})
