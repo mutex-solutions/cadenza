@@ -83,14 +83,14 @@ export function shellWith(
 ) {
   const toast = jest.fn();
   const sources = list ?? library.getState().libs.map((l) => l.source);
-  const listeners = new Set<(id: string, kind: string) => void>();
-  const onChange = (f: (id: string, kind: string) => void) => {
+  const listeners = new Set<(id: string, kind?: string) => void>();
+  const onChange = (f: (id: string, kind?: string) => void) => {
     listeners.add(f);
     return () => void listeners.delete(f);
   };
   const shell = { sources: { library, list: sources, conns, onChange }, toast, recent } as unknown as Shell;
-  /** Delivers a change event on a source, as its change feed would. */
-  const change = (id: string, kind: string) => listeners.forEach((f) => f(id, kind));
+  /** Delivers a change event on a source, as its change feed would; no kind when changes may have been missed. */
+  const change = (id: string, kind?: string) => listeners.forEach((f) => f(id, kind));
   function Wrapper(props: { children: ReactNode }) {
     return (
       <SafeArea>

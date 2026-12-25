@@ -215,7 +215,7 @@ describe("several sources in the library", () => {
     };
     function Listener() {
       const { onChange } = useServices();
-      useEffect(() => onChange((e) => told.push(e.kind)), [onChange]);
+      useEffect(() => onChange((e) => told.push(e?.kind ?? "missed")), [onChange]);
       return null;
     }
     renderWith(
@@ -226,7 +226,7 @@ describe("several sources in the library", () => {
     );
     tell({ seq: 1, at: 1, kind: "access.changed" });
     tell();
-    expect(told).toEqual(["access.changed"]);
+    expect(told).toEqual(["access.changed", "missed"]);
     services.sources.stop();
   });
 

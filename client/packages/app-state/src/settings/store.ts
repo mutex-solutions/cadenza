@@ -46,6 +46,7 @@ export class SettingsStore {
   private state: SettingsState = empty;
   private readonly listeners = new Set<() => void>();
   private loading: Promise<void> | null = null;
+  private next: Promise<void> | null = null;
 
   constructor(private readonly client: Client) {}
 
@@ -62,6 +63,16 @@ export class SettingsStore {
       this.loading = null;
     });
     return this.loading;
+  }
+
+  /** Loads again after something changed: a load already running may have read before that, so one more follows it. */
+  reload(): Promise<void> {
+    if (!this.loading) return this.load();
+    this.next ??= this.loading.then(() => {
+      this.next = null;
+      return this.load();
+    });
+    return this.next;
   }
 
   /** Sets the access level; returns the level it had before, for Undo. */
@@ -83,7 +94,7 @@ export class SettingsStore {
   /** Approves a pairing code and names the machine. */
   async pair(code: string, name: string): Promise<PairApproveOutput> {
     const out = await this.client.call("pair-approve", { body: { code: normalizeCode(code), name: name.trim() } });
-    await this.load();
+    await this.reload();
     return out;
   }
 
@@ -95,23 +106,23 @@ export class SettingsStore {
 
   async renameMachine(id: string, name: string): Promise<void> {
     await this.client.call("machine-rename", { params: { id }, body: { name: name.trim() } });
-    await this.load();
+    await this.reload();
   }
 
   async removeMachine(id: string): Promise<void> {
     await this.client.call("machine-remove", { params: { id } });
-    await this.load();
+    await this.reload();
   }
 
   async revokeSession(id: string): Promise<void> {
     await this.client.call("session-revoke", { params: { id } });
-    await this.load();
+    await this.reload();
   }
 
   async removeGrant(id: string): Promise<string | undefined> {
     const g = this.state.grants.find((x) => x.id === id);
     await this.client.call("grant-remove", { params: { id } });
-    await this.load();
+    await this.reload();
     if (g?.scope !== "session") return undefined;
     // The permission is gone either way: without an answer nothing more is said.
     const access = await this.client.call("artifact-access", { params: { id: g.artifact_id } }).catch(() => undefined);
@@ -121,24 +132,24 @@ export class SettingsStore {
   /** Undo for Remove: gives the same permission again. */
   async restoreGrant(g: GrantAgain): Promise<void> {
     await this.client.call("grant-add", { body: grantAgain(g) });
-    await this.load();
+    await this.reload();
   }
 
   /** Refuses access requests from every session on a machine. */
   async muteMachine(machineId: string): Promise<void> {
     await this.client.call("mute-add", { body: { scope: "machine", subject_id: machineId } });
-    await this.load();
+    await this.reload();
   }
 
   async unmute(id: string): Promise<void> {
     await this.client.call("mute-remove", { params: { id } });
-    await this.load();
+    await this.reload();
   }
 
   /** Answers an access request: allow, allow-edit, allow-session, deny, deny-mute-session or deny-mute-machine. */
   async decide(id: string, decision: string): Promise<void> {
     await this.client.call("access-request-decide", { params: { id }, body: { decision } });
-    await this.load();
+    await this.reload();
   }
 
   private async fetchAll(): Promise<void> {

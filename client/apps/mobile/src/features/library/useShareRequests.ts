@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { personLabel, retryDelay, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { newestOnly, personLabel, retryDelay, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { ApiError } from "@cadenza/app-transport";
@@ -73,32 +73,36 @@ export function useShareRequests() {
     };
   }, [conns, retries]);
 
+  const [ask] = useState(newestOnly);
   const load = useCallback(
     async (id: string) => {
       const conn = conns[id];
       if (!conn?.signedIn) return;
+      const newest = ask(id);
       const tries = retries.get(id)?.tries ?? 0;
       clearTimeout(retries.get(id)?.timer);
       try {
         const r = await conn.client.call("shared", { query: {} });
+        if (!newest()) return;
         setBySource((m) => ({ ...m, [id]: r.items }));
         setError(id, "");
         retries.delete(id);
       } catch (err) {
+        if (!newest()) return;
         setError(id, errorText(err));
         if (!(err instanceof ApiError && err.offline) || current.current !== conns) return;
         clearTimeout(retries.get(id)?.timer);
         retries.set(id, { tries: tries + 1, timer: setTimeout(() => void load(id), retryDelay(tries)) });
       }
     },
-    [conns, retries, setError],
+    [conns, retries, setError, ask],
   );
   const reload = useCallback(() => Object.keys(conns).forEach((id) => void load(id)), [conns, load]);
 
   useEffect(() => {
     reload();
     return sources.onChange?.((id, kind) => {
-      if (shareEvent(kind)) void load(id);
+      if (!kind || shareEvent(kind)) void load(id);
     });
   }, [reload, load, sources]);
 

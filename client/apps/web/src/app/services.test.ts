@@ -67,3 +67,44 @@ describe("the library after the server restarts", () => {
     services.library.stop();
   });
 });
+
+describe("the library when this device opens", () => {
+  it("lists what was posted after its first read and before the live stream opened, without a reload", async () => {
+    let items: ReturnType<typeof libItem>[] = [];
+    const stream = new Stream();
+    const { services } = makeServices(
+      {
+        "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+        "GET /api/v1/library": () => libPage(items, { needs_you: items.length }),
+      },
+      { eventSource: () => stream as unknown as EventSource },
+    );
+    // The page reads the library, and the stream is asked for but not open yet.
+    await services.sync.start();
+    await services.library.reload();
+    expect(services.library.getState().items).toEqual([]);
+
+    // Two agents post now: the stream was not open, so no change is sent for them.
+    items = [libItem("t2"), libItem("t1")];
+    stream.emit("ready");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(services.library.getState().items.map((i) => i.id)).toEqual(["t2", "t1"]);
+    services.sync.stop();
+    services.library.stop();
+  });
+
+  it("tells the screens that follow changes, with no change named", async () => {
+    const stream = new Stream();
+    const { services } = makeServices(
+      { "GET /api/v1/threads": () => ({ body: { threads: [] } }) },
+      { eventSource: () => stream as unknown as EventSource },
+    );
+    const told: (string | undefined)[] = [];
+    services.onChange((e) => told.push(e?.kind));
+    await services.sync.start();
+    stream.emit("ready");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(told).toEqual([undefined]);
+    services.sync.stop();
+  });
+});

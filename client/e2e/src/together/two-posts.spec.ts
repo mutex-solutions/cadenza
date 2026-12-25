@@ -18,6 +18,28 @@ test("two agents post at the same moment: both show on both devices without a re
   expect(loads.map((count) => count())).toEqual([0, 0]);
 });
 
+// The order is set by hand: the library is read, the agent posts, and only then does the live connection open.
+test("posted after a device read its library and before its live connection opened: it shows without a reload", async ({
+  claude,
+  laptop,
+}) => {
+  let open = () => {};
+  const held = new Promise<void>((go) => (open = go));
+  await laptop.page.route("**/api/v1/events/stream*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const read = laptop.page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/library");
+  await laptop.gotoLibrary();
+  await read;
+  await expect(laptop.heading(/^Library/)).toBeVisible();
+  const loads = laptop.loads();
+  await claude.post("Checkout plan", "From vm0.");
+  open();
+  await expect(laptop.row(/Checkout plan/).first()).toBeVisible();
+  expect(loads()).toBe(0);
+});
+
 test("versions posted at the same moment are all kept, each with its own number", async ({ cadenza, claude, laptop }) => {
   const { thread } = await claude.post("Checkout plan", "Version one.");
   await laptop.read(thread);

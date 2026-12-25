@@ -42,6 +42,38 @@ describe("SettingsStore", () => {
     expect(f.calls.filter((c) => c.url === "/api/v1/machines")).toHaveLength(1);
   });
 
+  it("loads once more when something changed while it was loading, however often it is told", async () => {
+    let arrive = () => {};
+    let asked = 0;
+    const list = (name: string) => ({ body: { machines: [{ id: "m1", name, created_at: 1, last_seen_at: 2, sessions: 0 }] } });
+    const { s } = store({
+      "GET /api/v1/machines": () => (++asked > 1 ? list("new") : new Promise((go) => (arrive = () => go(list("old"))))),
+    });
+    const first = s.load();
+    await new Promise((r) => setTimeout(r, 0));
+    const again = [s.reload(), s.reload()];
+    arrive();
+    await Promise.all([first, ...again]);
+    expect(s.getState().machines[0]?.name).toBe("new");
+    expect(asked).toBe(2);
+  });
+
+  it("shows a new name although a load was running when it was given", async () => {
+    let arrive = () => {};
+    let asked = 0;
+    const list = (name: string) => ({ body: { machines: [{ id: "m1", name, created_at: 1, last_seen_at: 2, sessions: 0 }] } });
+    const { s } = store({
+      "GET /api/v1/machines": () => (++asked > 1 ? list("new") : new Promise((go) => (arrive = () => go(list("old"))))),
+      "POST /api/v1/machines/m1/rename": () => ({ body: {} }),
+    });
+    const first = s.load();
+    const renamed = s.renameMachine("m1", "new");
+    await new Promise((r) => setTimeout(r, 0));
+    arrive();
+    await Promise.all([first, renamed]);
+    expect(s.getState().machines[0]?.name).toBe("new");
+  });
+
   it("keeps the error when loading fails, and titles stay best effort", async () => {
     const { s } = store({ "GET /api/v1/grants": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }) });
     await s.load();

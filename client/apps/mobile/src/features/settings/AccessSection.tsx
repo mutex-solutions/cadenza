@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   ACCESS_LEVELS,
@@ -9,6 +9,8 @@ import {
   grantedArtifacts,
   levelChangedMessage,
   narrowingNote,
+  newestOnly,
+  settingsEvent,
 } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -19,6 +21,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
 import { AlsoLinks } from "../sharing/AlsoLinks";
+import { useSourceChanges } from "../sources/useSourceChanges";
 import { PermissionsSheet } from "./PermissionsSheet";
 import { useLoadError } from "./settingsErrors";
 
@@ -36,23 +39,30 @@ export function AccessSection(props: { title: string }) {
   const [kept, setKept] = useState<string | null>(null);
   const ownError = useLoadError("access", loadError);
 
-  useEffect(() => {
+  const [ask] = useState(newestOnly);
+  const load = useCallback(() => {
+    const newest = ask();
     client.call("access").then(
       (a) => {
+        if (!newest()) return;
         setLevel(a.level);
         setAgentsEdit(agentsEditOf(a));
         setLoadError("");
       },
-      (e: unknown) => setLoadError(errorText(e)),
+      (e: unknown) => newest() && setLoadError(errorText(e)),
     );
-  }, [client]);
+  }, [client, ask]);
+  useEffect(load, [load]);
+  useSourceChanges(settingsEvent, load);
 
   async function pick(n: number, undoTo?: number) {
     setBusy(true);
     setError("");
     try {
       const was = level;
-      setLevel((await client.call("access-level", { body: { level: n } })).level);
+      const picked = await client.call("access-level", { body: { level: n } });
+      ask(); // a read asked for before this must not bring the old level back
+      setLevel(picked.level);
       if (undoTo === undefined && was !== null) toast(levelChangedMessage(n), () => void pick(was, was));
       // Narrowing keeps what you allowed by hand: say how many stay readable.
       const grants = was !== null && n < was ? await client.call("grants").catch(() => null) : null;

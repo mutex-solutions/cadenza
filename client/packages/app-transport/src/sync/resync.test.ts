@@ -22,7 +22,7 @@ function restartable(inner: typeof fetch) {
 }
 
 describe("SyncEngine catching up", () => {
-  it("says nothing for the first load of the stream, and tells when the stream opens again", async () => {
+  it("tells for the first load of a stream that starts fresh, and again when the stream opens again", async () => {
     const f = fakeFetch(threads);
     const onResync = vi.fn();
     const sync = new SyncEngine({
@@ -37,14 +37,14 @@ describe("SyncEngine catching up", () => {
     es.emit("ready");
     await flush();
     expect(sync.getState().ready).toBe(true);
-    expect(onResync).not.toHaveBeenCalled();
+    expect(onResync).toHaveBeenCalledTimes(1);
 
     // The server went away and came back before the browser gave up: the same stream opens again.
     es.onerror?.({} as never);
     es.emit("open");
     es.emit("ready");
     await flush();
-    expect(onResync).toHaveBeenCalledTimes(1);
+    expect(onResync).toHaveBeenCalledTimes(2);
     sync.stop();
   });
 
@@ -66,6 +66,7 @@ describe("SyncEngine catching up", () => {
     es.emit("ready");
     await flush();
     expect(sync.getState().connection).toBe("live");
+    onResync.mockClear();
 
     server.down = true;
     for (let i = 0; i < 3; i++) es.onerror?.({} as never);
@@ -157,13 +158,15 @@ describe("SyncEngine catching up", () => {
       onResync,
     });
     await sync.start();
+    await flush(10);
+    expect(onResync).toHaveBeenCalledTimes(1);
     await flush(1500);
     expect(onEvent).toHaveBeenCalledTimes(1);
-    expect(onResync).not.toHaveBeenCalled();
+    expect(onResync).toHaveBeenCalledTimes(1);
     sync.stop();
   });
 
-  it("starts quiet again after stop and start", async () => {
+  it("tells again after stop and start: nothing was followed in between", async () => {
     const f = fakeFetch(threads);
     const onResync = vi.fn();
     const sync = new SyncEngine({
@@ -179,7 +182,7 @@ describe("SyncEngine catching up", () => {
     await sync.start();
     FakeES.last!.emit("ready");
     await flush();
-    expect(onResync).not.toHaveBeenCalled();
+    expect(onResync).toHaveBeenCalledTimes(2);
     sync.stop();
   });
 
@@ -196,15 +199,68 @@ describe("SyncEngine catching up", () => {
     const es = FakeES.last!;
     es.emit("ready");
     await flush();
+    expect(seen).toEqual([undefined]);
     es.emit("change", ev(2, "access.changed"));
-    expect(seen).toEqual(["access.changed"]);
+    expect(seen).toEqual([undefined, "access.changed"]);
     es.emit("open");
     es.emit("ready");
     await flush();
-    expect(seen).toEqual(["access.changed", undefined]);
+    expect(seen).toEqual([undefined, "access.changed", undefined]);
     stop();
     es.emit("change", ev(3, "access.changed"));
-    expect(seen).toHaveLength(2);
+    expect(seen).toHaveLength(3);
+    sync.stop();
+  });
+
+  it("reads its own list but tells nobody when a stream that replays opens and no change follows", async () => {
+    const f = fakeFetch(threads);
+    const onResync = vi.fn();
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 3 } });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u), onResync });
+    await sync.start();
+    FakeES.last!.emit("ready");
+    await flush();
+    expect(sync.getState().inbox.map((t) => t.id)).toEqual(["t1"]);
+    expect(onResync).not.toHaveBeenCalled();
+    sync.stop();
+  });
+
+  it("says nothing after the first opening of a stream that replays from the saved number: those changes come one by one", async () => {
+    const f = fakeFetch(threads);
+    const onResync = vi.fn();
+    const onEvent = vi.fn();
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 3 } });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage,
+      eventSource: (u) => new FakeES(u),
+      onEvent,
+      onResync,
+    });
+    await sync.start();
+    expect(FakeES.urls).toEqual(["/api/v1/events/stream?after=3"]);
+    FakeES.last!.emit("open");
+    FakeES.last!.emit("change", ev(4, "thread.created", "t2"), "4");
+    await flush();
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onResync).not.toHaveBeenCalled();
+    sync.stop();
+  });
+
+  it("tells after the first poll of a server that has changes: one may have come after a screen read", async () => {
+    const f = fakeFetch({ ...threads, "GET /api/v1/events": () => ({ body: { events: [], last: 7 } }) });
+    const onResync = vi.fn();
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: null,
+      pollMs: 1000,
+      onResync,
+    });
+    await sync.start();
+    await flush(10);
+    expect(sync.getState().cursor).toBe(7);
+    expect(onResync).toHaveBeenCalledTimes(1);
     sync.stop();
   });
 });

@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
+import { newestOnly, settingsEvent } from "@cadenza/app-state";
 import type { ArtifactAccess, Machine, Session } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Sheet } from "../../ui/Sheet";
 import { CellGroup } from "../../ui/CellGroup";
 import { SheetItem } from "../../ui/SheetItem";
+import { useSourceChanges } from "../sources/useSourceChanges";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { MONO, useTheme } from "../../theme";
 import { AccessGrants, type AccessOf } from "./AccessGrants";
@@ -32,31 +34,46 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
     .find((x) => x.id === props.id);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!props.id) return;
-    setAccess(null);
-    setError("");
-    const id = props.id;
-    Promise.all([
-      client.call("artifact-access", { params: { id } }),
-      client.call("machines"),
-      client.call("sessions").catch(() => null),
-      client.call("access").catch(() => null),
-    ]).then(
-      ([a, m, s, l]) => {
+  const [ask] = useState(newestOnly);
+  /** Reads who can read it. An answer or failure that a newer read has overtaken is dropped. */
+  const read = useCallback(
+    async (id: string): Promise<ArtifactAccess | undefined> => {
+      const newest = ask();
+      try {
+        const [a, m, s, l] = await Promise.all([
+          client.call("artifact-access", { params: { id } }),
+          client.call("machines"),
+          client.call("sessions").catch(() => null),
+          client.call("access").catch(() => null),
+        ]);
+        if (!newest()) return undefined;
         setAccess(a);
         setMachines(m.machines);
         setSessions(s?.sessions ?? []);
         setLevel(l?.level);
-      },
-      (err: unknown) => setError(errorText(err)),
-    );
-  }, [client, props.id]);
+        return a;
+      } catch (err) {
+        if (newest()) throw err;
+      }
+    },
+    [client, ask],
+  );
+  useEffect(() => {
+    if (!props.id) return;
+    setAccess(null);
+    setError("");
+    read(props.id).catch((err: unknown) => setError(errorText(err)));
+  }, [read, props.id]);
+  useSourceChanges(settingsEvent, () => {
+    // What shows stays when this fails: nobody asked for it.
+    if (props.id) read(props.id).catch(() => undefined);
+  });
 
   async function set(rule: string, machine_id?: string, hidden = access?.hidden ?? false) {
     if (!props.id) return;
     try {
       await client.call("artifact-access-set", { params: { id: props.id }, body: { rule, machine_id, hidden } });
+      ask(); // a read asked for before this must not bring the old rule back
       setAccess((a) => a && { ...a, rule, machine_id, hidden });
       toast("Saved");
     } catch (err) {
@@ -65,9 +82,8 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
   }
 
   const reload = async (): Promise<ArtifactAccess> => {
-    const now = await client.call("artifact-access", { params: { id: props.id ?? "" } });
-    setAccess(now);
-    return now;
+    const id = props.id ?? "";
+    return (await read(id)) ?? client.call("artifact-access", { params: { id } });
   };
   const a = access;
   return (

@@ -27,7 +27,7 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
         return link;
       },
       upload: (files) => home.uploadTo(scope.client, files),
-      onChange: (f) => scope.sync.onChange((e) => e && f(e)),
+      onChange: (f) => scope.sync.onChange(f),
       unauthorized: { handler: () => {} },
     };
   }, [home, scope]);

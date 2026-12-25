@@ -26,8 +26,8 @@ export interface Services {
   upload: (files: File[]) => Promise<FileRef[]>;
   /** The same, to another server. */
   uploadTo: (client: Client, files: File[]) => Promise<FileRef[]>;
-  /** Subscribe to every change from the server (e.g. machines page). */
-  onChange: (f: (e: ChangeEvent) => void) => () => void;
+  /** Subscribe to every change from the server (e.g. machines page); none is given when some may have been missed. */
+  onChange: (f: (e?: ChangeEvent) => void) => () => void;
   /** Set by the app shell: called when the server says we're not logged in. */
   unauthorized: { handler: () => void };
   /** The other servers shown next to this one. */
@@ -65,7 +65,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),
   });
-  const changeListeners = new Set<(e: ChangeEvent) => void>();
+  const changeListeners = new Set<(e?: ChangeEvent) => void>();
   const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
   const es =
     o.eventSource !== undefined
@@ -84,7 +84,10 @@ export function createServices(o: ServiceOptions = {}): Services {
       if (gone) toaster.show(gone);
       for (const f of changeListeners) f(e);
     },
-    onResync: () => library.changed(),
+    onResync: () => {
+      library.changed();
+      for (const f of changeListeners) f();
+    },
   });
   const toaster = new Toaster();
   const sources = new SourceRegistry({

@@ -66,3 +66,24 @@ it.each([
   expect(result.current.updateFor?.url).toBe(needed ? url : undefined);
   expect(result.current.modes).toEqual(url === HOSTED_URL ? {} : { [source.id]: "Public" });
 });
+
+it("tells who follows a source when its first read of the changes may have missed some", async () => {
+  let answer = () => {};
+  const asked = new Promise<void>((go) => (answer = go));
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (u) => {
+    const path = new URL(String(u)).pathname;
+    if (path === "/api/v1/events") return asked.then(() => Response.json({ events: [], last: 7 }));
+    if (path === "/api/v1/threads") return Response.json({ threads: [] });
+    throw new TypeError("no network");
+  });
+  const tokens = { [HOME.id]: { kind: "password", token: "home-token" } };
+  const store = { load: async () => ({ sources: [HOME], tokens }), getDevice: async () => null } as unknown as SourceStore;
+  const disk = fakeDisk();
+  const diskOf = () => disk;
+  const { result } = await renderHook(() => useSources(store, diskOf));
+  const told = jest.fn();
+  result.current.onChange(told);
+  answer();
+  await waitFor(() => expect(told.mock.calls).toEqual([[HOME.id, undefined]]));
+  result.current.conns[HOME.id]?.sync.stop();
+});

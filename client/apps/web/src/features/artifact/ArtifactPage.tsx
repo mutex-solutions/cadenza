@@ -346,7 +346,16 @@ export default function ArtifactPage({ id }: { id: string }) {
           }}
           onRefused={notify.changed}
         />
-        <Reading view={view} shown={shown} onRound={setRound} access={access} agent={agent} notify={notify} keys={!dialog} attempt={attempt} />
+        <Reading
+          view={view}
+          shown={shown}
+          onRound={setRound}
+          access={access}
+          agent={agent}
+          notify={notify}
+          keys={!dialog}
+          attempt={attempt}
+        />
       </div>
       <ArtifactDialogs
         open={dialog}

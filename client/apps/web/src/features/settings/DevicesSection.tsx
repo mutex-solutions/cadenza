@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { byClientKind, timeAgo } from "@cadenza/app-state";
+import { byClientKind, newestOnly, timeAgo } from "@cadenza/app-state";
 import { goneIsDone } from "@cadenza/app-transport";
 import type { TrustedDevice } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -22,21 +22,24 @@ export function DevicesSection({ say }: { say: Say }) {
   const [devices, setDevices] = useState<TrustedDevice[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [connecting, setConnecting] = useState(false);
+  const [ask] = useState(newestOnly);
   const load = useCallback(() => {
+    const newest = ask();
     setError(null);
     client.call("trusted-devices").then(
-      (r) => setDevices(r.devices),
+      (r) => newest() && setDevices(r.devices),
       (e: unknown) => {
+        if (!newest()) return;
         setDevices(null);
         setError(e);
       },
     );
-  }, [client]);
+  }, [client, ask]);
   useEffect(() => {
     load();
     // Another tab or phone may approve or remove one too.
     return onChange((e) => {
-      if (e.kind === "device.changed") load();
+      if (!e || e.kind === "device.changed") load();
     });
   }, [load, onChange]);
   // An approved device joins the list when it collects its approval, a moment later: ask again until it is there.

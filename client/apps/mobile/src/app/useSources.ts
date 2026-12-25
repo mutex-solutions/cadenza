@@ -41,8 +41,8 @@ export interface Sources {
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
   signOut(id: string): Promise<void>;
-  /** Calls f with each change on a source and the event's kind; returns the unsubscribe. */
-  onChange(f: (id: string, kind: string) => void): () => void;
+  /** Calls f with each change on a source and the event's kind, or no kind when changes may have been missed; returns the unsubscribe. */
+  onChange(f: (id: string, kind?: string) => void): () => void;
 }
 
 /**
@@ -162,7 +162,10 @@ function useConnections(
           void libraryRef.current?.reload(id);
           changes.notify(id, kind);
         },
-        onResync: (id) => void libraryRef.current?.reload(id),
+        onResync: (id) => {
+          void libraryRef.current?.reload(id);
+          changes.notify(id);
+        },
         disk: diskOf,
       });
     }
@@ -199,11 +202,11 @@ function useLibraryStore(
 }
 
 function useChangeListeners() {
-  const [listeners] = useState(() => new Set<(id: string, kind: string) => void>());
+  const [listeners] = useState(() => new Set<(id: string, kind?: string) => void>());
   return useMemo(
     () => ({
-      notify: (id: string, kind: string) => listeners.forEach((f) => f(id, kind)),
-      onChange: (f: (id: string, kind: string) => void) => {
+      notify: (id: string, kind?: string) => listeners.forEach((f) => f(id, kind)),
+      onChange: (f: (id: string, kind?: string) => void) => {
         listeners.add(f);
         return () => void listeners.delete(f);
       },

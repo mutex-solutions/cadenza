@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { grantRemovedMessage, groupGrants, levelTitle, SettingsStore } from "@cadenza/app-state";
+import { grantRemovedMessage, groupGrants, levelTitle, settingsEvent, SettingsStore } from "@cadenza/app-state";
 import type { Grant } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -9,6 +9,7 @@ import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
+import { useSourceChanges } from "../sources/useSourceChanges";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 
@@ -25,6 +26,9 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
     if (props.visible) void store.load();
     setRemoved(null);
   }, [store, props.visible]);
+  useSourceChanges(settingsEvent, () => {
+    if (props.visible) void store.reload();
+  });
 
   async function remove(g: Grant, title: string) {
     setError("");

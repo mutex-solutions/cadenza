@@ -1,6 +1,7 @@
 /** The offline copy the sync engine keeps in storage: the inbox, recent threads and the cursor. */
 import type { ThreadSummary, ThreadView } from "../api.gen.ts";
 import type { KV } from "../storage.ts";
+import type { SyncState } from "./types.ts";
 
 export interface SavedCopy {
   v: 1;
@@ -17,6 +18,22 @@ const CACHE_KEY = "sync:v1";
 export async function loadSavedCopy(storage: KV): Promise<SavedCopy | undefined> {
   const saved = await storage.get<SavedCopy>(CACHE_KEY).catch(() => undefined);
   return saved && saved.v === 1 ? saved : undefined;
+}
+
+/**
+ * The saved threads and their order, under what the screens show already. A thread opened while the copy was read (a
+ * tapped notification) may have its answer: the older copy must not undo it, or its screen waits forever.
+ */
+export function underWhatShows(
+  saved: SavedCopy,
+  order: readonly string[],
+  { threads, unavailable }: Pick<SyncState, "threads" | "unavailable">,
+): Pick<SavedCopy, "order" | "threads"> {
+  const copied = Object.entries(saved.threads).filter(([id]) => !unavailable[id]);
+  return {
+    order: [...new Set([...order, ...(saved.order ?? [])])].filter((id) => !unavailable[id]),
+    threads: { ...Object.fromEntries(copied), ...threads },
+  };
 }
 
 /** Writes the saved copy; a failed write only costs the next cold start. */

@@ -384,6 +384,29 @@ describe("LibraryScreen share requests", () => {
     await waitFor(() => expect(shared(call)).toBe(3));
   });
 
+  it("loads again when changes may have been missed", async () => {
+    const shared = (c: { mock: { calls: unknown[][] } }) => c.mock.calls.filter((x) => x[0] === "shared").length;
+    let list: unknown[] = [];
+    const { call, change } = await withRequests({ shared: () => ({ items: list }) });
+    await waitFor(() => expect(shared(call)).toBe(1));
+    list = [request];
+    change("home");
+    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+  });
+
+  it("keeps a new request when the first, older answer comes last", async () => {
+    let late = () => {};
+    let asked = 0;
+    const { change } = await withRequests({
+      shared: () => (++asked > 1 ? { items: [request] } : new Promise((go) => (late = () => go({ items: [] })))),
+    });
+    await waitFor(() => expect(asked).toBe(1));
+    change("home");
+    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    await act(async () => late());
+    expect(screen.queryByText("Alex Le wants to share a post")).toBeTruthy();
+  });
+
   it("says when the requests didn't load", async () => {
     await withRequests({ shared: new Error("can't reach home") });
     expect(await screen.findByText("Can't reach home.")).toBeTruthy();

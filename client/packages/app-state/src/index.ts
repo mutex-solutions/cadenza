@@ -135,6 +135,7 @@ export {
   shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
+export { newestOnly } from "./newestOnly.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
 export type { VisibleSettings } from "./settings/visible.ts";

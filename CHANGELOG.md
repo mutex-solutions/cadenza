@@ -225,6 +225,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Web and phone: what an agent posted in the first moments after you opened the app shows without a reload. The same
+  goes for settings, share requests, signed-in devices and who can read an artifact, also when more is posted or one
+  artifact can't be read in those moments.
+- Web and phone: an artifact that got a new version or an answer while it was opening shows it without a reload.
+- Phone: settings and **Who can read this** follow changes made elsewhere while they are open, as on the web.
 - A long title with accents, such as a Vietnamese one, can be published and sent: the limit of 200 counts characters, as
   for the artifact itself. The server that takes the copy needs this version.
 - **Allow** on an agent's publish or send request sends the version the card names, by the number its tab has, and the

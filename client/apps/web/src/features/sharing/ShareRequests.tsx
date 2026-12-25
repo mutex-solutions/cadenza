@@ -1,6 +1,6 @@
 /** Share requests at the top of the library: nothing shows until you accept, and requests never notify. */
 import { useCallback, useEffect, useState } from "react";
-import { shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { newestOnly, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
@@ -12,19 +12,22 @@ export function ShareRequests() {
   const { client, onChange, toaster } = useServices();
   const [items, setItems] = useState<SharedItem[]>([]);
   const [error, setError] = useState<unknown>(null);
+  const [ask] = useState(newestOnly);
   const load = useCallback(() => {
+    const newest = ask();
     client.call("shared", { query: {} }).then(
       (r) => {
+        if (!newest()) return;
         setError(null);
         setItems(shareRequests(r.items));
       },
-      (e: unknown) => setError(e),
+      (e: unknown) => newest() && setError(e),
     );
-  }, [client]);
+  }, [client, ask]);
   useEffect(() => {
     load();
     return onChange((e) => {
-      if (shareEvent(e.kind)) load();
+      if (!e || shareEvent(e.kind)) load();
     });
   }, [load, onChange]);
   const answered = (item: SharedItem, decision: string) => {

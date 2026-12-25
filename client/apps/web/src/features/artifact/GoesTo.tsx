@@ -16,7 +16,7 @@ export interface Goes {
   pick: (session: string) => void;
 }
 
-export function goesTo(to: AgentRef | undefined, access: AccessData): Recipient | undefined {
+function goesTo(to: AgentRef | undefined, access: AccessData): Recipient | undefined {
   return recipient(to, access.access);
 }
 
