@@ -61,6 +61,12 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 			return s.wireOf(ctx, first, err)
 		}
 	}
+	return s.sendNew(ctx, m, to)
+}
+
+// sendNew sends a copy that no earlier call of the same send made. The
+// caller holds the claim on the address.
+func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, error) {
 	if m.in.HostID != "" {
 		return s.sendRemote(ctx, m)
 	}
