@@ -11,7 +11,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   links between pages, folded parts, Back to the exact place, an address for every page, and pins that name their page.
 - Phone: when an agent asks to edit an artifact or a canvas of yours, you choose **Allow editing**, **View only** or
   **Don't allow**. **Who can read this** lists who can edit and who can view, and lets you change it. The request
-  says when a public link or a copy you sent updates by itself.
+  says when a public link or a copy you sent updates by itself. After **Remove**, **Undo** is in the same place.
 - Phone: each version says who made it, and each answer or comment says which agent gets it. When that agent is gone, you
   pick another one; nothing is sent until you do. A review whose agent is gone can be dismissed. On your own canvas,
   **Reply** and **Comment** show only for a version an agent made.
@@ -169,6 +169,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: your **Don't allow** to an agent that asked to edit stays when you change the access level.
 - With private titles on, the official phone app's alert for a new version says "An agent posted work or wants your OK",
   also when an agent changed your canvas. It used to say that the agent wants your OK.
+- The notification for a request, and its switch in Settings, say that an agent wants to read, edit or publish something.
+- Phone: **Comment on a part** shows only on a version that has a part to pick, not on one that is only text.
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
 - CLI: `cadenza <command> --help` explains every flag and has notes on what goes wrong most. `--json`, `--session`,
   `--agent-name` and `--server` also work before the command.

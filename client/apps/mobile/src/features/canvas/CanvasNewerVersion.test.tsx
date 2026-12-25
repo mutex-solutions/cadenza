@@ -106,10 +106,11 @@ describe("CanvasScreen", () => {
       expect(state.draft).toBeUndefined();
     });
 
-    it("Use this text: the next Publish adds it after the other version", async () => {
+    it("Use this text: version 1 is not called the published one, and Publish adds it after the other", async () => {
       const { versions, state, shell } = await asked();
       await fireEvent.press(screen.getByText("Use this text"));
       await waitFor(() => expect(state.draft?.base_version).toBe(2));
+      expect(screen.queryByText(/Published version 1/)).toBeNull();
       expect(screen.queryByTestId("canvas-conflict")).toBeNull();
       await publish();
       await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));

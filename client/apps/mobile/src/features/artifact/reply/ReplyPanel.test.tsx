@@ -8,6 +8,7 @@ import { uploadFiles } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { pickPhotos } from "../../../native/photos";
 import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../../../test/artifact";
+import { EditorsContext } from "../Recipient";
 import { ReplyPanel } from "./ReplyPanel";
 
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
@@ -197,6 +198,27 @@ describe("ReplyPanel", () => {
     await fireEvent.press(btn("Dismiss"));
     expect(s.client.call).toHaveBeenCalledWith("dismiss", { params: { id: "q1" } });
     expect(s.props.onSent).toHaveBeenCalledTimes(2);
+  });
+  it("sends an answer with a photo to the agent you picked when the asker is gone", async () => {
+    const codex = { session_id: "s_c0de11", agent: "codex", machine: "vm-03", by: "grant" };
+    const access = { artifact_id: "t1", rule: "follow", hidden: false, readers: 1, grants: [], editors: [codex] };
+    const file = { sha256: "s1", size: 3, type: "image/webp", name: "shot.webp" };
+    pick.mockResolvedValue([{ data: new Blob(["img"]), name: "shot.webp", type: "image/webp" }]);
+    upload.mockResolvedValue([file]);
+    const s = setup(
+      aView({ questions: [aQuestion({ asked_by: { session_id: "s_90ne", agent: "gemini", machine: "desk", ended: true } })] }),
+    );
+    await renderInApp(<EditorsContext.Provider value={{ access, reload: () => undefined }}>{s.ui}</EditorsContext.Provider>, s);
+    await fireEvent.press(screen.getByRole("radio", { name: "Blue" }));
+    await fireEvent.press(screen.getAllByRole("button", { name: "Add photo" })[0]!);
+    expect(await screen.findByText("1 attached")).toBeTruthy();
+    expect(btn("Send answer")).toBeDisabled();
+    await fireEvent.press(btn("Send to Codex on vm-03"));
+    await fireEvent.press(btn("Send answer"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { choice: "Blue", text: undefined, files: [file], session_id: codex.session_id },
+    });
   });
   it("shows a failed send", async () => {
     const s = setup(aView());

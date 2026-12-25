@@ -3,7 +3,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { screenReaderProblems } from "../../test/a11y";
-import { aSession, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { aSession, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { AccessSheet } from "./AccessSheet";
 
 const CODEX = aSession({ id: "s_c0de11", agent: "codex", machine: "vm-03", machine_id: "m2" });
@@ -28,6 +28,8 @@ function setup(
     wait?: Promise<unknown>;
     copies?: object[];
     failEdit?: boolean;
+    afterRule?: object;
+    noLevel?: boolean;
   } = {},
 ) {
   let grants = (opts.grants ?? [grant()]) as unknown as ArtifactAccess["grants"];
@@ -37,8 +39,14 @@ function setup(
     "artifact-copies": async () => (await opts.wait, { copies: opts.copies ?? [] }),
     machines: () => ({ machines: [{ id: "m2", name: "vm-03", created_at: 0, last_seen_at: 0, sessions: 1 }] }),
     sessions: () => ({ sessions: [CODEX] }),
-    "artifact-access-set": () => ({}),
-    access: () => ({ level: opts.level ?? 1 }),
+    "artifact-access-set": (o) => {
+      extra = { ...extra, ...(o as { body: object }).body, ...opts.afterRule };
+      return {};
+    },
+    access: () => {
+      if (opts.noLevel) throw new Error("Offline");
+      return { level: opts.level ?? 1 };
+    },
     "grant-edit": (o) => {
       if (opts.failEdit) throw new Error("Offline");
       grants = grants.map((g) => ({ ...g, ...(o as { body: object }).body }));
@@ -50,9 +58,15 @@ function setup(
     },
     "grant-add": () => ({}),
   });
-  const s = { client, shell: fakeShell() };
-  return { ...s, show: (artifact?: object) => renderInApp(<AccessSheet id="t1" artifact={artifact} onClose={jest.fn()} />, s) };
+  const s = { client, shell: fakeShell(), sync: fakeSync() };
+  /** Another device changed something: the server answers with it, and says so. */
+  const elsewhere = async (now: object, kind = "access.changed") => {
+    extra = { ...extra, ...now };
+    await act(async () => s.sync.onChange.mock.calls.forEach(([hear]) => hear({ seq: 1, at: 1, kind, thread: "t1" })));
+  };
+  return { ...s, elsewhere, show: (artifact?: object) => renderInApp(<AccessSheet id="t1" artifact={artifact} onClose={jest.fn()} />, s) };
 }
+const bySetting = (session_id: string, agent: string) => ({ session_id, agent, machine: "vm-03", by: "setting" });
 const editing = () => screen.findByRole("switch", { name: "Can edit, Codex · c0de" });
 
 describe("who can edit", () => {
@@ -148,5 +162,74 @@ describe("who can edit", () => {
         body: { artifact_id: "t1", scope: "session", subject_id: CODEX.id, can_edit: true },
       }),
     );
+  });
+  it("puts who edits by the setting last, and tells two sessions of one agent apart", async () => {
+    await setup({ access: { editors: [bySetting("s_aaaa1", "claude-code"), bySetting("s_bbbb2", "claude-code")] } }).show({
+      kind: "agent",
+    });
+    const rows = await screen.findAllByTestId("access-by-setting");
+    expect(rows).toHaveLength(2);
+    expect(screen.queryByText("Claude Code on vm-03")).toBeNull();
+    // What can be changed comes before them.
+    const shown = JSON.stringify(screen.toJSON());
+    for (const first of ["Remove Codex · c0de", "Give access"])
+      expect(shown.indexOf(first)).toBeLessThan(shown.indexOf("agents edit each other"));
+  });
+  it("another rule drops the sessions that could edit only by the setting", async () => {
+    const s = setup({ access: { rule: "agents", editors: [bySetting("s_9e11", "gemini")] }, afterRule: { editors: [] } });
+    await s.show({ kind: "agent" });
+    expect(await screen.findByTestId("access-by-setting")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Only you/ }));
+    await waitFor(() => expect(screen.queryByTestId("access-by-setting")).toBeNull());
+    expect(screen.getByRole("radio", { name: /^Only you/ }).props.accessibilityState.checked).toBe(true);
+  });
+  it.each(["access.changed", "access.level"])("follows a change on another device while it is open (%s)", async (kind) => {
+    const s = setup({ access: { rule: "agents", editors: [bySetting("s_9e11", "gemini")] } });
+    await s.show({ kind: "agent" });
+    expect(await screen.findByTestId("access-by-setting")).toBeTruthy();
+    await s.elsewhere({ rule: "owner", editors: [] }, kind);
+    expect(screen.queryByTestId("access-by-setting")).toBeNull();
+    expect(screen.getByRole("radio", { name: /^Only you/ }).props.accessibilityState.checked).toBe(true);
+  });
+  it("shows the latest answer when an earlier one comes in after it", async () => {
+    const s = setup({ access: { rule: "agents", editors: [bySetting("s_9e11", "gemini")] } });
+    await s.show({ kind: "agent" });
+    await screen.findByTestId("access-by-setting");
+    const call = s.client.call.getMockImplementation()!;
+    let late!: () => void;
+    s.client.call.mockImplementationOnce(async (name, o) => {
+      const then = await call(name, o);
+      await new Promise<void>((r) => (late = r));
+      return then;
+    });
+    await s.elsewhere({});
+    await s.elsewhere({ rule: "owner", editors: [] });
+    await act(async () => late());
+    expect(screen.queryByTestId("access-by-setting")).toBeNull();
+  });
+  it("without your level, Remove still says what the rule allows", async () => {
+    const s = setup({ access: { rule: "agents" }, noLevel: true });
+    await s.show({ kind: "agent" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Remove Codex · c0de" }));
+    expect(await screen.findByText("Codex can still read this: all your agents can.")).toBeTruthy();
+    expect(s.shell.toast).toHaveBeenCalledWith("Codex · c0de removed", expect.any(Function));
+  });
+  it.each([
+    ["your level isn't known", { noLevel: true }, "Codex · c0de"],
+    ["a whole computer is removed", { grants: [grant({ scope: "machine", subject_id: "m2", can_edit: false })] }, "Agents on vm-03"],
+  ])("doesn't say that nothing can read this now when %s", async (_, opts, name) => {
+    const s = setup(opts);
+    await s.show({ kind: "agent" });
+    await fireEvent.press(await screen.findByRole("button", { name: `Remove ${name}` }));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith(`${name} removed`, expect.any(Function)));
+  });
+  it("offers Undo after Remove in the sheet, where the message can't be seen", async () => {
+    const s = setup();
+    await s.show({ kind: "agent" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Remove Codex · c0de" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Undo, give Codex · c0de access again" }));
+    const body = { artifact_id: "t1", scope: "session", subject_id: CODEX.id, can_edit: true };
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("grant-add", { body }));
+    await waitFor(() => expect(screen.queryByTestId("removed")).toBeNull());
   });
 });

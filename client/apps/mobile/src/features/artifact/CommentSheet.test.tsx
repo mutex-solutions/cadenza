@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
 import type { PostView } from "@cadenza/app-transport/api";
 import { CommentSheet } from "./CommentSheet";
 import { EditorsContext } from "./Recipient";
@@ -58,21 +58,52 @@ describe("CommentSheet", () => {
       </EditorsContext.Provider>
     );
     const send = async () => {
+      client.call.mockClear();
       await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
       await fireEvent.press(screen.getByTestId("comment-send"));
       await waitFor(() => expect(client.call).toHaveBeenCalled());
-      return (client.call.mock.lastCall?.[1] as { body: { session_id?: string } }).body.session_id;
+      expect(client.call.mock.calls).toEqual([
+        ["add-reply", { body: { post_id: "p1", kind: "comment", text: "Shorter", spot: target.spot, session_id: maker.session_id } }],
+      ]);
     };
     const first = await renderInApp(ui(maker), { client, shell });
     expect(screen.getByText("Goes to Claude Code on laptop")).toBeTruthy();
-    expect(await send()).toBe("s_ma4e");
+    await send();
     await first.unmount();
     await renderInApp(ui({ ...codex, ended: true }), { client, shell });
     expect(screen.getByText("Codex on vm-03 is gone. Send to:")).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
     expect(screen.getByTestId("comment-send")).toBeDisabled();
     await fireEvent.press(screen.getByRole("button", { name: "Send to Claude Code on laptop" }));
-    expect(await send()).toBe("s_ma4e");
+    await send();
     expect(shell.toast).toHaveBeenLastCalledWith("Comment sent to Claude Code on laptop");
+  });
+  it("asks again who gets the next comment, also when the agent that is gone has the same name", async () => {
+    const codex = { session_id: "s_c0de", agent: "codex", machine: "vm-03", by: "setting" };
+    const access = { artifact_id: "t1", rule: "agents", hidden: false, readers: 1, grants: [], editors: [codex] };
+    const gone = (id: string) =>
+      ({ id, attachments: [], made_by: { kind: "agent", session_id: `s_${id}`, agent: "gemini", machine: "desk", ended: true } }) as unknown as PostView;
+    const opts = { client: fakeClient(), shell: fakeShell() };
+    const ui = (id?: string) =>
+      inApp(
+        <EditorsContext.Provider value={{ access, reload: () => undefined }}>
+          <CommentSheet
+            target={id ? { postId: id, spot: { attachment: 0, block: "x" } } : null}
+            post={id ? gone(id) : undefined}
+            agent="Gemini"
+            onClose={jest.fn()}
+            onSent={jest.fn()}
+          />
+        </EditorsContext.Provider>,
+        opts,
+      );
+    const root = await render(ui("p1"));
+    await fireEvent.press(screen.getByRole("button", { name: "Send to Codex on vm-03" }));
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "First");
+    expect(screen.getByTestId("comment-send")).toBeEnabled();
+    await root.rerender(ui());
+    await root.rerender(ui("p2"));
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Second");
+    expect(screen.getByTestId("comment-send")).toBeDisabled();
   });
 });

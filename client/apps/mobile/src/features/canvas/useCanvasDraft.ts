@@ -327,6 +327,16 @@ function useSaveOnLeaving(flush: () => Promise<void>, shelve: () => void, keep: 
   return open;
 }
 
+/** The published version the text began with; 0 when there is none, or when another version or draft came since. */
+function usePublished(hold: DraftHold) {
+  const [published, setPublished] = useState(0);
+  const { question } = hold;
+  useEffect(() => {
+    if (question) setPublished(0);
+  }, [question]);
+  return [published, setPublished] as const;
+}
+
 /**
  * Hears of a version added while the editor is open, or since the draft in it was begun: a text nobody wrote on yet is
  * replaced by the new one, and onShown says so; written text becomes a question. Publish looks again by itself.
@@ -433,7 +443,7 @@ export function useCanvasDraft(
   const [kept] = useState(() => unsavedCanvases.take(owner, draftKey(start.draftId, start.artifactId), client));
   const [slot] = useState(() => kept?.slot ?? unsavedCanvases.slot());
   const [hold] = useState(() => kept?.hold ?? new DraftHold(client, start.artifactId, randomBytes));
-  const [published, setPublished] = useState(0);
+  const [published, setPublished] = usePublished(hold);
   const saving = useSaving(hold, { owner, slot, artifactId: start.artifactId, sync });
   const { content, shown, latest, saved, error, setError, stopped } = saving;
   const { show, change, flush, shelve } = saving;

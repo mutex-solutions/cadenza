@@ -20,6 +20,12 @@ describe("notification settings", () => {
     expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at, or changes your canvas.");
   });
 
+  it("says that the request switch also covers an agent that wants to edit", () => {
+    const words = "wants to read, edit or publish something of yours";
+    expect(KIND_SWITCHES.find((k) => k.key === "request")?.label).toBe(`When an agent ${words}`);
+    expect(relayNotification({ kind: "request" }).title).toBe(`An agent ${words}`);
+  });
+
   it("default to every kind with private titles on and quiet hours off", () => {
     expect(KIND_SWITCHES.every((k) => D[k.key])).toBe(true);
     expect(D.private_titles).toBe(true);

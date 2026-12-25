@@ -55,7 +55,7 @@ func TestAccessRequestNotifiesOnce(t *testing.T) {
 // artifact with the request; never the artifact's title or the reason.
 func checkRequestMessage(t *testing.T, m notify.Message, artifact, request string) {
 	t.Helper()
-	if m.Title != "Claude Code wants to read or publish something of yours · macbook" || m.Body != "Open the request to answer." ||
+	if m.Title != "Claude Code wants to read, edit or publish something of yours · macbook" || m.Body != "Open the request to answer." ||
 		m.URL != "/a/"+artifact || m.Kind != notifydomain.KindRequest || m.Data["request"] != request {
 		t.Fatalf("request notification %+v", m)
 	}
@@ -140,7 +140,7 @@ func TestPublishRequestNamesTheAgentThatAsks(t *testing.T) {
 		t.Fatalf("one notification for each request: %+v", msgs)
 	}
 	for _, m := range msgs {
-		if m.Title != "Claude Code wants to read or publish something of yours · macbook" {
+		if m.Title != "Claude Code wants to read, edit or publish something of yours · macbook" {
 			t.Errorf("the notification says %q, want the agent on macbook", m.Title)
 		}
 	}

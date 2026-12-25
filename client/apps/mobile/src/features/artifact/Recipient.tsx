@@ -53,18 +53,19 @@ export function useEditors(view: ThreadView | undefined): Editors {
 
 /**
  * Who gets what is written, worked out by one of the shared rules (an answer, a correction or a comment). When that
- * agent can't, nothing is sent until you pick another.
+ * agent can't, nothing is sent until you pick another. A pick holds only while about stays the same: a box that stays
+ * mounted passes what is written about now.
  */
-export function useRecipient(rule: (access: ArtifactAccess | undefined) => Recipient | undefined) {
+export function useRecipient(rule: (access: ArtifactAccess | undefined) => Recipient | undefined, about?: unknown) {
   const { access, reload } = useContext(EditorsContext);
   // Picked for one agent that can't get it, not for the next one.
-  const [picked, setPicked] = useState<{ insteadOf: string; id: string }>();
+  const [picked, setPicked] = useState<{ about: unknown; insteadOf: string; id: string }>();
   const who = rule(access);
-  const other = who?.choices.find((c) => picked?.insteadOf === who.line && c.session_id === picked.id);
+  const other = who?.choices.find((c) => picked?.about === about && picked?.insteadOf === who.line && c.session_id === picked.id);
   // The one on screen is always named, so that the server never gives it to another.
   const sessionId = who?.blocked ? other?.session_id : who?.session_id;
   return {
-    line: { who, sessionId, pick: (id: string) => who && setPicked({ insteadOf: who.line, id }) },
+    line: { who, sessionId, pick: (id: string) => who && setPicked({ about, insteadOf: who.line, id }) },
     /** The session to name in the call. None on a server that doesn't name its agents. */
     sessionId,
     /** The name of the one you picked: "Codex on vm-03". */

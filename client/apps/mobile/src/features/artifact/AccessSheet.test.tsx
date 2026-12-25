@@ -17,8 +17,9 @@ function setup(access: Partial<ArtifactAccess> = {}, opts: { failSet?: boolean; 
       return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0, ...access };
     },
     machines: () => ({ machines: MACHINES }),
-    "artifact-access-set": () => {
+    "artifact-access-set": (o) => {
       if (opts.failSet) throw new Error("Forbidden");
+      access = { ...access, ...(o as { body: object }).body };
       return {};
     },
   });

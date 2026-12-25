@@ -31,6 +31,7 @@ export {
   settingEditors,
   stillEditsLine,
   stillReadsLine,
+  surelyOut,
   versionBy,
   wantsEdit,
 } from "./artifact/editing.ts";

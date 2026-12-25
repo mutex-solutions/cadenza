@@ -6,7 +6,7 @@ package spec
 type NotificationSettings struct {
 	Question bool `json:"question"` // when an agent asks a question
 	Review   bool `json:"review"`   // when an agent wants your OK
-	Request  bool `json:"request"`  // when an agent wants to read or publish something of yours
+	Request  bool `json:"request"`  // when an agent wants to read, edit or publish something of yours
 	Publish  bool `json:"publish"`  // when an agent publishes something
 	// PrivateTitles keeps agent text off lock screens: notifications say
 	// "Claude Code asks a question", never what it wrote. On by default.

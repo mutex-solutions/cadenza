@@ -12,8 +12,9 @@ const CLAUDE = { session_id: "s_ma4e", agent: "claude-code", machine: "laptop" }
 const CODEX = { session_id: "s_c0de11", agent: "codex", machine: "vm-03" };
 const MAKES = { ...CLAUDE, ended: false, by: "maker" };
 const MAY = { ...CODEX, ended: false, by: "grant" };
-const post = (seq: number, made_by?: object) =>
-  ({ id: `p${seq}`, seq, title: "Plan", summary_html: "<p>x</p>", attachments: [], created_at: 1, made_by }) as unknown as PostView;
+const post = (seq: number, made_by?: object, attachments: object[] = []) =>
+  ({ id: `p${seq}`, seq, title: "Plan", summary_html: "<p>x</p>", attachments, created_at: 1, made_by }) as unknown as PostView;
+const TEXT = { kind: "markdown", content: "Plan" };
 const asked = (by: object | undefined, over: Partial<QuestionView> = {}) => ({ ...aQuestion(over), asked_by: by }) as QuestionView;
 
 /** An artifact Claude Code made and Codex may edit, unless editors says otherwise. */
@@ -56,13 +57,21 @@ describe("several agents on one artifact", () => {
     expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("v1 · you");
     expect(screen.getByTestId("artifact-meta")).toHaveTextContent(/^Canvas · version 1 of 2/);
   });
-  it("offers Reply and Comment on your canvas only for a version an agent made", async () => {
-    await show({ thread: aThread({ kind: "canvas" }), posts: [post(1, { kind: "owner" }), post(2, { kind: "agent", ...CODEX })] });
+  it("offers Reply and Comment on your own work only for a version an agent made", async () => {
+    const posts = [post(1, { kind: "owner" }, [TEXT]), post(2, { kind: "agent", ...CODEX }, [TEXT])];
+    await show({ thread: aThread({ kind: "canvas" }), posts });
     await fireEvent.press(screen.getByTestId("artifact-more"));
     expect(screen.getByRole("menuitem", { name: "Reply" })).toBeTruthy();
     expect(screen.getByTestId("menu-comment")).toBeTruthy();
     await fireEvent.press(screen.getByRole("tab", { name: /^Version 1/, includeHiddenElements: true }));
     expect(screen.queryByRole("menuitem", { name: "Reply" })).toBeNull();
+    expect(screen.queryByTestId("menu-comment")).toBeNull();
+  });
+  // A canvas's text is drawn outside the viewer: a tap on it picks nothing.
+  it("doesn't offer Comment on a part on a version that is only text", async () => {
+    await show({ thread: aThread({ kind: "canvas" }), posts: [post(1, { kind: "owner" }), post(2, { kind: "agent", ...CODEX })] });
+    await fireEvent.press(screen.getByTestId("artifact-more"));
+    expect(screen.getByRole("menuitem", { name: "Reply" })).toBeTruthy();
     expect(screen.queryByTestId("menu-comment")).toBeNull();
   });
   it("shows and asks nothing of it on a server before 0.3.4", async () => {

@@ -31,7 +31,7 @@ export function CommentSheet(props: {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
-  const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access) : undefined));
+  const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access) : undefined), props.target);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

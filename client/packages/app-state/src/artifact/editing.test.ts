@@ -17,6 +17,7 @@ import {
   settingEditors,
   stillEditsLine,
   stillReadsLine,
+  surelyOut,
   versionBy,
   wantsEdit,
 } from "./editing.ts";
@@ -127,6 +128,21 @@ describe("who can edit", () => {
     expect(stillReadsLine("s_near", access(), 2, names)).toBe(line);
     expect(stillReadsLine("s_near", access({ maker: { ...maker, session_id: "s_old" } }), 2, names)).toBe(line);
     expect(stillReadsLine("s_gone", access(), 4, names)).toBeUndefined();
+  });
+});
+
+describe("saying after Remove that a session can't read any more", () => {
+  it.each([
+    ["the level is known and keeps it out", access(), 1, "s_codex", true],
+    ["the level is not known", access(), undefined, "s_codex", false],
+    ["the level doesn't matter", access({ rule: "owner" }), undefined, "s_codex", true],
+    ["it is hidden from the level", access({ hidden: true }), undefined, "s_codex", true],
+    ["all your agents can, whatever the level", access({ rule: "agents" }), undefined, "s_codex", false],
+    ["the level opens it", access(), 3, "s_codex", false],
+    ["the server doesn't say who made it", access({ maker: undefined }), 3, "s_codex", false],
+    ["the session is not known", access({ rule: "owner" }), 1, "s_gone", false],
+  ])("%s", (_, a, level, id, sure) => {
+    expect(surelyOut(id, a, level, names)).toBe(sure);
   });
 });
 

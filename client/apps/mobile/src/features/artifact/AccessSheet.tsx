@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import { newestOnly, settingsEvent } from "@cadenza/app-state";
+import { settingsEvent } from "@cadenza/app-state";
 import type { ArtifactAccess, Machine, Session } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -23,7 +23,7 @@ const RULES = [
 /** Who can read or edit this artifact: its rule, and the permissions given beyond it. */
 export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onClose: () => void }) {
   const { colors } = useTheme();
-  const { client } = useApp();
+  const { client, sync } = useApp();
   const { toast } = useShell();
   const [access, setAccess] = useState<ArtifactAccess | null>(null);
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -33,63 +33,75 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
     .libs.flatMap((l) => l.items)
     .find((x) => x.id === props.id);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const turn = useRef(0);
 
-  const [ask] = useState(newestOnly);
-  /** Reads who can read it. An answer or failure that a newer read has overtaken is dropped. */
-  const read = useCallback(
-    async (id: string): Promise<ArtifactAccess | undefined> => {
-      const newest = ask();
-      try {
-        const [a, m, s, l] = await Promise.all([
-          client.call("artifact-access", { params: { id } }),
-          client.call("machines"),
-          client.call("sessions").catch(() => null),
-          client.call("access").catch(() => null),
-        ]);
-        if (!newest()) return undefined;
-        setAccess(a);
-        setMachines(m.machines);
-        setSessions(s?.sessions ?? []);
-        setLevel(l?.level);
-        return a;
-      } catch (err) {
-        if (newest()) throw err;
-      }
+  const forget = useCallback(() => void turn.current++, []);
+
+  /** Loads everything the sheet shows. An answer that a later load or another artifact overtook is not shown. */
+  const load = useCallback(
+    async (id: string): Promise<ArtifactAccess> => {
+      const mine = ++turn.current;
+      const [a, m, s, l] = await Promise.all([
+        client.call("artifact-access", { params: { id } }),
+        client.call("machines"),
+        client.call("sessions").catch(() => null),
+        client.call("access").catch(() => null),
+      ]);
+      if (mine !== turn.current) return a;
+      setAccess(a);
+      setMachines(m.machines);
+      setSessions((old) => s?.sessions ?? old);
+      setLevel(l?.level);
+      return a;
     },
-    [client, ask],
+    [client],
   );
+
   useEffect(() => {
-    if (!props.id) return;
+    if (!props.id) return undefined;
+    const id = props.id;
     setAccess(null);
     setError("");
-    read(props.id).catch((err: unknown) => setError(errorText(err)));
-  }, [read, props.id]);
+    setLoadError("");
+    load(id).catch((err: unknown) => setLoadError(errorText(err)));
+    // Another device or the setting changed who can read or edit; without an event the app was away and caught up.
+    const stop = sync.onChange((e) => {
+      if (!e || e.kind.startsWith("access.") || e.kind === "machine.changed") void load(id).catch(() => undefined);
+    });
+    return () => {
+      forget();
+      stop();
+    };
+  }, [load, forget, sync, props.id]);
+  // Changes that may have been missed, and changes on another source's screens, bring a new read as well.
   useSourceChanges(settingsEvent, () => {
-    // What shows stays when this fails: nobody asked for it.
-    if (props.id) read(props.id).catch(() => undefined);
+    if (props.id) load(props.id).catch(() => undefined);
   });
 
   async function set(rule: string, machine_id?: string, hidden = access?.hidden ?? false) {
     if (!props.id) return;
+    const id = props.id;
     try {
-      await client.call("artifact-access-set", { params: { id: props.id }, body: { rule, machine_id, hidden } });
-      ask(); // a read asked for before this must not bring the old rule back
-      setAccess((a) => a && { ...a, rule, machine_id, hidden });
-      toast("Saved");
+      await client.call("artifact-access-set", { params: { id }, body: { rule, machine_id, hidden } });
     } catch (err) {
       setError(errorText(err));
+      return;
     }
+    setError("");
+    toast("Saved");
+    // Another rule changes who can edit too. Until that is known, nobody is named who may have lost it.
+    setAccess((a) => a && { ...a, rule, machine_id, hidden, editors: a.editors?.filter((e) => e.by !== "setting") });
+    await load(id).catch(() => undefined);
   }
 
-  const reload = async (): Promise<ArtifactAccess> => {
-    const id = props.id ?? "";
-    return (await read(id)) ?? client.call("artifact-access", { params: { id } });
-  };
+  const reload = () => load(props.id ?? "");
   const a = access;
+  const failed = error || (a ? "" : loadError);
   return (
     <Sheet visible={props.id !== null} title="Who can read this" onClose={props.onClose} testID="access-sheet">
-      {error ? <Text style={[styles.note, { color: colors.danger }]}>{error}</Text> : null}
-      {!a && !error ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
+      {failed ? <Text style={[styles.note, { color: colors.danger }]}>{failed}</Text> : null}
+      {!a && !failed ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
       {a ? <AlsoLinks about="artifact" client={client} /> : null}
       {a ? (
         <CellGroup>

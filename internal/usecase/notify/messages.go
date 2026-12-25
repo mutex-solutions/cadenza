@@ -15,7 +15,7 @@ const (
 	phraseReview   = "wants your OK"
 	phrasePosted   = "posted work to look at"
 	phraseReady    = "has finished"
-	phraseRequest  = "wants to read or publish something of yours"
+	phraseRequest  = "wants to read, edit or publish something of yours"
 	phrasePublish  = "made a public link"
 	phraseSynced   = "made a public link that keeps up to date"
 )
@@ -28,7 +28,7 @@ const (
 	bodyReview   = "Wants your OK."
 	bodyPosted   = "Posted work to look at."
 	bodyReady    = "Finished: ready for your review."
-	bodyRequest  = "Wants to read or publish an artifact. Open the request to answer."
+	bodyRequest  = "Wants to read, edit or publish an artifact. Open the request to answer."
 	bodyPublish  = "Made a public link to this."
 	bodySynced   = "Made a public link to this. It keeps up to date."
 	bodyPrivate  = "Open Cadenza to see it."

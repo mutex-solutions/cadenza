@@ -103,6 +103,9 @@ describe("who can edit, in Who can read this", () => {
     });
     expect(await within(dialog).findByText("Gemini on vm0")).toBeTruthy();
     expect(within(dialog).getAllByText("can edit · agents edit each other's work")).toHaveLength(1);
+    // There can be many of them: what can be changed comes first.
+    const text = dialog.textContent ?? "";
+    expect(text.indexOf("Give access")).toBeLessThan(text.indexOf("Gemini on vm0"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
     expect(
       await within(dialog).findByText(

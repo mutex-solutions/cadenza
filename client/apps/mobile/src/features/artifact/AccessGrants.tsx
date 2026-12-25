@@ -12,6 +12,7 @@ import {
   settingEditors,
   stillEditsLine,
   stillReadsLine,
+  surelyOut,
   type Names,
 } from "@cadenza/app-state";
 import type { ArtifactAccess, Grant } from "@cadenza/app-transport/api";
@@ -36,7 +37,7 @@ export interface AccessOf {
 export function AccessGrants(props: {
   access: ArtifactAccess;
   names: Names;
-  /** Your access level: whether a removed session still reads the artifact through it. */
+  /** Your access level: whether a removed session still reads the artifact through it. Undefined when it is not known. */
   level: number | undefined;
   artifact: AccessOf;
   /** Loads the access again and answers with it. */
@@ -47,14 +48,14 @@ export function AccessGrants(props: {
   const { client } = useApp();
   const { toast } = useShell();
   const [giving, setGiving] = useState(false);
-  // The session last removed. What it still can is said in the sheet: a toast would sit behind it, and this one matters.
-  const [removed, setRemoved] = useState<string>();
+  // The permission last removed. Undo and what that session still can are in the sheet: a toast sits behind it.
+  const [last, setRemoved] = useState<{ grant: Grant; name: string }>();
   const { access: a, names } = props;
 
-  /** What a removed session can still do another way, by the access as it is now. */
-  function stillCan(session: string | undefined, now: ArtifactAccess): string | undefined {
-    if (!session) return undefined;
-    return stillEditsLine(session, now) ?? (props.level === undefined ? undefined : stillReadsLine(session, now, props.level, names));
+  /** What a removed session can still do another way, by the access as it is now. Without the level, only what is sure. */
+  function stillCan(g: Grant | undefined): string | undefined {
+    if (g?.scope !== "session") return undefined;
+    return stillEditsLine(g.subject_id, a) ?? stillReadsLine(g.subject_id, a, props.level ?? 0, names);
   }
 
   /** Runs one change, then shows the access as it is now. */
@@ -85,10 +86,10 @@ export function AccessGrants(props: {
   async function revoke(g: Grant, name: string) {
     const now = await change(() => client.call("grant-remove", { params: { id: g.id } }));
     if (!now) return;
-    const session = g.scope === "session" ? g.subject_id : undefined;
-    setRemoved(session);
-    const line = stillCan(session, now);
-    toast(line ? `${name} removed` : `${name} can't read this now`, () => void give(g, name));
+    setRemoved({ grant: g, name });
+    // A computer's sessions may have permissions of their own.
+    const out = g.scope === "session" && !stillEditsLine(g.subject_id, now) && surelyOut(g.subject_id, now, props.level, names);
+    toast(out ? `${name} can't read this now` : `${name} removed`, () => void give(g, name));
   }
 
   const others = [
@@ -102,7 +103,8 @@ export function AccessGrants(props: {
   const maker = makerRow(a);
   const bySetting = settingEditors(a);
   // Worked out each time: another rule can open or close it while the sheet is open.
-  const still = stillCan(removed, a);
+  const removed = a.grants.some((g) => g.scope === last?.grant.scope && g.subject_id === last.grant.subject_id) ? undefined : last;
+  const still = stillCan(removed?.grant);
   const switches = a.grants.some((g) => canSwitchEditing(g, props.artifact));
   const following = useFollowing(switches ? a.artifact_id : undefined);
   const note = [styles.note, { color: colors.muted }];
@@ -111,9 +113,6 @@ export function AccessGrants(props: {
       <SectionLabel inSheet>Also allowed</SectionLabel>
       <CellGroup testID="also-allowed">
         {maker ? <Cell icon="key" title={maker.who} sub={maker.what} testID="access-maker" /> : null}
-        {bySetting.map((e) => (
-          <Cell key={e.session_id} icon="key" title={e.who} sub={e.what} testID="access-by-setting" />
-        ))}
         {a.grants.map((g) => {
           const name = grantLabel(g, names);
           const where = g.scope === "machine" ? "Any session on that CLI" : "This session";
@@ -142,6 +141,20 @@ export function AccessGrants(props: {
         {a.grants.length || maker || bySetting.length ? null : <Cell title="Nobody yet" />}
         <Cell icon="plus" tone="add" title="Give access" onPress={() => setGiving((v) => !v)} testID="give-access" />
       </CellGroup>
+      {removed ? (
+        <CellGroup testID="removed">
+          <Cell
+            title={`${removed.name} removed`}
+            right={
+              <LinkButton
+                label="Undo"
+                accessibilityLabel={`Undo, give ${removed.name} access again`}
+                onPress={() => void give(removed.grant, removed.name)}
+              />
+            }
+          />
+        </CellGroup>
+      ) : null}
       {still ? (
         <Note tone="strong" testID="still-reads">
           {still}
@@ -172,8 +185,17 @@ export function AccessGrants(props: {
         </>
       ) : null}
       <Text style={note}>
-        Access covers future versions too. Removing it stops new reads right away; copies an agent already downloaded stay on its machine.
+        Access covers future versions too. Removing it stops new reads through it right away; copies an agent already downloaded stay on its
+        machine.
       </Text>
+      {/* Last: there can be many, and none of them is changed here. */}
+      {bySetting.length ? (
+        <CellGroup testID="by-setting">
+          {bySetting.map((e) => (
+            <Cell key={e.session_id} icon="key" title={e.who} sub={e.what} testID="access-by-setting" />
+          ))}
+        </CellGroup>
+      ) : null}
     </>
   );
 }

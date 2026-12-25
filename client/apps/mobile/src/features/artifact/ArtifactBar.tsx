@@ -72,7 +72,10 @@ export function ArtifactBar(props: {
     }
   }
   // On your own work only an agent's version has somebody who reads what you write about it.
-  const heard = !t || !isOwnArtifact(t) || madeByAgent(props.view?.posts.find((p) => p.seq === props.version));
+  const shown = props.view?.posts.find((p) => p.seq === props.version);
+  const heard = !t || !isOwnArtifact(t) || madeByAgent(shown);
+  // The viewer lets you pick a part of an attachment, not of a version that is only text, such as a canvas.
+  const hasParts = !!shown?.attachments.length;
   return (
     <View style={styles.bar}>
       {props.sidebar ? (
@@ -107,7 +110,7 @@ export function ArtifactBar(props: {
             />
           ) : null}
           {heard ? <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} /> : null}
-          {heard && props.onComment ? (
+          {heard && hasParts && props.onComment ? (
             <SheetItem
               icon="pen"
               label="Comment on a part"

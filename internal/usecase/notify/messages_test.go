@@ -27,6 +27,9 @@ func TestPublishAndRequestMessages(t *testing.T) {
 		t.Fatalf("publish: %+v", m)
 	}
 	req := note{kind: notifydomain.KindRequest, info: info, phrase: phraseRequest, body: bodyRequest}
+	if m := req.message(false); m.Body != "Wants to read, edit or publish an artifact. Open the request to answer." {
+		t.Fatalf("a request to edit comes as this kind too: %+v", m)
+	}
 	for _, private := range []bool{true, false} {
 		if m := req.message(private); m.Body == "" || m.URL != "/a/t_2" {
 			t.Fatalf("a request opens the artifact and never approves: %+v", m)

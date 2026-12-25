@@ -73,12 +73,6 @@ export function GrantList({
             <span className="cz-muted">{maker.what}</span>
           </li>
         )}
-        {bySetting.map((e) => (
-          <li key={e.session_id}>
-            <span>{e.who}</span>
-            <span className="cz-muted">{e.what}</span>
-          </li>
-        ))}
         {access.grants.length === 0 && !maker && bySetting.length === 0 && <li className="cz-muted">Nobody yet</li>}
         {access.grants.map((g) => (
           <li key={g.id}>
@@ -129,6 +123,13 @@ export function GrantList({
             </button>
           )}
         </li>
+        {/* Last: there can be many, and none of them is changed here. */}
+        {bySetting.map((e) => (
+          <li key={e.session_id}>
+            <span>{e.who}</span>
+            <span className="cz-muted">{e.what}</span>
+          </li>
+        ))}
       </ul>
       {switches && (
         <p className="cz-hint cz-gives">

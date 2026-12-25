@@ -121,6 +121,16 @@ export function stillReadsLine(sessionId: string, access: EditAccess, level: num
   return `${agentLabel(session.agent)} can still read this: ${who} can.`;
 }
 
+/**
+ * Whether a session surely can't read the artifact any more after Remove: only then may that be said. access is without
+ * the permission that was removed; level is undefined when it couldn't be loaded.
+ */
+export function surelyOut(sessionId: string, access: EditAccess, level: number | undefined, names: Names): boolean {
+  if (!names.sessions.some((s) => s.id === sessionId) || stillReadsLine(sessionId, access, level ?? 0, names)) return false;
+  // From level 2 up it matters who made the artifact, and a server before 0.3.4 doesn't say.
+  return access.rule !== "follow" || access.hidden || (level !== undefined && (level < 2 || !!access.maker));
+}
+
 /** Who made a version: "v5 · Codex on vm-03" or "v5 · you". Nothing for a question, or on a server that doesn't say. */
 export function versionBy(
   posts: readonly (Pick<PostView, "id"> & { made_by?: AgentRef & { kind: string } })[],

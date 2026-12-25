@@ -13,7 +13,7 @@ export const KIND_SWITCHES = [
   },
   {
     key: "request",
-    label: "When an agent wants to read or publish something of yours",
+    label: "When an agent wants to read, edit or publish something of yours",
     note: "The notification opens the request. It never approves it.",
   },
   { key: "publish", label: "When an agent publishes something" },
