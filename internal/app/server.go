@@ -65,7 +65,7 @@ type Server struct {
 	banner io.Writer
 	// setupToken is the first-run token, shown in the banner until setup.
 	setupToken string
-	// serve replaces listenAndServe in tests.
+	// serve is listenAndServe, or what a test puts in its place.
 	serve func(srv *http.Server, listening func()) error
 }
 
@@ -116,7 +116,7 @@ type parts struct {
 // wraps them in the security, local-mode and logging layers.
 func assemble(p parts) *Server {
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
-	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
+	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
 		discovery: p.Discovery, writerLost: p.DB.Lost}
 	local := func() bool { return !svc.Accounts.Public() }
@@ -270,11 +270,7 @@ func (s *Server) Run(ctx context.Context) error {
 		start(s.discovery.Run)
 	}
 	errc := make(chan error, 1)
-	serve := s.serve
-	if serve == nil {
-		serve = listenAndServe
-	}
-	go func() { errc <- serve(srv, func() { close(listening) }) }()
+	go func() { errc <- s.serve(srv, func() { close(listening) }) }()
 	s.log.Info("cadenza server listening", s.listening()...)
 	s.saveSetupToken()
 	if s.banner != nil {

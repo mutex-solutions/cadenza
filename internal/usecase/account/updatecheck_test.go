@@ -203,6 +203,18 @@ func TestUpdateCheckAndAClockThatIsSet(t *testing.T) {
 	u.sent(t, 1, "a clock that went back")
 	p.live(poll)
 	u.sent(t, 2, "a day after the clock went back")
+
+	// 24 hours of running are not enough when the clock says less passed.
+	e = testkit.New(t)
+	u = &fakeUpdates{result: "ok"}
+	p = start(e, account.UpdateCheckOn, u)
+	p.look()
+	p.live(day - time.Hour)
+	e.Clock.Advance(-1000 * time.Hour)
+	p.live(day - time.Hour)
+	u.sent(t, 0, "46 hours of running, 23 by the clock")
+	p.live(time.Hour + poll)
+	u.sent(t, 1, "a day by the clock, too")
 }
 
 // In another database, or in a copy of this one, the day starts again, also
@@ -362,6 +374,63 @@ func (r brokenRepo) AddAction(ctx context.Context, a *account.Action) error {
 func broken(e *testkit.Env) (*brokenStore, func(*account.Deps)) {
 	b := &brokenStore{Store: e.Store.Account()}
 	return b, func(d *account.Deps) { d.Store = b }
+}
+
+// lockedStore fails the test when a transaction changes the update check
+// without the lock, or read it before it had the lock.
+type lockedStore struct {
+	account.Store
+	t      *testing.T
+	writes int
+}
+
+func (l *lockedStore) InTx(ctx context.Context, fn func(account.Repo) error) error {
+	return l.Store.InTx(ctx, func(r account.Repo) error { return fn(&lockedRepo{Repo: r, l: l}) })
+}
+
+type lockedRepo struct {
+	account.Repo
+	l             *lockedStore
+	locked, early bool
+}
+
+func (r *lockedRepo) LockOwner(ctx context.Context, owner kernel.OwnerID) error {
+	r.locked = r.locked || owner == "update-check"
+	return r.Repo.LockOwner(ctx, owner)
+}
+
+func (r *lockedRepo) GetSetting(ctx context.Context, key string) (string, error) {
+	r.early = r.early || !r.locked
+	return r.Repo.GetSetting(ctx, key)
+}
+
+func (r *lockedRepo) SetSetting(ctx context.Context, key, value string) error {
+	r.l.t.Helper()
+	if r.l.writes++; !r.locked || r.early {
+		r.l.t.Errorf("%s = %s: locked %v, read before the lock %v", key, value, r.locked, r.early)
+	}
+	return r.Repo.SetSetting(ctx, key, value)
+}
+
+// Two servers on one Postgres database change the check one after the other:
+// the arming, the claim, the answer, the switch and the end of the schedule.
+func TestUpdateCheckChangesUnderItsLock(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	l := &lockedStore{Store: e.Store.Account(), t: t}
+	in := func(d *account.Deps) { d.Store = l }
+	u := &fakeUpdates{result: "ok"}
+	p := start(e, account.UpdateCheckOn, u, in)
+	p.look()
+	p.live(day)
+	u.sent(t, 1, "the first")
+	p.turn(t, owner, false)
+	p.turn(t, owner, true)
+	before := l.writes
+	start(e, "off", u, in).look()
+	if l.writes != before+1 {
+		t.Errorf("a start with the check off ended the schedule in %d writes, want 1", l.writes-before)
+	}
 }
 
 // A database that stays away is one line in the log, not one every 10

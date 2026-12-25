@@ -24,9 +24,9 @@ const (
 	// name (sqlstore.UpdateCheckSchedule), and the server counts a new day.
 	settingUpdateCheckWait = "update_check_wait"
 
-	// updateCheckLock is taken like an account's lock, so that a claim and the
-	// switch of two servers on one Postgres database run one after the other,
-	// each reading what the other stored.
+	// updateCheckLock is taken like an account's lock before anything is
+	// changed, so that a claim and the switch of two servers on one Postgres
+	// database run one after the other, each reading what the other stored.
 	updateCheckLock kernel.OwnerID = "update-check"
 
 	// updateCheckEvery is also how long the first request waits.
@@ -172,6 +172,9 @@ func (s *Service) armUpdateCheck(ctx context.Context, r Repo, place string) (int
 // claimed since. A good answer replaces the newest version also when it
 // names none: the project took one back.
 func (s *Service) storeUpdateAnswer(ctx context.Context, r Repo, asked updateState, result, latest string) error {
+	if err := r.LockOwner(ctx, updateCheckLock); err != nil {
+		return err
+	}
 	st, err := readUpdateState(ctx, r)
 	if err != nil || st.ID != asked.ID || st.LastAt != asked.LastAt {
 		return err
@@ -243,6 +246,9 @@ func (s *Service) updateCheckSwitch(ctx context.Context, r Repo) (string, error)
 // dropUpdateWait ends the schedule: the next time the check is on, its day
 // starts again.
 func dropUpdateWait(ctx context.Context, r Repo) error {
+	if err := r.LockOwner(ctx, updateCheckLock); err != nil {
+		return err
+	}
 	w, err := readUpdateWait(ctx, r)
 	if err != nil || w == (updateWait{}) {
 		return err

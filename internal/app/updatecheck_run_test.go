@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"testing"
+	"testing/synctest"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -64,4 +65,24 @@ func TestAServerThatCannotListenHasNoUpdateCheck(t *testing.T) {
 	if len(looked) > 0 {
 		t.Error("the update check looked")
 	}
+}
+
+// The update check does not look before the server says that it listens.
+func TestTheUpdateCheckWaitsUntilTheServerListens(t *testing.T) {
+	s := newServer(t)
+	looked := withPreview(s)
+	synctest.Test(t, func(t *testing.T) {
+		listening := make(chan struct{})
+		done := make(chan struct{})
+		go func() { defer close(done); s.checkForUpdates(t.Context(), listening) }()
+		synctest.Wait()
+		if len(looked) > 0 {
+			t.Error("it looked before the server listens")
+		}
+		close(listening)
+		<-done
+		if len(looked) != 1 {
+			t.Error("it did not look once the server listens")
+		}
+	})
 }

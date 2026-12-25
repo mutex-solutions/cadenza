@@ -30,5 +30,5 @@ func (s *Store) Place(ctx context.Context) (string, error) {
 			return "", fmt.Errorf("name the database: %w", err)
 		}
 	}
-	return s.address + "/" + in + "@" + cluster, nil
+	return s.p.Address + "/" + in + "@" + cluster, nil
 }
