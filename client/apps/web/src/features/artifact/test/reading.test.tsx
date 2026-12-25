@@ -135,25 +135,31 @@ describe("reading an artifact", () => {
     ).toEqual(["Version 1 · x", "Version 2 · The promo field moved"]);
   });
 
-  it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {
-    const seen: string[] = [];
-    const scroll = vi.fn(function (this: HTMLElement) {
-      seen.push(this.textContent ?? "");
+  it("keeps the chosen round's tab in view when many rounds scroll sideways, and never scrolls the page for it", async () => {
+    // Laid out by hand: tabs 100 px wide in a strip that shows three.
+    const place = (el: HTMLElement) => (el.role === "tab" ? Array.from(el.parentElement!.children).indexOf(el) * 100 : 0);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return place(this);
     });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    const page = vi.fn();
     const had = HTMLElement.prototype.scrollIntoView;
-    HTMLElement.prototype.scrollIntoView = scroll;
+    HTMLElement.prototype.scrollIntoView = page;
     try {
       const v = threadView("t1");
       const p1 = v.posts[0]!;
       const posts = Array.from({ length: 12 }, (_, i) => ({ ...p1, id: `p_${i + 1}`, seq: i + 1, attachments: [] }));
       openArtifact({ ...v, posts });
-      await screen.findByRole("tablist", { name: "Versions" });
-      expect(seen.at(-1)).toBe("Version 12");
+      const strip = await screen.findByRole("tablist", { name: "Versions" });
+      expect(strip.scrollLeft).toBe(900);
+      strip.scrollLeft = 1100;
       key("h");
-      expect(seen.at(-1)).toBe("Version 11");
-      expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+      expect(strip.scrollLeft).toBe(1000);
+      expect(page.mock.contexts.filter((el) => (el as HTMLElement).role === "tab")).toEqual([]);
     } finally {
       HTMLElement.prototype.scrollIntoView = had;
+      vi.restoreAllMocks();
     }
   });
 
