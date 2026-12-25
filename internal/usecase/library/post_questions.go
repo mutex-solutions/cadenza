@@ -189,7 +189,7 @@ func adviceLine(d QuestionDetail) string {
 // postQuestions asks what a post asks, in the post's transaction: its
 // template's question or review, then the questions sent with it. It returns
 // the first, if any, and the ids of the others.
-func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, pl postPlan) (*Question, []string, error) {
+func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, pl postPlan, byGrant bool) (*Question, []string, error) {
 	now, post := pl.post.CreatedAt, pl.post
 	n := len(pl.in.Questions)
 	if pl.question != nil {
@@ -205,7 +205,8 @@ func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Ac
 			text = ReviewQuestionFor(pl.in.Title, post.Seq)
 		}
 		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: text, choices: pl.question.Choices,
-			waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
+			waiting: true, review: pl.question.Review, byGrant: byGrant, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID,
+			at: now})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -216,7 +217,7 @@ func (s *Service) postQuestions(ctx context.Context, r Repo, rec *recorder, a Ac
 		detail, textHTML := s.detailOf(in, post.Attachments)
 		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: in.Text, textHTML: textHTML, choices: in.Choices,
 			notify: pl.in.Notify, retryID: setRetryID(pl.in.RetryID, i+1), at: now, ordinal: i + 1, detail: detail,
-			quiet: asked != nil || i > 0})
+			quiet: asked != nil || i > 0, byGrant: byGrant})
 		if err != nil {
 			return nil, nil, err
 		}

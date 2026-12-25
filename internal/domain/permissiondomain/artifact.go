@@ -25,6 +25,9 @@ type Artifact struct {
 	// Unpublished: the owner took it back (or never published it). No
 	// agent sees it, whatever the level, rules and grants say.
 	Unpublished bool
+	// Editable: an agent's work or the owner's canvas, which the owner can
+	// let an agent edit; never an upload or a copy from somebody else.
+	Editable bool
 }
 
 func (a Artifact) ownSession() string {

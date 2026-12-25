@@ -42,7 +42,15 @@ type Post struct {
 	RetryID     string
 	CreatedAt   time.Time
 	// Question: the post is only a question (questionPost); its thread counts them.
-	Question    bool
+	Question bool
+	// BaseSeq is the version the post was made from, 0 when it didn't say.
+	BaseSeq int
+	// ByGrant: made by a session the owner let edit, not by the one that
+	// held the artifact. ByAgent and ByMachine are the names of who made it,
+	// as they were then; empty for the owner's and for posts from before.
+	ByGrant     bool
+	ByAgent     string
+	ByMachine   string
 	Attachments []Attachment
 	// Files are the hashes of every file the post refers to, previews
 	// included; storage records them so the file check can find the thread.

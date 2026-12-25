@@ -20,7 +20,7 @@ func TestDecideAfterAnotherDecisionConflicts(t *testing.T) {
 		{permissiondomain.DecisionAllowSession, permissiondomain.DecisionDeny, permissiondomain.RequestAllowed},
 	} {
 		f := newFixture()
-		out, err := f.svc.Request(ctx, s3, canvas, "")
+		out, err := f.svc.Request(ctx, s3, canvas, "", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,7 @@ func TestDecideAfterAnotherDecisionConflicts(t *testing.T) {
 // read before the revoke committed) is a Conflict and grants nothing.
 func TestAllowAfterRevokeClosedTheRequest(t *testing.T) {
 	f := newFixture()
-	out, err := f.svc.Request(ctx, s3, canvas, "")
+	out, err := f.svc.Request(ctx, s3, canvas, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,12 +76,12 @@ func TestGrantSubjectInItsScope(t *testing.T) {
 // A session on a removed machine can't ask and is granted nothing.
 func TestNoAccessForSessionsOfRemovedMachines(t *testing.T) {
 	f := newFixture()
-	out, err := f.svc.Request(ctx, s3, canvas, "")
+	out, err := f.svc.Request(ctx, s3, canvas, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.store.dead = map[string]bool{s3.MachineID: true}
-	if _, err := f.svc.Request(ctx, s3, post, ""); !kernel.Is(err, kernel.KindUnauthorized) {
+	if _, err := f.svc.Request(ctx, s3, post, "", false); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("a removed machine's session asked: %v", err)
 	}
 	for _, d := range []string{permissiondomain.DecisionAllowSession, permissiondomain.DecisionAllow} {
@@ -100,7 +100,7 @@ func TestNoAccessForSessionsOfRemovedMachines(t *testing.T) {
 func TestUndoDecisionReopensTheRequest(t *testing.T) {
 	for _, d := range []string{permissiondomain.DecisionAllowSession, permissiondomain.DecisionAllow, permissiondomain.DecisionDeny} {
 		f := newFixture()
-		out, err := f.svc.Request(ctx, s3, canvas, "")
+		out, err := f.svc.Request(ctx, s3, canvas, "", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +134,7 @@ func TestUndoDecisionReopensTheRequest(t *testing.T) {
 // be undone into a request for an artifact that is gone.
 func TestUndoDecisionOnADeletedArtifact(t *testing.T) {
 	f := newFixture()
-	out, err := f.svc.Request(ctx, s3, canvas, "")
+	out, err := f.svc.Request(ctx, s3, canvas, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

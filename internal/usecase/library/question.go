@@ -34,8 +34,11 @@ type Question struct {
 	Review bool
 	// Ordinal is the question's place, from 1, among those sent with its
 	// post; 0 for a question asked on its own.
-	Ordinal   int
-	Detail    QuestionDetail
+	Ordinal int
+	Detail  QuestionDetail
+	// ByGrant: asked by a session the owner let edit, not by the one that
+	// holds the artifact.
+	ByGrant   bool
 	CreatedAt time.Time
 	ClosedAt  *time.Time
 }

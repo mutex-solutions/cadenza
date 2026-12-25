@@ -170,9 +170,11 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 }
 
 const createPost = `-- name: CreatePost :exec
-INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question)
+INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question,
+  base_seq, by_grant, by_agent, by_machine)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11)
+  ?7, ?8, ?9, ?10, ?11,
+  ?12, ?13, ?14, ?15)
 `
 
 type CreatePostParams struct {
@@ -187,6 +189,10 @@ type CreatePostParams struct {
 	RetryID     string
 	CreatedAt   int64
 	Question    bool
+	BaseSeq     int64
+	ByGrant     bool
+	ByAgent     string
+	ByMachine   string
 }
 
 func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
@@ -202,17 +208,21 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
 		arg.RetryID,
 		arg.CreatedAt,
 		arg.Question,
+		arg.BaseSeq,
+		arg.ByGrant,
+		arg.ByAgent,
+		arg.ByMachine,
 	)
 	return err
 }
 
 const createQuestion = `-- name: CreateQuestion :exec
 INSERT INTO questions (id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title,
-  status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details)
+  status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details, by_grant)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11,
   ?12, ?13, ?14, ?15, ?16,
-  ?17, ?18)
+  ?17, ?18, ?19)
 `
 
 type CreateQuestionParams struct {
@@ -234,6 +244,7 @@ type CreateQuestionParams struct {
 	Review      bool
 	Ordinal     int64
 	Details     string
+	ByGrant     bool
 }
 
 func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) error {
@@ -256,6 +267,7 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 		arg.Review,
 		arg.Ordinal,
 		arg.Details,
+		arg.ByGrant,
 	)
 	return err
 }
@@ -387,7 +399,7 @@ func (q *Queries) GetCursor(ctx context.Context, sessionID string) (int64, error
 }
 
 const getPost = `-- name: GetPost :one
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question FROM posts WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, base_seq, by_grant, by_agent, by_machine FROM posts WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetPostParams struct {
@@ -410,12 +422,16 @@ func (q *Queries) GetPost(ctx context.Context, arg GetPostParams) (Post, error) 
 		&i.RetryID,
 		&i.CreatedAt,
 		&i.Question,
+		&i.BaseSeq,
+		&i.ByGrant,
+		&i.ByAgent,
+		&i.ByMachine,
 	)
 	return i, err
 }
 
 const getPostByRetry = `-- name: GetPostByRetry :one
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question FROM posts WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, base_seq, by_grant, by_agent, by_machine FROM posts WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
 `
 
 type GetPostByRetryParams struct {
@@ -439,12 +455,16 @@ func (q *Queries) GetPostByRetry(ctx context.Context, arg GetPostByRetryParams) 
 		&i.RetryID,
 		&i.CreatedAt,
 		&i.Question,
+		&i.BaseSeq,
+		&i.ByGrant,
+		&i.ByAgent,
+		&i.ByMachine,
 	)
 	return i, err
 }
 
 const getQuestion = `-- name: GetQuestion :one
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details FROM questions WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, by_grant, ordinal, details FROM questions WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetQuestionParams struct {
@@ -472,6 +492,7 @@ func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (Quest
 		&i.CreatedAt,
 		&i.ClosedAt,
 		&i.Review,
+		&i.ByGrant,
 		&i.Ordinal,
 		&i.Details,
 	)
@@ -479,7 +500,7 @@ func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (Quest
 }
 
 const getQuestionByRetry = `-- name: GetQuestionByRetry :one
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details FROM questions WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, by_grant, ordinal, details FROM questions WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
 `
 
 type GetQuestionByRetryParams struct {
@@ -508,6 +529,7 @@ func (q *Queries) GetQuestionByRetry(ctx context.Context, arg GetQuestionByRetry
 		&i.CreatedAt,
 		&i.ClosedAt,
 		&i.Review,
+		&i.ByGrant,
 		&i.Ordinal,
 		&i.Details,
 	)
@@ -740,7 +762,7 @@ func (q *Queries) ListAttachments(ctx context.Context, arg ListAttachmentsParams
 }
 
 const listPosts = `-- name: ListPosts :many
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question FROM posts WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, base_seq, by_grant, by_agent, by_machine FROM posts WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq
 `
 
 type ListPostsParams struct {
@@ -769,6 +791,10 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]Post, e
 			&i.RetryID,
 			&i.CreatedAt,
 			&i.Question,
+			&i.BaseSeq,
+			&i.ByGrant,
+			&i.ByAgent,
+			&i.ByMachine,
 		); err != nil {
 			return nil, err
 		}
@@ -784,7 +810,7 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]Post, e
 }
 
 const listQuestions = `-- name: ListQuestions :many
-SELECT q.id, q.owner_id, q.thread_id, q.post_id, q.session_id, q.text, q.text_html, q.choices, q.waiting, q.notify_title, q.status, q.replaced_by, q.retry_id, q.created_at, q.closed_at, q.review, q.ordinal, q.details FROM questions q LEFT JOIN posts p ON p.id = q.post_id
+SELECT q.id, q.owner_id, q.thread_id, q.post_id, q.session_id, q.text, q.text_html, q.choices, q.waiting, q.notify_title, q.status, q.replaced_by, q.retry_id, q.created_at, q.closed_at, q.review, q.by_grant, q.ordinal, q.details FROM questions q LEFT JOIN posts p ON p.id = q.post_id
 WHERE q.owner_id = ?1 AND q.thread_id = ?2
 ORDER BY COALESCE(p.seq, 0), q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id
 `
@@ -821,6 +847,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 			&i.CreatedAt,
 			&i.ClosedAt,
 			&i.Review,
+			&i.ByGrant,
 			&i.Ordinal,
 			&i.Details,
 		); err != nil {
@@ -1334,19 +1361,22 @@ const moveUndelivered = `-- name: MoveUndelivered :exec
 UPDATE replies SET session_id = ?1,
   seq = CASE WHEN replies.seq <= ?2 THEN ?3 ELSE replies.seq END
 WHERE replies.owner_id = ?4 AND replies.thread_id = ?5 AND replies.delivered_at IS NULL
+  AND replies.session_id = ?6
   AND NOT (replies.kind = 'answer' AND EXISTS (SELECT 1 FROM replies earlier WHERE earlier.owner_id = replies.owner_id
     AND earlier.question_id = replies.question_id AND earlier.kind = 'answer' AND earlier.delivered_at IS NOT NULL))
 `
 
 type MoveUndeliveredParams struct {
-	ToSessionID string
-	Cursor      int64
-	Seq         int64
-	OwnerID     string
-	ThreadID    string
+	ToSessionID   string
+	Cursor        int64
+	Seq           int64
+	OwnerID       string
+	ThreadID      string
+	FromSessionID string
 }
 
-// Adoption hands the undelivered replies to a new session. Replies whose
+// Adoption hands the undelivered replies of the session it replaces to the
+// new one; those for other agents that can edit stay theirs. Replies whose
 // sequence is at or behind the destination's acknowledged cursor get a
 // fresh delivery sequence (the adopting post or question's event number,
 // or above the cursor), so the session still receives them; newer ones
@@ -1359,12 +1389,13 @@ func (q *Queries) MoveUndelivered(ctx context.Context, arg MoveUndeliveredParams
 		arg.Seq,
 		arg.OwnerID,
 		arg.ThreadID,
+		arg.FromSessionID,
 	)
 	return err
 }
 
 const openReviewQuestions = `-- name: OpenReviewQuestions :many
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details FROM questions WHERE owner_id = ?1 AND thread_id = ?2
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, by_grant, ordinal, details FROM questions WHERE owner_id = ?1 AND thread_id = ?2
   AND status = 'open' AND review ORDER BY created_at, id
 `
 
@@ -1399,6 +1430,7 @@ func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestio
 			&i.CreatedAt,
 			&i.ClosedAt,
 			&i.Review,
+			&i.ByGrant,
 			&i.Ordinal,
 			&i.Details,
 		); err != nil {
@@ -1453,6 +1485,58 @@ type SetCursorParams struct {
 func (q *Queries) SetCursor(ctx context.Context, arg SetCursorParams) error {
 	_, err := q.db.ExecContext(ctx, setCursor, arg.SessionID, arg.AckedSeq)
 	return err
+}
+
+const threadSessions = `-- name: ThreadSessions :many
+SELECT s.id, s.agent, s.last_used_at, s.revoked_at, COALESCE(m.name, '') AS machine_name
+FROM agent_sessions s
+LEFT JOIN machines m ON m.id = s.machine_id
+WHERE s.owner_id = ?1 AND s.id IN (
+  SELECT q.session_id FROM questions q WHERE q.owner_id = ?1 AND q.thread_id = ?2
+  UNION
+  SELECT p.session_id FROM replies p WHERE p.owner_id = ?1 AND p.thread_id = ?2)
+`
+
+type ThreadSessionsParams struct {
+	OwnerID  string
+	ThreadID string
+}
+
+type ThreadSessionsRow struct {
+	ID          string
+	Agent       string
+	LastUsedAt  int64
+	RevokedAt   sql.NullInt64
+	MachineName string
+}
+
+func (q *Queries) ThreadSessions(ctx context.Context, arg ThreadSessionsParams) ([]ThreadSessionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, threadSessions, arg.OwnerID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ThreadSessionsRow{}
+	for rows.Next() {
+		var i ThreadSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Agent,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+			&i.MachineName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const undelivered = `-- name: Undelivered :many
@@ -1587,4 +1671,35 @@ func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) (int
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const versionsSeen = `-- name: VersionsSeen :one
+SELECT
+  CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id = ?1 THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id <> ?1 AND (by_grant OR session_id = '') THEN seq ELSE 0 END), 0) AS BIGINT) AS outside_seq
+FROM posts WHERE owner_id = ?2 AND thread_id = ?3 AND NOT question
+`
+
+type VersionsSeenParams struct {
+	SessionID string
+	OwnerID   string
+	ThreadID  string
+}
+
+type VersionsSeenRow struct {
+	LatestSeq  int64
+	OwnSeq     int64
+	OutsideSeq int64
+}
+
+// What a post is checked against: the artifact's latest version, the
+// session's own latest, and the latest by anyone but the sessions that held
+// the artifact (a session the owner let edit, or the owner). A post that is
+// only a question is no version of the content.
+func (q *Queries) VersionsSeen(ctx context.Context, arg VersionsSeenParams) (VersionsSeenRow, error) {
+	row := q.db.QueryRowContext(ctx, versionsSeen, arg.SessionID, arg.OwnerID, arg.ThreadID)
+	var i VersionsSeenRow
+	err := row.Scan(&i.LatestSeq, &i.OwnSeq, &i.OutsideSeq)
+	return i, err
 }

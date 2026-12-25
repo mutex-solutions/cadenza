@@ -251,7 +251,7 @@
     },
     {
       "name": "open",
-      "usage": "open \u003cid|title\u003e [--html] [--reason \"…\"] [--wait --timeout 30m]",
+      "usage": "open \u003cid|title\u003e [--html] [--edit] [--reason \"…\"] [--wait --timeout 30m]",
       "summary": "Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/\u003cid\u003e/. Asks if needed.",
       "agent": true,
       "flags": [
@@ -270,12 +270,16 @@
         {
           "name": "html",
           "value": false
+        },
+        {
+          "name": "edit",
+          "value": false
         }
       ],
       "exits": [
         {
           "code": 0,
-          "meaning": "readable (printed)"
+          "meaning": "readable"
         },
         {
           "code": 2,
@@ -283,7 +287,7 @@
         },
         {
           "code": 3,
-          "meaning": "not found or not allowed (stderr says which)"
+          "meaning": "not found or not allowed (see stderr), or expired"
         }
       ]
     },
@@ -329,7 +333,7 @@
         },
         {
           "code": 3,
-          "meaning": "not found or not allowed (stderr says which)"
+          "meaning": "not found or not allowed (see stderr)"
         }
       ]
     },
@@ -540,6 +544,12 @@
           "type": "string",
           "required": true,
           "description": "the artifact's title when starting one; also the version's title"
+        },
+        {
+          "name": "base_version",
+          "type": "integer",
+          "required": false,
+          "description": "with thread_id: the version open returned, which yours builds on"
         },
         {
           "name": "data",
@@ -808,7 +818,7 @@
     },
     {
       "name": "open",
-      "description": "Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. Status waiting: call open again later.",
+      "description": "Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. Status waiting: call open again later.",
       "remote_only": false,
       "arguments": [
         {
@@ -816,6 +826,12 @@
           "type": "string",
           "required": true,
           "description": "the artifact's id from list, or its title"
+        },
+        {
+          "name": "edit",
+          "type": "boolean",
+          "required": false,
+          "description": "ask your human to let you add versions to it, not only read it"
         },
         {
           "name": "html",
@@ -1111,7 +1127,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Ask the owner to read an artifact. Readable ones need no request; repeats merge into one.",
+      "summary": "Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one.",
       "input": "OpenRequestInput",
       "output": "OpenRequestOutput"
     },
@@ -1908,6 +1924,16 @@
       "summary": "Let a session or a machine read an artifact.",
       "input": "GrantInput",
       "output": "GrantOutput"
+    },
+    {
+      "name": "grant-edit",
+      "method": "POST",
+      "path": "/api/v1/grants/{id}/edit",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Switch an agent session's permission between Can edit and Can view.",
+      "input": "GrantEditInput"
     },
     {
       "name": "grant-remove",

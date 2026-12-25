@@ -40,8 +40,8 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	c.withQuestions(&in, qs, f.str("retry-id") == "")
-	var out spec.ShowOutput
-	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
+	out, err := c.sendPost(ctx, in, 0)
+	if err != nil {
 		return err
 	}
 	warnings = append(warnings, out.Warnings...)
@@ -147,7 +147,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: version, Data: data})
 	}
 	addPlainFiles(&in, filePaths, byPath)
-	if err := addText(&in, fileText); err != nil {
+	if err := addText(&in, fileText, files); err != nil {
 		return in, nil, cleanup, err
 	}
 	for i := range refs {
@@ -380,8 +380,10 @@ func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepare
 }
 
 // addText adds text files to the summary. With nothing else to show, or
-// when the summary can't hold them, they are a note.
-func addText(in *spec.ShowInput, text string) error {
+// when the summary can't hold them, they are a note. Both show the pictures
+// among files.
+func addText(in *spec.ShowInput, text string, files []prepared) error {
+	in.Summary, text = nameSentPictures(in.Summary, files), nameSentPictures(text, files)
 	if text == "" {
 		return nil
 	}

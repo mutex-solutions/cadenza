@@ -38,6 +38,7 @@ var commandFlagHelp = map[string]map[string]string{
 		"timeout": "how long --wait waits: 30s, 10m, 2h (default: until the request expires after 24 hours); alone it means --wait",
 		"wait":    "if your human must be asked, wait for the answer instead of exiting 2",
 		"html":    "also print the rendered HTML, not only Markdown",
+		"edit":    "ask to add versions to it too; your human answers for this session and this artifact only",
 	},
 	"share": {
 		"to":        "publish a public copy on this host: a name from `cadenza hosts`",

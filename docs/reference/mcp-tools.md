@@ -30,6 +30,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `title` | string | yes | the artifact's title when starting one; also the version's title |
+| `base_version` | integer | no | with thread_id: the version open returned, which yours builds on |
 | `data` | object | no | the template's slots as a JSON object; or, with no template, pages: {"$pages": [...]} |
 | `file_refs` | array of object | no | refs of files already uploaded, to show |
 | `files` | array of string | no | local file paths to show as attachments (local server only) |
@@ -137,13 +138,14 @@ No arguments.
 
 ## open
 
-Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. Status waiting: call open again later.
+Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. Status waiting: call open again later.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id from list, or its title |
+| `edit` | boolean | no | ask your human to let you add versions to it, not only read it |
 | `html` | boolean | no | include rendered HTML alongside Markdown |
 | `reason` | string | no | why you need it, shown to your human if you must ask |
 | `seconds` | integer | no | if you must ask, wait this long for the answer in this call, at most 45 |

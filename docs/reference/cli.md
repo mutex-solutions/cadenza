@@ -216,7 +216,7 @@ What exists at your access level, each marked read or ask. Never content.
 ### open
 
 ```sh
-cadenza open <id|title> [--html] [--reason "…"] [--wait --timeout 30m]
+cadenza open <id|title> [--html] [--edit] [--reason "…"] [--wait --timeout 30m]
 ```
 
 Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed.
@@ -233,14 +233,15 @@ cadenza open t_123 --reason "need the checkout copy rules"
 | `--timeout` | yes |
 | `--wait` | no |
 | `--html` | no |
+| `--edit` | no |
 
 Exit codes of its own:
 
 | Code | Meaning |
 |---|---|
-| 0 | readable (printed) |
+| 0 | readable |
 | 2 | waiting for your human's OK |
-| 3 | not found or not allowed (stderr says which) |
+| 3 | not found or not allowed (see stderr), or expired |
 
 ### hosts
 
@@ -277,7 +278,7 @@ Exit codes of its own:
 | Code | Meaning |
 |---|---|
 | 2 | waiting for your human's OK |
-| 3 | not found or not allowed (stderr says which) |
+| 3 | not found or not allowed (see stderr) |
 
 ### templates
 

@@ -51,7 +51,7 @@ func TestPostToolNamesOnlyItsOwnArguments(t *testing.T) {
 // A request that waits says how to wait for it: open again with seconds (the
 // CLI says --wait), not the wait tool, which doesn't take the request's id.
 func TestOpenThatWaitsSaysHowToWait(t *testing.T) {
-	got, err := Open(context.Background(), newOpener(), other, "need the prices", 0)
+	got, err := open(newOpener(), other, "need the prices", 0)
 	if err != nil || got.Status != spec.OpenWaiting || !strings.Contains(got.Next, "open "+other+" again later, "+WaitWithSeconds) ||
 		strings.Contains(got.Next, "cadenza wait") {
 		t.Fatalf("%+v %v", got, err)

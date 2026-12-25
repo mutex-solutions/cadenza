@@ -204,7 +204,7 @@ func TestWaitsAskAgainAfterAnEmptyAnswer(t *testing.T) {
 	}{
 		{[]string{"wait", "q_1"}, "/api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionDismissed}, spec.ExitDismissed},
 		{[]string{"wait", "pr_1"}, "/api/v1/publish-requests/pr_1/wait", spec.AgentShareOutput{RequestID: "pr_1", Status: spec.ShareDenied}, spec.ExitDismissed},
-		{[]string{"open", openID, "--wait"}, "/api/v1/access-requests/ar_1/wait", spec.OpenRequestOutput{RequestID: "ar_1", Status: spec.OpenExpired}, spec.ExitWaiting},
+		{[]string{"open", openID, "--wait"}, "/api/v1/access-requests/ar_1/wait", spec.OpenRequestOutput{RequestID: "ar_1", Status: spec.OpenExpired}, spec.ExitNotAllowed},
 	} {
 		h := newCLIHarness(t)
 		f := newFakeAPI(t)
@@ -246,7 +246,7 @@ func TestOpenWaitRetriesTransientPollErrors(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(spec.OpenRequestOutput{Status: spec.OpenExpired, RequestID: "ar_1"})
 	})
 	out, errOut, code := h.run("open", openID, "--wait", "--timeout", "10s")
-	if code != spec.ExitWaiting || !strings.Contains(out, `"status":"expired"`) {
+	if code != spec.ExitNotAllowed || !strings.Contains(out, `"status":"expired"`) {
 		t.Fatalf("open wait: exit %d %q %s", code, out, errOut)
 	}
 	if calls.Load() != 2 || len(h.sleeps) != 1 || !strings.Contains(errOut, "open wait poll failed") {

@@ -82,9 +82,22 @@ ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CreatePost :exec
-INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question)
+INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question,
+  base_seq, by_grant, by_agent, by_machine)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sqlc.arg(title), sqlc.arg(summary),
-  sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question));
+  sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question),
+  sqlc.arg(base_seq), sqlc.arg(by_grant), sqlc.arg(by_agent), sqlc.arg(by_machine));
+
+-- name: VersionsSeen :one
+-- What a post is checked against: the artifact's latest version, the
+-- session's own latest, and the latest by anyone but the sessions that held
+-- the artifact (a session the owner let edit, or the owner). A post that is
+-- only a question is no version of the content.
+SELECT
+  CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id <> sqlc.arg(session_id) AND (by_grant OR session_id = '') THEN seq ELSE 0 END), 0) AS BIGINT) AS outside_seq
+FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND NOT question;
 
 -- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)
@@ -110,11 +123,11 @@ ORDER BY p.seq, a.idx;
 
 -- name: CreateQuestion :exec
 INSERT INTO questions (id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title,
-  status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details)
+  status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details, by_grant)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(session_id), sqlc.arg(text),
   sqlc.arg(text_html), sqlc.arg(choices), sqlc.arg(waiting), sqlc.arg(notify_title), sqlc.arg(status),
   sqlc.arg(replaced_by), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.narg(closed_at), sqlc.arg(review),
-  sqlc.arg(ordinal), sqlc.arg(details));
+  sqlc.arg(ordinal), sqlc.arg(details), sqlc.arg(by_grant));
 
 -- name: GetQuestion :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -173,6 +186,15 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- name: ListReplies :many
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq, created_at, id;
 
+-- name: ThreadSessions :many
+SELECT s.id, s.agent, s.last_used_at, s.revoked_at, COALESCE(m.name, '') AS machine_name
+FROM agent_sessions s
+LEFT JOIN machines m ON m.id = s.machine_id
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.id IN (
+  SELECT q.session_id FROM questions q WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(thread_id)
+  UNION
+  SELECT p.session_id FROM replies p WHERE p.owner_id = sqlc.arg(owner_id) AND p.thread_id = sqlc.arg(thread_id));
+
 -- name: AnswerFor :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1;
@@ -193,7 +215,8 @@ UPDATE replies SET delivered_at = sqlc.arg(delivered_at)
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND seq <= sqlc.arg(up_to) AND delivered_at IS NULL;
 
 -- name: MoveUndelivered :exec
--- Adoption hands the undelivered replies to a new session. Replies whose
+-- Adoption hands the undelivered replies of the session it replaces to the
+-- new one; those for other agents that can edit stay theirs. Replies whose
 -- sequence is at or behind the destination's acknowledged cursor get a
 -- fresh delivery sequence (the adopting post or question's event number,
 -- or above the cursor), so the session still receives them; newer ones
@@ -202,6 +225,7 @@ WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND se
 UPDATE replies SET session_id = sqlc.arg(to_session_id),
   seq = CASE WHEN replies.seq <= sqlc.arg(cursor) THEN sqlc.arg(seq) ELSE replies.seq END
 WHERE replies.owner_id = sqlc.arg(owner_id) AND replies.thread_id = sqlc.arg(thread_id) AND replies.delivered_at IS NULL
+  AND replies.session_id = sqlc.arg(from_session_id)
   AND NOT (replies.kind = 'answer' AND EXISTS (SELECT 1 FROM replies earlier WHERE earlier.owner_id = replies.owner_id
     AND earlier.question_id = replies.question_id AND earlier.kind = 'answer' AND earlier.delivered_at IS NOT NULL));
 

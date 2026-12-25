@@ -119,6 +119,25 @@ func (m *memStore) GetGrant(_ context.Context, _ kernel.OwnerID, id string) (*pe
 	return &g, nil
 }
 
+func (m *memStore) GrantFor(_ context.Context, _ kernel.OwnerID, artifactID, scope, subjectID string) (*permissiondomain.Grant, error) {
+	for _, g := range m.grants {
+		if g.ArtifactID == artifactID && g.Scope == scope && g.SubjectID == subjectID {
+			return &g, nil
+		}
+	}
+	return nil, kernel.NotFound("grant not found")
+}
+
+func (m *memStore) SetGrantEdit(_ context.Context, _ kernel.OwnerID, id string, canEdit bool) error {
+	g, ok := m.grants[id]
+	if !ok || g.Scope != permissiondomain.ScopeSession {
+		return kernel.NotFound("grant %s not found", id)
+	}
+	g.CanEdit = canEdit
+	m.grants[id] = g
+	return nil
+}
+
 func (m *memStore) DeleteGrant(_ context.Context, _ kernel.OwnerID, id string) error {
 	delete(m.grants, id)
 	return nil
@@ -223,7 +242,7 @@ func (m *memStore) OpenRequest(_ context.Context, _ kernel.OwnerID, sessionID, a
 
 func (m *memStore) SetRequestReason(_ context.Context, r *Request) error {
 	if cur, ok := m.requests[r.ID]; ok && cur.Status == permissiondomain.RequestOpen {
-		cur.Reason = r.Reason
+		cur.Reason, cur.WantsEdit = r.Reason, r.WantsEdit
 	}
 	return nil
 }

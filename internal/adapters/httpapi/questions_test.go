@@ -87,8 +87,12 @@ func sendAllAnswers(t *testing.T, h *harness, owner, agent string, out spec.Show
 	var receipt, again spec.SendAnswersOutput
 	h.mustCall(t, "POST", sendPath, owner, send, &receipt)
 	h.mustCall(t, "POST", sendPath, owner, send, &again)
-	if len(receipt.Replies) != 60 || receipt.Open != 0 || receipt.Replayed || !again.Replayed || len(again.Replies) != 60 || again.Replies[0] != receipt.Replies[0] {
+	if len(receipt.Replies) != 60 || receipt.Open != 0 || receipt.Replayed || !again.Replayed || len(again.Replies) != 60 || again.Replies[0].ReplyID != receipt.Replies[0].ReplyID {
 		t.Fatalf("receipt %+v, retry %+v", receipt, again)
+	}
+	// The receipt names who got each answer, the first time and again.
+	if to, re := receipt.Replies[0].To, again.Replies[0].To; to == nil || re == nil || to.SessionID == "" || *to != *re {
+		t.Fatalf("who got it: %+v, on the retry %+v", to, re)
 	}
 	send.Answers = send.Answers[:1]
 	if code, e := h.call(t, "POST", sendPath, owner, send, nil); code != http.StatusConflict {

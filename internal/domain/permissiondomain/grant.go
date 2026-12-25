@@ -20,6 +20,9 @@ type Grant struct {
 	RequestID  string // the request it answers, for OriginRequest
 	ReplyID    string // the reply the artifact was attached to, for OriginReply
 	CreatedAt  time.Time
+	// CanEdit lets the session add versions too. Only a session's grant has
+	// it: the owner allows one agent session, never a whole machine.
+	CanEdit bool
 }
 
 // GrantSpec is what a new grant is for.
@@ -31,6 +34,7 @@ type GrantSpec struct {
 	Origin     string
 	RequestID  string
 	ReplyID    string
+	CanEdit    bool
 }
 
 // NewGrant checks and makes a grant.
@@ -47,8 +51,12 @@ func NewGrant(g GrantSpec, now time.Time) (*Grant, error) {
 	if err := checkOrigin(g); err != nil {
 		return nil, err
 	}
+	if g.CanEdit && (g.Scope != ScopeSession || g.Origin == OriginReply) {
+		return nil, kernel.Invalid("only one agent session can be allowed to edit, not a whole computer").
+			WithFix("use scope %q with the session's id", ScopeSession)
+	}
 	return &Grant{ID: kernel.NewID("g"), Owner: g.Owner, ArtifactID: g.ArtifactID, Scope: g.Scope, SubjectID: g.SubjectID,
-		Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: now}, nil
+		Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: now, CanEdit: g.CanEdit}, nil
 }
 
 // checkOrigin checks where a grant came from: a reply grant names its reply.

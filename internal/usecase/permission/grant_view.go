@@ -7,5 +7,5 @@ import (
 
 func grantView(g permissiondomain.Grant) GrantView {
 	return GrantView{ID: g.ID, ArtifactID: g.ArtifactID, Scope: g.Scope, SubjectID: g.SubjectID, Origin: g.Origin,
-		RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: kernel.Millis(g.CreatedAt)}
+		RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: kernel.Millis(g.CreatedAt), CanEdit: g.CanEdit}
 }

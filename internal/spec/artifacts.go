@@ -115,7 +115,9 @@ type PublishDraftQuery struct {
 	Revision int64 `json:"revision,omitempty"`
 	// BaseVersion is the published version the person's text was made from:
 	// when the canvas has another one by now, nothing is published, and the
-	// conflict names the canvas. Without it that is not checked.
+	// conflict names the canvas. Without it the draft's own counts; when that
+	// is unknown too, nothing is published if a version was added since the
+	// draft was begun.
 	BaseVersion int `json:"base_version,omitempty"`
 }
 

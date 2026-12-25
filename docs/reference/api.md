@@ -30,7 +30,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` | `DoneOutput` |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List what exists: every listed artifact, marked read or ask. Never content. |  | `ArtifactList` |
 | `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. |  | `ArtifactContent` |
-| `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
+| `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
@@ -127,6 +127,7 @@ A signed-in person: the web and phone apps.
 | `artifact-access-set` | `POST /api/v1/artifacts/{id}/access` | owner-only | Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it. | `ArtifactAccessInput` |  |
 | `grants` | `GET /api/v1/grants` | owner-only | Every permission given beyond the level. |  | `GrantList` |
 | `grant-add` | `POST /api/v1/grants` | owner-only | Let a session or a machine read an artifact. | `GrantInput` | `GrantOutput` |
+| `grant-edit` | `POST /api/v1/grants/{id}/edit` | owner-only | Switch an agent session's permission between Can edit and Can view. | `GrantEditInput` |  |
 | `grant-remove` | `DELETE /api/v1/grants/{id}` | owner-only | Remove a permission; the artifact follows the level again for that agent. |  |  |
 | `access-requests` | `GET /api/v1/access-requests` | owner-only | Access requests waiting for an answer. |  | `AccessRequestList` |
 | `access-request-decide` | `POST /api/v1/access-requests/{id}/decide` | owner-only | Allow or deny an access request, optionally muting the session or machine. | `DecideInput` |  |

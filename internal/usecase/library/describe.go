@@ -43,6 +43,12 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 			return info, err
 		}
 		info.Waiting, info.Review = q.Waiting, q.Review
+		if q.ByGrant {
+			// Another agent than the one that made the artifact asks.
+			if info.Agent, info.Machine, err = s.sessionLabel(ctx, e.Owner, q.SessionID); err != nil {
+				return info, err
+			}
+		}
 		if q.NotifyTitle != "" {
 			info.Title = q.NotifyTitle
 		}
@@ -57,6 +63,10 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 			return info, err
 		}
 		info.FirstPost = p.Seq == 1
+		if p.ByGrant {
+			// Another agent than the one that made the artifact added it.
+			info.Agent, info.Machine = accessdomain.AgentLabel(p.ByAgent), p.ByMachine
+		}
 		if err := s.describeAsk(ctx, e.Owner, p, &info); err != nil {
 			return info, err
 		}
@@ -106,13 +116,19 @@ func (s *Service) sentWith(ctx context.Context, q *Question) (int, error) {
 
 // describeRequester is who asked to read an artifact.
 func (s *Service) describeRequester(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
-	as, err := s.sessions.Session(ctx, e.Owner, e.SessionID)
+	agent, machine, err := s.sessionLabel(ctx, e.Owner, e.SessionID)
 	if err != nil {
 		return EventInfo{}, err
 	}
-	machine, err := s.sessions.MachineName(ctx, e.Owner, as.MachineID)
+	return EventInfo{ThreadID: e.ThreadID, Agent: agent, Machine: machine}, nil
+}
+
+// sessionLabel is an agent session's display name and its machine's name.
+func (s *Service) sessionLabel(ctx context.Context, owner kernel.OwnerID, id string) (agent, machine string, err error) {
+	as, err := s.sessions.Session(ctx, owner, id)
 	if err != nil {
-		return EventInfo{}, err
+		return "", "", err
 	}
-	return EventInfo{ThreadID: e.ThreadID, Agent: accessdomain.AgentLabel(as.Agent), Machine: machine}, nil
+	machine, err = s.sessions.MachineName(ctx, owner, as.MachineID)
+	return accessdomain.AgentLabel(as.Agent), machine, err
 }

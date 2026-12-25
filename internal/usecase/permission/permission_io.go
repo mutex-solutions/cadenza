@@ -47,6 +47,8 @@ type GrantView struct {
 	// ReplyID is the reply the artifact was attached to, for OriginReply.
 	ReplyID   string `json:"reply_id,omitempty"`
 	CreatedAt int64  `json:"created_at"`
+	// CanEdit: the session may add versions too (Can edit, else Can view).
+	CanEdit bool `json:"can_edit"`
 }
 
 // GrantList is every explicit permission, for the review list.
@@ -59,6 +61,13 @@ type GrantInput struct {
 	ArtifactID string `json:"artifact_id"`
 	Scope      string `json:"scope"`
 	SubjectID  string `json:"subject_id"`
+	// CanEdit also lets the session edit; only with scope session.
+	CanEdit bool `json:"can_edit,omitempty"`
+}
+
+// GrantEditInput switches a session's grant between Can edit and Can view.
+type GrantEditInput struct {
+	CanEdit bool `json:"can_edit"`
 }
 
 // GrantOutput is the grant just made.
@@ -73,7 +82,9 @@ type AccessRequest struct {
 	SessionID  string `json:"session_id"`
 	MachineID  string `json:"machine_id"`
 	// Reason is the agent's own, unverified words.
-	Reason    string `json:"reason,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Wants is read, or edit when the agent asks to add versions too.
+	Wants     string `json:"wants"`
 	Status    string `json:"status"`
 	CreatedAt int64  `json:"created_at"`
 	ExpiresAt int64  `json:"expires_at"`
@@ -111,4 +122,7 @@ type MuteList struct {
 type OpenRequestOutput struct {
 	Status    string `json:"status"`
 	RequestID string `json:"request_id,omitempty"`
+	// Wants is edit when the agent asked to edit: a server that leaves it
+	// out didn't understand the question.
+	Wants string `json:"wants,omitempty"`
 }

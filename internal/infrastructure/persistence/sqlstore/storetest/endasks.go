@@ -119,7 +119,7 @@ func accessRequest(decision string) func(*testing.T, askWorld, agentWork) []stri
 		t.Helper()
 		c := ownerCanvas(t, x.s, "Private")
 		v := permissiondomain.Viewer{Owner: owner, MachineID: w.a.MachineID, SessionID: w.a.SessionID}
-		_, err := x.perms.Request(ctx, v, permissiondomain.Artifact{ID: c.ID, Owner: owner, Author: permissiondomain.AuthorOwner}, "")
+		_, err := x.perms.Request(ctx, v, permissiondomain.Artifact{ID: c.ID, Owner: owner, Author: permissiondomain.AuthorOwner}, "", false)
 		must(t, err)
 		open, err := x.s.Permission().ListOpenRequests(ctx, owner, t0)
 		must(t, err)

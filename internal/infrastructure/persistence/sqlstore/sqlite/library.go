@@ -148,7 +148,8 @@ func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID 
 
 func toPost(p db.Post) library.Post {
 	return library.Post{ID: p.ID, Owner: kernel.OwnerID(p.OwnerID), ThreadID: p.ThreadID, Seq: int(p.Seq), Title: p.Title,
-		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt), Question: p.Question}
+		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt), Question: p.Question,
+		BaseSeq: int(p.BaseSeq), ByGrant: p.ByGrant, ByAgent: p.ByAgent, ByMachine: p.ByMachine}
 }
 
 func toAttachment(a db.Attachment) (library.Attachment, error) {
@@ -162,7 +163,8 @@ func toAttachment(a db.Attachment) (library.Attachment, error) {
 func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 	if err := r.q.CreatePost(ctx, db.CreatePostParams{ID: p.ID, OwnerID: string(p.Owner), ThreadID: p.ThreadID, Seq: int64(p.Seq),
 		Title: p.Title, Summary: p.Summary, SummaryHtml: p.SummaryHTML, SessionID: p.SessionID, RetryID: p.RetryID,
-		CreatedAt: ms(p.CreatedAt), Question: p.Question}); err != nil {
+		CreatedAt: ms(p.CreatedAt), Question: p.Question, BaseSeq: int64(p.BaseSeq), ByGrant: p.ByGrant, ByAgent: p.ByAgent,
+		ByMachine: p.ByMachine}); err != nil {
 		if sqlstore.IsUniqueViolation(err) {
 			return kernel.Conflict("a post with retry id %s exists", p.RetryID).WithFix("retry: the first post is returned")
 		}
@@ -319,6 +321,19 @@ func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID s
 	return toReplies(xs)
 }
 
+func (r *repo) ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.SessionName, error) {
+	xs, err := r.q.ThreadSessions(ctx, db.ThreadSessionsParams{OwnerID: string(owner), ThreadID: threadID})
+	if err != nil {
+		return nil, wrap(err, "list the thread's sessions")
+	}
+	out := make([]library.SessionName, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, library.SessionName{ID: x.ID, Agent: x.Agent, Machine: x.MachineName,
+			LastUsedAt: tm(x.LastUsedAt), RevokedAt: nullTime(x.RevokedAt)})
+	}
+	return out, nil
+}
+
 func (r *repo) AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*library.Reply, error) {
 	x, err := r.q.AnswerFor(ctx, db.AnswerForParams{OwnerID: string(owner), QuestionID: questionID})
 	if err := notFound(err, "answer"); err != nil {
@@ -359,7 +374,7 @@ func (r *repo) StatusChangesBetween(ctx context.Context, earlier, later *library
 // a fresh delivery sequence: the latest event of the thread (or the
 // destination cursor, when it is ahead), so a session already acknowledging
 // later events still receives them.
-func (r *repo) MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error {
+func (r *repo) MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, fromSessionID, toSessionID string) error {
 	eventSeq, err := r.q.LatestThreadEventSeq(ctx, db.LatestThreadEventSeqParams{OwnerID: string(owner), ThreadID: threadID})
 	if err != nil {
 		return wrap(err, "read the thread's latest event")
@@ -370,7 +385,15 @@ func (r *repo) MoveUndelivered(ctx context.Context, owner kernel.OwnerID, thread
 	}
 	seq := max(eventSeq, cursor+1)
 	return wrap(r.q.MoveUndelivered(ctx, db.MoveUndeliveredParams{OwnerID: string(owner), ThreadID: threadID, ToSessionID: toSessionID,
-		Seq: seq, Cursor: cursor}), "move replies")
+		FromSessionID: fromSessionID, Seq: seq, Cursor: cursor}), "move replies")
+}
+
+// VersionsSeen is the latest version of the artifact the session made, the
+// latest anyone else made, and the latest made outside the sessions that
+// held it.
+func (r *repo) VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (library.VersionsSeen, error) {
+	x, err := r.q.VersionsSeen(ctx, db.VersionsSeenParams{OwnerID: string(owner), ThreadID: threadID, SessionID: sessionID})
+	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq), Outside: int(x.OutsideSeq)}, wrap(err, "read the artifact's versions")
 }
 
 func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {

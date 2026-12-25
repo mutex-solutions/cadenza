@@ -15,6 +15,7 @@ export interface AccessRequest {
   session_id: string;
   machine_id: string;
   reason?: string;
+  wants: string;
   status: string;
   created_at: number;
   expires_at: number;
@@ -96,6 +97,13 @@ export interface AgentHostList {
   hosts: AgentHost[];
 }
 
+export interface AgentRef {
+  session_id: string;
+  agent?: string;
+  machine?: string;
+  ended?: boolean;
+}
+
 export interface AgentReplyInput {
   /** your answer to the owner's comment, e.g. fixed in round 2 */
   text: string;
@@ -127,6 +135,7 @@ export interface AnswerInput {
   decision?: string;
   note?: string;
   skip?: boolean;
+  session_id?: string;
 }
 
 export interface AppCodeInput {
@@ -161,6 +170,8 @@ export interface ArtifactAccess {
   hidden: boolean;
   grants: Grant[];
   readers: number;
+  maker?: AgentRef;
+  editors: Editor[];
 }
 
 export interface ArtifactAccessInput {
@@ -173,6 +184,8 @@ export interface ArtifactContent {
   artifact: ArtifactEntry;
   version: number;
   posts: PostView[];
+  can_edit?: boolean;
+  decisions?: Decision[];
 }
 
 export interface ArtifactEntry {
@@ -378,6 +391,21 @@ export interface DecideReportInput {
   note?: string;
 }
 
+export interface Decision {
+  id: string;
+  kind: string;
+  question?: string;
+  choice?: string;
+  text?: string;
+  verdict?: string;
+  post_id?: string;
+  version?: number;
+  for_agent?: string;
+  for_machine?: string;
+  mine?: boolean;
+  created_at: number;
+}
+
 export interface DeleteArtifactOutput {
   restore_days?: number;
   copies_removed?: number;
@@ -505,6 +533,14 @@ export interface DraftSummary {
   client_name?: string;
 }
 
+export interface Editor {
+  session_id: string;
+  agent?: string;
+  machine?: string;
+  ended?: boolean;
+  by: string;
+}
+
 export interface EmailAddressInput {
   email: string;
 }
@@ -628,12 +664,18 @@ export interface Grant {
   request_id?: string;
   reply_id?: string;
   created_at: number;
+  can_edit: boolean;
+}
+
+export interface GrantEditInput {
+  can_edit: boolean;
 }
 
 export interface GrantInput {
   artifact_id: string;
   scope: string;
   subject_id: string;
+  can_edit?: boolean;
 }
 
 export interface GrantList {
@@ -862,6 +904,13 @@ export interface MachineList {
   machines: Machine[];
 }
 
+export interface MadeBy {
+  kind: string;
+  session_id?: string;
+  agent?: string;
+  machine?: string;
+}
+
 export interface MakeTemplateInput {
   /** template definition: name, use_for, guide, slots built from blocks */
   definition: unknown;
@@ -944,11 +993,13 @@ export interface OpenFileOutput {
 
 export interface OpenRequestInput {
   reason?: string;
+  edit?: boolean;
 }
 
 export interface OpenRequestOutput {
   status: string;
   request_id?: string;
+  wants?: string;
 }
 
 export interface PairApproveInput {
@@ -1113,6 +1164,8 @@ export interface PostView {
   summary_html?: string;
   attachments: AttachmentView[];
   created_at: number;
+  made_by?: MadeBy;
+  base_version?: number;
 }
 
 export interface PublishDecisionInput {
@@ -1194,6 +1247,7 @@ export interface QuestionView {
   ask_html?: string;
   proposal_html?: string;
   closed_at?: number;
+  asked_by?: AgentRef;
 }
 
 export interface QueuedAnswer {
@@ -1203,6 +1257,7 @@ export interface QueuedAnswer {
   decision?: string;
   note?: string;
   skip?: boolean;
+  session_id?: string;
 }
 
 export interface QueuedComment {
@@ -1210,6 +1265,7 @@ export interface QueuedComment {
   kind: string;
   text: string;
   spot?: Spot;
+  session_id?: string;
 }
 
 export interface QueuedReview {
@@ -1218,6 +1274,7 @@ export interface QueuedReview {
   text?: string;
   post_id?: string;
   spot?: Spot;
+  session_id?: string;
 }
 
 export interface QuietHours {
@@ -1252,10 +1309,12 @@ export interface ReplyInput {
   files?: FileRef[];
   extra?: unknown;
   artifacts?: string[];
+  session_id?: string;
 }
 
 export interface ReplyOutput {
   reply: string;
+  to?: AgentRef;
 }
 
 export interface ReplyView extends Response {
@@ -1263,6 +1322,7 @@ export interface ReplyView extends Response {
   agent_reply_at?: number;
   delivered: boolean;
   session_ended?: boolean;
+  to?: AgentRef;
 }
 
 export interface Report {
@@ -1452,6 +1512,7 @@ export interface SentCopyList {
 export interface SentReply {
   reply: string;
   question_id?: string;
+  to?: AgentRef;
 }
 
 export interface ServerAddress {
@@ -1611,6 +1672,8 @@ export interface ShowInput {
   review?: boolean;
   /** questions asked with this post, each with choices, a recommendation or a proposal, and the part it comes after */
   questions?: PostQuestion[];
+  /** with thread_id: the version you opened and built on */
+  base_version?: number;
 }
 
 export interface ShowOutput {
@@ -1621,6 +1684,7 @@ export interface ShowOutput {
   question_status?: string;
   questions?: string[];
   warnings?: string[];
+  version?: number;
 }
 
 export interface SigninDevice {
@@ -1869,7 +1933,7 @@ export const endpoints = {
   "artifacts": { method: "GET", path: "/api/v1/artifacts", auth: "session" },
   /** Read an artifact's published content, if the access level or a grant allows it. */
   "artifact": { method: "GET", path: "/api/v1/artifacts/{id}", auth: "session" },
-  /** Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. */
+  /** Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. */
   "artifact-request": { method: "POST", path: "/api/v1/artifacts/{id}/request", auth: "session" },
   /** Wait for the owner to answer your access request. The server holds the call up to 30 s. */
   "access-request-wait": { method: "GET", path: "/api/v1/access-requests/{id}/wait", auth: "session" },
@@ -2027,6 +2091,8 @@ export const endpoints = {
   "grants": { method: "GET", path: "/api/v1/grants", auth: "owner" },
   /** Let a session or a machine read an artifact. */
   "grant-add": { method: "POST", path: "/api/v1/grants", auth: "owner" },
+  /** Switch an agent session's permission between Can edit and Can view. */
+  "grant-edit": { method: "POST", path: "/api/v1/grants/{id}/edit", auth: "owner" },
   /** Remove a permission; the artifact follows the level again for that agent. */
   "grant-remove": { method: "DELETE", path: "/api/v1/grants/{id}", auth: "owner" },
   /** Access requests waiting for an answer. */
@@ -2331,6 +2397,7 @@ export interface EndpointTypes {
   "artifact-access-set": { input: ArtifactAccessInput; output: void };
   "grants": { input: void; output: GrantList };
   "grant-add": { input: GrantInput; output: GrantOutput };
+  "grant-edit": { input: GrantEditInput; output: void };
   "grant-remove": { input: void; output: void };
   "access-requests": { input: void; output: AccessRequestList };
   "access-request-decide": { input: DecideInput; output: void };

@@ -70,6 +70,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range undeleteTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range editingTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range permissionTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -411,7 +414,7 @@ func testReplies(t *testing.T, s Store) {
 	if len(und) != 1 || und[0].ID != "r_3" {
 		t.Fatalf("Undelivered after marking: %+v", und)
 	}
-	must(t, r.MoveUndelivered(ctx, owner, th.ID, "s_new"))
+	must(t, r.MoveUndelivered(ctx, owner, th.ID, sID, "s_new"))
 	und, _ = r.Undelivered(ctx, owner, "s_new", 0, 10)
 	if len(und) != 1 || und[0].Seq < 1 {
 		t.Fatalf("MoveUndelivered did not move the undelivered reply with a fresh sequence: %+v", und)

@@ -96,7 +96,7 @@ func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string
 	if err != nil {
 		return nil, held{}, err
 	}
-	w, err := hold(ctx, r, owner, rep.ThreadID, nil)
+	w, err := hold(ctx, r, owner, holding{id: rep.ThreadID})
 	if err != nil {
 		return nil, held{}, err
 	}
@@ -121,7 +121,7 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, w held, rep
 	if err := q.Reopen(); err != nil {
 		return err
 	}
-	if !w.live {
+	if !w.makerLive() {
 		if err := q.Dismiss(now); err != nil {
 			return err
 		}

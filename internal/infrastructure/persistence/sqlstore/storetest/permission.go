@@ -117,10 +117,10 @@ func testPolicyFor(t *testing.T, s Store) {
 // seedRequests stores an open request from each of vm0's two sessions.
 func seedRequests(t *testing.T, r permission.Repo) (fromS1, fromS2 *permission.Request) {
 	t.Helper()
-	fromS1, err := permission.NewRequest(pv1, "t_1", "why", t0)
+	fromS1, err := permission.NewRequest(pv1, "t_1", "why", false, t0)
 	must(t, err)
 	must(t, r.CreateRequest(ctx, fromS1))
-	fromS2, err = permission.NewRequest(pv2, "t_2", "", t0)
+	fromS2, err = permission.NewRequest(pv2, "t_2", "", false, t0)
 	must(t, err)
 	must(t, r.CreateRequest(ctx, fromS2))
 	return fromS1, fromS2
@@ -129,13 +129,13 @@ func seedRequests(t *testing.T, r permission.Repo) (fromS1, fromS2 *permission.R
 func testRequests(t *testing.T, s Store) {
 	r := s.Permission()
 	req, _ := seedRequests(t, r)
-	dup, _ := permission.NewRequest(pv1, "t_1", "again", t0)
+	dup, _ := permission.NewRequest(pv1, "t_1", "again", false, t0)
 	if err := r.CreateRequest(ctx, dup); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("one open request per session and artifact: %v", err)
 	}
 	otherOwner := pv1
 	otherOwner.Owner = "o_2"
-	theirs, _ := permission.NewRequest(otherOwner, "t_1", "", t0)
+	theirs, _ := permission.NewRequest(otherOwner, "t_1", "", false, t0)
 	must(t, r.CreateRequest(ctx, theirs)) // the uniqueness is per owner
 	if rows, _ := r.ListOpenRequests(ctx, "o_2", t0); len(rows) != 1 || !rows[0].DeniedAt.IsZero() {
 		t.Fatalf("another owner's requests: %+v", rows)
@@ -168,7 +168,7 @@ func testRequestDecisions(t *testing.T, s Store) {
 	if got.Status != permissiondomain.RequestDenied || got.DecidedAt == nil {
 		t.Fatalf("decided request %+v", got)
 	}
-	again, _ := permission.NewRequest(pv1, "t_1", "", t0.Add(2*time.Minute))
+	again, _ := permission.NewRequest(pv1, "t_1", "", false, t0.Add(2*time.Minute))
 	must(t, r.CreateRequest(ctx, again))
 	rows, err := r.ListOpenRequests(ctx, owner, t0.Add(3*time.Minute))
 	must(t, err)
@@ -366,7 +366,7 @@ func testSessionAfterRevoke(t *testing.T, s Store, mID string, old *accessdomain
 	v := permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: fresh.ID}
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", permissiondomain.ScopeSession, fresh.ID)))
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, mID)))
-	req, _ := permission.NewRequest(v, "t_3", "", t0)
+	req, _ := permission.NewRequest(v, "t_3", "", false, t0)
 	must(t, r.CreateRequest(ctx, req))
 	ended, err := a.EndSessionAccess(ctx, owner, fresh.ID)
 	must(t, err)

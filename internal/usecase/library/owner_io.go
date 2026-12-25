@@ -25,6 +25,21 @@ type PostView struct {
 	SummaryHTML  string           `json:"summary_html,omitempty"`
 	Attachments  []AttachmentView `json:"attachments"`
 	CreatedAt    int64            `json:"created_at"`
+	// MadeBy is who made this version. Only the owner's own library and
+	// agents that can read the artifact see it, never a copy.
+	MadeBy *MadeBy `json:"made_by,omitempty"`
+	// BaseVersion is the version it was made from, when its maker said.
+	BaseVersion int `json:"base_version,omitempty"`
+}
+
+// MadeBy is who made a version: the owner, or an agent session with the
+// names it and its computer had then. A version from before makers were
+// recorded has only the kind.
+type MadeBy struct {
+	Kind      string `json:"kind"` // agent or owner
+	SessionID string `json:"session_id,omitempty"`
+	Agent     string `json:"agent,omitempty"`
+	Machine   string `json:"machine,omitempty"`
 }
 
 // AttachmentView is a stored attachment. For templates, Data is the filled
@@ -63,6 +78,8 @@ type QuestionView struct {
 	// ProposalHTML: answered with a decision (approve, change or reject).
 	ProposalHTML string `json:"proposal_html,omitempty"`
 	ClosedAt     int64  `json:"closed_at,omitempty"`
+	// AskedBy is the agent session that asked: its answer goes there.
+	AskedBy *AgentRef `json:"asked_by,omitempty"`
 }
 
 // ReplyView is one owner reply with the agent's answer and delivery state.
@@ -75,6 +92,8 @@ type ReplyView struct {
 	// it can't be corrected. A correction that waits already still reaches an
 	// expired session if the agent resumes it.
 	SessionEnded bool `json:"session_ended,omitempty"`
+	// To is the agent session it is for; absent when nobody gets it.
+	To *AgentRef `json:"to,omitempty"`
 }
 
 // AnswerInput answers a question. A review question takes a Verdict
@@ -90,7 +109,7 @@ type AnswerInput struct {
 	Spot  *Spot           `json:"spot,omitempty"`
 	Files []media.FileRef `json:"files,omitempty"`
 	// Artifacts are your uploads and canvases to attach: agents on the
-	// asking agent's machine get access to each.
+	// machine of the agent that gets the reply get access to each.
 	Artifacts []string `json:"artifacts,omitempty"`
 	// Again corrects an answer the agent already has: the question stays
 	// answered and the agent gets this one as a correction.
@@ -101,6 +120,9 @@ type AnswerInput struct {
 	Note     string `json:"note,omitempty"`
 	// Skip leaves the question out: the agent is told not to wait for it.
 	Skip bool `json:"skip,omitempty"`
+	// SessionID sends it to this agent session instead of the one that
+	// asked: one that can edit the artifact.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // ReplyInput is a note, verdict, pinned comment or sketch on a post.
@@ -114,11 +136,17 @@ type ReplyInput struct {
 	Extra   json.RawMessage `json:"extra,omitempty"` // sketch: text labels
 	// Artifacts are your uploads and canvases to attach, as in AnswerInput.
 	Artifacts []string `json:"artifacts,omitempty"`
+	// SessionID sends it to this agent session instead of the one that made
+	// the version: one that can edit the artifact.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // ReplyOutput is the reply the owner just added.
 type ReplyOutput struct {
 	ReplyID string `json:"reply"`
+	// To is the agent session that gets it; absent when nobody does.
+	To *AgentRef `json:"to,omitempty"`
+	to string
 }
 
 // ThreadStatusInput sets a thread's status.

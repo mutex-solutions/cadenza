@@ -23,14 +23,16 @@ func toQuestion(q db.Question) (*library.Question, error) {
 	}
 	return &library.Question{Ordinal: int(q.Ordinal), Detail: detail, ID: q.ID, Owner: kernel.OwnerID(q.OwnerID), ThreadID: q.ThreadID, PostID: q.PostID, SessionID: q.SessionID,
 		Text: q.Text, TextHTML: q.TextHtml, Choices: choices, Waiting: q.Waiting, NotifyTitle: q.NotifyTitle, Status: q.Status,
-		ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, Review: q.Review, CreatedAt: tm(q.CreatedAt), ClosedAt: nullTime(q.ClosedAt)}, nil
+		ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, Review: q.Review, ByGrant: q.ByGrant, CreatedAt: tm(q.CreatedAt),
+		ClosedAt: nullTime(q.ClosedAt)}, nil
 }
 
 func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
 	err := r.q.CreateQuestion(ctx, db.CreateQuestionParams{ID: q.ID, OwnerID: string(q.Owner), ThreadID: q.ThreadID, PostID: q.PostID,
 		SessionID: q.SessionID, Text: q.Text, TextHtml: q.TextHTML, Choices: toJSON(q.Choices), Waiting: q.Waiting,
 		NotifyTitle: q.NotifyTitle, Status: q.Status, ReplacedBy: q.ReplacedBy, RetryID: q.RetryID, CreatedAt: ms(q.CreatedAt),
-		ClosedAt: nullMS(q.ClosedAt), Review: q.Review, Ordinal: int64(q.Ordinal), Details: detailJSON(q.Detail)})
+		ClosedAt: nullMS(q.ClosedAt), Review: q.Review, Ordinal: int64(q.Ordinal), Details: detailJSON(q.Detail),
+		ByGrant: q.ByGrant})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("a question with retry id %s exists", q.RetryID).WithFix("retry: the existing question is returned")
 	}

@@ -118,7 +118,7 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 			WithFix("upload them with the upload tool and pass file_refs, or run `cadenza mcp` locally")
 	}
 	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
-		Review: in.Review, Questions: in.Questions}
+		Review: in.Review, Questions: in.Questions, BaseVersion: in.BaseVersion}
 	name := in.Template
 	if in.Pages() {
 		name = template.LayoutName
@@ -174,7 +174,7 @@ func (b *backend) List(ctx context.Context) (any, error) {
 // Open reads an artifact or asks for it; a cloud agent gets its files by
 // signed link itself, so the version it read is acknowledged at once.
 func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
-	out, err := mcptools.Open(ctx, opener{b: b}, in.Artifact, in.Reason, in.Wait())
+	out, err := mcptools.OpenFor(ctx, opener{b: b}, in.Ask())
 	if err != nil || out.Content == nil {
 		return out, err
 	}
@@ -183,7 +183,7 @@ func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
 			return nil, err
 		}
 	}
-	if out.Content.Version == 0 {
+	if len(out.Content.Posts) == 0 {
 		return out, nil
 	}
 	return out, b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(mcptools.OpenedVersion(out.Content)))
@@ -200,8 +200,8 @@ func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, erro
 	return specmap.Result(specmap.ArtifactContentToSpec)(o.b.d.Library.ReadArtifact(ctx, o.b.actor(), id))
 }
 
-func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error) {
-	return specmap.Result(specmap.OpenRequestOutputToSpec)(o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason))
+func (o opener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
+	return specmap.Result(specmap.OpenRequestOutputToSpec)(o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason, edit))
 }
 
 func (b *backend) Hosts(ctx context.Context) (any, error) {

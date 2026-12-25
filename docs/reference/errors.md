@@ -52,11 +52,11 @@ With `--json` or `CADENZA_OUTPUT=json`, errors from recognized CLI commands go t
 | `cadenza wait` | 2 | still open at your timeout (wait again or carry on) |
 | `cadenza wait` | 3 | dismissed, withdrawn, denied or not found |
 | `cadenza wait` | 4 | replaced by a newer question or round |
-| `cadenza open` | 0 | readable (printed) |
+| `cadenza open` | 0 | readable |
 | `cadenza open` | 2 | waiting for your human's OK |
-| `cadenza open` | 3 | not found or not allowed (stderr says which) |
+| `cadenza open` | 3 | not found or not allowed (see stderr), or expired |
 | `cadenza share` | 2 | waiting for your human's OK |
-| `cadenza share` | 3 | not found or not allowed (stderr says which) |
+| `cadenza share` | 3 | not found or not allowed (see stderr) |
 | `cadenza setup` | 1 | with --check: a copy is stale or missing; the output names the fix |
 | `cadenza plan-check` | 0 | approved, or no answer was needed |
 | `cadenza plan-check` | 2 | changes asked, or no answer yet (stderr tells the agent) |

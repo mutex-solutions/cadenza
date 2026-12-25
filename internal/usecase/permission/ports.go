@@ -33,6 +33,11 @@ type Repo interface {
 	CreateGrant(ctx context.Context, g *permissiondomain.Grant) error // a Conflict error if the same grant exists
 	GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*permissiondomain.Grant, error)
 	DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error
+	// GrantFor is the grant naming exactly this session or machine for the artifact.
+	GrantFor(ctx context.Context, owner kernel.OwnerID, artifactID, scope, subjectID string) (*permissiondomain.Grant, error)
+	// SetGrantEdit switches a session's grant between editing and reading; a
+	// NotFound error for a machine's grant or none.
+	SetGrantEdit(ctx context.Context, owner kernel.OwnerID, id string, canEdit bool) error
 	ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Grant, error) // "" for all
 
 	// CreateRequest stores a new request; a Conflict error if the session
@@ -66,7 +71,7 @@ type Repo interface {
 	// OpenRequest is the session's request for the artifact with status open
 	// (it may have expired since).
 	OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*Request, error)
-	// SetRequestReason stores the reason of r, an open request.
+	// SetRequestReason stores the reason of r, an open request, and what it asks for.
 	SetRequestReason(ctx context.Context, r *Request) error
 	// DeniedRequest is the session's latest request for the artifact that
 	// the owner said no to.

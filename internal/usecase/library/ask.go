@@ -156,13 +156,13 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err := holdAsker(ctx, r, a, to.id == ""); err != nil {
 		return AskOutput{}, err
 	}
-	t, created, err := s.resolveThread(ctx, r, a, to)
+	at, err := s.place(ctx, r, a, to)
 	if err != nil {
 		return AskOutput{}, err
 	}
-	adopted := false
-	if !created {
-		adopted = t.Adopt(a)
+	t, created := at.t, at.created
+	if err := onlyVersions(at.hand, t, "a question"); err != nil {
+		return AskOutput{}, err
 	}
 	if in.Review && in.PostID != "" {
 		if err := s.requireAskPost(ctx, r, a.Owner, t, in.PostID); err != nil {
@@ -177,7 +177,7 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 		return AskOutput{}, err
 	}
 	spec := questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
-		waiting: in.Waiting, review: in.Review, notify: in.Notify, retryID: in.RetryID, at: now}
+		waiting: in.Waiting, review: in.Review, byGrant: at.hand == handEdit, notify: in.Notify, retryID: in.RetryID, at: now}
 	var warnings []string
 	if spec.detail, spec.textHTML, warnings, err = s.askDetail(ctx, r, a, in); err != nil {
 		return AskOutput{}, err
@@ -193,7 +193,7 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err != nil {
 		return AskOutput{}, err
 	}
-	if err := s.afterAsk(ctx, r, rec, a, t, asked{q: q, replaced: replaced, adopted: adopted, now: now}); err != nil {
+	if err := s.afterAsk(ctx, r, rec, a, t, asked{q: q, replaced: replaced, at: at, now: now}); err != nil {
 		return AskOutput{}, err
 	}
 	return AskOutput{QuestionID: q.ID, ThreadID: t.ID, URL: s.threadURL(t.ID), Warnings: warnings}, nil
@@ -203,17 +203,15 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 type asked struct {
 	q        *Question
 	replaced *Question
-	adopted  bool
+	at       placed
 	now      time.Time
 }
 
 // afterAsk moves waiting answers to a session that took the artifact over,
 // and closes what the new question replaces.
 func (s *Service) afterAsk(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, k asked) error {
-	if k.adopted {
-		if err := r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID); err != nil {
-			return err
-		}
+	if err := k.at.handOver(ctx, r, a); err != nil {
+		return err
 	}
 	if err := s.replace(ctx, r, rec, a, k.replaced, k.q); err != nil {
 		return err
@@ -291,6 +289,12 @@ type named struct {
 	// holderOnly refuses every session but the one that holds the thread:
 	// only that one gets the answer.
 	holderOnly bool
+	// asker: the session asked the question itself, in an artifact the owner
+	// lets it edit: it waits for its own answer without holding the artifact.
+	asker bool
+	// action is what the agent does with it, refused on the owner's canvas,
+	// which takes versions only; "" when that is checked elsewhere.
+	action string
 }
 
 // inThread checks that what the agent named is in a thread it may continue.
@@ -308,7 +312,12 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 	if err := within(g, a, t, n.what, n.id); err != nil {
 		return waitElsewhere(g, t, n, err)
 	}
-	if n.holderOnly && !t.owns(a) {
+	if n.action != "" {
+		if err := onlyVersions(handEdit, t, n.action); err != nil {
+			return err
+		}
+	}
+	if n.holderOnly && !t.owns(a) && !n.asker {
 		return askedElsewhere(t, n)
 	}
 	return nil
@@ -367,7 +376,8 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	// An answer for this session is its own to read, as in its inbox.
 	mine := rep != nil && rep.SessionID == a.SessionID
 	if !mine {
-		n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true}
+		n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true,
+			asker: q != nil && q.SessionID == a.SessionID}
 		if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
 			return s.inThread(ctx, s.store, a, g, n)
 		}); err != nil {

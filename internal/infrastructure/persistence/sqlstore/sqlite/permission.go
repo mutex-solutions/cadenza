@@ -7,12 +7,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -58,7 +56,7 @@ func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifac
 			settings = append(settings, s)
 		case policyGrant:
 			grants = append(grants, toGrant(db.Grant{ID: x.ID, OwnerID: string(v.Owner), ArtifactID: x.ArtifactID, Scope: x.Rule,
-				SubjectID: x.Subject, Origin: x.Origin, RequestID: x.RequestID, CreatedAt: x.Num}))
+				SubjectID: x.Subject, Origin: x.Origin, RequestID: x.RequestID, CreatedAt: x.Num, CanEdit: x.CanEdit != 0}))
 		}
 	}
 	return level, settings, grants, nil
@@ -115,12 +113,12 @@ func (r *repo) SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s 
 
 func toGrant(g db.Grant) permissiondomain.Grant {
 	return permissiondomain.Grant{ID: g.ID, Owner: kernel.OwnerID(g.OwnerID), ArtifactID: g.ArtifactID, Scope: g.Scope,
-		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: tm(g.CreatedAt)}
+		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: tm(g.CreatedAt), CanEdit: g.CanEdit}
 }
 
 func (r *repo) CreateGrant(ctx context.Context, g *permissiondomain.Grant) error {
 	n, err := r.q.CreateGrant(ctx, db.CreateGrantParams{ID: g.ID, OwnerID: string(g.Owner), ArtifactID: g.ArtifactID, Scope: g.Scope,
-		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: ms(g.CreatedAt)})
+		SubjectID: g.SubjectID, Origin: g.Origin, RequestID: g.RequestID, ReplyID: g.ReplyID, CreatedAt: ms(g.CreatedAt), CanEdit: g.CanEdit})
 	if err != nil {
 		return wrap(err, "create grant")
 	}
@@ -174,6 +172,34 @@ func (r *repo) GetGrant(ctx context.Context, owner kernel.OwnerID, id string) (*
 	return &out, nil
 }
 
+// GrantFor is the grant that names exactly this session or machine for the
+// artifact.
+func (r *repo) GrantFor(ctx context.Context, owner kernel.OwnerID, artifactID, scope, subjectID string) (*permissiondomain.Grant, error) {
+	g, err := r.q.GrantBySubject(ctx, db.GrantBySubjectParams{OwnerID: string(owner), ArtifactID: artifactID, Scope: scope, SubjectID: subjectID})
+	if err := notFound(err, "grant"); err != nil {
+		return nil, err
+	}
+	out := toGrant(g)
+	return &out, nil
+}
+
+func (r *repo) SetGrantEdit(ctx context.Context, owner kernel.OwnerID, id string, canEdit bool) error {
+	n, err := r.q.SetGrantEdit(ctx, db.SetGrantEditParams{OwnerID: string(owner), ID: id, CanEdit: canEdit})
+	if err != nil {
+		return wrap(err, "change the grant")
+	}
+	if n == 0 {
+		return kernel.NotFound("grant %s not found", id)
+	}
+	return nil
+}
+
+// MayEdit reports whether the owner lets the session edit the artifact.
+func (r *repo) MayEdit(ctx context.Context, owner kernel.OwnerID, artifactID, sessionID string) (bool, error) {
+	n, err := r.q.CountEditGrants(ctx, db.CountEditGrantsParams{OwnerID: string(owner), ArtifactID: artifactID, SessionID: sessionID})
+	return n > 0, wrap(err, "check the edit grant")
+}
+
 func (r *repo) DeleteGrant(ctx context.Context, owner kernel.OwnerID, id string) error {
 	if err := r.q.DeleteGrantReplyLinks(ctx, db.DeleteGrantReplyLinksParams{OwnerID: string(owner), GrantID: id}); err != nil {
 		return wrap(err, "delete grant reply links")
@@ -224,13 +250,26 @@ func (r *repo) ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID 
 func toRequest(x db.AccessRequest) *permission.Request {
 	return &permission.Request{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ArtifactID: x.ArtifactID, SessionID: x.SessionID,
 		MachineID: x.MachineID, Reason: x.Reason, Status: x.Status, CreatedAt: tm(x.CreatedAt), ExpiresAt: tm(x.ExpiresAt),
-		DecidedAt: nullTime(x.DecidedAt)}
+		DecidedAt: nullTime(x.DecidedAt), WantsEdit: x.Wants == wantsEdit}
+}
+
+// What access_requests.wants holds.
+const (
+	wantsRead = "read"
+	wantsEdit = "edit"
+)
+
+func wants(edit bool) string {
+	if edit {
+		return wantsEdit
+	}
+	return wantsRead
 }
 
 func (r *repo) CreateRequest(ctx context.Context, x *permission.Request) error {
 	err := r.q.CreateAccessRequest(ctx, db.CreateAccessRequestParams{ID: x.ID, OwnerID: string(x.Owner), ArtifactID: x.ArtifactID,
 		SessionID: x.SessionID, MachineID: x.MachineID, Reason: x.Reason, Status: x.Status, CreatedAt: ms(x.CreatedAt),
-		ExpiresAt: ms(x.ExpiresAt), DecidedAt: nullMS(x.DecidedAt)})
+		ExpiresAt: ms(x.ExpiresAt), DecidedAt: nullMS(x.DecidedAt), Wants: wants(x.WantsEdit)})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("an open request for %s exists", x.ArtifactID)
 	}
@@ -334,7 +373,8 @@ func (r *repo) ForgetDenials(ctx context.Context, owner kernel.OwnerID, artifact
 }
 
 func (r *repo) SetRequestReason(ctx context.Context, x *permission.Request) error {
-	return wrap(r.q.SetAccessRequestReason(ctx, db.SetAccessRequestReasonParams{Reason: x.Reason, OwnerID: string(x.Owner), ID: x.ID}),
+	return wrap(r.q.SetAccessRequestReason(ctx, db.SetAccessRequestReasonParams{Reason: x.Reason, Wants: wants(x.WantsEdit),
+		OwnerID: string(x.Owner), ID: x.ID}),
 		"set the request's reason")
 }
 
@@ -355,7 +395,8 @@ func (r *repo) ListOpenRequests(ctx context.Context, owner kernel.OwnerID, now t
 	out := make([]permission.RequestRow, 0, len(xs))
 	for _, x := range xs {
 		req := toRequest(db.AccessRequest{ID: x.ID, OwnerID: x.OwnerID, ArtifactID: x.ArtifactID, SessionID: x.SessionID,
-			MachineID: x.MachineID, Reason: x.Reason, Status: x.Status, CreatedAt: x.CreatedAt, ExpiresAt: x.ExpiresAt, DecidedAt: x.DecidedAt})
+			MachineID: x.MachineID, Reason: x.Reason, Status: x.Status, CreatedAt: x.CreatedAt, ExpiresAt: x.ExpiresAt, DecidedAt: x.DecidedAt,
+			Wants: x.Wants})
 		row := permission.RequestRow{Request: *req}
 		if x.DeniedAt > 0 {
 			row.DeniedAt = tm(x.DeniedAt)
@@ -363,131 +404,4 @@ func (r *repo) ListOpenRequests(ctx context.Context, owner kernel.OwnerID, now t
 		out = append(out, row)
 	}
 	return out, nil
-}
-
-func toMute(m db.Mute) permission.Mute {
-	return permission.Mute{ID: m.ID, Owner: kernel.OwnerID(m.OwnerID), Scope: m.Scope, SubjectID: m.SubjectID, CreatedAt: tm(m.CreatedAt)}
-}
-
-func (r *repo) CreateMute(ctx context.Context, m *permission.Mute) error {
-	return wrap(r.q.CreateMute(ctx, db.CreateMuteParams{ID: m.ID, OwnerID: string(m.Owner), Scope: m.Scope, SubjectID: m.SubjectID,
-		CreatedAt: ms(m.CreatedAt)}), "create mute")
-}
-
-func (r *repo) DeleteMute(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return wrap(r.q.DeleteMute(ctx, db.DeleteMuteParams{OwnerID: string(owner), ID: id}), "delete mute")
-}
-
-func (r *repo) GetMute(ctx context.Context, owner kernel.OwnerID, id string) (*permission.Mute, error) {
-	m, err := r.q.GetMute(ctx, db.GetMuteParams{OwnerID: string(owner), ID: id})
-	if err := notFound(err, "mute"); err != nil {
-		return nil, err
-	}
-	out := toMute(m)
-	return &out, nil
-}
-
-func (r *repo) ListMutes(ctx context.Context, owner kernel.OwnerID) ([]permission.Mute, error) {
-	ms, err := r.q.ListMutes(ctx, string(owner))
-	if err != nil {
-		return nil, wrap(err, "list mutes")
-	}
-	out := make([]permission.Mute, 0, len(ms))
-	for _, m := range ms {
-		out = append(out, toMute(m))
-	}
-	return out, nil
-}
-
-func (r *repo) Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string) (bool, error) {
-	n, err := r.q.CountMutes(ctx, db.CountMutesParams{OwnerID: string(owner), SessionID: sessionID, MachineID: machineID})
-	return n > 0, wrap(err, "check mutes")
-}
-
-// EndSessionAccess is part of the access store: a revoked session's grants
-// go and its open requests close, in the revoke's transaction.
-func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]access.EndedAccess, error) {
-	if err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
-		return nil, wrap(err, "lock the session's requests")
-	}
-	grants, err := r.q.SessionGrants(ctx, db.SessionGrantsParams{OwnerID: string(owner), SessionID: sessionID})
-	if err != nil {
-		return nil, wrap(err, "list the session's grants")
-	}
-	reqs, err := r.q.SessionOpenRequests(ctx, db.SessionOpenRequestsParams{OwnerID: string(owner), SessionID: sessionID})
-	if err != nil {
-		return nil, wrap(err, "list the session's requests")
-	}
-	if err := r.q.DeleteSessionGrants(ctx, db.DeleteSessionGrantsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
-		return nil, wrap(err, "remove the session's grants")
-	}
-	for _, g := range grants {
-		if err := r.q.DeleteGrantReplyLinks(ctx, db.DeleteGrantReplyLinksParams{OwnerID: string(owner), GrantID: g.ID}); err != nil {
-			return nil, wrap(err, "remove the session's grant reply links")
-		}
-	}
-	if err := r.q.CloseSessionRequests(ctx, db.CloseSessionRequestsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
-		return nil, wrap(err, "close the session's requests")
-	}
-	out := make([]access.EndedAccess, 0, len(grants)+len(reqs))
-	for _, g := range grants {
-		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID, SessionID: sessionID})
-	}
-	for _, q := range reqs {
-		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: sessionID})
-	}
-	return out, nil
-}
-
-// EndMachineAccess is part of the access store: a removed machine's grants
-// and its sessions' go, its open questions, access requests and publish
-// requests close, and artifact rules naming it
-// become owner-only (keeping Hidden), in the removal's transaction (which
-// holds the machine's request lock).
-func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) ([]access.EndedAccess, error) {
-	if err := r.lockMachineArtifacts(ctx, owner, machineID); err != nil {
-		return nil, err
-	}
-	grants, err := r.q.MachineGrants(ctx, db.MachineGrantsParams{OwnerID: string(owner), MachineID: machineID})
-	if err != nil {
-		return nil, wrap(err, "list the machine's grants")
-	}
-	reqs, err := r.q.MachineOpenRequests(ctx, db.MachineOpenRequestsParams{OwnerID: string(owner), MachineID: machineID})
-	if err != nil {
-		return nil, wrap(err, "list the machine's requests")
-	}
-	rules, err := r.q.MachineRules(ctx, db.MachineRulesParams{OwnerID: string(owner), MachineID: machineID})
-	if err != nil {
-		return nil, wrap(err, "list the machine's rules")
-	}
-	if err := r.q.DeleteMachineGrants(ctx, db.DeleteMachineGrantsParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
-		return nil, wrap(err, "remove the machine's grants")
-	}
-	for _, g := range grants {
-		if err := r.q.DeleteGrantReplyLinks(ctx, db.DeleteGrantReplyLinksParams{OwnerID: string(owner), GrantID: g.ID}); err != nil {
-			return nil, wrap(err, "remove the machine's grant reply links")
-		}
-	}
-	if err := r.q.CloseMachineRequests(ctx, db.CloseMachineRequestsParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
-		return nil, wrap(err, "close the machine's requests")
-	}
-	if err := r.q.CloseMachineRules(ctx, db.CloseMachineRulesParams{OwnerID: string(owner), MachineID: machineID}); err != nil {
-		return nil, wrap(err, "close the machine's rules")
-	}
-	out := make([]access.EndedAccess, 0, len(grants)+len(reqs)+len(rules))
-	for _, g := range grants {
-		e := access.EndedAccess{Kind: eventlogdomain.EventAccessRevoked, ArtifactID: g.ArtifactID, RefID: g.ID}
-		if g.Scope == permissiondomain.ScopeSession {
-			e.SessionID = g.SubjectID
-		}
-		out = append(out, e)
-	}
-	for _, q := range reqs {
-		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: q.SessionID})
-	}
-	for _, rule := range rules {
-		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessChanged, ArtifactID: rule, RefID: rule})
-	}
-	asked, err := r.closeMachineAsks(ctx, owner, machineID, at)
-	return append(out, asked...), err
 }

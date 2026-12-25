@@ -30,6 +30,9 @@ type ShowInput struct {
 	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
 	// Questions are asked with the post: one notification for all of them.
 	Questions []PostQuestion `json:"questions,omitempty" jsonschema:"questions asked with this post, each with choices, a recommendation or a proposal, and the part it comes after"`
+	// BaseVersion is the version of the artifact this post was made from:
+	// the one `open` returned. A newer version by somebody else refuses it.
+	BaseVersion int `json:"base_version,omitempty" jsonschema:"with thread_id: the version you opened and built on"`
 	// replaces is the open question a decision post's own question closes:
 	// the post leaves it open for that.
 	replaces string
@@ -90,6 +93,9 @@ type ShowOutput struct {
 	// Warnings say what was accepted but not as asked: a part that doesn't
 	// exist, or questions still open on an earlier version.
 	Warnings []string `json:"warnings,omitempty"`
+	// Version is the number of the version the post became; left out for a
+	// post that is only a question, which is no version to build on.
+	Version int `json:"version,omitempty"`
 }
 
 // DoneOutput says which artifact done marked ready: without an id it is the

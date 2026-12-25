@@ -124,6 +124,7 @@ var Unmeasured = map[string]string{
 	"notification-settings-set": "rare; one upsert of a small JSON row",
 	"add-template":              "rare; each call adds a template version for good",
 	"grant-remove":              "one indexed delete and its event, like session-revoke",
+	"grant-edit":                "one indexed update under the artifact's lock and its event, like grant-remove",
 	"grant-add":                 "each call needs a live session not yet granted; one insert and its event, like session-revoke",
 	"mute-remove":               "needs a mute; one indexed delete and its event",
 	"mute-add":                  "each call needs a live session or machine not yet muted; one insert and its event, like grant-add",

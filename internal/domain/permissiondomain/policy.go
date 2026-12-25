@@ -98,3 +98,33 @@ func (p *Policy) granted(artifactID string) bool {
 	}
 	return false
 }
+
+// MayEdit reports whether the owner lets the viewer's session add versions
+// to a: a grant for that session with CanEdit, on an artifact it can see.
+// Reading never gives it: no level, rule or other grant does. Whether the
+// session made a itself is the library's to know.
+func (p *Policy) MayEdit(a Artifact) bool {
+	if !a.Editable || p.Decide(a) != Read {
+		return false
+	}
+	for _, g := range p.grants[a.ID] {
+		if g.CanEdit && g.Scope == ScopeSession && g.SubjectID == p.viewer.SessionID {
+			return true
+		}
+	}
+	return false
+}
+
+// Editable lists the artifacts a grant lets the viewer's session edit.
+func (p *Policy) Editable() []string {
+	var ids []string
+	for id, gs := range p.grants {
+		for _, g := range gs {
+			if g.CanEdit && g.Scope == ScopeSession && g.SubjectID == p.viewer.SessionID {
+				ids = append(ids, id)
+				break
+			}
+		}
+	}
+	return ids
+}

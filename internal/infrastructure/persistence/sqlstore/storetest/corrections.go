@@ -42,16 +42,16 @@ func testCorrections(t *testing.T, s Store) {
 	_, err := r.MarkDelivered(ctx, owner, sID, 10, t0)
 	must(t, err)
 	checkInboxQuestions(t, r, first.Seq)
-	checkCorrectionStays(t, r, th.ID)
+	checkCorrectionStays(t, r, th.ID, sID)
 }
 
 // checkCorrectionStays: when the thread changes hands, an answer nobody
 // picked up moves, and a correction of one that was picked up does not.
-func checkCorrectionStays(t *testing.T, r library.Store, threadID string) {
+func checkCorrectionStays(t *testing.T, r library.Store, threadID, sessionID string) {
 	t.Helper()
 	before, err := r.GetReply(ctx, owner, "r_1")
 	must(t, err)
-	must(t, r.MoveUndelivered(ctx, owner, threadID, "s_next"))
+	must(t, r.MoveUndelivered(ctx, owner, threadID, sessionID, "s_next"))
 	fix, err := r.GetReply(ctx, owner, "r_1")
 	must(t, err)
 	if fix.SessionID != before.SessionID || fix.Seq != before.Seq {

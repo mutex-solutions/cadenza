@@ -59,7 +59,7 @@ func (q *Queries) GetAnswerReceipt(ctx context.Context, arg GetAnswerReceiptPara
 }
 
 const listPostQuestions = `-- name: ListPostQuestions :many
-SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details FROM questions WHERE owner_id = ?1 AND post_id = ?2
+SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, by_grant, ordinal, details FROM questions WHERE owner_id = ?1 AND post_id = ?2
 ORDER BY CASE WHEN ordinal = 0 THEN 1 ELSE 0 END, ordinal, created_at, id
 `
 
@@ -96,6 +96,7 @@ func (q *Queries) ListPostQuestions(ctx context.Context, arg ListPostQuestionsPa
 			&i.CreatedAt,
 			&i.ClosedAt,
 			&i.Review,
+			&i.ByGrant,
 			&i.Ordinal,
 			&i.Details,
 		); err != nil {

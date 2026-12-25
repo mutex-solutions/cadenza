@@ -162,6 +162,27 @@ func (q *Queries) CloseSessionRequests(ctx context.Context, arg CloseSessionRequ
 	return err
 }
 
+const countEditGrants = `-- name: CountEditGrants :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM grants
+WHERE owner_id = ?1 AND artifact_id = ?2 AND scope = 'session'
+  AND subject_id = ?3 AND can_edit
+`
+
+type CountEditGrantsParams struct {
+	OwnerID    string
+	ArtifactID string
+	SessionID  string
+}
+
+// Whether the owner lets the session edit the artifact, read under the
+// artifact's lock by a post that relies on it.
+func (q *Queries) CountEditGrants(ctx context.Context, arg CountEditGrantsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countEditGrants, arg.OwnerID, arg.ArtifactID, arg.SessionID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countLiveMachines = `-- name: CountLiveMachines :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM machines
 WHERE owner_id = ?1 AND id = ?2 AND removed_at IS NULL
@@ -249,9 +270,9 @@ func (q *Queries) CountOpenAccessRequests(ctx context.Context, arg CountOpenAcce
 }
 
 const createAccessRequest = `-- name: CreateAccessRequest :exec
-INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at)
+INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at, wants)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10)
+  ?7, ?8, ?9, ?10, ?11)
 `
 
 type CreateAccessRequestParams struct {
@@ -265,6 +286,7 @@ type CreateAccessRequestParams struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	DecidedAt  sql.NullInt64
+	Wants      string
 }
 
 func (q *Queries) CreateAccessRequest(ctx context.Context, arg CreateAccessRequestParams) error {
@@ -279,14 +301,15 @@ func (q *Queries) CreateAccessRequest(ctx context.Context, arg CreateAccessReque
 		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.DecidedAt,
+		arg.Wants,
 	)
 	return err
 }
 
 const createGrant = `-- name: CreateGrant :execrows
-INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id)
+INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9)
+  ?7, ?8, ?9, ?10)
 ON CONFLICT (owner_id, artifact_id, scope, subject_id) DO NOTHING
 `
 
@@ -300,6 +323,7 @@ type CreateGrantParams struct {
 	RequestID  string
 	CreatedAt  int64
 	ReplyID    string
+	CanEdit    bool
 }
 
 func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) (int64, error) {
@@ -313,6 +337,7 @@ func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) (int64
 		arg.RequestID,
 		arg.CreatedAt,
 		arg.ReplyID,
+		arg.CanEdit,
 	)
 	if err != nil {
 		return 0, err
@@ -447,7 +472,7 @@ func (q *Queries) DeleteSessionGrants(ctx context.Context, arg DeleteSessionGran
 }
 
 const deniedAccessRequest = `-- name: DeniedAccessRequest :one
-SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at FROM access_requests
+SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at, wants FROM access_requests
 WHERE owner_id = ?1 AND session_id = ?2 AND artifact_id = ?3 AND status = 'denied'
 ORDER BY decided_at DESC, id
 LIMIT 1
@@ -474,6 +499,7 @@ func (q *Queries) DeniedAccessRequest(ctx context.Context, arg DeniedAccessReque
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.DecidedAt,
+		&i.Wants,
 	)
 	return i, err
 }
@@ -497,7 +523,7 @@ func (q *Queries) ForgetDeniedRequests(ctx context.Context, arg ForgetDeniedRequ
 }
 
 const getAccessRequest = `-- name: GetAccessRequest :one
-SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at FROM access_requests WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at, wants FROM access_requests WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetAccessRequestParams struct {
@@ -519,6 +545,7 @@ func (q *Queries) GetAccessRequest(ctx context.Context, arg GetAccessRequestPara
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.DecidedAt,
+		&i.Wants,
 	)
 	return i, err
 }
@@ -547,7 +574,7 @@ func (q *Queries) GetArtifactAccess(ctx context.Context, arg GetArtifactAccessPa
 }
 
 const getGrant = `-- name: GetGrant :one
-SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit FROM grants WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetGrantParams struct {
@@ -568,6 +595,7 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (Grant, erro
 		&i.RequestID,
 		&i.CreatedAt,
 		&i.ReplyID,
+		&i.CanEdit,
 	)
 	return i, err
 }
@@ -606,7 +634,7 @@ func (q *Queries) GetMute(ctx context.Context, arg GetMuteParams) (Mute, error) 
 }
 
 const grantBySubject = `-- name: GrantBySubject :one
-SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit FROM grants
 WHERE owner_id = ?1 AND artifact_id = ?2
   AND scope = ?3 AND subject_id = ?4
 `
@@ -636,6 +664,7 @@ func (q *Queries) GrantBySubject(ctx context.Context, arg GrantBySubjectParams) 
 		&i.RequestID,
 		&i.CreatedAt,
 		&i.ReplyID,
+		&i.CanEdit,
 	)
 	return i, err
 }
@@ -675,7 +704,7 @@ func (q *Queries) LinkReplyGrant(ctx context.Context, arg LinkReplyGrantParams) 
 }
 
 const listGrants = `-- name: ListGrants :many
-SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id FROM grants
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit FROM grants
 WHERE owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR artifact_id = ?2)
 ORDER BY created_at, id
 `
@@ -704,6 +733,7 @@ func (q *Queries) ListGrants(ctx context.Context, arg ListGrantsParams) ([]Grant
 			&i.RequestID,
 			&i.CreatedAt,
 			&i.ReplyID,
+			&i.CanEdit,
 		); err != nil {
 			return nil, err
 		}
@@ -752,7 +782,7 @@ func (q *Queries) ListMutes(ctx context.Context, ownerID string) ([]Mute, error)
 }
 
 const listOpenAccessRequests = `-- name: ListOpenAccessRequests :many
-SELECT r.id, r.owner_id, r.artifact_id, r.session_id, r.machine_id, r.reason, r.status, r.created_at, r.expires_at, r.decided_at,
+SELECT r.id, r.owner_id, r.artifact_id, r.session_id, r.machine_id, r.reason, r.status, r.created_at, r.expires_at, r.decided_at, r.wants,
   CAST(COALESCE((SELECT MAX(d.decided_at) FROM access_requests d
     WHERE d.owner_id = r.owner_id AND d.artifact_id = r.artifact_id AND d.machine_id = r.machine_id AND d.status = 'denied'), 0) AS BIGINT) AS denied_at
 FROM access_requests r
@@ -777,6 +807,7 @@ type ListOpenAccessRequestsRow struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	DecidedAt  sql.NullInt64
+	Wants      string
 	DeniedAt   int64
 }
 
@@ -800,6 +831,7 @@ func (q *Queries) ListOpenAccessRequests(ctx context.Context, arg ListOpenAccess
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.DecidedAt,
+			&i.Wants,
 			&i.DeniedAt,
 		); err != nil {
 			return nil, err
@@ -1040,7 +1072,7 @@ func (q *Queries) MachineRules(ctx context.Context, arg MachineRulesParams) ([]s
 }
 
 const openAccessRequest = `-- name: OpenAccessRequest :one
-SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at FROM access_requests
+SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at, wants FROM access_requests
 WHERE owner_id = ?1 AND session_id = ?2 AND artifact_id = ?3 AND status = 'open'
 `
 
@@ -1064,20 +1096,23 @@ func (q *Queries) OpenAccessRequest(ctx context.Context, arg OpenAccessRequestPa
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.DecidedAt,
+		&i.Wants,
 	)
 	return i, err
 }
 
 const policyRows = `-- name: PolicyRows :many
 SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST('' AS TEXT) AS rule,
-  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num
+  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num,
+  CAST(0 AS BIGINT) AS can_edit
 FROM access_levels WHERE access_levels.owner_id = ?1
 UNION ALL
-SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden
+SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
 FROM artifact_access s
 WHERE s.owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR s.artifact_id = ?2)
 UNION ALL
-SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at
+SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
+  CASE WHEN g.can_edit THEN 1 ELSE 0 END
 FROM grants g
 WHERE g.owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR g.artifact_id = ?2)
   AND ((g.scope = 'session' AND g.subject_id = ?3) OR (g.scope = 'machine' AND g.subject_id = ?4))
@@ -1099,12 +1134,14 @@ type PolicyRowsRow struct {
 	Origin     string
 	RequestID  string
 	Num        int64
+	CanEdit    int64
 }
 
 // Everything that decides one agent session's reads, in one round trip:
 // the level (kind 'level', in num), the owner's settings ('setting': rule,
 // machine in subject, hidden in num) and the grants naming the session or its
-// machine ('grant': scope in rule). An empty artifact_id means all artifacts.
+// machine ('grant': scope in rule, editing in can_edit). An empty artifact_id
+// means all artifacts.
 func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]PolicyRowsRow, error) {
 	rows, err := q.db.QueryContext(ctx, policyRows,
 		arg.OwnerID,
@@ -1128,6 +1165,7 @@ func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]Polic
 			&i.Origin,
 			&i.RequestID,
 			&i.Num,
+			&i.CanEdit,
 		); err != nil {
 			return nil, err
 		}
@@ -1163,7 +1201,7 @@ func (q *Queries) ReopenAccessRequest(ctx context.Context, arg ReopenAccessReque
 }
 
 const replyGrantsFor = `-- name: ReplyGrantsFor :many
-SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id
+SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id, g.can_edit
 FROM reply_grants rg
 JOIN grants g ON g.owner_id = rg.owner_id AND g.id = rg.grant_id
 WHERE rg.owner_id = ?1 AND rg.reply_id = ?2
@@ -1194,6 +1232,7 @@ func (q *Queries) ReplyGrantsFor(ctx context.Context, arg ReplyGrantsForParams) 
 			&i.RequestID,
 			&i.CreatedAt,
 			&i.ReplyID,
+			&i.CanEdit,
 		); err != nil {
 			return nil, err
 		}
@@ -1313,19 +1352,46 @@ func (q *Queries) SessionOpenRequests(ctx context.Context, arg SessionOpenReques
 }
 
 const setAccessRequestReason = `-- name: SetAccessRequestReason :exec
-UPDATE access_requests SET reason = ?1
-WHERE owner_id = ?2 AND id = ?3 AND status = 'open'
+UPDATE access_requests SET reason = ?1, wants = ?2
+WHERE owner_id = ?3 AND id = ?4 AND status = 'open'
 `
 
 type SetAccessRequestReasonParams struct {
 	Reason  string
+	Wants   string
 	OwnerID string
 	ID      string
 }
 
+// A repeat's reason, and what it asks for when that is more than before.
 func (q *Queries) SetAccessRequestReason(ctx context.Context, arg SetAccessRequestReasonParams) error {
-	_, err := q.db.ExecContext(ctx, setAccessRequestReason, arg.Reason, arg.OwnerID, arg.ID)
+	_, err := q.db.ExecContext(ctx, setAccessRequestReason,
+		arg.Reason,
+		arg.Wants,
+		arg.OwnerID,
+		arg.ID,
+	)
 	return err
+}
+
+const setGrantEdit = `-- name: SetGrantEdit :execrows
+UPDATE grants SET can_edit = ?1
+WHERE owner_id = ?2 AND id = ?3 AND scope = 'session'
+`
+
+type SetGrantEditParams struct {
+	CanEdit bool
+	OwnerID string
+	ID      string
+}
+
+// Only a session's grant can give editing.
+func (q *Queries) SetGrantEdit(ctx context.Context, arg SetGrantEditParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setGrantEdit, arg.CanEdit, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setLevel = `-- name: SetLevel :exec

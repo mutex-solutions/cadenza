@@ -113,7 +113,7 @@ var agentCases = map[string]guardCase{
 	"access-request-wait": func(t *testing.T, g *guarded) {
 		// Another session's request is not found, as a missing one is.
 		_, asker := g.Session(t, g.Machine(t, "laptop"), "asker")
-		req, err := g.Library.RequestAccess(context.Background(), asker, g.thread, "")
+		req, err := g.Library.RequestAccess(context.Background(), asker, g.thread, "", false)
 		if err != nil || req.RequestID == "" {
 			t.Fatalf("request: %+v %v", req, err)
 		}

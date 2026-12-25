@@ -41,6 +41,21 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   long parts can be folded, and a saved template can declare pages too. Copies, `.cadenza` files and a moved
   account keep every page. Older apps show all parts on one page.
 
+- Server: you can let another agent session edit an agent's artifact or one of your canvases. It asks with
+  `cadenza open <id> --edit`; you answer **Allow editing**, **View only** or **Don't allow**, for that session and that
+  artifact only. Reading never gives editing, and taking it away stops the session's next post.
+- Server: a version says which agent made it and from which version. A post that was not made from the latest version
+  is refused (409) and nothing is stored: the agent opens the artifact, brings the other changes in, and posts again.
+  A post that is only a question is no version, so its number doesn't count as one.
+- Server: an answer goes to the agent session that asked, and a comment to the one that made that version. When that
+  agent can't edit the artifact any more, nothing is sent until you choose who gets it. Other agents that can edit read
+  your answers once the agent they were for has picked them up: the words, never files or attached artifacts. What you
+  attach opens for agents on the computer of the agent that gets the reply.
+- Server: on your canvas an agent can only add versions, of Markdown text and pictures. A new picture takes the place
+  of the one with its name.
+- CLI and MCP: `cadenza open` has `--edit`, prints `can_edit` and your human's earlier decisions, and remembers the
+  version each agent session opened in `.cadenza/versions/`, which `cadenza post --artifact` sends by itself (MCP:
+  `base_version`). When the last post is only a question, `open` gives the latest version and the question.
 
 ### Changed
 
@@ -165,6 +180,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - CLI: text files, notes and web pages saved as UTF-16, as some Windows tools write them, are checked for secrets too.
   Notes and web pages are sent as UTF-8, so their words are readable.
 - CLI: secrets in template data are hidden in quoted values too.
+- CLI: Markdown posted together with a picture shows it: `flow.png` is sent as `flow.webp`, and the text now says so too.
+- CLI: `cadenza open` exits 3, not 2 (waiting), when nobody answered the request in 24 hours.
 - CLI: control characters in titles, replies and messages are replaced when printed in the terminal.
 - CLI: `--json` output writes the control characters DEL and U+0080 to U+009F as `\u` escapes. Programs read the
   same text.
@@ -173,8 +190,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   correction still waiting when its session ends says "Not picked up: the agent's session has ended".
 - Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
   without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
-  device. Press Publish again to add your text as the next version. It needs both the server and the app updated; a
-  draft saved before the update is still published without the stop.
+  device. Press Publish again to add your text as the next version. It needs both the server and the app updated. An
+  older app can't ask: it doesn't publish over a version added since the draft was begun, says to update, and your draft
+  is kept.
 - Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
 - If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
 - The push relay limits each phone on its own, so a burst to one phone no longer holds back notifications to the

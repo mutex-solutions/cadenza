@@ -32,11 +32,11 @@ func SendAnswersInputFromSpec(v spec.SendAnswersInput) library.SendAnswersInput 
 	out := library.SendAnswersInput{SendID: v.SendID,
 		Answers: mapSlice(v.Answers, func(a spec.QueuedAnswer) library.QueuedAnswer { return library.QueuedAnswer(a) }),
 		Comments: mapSlice(v.Comments, func(c spec.QueuedComment) library.QueuedComment {
-			return library.QueuedComment{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: mapPtr(c.Spot, SpotFromSpec)}
+			return library.QueuedComment{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: mapPtr(c.Spot, SpotFromSpec), SessionID: c.SessionID}
 		})}
 	if r := v.Review; r != nil {
 		out.Review = &library.QueuedReview{QuestionID: r.QuestionID, Verdict: r.Verdict, Text: r.Text, PostID: r.PostID,
-			Spot: mapPtr(r.Spot, SpotFromSpec)}
+			Spot: mapPtr(r.Spot, SpotFromSpec), SessionID: r.SessionID}
 	}
 	return out
 }
@@ -44,5 +44,7 @@ func SendAnswersInputFromSpec(v spec.SendAnswersInput) library.SendAnswersInput 
 // SendAnswersOutputToSpec converts the use case's SendAnswersOutput to the contract's.
 func SendAnswersOutputToSpec(v library.SendAnswersOutput) spec.SendAnswersOutput {
 	return spec.SendAnswersOutput{SendID: v.SendID, Open: v.Open, Replayed: v.Replayed,
-		Replies: mapSlice(v.Replies, func(r library.SentReply) spec.SentReply { return spec.SentReply(r) })}
+		Replies: mapSlice(v.Replies, func(r library.SentReply) spec.SentReply {
+			return spec.SentReply{ReplyID: r.ReplyID, QuestionID: r.QuestionID, To: mapPtr(r.To, AgentRefToSpec)}
+		})}
 }

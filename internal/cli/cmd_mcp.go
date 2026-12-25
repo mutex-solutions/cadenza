@@ -85,8 +85,8 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 		return nil, err
 	}
 	c.withQuestions(&show, in.Questions, true)
-	var out spec.ShowOutput
-	if err := c.call(ctx, "post", nil, nil, show, &out); err != nil {
+	out, err := c.sendPost(ctx, show, in.BaseVersion)
+	if err != nil {
 		return nil, err
 	}
 	return withWarnings(out, append(warnings, out.Warnings...))
@@ -192,8 +192,8 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 	if err != nil {
 		return nil, err
 	}
-	res, err := mcptools.Open(ctx, cliOpener{c: c}, in.Artifact, in.Reason, in.Wait())
-	if err != nil || res.Status != spec.OpenReadable {
+	res, err := mcptools.OpenFor(ctx, cliOpener{c: c}, in.Ask())
+	if err != nil || res.Content == nil {
 		return res, err
 	}
 	return b.a.showOpened(ctx, c, res, in.HTML)

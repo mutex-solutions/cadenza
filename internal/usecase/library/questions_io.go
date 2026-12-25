@@ -108,6 +108,9 @@ type QueuedAnswer struct {
 	Decision   string `json:"decision,omitempty"`
 	Note       string `json:"note,omitempty"`
 	Skip       bool   `json:"skip,omitempty"`
+	// SessionID sends it to this agent session instead of the one that
+	// asked: one that can edit the artifact.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // QueuedComment is a note or pinned comment on a version.
@@ -116,6 +119,9 @@ type QueuedComment struct {
 	Kind   string `json:"kind"`
 	Text   string `json:"text"`
 	Spot   *Spot  `json:"spot,omitempty"`
+	// SessionID sends it to this agent session instead of the one that made
+	// the version.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // QueuedReview is the verdict that goes with the collected comments.
@@ -125,6 +131,7 @@ type QueuedReview struct {
 	Text       string `json:"text,omitempty"`
 	PostID     string `json:"post_id,omitempty"`
 	Spot       *Spot  `json:"spot,omitempty"`
+	SessionID  string `json:"session_id,omitempty"`
 }
 
 // SendAnswersOutput is the receipt of a send: the same send id gives it again.
@@ -147,6 +154,10 @@ type sentResult struct {
 type SentReply struct {
 	ReplyID    string `json:"reply"`
 	QuestionID string `json:"question_id,omitempty"`
+	// SessionID is the agent session that gets it, kept with the receipt;
+	// To names it for the apps, as it is when the receipt is read.
+	SessionID string    `json:"session_id,omitempty"`
+	To        *AgentRef `json:"to,omitempty"`
 }
 
 // PostAnswers statuses.

@@ -120,7 +120,7 @@ func TestDraftRevisionsOverHTTP(t *testing.T) {
 }
 
 // An editor names the published version it began on. Its draft keeps that number for whoever opens it next, and a
-// version published since stops the publish; an app that names none publishes as before.
+// version published since stops the publish, also from an app that names none.
 func TestPublishStopsOnANewerVersionOverHTTP(t *testing.T) {
 	h, owner, _, _ := libraryHarness(t)
 	save := func(in map[string]any) (d spec.DraftOutput) {
@@ -159,8 +159,11 @@ func TestPublishStopsOnANewerVersionOverHTTP(t *testing.T) {
 	if code, e := h.call(t, "POST", "/api/v1/drafts", owner, in, nil); code != http.StatusBadRequest || e.Fix == "" {
 		t.Fatalf("save on version -1: %d %+v, want invalid with a fix", code, e)
 	}
-	if code, e, out := publish(late, ""); code != http.StatusCreated || out.Version != 3 {
-		t.Fatalf("publish by an app that names no version: %d %+v %+v", code, e, out)
+	if code, e, _ := publish(late, ""); code != http.StatusConflict || e.ArtifactID != canvas {
+		t.Fatalf("publish by an app that names no version: %d %+v, want a conflict: the draft knows its own", code, e)
+	}
+	if code, e, out := publish(late, "&base_version=2"); code != http.StatusCreated || out.Version != 3 {
+		t.Fatalf("publish after seeing version 2: %d %+v %+v", code, e, out)
 	}
 }
 

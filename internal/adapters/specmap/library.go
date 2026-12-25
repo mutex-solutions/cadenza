@@ -28,6 +28,7 @@ func AnswerInputFromSpec(v spec.AnswerInput) library.AnswerInput {
 		Decision:  v.Decision,
 		Note:      v.Note,
 		Skip:      v.Skip,
+		SessionID: v.SessionID,
 	}
 }
 
@@ -39,9 +40,11 @@ func ThreadStatusInputFromSpec(v spec.ThreadStatusInput) library.ThreadStatusInp
 // ArtifactContentToSpec converts the use case's ArtifactContent to the contract's.
 func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 	return spec.ArtifactContent{
-		Artifact: ArtifactEntryToSpec(v.Artifact),
-		Version:  v.Version,
-		Posts:    mapSlice(v.Posts, PostViewToSpec),
+		Artifact:  ArtifactEntryToSpec(v.Artifact),
+		Version:   v.Version,
+		Posts:     mapSlice(v.Posts, PostViewToSpec),
+		CanEdit:   v.CanEdit,
+		Decisions: mapSlice(v.Decisions, func(d library.Decision) spec.Decision { return spec.Decision(d) }),
 	}
 }
 
@@ -211,6 +214,8 @@ func PostViewToSpec(v library.PostView) spec.PostView {
 		SummaryHTML:  v.SummaryHTML,
 		Attachments:  mapSlice(v.Attachments, AttachmentViewToSpec),
 		CreatedAt:    v.CreatedAt,
+		MadeBy:       mapPtr(v.MadeBy, func(m library.MadeBy) spec.MadeBy { return spec.MadeBy(m) }),
+		BaseVersion:  v.BaseVersion,
 	}
 }
 
@@ -240,7 +245,12 @@ func QuestionViewToSpec(v library.QuestionView) spec.QuestionView {
 	return spec.QuestionView{ID: v.ID, PostID: v.PostID, TextHTML: v.TextHTML, Choices: v.Choices, Waiting: v.Waiting,
 		Status: v.Status, ReplacedBy: v.ReplacedBy, Review: v.Review, CreatedAt: v.CreatedAt, N: v.N, Key: v.Key, Group: v.Group,
 		At: mapPtr(v.At, placeToSpec), Recommend: v.Recommend, Reason: v.Reason, AskHTML: v.AskHTML,
-		ProposalHTML: v.ProposalHTML, ClosedAt: v.ClosedAt}
+		ProposalHTML: v.ProposalHTML, ClosedAt: v.ClosedAt, AskedBy: mapPtr(v.AskedBy, AgentRefToSpec)}
+}
+
+// AgentRefToSpec converts the use case's AgentRef to the contract's.
+func AgentRefToSpec(v library.AgentRef) spec.AgentRef {
+	return spec.AgentRef(v)
 }
 
 // ReplyInputFromSpec converts the contract's ReplyInput to the use case's.
@@ -254,12 +264,13 @@ func ReplyInputFromSpec(v spec.ReplyInput) library.ReplyInput {
 		Files:     v.Files,
 		Extra:     v.Extra,
 		Artifacts: v.Artifacts,
+		SessionID: v.SessionID,
 	}
 }
 
 // ReplyOutputToSpec converts the use case's ReplyOutput to the contract's.
 func ReplyOutputToSpec(v library.ReplyOutput) spec.ReplyOutput {
-	return spec.ReplyOutput(v)
+	return spec.ReplyOutput{ReplyID: v.ReplyID, To: mapPtr(v.To, AgentRefToSpec)}
 }
 
 // ReplyViewToSpec converts the use case's ReplyView to the contract's.
@@ -270,6 +281,7 @@ func ReplyViewToSpec(v library.ReplyView) spec.ReplyView {
 		AgentReplyAt: v.AgentReplyAt,
 		Delivered:    v.Delivered,
 		SessionEnded: v.SessionEnded,
+		To:           mapPtr(v.To, AgentRefToSpec),
 	}
 }
 
@@ -331,6 +343,7 @@ func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
 		Attachments: mapSlice(v.Attachments, AttachmentFromSpec),
 		Review:      v.Review,
 		Questions:   mapSlice(v.Questions, postQuestionFromSpec),
+		BaseVersion: v.BaseVersion,
 	}
 }
 

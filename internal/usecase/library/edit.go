@@ -1,0 +1,302 @@
+package library
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+)
+
+// Several agents add versions to one artifact, and to the owner's canvas.
+// A version is never changed, so nothing is written over; what must not
+// happen is a version made without seeing the one before it, which would
+// drop that one's changes for every reader.
+
+// NoteTemplate is the template the CLI wraps a Markdown file in. Posted to a
+// canvas, its body is the canvas's new text.
+const NoteTemplate = "note"
+
+// VersionsSeen is what a post is checked against: the thread's latest
+// version, the session's own latest, and the latest by anyone but the
+// sessions that held the thread. Posts that are only a question don't count.
+type VersionsSeen struct {
+	Latest, Own, Outside int
+}
+
+// checkVersion refuses a version made without seeing the latest one, and
+// turns a post to the owner's canvas into the canvas's next version. A post
+// that is only a question replaces nothing, so it needs no base.
+func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, pl *postPlan) error {
+	t := to.t
+	if to.created {
+		return nil
+	}
+	if t.OwnerMade() && pl.onlyAsks() {
+		return onlyVersions(to.hand, t, "a question")
+	}
+	if !pl.onlyAsks() {
+		if err := s.checkBase(ctx, r, a, to, pl.in.BaseVersion); err != nil {
+			return err
+		}
+	}
+	if !t.OwnerMade() {
+		return nil
+	}
+	return s.canvasVersion(ctx, r, t, pl)
+}
+
+// checkBase refuses a post that was not made from the latest version. A
+// post that names its base must name exactly that one. One that names none
+// passes only while nobody else added a version after the session's own:
+// for the session that holds the thread, nobody but the sessions that held
+// it before.
+func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, base int) error {
+	t := to.t
+	seen, err := r.VersionsSeen(ctx, a.Owner, t.ID, a.SessionID)
+	if err != nil {
+		return err
+	}
+	if base < 0 || base > t.Version() {
+		return kernel.Invalid("artifact %s has no version %d; it is at version %d", t.ID, base, t.Version()).
+			WithFix("run `cadenza open %s` and post again", t.ID)
+	}
+	newest := seen.Latest
+	if base == 0 && to.hand != handEdit {
+		newest = seen.Outside
+	}
+	known := base
+	if base == 0 {
+		known = seen.Own
+	}
+	if newest == known || base == 0 && newest < known {
+		return nil
+	}
+	if base > newest {
+		return notAVersion(t, base, newest)
+	}
+	who, err := madeBy(ctx, r, t, newest)
+	if err != nil {
+		return err
+	}
+	made := "you have not opened it"
+	if known > 0 {
+		made = fmt.Sprintf("yours was made from version %d", known)
+	}
+	return kernel.Conflict("artifact %s is at version %d, added by %s; %s", t.ID, newest, who, made).
+		WithFix("run `cadenza open %s` (CLI 0.3.4 or newer), bring that version's changes into yours, then post again", t.ID).
+		WithArtifact(t.ID)
+}
+
+// notAVersion refuses base, the number of a question asked after version
+// newest of t.
+func notAVersion(t *Thread, base, newest int) error {
+	if newest == 0 {
+		return kernel.Conflict("%d is the number of a question in artifact %s, which has no version yet", base, t.ID).
+			WithFix("post again without base_version").WithArtifact(t.ID)
+	}
+	return kernel.Conflict("%d is the number of a question in artifact %s, not of a version; the latest is version %d", base, t.ID, newest).
+		WithFix("run `cadenza open %s`, bring that version's changes into yours, then post again", t.ID).WithArtifact(t.ID)
+}
+
+// madeBy names who made version seq of t, for an agent to read.
+func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
+	posts, err := r.ListPosts(ctx, t.Owner, t.ID)
+	if err != nil {
+		return "", err
+	}
+	for i := range posts {
+		if posts[i].Seq != seq {
+			continue
+		}
+		switch p := posts[i]; {
+		case p.SessionID == "":
+			return "your human", nil
+		case p.ByAgent != "" && p.ByMachine != "":
+			return p.ByAgent + " on " + p.ByMachine, nil
+		case p.ByAgent != "":
+			return p.ByAgent, nil
+		}
+	}
+	return "another agent", nil
+}
+
+// canvasVersion makes pl the next version of the owner's canvas t: its
+// Markdown text, the pictures it posts and those the version before had. The
+// owner's draft is not read or touched; it meets the new version when the
+// owner publishes.
+func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *postPlan) error {
+	if pl.question != nil {
+		return kernel.Invalid("a version of your human's canvas can't ask for review").
+			WithFix("leave out --review; your human sees the new version")
+	}
+	body, files, err := canvasContent(pl.post)
+	if err != nil {
+		return err
+	}
+	if err := checkText("the text", body, true, MaxCanvasBody); err != nil {
+		return err
+	}
+	posts, err := r.ListPosts(ctx, t.Owner, t.ID)
+	if err != nil {
+		return err
+	}
+	if len(posts) > 0 {
+		files = canvasFiles(attachedFiles(posts[len(posts)-1]), files, body)
+	}
+	if len(files) > MaxAttachments {
+		return kernel.Invalid("the canvas would have %d files; the limit is %d", len(files), MaxAttachments).
+			WithFix("post the text without new pictures")
+	}
+	p := pl.post
+	t.Title = p.Title
+	p.Summary, p.SummaryHTML = body, RenderWithFiles(s.render, body, files)
+	p.Attachments = version{files: files}.attachments()
+	pl.files = withPreviews(files)
+	p.Files = hashes(pl.files)
+	return nil
+}
+
+// canvasContent reads a canvas's new text and pictures out of a post: the
+// body of its one note, or without a note its summary, and its files. Other
+// templates have no place in a canvas.
+func canvasContent(p *Post) (string, []media.FileRef, error) {
+	body, notes := p.Summary, 0
+	var files []media.FileRef
+	for _, at := range p.Attachments {
+		switch {
+		case at.File != nil && media.KindOf(at.File.Type) != media.KindImage:
+			return "", nil, kernel.Invalid("%s is not a picture; you can add Markdown text and pictures to your human's canvas", at.File.Name).
+				WithFix("post other files in an artifact of your own: leave out --artifact")
+		case at.File != nil:
+			files = append(files, *at.File)
+		case at.Template == NoteTemplate && notes == 0:
+			var note struct {
+				Body string `json:"body"`
+			}
+			if err := json.Unmarshal(at.Data, &note); err != nil {
+				return "", nil, kernel.Invalid("the note's data is not JSON")
+			}
+			body, notes = note.Body, 1
+		default:
+			return "", nil, kernel.Invalid("a canvas takes Markdown text and pictures, not the %s template", orMore(at.Template)).
+				WithFix("post one Markdown file: `cadenza post notes.md --title \"…\" --artifact <id>`")
+		}
+	}
+	if strings.TrimSpace(body) == "" {
+		return "", nil, kernel.Invalid("a canvas version needs its text").
+			WithFix("post one Markdown file: `cadenza post notes.md --title \"…\" --artifact <id>`")
+	}
+	return body, files, nil
+}
+
+// orMore names a second note, which canvasContent refuses like any other template.
+func orMore(template string) string {
+	if template == NoteTemplate {
+		return "second " + NoteTemplate
+	}
+	return template
+}
+
+// attachedFiles are the files a version shows.
+func attachedFiles(p Post) []media.FileRef {
+	var out []media.FileRef
+	for _, at := range p.Attachments {
+		if at.File != nil {
+			out = append(out, *at.File)
+		}
+	}
+	return out
+}
+
+// canvasFiles are the files of a canvas version with text body: those of the
+// version before, then the added ones. An added file takes the place of one
+// with its name, which the text now shows; the old one stays, after it, only
+// while the text names it by its hash.
+func canvasFiles(before, added []media.FileRef, body string) []media.FileRef {
+	names, posted := map[string]bool{}, map[string]bool{}
+	for _, f := range added {
+		names[f.Name], posted[f.SHA256] = true, true
+	}
+	var kept, named []media.FileRef
+	for _, f := range before {
+		switch {
+		case posted[f.SHA256]:
+		case !names[f.Name]:
+			kept = append(kept, f)
+		case strings.Contains(body, "file:"+f.SHA256):
+			named = append(named, f)
+		}
+	}
+	return joinFiles(joinFiles(kept, added), named)
+}
+
+// joinFiles is kept followed by the added files it doesn't have yet.
+func joinFiles(kept, added []media.FileRef) []media.FileRef {
+	have := map[string]bool{}
+	for _, f := range kept {
+		have[f.SHA256] = true
+	}
+	for _, f := range added {
+		if !have[f.SHA256] {
+			have[f.SHA256] = true
+			kept = append(kept, f)
+		}
+	}
+	return kept
+}
+
+// maxDecisions is how many of the owner's answers and comments a session
+// that can edit reads back with the artifact.
+const maxDecisions = 200
+
+// decisions are the owner's answers and comments in t that their agent has
+// picked up, oldest first: the latest maxDecisions.
+func (s *Service) decisions(ctx context.Context, a Actor, t *Thread, posts []Post) ([]Decision, error) {
+	reps, err := s.store.ListReplies(ctx, a.Owner, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	var picked []Reply
+	for i := range reps {
+		if reps[i].DeliveredAt != nil {
+			picked = append(picked, reps[i])
+		}
+	}
+	if len(picked) == 0 {
+		return nil, nil
+	}
+	if len(picked) > maxDecisions {
+		picked = picked[len(picked)-maxDecisions:]
+	}
+	qs, err := s.store.ListQuestions(ctx, a.Owner, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	asked := map[string]string{}
+	for i := range qs {
+		asked[qs[i].ID] = qs[i].Text
+	}
+	version := map[string]int{}
+	for i := range posts {
+		version[posts[i].ID] = posts[i].Seq
+	}
+	who := s.refs(a.Owner)
+	out := make([]Decision, 0, len(picked))
+	for i := range picked {
+		r := &picked[i]
+		d := Decision{ID: r.ID, Kind: r.Kind, Question: asked[r.QuestionID], Choice: r.Choice, Text: r.Text, Verdict: r.Verdict,
+			PostID: r.PostID, Version: version[r.PostID], Mine: r.SessionID == a.SessionID, CreatedAt: kernel.Millis(r.CreatedAt)}
+		ref, err := who.of(ctx, r.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if ref != nil {
+			d.ForAgent, d.ForMachine = ref.Agent, ref.Machine
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -50,16 +51,20 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 	now := s.clock.Now()
 	out := SendAnswersOutput{SendID: in.SendID}
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		w, err := hold(ctx, r, owner, threadID, nil)
+		to, err := sendSessions(ctx, r, owner, in)
+		if err != nil {
+			return nothingSent(err)
+		}
+		w, err := hold(ctx, r, owner, holding{id: threadID, sessions: to})
 		if err != nil {
 			return err
 		}
-		// Read under the artifact's lock: of two calls with one send id, the
-		// second finds what the first stored.
+		// Read under the artifact's lock: of two calls with one send
+		// id, the second finds what the first stored.
 		if out.sentResult, out.Replayed, err = sentEarlier(ctx, r, owner, threadID, in.SendID, mark); err != nil || out.Replayed {
 			return err
 		}
-		if out.Replies, err = s.storeSend(ctx, r, rec, w.t, in, now); err != nil {
+		if out.Replies, err = s.storeSend(ctx, r, rec, w, in, now); err != nil {
 			return nothingSent(err)
 		}
 		t, err := r.GetThread(ctx, owner, threadID)
@@ -77,7 +82,59 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
-	return out, nil
+	return out, s.nameRecipients(ctx, owner, out.Replies)
+}
+
+// nameRecipients names the agent session each reply of a send went to.
+func (s *Service) nameRecipients(ctx context.Context, owner kernel.OwnerID, sent []SentReply) error {
+	who := s.refs(owner)
+	for i := range sent {
+		ref, err := who.of(ctx, sent[i].SessionID)
+		if err != nil {
+			return err
+		}
+		sent[i].To = ref
+	}
+	return nil
+}
+
+// sendSessions are the sessions the items of a send may go to, read before
+// the locks: for each the one the owner names, else the one that asked or
+// made the version. An item that names nothing known is refused later, by
+// its name.
+func sendSessions(ctx context.Context, r Repo, owner kernel.OwnerID, in SendAnswersInput) ([]string, error) {
+	seen := map[string]bool{}
+	var ids []string
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, c := range in.Comments {
+		p, err := r.GetPost(ctx, owner, c.PostID)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return nil, err
+		}
+		if err == nil {
+			add(cmp.Or(c.SessionID, p.SessionID))
+		}
+	}
+	asked := make([]QueuedAnswer, 0, len(in.Answers)+1)
+	asked = append(asked, in.Answers...)
+	if v := in.Review; v != nil {
+		asked = append(asked, QueuedAnswer{QuestionID: v.QuestionID, SessionID: v.SessionID})
+	}
+	for _, a := range asked {
+		q, err := r.GetQuestion(ctx, owner, a.QuestionID)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return nil, err
+		}
+		if err == nil {
+			add(cmp.Or(a.SessionID, q.SessionID))
+		}
+	}
+	return ids, nil
 }
 
 // sentEarlier is what an earlier call with this send id stored; found is
@@ -101,8 +158,11 @@ func sentEarlier(ctx context.Context, r Repo, owner kernel.OwnerID, threadID, se
 }
 
 // storeSend stores a send's comments, then its answers in the order given,
-// then its verdict, so the agent reads them in that order.
-func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, t *Thread, in SendAnswersInput, now time.Time) ([]SentReply, error) {
+// then its verdict, so an agent reads its own in that order. Each item goes
+// to the session that asked or made the version (recipient); one that can't
+// get it any more refuses the whole send.
+func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, in SendAnswersInput, now time.Time) ([]SentReply, error) {
+	t := w.t
 	sent := make([]SentReply, 0, len(in.Comments)+len(in.Answers)+1)
 	for i, c := range in.Comments {
 		p, err := r.GetPost(ctx, t.Owner, c.PostID)
@@ -112,30 +172,34 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, t *Threa
 		if err == nil {
 			err = checkSpot(c.Spot, p)
 		}
+		var to string
+		if err == nil {
+			to, err = recipient(ctx, r, t, wanted{session: p.SessionID, byGrant: p.ByGrant}, c.SessionID)
+		}
 		if err != nil {
 			return nil, ofItem(commentName(i), err)
 		}
-		rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: t.SessionID,
+		rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
 			Kind: c.Kind, Text: c.Text, Spot: c.Spot, SendID: in.SendID, CreatedAt: now}
-		if err := s.saveReply(ctx, r, rec, t, rep, now); err != nil {
+		if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
 			return nil, err
 		}
-		sent = append(sent, SentReply{ReplyID: rep.ID})
+		sent = append(sent, SentReply{ReplyID: rep.ID, SessionID: to})
 	}
 	answers := make([]queued, 0, len(in.Answers)+1)
 	for _, a := range in.Answers {
-		answers = append(answers, queued{id: a.QuestionID, in: AnswerInput{Choice: a.Choice, Text: a.Text, Decision: a.Decision, Note: a.Note, Skip: a.Skip}})
+		answers = append(answers, queued{id: a.QuestionID, in: AnswerInput{Choice: a.Choice, Text: a.Text, Decision: a.Decision, Note: a.Note, Skip: a.Skip, SessionID: a.SessionID}})
 	}
 	if v := in.Review; v != nil {
 		answers = append(answers, queued{id: v.QuestionID, review: true,
-			in: AnswerInput{Verdict: v.Verdict, Text: v.Text, PostID: v.PostID, Spot: v.Spot}})
+			in: AnswerInput{Verdict: v.Verdict, Text: v.Text, PostID: v.PostID, Spot: v.Spot, SessionID: v.SessionID}})
 	}
 	for _, a := range answers {
-		rep, err := s.storeQueued(ctx, r, rec, t, a, answering{in: a.in, sendID: in.SendID, now: now})
+		rep, err := s.storeQueued(ctx, r, rec, w, a, answering{in: a.in, sendID: in.SendID, now: now})
 		if err != nil {
 			return nil, ofItem("question "+a.id, err)
 		}
-		sent = append(sent, SentReply{ReplyID: rep.ID, QuestionID: a.id})
+		sent = append(sent, SentReply{ReplyID: rep.ID, QuestionID: a.id, SessionID: rep.SessionID})
 	}
 	return sent, nil
 }
@@ -149,7 +213,8 @@ type queued struct {
 
 // storeQueued answers one question of a send. A review is answered only as
 // the send's verdict, and nothing else is: an answer never approves by itself.
-func (s *Service) storeQueued(ctx context.Context, r Repo, rec *recorder, t *Thread, a queued, how answering) (*Reply, error) {
+func (s *Service) storeQueued(ctx context.Context, r Repo, rec *recorder, w held, a queued, how answering) (*Reply, error) {
+	t := w.t
 	q, err := r.GetQuestion(ctx, t.Owner, a.id)
 	if err != nil {
 		return nil, err
@@ -162,7 +227,7 @@ func (s *Service) storeQueued(ctx context.Context, r Repo, rec *recorder, t *Thr
 	case !q.Review && a.review:
 		return nil, kernel.Invalid("question %s is not a review", a.id).WithFix("send it with the answers")
 	}
-	return s.answerIn(ctx, r, rec, t, q, how)
+	return s.answerIn(ctx, r, rec, w, q, how)
 }
 
 func commentName(i int) string { return fmt.Sprintf("comment %d", i+1) }

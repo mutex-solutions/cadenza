@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -29,7 +30,13 @@ func (a Actor) viewer() permissiondomain.Viewer {
 // Artifact describes the thread for the permission check.
 func (t *Thread) Artifact() permissiondomain.Artifact {
 	return permissiondomain.Artifact{ID: t.ID, Owner: t.Owner, Author: permissiondomain.Author(t.Author), MachineID: t.MachineID, SessionID: t.SessionID,
-		CreatedAt: t.CreatedAt, Unpublished: t.Unpublished}
+		CreatedAt: t.CreatedAt, Unpublished: t.Unpublished, Editable: t.editable()}
+}
+
+// editable reports whether the owner can let an agent edit the artifact: an
+// agent's work or the owner's canvas, never an upload or a copy.
+func (t *Thread) editable() bool {
+	return t.Author == permissiondomain.AuthorAgent || t.OwnerMade() && t.Kind == librarydomain.KindCanvas
 }
 
 // Artifacts describes the library's artifacts to the permission context,
@@ -139,37 +146,85 @@ func (t *Thread) owns(a Actor) bool {
 	return t.Owner == a.Owner && t.Author == permissiondomain.AuthorAgent && t.SessionID == a.SessionID
 }
 
-// continuable checks that the agent may write to t, the thread it named by
-// id (post, ask, done, answer a comment, wait): its own, or its agent's
-// earlier session's after /clear (Thread.ContinuableBy). Reading never
-// implies writing. Hidden or missing is "not found"; listed but not
-// readable says so; readable but another session's says that.
-func continuable(g *gate, a Actor, t *Thread, id string) error {
+// hand is how a session may write to a thread.
+type hand int
+
+const (
+	handOwn   hand = iota + 1 // the thread is the session's
+	handAdopt                 // its agent's earlier session's, after /clear
+	handEdit                  // the owner let this session edit it
+)
+
+// mayWrite checks that the agent may write to t, the thread it named by id
+// (post, ask, done, answer a comment, wait), and says how: its own, its
+// agent's earlier session's after /clear (Thread.ContinuableBy), or one the
+// owner let this session edit. Reading never implies writing. Hidden or
+// missing is "not found"; listed but not readable says so; readable but
+// another session's says how to ask.
+func mayWrite(g *gate, a Actor, t *Thread, id string) (hand, error) {
 	if t != nil && t.owns(a) {
-		return nil
+		return handOwn, nil
 	}
 	if !g.loaded() {
 		if t != nil {
 			g.need = append(g.need, t.SessionID)
 		}
-		return errNeedPolicy
+		return 0, errNeedPolicy
 	}
 	if t != nil && t.SessionID != "" {
 		h, ok := g.holders[t.SessionID]
 		if !ok {
-			return errNeedPolicy // the thread changed hands between the runs
+			return 0, errNeedPolicy // the thread changed hands between the runs
 		}
 		if t.ContinuableBy(a, h, g.now) && g.policy.Adoptable(t.Artifact()) {
-			return nil
+			return handAdopt, nil
 		}
+	}
+	if t != nil && g.policy.MayEdit(t.Artifact()) {
+		return handEdit, nil
 	}
 	switch decide(g.policy, t) {
 	case permissiondomain.Unseen:
-		return permission.NotFound(id)
+		return 0, permission.NotFound(id)
 	case permissiondomain.Ask:
-		return permission.NotReadable(id)
+		return 0, permission.NotReadable(id)
 	}
-	return notYours("artifact", id)
+	if !t.editable() {
+		return 0, kernel.Forbidden("artifact %s is a file your human added, which agents can't change", id).
+			WithFix("post without --artifact, which starts a new artifact")
+	}
+	return 0, notYours("artifact", id)
+}
+
+// continuable is mayWrite for a caller that doesn't need to know how.
+func continuable(g *gate, a Actor, t *Thread, id string) error {
+	_, err := mayWrite(g, a, t, id)
+	return err
+}
+
+// stillEditable checks, with the artifact locked, that the owner has not
+// taken editing away since the policy was read: removing it takes the same
+// lock, so a post is in before the removal or refused.
+func stillEditable(ctx context.Context, r Repo, a Actor, h hand, t *Thread) error {
+	if h != handEdit {
+		return nil
+	}
+	ok, err := r.MayEdit(ctx, a.Owner, t.ID, a.SessionID)
+	if err != nil || ok {
+		return err
+	}
+	return kernel.Forbidden("your human took editing of artifact %s away", t.ID).
+		WithFix("carry on in an artifact of your own: post without --artifact")
+}
+
+// onlyVersions refuses anything but a new version on the owner's canvas: its
+// questions and its review are the owner's own.
+func onlyVersions(h hand, t *Thread, what string) error {
+	if h != handEdit || !t.OwnerMade() {
+		return nil
+	}
+	return kernel.Forbidden("artifact %s is your human's canvas: you can add a version to it, not %s", t.ID, what).
+		WithFix("post the new text with --artifact %s; ask in an artifact of your own", t.ID)
 }
 
 // within checks that a question, reply or post the agent named is in a
@@ -187,8 +242,8 @@ func within(g *gate, a Actor, t *Thread, what, id string) error {
 
 // notYours is the error for writing to what another agent session holds.
 func notYours(what, id string) error {
-	return kernel.Forbidden("%s %s belongs to another agent session; you can read it, not continue it", what, id).
-		WithFix("post without --artifact, which starts a new artifact")
+	return kernel.Forbidden("%s %s belongs to another agent session; you can read it, not edit it", what, id).
+		WithFix("ask your human: `cadenza open <artifact id> --edit --reason \"…\"`; or post without --artifact, which starts a new artifact")
 }
 
 // threadOf is the thread a question is in, "" for none.
@@ -313,9 +368,17 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (Artifac
 		return ArtifactContent{}, err
 	}
 	out := ArtifactContent{Artifact: entry(*row, permissiondomain.Read), Version: latestVersion(posts),
-		Posts: make([]PostView, 0, len(posts))}
-	for _, p := range published(row.Thread, posts) {
-		out.Posts = append(out.Posts, postView(p))
+		Posts: make([]PostView, 0, len(posts)), CanEdit: t.owns(a) || p.MayEdit(t.Artifact())}
+	out.Artifact.Version = out.Version
+	for _, post := range published(row.Thread, posts) {
+		pv := withMaker(postView(post), post, t)
+		pv.QuestionOnly = post.Question
+		out.Posts = append(out.Posts, pv)
+	}
+	if out.CanEdit {
+		if out.Decisions, err = s.decisions(ctx, a, t, posts); err != nil {
+			return ArtifactContent{}, err
+		}
 	}
 	return out, nil
 }
@@ -335,10 +398,10 @@ func published(t Thread, posts []Post) []Post {
 	return posts[len(posts)-1:]
 }
 
-// RequestAccess is the agent asking the owner to read an artifact.
-// A missing artifact goes through the same check as a hidden one, so both
-// cost the same and answer the same.
-func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string) (permission.OpenRequestOutput, error) {
+// RequestAccess is the agent asking the owner to read an artifact, or with
+// edit to add versions to it. A missing artifact goes through the same
+// check as a hidden one, so both cost the same and answer the same.
+func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string, edit bool) (permission.OpenRequestOutput, error) {
 	t, err := getThread(ctx, s.store, a, id)
 	if err != nil {
 		return permission.OpenRequestOutput{}, err
@@ -347,7 +410,10 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string)
 	if t != nil {
 		art = t.Artifact()
 	}
-	return s.perms.Request(ctx, a.viewer(), art, reason)
+	if edit && t != nil && t.owns(a) {
+		return permission.OpenRequestOutput{Status: permissiondomain.OpenEditable, Wants: permission.WantsEdit}, nil
+	}
+	return s.perms.Request(ctx, a.viewer(), art, reason, edit)
 }
 
 // AgentFileURL signs a download link for an agent, only for a file of a

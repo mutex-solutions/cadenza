@@ -25,6 +25,7 @@ type AccessRequest struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	DecidedAt  sql.NullInt64
+	Wants      string
 }
 
 type Account struct {
@@ -258,6 +259,7 @@ type Grant struct {
 	RequestID  string
 	CreatedAt  int64
 	ReplyID    string
+	CanEdit    bool
 }
 
 type HostKey struct {
@@ -382,6 +384,10 @@ type Post struct {
 	RetryID     string
 	CreatedAt   int64
 	Question    bool
+	BaseSeq     int64
+	ByGrant     bool
+	ByAgent     string
+	ByMachine   string
 }
 
 type PublishRequest struct {
@@ -419,6 +425,7 @@ type Question struct {
 	CreatedAt   int64
 	ClosedAt    sql.NullInt64
 	Review      bool
+	ByGrant     bool
 	Ordinal     int64
 	Details     string
 }

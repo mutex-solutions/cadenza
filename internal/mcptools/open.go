@@ -23,8 +23,8 @@ type Opener interface {
 	// Read is a readable artifact's content; a listed one it may not read is
 	// a Forbidden error, a hidden or missing one NotFound.
 	Read(ctx context.Context, id string) (spec.ArtifactContent, error)
-	// Request asks the owner to read it.
-	Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error)
+	// Request asks the owner to read it, or with edit to edit it.
+	Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error)
 	// RequestState waits up to d for the owner to answer the request.
 	RequestState(ctx context.Context, requestID string, d time.Duration) (spec.OpenRequestOutput, error)
 }
@@ -36,16 +36,70 @@ const WaitWithSeconds = "with seconds to wait"
 // Opened is the result of opening an artifact: its content, or where the
 // access request stands.
 type Opened struct {
-	Status    string                `json:"status"` // spec.OpenReadable, OpenWaiting or OpenExpired
+	Status    string                `json:"status"` // spec.OpenReadable, OpenEditable, OpenWaiting or OpenExpired
 	RequestID string                `json:"request,omitempty"`
 	Content   *spec.ArtifactContent `json:"content,omitempty"`
 	Next      string                `json:"next,omitempty"`
 }
 
-// Open opens ref (an id, or a title) for o, asking the owner for access if
-// needed and waiting up to wait for the answer. A denied request, a hidden or
-// missing artifact, a mute or the request limit is an error (exit 3 in the CLI).
-func Open(ctx context.Context, o Opener, ref, reason string, wait time.Duration) (Opened, error) {
+// Ask is what opening an artifact asks for.
+type Ask struct {
+	Ref    string // an id, or a title
+	Reason string
+	// Edit asks to add versions to it, not only to read it.
+	Edit bool
+	Wait time.Duration
+}
+
+// OpenFor opens in.Ref (an id, or a title) for o, asking the owner for access
+// if needed and waiting up to in.Wait for the answer. With Edit it asks to
+// edit the artifact: reading it is not enough then. A denied request, View
+// only on a request to edit, a hidden or missing artifact, a mute, the request
+// limit or a server from before agents could edit together is an error (exit 3
+// in the CLI).
+func OpenFor(ctx context.Context, o Opener, in Ask) (Opened, error) {
+	if !in.Edit {
+		return openToRead(ctx, o, in.Ref, in.Reason, in.Wait)
+	}
+	id, err := resolve(ctx, o, in.Ref)
+	if err != nil {
+		return Opened{}, err
+	}
+	req, err := o.Request(ctx, id, in.Reason, true)
+	if err != nil {
+		return Opened{}, err
+	}
+	if req.Wants != spec.WantsEdit {
+		return Opened{}, kernel.Forbidden("this server can't let agents edit together yet").
+			WithFix("it needs Cadenza 0.3.4 or newer; until then post without --artifact, which starts a new artifact")
+	}
+	if req.Status == spec.OpenWaiting && in.Wait > 0 {
+		if req, err = o.RequestState(ctx, req.RequestID, in.Wait); err != nil {
+			return Opened{}, err
+		}
+	}
+	switch req.Status {
+	case spec.OpenEditable:
+		c, err := o.Read(ctx, id)
+		if err != nil {
+			return Opened{}, err
+		}
+		next := fmt.Sprintf("you can edit it: build on version %d and post yours with artifact %s", c.Version, id)
+		if c.Version == 0 {
+			next = fmt.Sprintf("you can edit it: it has only a question so far; post the first version with artifact %s", id)
+		}
+		return Opened{Status: spec.OpenEditable, RequestID: req.RequestID, Content: &c, Next: next}, nil
+	case spec.OpenDenied:
+		return Opened{}, kernel.Forbidden("your human said no to editing %s", id).
+			WithFix("put your changes in an artifact of your own: asking again gets the same answer")
+	case spec.OpenReadable:
+		return Opened{}, kernel.Forbidden("your human chose View only: you can read %s, not edit it", id).
+			WithFix("open it without asking to edit, and put your changes in an artifact of your own")
+	}
+	return settle(ctx, o, id, req)
+}
+
+func openToRead(ctx context.Context, o Opener, ref, reason string, wait time.Duration) (Opened, error) {
 	id, err := resolve(ctx, o, ref)
 	if err != nil {
 		return Opened{}, err
@@ -57,7 +111,7 @@ func Open(ctx context.Context, o Opener, ref, reason string, wait time.Duration)
 	if !kernel.Is(err, kernel.KindForbidden) {
 		return Opened{}, err
 	}
-	req, err := o.Request(ctx, id, reason)
+	req, err := o.Request(ctx, id, reason, false)
 	if err != nil {
 		return Opened{}, err
 	}
@@ -165,10 +219,14 @@ func OmitHTML(posts []spec.PostView) error {
 	return nil
 }
 
-// OpenedVersion acknowledges the version of an artifact the agent opened,
-// so the inbox tells it of newer ones.
+// OpenedVersion acknowledges what an agent opened up to its last post, also
+// one that is only a question, so the inbox tells it of newer ones.
 func OpenedVersion(c *spec.ArtifactContent) spec.AckInput {
-	return spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: c.Artifact.ID, Version: c.Version}}}
+	last := c.Version
+	for i := range c.Posts {
+		last = max(last, c.Posts[i].Seq)
+	}
+	return spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: c.Artifact.ID, Version: last}}}
 }
 
 // MatchTitle returns the artifacts titled title, ignoring case; with none,

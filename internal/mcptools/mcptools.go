@@ -35,7 +35,8 @@ type ShowArgs struct {
 	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`
 	Review      bool            `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
 	// Questions go with the post: one notification, answered together.
-	Questions []spec.PostQuestion `json:"questions,omitempty" jsonschema:"questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers"`
+	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers"`
+	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"with thread_id: the version open returned, which yours builds on"`
 }
 
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
@@ -138,7 +139,13 @@ type OpenArgs struct {
 	HTML     bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
 	Artifact string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
+	Edit     bool   `json:"edit,omitempty" jsonschema:"ask your human to let you add versions to it, not only read it"`
 	Seconds  int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
+}
+
+// Ask is what the tool's input asks Open for.
+func (a OpenArgs) Ask() Ask {
+	return Ask{Ref: a.Artifact, Reason: a.Reason, Edit: a.Edit, Wait: a.Wait()}
 }
 
 // Wait is how long this call may wait for an answer to an access request.

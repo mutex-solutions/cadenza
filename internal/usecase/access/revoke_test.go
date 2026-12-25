@@ -31,7 +31,7 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	}
 	v := permissiondomain.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID}
 	art := permissiondomain.Artifact{ID: two.ThreadID, Owner: owner, Author: permissiondomain.AuthorAgent, MachineID: author.MachineID, SessionID: author.SessionID}
-	if out, err := e.Permission.Request(ctx, v, art, "need it"); err != nil || out.Status != permissiondomain.OpenWaiting {
+	if out, err := e.Permission.Request(ctx, v, art, "need it", false); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("request: %+v %v", out, err)
 	}
 	before, _ := e.Store.Events().LatestSeq(ctx, owner)

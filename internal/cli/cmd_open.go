@@ -36,7 +36,8 @@ func cmdList(ctx context.Context, a *App, args []string) error {
 }
 
 // cmdOpen reads an artifact, or asks the owner for access to it. Exit
-// codes: 0 readable, 2 waiting, 3 not allowed or not found, 5 unreachable.
+// codes: 0 readable, 2 waiting, 3 not allowed, not found or nobody answered
+// in time, 5 unreachable.
 func cmdOpen(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("open", args)
 	if err != nil {
@@ -53,12 +54,18 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	res, err := mcptools.Open(ctx, cliOpener{c: c}, strings.Join(f.pos, " "), media.Redact(f.str("reason")), wait)
+	res, err := mcptools.OpenFor(ctx, cliOpener{c: c}, mcptools.Ask{Ref: strings.Join(f.pos, " "), Reason: media.Redact(f.str("reason")),
+		Edit: f.bool("edit"), Wait: wait})
 	if err != nil {
 		return a.openFailed(err)
 	}
-	if res.Status != spec.OpenReadable {
+	if res.Content == nil {
 		res.Next = strings.Replace(res.Next, mcptools.WaitWithSeconds, "with --wait", 1)
+	}
+	if res.Status == spec.OpenExpired {
+		return a.exit(res, spec.ExitNotAllowed)
+	}
+	if res.Content == nil {
 		return a.exit(res, spec.ExitWaiting)
 	}
 	shown, err := a.showOpened(ctx, c, res, f.bool("html"))
@@ -104,9 +111,9 @@ func (o cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, e
 	return out, o.c.call(ctx, "artifact", map[string]string{"id": id}, nil, nil, &out)
 }
 
-func (o cliOpener) Request(ctx context.Context, id, reason string) (spec.OpenRequestOutput, error) {
+func (o cliOpener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
 	var out spec.OpenRequestOutput
-	return out, o.c.call(ctx, "artifact-request", map[string]string{"id": id}, nil, spec.OpenRequestInput{Reason: reason}, &out)
+	return out, o.c.call(ctx, "artifact-request", map[string]string{"id": id}, nil, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
 }
 
 // RequestState waits for the owner's answer, one held call at a time,
@@ -138,40 +145,73 @@ type opened struct {
 	Artifact spec.ArtifactEntry `json:"artifact"`
 	Version  int                `json:"version"`
 	Post     *spec.PostView     `json:"post,omitempty"`
-	Files    []string           `json:"files,omitempty"`
+	// QuestionPost is a post after that version that is only a question.
+	QuestionPost *spec.PostView `json:"question_post,omitempty"`
+	Files        []string       `json:"files,omitempty"`
+	// CanEdit: `post --artifact <id>` adds a version. Decisions are what
+	// your human already answered here: history, not a task.
+	CanEdit   bool            `json:"can_edit,omitempty"`
+	Decisions []spec.Decision `json:"decisions,omitempty"`
+	Next      string          `json:"next,omitempty"`
 }
 
 // showOpened saves the latest version's files under
 // .cadenza/artifacts/<id>/, then acknowledges the version so the inbox can
-// tell of newer ones, and returns what to print.
+// tell of newer ones, and returns what to print. Only then the session knows
+// the version: one it could not be given in full was not seen.
 func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened, html bool) (opened, error) {
 	ct := res.Content
-	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version}
+	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: ct.CanEdit, Decisions: ct.Decisions, Next: res.Next}
 	if len(ct.Posts) == 0 {
 		return out, nil
 	}
-	latest := ct.Posts[len(ct.Posts)-1:]
+	latest := latestPosts(ct.Posts)
 	if !html {
 		if err := mcptools.OmitHTML(latest); err != nil {
 			return out, err
 		}
 	}
 	out.Post = &latest[0]
+	if len(latest) > 1 {
+		out.QuestionPost = &latest[1]
+	}
 	dir, err := a.artifactDir(ct.Artifact.ID)
 	if err != nil {
 		return out, err
 	}
 	used := map[string]bool{}
-	for _, ref := range postFiles(*out.Post) {
-		var u spec.FileURL
-		if err := c.call(ctx, "file-url", map[string]string{"sha256": ref.SHA256}, nil, nil, &u); err != nil {
-			return out, err
+	for i := range latest {
+		for _, ref := range postFiles(latest[i]) {
+			var u spec.FileURL
+			if err := c.call(ctx, "file-url", map[string]string{"sha256": ref.SHA256}, nil, nil, &u); err != nil {
+				return out, err
+			}
+			p, err := a.download(ctx, u.URL, dir, uniqueName(ref.Name, used))
+			if err != nil {
+				return out, err
+			}
+			out.Files = append(out.Files, p)
 		}
-		p, err := a.download(ctx, u.URL, dir, uniqueName(ref.Name, used))
-		if err != nil {
-			return out, err
-		}
-		out.Files = append(out.Files, p)
 	}
-	return out, c.call(ctx, "responses-ack", nil, nil, mcptools.OpenedVersion(ct), nil)
+	if err := c.call(ctx, "responses-ack", nil, nil, mcptools.OpenedVersion(ct), nil); err != nil {
+		return out, err
+	}
+	c.rememberVersion(ct.Artifact.ID, ct.Version)
+	return out, nil
+}
+
+// latestPosts are the latest version, and the last post when it is only a
+// question asked after it; just the question when there is no version yet.
+func latestPosts(posts []spec.PostView) []spec.PostView {
+	last := posts[len(posts)-1:]
+	for i := len(posts) - 1; i >= 0; i-- {
+		if posts[i].QuestionOnly {
+			continue
+		}
+		if i == len(posts)-1 {
+			break
+		}
+		return []spec.PostView{posts[i], last[0]}
+	}
+	return last
 }

@@ -33,7 +33,7 @@ type replyText struct {
 
 func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in replyText) error {
 	rep, err := r.GetReply(ctx, a.Owner, in.replyID)
-	if err := s.inThread(ctx, r, a, g, named{what: "reply", id: in.replyID, threadID: rep.threadOf(), loadErr: err}); err != nil {
+	if err := s.inThread(ctx, r, a, g, named{what: "reply", id: in.replyID, threadID: rep.threadOf(), loadErr: err, action: "a reply"}); err != nil {
 		return err
 	}
 	if rep.Kind == librarydomain.ReplyAnswer {
@@ -91,7 +91,14 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 	if err != nil {
 		return nil, err
 	}
-	return t, continuable(g, a, t, threadID)
+	h, err := mayWrite(g, a, t, threadID)
+	if err != nil {
+		return nil, err
+	}
+	if err := onlyVersions(h, t, "finished work"); err != nil {
+		return nil, err
+	}
+	return t, stillEditable(ctx, r, a, h, t)
 }
 
 // AgentThreads lists the open threads the agent may continue: its own, and
@@ -109,11 +116,24 @@ func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error)
 		return ThreadList{}, err
 	}
 	now := s.clock.Now()
-	kept := rows[:0]
+	kept, listed := rows[:0], map[string]bool{}
 	for i := range rows {
 		t := &rows[i].Thread
 		if t.ContinuableBy(a, rows[i].Holder, now) && (t.owns(a) || p.Adoptable(t.Artifact())) {
-			kept = append(kept, rows[i])
+			kept, listed[t.ID] = append(kept, rows[i]), true
+		}
+	}
+	// What the owner lets this session edit, on any machine.
+	for _, id := range p.Editable() {
+		row, err := s.store.GetThreadRow(ctx, a.Owner, id)
+		if kernel.Is(err, kernel.KindNotFound) {
+			continue
+		}
+		if err != nil {
+			return ThreadList{}, err
+		}
+		if row.Open() && !listed[id] && p.MayEdit(row.Artifact()) {
+			kept = append(kept, *row)
 		}
 	}
 	return toList(kept), nil

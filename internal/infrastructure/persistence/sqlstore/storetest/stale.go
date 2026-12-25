@@ -184,7 +184,7 @@ func testDecideStale(t *testing.T, s Store) {
 			perms := permission.NewService(permission.Deps{Store: s.Permission(), Clock: clock, Publisher: bus})
 			late := permission.NewService(permission.Deps{Store: stalePerms{s.Permission()}, Clock: clock, Publisher: bus})
 			mID, _, sID, _ := keyed(t, s)
-			req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, "t_"+sID, "", t0)
+			req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, "t_"+sID, "", false, t0)
 			must(t, err)
 			must(t, s.Permission().CreateRequest(ctx, req))
 			must(t, c.first(perms, acc, req.ID, sID))

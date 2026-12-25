@@ -52,20 +52,26 @@ func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifact
 // unseen is "not found", worded as for a missing artifact. A repeat merges
 // into the open request, and after a no it is told no again until the owner
 // changes access. Muted sessions and machines, and sessions or machines at
-// their limit, are refused.
-func (s *Service) Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string) (OpenRequestOutput, error) {
+// their limit, are refused. With edit it asks to add versions too: being able
+// to read is not enough then, and the owner's View only answers "readable".
+func (s *Service) Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string, edit bool) (OpenRequestOutput, error) {
 	p, err := s.Policy(ctx, v, a.ID)
 	if err != nil {
 		return OpenRequestOutput{}, err
 	}
-	switch p.Decide(a) {
-	case permissiondomain.Unseen:
+	d := p.Decide(a)
+	switch {
+	case d == permissiondomain.Unseen:
 		return OpenRequestOutput{}, NotFound(a.ID)
-	case permissiondomain.Read:
+	case edit && !a.Editable:
+		return OpenRequestOutput{}, notEditable(a.ID)
+	case edit && p.MayEdit(a):
+		return OpenRequestOutput{Status: permissiondomain.OpenEditable, Wants: WantsEdit}, nil
+	case !edit && d == permissiondomain.Read:
 		return OpenRequestOutput{Status: permissiondomain.OpenReadable}, nil
 	}
 	now := s.clock.Now()
-	req, err := NewRequest(v, a.ID, reason, now)
+	req, err := NewRequest(v, a.ID, reason, edit, now)
 	if err != nil {
 		return OpenRequestOutput{}, err
 	}
@@ -82,7 +88,20 @@ func (s *Service) Request(ctx context.Context, v permissiondomain.Viewer, a perm
 	if err = run(); kernel.Is(err, kernel.KindConflict) {
 		err = run()
 	}
-	return out, err
+	return asked(out, edit, d == permissiondomain.Read), err
+}
+
+// asked is a request's answer as the agent that asked to edit reads it: a
+// no leaves it reading what it could already read.
+func asked(out OpenRequestOutput, edit, readable bool) OpenRequestOutput {
+	if !edit || out.Status == "" {
+		return out
+	}
+	out.Wants = WantsEdit
+	if out.Status == permissiondomain.OpenDenied && readable {
+		out.Status = permissiondomain.OpenReadable
+	}
+	return out
 }
 
 // RequestState is where v's own access request stands (cadenza open
@@ -96,7 +115,25 @@ func (s *Service) RequestState(ctx context.Context, v permissiondomain.Viewer, i
 		return OpenRequestOutput{}, kernel.NotFound("access request %s not found", id).
 			WithFix("run `cadenza open <id>` again to ask")
 	}
-	return OpenRequestOutput{Status: r.AgentStatus(s.clock.Now()), RequestID: r.ID}, nil
+	out := OpenRequestOutput{Status: r.AgentStatus(s.clock.Now()), RequestID: r.ID}
+	if !r.WantsEdit || out.Status != permissiondomain.OpenDenied {
+		return asked(out, r.WantsEdit, false), nil
+	}
+	readable, err := s.readable(ctx, v, r.ArtifactID)
+	return asked(out, true, readable), err
+}
+
+// readable reports whether v can read the artifact now; a deleted one isn't.
+func (s *Service) readable(ctx context.Context, v permissiondomain.Viewer, artifactID string) (bool, error) {
+	a, err := s.artifacts.Artifact(ctx, v.Owner, artifactID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	p, err := s.Policy(ctx, v, artifactID)
+	return err == nil && p.Decide(a) == permissiondomain.Read, err
 }
 
 // requestIn stores the request inside the transaction, or merges it into
@@ -161,13 +198,18 @@ func (s *Service) standing(ctx context.Context, r Repo, rec *recorder, req *Requ
 }
 
 // merge answers a repeat with the open request it merges into. A reason the
-// repeat gives replaces the stored one, so the owner's card shows it.
+// repeat gives replaces the stored one, so the owner's card shows it, and a
+// repeat that asks to edit turns a request to read into one to edit.
 func (s *Service) merge(ctx context.Context, r Repo, rec *recorder, open, repeat *Request) (OpenRequestOutput, error) {
 	out := OpenRequestOutput{Status: permissiondomain.OpenWaiting, RequestID: open.ID}
-	if repeat.Reason == "" || repeat.Reason == open.Reason {
+	more := repeat.WantsEdit && !open.WantsEdit
+	if !more && (repeat.Reason == "" || repeat.Reason == open.Reason) {
 		return out, nil
 	}
-	open.Reason = repeat.Reason
+	open.WantsEdit = open.WantsEdit || repeat.WantsEdit
+	if repeat.Reason != "" {
+		open.Reason = repeat.Reason
+	}
 	if err := r.SetRequestReason(ctx, open); err != nil {
 		return OpenRequestOutput{}, err
 	}

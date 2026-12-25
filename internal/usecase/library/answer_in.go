@@ -20,9 +20,9 @@ type answering struct {
 
 // answerIn stores the owner's answer to q, in a transaction that holds q's
 // artifact t: a single answer and each answer of a send go through here, so
-// both follow the same rules and reach the same agent session.
-func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, t *Thread, q *Question, a answering) (*Reply, error) {
-	in, now, owner := settled(a.in), a.now, q.Owner
+// both follow the same rules, and each reaches the session that asked.
+func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, w held, q *Question, a answering) (*Reply, error) {
+	in, now, owner, t := settled(a.in), a.now, q.Owner, w.t
 	if err := checkText("note", in.Note, false, MaxReplyText); err != nil {
 		return nil, err
 	}
@@ -30,15 +30,8 @@ func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, t *Thread
 	if err != nil {
 		return nil, err
 	}
-	postID := q.PostID
-	if q.Review {
-		selected, err := s.checkReviewRound(ctx, r, t, q, prev, in)
-		if err != nil {
-			return nil, err
-		}
-		postID = selected
-	}
-	if err := checkAnswerSpot(ctx, r, owner, postID, in); err != nil {
+	postID, err := s.answeredPost(ctx, r, t, q, prev, in)
+	if err != nil {
 		return nil, err
 	}
 	if prev != nil {
@@ -52,10 +45,14 @@ func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, t *Thread
 	if err := s.applyReview(ctx, r, rec, t, reviewed{q, postID, in.Verdict}, now); err != nil {
 		return nil, err
 	}
+	sentTo, err := answerRecipient(ctx, r, t, q, prev, in)
+	if err != nil {
+		return nil, err
+	}
 	rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: postID, QuestionID: q.ID,
-		SessionID: t.SessionID, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict,
+		SessionID: sentTo, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict,
 		Decision: in.Decision, Note: in.Note, Skipped: in.Skip, SendID: a.sendID, Spot: in.Spot, Files: in.Files, Artifacts: a.attached, CreatedAt: now}
-	if err := s.saveReply(ctx, r, rec, t, rep, now); err != nil {
+	if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
 		return nil, err
 	}
 	if _, err := rec.add(ctx, ownerEvent(owner, eventlogdomain.EventQuestionChanged, t, q.ID, now)); err != nil {

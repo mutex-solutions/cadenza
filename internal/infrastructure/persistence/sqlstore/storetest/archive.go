@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"sort"
 	"strings"
@@ -49,6 +50,14 @@ func fillAccount(t *testing.T, s Store) string {
 		Scope: permissiondomain.ScopeMachine, SubjectID: mID, Origin: permissiondomain.OriginReply, ReplyID: repID}, t0)
 	must(t, err)
 	must(t, s.Permission().CreateGrant(ctx, replyGrant))
+	// Another session the owner lets edit, and the version it added.
+	_, editor := seedOn(t, s, mID)
+	canEdit, err := permissiondomain.NewGrant(permissiondomain.GrantSpec{Owner: owner, ArtifactID: th.ID,
+		Scope: permissiondomain.ScopeSession, SubjectID: editor, Origin: permissiondomain.OriginDirect, CanEdit: true}, t0)
+	must(t, err)
+	must(t, s.Permission().CreateGrant(ctx, canEdit))
+	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: th.ID, Seq: 2, Title: "t", SessionID: editor,
+		RetryID: "r2", CreatedAt: t0, BaseSeq: 1, ByGrant: true, ByAgent: "codex", ByMachine: "macbook"}))
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
 	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
@@ -105,6 +114,7 @@ func RoundTrip(t *testing.T, from, to Store) {
 			t.Errorf("%s after the round trip:\n got %v\nwant %v", tb.Name, got, want)
 		}
 	}
+	wantEditing(t, after)
 	m, err := to.Access().GetMachine(ctx, mover, after["machines"][0]["id"].(string))
 	must(t, err)
 	if !m.Removed() {
@@ -270,4 +280,30 @@ func ArchiveCovers(t *testing.T, tables []string) {
 			t.Errorf("table %s is neither in sqlstore.ArchiveTables nor in NotArchived with a reason", name)
 		}
 	}
+}
+
+// wantEditing checks that an export carries who may edit and who made which
+// version from which.
+func wantEditing(t *testing.T, rows map[string][]account.Row) {
+	t.Helper()
+	editors, made := 0, 0
+	for _, g := range rows["grants"] {
+		if truthy(g["can_edit"]) {
+			editors++
+		}
+	}
+	for _, p := range rows["posts"] {
+		if truthy(p["by_grant"]) && fmt.Sprint(p["base_seq"]) == "1" && p["by_agent"] == "codex" && p["by_machine"] == "macbook" {
+			made++
+		}
+	}
+	if editors != 1 || made != 1 {
+		t.Errorf("after the round trip %d grants can edit and %d versions name their maker, want 1 and 1", editors, made)
+	}
+}
+
+// truthy reads a boolean column, which SQLite gives as a number.
+func truthy(v any) bool {
+	s := fmt.Sprint(v)
+	return s == "true" || s == "1"
 }

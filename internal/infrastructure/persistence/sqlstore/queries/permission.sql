@@ -2,16 +2,19 @@
 -- Everything that decides one agent session's reads, in one round trip:
 -- the level (kind 'level', in num), the owner's settings ('setting': rule,
 -- machine in subject, hidden in num) and the grants naming the session or its
--- machine ('grant': scope in rule). An empty artifact_id means all artifacts.
+-- machine ('grant': scope in rule, editing in can_edit). An empty artifact_id
+-- means all artifacts.
 SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST('' AS TEXT) AS rule,
-  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num
+  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num,
+  CAST(0 AS BIGINT) AS can_edit
 FROM access_levels WHERE access_levels.owner_id = sqlc.arg(owner_id)
 UNION ALL
-SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden
+SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
 FROM artifact_access s
 WHERE s.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR s.artifact_id = sqlc.arg(artifact_id))
 UNION ALL
-SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at
+SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
+  CASE WHEN g.can_edit THEN 1 ELSE 0 END
 FROM grants g
 WHERE g.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR g.artifact_id = sqlc.arg(artifact_id))
   AND ((g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)) OR (g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id)));
@@ -36,9 +39,9 @@ ON CONFLICT (owner_id, artifact_id) DO UPDATE SET rule = excluded.rule, machine_
 DELETE FROM artifact_access WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
 
 -- name: CreateGrant :execrows
-INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id)
+INSERT INTO grants (id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(scope), sqlc.arg(subject_id), sqlc.arg(origin),
-  sqlc.arg(request_id), sqlc.arg(created_at), sqlc.arg(reply_id))
+  sqlc.arg(request_id), sqlc.arg(created_at), sqlc.arg(reply_id), sqlc.arg(can_edit))
 ON CONFLICT (owner_id, artifact_id, scope, subject_id) DO NOTHING;
 
 -- name: GetGrant :one
@@ -48,6 +51,18 @@ SELECT * FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 SELECT * FROM grants
 WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
   AND scope = sqlc.arg(scope) AND subject_id = sqlc.arg(subject_id);
+
+-- name: SetGrantEdit :execrows
+-- Only a session's grant can give editing.
+UPDATE grants SET can_edit = sqlc.arg(can_edit)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND scope = 'session';
+
+-- name: CountEditGrants :one
+-- Whether the owner lets the session edit the artifact, read under the
+-- artifact's lock by a post that relies on it.
+SELECT CAST(COUNT(*) AS BIGINT) FROM grants
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND scope = 'session'
+  AND subject_id = sqlc.arg(session_id) AND can_edit;
 
 -- name: DeleteGrant :exec
 DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -63,7 +78,7 @@ VALUES (sqlc.arg(owner_id), sqlc.arg(reply_id), sqlc.arg(grant_id))
 ON CONFLICT (owner_id, reply_id, grant_id) DO NOTHING;
 
 -- name: ReplyGrantsFor :many
-SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id
+SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id, g.can_edit
 FROM reply_grants rg
 JOIN grants g ON g.owner_id = rg.owner_id AND g.id = rg.grant_id
 WHERE rg.owner_id = sqlc.arg(owner_id) AND rg.reply_id = sqlc.arg(reply_id)
@@ -80,9 +95,9 @@ WHERE owner_id = sqlc.arg(owner_id) AND grant_id = sqlc.arg(grant_id);
 DELETE FROM reply_grants WHERE owner_id = sqlc.arg(owner_id) AND grant_id = sqlc.arg(grant_id);
 
 -- name: CreateAccessRequest :exec
-INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at)
+INSERT INTO access_requests (id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at, wants)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(reason),
-  sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(expires_at), sqlc.narg(decided_at));
+  sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(expires_at), sqlc.narg(decided_at), sqlc.arg(wants));
 
 -- name: LockRequests :exec
 -- Takes the machine's request lock until the transaction ends: a write to
@@ -147,7 +162,8 @@ WHERE owner_id = sqlc.arg(owner_id) AND status = 'denied'
   AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id));
 
 -- name: SetAccessRequestReason :exec
-UPDATE access_requests SET reason = sqlc.arg(reason)
+-- A repeat's reason, and what it asks for when that is more than before.
+UPDATE access_requests SET reason = sqlc.arg(reason), wants = sqlc.arg(wants)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: CountOpenAccessRequests :one
@@ -158,7 +174,7 @@ FROM access_requests
 WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND status = 'open' AND expires_at > sqlc.arg(now);
 
 -- name: ListOpenAccessRequests :many
-SELECT r.id, r.owner_id, r.artifact_id, r.session_id, r.machine_id, r.reason, r.status, r.created_at, r.expires_at, r.decided_at,
+SELECT r.id, r.owner_id, r.artifact_id, r.session_id, r.machine_id, r.reason, r.status, r.created_at, r.expires_at, r.decided_at, r.wants,
   CAST(COALESCE((SELECT MAX(d.decided_at) FROM access_requests d
     WHERE d.owner_id = r.owner_id AND d.artifact_id = r.artifact_id AND d.machine_id = r.machine_id AND d.status = 'denied'), 0) AS BIGINT) AS denied_at
 FROM access_requests r

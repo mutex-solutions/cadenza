@@ -75,6 +75,9 @@ type Repo interface {
 	// it; a NotFound error if the reply is gone.
 	SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error
 	ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Reply, error)
+	// ThreadSessions names the agent sessions that asked in a thread or that
+	// its replies are for; one that is gone is left out.
+	ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]SessionName, error)
 	// AnswerFor is the answer reply to a question.
 	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
 	// AnswerBefore is the answer rep, itself an answer, corrects: the one
@@ -88,11 +91,16 @@ type Repo interface {
 	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
 	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.
 	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
-	// MoveUndelivered hands a thread's undelivered replies to another session
-	// with a fresh delivery sequence, so a session already past the old
-	// numbers still receives them. A correction stays with the session that
-	// got the answer it corrects.
-	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
+	// MoveUndelivered hands a thread's undelivered replies for one session to
+	// another with a fresh delivery sequence, so a session already past the
+	// old numbers still receives them. A correction stays with the session
+	// that got the answer it corrects.
+	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, fromSessionID, toSessionID string) error
+	// VersionsSeen is what the session knows of the thread's versions
+	// without saying so.
+	VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (VersionsSeen, error)
+	// MayEdit reports whether a grant lets the session edit the artifact.
+	MayEdit(ctx context.Context, owner kernel.OwnerID, artifactID, sessionID string) (bool, error)
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).
 	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
@@ -197,10 +205,12 @@ type Files interface {
 type Permissions interface {
 	// Policy loads what decides v's reads, for one artifact or, with "", all.
 	Policy(ctx context.Context, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error)
-	// Request is v asking the owner to read a.
-	Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string) (permission.OpenRequestOutput, error)
+	// Request is v asking the owner to read a, or with edit to edit it.
+	Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string, edit bool) (permission.OpenRequestOutput, error)
 	// RequestState is where v's own access request stands.
 	RequestState(ctx context.Context, v permissiondomain.Viewer, id string) (permission.OpenRequestOutput, error)
+	// ArtifactAccess is who can read and edit one artifact.
+	ArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) (permission.ArtifactAccess, error)
 }
 
 // Sessions finds agent sessions: the access context's service, wired in by
