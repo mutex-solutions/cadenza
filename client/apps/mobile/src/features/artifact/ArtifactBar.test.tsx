@@ -258,8 +258,8 @@ describe("ArtifactBar", () => {
     await fireEvent.press(screen.getByTestId("menu-share"));
     await rerender(inApp(bar([paged(1, 2), paged(2, 9)]), { ...s, client }));
     expect(screen.getByText("All 2 pages are shared, also folded parts.")).toBeTruthy();
-    expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
-    await fireEvent.press(await screen.findByRole("button", { name: /^Create link on/ }));
+    expect(screen.getByText("Version 1 of 2")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: /^Publish on Mutex/ }));
     await waitFor(() =>
       expect(client.call).toHaveBeenCalledWith("copy-publish", {
         params: { id: "t1" },

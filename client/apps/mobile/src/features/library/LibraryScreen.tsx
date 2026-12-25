@@ -15,7 +15,7 @@ import { EmptyState } from "./EmptyState";
 import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
-import { emptyMessage, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
+import { emptyMessage, listedPages, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
 import { loadAtEnd } from "./loadAtEnd";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
@@ -27,6 +27,7 @@ import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
 import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
+import { SharedPages } from "./SharedPages";
 import { SignedOut } from "./SignedOut";
 import { StillReading } from "./StillReading";
 import { useAlwaysShown } from "./useAlwaysShown";
@@ -144,6 +145,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   };
   const showingRecent = opened.showing;
   const requests = view.query.trim() || showingRecent || signedOut.length ? [] : shares.requests;
+  const pages = showingRecent || signedOut.length ? [] : listedPages(shares.pages, state.filter);
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   // No source has given its saved library or the server's yet.
@@ -233,6 +235,12 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 onOpen={() => setShareOpen(r)}
               />
             ))}
+            <SharedPages
+              pages={pages}
+              sources={state.libs.length > 1}
+              onOpenLink={props.onOpenLink}
+              onChange={(id) => void shares.load(id)}
+            />
           </>
         }
         ListEmptyComponent={
@@ -242,7 +250,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
             <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
-          ) : draftsShown && empty.tone !== "offline" ? undefined : (
+          ) : (draftsShown || pages.length) && empty.tone !== "offline" ? undefined : (
             <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
           )
         }
