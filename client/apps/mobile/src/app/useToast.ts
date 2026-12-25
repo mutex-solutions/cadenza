@@ -1,6 +1,7 @@
 /** The one message at the bottom of the app, and how long it stays. */
 import { useEffect, useState } from "react";
 import { AccessibilityInfo } from "react-native";
+import { sheetsOpen } from "../ui/sheetsOpen";
 import type { Shell } from "./shell";
 
 /** @internal */
@@ -29,7 +30,7 @@ interface ToastState {
 /** One message at a time, each for a while. Pressing its button takes it away. */
 function messages(show: (t: ToastState | null) => void) {
   let now: Message | null = null;
-  let waiting: Message | null = null;
+  const waiting: Message[] = [];
   let undoing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const put = (m: Message | null) => {
@@ -54,11 +55,8 @@ function messages(show: (t: ToastState | null) => void) {
       },
       () => undefined,
     );
-  const next = () => {
-    const news = waiting;
-    waiting = null;
-    put(news);
-  };
+  // Under a sheet nobody would see it, and it is said only once.
+  const next = () => put(sheetsOpen.any() ? null : (waiting.shift() ?? null));
   const undo = (m: Message) => {
     if (now !== m) return;
     put(null);
@@ -72,24 +70,28 @@ function messages(show: (t: ToastState | null) => void) {
     m.open?.();
   };
   const toast: Shell["toast"] = (text, undo, ms) => {
-    if (now?.news) waiting ??= now;
+    if (now?.news) waiting.unshift(now);
     put({ text, undo, ms });
   };
   const news: Shell["news"] = (text, open) => {
     const m = { text, open, news: true };
-    if (undoing || now?.undo) waiting = m;
+    if (undoing || now?.undo || now?.news || sheetsOpen.any()) waiting.push(m);
     else put(m);
   };
-  return { toast, news, stop: () => clearTimeout(timer) };
+  const uncovered = () => {
+    if (!now && !undoing && waiting.length) next();
+  };
+  return { toast, news, uncovered, stop: () => clearTimeout(timer) };
 }
 
 /**
- * The message at the bottom. A new one replaces the old, but news waits while there is an Undo, and comes back after a
- * message that replaced it.
+ * The message at the bottom. A new one replaces the old, but news waits while there is an Undo, other news or an open
+ * sheet, and comes back after a message that replaced it.
  */
 export function useToast(): { toast: ToastState | null; show: Shell["toast"]; news: Shell["news"] } {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [m] = useState(() => messages(setToast));
   useEffect(() => m.stop, [m]);
+  useEffect(() => sheetsOpen.onClosed(m.uncovered), [m]);
   return { toast, show: m.toast, news: m.news };
 }

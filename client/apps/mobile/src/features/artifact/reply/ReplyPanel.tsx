@@ -9,6 +9,7 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
+import { useSheetOpen } from "../../../ui/sheetsOpen";
 import type { Questions } from "../questions/useQuestions";
 import { hasReader } from "../artifactView";
 import { ReviewCard } from "../ReviewCard";
@@ -62,6 +63,7 @@ export function ReplyPanel(props: Props) {
   const corrected = correctedReplies(view.replies);
   const unsent = useUnsent(view);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useSheetOpen(props.visible);
   // What is above may still grow, so it is kept in place until the person touches the sheet.
   const touched = useRef(false);
   useEffect(() => {

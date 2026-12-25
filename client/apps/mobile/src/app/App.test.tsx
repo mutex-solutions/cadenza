@@ -4,11 +4,14 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, type ViewStyle } from "react-native";
 import App from "../../App";
 import { fakeClient, fakeSync } from "../test/artifact";
+import { unsent } from "../lib/unsent";
 import type { Shell } from "./shell";
 import type { IncomingHandlers } from "./useIncoming";
 
 const mockShell: { nav?: Shell["nav"] } = {};
 const mockIncoming: { handlers?: Pick<IncomingHandlers, "onNotification"> } = {};
+const mockHooks: { on?: { waits(id: string): Promise<boolean>; kept(name: string): void; removed(id: string, elsewhere?: string): void } } =
+  {};
 const mockBroken = { settings: false, home: false };
 const mockSources = {
   list: [{ id: "home", name: "Home", url: "https://home.test", addedAt: 0 }],
@@ -46,7 +49,12 @@ jest.mock("react-native-webview", () => ({ WebView: () => null }));
 jest.mock("../features/note/notes", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").notesModule);
 jest.mock("../native/editorPage", () => ({ editorPage: async () => "" }));
 jest.mock("../native/fontFiles", () => ({ fontFiles: async () => [] }));
-jest.mock("./useSources", () => ({ useSources: () => mockSources }));
+jest.mock("./useSources", () => ({
+  useSources: (_store: unknown, _diskOf: unknown, on: typeof mockHooks.on) => {
+    mockHooks.on = on;
+    return mockSources;
+  },
+}));
 jest.mock("./useInstallCheck", () => ({ useInstallCheck: () => true }));
 jest.mock("./useIncoming", () => ({
   useIncoming: (_ready: unknown, handlers: Pick<IncomingHandlers, "onNotification">) => {
@@ -93,6 +101,34 @@ it("leads back to the library from the Settings a notification opened", async ()
   expect(screen.queryByTestId("home")).toBeNull();
   await act(async () => mockShell.nav?.({ type: "pop" }));
   expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+it("says that a source removed elsewhere stays for what was not sent, and leads to it", async () => {
+  await render(<App />);
+  expect(await mockHooks.on?.waits("home")).toBe(false);
+  unsent.keep("home", "q_1", { note: "Monday" });
+  expect(await mockHooks.on?.waits("home")).toBe(true);
+  await act(async () => mockHooks.on?.kept("Home"));
+  expect(screen.getByText("Home was removed on another device. It stays here until what you wrote is sent.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Open" }));
+  expect(screen.getByRole("header", { name: "Sources" })).toBeTruthy();
+  await unsent.forget("home");
+});
+
+it("leads back to the library, not to an empty screen, when the source of the open canvas goes", async () => {
+  const { home } = mockSources.conns;
+  const { rerender } = await render(<App />);
+  await act(async () => mockShell.nav?.({ type: "push", screen: { name: "canvas", source: "home" } }));
+  expect(screen.queryByTestId("home")).toBeNull();
+  try {
+    Object.assign(mockSources, { conns: {} });
+    await act(async () => mockHooks.on?.removed("home", "Home"));
+    await rerender(<App />);
+    expect(screen.queryByTestId("home")).toBeTruthy();
+    expect(screen.getByText("Home was removed on another device, so it closed here too.")).toBeTruthy();
+  } finally {
+    Object.assign(mockSources, { conns: { home } });
+  }
 });
 
 describe("a screen that fails to draw", () => {

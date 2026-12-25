@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -21,16 +21,16 @@ import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
 import { useToast } from "./src/app/useToast";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
-import { notes } from "./src/features/note/notes";
 import { useNoteOutbox } from "./src/features/note/useNoteOutbox";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
+import { somethingWaits } from "./src/features/sources/waitingHere";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { findNotificationSource, navReducer, type Screen } from "./src/lib/nav";
+import { findNotificationSource, isOf, navReducer, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
@@ -40,6 +40,7 @@ import { sourceDisk } from "./src/native/disk";
 import { forgetPlace } from "./src/native/newPlace";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
+import { S } from "@cadenza/strings";
 import { TEXT_SIZES } from "@cadenza/tokens";
 import { lookFamilies } from "./src/lib/monoFont";
 import { AppearanceContext, LookContext, useTheme } from "./src/theme";
@@ -79,27 +80,30 @@ function Checked() {
   );
 }
 
-// The notes written for a source go with its sign-in; the phone's own notes stay.
-const forgetNotes = (id: string) => void notes.forget(id);
-
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
+  const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   // Made after the install check, which may wipe the store it reads.
   const [recent] = useState(() => phoneRecent(secureStore));
+  const { toast, show: showToast, news } = useToast();
+  const onScreen = useRef(stack);
+  onScreen.current = stack;
   const [heard] = useState(() => ({
-    removed: (id: string) => {
+    removed: (id: string, elsewhere?: string) => {
       forgetSource(recent, id);
       void forgetPlace(id);
+      // Its page closes under the person: say why.
+      if (elsewhere && onScreen.current.some((s) => isOf(s, id))) news(S.sources.goneHere(elsewhere));
+      nav({ type: "gone", source: id });
     },
-    left: forgetNotes,
+    waits: somethingWaits,
+    kept: (name: string) => news(S.sources.keptHere(name), () => nav({ type: "push", screen: { name: "sources" } })),
   }));
   const sources = useSources(sourceStore, sourceDisk, heard);
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
-  const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
-  const { toast, show: showToast, news } = useToast();
   const [updateHidden, setUpdateHidden] = useState(false);
-  const settingsSync = useSettingsSync({ ...props, sources });
+  const settingsSync = useSettingsSync({ ...props, sources, ready: wordsBack });
   useForgetPeople(sourceStore, sources.conns, recent);
   useSaveUnsaved(wordsBack, sources.conns, showToast);
   useOwedSignOuts(

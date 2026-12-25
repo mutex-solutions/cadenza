@@ -1,19 +1,17 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
-import { countWaiting, HOSTED_LINK_HOST, HOSTED_URL, leavingWords, type Source } from "@cadenza/app-state";
+import { HOSTED_LINK_HOST, HOSTED_URL, leavingWords, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
-import { useWaitingNotes } from "../note/useWaitingNotes";
 import { errorText } from "../../context";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
-import { unsent } from "../../lib/unsent";
 import { MONO, useTheme } from "../../theme";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { useOpeningTap } from "../../ui/useOpeningTap";
 import { CardButton } from "../artifact/CardButton";
-import { unsavedCanvases } from "../canvas/unsavedCanvases";
 import { ScreenBar } from "../settings/ScreenBar";
+import { lostHere } from "./waitingHere";
 
 /** Settings → Sources: sign in or out of each, rename it (names are per device), or remove it from this phone. */
 export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
@@ -40,10 +38,6 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
   );
 }
 
-/** What leaving a source deletes from this phone, in words; empty when nothing waits. notes: those it has not got. */
-const lostHere = (doing: "Signing out" | "Removing it", id: string, notes: number) =>
-  leavingWords.lost(countWaiting(unsent.all(id), unsavedCanvases.count(id) + notes), doing, "phone");
-
 function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => void; toast: (t: string) => void }) {
   const { colors } = useTheme();
   const { sources } = useShell();
@@ -52,11 +46,12 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
   const [signingOut, setSigningOut] = useState(false);
   /** What waited when the question was asked. */
   const [lost, setLost] = useState("");
-  const waitingNotes = useWaitingNotes(props.source.id);
+  const [changed, setChanged] = useState("");
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
   const opening = useOpeningTap(props.signedIn); // Sign out becomes Sign in
   const s = props.source;
+  const keptForWords = !!s.removedElsewhere && !!lost;
   const signOut = () => {
     setSigningOut(false);
     setBusy(true);
@@ -68,11 +63,24 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       )
       .finally(() => setBusy(false));
   };
-  const askSignOut = () => {
-    const waits = lostHere("Signing out", s.id, waitingNotes);
+  /** Counts first: nothing is asked, or deleted, on a number that is not known yet. */
+  const ask = async (doing: "Signing out" | "Removing it") => {
+    setBusy(true);
+    setChanged("");
+    setRemoveError("");
+    const waits = await lostHere(s.id, doing);
+    setBusy(false);
     setLost(waits);
-    if (waits) setSigningOut(true);
+    if (doing === "Removing it") setConfirming(true);
+    else if (waits) setSigningOut(true);
     else signOut();
+  };
+  /** Does it when no more waits than the question said; otherwise the question says so and stays. */
+  const confirm = async (doing: "Signing out" | "Removing it", go: () => void) => {
+    const waits = await lostHere(s.id, doing);
+    if (!waits || waits === lost) return go();
+    setLost(waits);
+    setChanged(leavingWords.changed);
   };
   const remove = () => {
     setBusy(true);
@@ -100,6 +108,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       <Text style={[styles.small, { color: colors.muted }]}>
         {new URL(s.url).host} · {props.signedIn ? S.account.signedIn : S.account.signedOut}
       </Text>
+      {s.removedElsewhere ? <Text style={[styles.small, { color: colors.muted }]}>{S.sources.removedElsewhere}</Text> : null}
       <View style={styles.row} {...opening}>
         {props.signedIn ? (
           <CardButton
@@ -107,7 +116,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
             label={S.account.signOut}
             accessibilityLabel={`${S.account.signOut} of ${s.name}`}
             disabled={busy}
-            onPress={askSignOut}
+            onPress={() => void ask("Signing out")}
           />
         ) : (
           <CardButton label={S.account.signIn} accessibilityLabel={`${S.account.signIn} to ${s.name}`} primary onPress={props.onSignIn} />
@@ -116,33 +125,30 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
           label={S.sources.remove}
           accessibilityLabel={`${S.sources.remove} ${s.name}`}
           disabled={busy}
-          onPress={() => {
-            setRemoveError("");
-            setLost(lostHere("Removing it", s.id, waitingNotes));
-            setConfirming(true);
-          }}
+          onPress={() => void ask("Removing it")}
         />
       </View>
       <ConfirmSheet
         visible={signingOut}
         title={S.sources.signOutQuestion(s.name)}
-        message={`${lost} ${S.sources.signOutNote(s.name)}`}
+        message={`${lost} ${s.removedElsewhere ? S.sources.signOutGoes(s.name) : S.sources.signOutNote(s.name)}`}
+        error={changed}
         confirmLabel={leavingWords.confirm}
         cancelLabel={leavingWords.stay}
         danger
-        onConfirm={signOut}
+        onConfirm={() => void confirm("Signing out", signOut)}
         onCancel={() => setSigningOut(false)}
       />
       <ConfirmSheet
         visible={confirming}
         title={S.sources.removeQuestion(s.name)}
         message={[S.sources.removeNote(s.name, new URL(s.url).host), lost].filter(Boolean).join(" ")}
-        confirmLabel={S.sources.remove}
-        cancelLabel={S.sources.keepIt}
-        error={removeError}
+        confirmLabel={keptForWords ? S.sources.deleteAndRemove : S.sources.remove}
+        cancelLabel={keptForWords ? S.sources.stay : S.sources.keepIt}
+        error={removeError || changed}
         danger
         busy={busy}
-        onConfirm={remove}
+        onConfirm={() => void confirm("Removing it", remove)}
         onCancel={() => {
           setConfirming(false);
           setRemoveError("");

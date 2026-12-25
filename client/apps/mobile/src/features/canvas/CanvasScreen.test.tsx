@@ -4,6 +4,7 @@ import { ApiError } from "@cadenza/app-transport";
 import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { canvasServer, pause, publish, scrolls, type } from "../../test/canvasServer";
+import { openNotes } from "../note/openNotes";
 import { CanvasScreen } from "./CanvasScreen";
 import { forgetUnsavedCanvases, unsavedCanvases, unsavedOnPhone } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
@@ -33,6 +34,16 @@ describe("CanvasScreen", () => {
     forgetUnsavedCanvases("src1");
     AppState.currentState = appState;
     jest.useRealTimers();
+  });
+
+  it("keeps its source on the phone while it is open, also before the first letters are written down", async () => {
+    const view = await renderInApp(<CanvasScreen />, setup());
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "H");
+    expect(unsavedOnPhone("src1")).toEqual([]);
+    expect(openNotes.any("src1")).toBe(true);
+    expect(openNotes.any("src")).toBe(false);
+    await view.unmount();
+    expect(openNotes.any("src1")).toBe(false);
   });
 
   it("keeps Publish off while empty, saves the draft after a pause, and publishes and opens it", async () => {

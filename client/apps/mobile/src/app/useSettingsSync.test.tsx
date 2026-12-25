@@ -62,12 +62,19 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
     list,
     conns: Object.fromEntries(list.map((s) => [s.id, { source: s, signedIn: s.id === home.id, client: { call: server.call } }])),
     addSignedOut: jest.fn(async () => undefined),
-    remove: jest.fn(async () => undefined),
+    removedElsewhere: jest.fn(async () => undefined),
     rename: jest.fn(async () => undefined),
   } as unknown as Sources;
   const setAppearance = jest.fn();
   function Probe(p: { list: Source[] }) {
-    ref.current = useSettingsSync({ appearance: "light", setAppearance, look, setLook: jest.fn(), sources: { ...sources, list: p.list } });
+    ref.current = useSettingsSync({
+      appearance: "light",
+      setAppearance,
+      look,
+      setLook: jest.fn(),
+      sources: { ...sources, list: p.list, listNow: () => p.list },
+      ready: true,
+    });
     return null;
   }
   return { ref, sources, setAppearance, Probe };
@@ -173,9 +180,41 @@ describe("useSettingsSync", () => {
 
     server.docs.sources!["home:7380"] = { v: { removed: true }, t: Date.now() + 1000, by: "laptop" };
     await act(() => ref.current!.syncNow());
-    expect(sources.remove).toHaveBeenCalledWith("home:7380");
+    expect(sources.removedElsewhere).toHaveBeenCalledWith(home);
     await view.unmount();
     clock.mockRestore();
+  });
+
+  it("sends a look chosen while a sync was on its way with the next one", async () => {
+    const server = fakeServer();
+    let appearance: "light" | "dark" = "light";
+    const { ref, sources } = setup(server, [home]);
+    function Probe() {
+      const on = { ...sources, list: [home], listNow: () => [home] };
+      ref.current = useSettingsSync({ appearance, setAppearance: jest.fn(), look, setLook: jest.fn(), sources: on, ready: true });
+      return null;
+    }
+    const view = await render(<Probe />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["appearance"])));
+    await act(() => ref.current!.join("mine"));
+    const answer = server.call.getMockImplementation()!;
+    let give = () => {};
+    server.call.mockImplementationOnce(answer).mockImplementationOnce(async (...args) => {
+      const out = await answer(...args);
+      await new Promise<void>((r) => (give = r));
+      return out;
+    });
+    let round = Promise.resolve();
+    await act(async () => void (round = ref.current!.syncNow()));
+    appearance = "dark";
+    await view.rerender(<Probe />);
+    await act(async () => {
+      give();
+      await round;
+    });
+    await act(() => ref.current!.syncNow());
+    expect(server.docs.appearance!.appearance?.v).toBe("dark");
+    await view.unmount();
   });
 
   it("applies a notification choice changed on another device to the source it syncs through", async () => {

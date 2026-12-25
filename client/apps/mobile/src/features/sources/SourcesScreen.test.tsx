@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { DraftHold, HOSTED_URL } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { unsent } from "../../lib/unsent";
@@ -110,6 +110,77 @@ describe("SourcesScreen", () => {
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Signed out"));
     expect(sources.signOut).toHaveBeenCalledWith(HOME.id);
     await Promise.all([unsent.forget(HOME.id), forgetUnsavedCanvases(HOME.id)]);
+  });
+
+  it("does not promise that a source another device removed stays after signing out", async () => {
+    const { Wrapper } = shellOf([{ ...HOME, removedElsewhere: true }, HOSTED], { signedIn: [HOME.id] });
+    unsent.keep(HOME.id, "q_1", { note: "Monday" });
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out of Home" }));
+    const promise = screen.queryByText(/stays in your sources/);
+    expect(screen.getByText(/Home then goes from this phone too, as you removed it on another device\.$/)).toBeTruthy();
+    await unsent.forget(HOME.id);
+    expect(promise).toBeNull();
+  });
+
+  it("marks a source another device removed, and asks before what waits for it is deleted", async () => {
+    const { sources, Wrapper } = shellOf([{ ...HOME, removedElsewhere: true }, HOSTED], { signedIn: [HOME.id] });
+    unsent.keep(HOME.id, "q_1", { note: "Monday" });
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    expect(screen.getAllByText("Removed on another device. It stays on this phone until what you wrote here is sent.")).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
+    expect(screen.getByText(/Not sent yet: 1 answer\. Removing it deletes it from this phone\.$/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Stay" }));
+    expect(sources.remove).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete and remove" }));
+    await waitFor(() => expect(sources.remove).toHaveBeenCalledWith(HOME.id));
+    await unsent.forget(HOME.id);
+  });
+
+  it("asks only once it knows how many notes wait", async () => {
+    const { sources, Wrapper } = shellOf([{ ...HOME, removedElsewhere: true }], { signedIn: [HOME.id] });
+    const store = noteMocks.notes.of(HOME.id);
+    await store.put({ key: "n1", text: { title: "Idea", body: "typed on a train", files: [] }, updatedAt: 1, unsent: true });
+    const all = await store.list();
+    let give = () => {};
+    jest.spyOn(store, "list").mockReturnValue(new Promise((r) => (give = () => r(all))));
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
+    expect(screen.queryByTestId("confirm-sheet")).toBeNull();
+    await act(async () => give());
+    expect(screen.getByRole("button", { name: "Delete and remove" })).toBeTruthy();
+    expect(screen.getByText(/Not sent yet: text in 1 canvas\. Removing it deletes it from this phone\.$/)).toBeTruthy();
+    expect(sources.remove).not.toHaveBeenCalled();
+    noteMocks.reset();
+  });
+
+  it.each([
+    ["source-sign-out", "signOut"],
+    ["Remove Home", "remove"],
+  ] as const)("deletes nothing on the first press when more waits than the question said: %s", async (button, action) => {
+    const { sources, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+    unsent.keep(HOME.id, "q_1", { note: "Monday" });
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    await fireEvent.press(action === "remove" ? screen.getByRole("button", { name: button }) : screen.getByTestId(button));
+    await act(async () => unsent.keep(HOME.id, "q_2", { note: "Tuesday" }));
+    await fireEvent.press(screen.getByTestId("confirm-action"));
+    expect(sources[action]).not.toHaveBeenCalled();
+    expect(screen.getByText(/Not sent yet: 2 answers\./)).toBeTruthy();
+    expect(screen.getByText("What waits changed while this was open. Look again before you go on.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("confirm-action"));
+    await waitFor(() => expect(sources[action]).toHaveBeenCalledWith(HOME.id));
+    await unsent.forget(HOME.id);
+  });
+
+  it("says when the phone could not read everything written for it", async () => {
+    const { sources, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+    jest.spyOn(noteMocks.notes.of(HOME.id), "readable").mockResolvedValue(false);
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByTestId("source-sign-out"));
+    expect(sources.signOut).not.toHaveBeenCalled();
+    expect(screen.getByText(/^This phone could not read everything you wrote here, so more may not be sent yet\./)).toBeTruthy();
+    noteMocks.reset();
   });
 
   it("counts a note the source has not got, and none it has", async () => {
