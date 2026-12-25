@@ -26,7 +26,7 @@ func addPage(t *testing.T, s Store, id, state string, told time.Time) *sharingdo
 // answered like a copy's, and the lists of copies never hold it.
 func testPageReaders(t *testing.T, s Store) {
 	st := s.Sharing()
-	rc := addPage(t, s, "c_page", sharingdomain.ShareRequest, t0)
+	addPage(t, s, "c_page", sharingdomain.ShareRequest, t0)
 	if _, err := st.GetPageReader(ctx, "c_page", "o_other"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Errorf("somebody nobody told: %v", err)
 	}
