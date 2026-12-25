@@ -18,6 +18,13 @@ regexes = [
   # for a mock device whose endpoint the server never calls. Now built at
   # run time; this keeps the old commit from failing the history scan.
   '''tBHItJI5svbpez7KI4CCXg''',
+  # internal/infrastructure/updatecheck/testdata/request.json: worked examples of the
+  # update check, all made from the made-up master key 00112233445566778899aabbccddeeff
+  # (twice) in the same file.
+  '''15ff5b8d50d6bb047f1ef40fdc09297fab3f67c2554cd3cc4505ffcba487d49c''',
+  '''77836c4971c131307924d63b32aa5317c8dc89beb890dd2a0d4f2c3069e6a92a''',
+  '''badfa76a6a057a120152f1108847befb08d2553fe9c04c1db87dc13b60504abd''',
+  '''ec7e0d7a874978c7c10f568580810823ad45479e0720ce6900e3e5057711ec62''',
 ]
 # Test files are scanned too. Synthetic keys in tests are split across string
 # concatenations so the rules never see them whole.
