@@ -7,10 +7,10 @@ export const upcoming = ["editing", "put-back", "agent-publishing", "questions"]
 export type Upcoming = (typeof upcoming)[number];
 
 /** The parts this branch has: add one in the change that brings it. CADENZA_E2E_JOINED=editing,… tries them on another build. */
-const here: readonly Upcoming[] = [];
+const here: readonly Upcoming[] = ["questions"];
 
 /** Parts whose server is here and whose web app is not yet: their cases still wait. Move a name up to `here` when its web part comes. */
-export const serverOnly: readonly Upcoming[] = ["questions"];
+export const serverOnly: readonly Upcoming[] = [];
 
 export const joined = (part: Upcoming): boolean => here.includes(part) || (process.env.CADENZA_E2E_JOINED ?? "").split(",").includes(part);
 
