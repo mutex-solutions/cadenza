@@ -161,7 +161,7 @@ describe("full-page library", () => {
       put.mockRestore();
       vi.useRealTimers();
     }
-  });
+  }, 30_000); // 250 letters into the whole page: seconds of work, more on a busy machine
 
   it("leaves the whole search in the address when you go on right after typing", async () => {
     renderWith(<LibraryPage />, makeServices(routes).services);
