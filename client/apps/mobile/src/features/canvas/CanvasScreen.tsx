@@ -33,6 +33,7 @@ import { CanvasPlace } from "./CanvasPlace";
 import { CanvasPreview } from "./CanvasPreview";
 import { useCanvasDraft } from "./useCanvasDraft";
 import { useCaretInView } from "./useCaretInView";
+import { useSpokenOnIOS } from "../../ui/spoken";
 
 type Mode = "write" | "preview";
 const MODES = [
@@ -326,6 +327,7 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
 
 /** What the person has to choose before the canvas can be published. */
 function Question({ text, busy, choose }: { text: string; busy: boolean; choose: (c: DraftChoice) => void }) {
+  useSpokenOnIOS(text);
   return (
     <View testID="canvas-conflict" accessibilityLiveRegion="polite" style={styles.stopped}>
       <Note tone="strong">{text}</Note>
