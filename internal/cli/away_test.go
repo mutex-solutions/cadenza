@@ -111,7 +111,7 @@ func TestOpenKeepsItsTimeoutThroughAnOutage(t *testing.T) {
 			})}
 			const wait = 10 * time.Second
 			c := &client{a: a, server: "https://one.example", sessionKey: "s"}
-			out, err := mcptools.OpenFor(t.Context(), newOpener(c, wait), mcptools.Ask{Ref: openID, Edit: edit, Wait: wait})
+			out, err := mcptools.OpenFor(t.Context(), newOpener(c, wait, ""), mcptools.Ask{Ref: openID, Edit: edit, Wait: wait})
 			if err != nil || out.Status != spec.OpenExpired {
 				t.Errorf("edit %v: %+v %v", edit, out, err)
 			}

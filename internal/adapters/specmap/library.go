@@ -41,11 +41,12 @@ func ThreadStatusInputFromSpec(v spec.ThreadStatusInput) library.ThreadStatusInp
 // ArtifactContentToSpec converts the use case's ArtifactContent to the contract's.
 func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 	return spec.ArtifactContent{
-		Artifact:  ArtifactEntryToSpec(v.Artifact),
-		Version:   v.Version,
-		Posts:     mapSlice(v.Posts, PostViewToSpec),
-		CanEdit:   v.CanEdit,
-		Decisions: mapSlice(v.Decisions, func(d library.Decision) spec.Decision { return spec.Decision(d) }),
+		Artifact:        ArtifactEntryToSpec(v.Artifact),
+		Version:         v.Version,
+		Posts:           mapSlice(v.Posts, PostViewToSpec),
+		CanEdit:         v.CanEdit,
+		Decisions:       mapSlice(v.Decisions, func(d library.Decision) spec.Decision { return spec.Decision(d) }),
+		DecisionsBefore: v.DecisionsBefore,
 	}
 }
 

@@ -91,7 +91,7 @@ func TestLeftUnreadKeepsTheUpdates(t *testing.T) {
 	f := setup(t)
 	_, reader := f.Session(t, f.mk, "session-2")
 	v := showRound(t, f, "", "r1", false)
-	_, err := f.Library.ReadArtifact(ctx, reader, v.ThreadID)
+	_, err := f.Library.ReadArtifact(ctx, reader, v.ThreadID, "")
 	mustOK(t, err)
 	mustOK(t, f.Library.Acknowledge(ctx, reader, library.AckInput{Versions: []library.ArtifactVersion{{ArtifactID: v.ThreadID, Version: 1}}}))
 	f.postVersions(t, v.ThreadID, "r2")

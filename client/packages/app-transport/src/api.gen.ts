@@ -220,6 +220,7 @@ export interface ArtifactContent {
   posts: PostView[];
   can_edit?: boolean;
   decisions?: Decision[];
+  decisions_before?: string;
 }
 
 export interface ArtifactEntry {
@@ -236,6 +237,10 @@ export interface ArtifactEntry {
 
 export interface ArtifactList {
   artifacts: ArtifactEntry[];
+}
+
+export interface ArtifactQuery {
+  decisions_before?: string;
 }
 
 export interface ArtifactUpdate extends ArtifactVersion {
@@ -427,6 +432,8 @@ export interface Decision {
   id: string;
   kind: string;
   question?: string;
+  question_id?: string;
+  key?: string;
   choice?: string;
   text?: string;
   verdict?: string;
@@ -2601,6 +2608,7 @@ export interface EndpointTypes {
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
   "file-url": FileQuery;
+  "artifact": ArtifactQuery;
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
   "draft-discard": DiscardDraftQuery;

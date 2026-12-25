@@ -1470,34 +1470,53 @@ func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestio
 }
 
 const pickedUpReplies = `-- name: PickedUpReplies :many
-SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id, CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
+SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id, CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(q.details, '') AS TEXT) AS question_details,
+  CAST(q.id IS NOT NULL AS BOOLEAN) AS asked, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
   CAST(COALESCE(m.name, '') AS TEXT) AS for_machine
 FROM replies r
 LEFT JOIN questions q ON q.id = r.question_id AND q.owner_id = r.owner_id
 LEFT JOIN agent_sessions s ON s.id = r.session_id AND s.owner_id = r.owner_id
 LEFT JOIN machines m ON m.id = s.machine_id AND m.owner_id = s.owner_id
 WHERE r.owner_id = $1 AND r.thread_id = $2 AND r.delivered_at IS NOT NULL
+  AND (CAST($3 AS TEXT) = ''
+    OR r.seq < CAST($4 AS BIGINT)
+    OR (r.seq = CAST($4 AS BIGINT) AND r.created_at < CAST($5 AS BIGINT))
+    OR (r.seq = CAST($4 AS BIGINT) AND r.created_at = CAST($5 AS BIGINT) AND r.id < CAST($3 AS TEXT)))
 ORDER BY r.seq DESC, r.created_at DESC, r.id DESC
-LIMIT CAST($3 AS BIGINT)
+LIMIT CAST($6 AS BIGINT)
 `
 
 type PickedUpRepliesParams struct {
-	OwnerID  string
-	ThreadID string
-	RowLimit int64
+	OwnerID   string
+	ThreadID  string
+	BeforeID  string
+	BeforeSeq int64
+	BeforeAt  int64
+	RowLimit  int64
 }
 
 type PickedUpRepliesRow struct {
-	Reply        Reply
-	QuestionText string
-	ForAgent     string
-	ForMachine   string
+	Reply           Reply
+	QuestionText    string
+	QuestionDetails string
+	Asked           bool
+	ForAgent        string
+	ForMachine      string
 }
 
 // The latest replies of an artifact their agent picked up, the latest first,
 // each with the question it answers and the agent and computer it was for.
+// With a before_id only those before that reply, which the three before_
+// values name.
 func (q *Queries) PickedUpReplies(ctx context.Context, arg PickedUpRepliesParams) ([]PickedUpRepliesRow, error) {
-	rows, err := q.db.QueryContext(ctx, pickedUpReplies, arg.OwnerID, arg.ThreadID, arg.RowLimit)
+	rows, err := q.db.QueryContext(ctx, pickedUpReplies,
+		arg.OwnerID,
+		arg.ThreadID,
+		arg.BeforeID,
+		arg.BeforeSeq,
+		arg.BeforeAt,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1530,6 +1549,8 @@ func (q *Queries) PickedUpReplies(ctx context.Context, arg PickedUpRepliesParams
 			&i.Reply.Skipped,
 			&i.Reply.SendID,
 			&i.QuestionText,
+			&i.QuestionDetails,
+			&i.Asked,
 			&i.ForAgent,
 			&i.ForMachine,
 		); err != nil {

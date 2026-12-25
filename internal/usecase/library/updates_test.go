@@ -14,7 +14,7 @@ func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 	f := setup(t)
 	_, reader := f.Session(t, f.mk, "session-2")
 	first, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout copy rules", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}})
-	c, err := f.Library.ReadArtifact(ctx, reader, first.ThreadID)
+	c, err := f.Library.ReadArtifact(ctx, reader, first.ThreadID, "")
 	if err != nil || c.Version != 1 || len(c.Posts) != 1 {
 		t.Fatalf("read: %+v %v", c, err)
 	}
@@ -72,7 +72,7 @@ func TestAQuestionIsNoNewVersion(t *testing.T) {
 	}
 	f.postVersions(t, first.ThreadID, "r2") // number 3
 	ask("q2")
-	opened, err := f.Library.ReadArtifact(ctx, reader, first.ThreadID)
+	opened, err := f.Library.ReadArtifact(ctx, reader, first.ThreadID, "")
 	mustOK(t, err)
 	list, err := f.Library.Artifacts(ctx, reader)
 	mustOK(t, err)
