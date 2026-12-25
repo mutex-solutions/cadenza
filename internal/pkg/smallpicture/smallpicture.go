@@ -24,6 +24,9 @@ const (
 	// known before anything is decoded.
 	maxDecoded = 64 << 20
 	quality    = 85
+	// progressiveBytes is what a pixel of a progressive JPEG takes at most: its
+	// numbers, four bytes for each of three colours, beside the picture.
+	progressiveBytes = 16
 )
 
 var (
@@ -34,8 +37,8 @@ var (
 )
 
 // Make returns raw within Side pixels and its type: unchanged when it is small
-// already, else as a JPEG on white. The type is what the bytes are, whatever
-// the file was called.
+// already, whole and upright, else as a JPEG on white. The type is what the
+// bytes are, whatever the file was called.
 func Make(raw []byte) (data []byte, contentType string, err error) {
 	contentType = http.DetectContentType(raw)
 	var config func([]byte) (image.Config, error)
@@ -57,18 +60,26 @@ func Make(raw []byte) (data []byte, contentType string, err error) {
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		return nil, "", ErrNotPicture
 	}
-	if int64(cfg.Width)*int64(cfg.Height)*pixelBytes(cfg.ColorModel) > maxDecoded {
+	var m marks
+	perPixel := pixelBytes(cfg.ColorModel)
+	if contentType == "image/jpeg" {
+		if m = marksOf(raw); m.progressive {
+			perPixel = progressiveBytes
+		}
+	}
+	if int64(cfg.Width)*int64(cfg.Height)*perPixel > maxDecoded {
 		return nil, "", ErrTooLarge
 	}
-	if max(cfg.Width, cfg.Height) <= Side && len(raw) <= asItIs {
-		return raw, contentType, nil
-	}
+	// Also when it goes unchanged: a header alone doesn't say it can be read.
 	img, err := decode(raw)
 	if err != nil {
 		return nil, "", ErrNotPicture
 	}
+	if max(cfg.Width, cfg.Height) <= Side && len(raw) <= asItIs && m.turn <= 1 {
+		return raw, contentType, nil
+	}
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, shrink(img, Side), &jpeg.Options{Quality: quality}); err != nil {
+	if err := jpeg.Encode(&out, upright(shrink(img, Side), m.turn), &jpeg.Options{Quality: quality}); err != nil {
 		return nil, "", err
 	}
 	return out.Bytes(), "image/jpeg", nil
