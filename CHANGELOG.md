@@ -3,6 +3,8 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.4.0 (unreleased)
+
 ## v0.3.4 (unreleased)
 
 ### Added
