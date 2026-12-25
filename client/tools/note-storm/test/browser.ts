@@ -7,7 +7,7 @@ import { NoteSession, startNote } from "../../../apps/web/src/features/artifact/
 import { Page, Running, wordsStored, type Device, type News, type World } from "./world.ts";
 
 /** localStorage as the app uses it: its keys are the object's own. */
-function storage(world: World): Record<string, string> {
+function storage(world: World, shared: { between: () => void }): Record<string, string> {
   const items: Record<string, string> = {};
   const methods: Record<string, unknown> = {
     getItem: (k: string) => items[k] ?? null,
@@ -16,7 +16,11 @@ function storage(world: World): Record<string, string> {
       items[k] = v;
       wordsStored(v).forEach((w) => world.stored.add(w));
     },
-    removeItem: (k: string) => void delete items[k],
+    removeItem: (k: string) => {
+      // Tabs run side by side: another one may write after this one looked and before it removes.
+      shared.between();
+      delete items[k];
+    },
   };
   vi.stubGlobal("localStorage", new Proxy(items, { get: (_, k: string) => methods[k] ?? items[k] }));
   return items;
@@ -42,9 +46,13 @@ function locks(): Map<string, Running | undefined> {
   return held;
 }
 
-/** What the tabs of one browser share. */
-export function profile(world: World) {
-  return { items: storage(world), locks: locks() };
+/** What the tabs of one browser share. A page over plain HTTP has no locks. */
+export function profile(world: World, withLocks: boolean) {
+  const shared = { between: () => undefined as void };
+  const items = storage(world, shared);
+  const held = locks();
+  if (!withLocks) vi.stubGlobal("navigator", {});
+  return Object.assign(shared, { items, locks: held });
 }
 
 let editors = 0;
@@ -156,7 +164,10 @@ export class Browser implements Device {
   kill(): void {
     this.run.dead = true;
     const items = { ...this.items };
+    const { between } = this.shared;
+    this.shared.between = () => undefined;
     this.session?.close();
+    this.shared.between = between;
     // What the tab would still have stored as it closed is not there: it was killed.
     for (const k of Object.keys(this.items)) delete this.items[k];
     Object.assign(this.items, items);
@@ -168,6 +179,11 @@ export class Browser implements Device {
   private closed(): void {
     this.page = this.session = undefined;
     this.isOpen = false;
+  }
+
+  /** Its storing pause ends just now. */
+  store(): void {
+    this.session?.store();
   }
 
   sendLeft(): Promise<unknown> {

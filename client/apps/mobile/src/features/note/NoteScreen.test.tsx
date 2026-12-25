@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { AppState } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { NoteHold } from "@cadenza/app-state";
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { createClient, type SyncEngine } from "@cadenza/app-transport";
 import type { SentCopy } from "@cadenza/app-transport/api";
-import { PHONE } from "../../lib/notes/store";
+import { Notes, PHONE } from "../../lib/notes/store";
 import { notesFeatureKey } from "../../lib/storeKeys";
 import { NOTE_PAUSE_MS } from "../../lib/notes/session";
+import { memoryDisk } from "../../test/noteDisk";
 import { noteMocks } from "../../test/noteMocks";
 import { notePage } from "../../test/notePage";
 import { aSource, shellOf } from "../../test/shellSources";
@@ -481,6 +483,60 @@ describe("NoteScreen", () => {
       await fireEvent.press(screen.getByTestId("note-move-go"));
       await waitFor(() => expect(s.server.versions("t_1")).toEqual(["plan"]));
       expect(notePage.got.filter((m) => m.type === "readOnly")).toContainEqual({ type: "readOnly", on: true });
+    });
+
+    it("asks nothing for the next person when somebody else signs in while Move waits", async () => {
+      const disks = { [PHONE]: memoryDisk(), [HOME.id]: memoryDisk() };
+      noteMocks.notes = new Notes((place) => disks[place]!);
+      const s = source();
+      // An earlier try with other readers: it is asked about before anything is sent.
+      await notes.of(PHONE).put({
+        key: "n1",
+        text: { title: "Secret", body: "plan", files: [] },
+        updatedAt: 1,
+        moving: { place: HOME.id, onlyYou: false, state: new NoteHold(s.client).snapshot({ title: "Secret", body: "plan", files: [] }) },
+      });
+      await show({ place: PHONE, noteKey: "n1" }, undefined, s.client);
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      let written = () => {};
+      disks[PHONE]!.hold = new Promise((open) => (written = open));
+      await act(async () => notePage.type("Secret\nplan and more"));
+      await fireEvent.press(screen.getByTestId("note-more"));
+      await fireEvent.press(screen.getByTestId("note-move"));
+      const before = s.server.calls.length;
+      await fireEvent.press(screen.getByTestId("note-move-only-you"));
+      await act(async () => notes.forget(HOME.id));
+      await act(async () => written());
+      expect(await screen.findByText(/You signed out of this source/)).toBeTruthy();
+      expect(s.server.calls.slice(before).map((c) => `${c.method} ${c.path}`)).toEqual([]);
+      expect((await notes.of(PHONE).get("n1"))?.text.body).toBe("plan and more");
+      expect(await notes.of(HOME.id).list()).toEqual([]);
+    });
+
+    it("doesn't ask another source about an earlier try once somebody else signed in there", async () => {
+      const work = aSource("https://work.test", "Work");
+      const disks: Record<string, ReturnType<typeof memoryDisk>> = { [PHONE]: memoryDisk() };
+      noteMocks.notes = new Notes((place) => (disks[place] ??= memoryDisk()));
+      const s = source();
+      const text = { title: "Secret", body: "plan", files: [] };
+      const state = new NoteHold(s.client).snapshot(text);
+      await notes.of(PHONE).put({ key: "n1", text, updatedAt: 1, moving: { place: work.id, onlyYou: false, state } });
+      const shell = shellOf([HOME, work], { signedIn: [HOME.id, work.id], client: s.client });
+      await render(<NoteScreen at={{ place: PHONE, noteKey: "n1" }} />, { wrapper: shell.Wrapper });
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      let written = () => {};
+      disks[PHONE]!.hold = new Promise((open) => (written = open));
+      await act(async () => notePage.type("Secret\nplan and more"));
+      await fireEvent.press(screen.getByTestId("note-more"));
+      await fireEvent.press(screen.getByTestId("note-move"));
+      await fireEvent.press(screen.getByText("Home"));
+      const before = s.server.calls.length;
+      await fireEvent.press(screen.getByTestId("note-move-go"));
+      await act(async () => notes.forget(work.id));
+      await act(async () => written());
+      expect(await screen.findByText(/You signed out/)).toBeTruthy();
+      expect(s.server.calls.slice(before).filter((c) => c.path.includes("/drafts"))).toEqual([]);
+      expect((await notes.of(PHONE).get("n1"))?.text.body).toBe("plan and more");
     });
 
     it("stays on the phone when the source can't take it", async () => {

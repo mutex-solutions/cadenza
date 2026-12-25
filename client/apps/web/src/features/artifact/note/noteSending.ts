@@ -18,9 +18,12 @@ export interface KeptNote {
   state: NoteHoldState;
 }
 
+/** Web Locks, which let one tab hold an editor's place. A page over plain HTTP has none. */
+export const tabLocks = () => (typeof navigator === "undefined" ? undefined : (navigator.locks as LockManager | undefined));
+
 /** Holds an editor's place among the tabs: while it is held, no other tab sends this editor's kept text. */
 export async function claim(editor: string): Promise<(() => void) | null> {
-  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  const locks = tabLocks();
   if (!locks) return () => undefined;
   return new Promise((got) => {
     void locks.request(`cadenza.note.${editor}`, { ifAvailable: true }, (lock) => {
@@ -72,15 +75,15 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
   for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
     // Signed out meanwhile: this text is not for whoever is signed in now.
     if (forgottenMark(scope) !== mark) return 0;
-    if ((note && entry.note !== note) || named.has(editor)) continue;
+    if ((note && entry.note !== note) || named.has(editorOf(editor))) continue;
     const release = await claim(editor);
     if (!release) continue;
     try {
       await send(client, scope, editor);
     } catch (e) {
       if (!(e instanceof NoteWaits)) left++;
-      if (say && isRefused(e) && !named.has(editor)) {
-        named.add(editor);
+      if (say && isRefused(e) && !named.has(editorOf(editor))) {
+        named.add(editorOf(editor));
         const { kept } = unsentNote<KeptNote>(scope, editor)?.entry ?? entry;
         say(unsavedWords.refused(kept.text.title, isNew(kept)));
       }
@@ -91,8 +94,11 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
   return left;
 }
 
-/** The kept texts this page told the person about. */
+/** The kept texts this page told the person about, by their editor. */
 const named = new Set<string>();
+
+/** Whose text it is, when an editor gives each of its writes a name: "<editor>.<write>". */
+const editorOf = (name: string) => name.replace(/\..*/, "");
 
 /** A note the server never took: it has neither a canvas nor a draft there. */
 export const isNew = (kept: KeptNote) => !kept.state.artifactId && !kept.state.draftId;

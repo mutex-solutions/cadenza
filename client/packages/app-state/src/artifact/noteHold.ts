@@ -12,7 +12,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
-import { NoteWaits, type Ahead, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
+import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { isUnkept, madeBy, readNote, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
 import { showAhead, withAhead, type NoteEditorText } from "./noteShow.ts";
@@ -24,12 +24,6 @@ const EMPTY: DraftText = { title: "", body: "", files: [] };
 const TRIES = 6;
 
 const CHOOSE_AGAIN = "This canvas changed while you chose. Look at it, then choose again.";
-
-/** The editor's text with everything of the other side in it, and what is to be known of that until it is shown. */
-type Full = Omit<Ahead, "from">;
-
-/** same: it is the server's text. */
-type Met = Full & { same: boolean };
 
 export class NoteHold {
   private id: string | undefined;
@@ -286,14 +280,19 @@ export class NoteHold {
     return true;
   }
 
-  /** Deletes a note that has no version yet. False, and nothing is deleted, once it has one: that is the artifact's Delete. */
-  async deleteNew(): Promise<boolean> {
-    if (!this.canvas) await this.findUnanswered();
+  /**
+   * Deletes a note that has no version yet. False, and nothing is deleted, once it has one: that is the artifact's Delete.
+   * mine: only while the server has that text, or one this hold sent. Another is somebody's who wrote there since.
+   */
+  async deleteNew(mine?: DraftText): Promise<boolean> {
+    const there = this.canvas ? undefined : await this.findUnanswered();
+    if (mine && there && !sameText(there, mine) && !this.isOwn(there)) return false;
     if (this.canvas) return false;
     if (this.id) {
       try {
         await this.client.call("draft-discard", { params: { id: this.id }, query: { revision: this.revision } });
       } catch (e) {
+        if (mine && hasKind(e, "conflict")) return false;
         if (!isGone(e)) throw e;
       }
     }
@@ -356,16 +355,18 @@ export class NoteHold {
     return met.text;
   }
 
-  /** A first save without an answer may have made the note: then this is its draft, or its canvas. */
-  private async findUnanswered(): Promise<void> {
-    if (this.id || !this.unanswered) return;
+  /** A first save without an answer may have made the note: then this is its draft, or its canvas. Gives what it reads. */
+  private async findUnanswered(): Promise<Draft | undefined> {
+    if (this.id || !this.unanswered) return undefined;
     try {
       const d = await this.client.call("draft", { params: { id: this.newId } });
       this.id = d.id;
       this.revision = d.revision;
       if (d.artifact_id) this.canvas = d.artifact_id;
+      return d;
     } catch (e) {
       if (!isGone(e)) throw e;
+      return undefined;
     }
   }
 
@@ -490,9 +491,4 @@ export class NoteHold {
   private readNow(): Promise<NoteNow> {
     return readNote(this.client, this.canvas ?? "", this.base, (now) => this.isHere(now));
   }
-}
-
-/** A merge after an earlier one: what isn't shown of either stays known. */
-function both(full: Full, met: Met): Full {
-  return { text: met.text, strip: met.strip ?? full.strip, other: met.other ?? full.other, unkept: full.unkept || met.unkept };
 }

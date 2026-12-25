@@ -23,8 +23,8 @@ type Moving = MoveTo & { state: unknown };
 
 /** The hold on the note at its source. @internal Exported for its tests. */
 export interface MoveLink extends Pick<NoteLink, "artifactId" | "save" | "keep" | "snapshot"> {
-  /** Deletes the note there while it has no version; false once it has one. */
-  deleteNew(): Promise<boolean>;
+  /** Deletes the note there while it holds only what this phone sent, or `mine`; false once it has more, or a version. */
+  takeBack(mine: DraftText): Promise<boolean>;
 }
 
 export interface MoveDeps {
@@ -45,6 +45,7 @@ export interface MoveDeps {
 export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promise<DraftText> {
   const still = d.to.samePerson();
   await d.settle();
+  if (!still()) throw new Error(SIGNED_OUT);
   let record = await d.from.get(key);
   if (!record) throw new Error("There is nothing to move yet.");
   // An earlier try may have left a copy there, and somebody wrote in it since: that is not written over.
@@ -53,7 +54,7 @@ export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promis
   if (copy?.unsent) throw new Error(changedThere);
   let earlier = record.moving as Moving | undefined;
   if (earlier && (earlier.place !== to.place || earlier.onlyYou !== to.onlyYou)) {
-    await takeBack(earlier, d);
+    await takeBack(earlier, record.text, d);
     earlier = undefined;
   }
   const link = d.link(to, earlier?.state);
@@ -71,7 +72,7 @@ export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promis
   await link.keep();
   const { versions: _versions, moving: _moving, ...rest } = await unchanged(key, text, d);
   // Whoever is signed in there now is not given this person's note.
-  if (!still()) throw new Error("You signed out of this source while the note moved. It stays on this phone.");
+  if (!still()) throw new Error(SIGNED_OUT);
   const state = link.snapshot();
   const there = { ...rest, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
   if (!copy) await d.to.put(there);
@@ -81,6 +82,7 @@ export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promis
   return out.text;
 }
 
+const SIGNED_OUT = "You signed out of this source while the note moved. It stays on this phone.";
 const CHANGED = "The note changed while it moved. Move it again to send the new text.";
 
 /** The save brought this note's words in beside the others. */
@@ -95,9 +97,11 @@ async function unchanged(key: string, text: DraftText, d: MoveDeps): Promise<Not
   return now;
 }
 
-async function takeBack(earlier: Moving, d: MoveDeps): Promise<void> {
+async function takeBack(earlier: Moving, mine: DraftText, d: MoveDeps): Promise<void> {
   const link = d.link(earlier, earlier.state);
-  if (!link || (await link.deleteNew())) return;
+  if (!link || (await link.takeBack(mine))) return;
   const name = d.nameOf(earlier.place);
-  throw new Error(`An earlier try already put this note on ${name}. Delete it there first, or move it there as you chose then.`);
+  throw new Error(
+    `An earlier try already put this note on ${name}, and it may have changed there. Delete it there first, or move it there as you chose then.`,
+  );
 }
