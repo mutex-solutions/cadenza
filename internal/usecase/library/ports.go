@@ -239,6 +239,9 @@ type Permissions interface {
 type Sessions interface {
 	// Session returns one agent session, revoked or not, or a NotFound error.
 	Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
+	// SessionNamed is Session with the name of the session's machine, "" when
+	// the machine is gone.
+	SessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error)
 	// MachineName is a machine's name, for notifications.
 	MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error)
 }

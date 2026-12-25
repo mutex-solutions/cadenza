@@ -166,6 +166,12 @@ func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) 
 	return s.store.GetAgentSession(ctx, owner, id)
 }
 
+// SessionNamed returns an agent session and its machine's name, "" when the
+// machine is gone.
+func (s *Service) SessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error) {
+	return s.store.GetAgentSessionNamed(ctx, owner, id)
+}
+
 // MachineName is a machine's name, for notifications.
 func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
 	m, err := s.store.GetMachine(ctx, owner, id)

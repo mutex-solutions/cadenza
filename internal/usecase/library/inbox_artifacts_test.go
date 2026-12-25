@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -87,14 +88,16 @@ func TestAnEmptyInboxSearchesOnlyWhenSomethingIsLeft(t *testing.T) {
 func TestTheMakersAnswerAndWaitReadNoPolicy(t *testing.T) {
 	f := setup(t)
 	store := &perArtifactStore{Store: f.Store.Library()}
+	named := namedOnce{Sessions: f.Access}
 	s := library.NewService(library.Deps{Store: txCounted{store, store}, Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
-		Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission, Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL})
+		Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission, Sessions: &named, Quota: f.Accounts, BaseURL: f.BaseURL})
 	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{NewThread: true, Title: "Task", Text: "Go on?", RetryID: "q"})
 	mustOK(t, err)
 	out, err := s.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Text: "yes"})
 	mustOK(t, err)
-	if out.To == nil || out.To.SessionID != f.a.SessionID || store.policies != 0 {
-		t.Fatalf("the answer went to %+v after %d policy reads, want the maker and 0", out.To, store.policies)
+	if out.To == nil || out.To.SessionID != f.a.SessionID || out.To.Machine != "vm-03" || store.policies != 0 || named.apart != 0 {
+		t.Fatalf("the answer went to %+v after %d policy reads and %d reads of the session or its machine alone, want the maker on vm-03, 0 and 0",
+			out.To, store.policies, named.apart)
 	}
 	state, _, err := s.QuestionState(ctx, f.a, ask.QuestionID)
 	mustOK(t, err)
@@ -122,4 +125,20 @@ func (s txCounted) InTx(ctx context.Context, fn func(library.Repo) error) error 
 func (r txCountedRepo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, used time.Time) (*permissiondomain.Policy, error) {
 	r.n.policies++
 	return r.Repo.SessionPolicy(ctx, owner, sessionID, artifactID, used)
+}
+
+// namedOnce counts the reads of a session or of a machine's name on its own.
+type namedOnce struct {
+	library.Sessions
+	apart int
+}
+
+func (n *namedOnce) Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {
+	n.apart++
+	return n.Sessions.Session(ctx, owner, id)
+}
+
+func (n *namedOnce) MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	n.apart++
+	return n.Sessions.MachineName(ctx, owner, id)
 }

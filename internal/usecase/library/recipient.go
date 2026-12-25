@@ -96,16 +96,13 @@ func (x *refs) of(ctx context.Context, sessionID string) (*AgentRef, error) {
 		return &AgentRef{SessionID: sessionID}, nil
 	}
 	ref := &AgentRef{SessionID: sessionID, Ended: true}
-	as, err := x.s.sessions.Session(ctx, x.owner, sessionID)
+	as, machine, err := x.s.sessions.SessionNamed(ctx, x.owner, sessionID)
 	switch {
 	case kernel.Is(err, kernel.KindNotFound):
 	case err != nil:
 		return nil, err
 	default:
-		ref.Agent, ref.Ended = as.Agent, !as.Usable(x.s.clock.Now())
-		if ref.Machine, err = x.s.sessions.MachineName(ctx, x.owner, as.MachineID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return nil, err
-		}
+		ref.Agent, ref.Machine, ref.Ended = as.Agent, machine, !as.Usable(x.s.clock.Now())
 	}
 	x.seen[sessionID] = ref
 	return ref, nil

@@ -289,6 +289,43 @@ func (q *Queries) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) 
 	return i, err
 }
 
+const getAgentSessionNamed = `-- name: GetAgentSessionNamed :one
+SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, CAST(COALESCE(m.name, '') AS TEXT) AS machine_name
+FROM agent_sessions s LEFT JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.owner_id = $1 AND s.id = $2
+`
+
+type GetAgentSessionNamedParams struct {
+	OwnerID string
+	ID      string
+}
+
+type GetAgentSessionNamedRow struct {
+	AgentSession AgentSession
+	MachineName  string
+}
+
+// A session with the name of its machine, ” when the machine is gone.
+func (q *Queries) GetAgentSessionNamed(ctx context.Context, arg GetAgentSessionNamedParams) (GetAgentSessionNamedRow, error) {
+	row := q.db.QueryRowContext(ctx, getAgentSessionNamed, arg.OwnerID, arg.ID)
+	var i GetAgentSessionNamedRow
+	err := row.Scan(
+		&i.AgentSession.ID,
+		&i.AgentSession.OwnerID,
+		&i.AgentSession.MachineID,
+		&i.AgentSession.Agent,
+		&i.AgentSession.ExternalID,
+		&i.AgentSession.Cwd,
+		&i.AgentSession.Repo,
+		&i.AgentSession.KeyHash,
+		&i.AgentSession.CreatedAt,
+		&i.AgentSession.LastUsedAt,
+		&i.AgentSession.RevokedAt,
+		&i.MachineName,
+	)
+	return i, err
+}
+
 const getMachine = `-- name: GetMachine :one
 SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM machines WHERE owner_id = $1 AND id = $2
 `
