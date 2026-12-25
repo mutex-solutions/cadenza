@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { libItem } from "../test/library.ts";
-import { PULL_WAIT_MS, SourcesLibraryStore } from "./sourcesStore.ts";
+import { PULL_WAIT_MS } from "./pullWait.ts";
+import { SourcesLibraryStore } from "./sourcesStore.ts";
 
 /** A source whose library answers wait, while it hangs, until they are let go. */
 function source(id: string, items: LibraryItem[]) {

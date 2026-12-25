@@ -8,9 +8,11 @@ import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from ".
 import type { GroupBy } from "./filters.ts";
 import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import { OwnChanges } from "./ownChanges.ts";
+import { whilePulling } from "./pullWait.ts";
 import type { SourceLibrary } from "./rows.ts";
 import { sourceLibrary, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { diskRows, savedRows } from "./savedRows.ts";
+import type { SourcesLibraryState, SourcesLibraryStoreOptions } from "./sourcesState.ts";
 import { StarTaps, type StarEnd } from "./starTaps.ts";
 import {
   addPage,
@@ -31,34 +33,6 @@ import {
 } from "./view.ts";
 
 const DEFAULT_PAGE = 50;
-
-/**
- * How long a pull waits for a source. One request may take longer, and a pull makes several.
- * @internal Exported for its tests.
- */
-export const PULL_WAIT_MS = 10_000;
-
-/** What the library screen shows. */
-export interface SourcesLibraryState {
-  /** Sources the filter keeps, in connection order. */
-  libs: SourceLibrary[];
-  /** Every loaded source, whatever the filter: Where's choices, so picking one source still offers the others. */
-  allLibs: SourceLibrary[];
-  loading: boolean;
-  refreshing: boolean;
-  /** A source gave the last pull no answer, also when a search or a live change has replaced what the pull asked for. */
-  pullMissed?: boolean;
-  error: string | null;
-  filter: LibraryFilter;
-}
-
-export interface SourcesLibraryStoreOptions {
-  connections: SourceConnection[];
-  now?: () => number;
-  pageSize?: number;
-  /** Keeps each source's unfiltered library for a start without the server; without it nothing is kept. */
-  kept?: KeptLibraries;
-}
 
 /** The query of the library with no filter: the one view that is kept. */
 const PLAIN = JSON.stringify(toLibraryQuery(EMPTY_FILTER, ""));
@@ -374,24 +348,15 @@ export class SourcesLibraryStore {
   }
 
   /** Loads a source, but waits only so long: then it counts as out of reach. An answer that comes later still shows. */
-  private async pull(conn: SourceConnection, gen: number): Promise<boolean> {
+  private pull(conn: SourceConnection, gen: number): Promise<boolean> {
     const id = conn.source.id;
     const asks = (this.reloadSeq.get(id) ?? 0) + 1;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<false>((done) => {
-      timer = setTimeout(() => {
-        done(false);
-        const query = toLibraryQuery(this.state.filter, id);
-        const current = () => gen === this.gen && (this.reloadSeq.get(id) ?? 0) <= asks;
-        if (current())
-          void this.notLoaded(id, query ? JSON.stringify(query) : "", new ApiError("offline", "The source gave no answer", 0), current);
-      }, PULL_WAIT_MS);
+    return whilePulling(this.loadFirst(conn, gen), () => {
+      const query = toLibraryQuery(this.state.filter, id);
+      const current = () => gen === this.gen && (this.reloadSeq.get(id) ?? 0) <= asks;
+      const err = new ApiError("offline", "The source gave no answer", 0);
+      if (current()) void this.notLoaded(id, query ? JSON.stringify(query) : "", err, current);
     });
-    try {
-      return await Promise.race([this.loadFirst(conn, gen), late]);
-    } finally {
-      clearTimeout(timer);
-    }
   }
 
   /** Whether the server answered, also when a newer request has replaced this one. */
