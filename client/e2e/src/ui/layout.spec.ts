@@ -18,6 +18,7 @@ for (const [problem, html] of [
   ["indent", '<ul style="list-style:none"><li>Copy</li></ul>'],
   ["wrapped button", '<button style="width:60px"><span>Copy</span> link</button>'],
   ["unstyled button", `${reset}<button>Cancel</button>`],
+  ["unstyled button: Close", `${reset}<style>p, .x:is(a, button), [title="a, button"] { color: blue }</style><button>Close</button>`],
   ["unstyled field", '<label for="a" style="display:block">Client ID</label><input id="a">'],
   ["label beside field", '<label for="b">Issuer URL</label> <input id="b" class="field">'],
 ] as const) {
@@ -46,4 +47,12 @@ test("allows adjacent text, clipped labels, authored lists, hidden backgrounds a
       <div class="set-cell" style="display:flex;gap:12px"><label for="d">Your handle</label><input id="d" class="field"></div>
     </div>`);
   expect(await problems(page)).toEqual([]);
+});
+
+test("a rule with commas inside :not(), :is() or a quoted value still styles its button", async ({ page }) => {
+  for (const selector of ["main :is(a, button)", "p, .bar button:not(.a, :is(.b, .c))", '[title="a, (b"], .none']) {
+    await page.setContent(`${reset}<style>${selector} { color: blue }</style>
+      <main class="bar" style="padding:12px"><button title="a, (b">Save</button></main>`);
+    expect(await problems(page), selector).toEqual([]);
+  }
 });

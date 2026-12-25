@@ -91,8 +91,23 @@ export function controlProblems(): string[] {
     }
   }
   const reset = /^(\*|[a-z]+)?(::?[a-z-]+)*$/i;
+  // Cuts a selector list at its own commas only: one inside :not(a, b), a quoted value or an escape is part of a selector.
+  const selectors = (list: string) => {
+    const found = [""];
+    let depth = 0;
+    let quote = "";
+    for (const c of list.match(/\\.|./gsu) ?? []) {
+      if (quote) quote = c === quote ? "" : quote;
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === "(" || c === "[") depth++;
+      else if (c === ")" || c === "]") depth--;
+      if (c === "," && !depth && !quote) found.push("");
+      else found[found.length - 1] += c;
+    }
+    return found.map((sel) => sel.trim());
+  };
   const styled = (el: Element) =>
-    el.hasAttribute("style") || rules.some((r) => r.selectorText.split(",").some((sel) => !reset.test(sel.trim()) && el.matches(sel)));
+    el.hasAttribute("style") || rules.some((r) => selectors(r.selectorText).some((sel) => !reset.test(sel) && el.matches(sel)));
   const shown = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest(".cz-body");
   for (const b of Array.from(root.querySelectorAll("button"))) {
     const text = b.textContent?.trim();
