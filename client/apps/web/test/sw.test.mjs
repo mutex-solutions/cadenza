@@ -199,13 +199,26 @@ describe("service worker", () => {
     expect(caches.delete).not.toHaveBeenCalledWith("cadenza-shell-v2");
   });
 
-  it("never keeps a web page that answered for a built asset", async () => {
+  it("never keeps a web page that answered for a built asset, nor gives it to the page", async () => {
     const page = () => new Response("<h1>Back soon</h1>", { status: 200, headers: { "content-type": "Text/HTML; charset=utf-8" } });
     const { handlers, cache } = load({ fetchImpl: vi.fn(async () => page()) });
     const e = event({ request: { method: "GET", url: "https://cz.test/assets/index-abc.js", mode: "cors" } });
     handlers.fetch(e);
-    expect(await (await e.responded).text()).toBe("<h1>Back soon</h1>");
+    // WebKit would keep it under the script's address, also over a reload.
+    expect((await e.responded).type).toBe("error");
     await new Promise((r) => setTimeout(r, 0));
     expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it("gives the page a script, and an error page that isn't a web page, as they come", async () => {
+    for (const [status, type] of [
+      [200, "text/javascript"],
+      [404, "text/plain"],
+    ]) {
+      const { handlers } = load({ fetchImpl: vi.fn(async () => new Response("x", { status, headers: { "content-type": type } })) });
+      const e = event({ request: { method: "GET", url: "https://cz.test/assets/index-abc.js", mode: "cors" } });
+      handlers.fetch(e);
+      expect((await e.responded).status).toBe(status);
+    }
   });
 });

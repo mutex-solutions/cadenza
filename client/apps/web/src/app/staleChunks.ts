@@ -113,20 +113,41 @@ function askServer(): Promise<Answer> {
   return (answer ??= untilAnswer().finally(() => (answer = undefined)));
 }
 
-const notLoaded = (e: unknown) => e instanceof Error && NOT_LOADED.test(e.message);
+/**
+ * WebKit keeps the web page a proxy gave in a script's place, for the next import and over a reload. Asking for the
+ * scripts again replaces those copies with the server's files.
+ */
+async function askAgain(e: Error): Promise<void> {
+  const early = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]'), (l) => l.href);
+  const named = e.message.match(/https?:[^\s'"]+/g) ?? [];
+  const get = (file: string, cache: RequestCache) => fetch(file, { cache, signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
+  await Promise.all(
+    [...early, ...named].map(async (file) => {
+      try {
+        const kept = await get(file, "force-cache");
+        if ((kept.headers.get("content-type") ?? "").startsWith("text/html")) await get(file, "reload");
+      } catch {
+        // The import that follows says what is wrong.
+      }
+    }),
+  );
+}
+
+const notLoaded = (e: unknown): e is Error => e instanceof Error && NOT_LOADED.test(e.message);
 
 /** Loads a file, again when the server is back if it was away. Rejects with the file's own error, or when nothing helped. */
 export async function untilLoaded<T>(load: () => Promise<T>): Promise<T> {
   loading++;
   try {
-    for (let again = false; ; again = true) {
+    for (let tries = 0; ; tries++) {
       try {
         return await load();
       } catch (e) {
         if (!notLoaded(e)) throw e;
         let said = await askServer();
-        // The server has the file, but WebKit remembers a failure of what a script imports.
-        if (said === "here" && again) said = await leave();
+        if (said === "here" && tries === 1) await askAgain(e);
+        // The server has the file and asking again didn't help: only a new page can load it.
+        else if (said === "here" && tries) said = await leave();
         if (said === "gone") throw e;
       }
     }
