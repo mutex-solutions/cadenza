@@ -14,6 +14,8 @@ export interface PersonBox {
   readonly wrong?: string;
   /** Why the last try didn't work; it can be tried again. */
   readonly failed?: string;
+  /** It may have worked: it is out of those to use until it is put back into the field, or removed and added again. */
+  readonly held?: true;
 }
 
 export interface PeopleState {
@@ -23,6 +25,12 @@ export interface PeopleState {
   readonly said: string;
   /** Something is being done with the boxes: they can't be changed or removed. */
   readonly busy: boolean;
+}
+
+/** What is selected in the field, or where the cursor is. */
+export interface Selected {
+  readonly start: number;
+  readonly end: number;
 }
 
 /** Says how a typed address is written, or why it is none. */
@@ -50,6 +58,17 @@ function arrivedAfter(before: string, text: string): boolean {
   return text.startsWith(before) && isPeople(added) && !oneAddress;
 }
 
+const usable = (b: PersonBox): boolean => !b.wrong && !b.held;
+/** A box as it is while it is tried again: without the reason of the last time. */
+const untried = ({ failed, ...b }: PersonBox): PersonBox => (b.held ? { ...b, failed } : b);
+
+/** What came into the field when text replaced the selected part of before; undefined when it didn't. */
+function replaced(before: string, text: string, { start, end }: Selected): string | undefined {
+  const upTo = text.length - (before.length - end);
+  const fits = end <= before.length && upTo >= start && text.startsWith(before.slice(0, start)) && text.endsWith(before.slice(end));
+  return fits ? text.slice(start, upTo) : undefined;
+}
+
 export class PeopleList {
   private state: PeopleState = { boxes: [], typed: "", said: "", busy: false };
   private readonly listeners = new Set<() => void>();
@@ -68,9 +87,19 @@ export class PeopleList {
     for (const fn of this.listeners) fn();
   }
 
-  /** The field's text as it is now. Each entry a comma ended becomes a box, and all of a list that arrived at once. */
-  type(text: string): void {
+  /**
+   * The field's text as it is now. Each entry a comma ended becomes a box, and all of a list that arrived at once. A phone
+   * says nothing of a paste, so there the last selections, the newest first, tell what it replaced: the newest may be the
+   * cursor after the paste already.
+   */
+  type(text: string, selected: readonly Selected[] = []): void {
     const before = this.state.typed;
+    for (const range of selected) {
+      const added = replaced(before, text, range);
+      if (added === undefined) continue;
+      if (added.length > 1 && this.paste(added, range.start, range.end)) return;
+      break;
+    }
     const pasted = text.length - before.length > 1 && isPeople(text);
     if (pasted && arrivedAfter(before, text)) return void this.paste(text.slice(before.length));
     const end = pasted ? text.length : endOfPeople(text);
@@ -141,19 +170,23 @@ export class PeopleList {
     const box = this.state.boxes.find((b) => b.id === id);
     if (!box || this.state.busy) return;
     if (!roomToChange(this.state)) return this.set({ said: CANT_CHANGE });
-    this.set({ boxes: this.state.boxes.filter((b) => b !== box) });
-    if (this.state.typed.trim()) this.add();
-    this.set({ typed: box.name, said: `Change ${box.name}.` });
+    const others = () => this.state.boxes.filter((b) => b !== box);
+    if (this.state.typed.trim()) {
+      this.set({ boxes: others() });
+      this.add();
+    }
+    // Together: a field with nobody in it, even for a moment, is a new one to whoever listens.
+    this.set({ boxes: others(), typed: box.name, said: `Change ${box.name}.` });
   }
 
-  /** The people to do something with: what is typed counts, what is wrong doesn't. */
+  /** The people to do something with: not those that are wrong or held. */
   ready(): PersonBox[] {
-    return this.state.boxes.filter((b) => !b.wrong);
+    return this.state.boxes.filter(usable);
   }
 
   /** The names `ready` has once what is typed is boxes too. */
   next(): string[] {
-    return this.fill(splitPeople(this.state.typed)).boxes.flatMap((b) => (b.wrong ? [] : b.name));
+    return this.fill(splitPeople(this.state.typed)).boxes.flatMap((b) => (usable(b) ? b.name : []));
   }
 
   count(): number {
@@ -162,7 +195,7 @@ export class PeopleList {
 
   /** While busy the boxes only change by done and failed. */
   busy(on: boolean): void {
-    this.set({ busy: on, ...(on ? { boxes: this.state.boxes.map(({ failed: _, ...b }) => b) } : {}) });
+    this.set({ busy: on, ...(on ? { boxes: this.state.boxes.map(untried) } : {}) });
   }
 
   /** It worked for this person: the box goes. */
@@ -172,9 +205,18 @@ export class PeopleList {
 
   /** It didn't: the box stays and says why. With fresh the next try is a new one. */
   failed(id: string, why: string, fresh = false): void {
+    this.say(id, why, { id: fresh ? newId() : id });
+  }
+
+  /** It may have worked for this person: the box stays and says so, and is no longer one to use. */
+  hold(id: string, why: string): void {
+    this.say(id, why, { held: true });
+  }
+
+  private say(id: string, why: string, change: Partial<PersonBox>): void {
     const box = this.state.boxes.find((b) => b.id === id);
     if (!box) return;
-    const now = { ...box, id: fresh ? newId() : id, failed: why };
+    const now = { ...box, ...change, failed: why };
     this.set({ boxes: this.state.boxes.map((b) => (b === box ? now : b)), said: `${box.name}: ${why}` });
   }
 }

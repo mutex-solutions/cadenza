@@ -2,12 +2,15 @@
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import type { SendsLeft } from "@cadenza/app-transport/api";
 import type { PeopleList, PersonBox } from "../people/peopleList.ts";
+import { askServer } from "../serverFeatures.ts";
 import { validEmail } from "./recipient.ts";
 
 /** Names, in the order sent. */
 export interface SendResult {
   sent: string[];
   failed: string[];
+  /** Those of failed whose copy may have gone out, on a server that would send it again. */
+  unsure?: string[];
 }
 
 /** A server that says nothing of what is left (an older one, or another one the copies go through) allows this at most. */
@@ -18,18 +21,100 @@ function endsAll(e: unknown): boolean {
   return e instanceof ApiError && (e.offline || e.unauthorized || e.rateLimited || e.kind === "unavailable");
 }
 
-/** The box's id names its send, so a try whose answer was lost and the next one make one copy. */
-async function sendOne(people: PeopleList, box: PersonBox, send: (box: PersonBox) => Promise<unknown>): Promise<unknown> {
-  try {
-    await send(box);
-    people.done(box.id);
-    return undefined;
-  } catch (e) {
-    const lost = e instanceof ApiError && e.offline;
+/** No answer from the server, or none from the one the copy goes through: it may have gone out. */
+const uncertain = (e: unknown): boolean => e instanceof ApiError && (e.offline || e.kind === "unavailable");
+
+/** One Send, until everybody in the field got it: what the next press goes on with. */
+interface Batch {
+  /** The version everybody gets. With none chosen it is the one the first copy got. */
+  version: number | undefined;
+  /** The boxes whose copy may have gone out. */
+  readonly lost: Set<string>;
+}
+
+const batches = new WeakMap<PeopleList, Batch>();
+
+/** The batch the people in the field belong to. A field that was emptied starts a new one. */
+function batchOf(people: PeopleList, version: number | undefined): Batch {
+  const going = batches.get(people);
+  if (going) return going;
+  const batch: Batch = { version, lost: new Set() };
+  batches.set(people, batch);
+  const stop = people.subscribe(() => {
+    const { boxes, typed } = people.getState();
+    if (batches.get(people) === batch && (boxes.length || typed)) return;
+    stop();
+    if (batches.get(people) === batch) batches.delete(people);
+  });
+  return batch;
+}
+
+const ASK_AGAIN = "The server didn't answer. Press Send again: nobody gets it twice.";
+const LOOK_FIRST = "This may have gone out. Look at the copies first. To send it again, remove the name and add it.";
+
+/** Sends to one person after the other, and keeps how each went. */
+class Sending {
+  readonly sent: string[] = [];
+  readonly unsure: string[] = [];
+
+  constructor(
+    private readonly client: Pick<Client, "call">,
+    private readonly people: PeopleList,
+    private readonly batch: Batch,
+    private readonly what: { id: string; hostId: string },
+  ) {}
+
+  /** False when nobody after this one would get through either. */
+  async to(box: PersonBox): Promise<boolean> {
+    if (this.batch.lost.has(box.id)) {
+      const known = await askServer(this.client, "send-once", true);
+      if (known === undefined) {
+        this.people.failed(box.id, ASK_AGAIN);
+        return false;
+      }
+      if (!known) {
+        this.hold(box);
+        return true;
+      }
+    }
+    try {
+      await this.send(box);
+      return true;
+    } catch (e) {
+      await this.refused(box, e);
+      return !endsAll(e);
+    }
+  }
+
+  /** The box's id names its send, so a try whose answer was lost and the next one make one copy. */
+  private async send({ id, name }: PersonBox): Promise<void> {
+    const { batch, what } = this;
+    const copy = await this.client.call("copy-send", {
+      params: { id: what.id },
+      body: { to: name, host_id: what.hostId || undefined, version: batch.version, send_id: id },
+    });
+    batch.version ||= copy.version;
+    batch.lost.delete(id);
+    this.sent.push(name);
+    this.people.done(id);
+  }
+
+  private async refused(box: PersonBox, e: unknown): Promise<void> {
+    const { batch, people } = this;
+    if (uncertain(e)) {
+      batch.lost.add(box.id);
+      if ((await askServer(this.client, "send-once")) === false) return this.hold(box);
+    } else batch.lost.delete(box.id);
     // Not found: nobody has this handle, or the first copy was removed since. A new try is a new send.
     const over = e instanceof ApiError && e.kind === "not_found";
-    people.failed(box.id, lost ? "The server didn't answer. Press Send again: nobody gets it twice." : errorLine(e), over);
-    return e;
+    people.failed(box.id, e instanceof ApiError && e.offline ? ASK_AGAIN : errorLine(e), over);
+  }
+
+  /** An older server doesn't know the send by its id: asked again, it would send to somebody whose copy was removed since. */
+  private hold(box: PersonBox): void {
+    this.batch.lost.delete(box.id);
+    this.unsure.push(box.name);
+    this.people.hold(box.id, LOOK_FIRST);
   }
 }
 
@@ -41,25 +126,22 @@ export async function sendCopies(
 ): Promise<SendResult | undefined> {
   if (people.getState().busy) return undefined;
   people.add();
-  const boxes = people.ready();
-  if (!boxes.length) return undefined;
-  const send = ({ id, name }: PersonBox) =>
-    client.call("copy-send", {
-      params: { id: what.id },
-      body: { to: name, host_id: what.hostId || undefined, version: what.version, send_id: id },
-    });
-  const sent: string[] = [];
+  const ready = people.ready();
+  if (!ready.length) return undefined;
+  const batch = batchOf(people, what.version);
+  // Those that may have a copy go first: only their answer says which version it is.
+  const boxes = [...ready.filter((b) => batch.lost.has(b.id)), ...ready.filter((b) => !batch.lost.has(b.id))];
+  const sending = new Sending(client, people, batch, what);
   people.busy(true);
   try {
-    for (const box of boxes) {
-      const error = await sendOne(people, box, send);
-      if (!error) sent.push(box.name);
-      else if (endsAll(error)) break;
-    }
+    for (const box of boxes) if (!(await sending.to(box))) break;
   } finally {
     people.busy(false);
+    // Everybody has it: who is typed by now gets a Send of their own.
+    if (!people.getState().boxes.length) batches.delete(people);
   }
-  return { sent, failed: boxes.map((b) => b.name).filter((name) => !sent.includes(name)) };
+  const { sent, unsure } = sending;
+  return { sent, failed: ready.map((b) => b.name).filter((name) => !sent.includes(name)), ...(unsure.length ? { unsure } : {}) };
 }
 
 const who = (names: string[]): string => (names.length === 1 ? names.join() : `${names.length} people`);
@@ -68,11 +150,19 @@ export const copiesSentLine = ({ sent }: SendResult): string => (sent.length ? `
 
 /** Who didn't get it, or "" when everybody did. Closed: the field is gone, so it names them. */
 export function copiesNotSentLine(result: SendResult, closed = false): string {
-  const { failed } = result;
-  if (!failed.length) return "";
-  if (closed) return `Not sent to ${failed.length > 3 ? who(failed) : failed.join(", ")}. Open Share to try again.`;
+  const { unsure = [] } = result;
+  const failed = result.failed.filter((name) => !unsure.includes(name));
+  const some = (names: string[]) => (names.length > 3 ? who(names) : names.join(", "));
+  const lines: string[] = [];
+  if (closed) {
+    if (failed.length) lines.push(`Not sent to ${some(failed)}. Open Share to try again.`);
+    if (unsure.length) lines.push(`It may have reached ${some(unsure)}. Open Share and look at the copies first.`);
+    return lines.join(" ");
+  }
+  if (failed.length) lines.push(`Not sent to ${who(failed)}: still in the field.`);
+  if (unsure.length) lines.push(`It may have reached ${who(unsure)}: look at the copies first.`);
   const sent = copiesSentLine(result);
-  return `${sent && `${sent}. `}Not sent to ${who(failed)}: still in the field.`;
+  return `${lines.length && sent ? `${sent}. ` : ""}${lines.join(" ")}`;
 }
 
 /** Send, or how many it goes to when that is more than one. */

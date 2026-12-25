@@ -161,6 +161,55 @@ it("takes a list that replaces the text on a phone, also when it starts with the
   expect(names(p).slice(2)).toEqual(["@dan", "@lan"]);
 });
 
+it("replaces exactly what was selected when a phone's paste arrives as the new text", () => {
+  const paste = (typed: string, text: string, ...selected: [number, number][]) => {
+    const p = list();
+    p.type(typed);
+    p.type(
+      text,
+      selected.map(([start, end]) => ({ start, end })),
+    );
+    return [...names(p), p.getState().typed];
+  };
+  // All of it, by a list that starts with the same letters; also when the cursor after the paste is told first.
+  expect(paste("@alex", "@alexander, @bao", [0, 5])).toEqual(["@alexander", "@bao", ""]);
+  expect(paste("@alex", "@alexander, @bao", [16, 16], [0, 5])).toEqual(["@alexander", "@bao", ""]);
+  // Behind it, with and without a space of its own.
+  expect(paste("@alex", "@alex@ander, @bao", [5, 5])).toEqual(["@alex", "@ander", "@bao", ""]);
+  expect(paste("mai", "maimai@x.com, bao@x.com", [23, 23], [3, 3])).toEqual(["mai", "mai@x.com", "bao@x.com", ""]);
+  // A part of it, and a list shorter than what it replaces.
+  expect(paste("chi xyz", "chi dan, lan", [4, 7])).toEqual(["chi", "dan", "lan", ""]);
+  expect(paste("somebody long", "a@x, b@x", [0, 13])).toEqual(["a@x", "b@x", ""]);
+  // A letter or one name is typed text; a selection that doesn't fit the new text is an old one.
+  expect(paste("ma", "mai", [2, 2])).toEqual(["mai"]);
+  expect(paste("ma", "bao", [0, 2])).toEqual(["bao"]);
+  expect(paste("mai", "maibao@x.com, chi@x.com", [0, 9])).toEqual(["mai", "bao@x.com", "chi@x.com", ""]);
+});
+
+it("keeps one that may have worked out of those to use, with its reason, until it is put back or added again", () => {
+  const p = list();
+  p.paste("mai, bao");
+  const [mai] = p.getState().boxes;
+  p.hold(mai!.id, "Look first");
+  p.busy(true);
+  p.busy(false);
+  expect(p.getState().boxes[0]).toMatchObject({ name: "mai", failed: "Look first" });
+  expect([p.ready().map((b) => b.name), p.next(), p.count()]).toEqual([["bao"], ["bao"], 1]);
+  p.change(mai!.id);
+  p.add();
+  expect(p.next()).toEqual(["bao", "mai"]);
+});
+
+it("is never empty while its only box goes back into the field", () => {
+  const p = list();
+  p.paste("Mai <b!d@x.com>");
+  const empty = vi.fn();
+  p.subscribe(() => p.getState().boxes.length || p.getState().typed || empty());
+  p.change(p.getState().boxes[0]!.id);
+  expect(p.getState().typed).toBe("b!d@x.com");
+  expect(empty).not.toHaveBeenCalled();
+});
+
 it("drops the selected text a paste replaces, and an @ typed before it", () => {
   const p = list();
   p.type("@alex");
