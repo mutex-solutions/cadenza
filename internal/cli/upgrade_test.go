@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -141,6 +142,97 @@ func TestUpgradeNeverDowngrades(t *testing.T) {
 		if b, err := os.ReadFile(exe); err != nil || string(b) != "cadenza v0.2.1" {
 			t.Errorf("%v replaced the running CLI: %v", args, err)
 		}
+	}
+}
+
+// An upgrade that installs nothing says why, to agents and to people, and how
+// to get an older release anyway.
+func TestUpgradeSaysWhyItInstallsNothing(t *testing.T) {
+	rel := newRelease(t, "cadenza 0.2.0")
+	for _, c := range []struct {
+		name, from   string
+		args         []string
+		reason, next string
+	}{
+		{"an older one by name", "v0.2.1", []string{"upgrade", "--version", "v0.2.0"}, "0.2.0 is older than this cadenza (0.2.1)", "CADENZA_VERSION=v0.2.0"},
+		{"only looking", "0.2.1", []string{"upgrade", "--check", "--version", "0.2.0"}, "0.2.0 is older than this cadenza (0.2.1)", "CADENZA_VERSION=v0.2.0"},
+		{"newer than the latest", "0.2.1", []string{"upgrade"}, "0.2.0 is older than this cadenza (0.2.1)", ""},
+		{"the same", "0.2.0", []string{"upgrade"}, "this cadenza is already 0.2.0", ""},
+		{"a build from a commit", "v0.2.1-3-g05ab2949", []string{"upgrade"}, "0.2.0 is older than this cadenza (0.2.1-3-g05ab2949)", ""},
+		{"no release", "dev", []string{"upgrade"}, "this cadenza (dev) is not a release", ""},
+		{"an update to install", "0.1.8", []string{"upgrade", "--check"}, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var out, text, errs bytes.Buffer
+			a := upgradeApp(rel, fakeInstall(t), &out, &errs)
+			a.Version = c.from
+			code := a.Run(c.args)
+			var got map[string]any
+			if code != 0 || json.Unmarshal(out.Bytes(), &got) != nil || got["upgraded"] != false {
+				t.Fatalf("%d %s %s", code, &out, &errs)
+			}
+			reason, _ := got["reason"].(string)
+			next, _ := got["next"].(string)
+			if !strings.HasPrefix(reason, c.reason) || (reason == "") != (c.reason == "") {
+				t.Errorf("reason %q, want %q", reason, c.reason)
+			}
+			if !strings.Contains(next, c.next) || (next == "") != (c.next == "") {
+				t.Errorf("next %q, want %q", next, c.next)
+			}
+			a = upgradeApp(rel, fakeInstall(t), &text, &errs)
+			a.JSON, a.Version = false, c.from
+			if code := a.Run(c.args); code != 0 || !strings.Contains(text.String(), c.reason) {
+				t.Errorf("a person reads: %d %s", code, &text)
+			}
+		})
+	}
+}
+
+// 0.2.01 compares like 0.2.1, but no release has that name.
+func TestUpgradeRefusesAVersionNoReleaseHas(t *testing.T) {
+	var out, errs bytes.Buffer
+	a := upgradeApp(newRelease(t, "cadenza 0.2.1"), fakeInstall(t), &out, &errs)
+	a.Version = "0.2.1"
+	if code := a.Run([]string{"upgrade", "--version", "0.2.01"}); code != 1 || !strings.Contains(errs.String(), "is not a release version") {
+		t.Fatalf("%d %s %s", code, &out, &errs)
+	}
+}
+
+// The command for an older release replaces the cadenza that names it, not
+// another one on PATH. It runs here with a stand-in for the installer, which
+// says what it was given; PowerShell also keeps the settings it had before.
+func TestTheOlderReleaseReplacesThisCadenza(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "it's my tools")
+	for _, c := range []struct{ goos, shell, given, want string }{
+		{"linux", "sh", `curl() { echo 'echo "$CADENZA_VERSION|$CADENZA_INSTALL_DIR"'; }; CADENZA_INSTALL_DIR=/elsewhere; `, "v0.2.0|" + dir + "\n"},
+		{"windows", "pwsh", `function Invoke-RestMethod { '"$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"' }; $env:CADENZA_VERSION = 'v9'; $env:CADENZA_INSTALL_DIR = $null; `,
+			"v0.2.0|" + dir + "\nv9|\n"},
+	} {
+		t.Run(c.shell, func(t *testing.T) {
+			if _, err := exec.LookPath(c.shell); err != nil {
+				t.Skip("no " + c.shell + " here")
+			}
+			var out, errs bytes.Buffer
+			a := upgradeApp(newRelease(t, "cadenza 0.2.0"), filepath.Join(dir, "cadenza"), &out, &errs)
+			a.Version, a.Self.GOOS = "0.2.1", c.goos
+			var got struct{ Next string }
+			if code := a.Run([]string{"upgrade", "--version", "0.2.0"}); code != 0 || json.Unmarshal(out.Bytes(), &got) != nil {
+				t.Fatalf("%d %s %s", code, &out, &errs)
+			}
+			_, rest, _ := strings.Cut(got.Next, "`")
+			command, as, _ := strings.Cut(rest, "`")
+			if !strings.HasPrefix(as, " to install 0.2.0 anyway, as "+filepath.Join(dir, "cadenza")) {
+				t.Errorf("next: %s", got.Next)
+			}
+			args := []string{"-c", c.given + command}
+			if c.shell == "pwsh" {
+				args = []string{"-NoProfile", "-Command", c.given + command + `; "$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"`}
+			}
+			said, err := exec.CommandContext(t.Context(), c.shell, args...).CombinedOutput() //nolint:gosec // the command under test, on a stand-in installer
+			if err != nil || strings.ReplaceAll(string(said), "\r\n", "\n") != c.want {
+				t.Fatalf("%s\ngives %v %q, want %q", command, err, said, c.want)
+			}
+		})
 	}
 }
 

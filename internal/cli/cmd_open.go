@@ -28,7 +28,7 @@ func cmdList(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := cliOpener{c: c}.List(ctx)
+	out, err := newOpener(c, 0, "").List(ctx)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,8 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	res, err := mcptools.OpenFor(ctx, newOpener(c, wait, f.str("before")), mcptools.Ask{Ref: strings.Join(f.pos, " "), Reason: media.Redact(f.str("reason")),
+	o := newOpener(c, wait, f.str("before"))
+	res, err := mcptools.OpenFor(ctx, o, mcptools.Ask{Ref: strings.Join(f.pos, " "), Reason: media.Redact(f.str("reason")),
 		Edit: f.bool("edit"), Wait: wait})
 	if err != nil {
 		return a.openFailed(err)
@@ -68,7 +69,7 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 	if res.Content == nil {
 		return a.exit(res, spec.ExitWaiting)
 	}
-	shown, err := a.showOpened(ctx, c, res, f.bool("html"))
+	shown, err := a.showOpened(ctx, o, res, f.bool("html"))
 	if err != nil {
 		return err
 	}
@@ -114,17 +115,20 @@ type cliOpener struct {
 	deadline time.Time
 	// before is the decisions_before the agent passed.
 	before string
+	// canEdit is what the server said about it in the last Read, nil when it
+	// said nothing.
+	canEdit *bool
 }
 
 // newOpener is a cliOpener for an open that waits up to wait, if at all.
-func newOpener(c *client, wait time.Duration, before string) cliOpener {
+func newOpener(c *client, wait time.Duration, before string) *cliOpener {
 	if wait <= 0 {
-		return cliOpener{c: c, before: before}
+		return &cliOpener{c: c, before: before}
 	}
-	return cliOpener{c: c, deadline: time.Now().Add(wait), before: before}
+	return &cliOpener{c: c, deadline: time.Now().Add(wait), before: before}
 }
 
-func (o cliOpener) call(ctx context.Context, name string, params map[string]string, query url.Values, in, out any) error {
+func (o *cliOpener) call(ctx context.Context, name string, params map[string]string, query url.Values, in, out any) error {
 	call := func() error { return o.c.call(ctx, name, params, query, in, out) }
 	if o.deadline.IsZero() {
 		return call()
@@ -132,28 +136,34 @@ func (o cliOpener) call(ctx context.Context, name string, params map[string]stri
 	return o.c.a.untilBack(ctx, "opening", o.deadline, true, call)
 }
 
-func (o cliOpener) List(ctx context.Context) (spec.ArtifactList, error) {
+func (o *cliOpener) List(ctx context.Context) (spec.ArtifactList, error) {
 	var out spec.ArtifactList
 	return out, o.call(ctx, "artifacts", nil, nil, nil, &out)
 }
 
-func (o cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
-	var out spec.ArtifactContent
+func (o *cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
+	var out struct {
+		spec.ArtifactContent
+		CanEdit *bool `json:"can_edit"` // in place of the content's own
+	}
 	var q url.Values
 	if o.before != "" {
 		q = url.Values{"decisions_before": {o.before}}
 	}
-	return out, o.call(ctx, "artifact", map[string]string{"id": id}, q, nil, &out)
+	err := o.call(ctx, "artifact", map[string]string{"id": id}, q, nil, &out)
+	o.canEdit = out.CanEdit
+	out.ArtifactContent.CanEdit = out.CanEdit != nil && *out.CanEdit
+	return out.ArtifactContent, err
 }
 
-func (o cliOpener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
+func (o *cliOpener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
 	var out spec.OpenRequestOutput
 	return out, o.call(ctx, "artifact-request", map[string]string{"id": id}, nil, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
 }
 
 // RequestState waits for the owner's answer, one held call at a time,
 // retrying transient poll failures with the same backoff and cap as wait.
-func (o cliOpener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
+func (o *cliOpener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
 	deadline := time.Now().Add(d)
 	if !o.deadline.IsZero() && o.deadline.Before(deadline) {
 		deadline = o.deadline // what the calls before took counts too
@@ -188,20 +198,30 @@ type opened struct {
 	Files        []string       `json:"files,omitempty"`
 	// CanEdit: `post --artifact <id>` adds a version. Decisions are what
 	// your human already answered here: history, not a task.
-	CanEdit   bool            `json:"can_edit,omitempty"`
+	CanEdit   *bool           `json:"can_edit,omitempty"`
 	Decisions []spec.Decision `json:"decisions,omitempty"`
 	// DecisionsBefore gives the earlier ones: open --before.
 	DecisionsBefore string `json:"decisions_before,omitempty"`
 	Next            string `json:"next,omitempty"`
 }
 
+// mayEdit is whether the session may add versions, nil when the server doesn't
+// say. One before 0.3.5 never does, not even for the session's own artifact;
+// it doesn't name who made a version either. The next ones leave out a no.
+func mayEdit(said *bool, posts []spec.PostView) *bool {
+	if said == nil && len(posts) > 0 && posts[0].MadeBy != nil {
+		return new(bool)
+	}
+	return said
+}
+
 // showOpened saves the latest version's files under
 // .cadenza/artifacts/<id>/, then acknowledges the version so the inbox can
 // tell of newer ones, and returns what to print. Only then the session knows
 // the version: one it could not be given in full was not seen.
-func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened, html bool) (opened, error) {
-	ct := res.Content
-	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: ct.CanEdit, Decisions: ct.Decisions, DecisionsBefore: ct.DecisionsBefore, Next: res.Next}
+func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened, html bool) (opened, error) {
+	c, ct := o.c, res.Content
+	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: mayEdit(o.canEdit, ct.Posts), Decisions: ct.Decisions, DecisionsBefore: ct.DecisionsBefore, Next: res.Next}
 	if len(ct.Posts) == 0 {
 		return out, nil
 	}

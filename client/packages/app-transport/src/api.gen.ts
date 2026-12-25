@@ -218,7 +218,7 @@ export interface ArtifactContent {
   artifact: ArtifactEntry;
   version: number;
   posts: PostView[];
-  can_edit?: boolean;
+  can_edit: boolean;
   decisions?: Decision[];
   decisions_before?: string;
 }

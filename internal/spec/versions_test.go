@@ -71,13 +71,13 @@ func TestOutdatedCLIFix(t *testing.T) {
 // Versions reach download URLs and printed commands: only strict release
 // numbers pass.
 func TestValidVersion(t *testing.T) {
-	for _, v := range []string{"0.2.1", "v0.2.1", "10.20.30", "0.2.1-rc.1", "1.0.0-beta"} {
+	for _, v := range []string{"0.2.1", "v0.2.1", "10.20.30", "0.2.1-rc.1", "1.0.0-beta", "0.0.0", "1.0.0-rc.10", "1.0.0-0a"} {
 		if !ValidVersion(v) {
 			t.Errorf("%q must be valid", v)
 		}
 	}
 	for _, v := range []string{"", "dev", "0.2", "0/../../../../../evil/repo/releases/download/v1", "0.2.1/../x", "0.2.1/x",
-		"0.2.1%2F..", "0.2.1?x=1", "0.2.1#x", "0.2.1-", "0.2.1-a/b", " 0.2.1", "0.2.1\n"} {
+		"0.2.1%2F..", "0.2.1?x=1", "0.2.1#x", "0.2.1-", "0.2.1-a/b", " 0.2.1", "0.2.1\n", "0.2.01", "00.2.1", "0.02.1", "0.2.1-rc.01", "0.2.1-rc..1"} {
 		if ValidVersion(v) {
 			t.Errorf("%q must be refused", v)
 		}
