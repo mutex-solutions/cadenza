@@ -7,10 +7,10 @@ interface Screen {
   /** jump: at once, for a page that was changed for it. */
   scrollTo: (y: number, jump: boolean) => void;
   /** Where the questions at the top start, and where the page does. */
-  topAt: () => number;
-  pageAt: () => number;
-  /** Another place the screen was about to scroll to is given up. */
-  giveUp: () => void;
+  topAt: { current: number };
+  pageAt: { current: number };
+  /** Each gives up another place the screen was about to scroll to. */
+  giveUp: (() => void)[];
   jumps: boolean;
 }
 
@@ -25,24 +25,24 @@ export function useQuestionScroll(screen: Screen) {
     /** The question in the page that is wanted; the page says where it is, again each time that changes. */
     let wanted: string | null = null;
     let at: (() => number) | null = null;
+    const giveUp = () => now.current.giveUp.forEach((f) => f());
     const go = (to: () => number, jump: boolean) => {
-      const s = now.current;
-      s.giveUp();
+      giveUp();
       at = to;
-      s.scrollTo(to() - ABOVE, jump);
+      now.current.scrollTo(to() - ABOVE, jump);
     };
     return {
       toTop: () => {
         wanted = null;
-        go(() => now.current.topAt(), now.current.jumps);
+        go(() => now.current.topAt.current, now.current.jumps);
       },
       seek: (id: string) => {
-        now.current.giveUp();
+        giveUp();
         wanted = id;
         at = null;
       },
       onWhere: (id: string, px: number) => {
-        if (id === wanted) go(() => now.current.pageAt() + px, now.current.jumps || at !== null);
+        if (id === wanted) go(() => now.current.pageAt.current + px, now.current.jumps || at !== null);
       },
       /** The page opened or scrolled to something: it says where the question is now if that was for it. */
       onPageMoved: () => {
@@ -60,4 +60,45 @@ export function useQuestionScroll(screen: Screen) {
       },
     };
   }, []);
+}
+
+/**
+ * The screen's own handlers, each telling the way to a question first: a touch, a drag, a drawing and the whole
+ * window end it, and after the page moved it says again where the question is.
+ */
+type PageHandlers = { onPage: (m: never) => void; onScrollBy: (px: number) => void; onDraw: () => void };
+
+export function aroundQuestionScroll<V extends PageHandlers>(
+  q: ReturnType<typeof useQuestionScroll>,
+  o: { viewer: V; onDrag: () => void; onFull: (on: boolean) => void },
+) {
+  return {
+    list: {
+      onTouchStart: q.stop,
+      onScrollBeginDrag: () => {
+        q.stop();
+        o.onDrag();
+      },
+    },
+    viewer: {
+      ...o.viewer,
+      onWhere: q.onWhere,
+      onPage: (m: Parameters<V["onPage"]>[0]) => {
+        q.onPageMoved();
+        o.viewer.onPage(m);
+      },
+      onScrollBy: (px: number) => {
+        q.onPageMoved();
+        o.viewer.onScrollBy(px);
+      },
+      onDraw: () => {
+        q.stop();
+        o.viewer.onDraw();
+      },
+      onFull: (on: boolean) => {
+        if (on) q.stop();
+        o.onFull(on);
+      },
+    },
+  };
 }

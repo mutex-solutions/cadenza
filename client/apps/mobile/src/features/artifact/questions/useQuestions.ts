@@ -87,9 +87,8 @@ export function useQuestions(o: {
   /** Where you were on this screen. */
   place: ReadingPlace;
   setSheet: Dispatch<SetStateAction<QuestionSheet | null>>;
-  /** Brings the question at the top into view. */
+  /** toTop brings the question at the top into view; seek says that the page is about to be asked where one is. */
   toTop: () => void;
-  /** The page is about to be asked where a question is. */
   seek: (id: string) => void;
 }) {
   const { view, postId, agent, editors } = o;
@@ -127,17 +126,15 @@ export function useQuestions(o: {
 
   const go = (id: string) => {
     at.setCurrent(id);
-    if (asked.find((a) => a.q.id === id)?.at) {
-      o.seek(id);
-      setFind({ id });
-    } else o.toTop();
+    if (!asked.find((a) => a.q.id === id)?.at) return o.toTop();
+    o.seek(id);
+    setFind({ id });
   };
   const step = (dir: 1 | -1) => {
     const id = bar.steps && stepOpen(asked, current, dir);
     return id ? () => go(id) : undefined;
   };
   const waits = asked.filter((a) => a.state === "waiting");
-  const waiting = waits.length;
   const stuck = [...waits.map((a) => goesOf(a)), ...comments.map(commentGoes)].find((g) => g.blocked)?.who;
   return {
     ...at,
@@ -151,7 +148,7 @@ export function useQuestions(o: {
     held: heldBy(bar.waiting, answering.together) || (stuck ? (stuck.choices.length ? questionWords.chooseWho : stuck.line) : ""),
     waiting: bar.waiting,
     /** What goes with your decision, or why it can't go yet. */
-    sends: tooMuchLine(waiting, comments.length) || sendsLine(waiting, comments.length),
+    sends: tooMuchLine(waits.length, comments.length) || sendsLine(waits.length, comments.length),
     card,
     top: inPlace(spots.find((s) => !s.at)?.items ?? [], current),
     placed,

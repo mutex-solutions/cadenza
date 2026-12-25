@@ -33,7 +33,7 @@ import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
 import { useOpenAt } from "./useOpenAt";
 import { usePostPages } from "./usePostPages";
-import { useQuestionScroll } from "./useQuestionScroll";
+import { aroundQuestionScroll, useQuestionScroll } from "./useQuestionScroll";
 import { useReadingPlace } from "./useReadingPlace";
 import { useScrollBack } from "./useScrollBack";
 import { useRememberOpened } from "./useRememberOpened";
@@ -116,16 +116,8 @@ export function ArtifactScreen(props: {
   const pageAt = useRef(0);
   const agent = view ? agentLabel(view.thread.agent) : "the agent";
   const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
-  const toQuestion = useQuestionScroll({
-    scrollTo: full.scrollTo,
-    topAt: () => topAt.current,
-    pageAt: () => pageAt.current,
-    giveUp: () => {
-      pages.giveUp();
-      back.onDrag();
-    },
-    jumps: pages.nav !== null,
-  });
+  const toQuestion = useQuestionScroll({ scrollTo: full.scrollTo, topAt, pageAt, giveUp: [pages.giveUp, back.onDrag], jumps: !!pages.nav });
+  const guarded = aroundQuestionScroll(toQuestion, { viewer: pages.viewer, onDrag: back.onDrag, onFull: full.set });
   const qs = useQuestions({ view, postId: shown?.id, agent, editors, place, setSheet, toTop: toQuestion.toTop, seek: toQuestion.seek });
   const pickPart = shown ? () => setPicking(shown.id) : undefined;
   const posts: HostPost[] = useMemo(
@@ -191,11 +183,7 @@ export function ArtifactScreen(props: {
             contentContainerStyle={full.on ? styles.whole : styles.content}
             scrollEnabled={!full.on}
             onLayout={(e) => back.onLayout(e.nativeEvent.layout.height)}
-            onTouchStart={toQuestion.stop}
-            onScrollBeginDrag={() => {
-              toQuestion.stop();
-              back.onDrag();
-            }}
+            {...guarded.list}
             onScroll={(e) => {
               pages.onScroll(e.nativeEvent.contentOffset.y);
               if (!full.on) back.onScroll(e.nativeEvent.contentOffset.y);
@@ -203,8 +191,7 @@ export function ArtifactScreen(props: {
             scrollEventThrottle={64}
             onContentSizeChange={(_, h) => {
               pages.onContentSizeChange();
-              if (!full.on && toQuestion.onSize()) return;
-              back.onSize(h);
+              if (full.on || !toQuestion.onSize()) back.onSize(h);
             }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
@@ -270,26 +257,9 @@ export function ArtifactScreen(props: {
               onQuestion={qs.act}
               onUnplaced={qs.unplaced}
               find={qs.find}
-              onWhere={toQuestion.onWhere}
               pickFor={picking}
-              {...pages.viewer}
-              onPage={(m) => {
-                toQuestion.onPageMoved();
-                pages.viewer.onPage(m);
-              }}
-              onScrollBy={(px) => {
-                toQuestion.onPageMoved();
-                pages.viewer.onScrollBy(px);
-              }}
-              onDraw={() => {
-                toQuestion.stop();
-                pages.viewer.onDraw();
-              }}
+              {...guarded.viewer}
               full={full.on}
-              onFull={(on) => {
-                if (on) toQuestion.stop();
-                full.set(on);
-              }}
               onSpot={(postId, spot) => {
                 setPicking(null);
                 if (spot) setComment({ postId, spot });
