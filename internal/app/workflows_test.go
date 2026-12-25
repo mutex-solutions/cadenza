@@ -331,8 +331,8 @@ func TestReleaseStopsWhenTheAppHasAnotherVersion(t *testing.T) {
 	jobs := workflowJobs(t, "release.yml")
 	requireAll(t, "release.yml verify", jobs["verify"], "\n      - name: The phone app's versions fit the tag\n"+
 		"        env:\n          REF: ${{ github.ref_name }}\n        run: sh scripts/check-update-tag.sh runtime .\n\n")
-	for _, first := range []string{"web", "images"} {
-		requireAll(t, "release.yml "+first, jobs[first], "    needs: verify\n")
+	for job, needs := range map[string]string{"web": "verify", "images": "[verify, web]"} {
+		requireAll(t, "release.yml "+job, jobs[job], "    needs: "+needs+"\n")
 	}
 }
 
