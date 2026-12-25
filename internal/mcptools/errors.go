@@ -19,7 +19,7 @@ var toolPhrases = strings.NewReplacer(
 	"--to-person <email|@handle>", `"to_person": an email or @handle`,
 	"upload it first: cadenza does this for you; retry the command", "send its bytes to storage, then make this call again",
 	"`cadenza reply <id> <text>`", "the reply tool",
-	"`cadenza ask \"…\" --why \"…\"`", `call ask with "text" and "why"`,
+	"`cadenza ask \"…\" --why \"…\" --if-yes \"…\" --if-no \"…\"`", `call ask with "text", "why", "if_yes" and "if_no"`,
 	"add --", "pass --",
 )
 

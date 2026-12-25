@@ -319,6 +319,24 @@ func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID s
 	return toReplies(xs)
 }
 
+// PickedUp lists the latest limit replies of an artifact their agent picked
+// up, oldest first.
+func (r *repo) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]library.PickedUp, error) {
+	xs, err := r.q.PickedUpReplies(ctx, db.PickedUpRepliesParams{OwnerID: string(owner), ThreadID: threadID, RowLimit: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "list picked-up replies")
+	}
+	out := make([]library.PickedUp, len(xs))
+	for i, x := range xs {
+		rep, err := toReply(x.Reply)
+		if err != nil {
+			return nil, err
+		}
+		out[len(xs)-1-i] = library.PickedUp{Reply: *rep, Question: x.QuestionText, ForAgent: x.ForAgent, ForMachine: x.ForMachine}
+	}
+	return out, nil
+}
+
 func (r *repo) ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.SessionName, error) {
 	xs, err := r.q.ThreadSessions(ctx, db.ThreadSessionsParams{OwnerID: string(owner), ThreadID: threadID})
 	if err != nil {

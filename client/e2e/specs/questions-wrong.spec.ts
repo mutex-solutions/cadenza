@@ -189,7 +189,11 @@ test("two tabs: both show the queue, and both sending gives one answer each", as
   await page.getByRole("dialog").getByRole("textbox").fill("From tab one");
   await page.getByRole("dialog").getByRole("button", { name: "Add to queue" }).click();
   await expect(two.getByText("2 waiting")).toBeVisible();
-  await Promise.all([page, two].map((t) => t.locator(".cz-qbar").getByRole("button", { name: "Send all" }).click()));
+  const sends = [page, two].map((t) => t.locator(".cz-qbar").getByRole("button", { name: "Send all" }));
+  for (const send of sends) await expect(send).toBeEnabled();
+  // Both buttons are held before either is pressed: one tab's send takes the other's bar away, before a mouse gets there.
+  const held = await Promise.all(sends.map((send) => send.elementHandle()));
+  await Promise.all(held.map((button) => button!.evaluate((b) => (b as HTMLElement).click())));
   await page.waitForTimeout(1500);
   const v = await replies(cadenza.owner, p.thread);
   console.log(

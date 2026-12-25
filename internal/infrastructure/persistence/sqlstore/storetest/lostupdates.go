@@ -129,6 +129,7 @@ func testLostUpdates(t *testing.T, s Store) {
 		"save after rename":      saveAfterRename,
 		"first canvas save":      firstSaveAfterRename,
 		"agent reply taken back": agentReplyToAReplyThatIsGone,
+		"comment in two sends":   queuedCommentInTwoSendsAtOnce,
 	} {
 		t.Run(name, func(t *testing.T) { fn(t, s) })
 	}
@@ -268,6 +269,36 @@ func agentReplyToAReplyThatIsGone(t *testing.T, s Store) {
 		return err
 	}})
 	wantNotFound(t, lib.AgentReply(ctx, w.a, note.ReplyID, "answer"))
+}
+
+// Two tabs show one queue and press Send all at the same moment: the comment
+// goes in two sends, is stored once, and both calls name it.
+func queuedCommentInTwoSendsAtOnce(t *testing.T, s Store) {
+	lib := libraryOver(s.Library())
+	works := make([]agentWork, racePairs)
+	for p := range works {
+		works[p] = newAgentWork(t, s, "Plan", false)
+	}
+	send := func(tab string, ids []string, errs []error) func(int) {
+		return func(p int) {
+			out, err := lib.SendAnswers(ctx, owner, works[p].thread, library.SendAnswersInput{SendID: fmt.Sprintf("send-%s-%d", tab, p),
+				Comments: []library.QueuedComment{{PostID: works[p].post, Kind: librarydomain.ReplyNote, Text: "hi", SendID: fmt.Sprintf("comment-%d", p)}}})
+			if errs[p] = err; err == nil {
+				ids[p] = out.Replies[0].ReplyID
+			}
+		}
+	}
+	first, second := make([]string, racePairs), make([]string, racePairs)
+	errs, more := make([]error, racePairs), make([]error, racePairs)
+	raceSides(send("one", first, errs), send("two", second, more))
+	mustAll(t, errs, more)
+	for p, w := range works {
+		stored, err := s.Library().ListReplies(ctx, owner, w.thread)
+		must(t, err)
+		if first[p] != second[p] || len(stored) != 1 {
+			t.Fatalf("pair %d: calls named %s and %s, %d comments stored, want one", p, first[p], second[p], len(stored))
+		}
+	}
 }
 
 func replaceKeepsAnAnswer(t *testing.T, s Store) {

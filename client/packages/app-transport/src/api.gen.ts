@@ -1323,6 +1323,7 @@ export interface QueuedComment {
   text: string;
   spot?: Spot;
   session_id?: string;
+  send_id?: string;
 }
 
 export interface QueuedReview {

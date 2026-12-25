@@ -1,9 +1,11 @@
 package sharing_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -46,11 +48,10 @@ func TestSharingAgainGivesTheLinkThatIsThere(t *testing.T) {
 			t.Fatalf("%s: %+v, want the link %s", when, out, made.Link)
 		}
 	}
-	again("after the yes")
 	_, err = svc.DecidePublish(ctx, f.ana, once.RequestID, sharingdomain.PublishDeny, 0)
 	must(t, err)
 	f.Clock.Advance(time.Minute)
-	again("after a no to the second card")
+	again("after the yes, and a no to the second card")
 	f.publish(t, f.artifact)
 	again("after a new version, which the link follows")
 	if n := waitingFor(t, svc, f.ana); n != 0 {
@@ -80,5 +81,56 @@ func TestOnlyALinkThatShowsItIsGiven(t *testing.T) {
 	must(t, err)
 	if out.Status != sharingdomain.ShareWaiting {
 		t.Fatalf("a newer version than the link shows: %+v", out)
+	}
+}
+
+// The link that answers a repeat also ends the agent's older request it
+// already satisfies: nobody said yes to it, who waits for it hears that it is
+// closed, and the artifact can be archived.
+func TestTheLinkThatIsThereEndsTheRequestForIt(t *testing.T) {
+	f := setup(t)
+	_, svc, _ := f.asking(t)
+	once, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+	must(t, err)
+	synced, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: linkHost, Sync: true})
+	must(t, err)
+	made, err := svc.DecidePublish(ctx, f.ana, synced.RequestID, sharingdomain.PublishAllow, 1)
+	must(t, err)
+	again, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+	must(t, err)
+	if again.Link != made.Link || waitingFor(t, svc, f.ana) != 0 {
+		t.Fatalf("%+v, and %d cards wait", again, waitingFor(t, svc, f.ana))
+	}
+	req, err := f.Store.Sharing().GetPublishRequest(ctx, f.ana, once.RequestID)
+	must(t, err)
+	if req.Status != sharingdomain.RequestExpired {
+		t.Fatalf("the older request is %s", req.Status)
+	}
+	events, err := f.Store.Events().ListEventsAfter(ctx, 0, 1000)
+	must(t, err)
+	if !slices.ContainsFunc(events, func(e eventlogdomain.Event) bool {
+		return e.Kind == sharingdomain.EventPublishDecided && e.RefID == once.RequestID
+	}) {
+		t.Fatal("who waits for the older request isn't woken")
+	}
+	must(t, f.Library.Archive(ctx, f.agent, f.artifact))
+}
+
+// A link that is a single copy answers no request to keep it up to date.
+func TestAOneOffLinkLeavesTheRequestToKeepItUpToDate(t *testing.T) {
+	f := setup(t)
+	_, svc, _ := f.asking(t)
+	once, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+	must(t, err)
+	synced, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: linkHost, Sync: true})
+	must(t, err)
+	_, err = svc.DecidePublish(ctx, f.ana, once.RequestID, sharingdomain.PublishAllow, 1)
+	must(t, err)
+	out, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
+	must(t, err)
+	state, err := svc.PublishRequestState(ctx, f.agent, synced.RequestID)
+	must(t, err)
+	if out.Status != sharingdomain.SharePublished || state.Status != sharingdomain.ShareWaiting {
+		t.Fatalf("the link: %+v; the request to keep it up to date: %+v", out, state)
 	}
 }

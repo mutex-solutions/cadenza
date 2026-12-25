@@ -142,6 +142,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A long code line in a canvas scrolls in its own box; wide diagrams scroll, broken ones show only their source; long axis titles no longer squeeze a chart.
 - Your place stays when a post's layout, a log's width or the phone's light and dark changes.
 - Sharing: a link survives closing the page, two sends at once make one copy, a link taken down elsewhere shows **Taken down**, connecting by code offers **Start again**.
+- An agent that shares something again no longer hears "published" when the page was taken down.
 - Library: search finds accepted copies behind 1,000 newer ones, pages open without reading every copy, a computer's session count no longer grows while you scroll, the phone's saved library survives two saves at once.
 - Files: an uploaded web page opens as a page on the phone; a `.cadenza` file whose sender's name holds a text direction mark opens again.
 - Web: an emailed link works when somebody else is signed in, a tab waiting at sign-in follows another tab, more than six tabs work on plain `http://`, a page you typed in no longer reloads by itself for a picture.
