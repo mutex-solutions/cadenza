@@ -328,6 +328,15 @@ ${QUESTIONS_SCRIPT}
     },
     questions: questions,
     where: whereQuestion,
+    // Asked by the phone while a finger is coming down (modules/cadenza-sideways): is there anything under it that goes sideways?
+    sideways: function (x, y) {
+      for (var el = document.elementFromPoint(x, y); el && el !== root; el = el.parentElement) {
+        // What a web page or a player does with a finger can't be seen from here.
+        if (/^(iframe|video)$/i.test(el.tagName) || el.type === "range") return true;
+        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+      }
+      return false;
+    },
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
     leaveFullScreen: function () {
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");

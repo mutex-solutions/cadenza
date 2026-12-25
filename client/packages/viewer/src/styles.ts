@@ -12,8 +12,8 @@ const CSS = `
 .cz-nav button,.cz-button{font:inherit;font-size:14px;border:1px solid var(--_line);background:var(--_surface);color:var(--_text);border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer}
 .cz-nav button:disabled{opacity:.4;cursor:default}
 .cz-root :focus-visible{outline:2px solid var(--_accent);outline-offset:2px}
-@container (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;scrollbar-width:none;overscroll-behavior-x:contain}.cz-track::-webkit-scrollbar{display:none}.cz-attachment{flex:0 0 100%;scroll-snap-align:start}}
-@supports not (container-type:inline-size){@media (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px}.cz-attachment{flex:0 0 100%;scroll-snap-align:start}}}
+@container (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;scrollbar-width:none;overscroll-behavior-x:contain}.cz-track::-webkit-scrollbar{display:none}.cz-attachment{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}}
+@supports not (container-type:inline-size){@media (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px}.cz-attachment{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}}}
 .cz-post[data-count="0"] .cz-nav,.cz-post[data-count="1"] .cz-nav{display:none}
 .cz-slot{margin:0 0 28px;position:relative}
 .cz-slot>h3{font-size:15px;font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:center;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";content:"[" counter(cz-slot,upper-alpha) "]" / "";display:inline-block;min-width:24px;font:600 12px/1 var(--_mono);color:var(--_muted)}
@@ -42,8 +42,8 @@ const CSS = `
 .cz-pick-area{position:relative;display:block;max-width:100%}
 .cz-image:has(img){width:fit-content}
 .cz-image img{display:block;max-width:100%;height:auto;border-radius:var(--_r);outline:1px solid var(--_line);outline-offset:-1px;background:var(--_surface);cursor:zoom-in}
-.cz-gallery{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
-.cz-gallery-item{margin:0;min-width:0;flex:0 0 min(85%,420px);scroll-snap-align:start}
+.cz-gallery{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:4px}
+.cz-gallery-item{margin:0;min-width:0;flex:0 0 min(85%,420px);scroll-snap-align:start;scroll-snap-stop:always}
 figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-compare-block{margin:0}
 .cz-compare{display:grid;grid-template-columns:minmax(0,auto);overflow:hidden;border-radius:var(--_r);border:1px solid var(--_line)}

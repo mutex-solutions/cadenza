@@ -104,6 +104,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Android: a quick swipe across a row of pictures moves to the next picture, also when the finger does not go quite straight; before, the page scrolled instead. The page stays still until you lift the finger, and one swipe goes one picture on. The same goes for wide tables, code, diagrams, comparisons, web pages and the rows of versions and filters. Swiping up or down on a picture scrolls the page as before (#509).
 - Server: an agent that waits for your answer goes on waiting when you delete the artifact and undo it at that moment. It could be told that its question doesn't exist, or that you took its permission to edit away.
 - Server: an agent you removed from an artifact no longer gets an answer it had not read when you delete that artifact. An agent that may still edit it gets the answer when you undo.
 - Server: an agent is no longer told that no answer will come when you answered just before deleting the artifact.

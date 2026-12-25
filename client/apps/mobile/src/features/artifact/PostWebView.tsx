@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Linking, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
@@ -14,6 +14,9 @@ import { keepPageLook, readPageLooks, type PageLooks } from "../../lib/pageLooks
 import { secureStore } from "../../native/secureStore";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
+import { SidewaysArea } from "../../../modules/cadenza-sideways";
+import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
+import { layoutFor } from "../../lib/layout";
 import { usePageLook } from "./usePageLook";
 import { usePageQuestions } from "./usePageQuestions";
 import { useViewerScript } from "./useViewerScript";
@@ -307,8 +310,9 @@ export function PostWebView(props: Props) {
   }
 
   return (
-    <View
+    <SidewaysArea
       testID="post-view"
+      edge={layoutFor(window.width).cls === "compact" ? 0 : EDGE_SWIPE_WIDE_WIDTH}
       onLayout={(e) => props.onTop?.(e.nativeEvent.layout.y)}
       style={[full ? StyleSheet.absoluteFill : { height: Math.max(height, ready ? 1 : 160) }, { backgroundColor: colors.bg }]}
     >
@@ -345,6 +349,6 @@ export function PostWebView(props: Props) {
           webviewDebuggingEnabled={__DEV__}
         />
       ) : null}
-    </View>
+    </SidewaysArea>
   );
 }

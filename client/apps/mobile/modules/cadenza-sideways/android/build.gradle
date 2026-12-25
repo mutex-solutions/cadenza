@@ -1,0 +1,15 @@
+// Local Expo module: decides who gets a finger that moves sideways. Autolinked from client/apps/mobile/modules.
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'dev.cadenza.sideways'
+version = '0.1.0'
+
+android {
+  namespace "dev.cadenza.sideways"
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+}

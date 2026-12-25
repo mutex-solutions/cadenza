@@ -1,7 +1,7 @@
 #!/bin/sh
 # End-to-end test of the Android app on a running emulator, with nothing faked:
-# a real Cadenza server, the real cadenza CLI as the agent, the real APK, and a
-# Maestro flow tapping through the app as the owner.
+# a real Cadenza server, the real cadenza CLI as the agent, the real APK, and
+# Maestro flows tapping and swiping through the app as the owner.
 #
 #   scripts/android-e2e.sh path/to/app.apk
 #
@@ -81,6 +81,10 @@ qid=$("$work/cadenza" ask "$question" --about "$post" --choice "$choice" --choic
 "$work/cadenza" wait "$qid" --timeout 300s >"$work/wait.out" 2>"$work/wait.err" &
 wait_pid=$!
 
+pictures_title="Swipe check $(date +%s)"
+python3 "$root/client/apps/mobile/e2e/steps/pictures.py" make "$work/pictures"
+"$work/cadenza" post --new --title "$pictures_title" --template design-review --data "@$work/pictures/data.json" >/dev/null
+
 step "Install the app"
 # A slow CI emulator sometimes shows "Pixel Launcher isn't responding" over the
 # app, which hides the login screen from Maestro. Don't show such dialogs.
@@ -116,4 +120,10 @@ assert out["status"] == "answered", out
 assert out["answer"]["choice"] == sys.argv[2], out
 print("answered with", repr(out["answer"]["choice"]))
 PY
+
+step "Quick swipes across a row of pictures"
+"$maestro" test "$root/client/apps/mobile/e2e/swipe-pictures.yaml" \
+  -e SERVER_URL="$device_url" -e PASSWORD="$password" -e PICTURES_TITLE="$pictures_title"
+adb exec-out screencap >"$work/screen.raw"
+python3 "$root/client/apps/mobile/e2e/steps/pictures.py" check 3 "$work/screen.raw"
 echo "\nPASS: the owner answered in the Android app and the agent received it."

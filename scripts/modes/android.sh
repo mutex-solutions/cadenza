@@ -173,6 +173,10 @@ fixtures() {
   qid=$(agent vm0 "phone-$run" claude-code ask "$QUESTION" --choice "$CHOICE" --choice Hold --about "$about" | json_field question)
   post "$REVIEW_TITLE" --review >/dev/null
   post "$CHANGES_TITLE" --review >/dev/null
+  PICTURES_TITLE="Phone pictures $run"
+  python3 "$flows_dir/steps/pictures.py" make "$modes_dir/pictures"
+  agent vm0 "phone-$run" claude-code post --new --title "$PICTURES_TITLE" --template design-review \
+    --data "@$modes_dir/pictures/data.json" >/dev/null
   for t in "$ACCESS_TITLE" "$MUTE_TITLE"; do
     id=$(post "$t" | json_field thread)
     # Outside the default level (same machine), so `cadenza open` asks the owner and waits (exit 2).
@@ -232,6 +236,7 @@ run_flow() {
     -e THREAD_TITLE="$THREAD_TITLE" -e QUESTION="$QUESTION" -e CHOICE="$CHOICE" \
     -e REVIEW_TITLE="$REVIEW_TITLE" -e CHANGES_TITLE="$CHANGES_TITLE" \
     -e ACCESS_TITLE="$ACCESS_TITLE" -e MUTE_TITLE="$MUTE_TITLE" -e ACCESS_REASON="$ACCESS_REASON" \
+    -e PICTURES_TITLE="$PICTURES_TITLE" \
     -e FILES_APP="$files_app" -e SHARED_FILE="$SHARED_FILE" \
     >"$dir/maestro.raw" 2>&1 || status=$?
   case "$name" in fold-*) fold_off ;; esac
@@ -245,6 +250,12 @@ run_flow() {
 check_answer() {
   wait "$wait_pid" || return 1
   [ "$(json_field status <"$modes_dir/phone-wait.json")" = answered ]
+}
+
+# check_pictures: two swipes went two pictures on.
+check_pictures() {
+  "$adb" exec-out screencap >"$out_dir/swipe-pictures/screen.raw"
+  python3 "$flows_dir/steps/pictures.py" check 3 "$out_dir/swipe-pictures/screen.raw"
 }
 
 [ -n "$apk" ] || apk=$(build_apk)
@@ -279,6 +290,7 @@ for name in "${picked[@]}"; do
   fi
   run_flow "$name" || ok=0
   if [ "$name" = answer-question ] && [ $ok = 1 ]; then check_answer || ok=0; fi
+  if [ "$name" = swipe-pictures ] && [ $ok = 1 ]; then check_pictures || ok=0; fi
   if [ $ok = 1 ]; then
     passed+=("$name")
     printf 'PASS %s\n' "$name"
