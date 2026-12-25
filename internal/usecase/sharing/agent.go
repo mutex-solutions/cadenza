@@ -99,9 +99,9 @@ func askTheHuman(err error) error {
 }
 
 // answered is the earlier request whose copy is there and holds what req asks
-// for. A copy the owner changed since, by turning Keep up to date on or off,
+// for, with that copy. A copy the owner changed since, by turning Keep up to date on or off,
 // is an error: the agent must not think it does what it no longer does.
-func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishRequest, req *sharingdomain.PublishRequest) (*sharingdomain.PublishRequest, error) {
+func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishRequest, req *sharingdomain.PublishRequest, closed closedPages) (*sharingdomain.PublishRequest, *sharingdomain.Sent, error) {
 	for i := range earlier {
 		e := &earlier[i]
 		if e.Status != sharingdomain.RequestAllowed || !e.SameMode(req) {
@@ -109,10 +109,10 @@ func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishReques
 		}
 		sent, _, err := requestCopy(ctx, r, e)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// One that was not confirmed is not there yet: the agent asks, and the yes finishes it.
-		if sent == nil || sent.Removed() || sent.Unfinished() {
+		if sent == nil || sent.Removed() || sent.Unfinished() || closed[sent.ID] != LinkUnknown {
 			continue
 		}
 		if synced := sent.Sync == sharingdomain.SyncAuto; synced != req.Sync {
@@ -120,14 +120,14 @@ func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishReques
 			if synced {
 				now = "on"
 			}
-			return nil, kernel.Conflict("the copy is there, but your human turned Keep up to date %s for it", now).
+			return nil, nil, kernel.Conflict("the copy is there, but your human turned Keep up to date %s for it", now).
 				WithFix("don't ask again; they can change it in Share")
 		}
 		if req.Sync || sent.Version >= req.Version {
-			return e, nil
+			return e, sent, nil
 		}
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
 // PublishRequestState is where a publish or send request the agent asked
@@ -152,6 +152,9 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 	sent, _, err := requestCopy(ctx, s.d.Store, req)
 	if err != nil {
 		return AgentShareOutput{}, err
+	}
+	if sent != nil && req.Dest == sharingdomain.DestHost && s.pageState(ctx, sent) == LinkTakenDown {
+		return AgentShareOutput{}, errTakenDown()
 	}
 	out, found, err := s.recordedOutput(ctx, req, sent)
 	if err != nil {
@@ -187,13 +190,17 @@ func (s *Service) askedRequest(ctx context.Context, a library.Actor, id string) 
 // request makes the publish request, unless an earlier one for the same place
 // settles it: its copy is there, a public link shows it already, the owner said
 // no (which covers every version and kind of copy), or it waits for the same
-// answer. One for an older version is closed: the work moved on, and the owner
-// is asked anew. It is all read and written under the artifact's lock, which an
+// answer. A page nobody can open settles nothing. One for an older version is
+// closed: the work moved on, and the owner is asked anew. It is all read and written under the artifact's lock, which an
 // answer takes too.
 func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest) (AgentShareOutput, error) {
 	var done, undoable, waits *sharingdomain.PublishRequest
 	var there *sharingdomain.Sent
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+	closed, err := s.closedPages(ctx, req)
+	if err != nil {
+		return AgentShareOutput{}, err
+	}
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := canAsk(ctx, r, req); err != nil {
 			return err
 		}
@@ -201,11 +208,16 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		if err != nil {
 			return err
 		}
-		if done, err = answered(ctx, r, earlier, req); err != nil || done != nil {
+		if done, there, err = answered(ctx, r, earlier, req, closed); err != nil {
 			return err
 		}
-		if there, err = linkThere(ctx, r, req); err != nil || there != nil {
-			return err
+		if there == nil {
+			if there, err = linkThere(ctx, r, req, closed); err != nil {
+				return err
+			}
+		}
+		if there != nil {
+			return closeShown(ctx, r, rec, earlier, there, req.CreatedAt)
 		}
 		if undoable, err = refusedBefore(earlier, req); err != nil || undoable != nil {
 			return err
@@ -220,11 +232,7 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return AgentShareOutput{}, err
 	}
 	if done != nil {
-		sent, _, err := requestCopy(ctx, s.d.Store, done)
-		if err != nil {
-			return AgentShareOutput{}, err
-		}
-		out, _, err := s.recordedOutput(ctx, done, sent)
+		out, _, err := s.recordedOutput(ctx, done, there)
 		return out, err
 	}
 	if there != nil {
@@ -251,7 +259,7 @@ func askOnce(ctx context.Context, r Repo, rec *recorder, earlier []sharingdomain
 
 // linkThere is a live public link on the source that already shows what req
 // asks for, whoever made it: nothing would be new for the owner to decide.
-func linkThere(ctx context.Context, r CopyRepo, req *sharingdomain.PublishRequest) (*sharingdomain.Sent, error) {
+func linkThere(ctx context.Context, r CopyRepo, req *sharingdomain.PublishRequest, closed closedPages) (*sharingdomain.Sent, error) {
 	if req.Dest != sharingdomain.DestHost {
 		return nil, nil
 	}
@@ -260,11 +268,24 @@ func linkThere(ctx context.Context, r CopyRepo, req *sharingdomain.PublishReques
 		return nil, err
 	}
 	for i := range sent {
-		if c := &sent[i]; c.PublicOn(req.HostID) && !c.Unfinished() && !c.TakenDown && c.Shows(req.Version, req.Sync) {
+		if c := &sent[i]; c.PublicOn(req.HostID) && !c.Unfinished() && !c.TakenDown && closed[c.ID] == LinkUnknown && c.Shows(req.Version, req.Sync) {
 			return c, nil
 		}
 	}
 	return nil, nil
+}
+
+// closeShown closes the open requests that link already answers, without a yes.
+// One to keep up to date stays open beside a link that does not.
+func closeShown(ctx context.Context, r Repo, rec *recorder, earlier []sharingdomain.PublishRequest, link *sharingdomain.Sent, at time.Time) error {
+	for i := range earlier {
+		if e := &earlier[i]; e.Status == sharingdomain.RequestOpen && link.Shows(e.Version, e.Sync) {
+			if err := closeUnanswered(ctx, r, rec, e, at); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // askAnew stores a new request and tells the owner, if the session may have one more open.
