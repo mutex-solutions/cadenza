@@ -16,7 +16,7 @@ func TestFor(t *testing.T) {
 		{"docs pages", []string{"README.md", "docs/release-notes/v0.2.md", "docs/maintainers/benchmarks.md"}, Set{Docs: true}},
 		{"docs data", []string{"docs/release-notes/v0.2.9.md", "docs/README.md"}, Set{Docs: true}},
 		{"generated reference", []string{"docs/reference/cli.md"}, Set{Go: true, Docs: true}},
-		{"workflows outside CI", []string{".github/workflows/bench.yml", ".github/workflows/ci-health.yml", ".github/workflows/release.yml", ".github/workflows/android-release.yml", ".github/workflows/ios-testflight.yml", ".github/workflows/ios.yml", ".github/workflows/ios-dev.yml", ".github/workflows/macos.yml", ".github/workflows/ota.yml", ".github/workflows/e2e-together.yml"}, Set{}},
+		{"workflows outside CI", []string{".github/workflows/bench.yml", ".github/workflows/ci-health.yml", ".github/workflows/release.yml", ".github/workflows/android-release.yml", ".github/workflows/ios-testflight.yml", ".github/workflows/ios.yml", ".github/workflows/ios-dev.yml", ".github/workflows/macos.yml", ".github/workflows/ota.yml", ".github/workflows/e2e-together.yml", ".github/workflows/windows-installer.yml"}, Set{}},
 		{"release tools", []string{".github/tools/firebase-tools/package-lock.json", "scripts/sign-android.sh", "scripts/sign-ios.sh"}, Set{}},
 		{"the wrangler of the Pages check", []string{".github/tools/wrangler/package-lock.json"}, Set{Web: true}},
 		{"server code", []string{"internal/review/service.go"}, Set{Go: true}},
