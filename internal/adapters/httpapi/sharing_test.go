@@ -445,6 +445,7 @@ func (w *world) agentPublishes(t *testing.T) {
 func TestAgentsPublishAndAskToSend(t *testing.T) {
 	w := newWorld(t)
 	w.agentPublishes(t)
+	w.post(t, "Checkout redesign", w.thread) // The link shows the version before, so sharing this one asks.
 	var out spec.AgentShareOutput
 	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{ToPerson: "@bao", Host: "Mutex"}, &out)
 	if out.Status != spec.ShareWaiting || out.RequestID == "" || len(w.shared(t, w.bao)) != 0 {

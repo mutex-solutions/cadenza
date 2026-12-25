@@ -207,7 +207,7 @@ func notYours(what, id string, t *Thread, readable bool) error {
 		can = "you can't read or edit it yet"
 	}
 	return kernel.Forbidden("%s %s; %s", where, whose, can).
-		WithFix("ask your human: `cadenza open %s --edit --reason \"…\"` (CLI 0.3.5 or newer); or post without --artifact, which starts a new artifact", t.ID)
+		WithFix("ask your human: `cadenza open %s --edit --reason \"…\"` "+newerCLI+"; or post without --artifact, which starts a new artifact", t.ID)
 }
 
 // threadOf is the thread a question is in, "" for none.

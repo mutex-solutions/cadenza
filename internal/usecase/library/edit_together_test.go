@@ -147,7 +147,7 @@ func TestAStaleBaseIsRefused(t *testing.T) {
 	f := setupTogether(t)
 	f.allowEdit(t, f.ed)
 	_, err := f.post(f.ed, "blind", 0)
-	wantKind(t, "an editor that never opened it", err, kernel.KindConflict, "you have not opened it")
+	wantKind(t, "an editor that never opened it", err, kernel.KindConflict, "your post doesn't name a version it builds on")
 	_, err = f.post(f.ed, "future", 5)
 	wantKind(t, "a base that doesn't exist", err, kernel.KindInvalid, "")
 	f.wantVersion(t, "the editor from version 1", f.ed, 1, 2)

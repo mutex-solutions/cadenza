@@ -751,7 +751,7 @@
     },
     {
       "name": "wait",
-      "description": "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. Each call waits at most 45 s.",
+      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting.",
       "remote_only": false,
       "arguments": [
         {
@@ -783,7 +783,7 @@
           "name": "reply_id",
           "type": "string",
           "required": true,
-          "description": "the comment's id from responses"
+          "description": "the comment's id from inbox"
         },
         {
           "name": "text",

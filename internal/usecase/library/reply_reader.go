@@ -66,5 +66,5 @@ func (x *reader) kept(ctx context.Context, reps []Reply) ([]Reply, bool, error) 
 // artifact it can't edit any more.
 func lostEditing(threadID string) error {
 	return kernel.Forbidden("your human took away your permission to edit artifact %s, so its answers are not for this session any more", threadID).
-		WithFix("go on without them, or ask again with `cadenza open %s --edit`", threadID)
+		WithFix("go on without them, or ask again: `cadenza open %s --edit`", threadID)
 }

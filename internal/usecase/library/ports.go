@@ -63,6 +63,9 @@ type Repo interface {
 	// ListPostQuestions lists the questions about one version: those sent
 	// with it first, in the agent's order, then the ones asked later.
 	ListPostQuestions(ctx context.Context, owner kernel.OwnerID, postID string) ([]Question, error)
+	// AskedSince is every session of a's agent on its computer that asked
+	// something after since and didn't take it back.
+	AskedSince(ctx context.Context, a Actor, since time.Time) ([]AskingSession, error)
 	// CreateAnswerReceipt records a send; a conflict when its id was used.
 	CreateAnswerReceipt(ctx context.Context, x *AnswerReceipt) error
 	GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*AnswerReceipt, error)
@@ -141,6 +144,12 @@ type Repo interface {
 	ArtifactSettings
 	ReplyGrants
 	AgentSessions
+}
+
+// AskingSession is an agent session and when it last asked something.
+type AskingSession struct {
+	ID, Cwd, Repo      string
+	CreatedAt, AskedAt time.Time
 }
 
 // ReadVersion is a version of an artifact a session knows.

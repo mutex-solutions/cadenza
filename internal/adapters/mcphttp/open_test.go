@@ -107,7 +107,11 @@ func TestEditTogetherOverMCP(t *testing.T) {
 	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "edit": true})
 	wantOut(t, "after Allow editing", out, isErr, false, `"status":"editable"`, `"can_edit":true`, `"version":1`)
 	out, isErr = post(0)
-	wantOut(t, "a version without its base", out, isErr, true, "open")
+	// It has opened it, and opening again would change nothing: the fix names the argument.
+	wantOut(t, "a version without its base", out, isErr, true, `call post again with "base_version": 1`)
+	if strings.Contains(out, "not opened") || strings.Contains(out, "CLI") {
+		t.Fatalf("a version without its base: %s", out)
+	}
 	out, isErr = post(1)
 	wantOut(t, "a version from version 1", out, isErr, false, `"version":2`)
 	v, err := e.Library.ThreadView(ctx, owner, show.ThreadID)
@@ -152,7 +156,10 @@ func TestEachOthersWorkOverMCP(t *testing.T) {
 			"data": map[string]string{"body": "two"}, "base_version": 1})
 	}
 	out, isErr := post()
-	wantOut(t, "only their own work", out, isErr, true, "--edit")
+	wantOut(t, "only their own work", out, isErr, true, `call open with "artifact": "`+show.ThreadID+`", "edit": true, "reason": "…"`)
+	if strings.Contains(out, "cadenza open") || strings.Contains(out, "CLI") {
+		t.Fatalf("a hint an agent with no CLI can't follow: %s", out)
+	}
 	if _, err := e.Permission.SetAgentsEdit(ctx, owner, spec.AgentsEditEachOther); err != nil {
 		t.Fatal(err)
 	}

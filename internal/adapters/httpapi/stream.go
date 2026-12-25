@@ -40,7 +40,7 @@ func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, t 
 		select {
 		case <-ctx.Done():
 			if a.streamBase.Err() != nil {
-				return false, true, kernel.Unavailable("the server is stopping").WithFix("wait again in a moment")
+				return false, true, kernel.Unavailable("the server is stopping; a wait goes on once it is back")
 			}
 			return false, true, nil
 		case <-t.deadline:

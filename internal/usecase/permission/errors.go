@@ -14,7 +14,7 @@ func NotFound(id string) error {
 // it may ask the owner.
 func NotReadable(id string) error {
 	return kernel.Forbidden("artifact %s is not readable at your access level", id).
-		WithFix("run `cadenza open %s --reason \"…\"` to ask the owner, or post without --artifact to start a new one", id)
+		WithFix("run `cadenza open %s --reason \"…\"` to ask your human", id)
 }
 
 // notEditable is the error for asking to edit what nobody but the owner

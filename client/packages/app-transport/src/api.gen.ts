@@ -430,6 +430,9 @@ export interface Decision {
   choice?: string;
   text?: string;
   verdict?: string;
+  decision?: string;
+  note?: string;
+  skipped?: boolean;
   post_id?: string;
   version?: number;
   for_agent?: string;

@@ -81,8 +81,10 @@ func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, bas
 	if err != nil {
 		return err
 	}
-	made := "you have not opened it"
-	if known > 0 {
+	// Nothing here says whether the session opened it: over /api/mcp and from
+	// an older CLI only base_version would.
+	made := "your post doesn't name a version it builds on"
+	if base > 0 {
 		made = fmt.Sprintf("yours was made from version %d", known)
 	}
 	at := fmt.Sprintf("is at version %d, added by %s", newest, who)
@@ -90,9 +92,13 @@ func (s *Service) checkBase(ctx context.Context, r Repo, a Actor, to placed, bas
 		at = fmt.Sprintf("is at version %d; version %d was added by %s", newest, seen.Others, who)
 	}
 	return kernel.Conflict("artifact %s %s; %s", t.ID, at, made).
-		WithFix("run `cadenza open %s` (CLI 0.3.5 or newer), bring that version's changes into yours, then post again", t.ID).
+		WithFix("run `cadenza open %s` "+newerCLI+", bring the changes of version %d into yours, then post again", t.ID, newest).
 		WithArtifact(t.ID)
 }
+
+// newerCLI says which CLI a command in a fix needs: an older one remembers no
+// version and can't ask to edit, so the same fix would lead it in a circle.
+const newerCLI = "(CLI 0.3.5 or newer; `cadenza upgrade` updates an older one)"
 
 // notAVersion refuses base, the number of a question asked after version
 // newest of t.
@@ -102,7 +108,7 @@ func notAVersion(t *Thread, base, newest int) error {
 			WithFix("post again without base_version").WithArtifact(t.ID)
 	}
 	return kernel.Conflict("%d is the number of a question in artifact %s, not of a version; the latest is version %d", base, t.ID, newest).
-		WithFix("run `cadenza open %s`, bring that version's changes into yours, then post again", t.ID).WithArtifact(t.ID)
+		WithFix("run `cadenza open %s`, bring the changes of version %d into yours, then post again", t.ID, newest).WithArtifact(t.ID)
 }
 
 // madeBy names who made version seq of t, for an agent to read.
@@ -302,6 +308,7 @@ func (s *Service) decisions(ctx context.Context, a Actor, t *Thread, posts []Pos
 	for i := range picked {
 		r := &picked[i]
 		d := Decision{ID: r.ID, Kind: r.Kind, Question: asked[r.QuestionID], Choice: r.Choice, Text: r.Text, Verdict: r.Verdict,
+			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped,
 			PostID: r.PostID, Version: version[r.PostID], Mine: r.SessionID == a.SessionID, CreatedAt: kernel.Millis(r.CreatedAt)}
 		ref, err := who.of(ctx, r.SessionID)
 		if err != nil {

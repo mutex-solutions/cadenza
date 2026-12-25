@@ -124,7 +124,7 @@ type WaitArgs struct {
 
 // ReplyArgs is the reply tool's input.
 type ReplyArgs struct {
-	ReplyID string `json:"reply_id" jsonschema:"the comment's id from responses"`
+	ReplyID string `json:"reply_id" jsonschema:"the comment's id from inbox"`
 	Text    string `json:"text" jsonschema:"your answer, e.g. fixed in round 2"`
 }
 
@@ -277,7 +277,8 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	add(s, "withdraw", desc("withdraw", ""), func(ctx context.Context, in WithdrawArgs) (any, error) {
 		return b.Withdraw(ctx, in.IDs)
 	})
-	add(s, "wait", desc("wait", " Each call waits at most 45 s."), func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
+	waits := strings.Replace(desc("wait", ""), "The server holds the request up to 30 s;", "Each call waits at most 45 s;", 1)
+	add(s, "wait", waits, func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
 	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) {
 		out, err := b.Responses(ctx)
 		if r, ok := out.(spec.ResponsesOutput); ok {

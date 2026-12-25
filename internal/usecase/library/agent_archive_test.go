@@ -137,6 +137,30 @@ func TestOwnersWorkIsNeverArchivedByAgents(t *testing.T) {
 	f.refused(t, f.a, f.upload(t, "Photo", "%PDF-1").ArtifactID, kernel.KindForbidden)
 }
 
+// An answer nobody has read yet stops archiving until its session read it, or
+// ended and never will.
+func TestAnUnreadAnswerStopsArchiving(t *testing.T) {
+	for _, ends := range []bool{false, true} {
+		f := setup(t)
+		f.allowOthers(t)
+		asked := askedAndAnswered(t, f)
+		b := f.neighbour(t)
+		f.refused(t, f.a, asked.ThreadID, kernel.KindConflict)
+		f.refused(t, b, asked.ThreadID, kernel.KindConflict)
+		if ends {
+			must(t, f.Access.RevokeSession(ctx, f.owner, f.a.SessionID))
+		} else {
+			resp, err := f.Library.Responses(ctx, f.a)
+			must(t, err)
+			must(t, f.Library.Ack(ctx, f.a, resp.Cursor))
+		}
+		must(t, f.Library.Archive(ctx, b, asked.ThreadID))
+		if !f.archived(t, asked.ThreadID) {
+			t.Fatalf("not archived; its session ended: %v", ends)
+		}
+	}
+}
+
 func TestUnsentWordsStopArchiving(t *testing.T) {
 	f := setup(t)
 	id := f.post(t, "Read me")
@@ -183,6 +207,9 @@ func TestOpenQuestionStopsArchiving(t *testing.T) {
 		}
 		_, err = f.Library.Answer(ctx, f.owner, out.QuestionID, answer)
 		must(t, err)
+		resp, err := f.Library.Responses(ctx, f.a)
+		must(t, err)
+		must(t, f.Library.Ack(ctx, f.a, resp.Cursor))
 		must(t, f.Library.Archive(ctx, f.a, id))
 	}
 }

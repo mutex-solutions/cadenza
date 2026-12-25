@@ -371,6 +371,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: the line under an artifact's title counts versions like the tabs, without the questions between them.
 - Web and phone: **Show all** opens the text of an answered question that is cut to two lines. On the web, long links in a
   question wrap.
+- An agent that shares an artifact again gets the public link that already shows it, instead of asking you a second time.
+  When a send needs your handle or a public source first, the agent is told to ask you to set it.
 - `cadenza ask --about` shows `--why`, `--if-yes` and `--if-no` under the question instead of dropping them.
 - `install.sh` and `install.ps1` keep a cadenza that is newer than the latest release. `CADENZA_VERSION` still installs any version.
 - `cadenza wait` keeps waiting for about five minutes while the server restarts, also behind a proxy that answers 502, 503 or

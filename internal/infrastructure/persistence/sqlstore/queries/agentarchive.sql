@@ -42,3 +42,9 @@ WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND 
 
 -- name: PurgeUnsentMarks :exec
 DELETE FROM unsent_marks WHERE artifact_id = sqlc.arg(artifact_id) AND owner_id = sqlc.arg(owner_id);
+
+-- name: ShareRequestWaits :one
+-- A no counts for a moment longer: until then the agent is told it waits.
+SELECT CAST(COUNT(*) AS BIGINT) FROM publish_requests
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
+  AND (status IN ('open', 'publishing') OR status = 'denied' AND decided_at > sqlc.arg(denied_after));

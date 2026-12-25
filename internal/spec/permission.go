@@ -292,7 +292,13 @@ type Decision struct {
 	Choice   string `json:"choice,omitempty"`
 	Text     string `json:"text,omitempty"`
 	Verdict  string `json:"verdict,omitempty"`
-	PostID   string `json:"post_id,omitempty"`
+	// Decision is the owner's word on a proposal: approve, change (Text is
+	// the new wording) or reject. Note is their remark on it.
+	Decision string `json:"decision,omitempty"`
+	Note     string `json:"note,omitempty"`
+	// Skipped: the owner left this question out.
+	Skipped bool   `json:"skipped,omitempty"`
+	PostID  string `json:"post_id,omitempty"`
 	// Version is the version it is about, 0 when none.
 	Version int `json:"version,omitempty"`
 	// ForAgent and ForMachine name who it was for; Mine: this session.

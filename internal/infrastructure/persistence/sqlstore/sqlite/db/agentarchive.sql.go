@@ -180,6 +180,26 @@ func (q *Queries) SetAgentsArchiveOthers(ctx context.Context, arg SetAgentsArchi
 	return err
 }
 
+const shareRequestWaits = `-- name: ShareRequestWaits :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM publish_requests
+WHERE owner_id = ?1 AND artifact_id = ?2
+  AND (status IN ('open', 'publishing') OR status = 'denied' AND decided_at > ?3)
+`
+
+type ShareRequestWaitsParams struct {
+	OwnerID     string
+	ArtifactID  string
+	DeniedAfter int64
+}
+
+// A no counts for a moment longer: until then the agent is told it waits.
+func (q *Queries) ShareRequestWaits(ctx context.Context, arg ShareRequestWaitsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, shareRequestWaits, arg.OwnerID, arg.ArtifactID, arg.DeniedAfter)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const unsentSince = `-- name: UnsentSince :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM unsent_marks
 WHERE owner_id = ?1 AND artifact_id = ?2 AND marked_at > ?3

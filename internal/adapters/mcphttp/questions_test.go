@@ -62,3 +62,24 @@ func TestCloudAgentQuestionsWithAPost(t *testing.T) {
 		t.Fatalf("the answers show as not picked up: %+v %v", v.Replies, err)
 	}
 }
+
+// What open gives of earlier answers says no and skipped, not just nothing.
+func TestOpenTellsWhatWasDecidedOverMCP(t *testing.T) {
+	e, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	out, isErr := call(t, cs, "post", map[string]any{"title": "Plan", "template": "note", "data": map[string]any{"body": "Hello"},
+		"questions": []map[string]any{{"text": "Rename?", "proposal": "Call it Pay"}, {"text": "Which colour?"}}})
+	var show spec.ShowOutput
+	if err := json.Unmarshal([]byte(out), &show); isErr || err != nil {
+		t.Fatalf("post: %s", out)
+	}
+	owner, _ := e.Owner(t)
+	for i, in := range []library.AnswerInput{{Decision: spec.DecisionReject, Note: "Too short"}, {Skip: true}} {
+		if _, err := e.Library.Answer(context.Background(), owner, show.QuestionIDs[i], in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call(t, cs, "wait", map[string]any{"question_id": show.PostID})
+	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID})
+	wantOut(t, "open after the answers", out, isErr, false, `"decision":"reject"`, `"note":"Too short"`, `"skipped":true`)
+}

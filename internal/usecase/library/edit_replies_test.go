@@ -58,6 +58,34 @@ func TestAnAnswerGoesToWhoAsked(t *testing.T) {
 	eq(t, "a reader's inbox", len(f.pickUp(t, reader)), 0)
 }
 
+// Afterwards an editor reads what the owner decided: a no, a change, a skip
+// and the remark never look like an answer without words.
+func TestAnEditorReadsWhatWasDecided(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	p := func(text string) library.PostQuestion {
+		return library.PostQuestion{Text: text, Proposal: "Call it Pay"}
+	}
+	out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", ThreadID: f.art, RetryID: "asks", BaseVersion: 1, Attachments: note("two"),
+		Questions: []library.PostQuestion{p("No?"), p("Yes?"), p("Else?"), {Text: "Later?"}}})
+	mustOK(t, err)
+	for i, in := range []library.AnswerInput{
+		{Decision: librarydomain.DecisionReject},
+		{Decision: librarydomain.DecisionApprove, Note: "Good"},
+		{Decision: librarydomain.DecisionChange, Text: "Call it Checkout"},
+		{Skip: true},
+	} {
+		_, err := f.Library.Answer(ctx, f.owner, out.QuestionIDs[i], in)
+		mustOK(t, err)
+	}
+	f.pickUp(t, f.a)
+	want := [][]any{{"No?", "reject", "", "", false}, {"Yes?", "approve", "", "Good", false},
+		{"Else?", "change", "Call it Checkout", "", false}, {"Later?", "", "", "", true}}
+	for i, d := range f.decisions(t, len(want)) {
+		eq(t, "what the editor reads", []any{d.Question, d.Decision, d.Text, d.Note, d.Skipped}, want[i])
+	}
+}
+
 // asked is a question of the maker and one of the editor, both answered.
 type asked struct{ mine, theirs, toMaker, toEditor string }
 

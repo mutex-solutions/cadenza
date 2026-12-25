@@ -74,13 +74,28 @@ func (s *Service) publishHost(ctx context.Context, owner kernel.OwnerID, name st
 // it named, else the one sendsThrough finds.
 func (s *Service) personHost(ctx context.Context, owner kernel.OwnerID, name string) (string, error) {
 	if name == "" {
-		return s.sendsThrough(ctx, owner)
+		id, err := s.sendsThrough(ctx, owner)
+		return id, askTheHuman(err)
 	}
 	h, err := s.hostNamed(ctx, owner, name)
 	if err != nil {
 		return "", err
 	}
 	return h.ID, s.checkHosted(h.URL)
+}
+
+// askTheHuman is err for an agent when only its human can do the fix.
+func askTheHuman(err error) error {
+	told, ok := errors.AsType[*kernel.Error](err)
+	if !ok || told.Fix != fixHandle && told.Fix != fixSource {
+		return err
+	}
+	out := *told
+	out.Fix = "ask your human to " + told.Fix
+	if told.Fix == fixHandle {
+		out.Msg = "your human has no handle yet, and a send shows the person who it's from"
+	}
+	return &out
 }
 
 // answered is the earlier request whose copy is there and holds what req asks
@@ -170,12 +185,14 @@ func (s *Service) askedRequest(ctx context.Context, a library.Actor, id string) 
 }
 
 // request makes the publish request, unless an earlier one for the same place
-// settles it: its copy is there, the owner said no (which covers every version
-// and kind of copy), or it waits for the same answer. One for an older version
-// is closed: the work moved on, and the owner is asked anew. It is all read
-// and written under the artifact's lock, which an answer takes too.
+// settles it: its copy is there, a public link shows it already, the owner said
+// no (which covers every version and kind of copy), or it waits for the same
+// answer. One for an older version is closed: the work moved on, and the owner
+// is asked anew. It is all read and written under the artifact's lock, which an
+// answer takes too.
 func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest) (AgentShareOutput, error) {
-	var done, undoable *sharingdomain.PublishRequest
+	var done, undoable, waits *sharingdomain.PublishRequest
+	var there *sharingdomain.Sent
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := canAsk(ctx, r, req); err != nil {
 			return err
@@ -187,22 +204,17 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		if done, err = answered(ctx, r, earlier, req); err != nil || done != nil {
 			return err
 		}
+		if there, err = linkThere(ctx, r, req); err != nil || there != nil {
+			return err
+		}
 		if undoable, err = refusedBefore(earlier, req); err != nil || undoable != nil {
 			return err
 		}
 		if err := holdsNone(ctx, r, req); err != nil {
 			return err
 		}
-		waiting, err := stillCovered(ctx, r, rec, earlier, req)
-		if err != nil {
-			return err
-		}
-		if waiting != nil {
-			repeat := req
-			req = waiting
-			return mergeReason(ctx, r, rec, waiting, repeat)
-		}
-		return askAnew(ctx, r, rec, req)
+		waits, err = askOnce(ctx, r, rec, earlier, req)
+		return err
 	})
 	if err != nil {
 		return AgentShareOutput{}, err
@@ -215,10 +227,44 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		out, _, err := s.recordedOutput(ctx, done, sent)
 		return out, err
 	}
+	if there != nil {
+		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: there.Link, Sync: there.Sync == sharingdomain.SyncAuto}, nil
+	}
 	if undoable != nil {
 		return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: undoable.ID}, nil
 	}
-	return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: req.ID}, nil
+	return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: waits.ID}, nil
+}
+
+// askOnce is the request that waits for the owner now: an earlier one that
+// covers req, else req itself.
+func askOnce(ctx context.Context, r Repo, rec *recorder, earlier []sharingdomain.PublishRequest, req *sharingdomain.PublishRequest) (*sharingdomain.PublishRequest, error) {
+	waiting, err := stillCovered(ctx, r, rec, earlier, req)
+	if err != nil {
+		return nil, err
+	}
+	if waiting != nil {
+		return waiting, mergeReason(ctx, r, rec, waiting, req)
+	}
+	return req, askAnew(ctx, r, rec, req)
+}
+
+// linkThere is a live public link on the source that already shows what req
+// asks for, whoever made it: nothing would be new for the owner to decide.
+func linkThere(ctx context.Context, r CopyRepo, req *sharingdomain.PublishRequest) (*sharingdomain.Sent, error) {
+	if req.Dest != sharingdomain.DestHost {
+		return nil, nil
+	}
+	sent, err := r.ListActiveSent(ctx, req.Owner, req.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range sent {
+		if c := &sent[i]; c.PublicOn(req.HostID) && !c.Unfinished() && !c.TakenDown && c.Shows(req.Version, req.Sync) {
+			return c, nil
+		}
+	}
+	return nil, nil
 }
 
 // askAnew stores a new request and tells the owner, if the session may have one more open.

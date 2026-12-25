@@ -93,7 +93,7 @@ func OpenFor(ctx context.Context, o Opener, in Ask) (Opened, error) {
 		return Opened{}, kernel.Forbidden("your human said no to editing %s", id).
 			WithFix("put your changes in an artifact of your own: asking again gets the same answer")
 	case spec.OpenReadable:
-		return Opened{}, kernel.Forbidden("your human chose View only: you can read %s, not edit it", id).
+		return Opened{}, kernel.Forbidden("your human didn't allow editing: you can read %s, not edit it", id).
 			WithFix("open it without asking to edit, and put your changes in an artifact of your own")
 	}
 	return settle(ctx, o, id, req)

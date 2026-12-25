@@ -34,7 +34,7 @@ func TestEmptyInboxNamesWhatAnotherSessionLeftUnread(t *testing.T) {
 		f.Clock.Advance(wait)
 		resp, err := f.Library.Responses(ctx, next)
 		mustOK(t, err)
-		for _, want := range []string{asked.ThreadID, `"Ship on Monday?"`, "goes only to that session", "carry on", "`cadenza ask`", "`open` and `ask`"} {
+		for _, want := range []string{asked.ThreadID, `"Ship on Monday?"`, "goes only to that session", "carry on", "in a new artifact: `cadenza ask \"…\" --why \"…\"`"} {
 			if !strings.Contains(resp.NextStep, want) {
 				t.Fatalf("after %v next step lacks %q: %q", wait, want, resp.NextStep)
 			}
@@ -173,6 +173,66 @@ func TestLeftUnreadFollowsWhatTheSessionMaySee(t *testing.T) {
 	mustOK(t, err)
 	if strings.Contains(resp.NextStep, asked.ThreadID) || strings.Contains(resp.NextStep, "Ship on Monday") {
 		t.Fatalf("hidden work was named: %q", resp.NextStep)
+	}
+}
+
+// Once a later session asked its human again, no session hears the note any
+// more. A question from before the answer, or one taken back, is not that; what
+// the owner sends to the ended session afterwards is told again.
+func TestLeftUnreadEndsWhenALaterSessionAskedAgain(t *testing.T) {
+	f := setup(t)
+	f.Clock.Advance(time.Minute)
+	_, next := f.Session(t, f.mk, "session-2")
+	ask := func(id string) library.AskOutput {
+		t.Helper()
+		f.Clock.Advance(time.Minute)
+		out, err := f.Library.Ask(ctx, next, library.AskInput{Text: "Still Monday? " + id, Why: "My earlier session ended", IfYes: "I ship", IfNo: "I wait", RetryID: id})
+		mustOK(t, err)
+		f.Clock.Advance(time.Minute)
+		return out
+	}
+	told := func(when string, a library.Actor, thread string, want bool) {
+		t.Helper()
+		resp, err := f.Library.Responses(ctx, a)
+		mustOK(t, err)
+		if strings.Contains(resp.NextStep, thread) != want {
+			t.Fatalf("%s: told %v, want %v: %q", when, !want, want, resp.NextStep)
+		}
+	}
+	ask("before the answer")
+	asked := askedAndAnswered(t, f)
+	told("asked before the answer", next, asked.ThreadID, true)
+	taken := ask("taken back")
+	_, err := f.Library.Withdraw(ctx, next, library.WithdrawInput{IDs: []string{taken.QuestionID}})
+	mustOK(t, err)
+	told("the question was taken back", next, asked.ThreadID, true)
+	ask("again")
+	told("asked again", next, asked.ThreadID, false)
+	_, third := f.Session(t, f.mk, "session-3")
+	told("a third session", third, asked.ThreadID, false)
+	v, err := f.Library.ThreadView(ctx, f.owner, asked.ThreadID)
+	mustOK(t, err)
+	_, err = f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: v.Posts[0].ID, Kind: librarydomain.ReplyNote, Text: "Tuesday is fine too"})
+	mustOK(t, err)
+	told("the owner wrote again", third, asked.ThreadID, true)
+}
+
+// A session that was there before the one that ended works on something else:
+// its questions don't end the note.
+func TestLeftUnreadStaysWhenAnEarlierSessionAsks(t *testing.T) {
+	f := setup(t)
+	earlier := f.a
+	f.Clock.Advance(time.Minute)
+	_, f.a = f.Session(t, f.mk, "session-2")
+	asked := askedAndAnswered(t, f)
+	f.Clock.Advance(time.Minute)
+	_, err := f.Library.Ask(ctx, earlier, library.AskInput{Text: "Blue?", Why: "The logo", IfYes: "blue", IfNo: "red", RetryID: "other"})
+	mustOK(t, err)
+	_, next := f.Session(t, f.mk, "session-3")
+	resp, err := f.Library.Responses(ctx, next)
+	mustOK(t, err)
+	if !strings.Contains(resp.NextStep, asked.ThreadID) {
+		t.Fatalf("not named: %q", resp.NextStep)
 	}
 }
 

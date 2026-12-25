@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -15,6 +16,8 @@ func agentArchiveTests() map[string]func(*testing.T, Store) {
 		"AgentArchivesDue":    testAgentArchivesDue,
 		"AgentsArchiveOthers": testAgentsArchiveOthers,
 		"UnsentMarks":         testUnsentMarks,
+		"ShareRequestWaits":   testShareRequestWaits,
+		"AskedSince":          testAskedSince,
 	}
 }
 
@@ -112,6 +115,65 @@ func testUnsentMarks(t *testing.T, s Store) {
 	expect("purged", before, false)
 	if a, err := r.GetAgentArchive(ctx, owner, id); err != nil || a != nil {
 		t.Fatalf("a purge leaves %+v %v", a, err)
+	}
+}
+
+// testShareRequestWaits: a request counts while it waits or goes out, and a
+// no only when it is newer than the time asked about.
+func testShareRequestWaits(t *testing.T, s Store) {
+	mID, sID := seed(t, s)
+	for status, want := range map[string]bool{sharingdomain.RequestOpen: true, sharingdomain.RequestPublishing: true, sharingdomain.RequestDenied: true,
+		sharingdomain.RequestAllowed: false, sharingdomain.RequestExpired: false, sharingdomain.RequestUnsendable: false} {
+		id := "t_" + status
+		req := &sharingdomain.PublishRequest{ID: "pr_" + status, Owner: owner, SessionID: sID, MachineID: mID, ArtifactID: id,
+			Dest: sharingdomain.DestPerson, To: "@bao", Status: status, CreatedAt: t0}
+		if status == sharingdomain.RequestDenied {
+			req.Status = sharingdomain.RequestOpen
+		}
+		must(t, s.Sharing().CreatePublishRequest(ctx, req))
+		if status == sharingdomain.RequestDenied {
+			req.Status, req.DecidedAt = status, t0
+			must(t, s.Sharing().UpdatePublishRequest(ctx, req))
+		}
+		if got, err := s.Library().ShareRequestWaits(ctx, owner, id, t0.Add(-time.Second)); err != nil || got != want {
+			t.Errorf("%s: %v %v, want %v", status, got, err, want)
+		}
+		later := want && status != sharingdomain.RequestDenied
+		if got, err := s.Library().ShareRequestWaits(ctx, owner, id, t0); err != nil || got != later {
+			t.Errorf("%s, a moment later: %v %v, want %v", status, got, err, later)
+		}
+		if got, err := s.Library().ShareRequestWaits(ctx, "o_someone_else", id, t0.Add(-time.Second)); err != nil || got {
+			t.Errorf("%s, another account: %v %v", status, got, err)
+		}
+	}
+}
+
+// testAskedSince: each session of the agent on the computer that asked after
+// the time, with its last question; what it took back doesn't count.
+func testAskedSince(t *testing.T, s Store) {
+	mID, asked := seed(t, s)
+	_, withdrew := seedOn(t, s, mID)
+	_, early := seedOn(t, s, mID)
+	_, elsewhere := seed(t, s)
+	ask := func(session, id, status string, at time.Time) {
+		t.Helper()
+		must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: id, Owner: owner, ThreadID: "t_1", SessionID: session, Text: "OK?", Status: status,
+			RetryID: id, CreatedAt: at}))
+	}
+	ask(asked, "q_1", librarydomain.QuestionAnswered, t0.Add(time.Minute))
+	ask(asked, "q_2", librarydomain.QuestionOpen, t0.Add(2*time.Minute))
+	ask(withdrew, "q_3", librarydomain.QuestionWithdrawn, t0.Add(time.Minute))
+	ask(early, "q_4", librarydomain.QuestionOpen, t0)
+	ask(elsewhere, "q_5", librarydomain.QuestionOpen, t0.Add(time.Minute))
+	a := library.Actor{Owner: owner, MachineID: mID, Agent: "claude-code"}
+	got, err := s.Library().AskedSince(ctx, a, t0)
+	must(t, err)
+	if len(got) != 1 || got[0].ID != asked || !got[0].AskedAt.Equal(t0.Add(2*time.Minute)) || !got[0].CreatedAt.Equal(t0) {
+		t.Fatalf("asked since: %+v", got)
+	}
+	a.Agent = "codex"
+	if got, err = s.Library().AskedSince(ctx, a, t0); err != nil || len(got) != 0 {
+		t.Fatalf("another agent: %+v %v", got, err)
 	}
 }
 

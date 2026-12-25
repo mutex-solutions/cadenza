@@ -163,6 +163,12 @@ func notSentYet(ctx context.Context, copies CopyRepo, m sending, same func(*shar
 	return nil
 }
 
+// What the owner does before a send can go out.
+const (
+	fixHandle = "set Your handle in Settings → People, then send again"
+	fixSource = "connect a Public source in Settings → Sharing, then send again"
+)
+
 // sendsThrough is the source a send goes through when none was named, "" for
 // this server. A Local server has no people of its own, so there it is the
 // one connected source; with none or several the send is refused.
@@ -180,7 +186,7 @@ func (s *Service) sendsThrough(ctx context.Context, owner kernel.OwnerID) (strin
 	switch len(hosts) {
 	case 0:
 		return "", kernel.Conflict("this server is in Local mode, so it has nobody to send to").
-			WithFix("connect a Public source in Settings → Sharing, then send again")
+			WithFix(fixSource)
 	case 1:
 		return hosts[0].ID, nil
 	}
@@ -214,7 +220,7 @@ func (s *Service) senderNamed(ctx context.Context, owner kernel.OwnerID) error {
 	}
 	if p.Handle == "" {
 		return kernel.Invalid("choose your handle before you send to people: it shows them who it's from").
-			WithFix("set Your handle in Settings → People, then send again")
+			WithFix(fixHandle)
 	}
 	return nil
 }

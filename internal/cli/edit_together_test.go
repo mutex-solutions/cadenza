@@ -121,7 +121,7 @@ func TestOpenEditViewOnly(t *testing.T) {
 	if err := w.Permission.DecideRequest(ctx, w.owner, reqs.Requests[0].ID, permissiondomain.DecisionAllowSession); err != nil {
 		t.Fatal(err)
 	}
-	if _, code := w.as("other", "open", art, "--edit"); code != spec.ExitNotAllowed || !strings.Contains(w.stderr.String(), "View only") {
+	if _, code := w.as("other", "open", art, "--edit"); code != spec.ExitNotAllowed || !strings.Contains(w.stderr.String(), "you can read "+art+", not edit it") {
 		t.Fatalf("View only: exit %d: %s", code, w.stderr.String())
 	}
 	if got, code := w.as("other", "open", art); code != 0 || got["can_edit"] == true {

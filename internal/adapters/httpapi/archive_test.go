@@ -46,7 +46,7 @@ func TestArchiveOverHTTP(t *testing.T) {
 	}
 }
 
-// closeQuestion answers the author's open question, which stops archiving.
+// closeQuestion answers the author's open question, and the author reads the answer: both stop archiving.
 func (g *guarded) closeQuestion(t *testing.T) {
 	t.Helper()
 	var v spec.ThreadView
@@ -56,6 +56,9 @@ func (g *guarded) closeQuestion(t *testing.T) {
 			g.mustCall(t, "POST", "/api/v1/questions/"+q.ID+"/answer", g.owner, spec.AnswerInput{Text: "yes"}, nil)
 		}
 	}
+	var got spec.ResponsesOutput
+	g.mustCall(t, "GET", "/api/v1/responses", g.author, nil, &got)
+	g.mustCall(t, "POST", "/api/v1/responses/ack", g.author, spec.AckInput{Cursor: got.Cursor}, nil)
 }
 
 // An artifact the owner hid looks like a missing one to an agent that

@@ -68,3 +68,8 @@ func (r *repo) UnsentSince(ctx context.Context, owner kernel.OwnerID, id string,
 	n, err := r.q.UnsentSince(ctx, db.UnsentSinceParams{OwnerID: string(owner), ArtifactID: id, Since: ms(since)})
 	return n > 0, wrap(err, "look for unsent words")
 }
+
+func (r *repo) ShareRequestWaits(ctx context.Context, owner kernel.OwnerID, id string, deniedAfter time.Time) (bool, error) {
+	n, err := r.q.ShareRequestWaits(ctx, db.ShareRequestWaitsParams{OwnerID: string(owner), ArtifactID: id, DeniedAfter: ms(deniedAfter)})
+	return n > 0, wrap(err, "look for a waiting share request")
+}

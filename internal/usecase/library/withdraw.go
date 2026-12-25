@@ -124,13 +124,13 @@ func (s *Service) withdrawable(ctx context.Context, a Actor, ids []string) (map[
 				}
 			}
 			if mine == 0 {
-				return nil, notAsked("post", id)
+				return nil, notAsked(id)
 			}
 			continue
 		}
 		q, err := s.store.GetQuestion(ctx, a.Owner, id)
 		if kernel.Is(err, kernel.KindNotFound) || err == nil && q.SessionID != a.SessionID {
-			return nil, notAsked("question", id)
+			return nil, notAsked(id)
 		}
 		if err != nil {
 			return nil, err
@@ -140,7 +140,7 @@ func (s *Service) withdrawable(ctx context.Context, a Actor, ids []string) (map[
 	return out, nil
 }
 
-func notAsked(what, id string) error {
-	return kernel.NotFound("%s %s has no question of this session; nothing was withdrawn", what, id).
+func notAsked(id string) error {
+	return kernel.NotFound("%s is no question this session asked, nor a post it asked on; nothing was withdrawn", id).
 		WithFix("only the session that asked can withdraw a question; `cadenza post` and `cadenza ask` print the ids")
 }

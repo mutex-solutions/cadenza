@@ -81,7 +81,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## wait
 
-Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. Each call waits at most 45 s.
+Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -106,7 +106,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `reply_id` | string | yes | the comment's id from responses |
+| `reply_id` | string | yes | the comment's id from inbox |
 | `text` | string | yes | your answer, e.g. fixed in round 2 |
 
 ## done

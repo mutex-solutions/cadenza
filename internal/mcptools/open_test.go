@@ -215,7 +215,7 @@ func TestOpenToEditRefused(t *testing.T) {
 	o := newOpener()
 	o.editNow = spec.OpenReadable
 	_, err := OpenFor(context.Background(), o, Ask{Ref: mine, Edit: true})
-	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "View only") {
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "you can read "+mine+", not edit it") {
 		t.Fatalf("View only: %v", err)
 	}
 	o = newOpener()

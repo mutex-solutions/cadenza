@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -60,6 +61,9 @@ type AgentArchives interface {
 	ClearUnsent(ctx context.Context, owner kernel.OwnerID, id, clientID string) error
 	// UnsentSince reports whether any device marked the artifact after since.
 	UnsentSince(ctx context.Context, owner kernel.OwnerID, id string, since time.Time) (bool, error)
+	// ShareRequestWaits reports whether an agent's request to publish or send
+	// the artifact waits for the owner, or was denied after deniedAfter.
+	ShareRequestWaits(ctx context.Context, owner kernel.OwnerID, id string, deniedAfter time.Time) (bool, error)
 }
 
 // ArchiveByAgent puts the thread away for an agent. What the owner had seen
@@ -147,13 +151,31 @@ func mayArchive(ctx context.Context, r Repo, g *gate, a Actor, t *Thread, id str
 		WithFix("archive only what this session made")
 }
 
-// nothingWaits refuses while a question on t is open, whoever asked it, or
-// the owner has unsent words for t. An answer can wait on a device that is
-// offline, which only the open question shows.
+// nothingWaits refuses while a question on t or a request to share it is
+// open, whoever asked, while an answer waits for its agent, or while the owner
+// has unsent words for t. An answer can wait on a device that is offline,
+// which only the open question shows.
 func nothingWaits(ctx context.Context, r Repo, t *Thread, now time.Time) error {
 	if t.OpenQuestions > 0 {
 		return kernel.Conflict("a question on artifact %s waits for your human's answer", t.ID).
 			WithFix("archive it once the question is answered, or take the question back with `cadenza withdraw`")
+	}
+	// Until the owner can't undo a no any more, the agent is told it waits.
+	asks, err := r.ShareRequestWaits(ctx, t.Owner, t.ID, now.Add(-sharingdomain.UndoWindow))
+	if err != nil {
+		return err
+	}
+	if asks {
+		return kernel.Conflict("a request to share artifact %s waits for your human's answer", t.ID).
+			WithFix("archive it once the request is answered")
+	}
+	unread, err := answerUnread(ctx, r, t, now)
+	if err != nil {
+		return err
+	}
+	if unread {
+		return kernel.Conflict("your human's answer on artifact %s waits for the agent that asked", t.ID).
+			WithFix("archive it once that agent has read the answer; if you asked, `cadenza inbox` shows it")
 	}
 	unsent, err := r.UnsentSince(ctx, t.Owner, t.ID, now.Add(-UnsentFor))
 	if err != nil || !unsent {
@@ -161,6 +183,27 @@ func nothingWaits(ctx context.Context, r Repo, t *Thread, now time.Time) error {
 	}
 	return kernel.Conflict("your human is writing an answer on artifact %s and hasn't sent it", t.ID).
 		WithFix("leave it; try again after `cadenza inbox` shows the answer")
+}
+
+// answerUnread reports whether an answer on t was not picked up yet by a
+// session that still can: one that ended never will, so it holds nothing up.
+func answerUnread(ctx context.Context, r Repo, t *Thread, now time.Time) (bool, error) {
+	reps, err := r.ListReplies(ctx, t.Owner, t.ID)
+	if err != nil {
+		return false, err
+	}
+	asked := map[string]bool{}
+	for i := range reps {
+		rep := &reps[i]
+		if rep.Kind != librarydomain.ReplyAnswer || rep.DeliveredAt != nil || asked[rep.SessionID] {
+			continue
+		}
+		asked[rep.SessionID] = true
+		if reads, err := writes(ctx, r, t, now, rep.SessionID); err != nil || reads {
+			return reads, err
+		}
+	}
+	return false, nil
 }
 
 // endAgentArchive is the owner deciding about an artifact an agent archived:
