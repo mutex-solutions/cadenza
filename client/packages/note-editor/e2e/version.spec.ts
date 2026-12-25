@@ -6,6 +6,19 @@ import { caret, composeHalf, focus, load, open, select, surface, text } from "./
 const applied = (page: import("@playwright/test").Page) => page.evaluate(() => window.noteTest!.applied.slice());
 const caretTop = (page: import("@playwright/test").Page) =>
   page.evaluate(() => Math.round(window.getSelection()!.getRangeAt(0).getBoundingClientRect().top));
+/** Where the caret is once the editor has done scrolling it into view: the same place in two frames running. */
+const restingCaretTop = (page: import("@playwright/test").Page) =>
+  page.evaluate(async () => {
+    const top = () => Math.round(window.getSelection()!.getRangeAt(0).getBoundingClientRect().top);
+    let last = top();
+    for (let same = 0; same < 2;) {
+      await new Promise((frame) => requestAnimationFrame(frame));
+      const now = top();
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+    return last;
+  });
 
 test("lines from another version come in around the caret, which stays in its sentence and at its place on the screen", async ({
   page,
@@ -18,7 +31,7 @@ test("lines from another version come in around the caret, which stays in its se
   await select(page, mine);
   await page.keyboard.type("!");
   const before = await text(page);
-  const top = await caretTop(page);
+  const top = await restingCaretTop(page);
   const next = before.replace("line 2\n", "line 2\nfrom the agent\nand one more\n").replace("line 100", "line one hundred");
   await page.evaluate(([n, f]) => window.noteTest!.version(n!, f!), [next, before]);
   await expect.poll(() => text(page)).toBe(next);
