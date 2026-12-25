@@ -17,6 +17,8 @@
 #   CADENZA_COMPOSE_DIR=~/cadenza  the folder for the stacks and .env
 #   CADENZA_SKIP_CHECKSUM=1        install without verifying checksums.txt or its signature (not recommended)
 #   CADENZA_SKIP_SIGNATURE=1       install without checking who signed the release (not recommended)
+#   CADENZA_UPDATE_CHECK=off       no daily question for the newest version; saved in .env from v0.3.7 on, like DO_NOT_TRACK=1
+#                                  (https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)
 #
 # Everything runs inside main(), called on the last line, so a download cut off
 # mid-transfer executes nothing.

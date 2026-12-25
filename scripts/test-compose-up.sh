@@ -45,6 +45,7 @@ has "$env" "COMPOSE_FILE=sqlite-rustfs.yml:compose.override.yml"
 echo "# mine" >>"$t/stack/compose.override.yml"
 has "$env" "S3_SECRET_KEY="
 has "$t/docker.log" "compose up -d --wait"
+lacks "$t/out" "Update check:" # v0.3.0 has none
 [ "$(stat -c %a "$env")" = 600 ] || fail ".env is not mode 600"
 project=$(grep '^COMPOSE_PROJECT_NAME=' "$env")
 echo "$project" | grep -Eq '^COMPOSE_PROJECT_NAME=cadenza-sqlite-rustfs-[0-9a-f]{6}$' \
@@ -227,6 +228,60 @@ rm "$env"
 echo v0.3.1 >"$t/latest"
 if up update; then fail "update with no stack succeeded"; fi
 has "$t/out" "start one with ./up.sh first"
+
+# The update check is said before the first start of a release that has it,
+# and once. Off in the shell is saved, says nothing, and stays off later.
+fresh() { rm -rf "$t/new"; mkdir "$t/new"; cp "$root"/deploy/compose/* "$t/new/"; }
+new() { env "$@" PATH="$t/bin:$PATH" sh "$t/new/up.sh" >"$t/out" 2>&1; }
+echo v0.3.6 >"$t/latest" # the last release without it
+fresh
+new || fail "run before the update check failed: $(cat "$t/out")"
+lacks "$t/out" "Update check:"
+echo v0.3.7 >"$t/latest"
+fresh
+new || fail "run with the update check failed: $(cat "$t/out")"
+has "$t/out" "Update check: when it first starts and then once a day"
+has "$t/out" "add the line CADENZA_UPDATE_CHECK=off to $t/new/.env"
+lacks "$t/new/.env" "CADENZA_UPDATE_CHECK="
+new || fail "second run with the update check failed"
+lacks "$t/out" "Update check:"
+# Also when somebody set values in .env before the first run.
+for preset in CADENZA_PORT=24680 CADENZA_PUBLIC_URL=http://cadenza.example COMPOSE_PROJECT_NAME=mine COMPOSE_FILE=sqlite.yml; do
+  fresh
+  echo "$preset" >"$t/new/.env"
+  new || fail "first run with $preset failed: $(cat "$t/out")"
+  has "$t/out" "Update check:"
+  new || fail "second run with $preset failed"
+  lacks "$t/out" "Update check:"
+done
+for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do
+  fresh
+  new "$off" || fail "run with $off failed: $(cat "$t/out")"
+  lacks "$t/out" "Update check:"
+  new || fail "second run after $off failed"
+  grep -qx "$off" "$t/new/.env" || fail ".env does not keep $off"
+  [ "$(stat -c %a "$t/new/.env")" = 600 ] || fail "saving $off changed .env's mode"
+  new "${off%=*}=0" || fail "run with ${off%=*}=0 failed: $(cat "$t/out")"
+  new "$off" || fail "third run with $off failed: $(cat "$t/out")"
+  [ "$(grep "^${off%=*}=" "$t/new/.env")" = "$off" ] || fail ".env has more than the last ${off%=*}"
+done
+# shellcheck disable=SC2016 # the text as it is in the files
+for f in "$root"/deploy/compose/*.yml; do
+  has "$f" 'CADENZA_UPDATE_CHECK: ${CADENZA_UPDATE_CHECK:-on}'
+  has "$f" 'DO_NOT_TRACK: ${DO_NOT_TRACK:-}'
+done
+# A stack file from before the check would drop the choice: up.sh stops.
+grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml" >"$t/new/sqlite.yml"
+: >"$t/docker.log"
+if new; then fail "started a stack that ignores DO_NOT_TRACK"; fi
+has "$t/out" "does not pass DO_NOT_TRACK to the server"
+[ ! -s "$t/docker.log" ] || fail "a stack that ignores DO_NOT_TRACK ran docker"
+printf 'services: {cadenza: {environment: {DO_NOT_TRACK: "1"}}}\n' >"$t/new/compose.override.yml"
+new || fail "DO_NOT_TRACK in compose.override.yml was not seen: $(cat "$t/out")"
+# An override file that Compose does not read passes nothing.
+sed 's/^COMPOSE_FILE=.*/COMPOSE_FILE=sqlite.yml/' "$t/new/.env" >"$t/env" && cp "$t/env" "$t/new/.env"
+if new; then fail "started a stack whose compose.override.yml is not in use"; fi
+has "$t/out" "does not pass DO_NOT_TRACK to the server"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failure(s)" >&2

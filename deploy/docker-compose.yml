@@ -26,6 +26,10 @@ services:
       CADENZA_S3_ACCESS_KEY: *s3-access-key
       CADENZA_S3_SECRET_KEY: *s3-secret-key
       CADENZA_VAPID_SUBJECT: mailto:you@example.com            # CHANGE
+      CADENZA_INSTALL_METHOD: compose
+      # From the first start the server asks the project once a day for the newest version, which counts installations:
+      # https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md
+      # CADENZA_UPDATE_CHECK: "off"                            # sends nothing
       # CADENZA_TRUSTED_PROXIES: 172.16.0.0/12                 # a proxy on this machine, seen through Docker
     volumes: ["cadenza-data:/data"]
     depends_on:

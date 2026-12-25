@@ -37,6 +37,8 @@
 #   CADENZA_SKIP_CHECKSUM=1            install without verifying checksums.txt or its signature (not recommended)
 #   CADENZA_SKIP_SIGNATURE=1           install without checking who signed the release (not recommended)
 #   CADENZA_CONFIG_DIR                 where the settings file goes (default ~/.config/cadenza-server)
+#   CADENZA_UPDATE_CHECK=off           no daily question for the newest version; saved in the settings, like
+#                                      DO_NOT_TRACK=1 (https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)
 #
 # Everything runs inside main(), called on the last line, so a download cut off
 # mid-transfer executes nothing.
@@ -53,7 +55,7 @@ err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
 
 main() {
   unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
-  db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
+  db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0 new_server=0
   set_db=0 set_storage=0 set_data=0 set_url=0
   version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down=""
 
@@ -101,6 +103,8 @@ main() {
     keep=1
     [ ! -e "$install_dir/$BINARY" ] || upgrading=1
   fi
+  # Settings alone can be from a person who wrote them before the first install.
+  if [ ! -f "$env_file" ] || [ ! -e "$install_dir/$BINARY" ]; then new_server=1; fi
   [ "$upgrading" = 1 ] && info "Updating cadenza-server. The new version updates the database when it starts; back it up first if you have not: cadenza-server backup <file> (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
   # Settings are asked for and checked first, so a wrong one installs nothing.
   if [ "$set_data" = 1 ]; then
@@ -125,6 +129,8 @@ main() {
   else
     write_env
   fi
+  keep_update_check
+  [ "$new_server" = 0 ] || say_update_check
 
   if [ -z "$service" ] && [ "$upgrading" = 1 ] && has_service; then
     service=1
@@ -491,6 +497,34 @@ write_env() {
   umask "$old_umask"
   mv "$env_file.tmp" "$env_file"
   info "Wrote $env_file."
+}
+
+# keep_update_check saves what this shell says about the update check: the
+# service does not have the shell's variables.
+keep_update_check() {
+  for name in CADENZA_UPDATE_CHECK DO_NOT_TRACK; do
+    eval "value=\${$name:-}"
+    case "$value" in ""|"$(saved "$name")") continue ;; esac
+    old_umask=$(umask)
+    umask 077
+    {
+      grep -v "^$name=" "$env_file" || true
+      env_line "$name" "$value"
+    } >"$env_file.tmp"
+    umask "$old_umask"
+    mv "$env_file.tmp" "$env_file"
+    info "Saved $name=$value in $env_file."
+  done
+}
+
+# say_update_check tells about the update check before a new server starts,
+# unless it is off or the release is from before it.
+say_update_check() {
+  case "$(saved DO_NOT_TRACK)" in ""|0|false) ;; *) return 0 ;; esac
+  case "$(saved CADENZA_UPDATE_CHECK)" in ""|on) ;; *) return 0 ;; esac
+  ! newer_than 0.3.7-0 "$version" || return 0
+  info "Update check: when it first starts and then once a day, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  info "To turn it off now, press Ctrl-C, add the line CADENZA_UPDATE_CHECK=off to $env_file and run this again; later, use Admin → Server. What is sent: https://github.com/$REPO/blob/main/docs/update-check.md"
 }
 
 # service_data_dir is the saved data folder. An older installer kept a

@@ -13,6 +13,8 @@
 # under your data; edit it to change them.
 # Every other setting of your own goes in compose.override.yml, which the first
 # run also writes and updates never touch.
+# CADENZA_UPDATE_CHECK=off or DO_NOT_TRACK=1 in front of ./up.sh turns the
+# daily update check off, from the first start; .env keeps it.
 # Then it runs `docker compose up -d --wait` with the chosen stack.
 # .env pins the release, so `docker compose pull` alone keeps it; `update`
 # moves the pin.
@@ -22,7 +24,7 @@ own=compose.override.yml
 
 main() {
   case "${1:-}" in
-    -h|--help) sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+    -h|--help) sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
   esac
   cd "$(dirname "$0")"
   touch .env
@@ -39,6 +41,13 @@ main() {
   esac
   command -v docker >/dev/null 2>&1 || { echo "error: Docker is not installed" >&2; exit 1; }
 
+  # A first run is one that has a value of its own still to write; any of them
+  # can be in .env before it, set by hand.
+  first=""
+  for name in COMPOSE_FILE CADENZA_PORT CADENZA_PUBLIC_URL; do
+    grep -q "^$name=" .env || first=1
+  done
+
   # Compose names containers and volumes after the project: a name of this
   # folder's own keeps `down -v` here away from another folder's data.
   set_default COMPOSE_PROJECT_NAME "cadenza-$stack-$(secret | cut -c1-6)"
@@ -51,7 +60,9 @@ main() {
     exit 1
   fi
   own_settings
+  keep_update_check
   grep -q '^CADENZA_VERSION=' .env || set_default CADENZA_VERSION "$(latest_version)"
+  [ -z "$first" ] || say_update_check
   set_port CADENZA_PORT
   ip=$(lan_ip)
   set_default CADENZA_PUBLIC_URL "http://$ip:$(get CADENZA_PORT)"
@@ -90,6 +101,8 @@ update() {
   fi
   old=$(get CADENZA_VERSION)
   check_version "$old" "$v"
+  stack=$(stack_file | sed 's/\.yml$//')
+  keep_update_check
   if grep -q '^CADENZA_VERSION=' .env; then
     edit_env -e "s/^CADENZA_VERSION=.*/CADENZA_VERSION=$v/"
   else
@@ -128,6 +141,37 @@ services:
       # CADENZA_SMTP_FROM: Cadenza <cadenza@example.com>
 YML
   chmod 600 "$own" # it may hold passwords
+}
+
+# keep_update_check saves what this shell says about the update check, so a
+# later run without it doesn't turn the check on. A stack file from before the
+# check does not pass it to the server, so it stops there, unless another file
+# Compose reads does.
+keep_update_check() {
+  for name in CADENZA_UPDATE_CHECK DO_NOT_TRACK; do
+    value=""
+    eval "value=\${$name:-}"
+    if [ -n "$value" ] && [ "$value" != "$(get "$name")" ]; then
+      printf '%s=%s\n' "$name" "$value" >>.env
+      edit_env -e "\$!{/^$name=/d;}" # the lines from before
+    fi
+    # shellcheck disable=SC2046 # one word per file
+    if [ -n "$(get "$name")" ] && ! grep -q "$name" $(get COMPOSE_FILE | tr ':;' '  ') 2>/dev/null; then
+      echo "error: $stack.yml is older than the update check and does not pass $name to the server; add \"$name: '$(get "$name")'\" to environment: in $own, which COMPOSE_FILE in .env must name, and run this again" >&2
+      exit 1
+    fi
+  done
+}
+
+# say_update_check tells about the update check before a new server starts,
+# unless it is off or the release is from before it.
+say_update_check() {
+  case "$(get DO_NOT_TRACK)" in ""|0|false) ;; *) return 0 ;; esac
+  case "$(get CADENZA_UPDATE_CHECK)" in ""|on) ;; *) return 0 ;; esac
+  v=$(get CADENZA_VERSION)
+  if [ "$v" != latest ] && newer_than 0.3.7-0 "$v"; then return 0; fi
+  echo "Update check: when it first starts and then once a day, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  echo "To turn it off now, press Ctrl-C, add the line CADENZA_UPDATE_CHECK=off to $(pwd)/.env and run this again; later, use Admin → Server. What is sent: https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md"
 }
 
 # stack_file is the stack's own file: the first in COMPOSE_FILE.
