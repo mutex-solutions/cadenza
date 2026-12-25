@@ -52,6 +52,15 @@ describe("imports pointed at the files that hold the names", () => {
     expect(direct(code, here, known)).toBe(code);
   });
 
+  it("leave a text or a comment alone that shows an import on a line of its own", () => {
+    const line = `import { SourcesLibraryStore } from "${PACKAGE}";`;
+    const text = `const example = \`\n${line}\n\`;\n/*\n${line}\n*/\n`;
+    expect(direct(text, here, known)).toBe(text);
+    const both = direct(`${line}\n${text}`, here, known);
+    expect(both.startsWith('import { SourcesLibraryStore } from "../')).toBe(true);
+    expect(both.endsWith(`\n${text}`)).toBe(true);
+  });
+
   it("make everything new when the index changes: the kept result of a file names where a rule was", () => {
     const config = directImports({ cacheVersion: "1.0" });
     expect(config.cacheVersion).toMatch(/^1\.0:[0-9a-f]{64}$/);
