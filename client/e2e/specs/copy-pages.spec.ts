@@ -240,6 +240,38 @@ for (const def of templates.filter((d) => !asksOnly(d))) {
   });
 }
 
+test("a web page with buttons says on its copies that they work only in Cadenza", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const copies = async (title: string, html: string) => {
+    const file = await machine.file(session, "page.html", `<!doctype html><h1>${title}</h1>${html}`);
+    const { thread } = await machine.json<{ thread: string }>(session, ["post", "--new", "--title", title, file]);
+    const published = await owner.client.call("copy-publish", { params: { id: thread }, body: { host_id: hostId } });
+    const sent = await owner.client.call("copy-send", { params: { id: thread }, body: { to: "@bao" } });
+    await acceptAll();
+    return [new URL(published.link!, host.url).href, new URL(sent.link!, server.url).href];
+  };
+  const button = `<button onclick="this.textContent='Ran'">Press</button><script>document.body.append("Ran")</script>`;
+  const [scripted, plain] = [await copies("With a button", button), await copies("Only text", "<p>Read me</p>")];
+
+  const ctx = await browser.newContext();
+  await ctx.addCookies([{ name: sessionCookie, value: bao.token, url: server.url }]);
+  const page = await ctx.newPage();
+  const note = page.getByText("Parts of this page work only in Cadenza.");
+  const frame = page.frameLocator("#cz-view iframe");
+  for (const link of scripted) {
+    await page.goto(link);
+    await expect(note).toBeVisible();
+    await frame.getByRole("button", { name: "Press" }).click();
+    await expect(frame.locator("body")).not.toContainText("Ran");
+  }
+  for (const link of plain) {
+    await page.goto(link);
+    await expect(frame.getByText("Read me")).toBeVisible();
+    await expect(note).toHaveCount(0);
+  }
+  await ctx.close();
+});
+
 test("an open shared page drops the copy when it is taken back", async ({ browser }) => {
   const def = templates.find((d) => d.name === "progress")!;
   const out = await machine.json<{ thread: string }>(session, [

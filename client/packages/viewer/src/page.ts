@@ -4,6 +4,17 @@ import type { AttachmentView, PostViewer, ViewerOptions } from "./types.ts";
 
 type RenderPost = (container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions) => PostViewer;
 
+const RUNS = /^(|module|(text|application)\/(x-)?(java|ecma)script)$/i;
+
+/** Whether a webpage has scripts that run in the app, which loads none from elsewhere. */
+function hasScripts(html: string): boolean {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return (
+    [...doc.querySelectorAll("script:not([src])")].some((s) => RUNS.test(s.getAttribute("type")?.trim() ?? "") && s.textContent?.trim()) ||
+    [...doc.querySelectorAll("*")].some((el) => el.getAttributeNames().some((name) => name.startsWith("on") && name in el))
+  );
+}
+
 /**
  * Draws a copy's page (/p/ and /s/) with the app's viewer and returns whether it drew. The server's script-free
  * drawing (#cz-fallback) is removed only once the viewer has drawn, so a failure leaves it in place.
@@ -22,6 +33,8 @@ export function bootPage(doc: Document, renderPost: RenderPost): boolean {
     const viewer: PostViewer = renderPost(box, attachments, {
       resolveFile: (sha) => Promise.resolve(`${base}/files/${encodeURIComponent(sha)}`),
       document: doc,
+      // This page's policy keeps a webpage's scripts from running.
+      pageNote: (html) => (hasScripts(html) ? "Parts of this page work only in Cadenza." : undefined),
       ...(pages ? { pages: pages.host } : {}),
     });
   } catch {

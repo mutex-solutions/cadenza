@@ -99,7 +99,8 @@ setup call, and the web app's unit tests cover the checkbox.
 `scripts/e2e-together.sh [playwright args]` runs `client/e2e/src/together`: every case has a server of its own, two
 paired computers with an agent each (the real CLI), and two browsers of the owner, each signed in for itself. Each
 case runs on SQLite and on Postgres. The script starts Postgres in a container that is gone at the end, and fetches
-the CLIs of v0.3.1 and v0.3.3 once, checked against the sums in it.
+the CLIs of v0.3.1 and v0.3.3 once, checked against the sums in it. It runs nightly on main
+(`.github/workflows/e2e-together.yml`; a failure opens an issue) and before a new minor (RELEASING.md).
 
 ```sh
 scripts/e2e-together.sh                                          # everything, about a minute after the build

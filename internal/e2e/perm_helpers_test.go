@@ -31,8 +31,7 @@ import (
 // obj is a JSON object as sent or received.
 type obj = map[string]any
 
-// Features a rule may need. The first three are named by the server; the
-// others are found by asking it.
+// Features a rule may need, as the server names them.
 const (
 	fEditing    = "editing"
 	fQuestions  = "questions"
@@ -147,19 +146,9 @@ func (s *system) refused(what string, code int, out obj, want ...int) obj {
 	return out
 }
 
-// has reports whether the server has a feature.
+// has reports whether the server names a feature.
 func (s *system) has(feature string) bool {
 	s.t.Helper()
-	switch feature {
-	case fArchive:
-		_, ok := s.must(s.owner, "GET", "/api/v1/retention", nil)["agents_archive_others"]
-		return ok
-	case fPages:
-		key := s.session(s.pair("probe"), "probe")
-		code, _ := s.do(key, "POST", "/api/v1/posts", obj{"title": "Probe", "retry_id": "probe",
-			"attachments": []obj{{"template": "@pages", "version": 1, "data": obj{"$pages": []obj{}}}}})
-		return code != http.StatusNotFound
-	}
 	list, _ := s.must("", "GET", "/api/v1/version", nil)["features"].([]any)
 	return slices.Contains(list, any(feature))
 }

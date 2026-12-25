@@ -99,6 +99,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-toolbar{display:flex;justify-content:flex-end;padding:6px;border-bottom:1px solid var(--_line);background:var(--_surface)}
 .cz-frame-wrap{height:70vh}
 .cz-frame-wrap iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.cz-webpage>.cz-note{margin:0;padding:8px 12px;border-top:1px solid var(--_line)}
 .cz-webpage.cz-fullscreen{position:fixed;inset:0;z-index:1000;border-radius:0;display:flex;flex-direction:column}
 .cz-webpage.cz-fullscreen .cz-frame-wrap{flex:1;height:auto}
 .cz-overlay{position:absolute;inset:0;display:none;cursor:crosshair}

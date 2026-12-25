@@ -106,6 +106,8 @@ export interface ViewerOptions {
    * host's own policy blocks inline scripts; default: a srcdoc frame, which inherits the host's policy.
    */
   pageFrame?: string;
+  /** A line to show under a webpage, given its HTML. */
+  pageNote?: (html: string) => string | undefined;
   /** Opens a link or file. Default: window.open(url, "_blank", "noopener,noreferrer"). */
   openLink?: (url: string) => void;
   /** Called when a comment marker is tapped. */

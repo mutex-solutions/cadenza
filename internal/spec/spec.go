@@ -201,11 +201,17 @@ const (
 	// FeatureAgentPublishing: agent-publishing, agent-publishing-seen and
 	// agent-links; reading then includes publishing where that is on.
 	FeatureAgentPublishing = "agent-publishing"
+	// FeaturePages: a post can have pages ($pages, the @pages template).
+	FeaturePages = "pages"
+	// FeatureAgentArchive: agents archive their own work, and other agents'
+	// where the owner allows it (agents_archive_others in retention).
+	FeatureAgentArchive = "agent-archive"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
-	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing}
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
+		FeaturePages, FeatureAgentArchive}
 }
 
 // Discovery is whether the server announces itself on the local network.

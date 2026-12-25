@@ -51,6 +51,11 @@ describe("DataSection", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("has no such switch on a server that can't do it", async () => {
+    await show("member");
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
   it("turns the switch back when saving fails", async () => {
     await show("member", new Error("not saved"), { agents_archive_others: false });
     await fireEvent.press(screen.getByRole("switch"));

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost } from "./core.ts";
 import { RECENT_KEY, parseRecent } from "@cadenza/app-state";
 import { bootPage, rememberPage, watchPage } from "./page.ts";
 import { setLazyLoaders } from "./lazy.ts";
 import { openPages } from "./lazy/pages.ts";
 import { pagedView } from "./test/fixtures.ts";
+import { flush, installIO, options } from "./test/setup.ts";
 
 function page(post: unknown): void {
   document.body.innerHTML =
@@ -78,6 +79,61 @@ describe("bootPage", () => {
   it("does nothing on a page without a post", () => {
     document.body.innerHTML = "<p>Sign in</p>";
     expect(bootPage(document, renderPost)).toBe(false);
+  });
+});
+
+// The page's policy runs no scripts of an agent's web page, here or at /s/.
+describe("a web page on a copy's page", () => {
+  const still = "Parts of this page work only in Cadenza.";
+  const file = { sha256: "f".repeat(64), name: "report.html", type: "text/html", size: 1 };
+  const draw = async (html: string, post: unknown = [{ index: 0, file }]) => {
+    installIO(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(html)),
+    );
+    page(post);
+    bootPage(document, renderPost);
+    await flush();
+    await flush();
+    expect(document.querySelector("iframe")).not.toBeNull();
+    return [...document.querySelectorAll(".cz-webpage .cz-note")].map((n) => n.textContent);
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["an inline script", "<button>Go</button><script>go()</script>"],
+    ["a module", '<script type="module">go()</script>'],
+    ["a script with its type", '<script type="Text/JavaScript">go()</script>'],
+    ["a handler on a button", '<button onclick="go()">Go</button>'],
+  ])("says that buttons work only in Cadenza for %s", async (_what, html) => {
+    expect(await draw(html)).toEqual([still]);
+  });
+
+  it("says so in a template's part too", async () => {
+    const slots = [{ name: "demo", block: "webpage", label: "Demo", value: { file } }];
+    expect(await draw("<script>go()</script>", [{ index: 0, template: "t", data: { template: "t", slots } }])).toEqual([still]);
+  });
+
+  it.each([
+    ["no script", "<h1>Report</h1><p>Only text</p>"],
+    ["a script only in its words", "<pre>&lt;script&gt;go()&lt;/script&gt; onclick</pre><!-- <script>go()</script> -->"],
+    ["data in a script element", '<script type="application/json">{"a":1}</script>'],
+    ["an empty script", "<script> </script>"],
+    ["a script from elsewhere, which Cadenza doesn't load either", '<script src="https://cdn.test/a.js"></script>'],
+    ["an attribute that only starts like a handler", '<p one="1">Hi</p>'],
+  ])("says nothing for a page with %s", async (_what, html) => {
+    expect(await draw(html)).toEqual([]);
+  });
+
+  it("says nothing in the apps, where the scripts run", async () => {
+    const el = document.createElement("div");
+    installIO(true);
+    renderPost(el, [{ index: 0, file }], options({ fetchText: async () => "<script>go()</script>" }));
+    await flush();
+    await flush();
+    expect(el.querySelector("iframe")).not.toBeNull();
+    expect(el.textContent).not.toContain(still);
   });
 });
 

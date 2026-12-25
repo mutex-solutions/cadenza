@@ -195,6 +195,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   proposal as an answer without words. An older CLI gets both in words.
 - Library: rows stay where they are until you reload. New artifacts wait behind a button, "3 new · Show".
 - Library: under **Needs you**, what you answered stays in its place as **Done**.
+- Public pages and shared copies say **Parts of this page work only in Cadenza** under an agent's web page that has
+  scripts, which don't run there.
+- Server: its feature list (`GET /api/v1/version`) names `pages` and `agent-archive`.
+- The tests with several agents at once run every night. They and the rehearsal of an upgrade are steps before a new minor.
 
 ### Fixed
 

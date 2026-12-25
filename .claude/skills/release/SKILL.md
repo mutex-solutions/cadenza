@@ -117,14 +117,23 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 2. Make the branch, after the yes: `git push origin origin/main:refs/heads/release/v0.4`
 3. Right away, move `main` on with a pull request: `version` and `runtimeVersion` both `0.5.0`, and a new section in
    `CHANGELOG.md`. `main` never waits for the release.
-4. Tag a candidate, `v0.4.0-rc.1`, from the branch: steps 5 and 6 above. It goes to testers only. Fixes go to `main`
+4. Rehearse it on Linux with Docker, with the release branch checked out: before the first candidate, and again on the
+   commit that becomes `v0.4.0`. Both must end without an error. If one doesn't, tell your human and don't tag:
+
+   ```sh
+   scripts/e2e-together.sh        # several agents, browsers and CLIs on one server
+   scripts/upgrade-rehearsal.sh   # a used server of the last release, upgraded to this commit
+   ```
+
+   The second one upgrades from the release named at its top: set the last one first (`tools/rehearsal/README.md`).
+5. Tag a candidate, `v0.4.0-rc.1`, from the branch: steps 5 and 6 above. It goes to testers only. Fixes go to `main`
    and are picked, then `-rc.2`. Until `v0.4.0` is out, native changes and migrations may still be picked; pick
    migrations in the order they have on `main`.
-5. Tag `v0.4.0` the same way. The hosted server migrates its database as it updates and can't go back: make sure
+6. Tag `v0.4.0` the same way. The hosted server migrates its database as it updates and can't go back: make sure
    there is a fresh backup first.
-6. Your human submits the store builds (TestFlight build to App Review, Play track to production).
-7. While the stores review, phones are still on v0.3: keep fixing `release/v0.3` for serious bugs only.
-8. When the stores have released v0.4, run the OTA for its newest patch, if there is one, and **end v0.3**: no more
+7. Your human submits the store builds (TestFlight build to App Review, Play track to production).
+8. While the stores review, phones are still on v0.3: keep fixing `release/v0.3` for serious bugs only.
+9. When the stores have released v0.4, run the OTA for its newest patch, if there is one, and **end v0.3**: no more
    picks or tags. The branch stays as history.
 
 ## When something is wrong

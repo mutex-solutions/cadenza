@@ -1,14 +1,16 @@
 #!/bin/sh
-# Acts on a finished nightly run of macos.yml: starts it again when no macOS
+# Acts on a finished nightly run of a workflow: starts it again when no
 # runner was free, opens or updates the issue when it failed or could not be
 # started again, and closes the issue when it passed.
 #
 #   scripts/nightly-report.sh <jobs.json>
 #
 # Needs gh, Go, GH_REPO, ATTEMPT (from 1), RUN_URL, GITHUB_SHA and GITHUB_REF_NAME.
+# WORKFLOW and TITLE name the workflow and its issue; without them, macos.yml's.
 set -eu
 jobs="${1:?usage: scripts/nightly-report.sh <jobs.json>}"
-title="Nightly macOS and iOS run failed"
+workflow=${WORKFLOW:-macos.yml}
+title=${TITLE:-Nightly macOS and iOS run failed}
 details=$(mktemp)
 trap 'rm -f "$details"' EXIT
 
@@ -17,7 +19,7 @@ echo "$verdict"
 cat "$details"
 
 if [ "$verdict" = verdict=retry ]; then
-  if gh workflow run macos.yml --ref "$GITHUB_REF_NAME" -f attempt="$((ATTEMPT + 1))"; then exit 0; fi
+  if gh workflow run "$workflow" --ref "$GITHUB_REF_NAME" -f attempt="$((ATTEMPT + 1))"; then exit 0; fi
   # No later attempt will report this night, so the issue has to.
   echo "- It could not be started again." >>"$details"
 fi

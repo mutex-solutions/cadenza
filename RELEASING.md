@@ -39,8 +39,17 @@ request to its branch (`cadenza-check patch`):
    `X.Y.0`. If not, merge that first. A new `runtimeVersion` means new store builds; the Release workflow refuses a new minor without one.
 2. Make the branch: `git push origin origin/main:refs/heads/release/vX.Y`.
 3. Move `main` on at once, with a pull request that sets both versions to the next minor and starts its changelog section.
-4. Release candidates (`vX.Y.0-rc.1`) and then `vX.Y.0` from the branch, as below.
-5. Submit the store builds by hand (App Store Connect, Google Play Console).
+4. Before the first candidate, and again on the commit that becomes `vX.Y.0`, run these two on Linux with Docker, with the
+   release branch checked out. Both must end without an error; a tag waits until they do:
+
+   ```sh
+   scripts/e2e-together.sh        # several agents, browsers and CLIs on one server, also nightly on main
+   scripts/upgrade-rehearsal.sh   # a used server of the last release, upgraded to this commit
+   ```
+
+   Set the last release at the top of the second script first ([tools/rehearsal](tools/rehearsal/README.md#for-the-next-release)).
+5. Release candidates (`vX.Y.0-rc.1`) and then `vX.Y.0` from the branch, as below.
+6. Submit the store builds by hand (App Store Connect, Google Play Console).
 
 ## Cut a release
 

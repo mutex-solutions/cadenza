@@ -195,6 +195,8 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   passed on the tagged commit.
 - **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
   `cadenza-check patch`: a patch release has no native change to the phone app and no migration.
+- **Several agents at once** (`scripts/e2e-together.sh`) runs nightly on main and on demand, and reports a failed night
+  the same way.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
   surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). Other
   server changes are caught by the run on main.
