@@ -97,24 +97,19 @@ func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdoma
 		if !c.PublicOn(hostID) || c.Unfinished() {
 			continue
 		}
-		if c.ByAgent() {
-			state, err := s.renewLink(ctx, c, req, snap)
-			if err != nil {
-				return nil, err
-			}
-			down = down || state == LinkTakenDown
-			if state == LinkGone || state == LinkTakenDown {
-				continue
-			}
-			return c, nil
-		}
-		if owners != nil || !c.Shows(req.Version, req.Sync) {
+		if !c.ByAgent() && (owners != nil || !c.Shows(req.Version, req.Sync)) {
 			continue
 		}
-		switch s.pageState(ctx, c) {
-		case LinkTakenDown:
+		state, err := s.usable(ctx, c, req, snap)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case state == LinkTakenDown:
 			down = true
-		case LinkGone:
+		case state == LinkGone:
+		case c.ByAgent():
+			return c, nil
 		default:
 			owners = c
 		}
@@ -123,6 +118,15 @@ func (s *Service) agentLink(ctx context.Context, hostID string, req *sharingdoma
 		return nil, errTakenDown()
 	}
 	return owners, nil
+}
+
+// usable is the state of c's page; an agent's link is first made what req
+// asks for.
+func (s *Service) usable(ctx context.Context, c *sharingdomain.Sent, req *sharingdomain.PublishRequest, snap library.Snapshot) (LinkState, error) {
+	if c.ByAgent() {
+		return s.renewLink(ctx, c, req, snap)
+	}
+	return s.pageState(ctx, c), nil
 }
 
 // renewLink makes an agent's link what req asks for. LinkGone says that its
