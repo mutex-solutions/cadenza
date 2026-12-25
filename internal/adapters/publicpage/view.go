@@ -2,7 +2,6 @@ package publicpage
 
 import (
 	"fmt"
-	"html/template"
 	"net/url"
 	"regexp"
 	"strings"
@@ -12,14 +11,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// view is what page.html shows: a copy, or a message with an optional form.
+// view is what the page shows: a copy, or a message with an optional form.
 type view struct {
 	Title   string
-	Style   template.CSS
 	Copy    *sharing.Copy
 	By      string
 	Note    string
-	Summary template.HTML
+	Summary markup
 	Parts   []part
 	// Post is the attachments for the viewer script; Base is the page's
 	// path, under which it finds the copy's files.
@@ -68,7 +66,7 @@ type part struct {
 	Name  string
 	Href  string
 	Image bool
-	Slots template.HTML
+	Slots markup
 }
 
 // copyView lays out a copy from its readable content (sharing.Readable).
@@ -78,7 +76,7 @@ type part struct {
 // summary already shows is in neither.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
-	v := view{Copy: c, Note: note, By: byLine(c.Content.Author, c.SentBy), Summary: template.HTML(summary), Base: base} //nolint:gosec // rendered and sanitized here
+	v := view{Copy: c, Note: note, By: byLine(c.Content.Author, c.SentBy), Summary: markup(summary), Base: base}
 	for _, a := range content.Post.Attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			continue

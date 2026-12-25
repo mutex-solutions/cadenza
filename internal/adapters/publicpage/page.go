@@ -1,0 +1,96 @@
+package publicpage
+
+import (
+	"strconv"
+	"strings"
+)
+
+// pageHTML writes a view as the whole page. It is written by hand instead of
+// with html/template, which would keep every unused method of every library
+// in the server binary. Every value goes through the escaper of the place it
+// stands in (escape.go); testdata/page.html is the same page as a template,
+// and the tests compare the two byte for byte.
+func pageHTML(v view) string {
+	var b strings.Builder
+	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
+		"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
+		"<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"referrer\" content=\"same-origin\">\n" +
+		"<title>" + escText(v.Title) + " · Cadenza</title>\n<style>" + style + "</style>\n</head>\n<body>\n<main>")
+	if v.App != nil {
+		b.WriteString("\n<aside class=\"app\"><span>Have the Cadenza app?</span> " +
+			`<a class="open" href="` + escAddress(v.App.Open) + `">Open in Cadenza</a>`)
+		if v.App.Get != "" {
+			b.WriteString(` <a class="get" href="` + escLink(v.App.Get) + `" rel="noopener">Get the app</a>`)
+		}
+		b.WriteString("</aside>")
+	}
+	if v.Copy != nil {
+		writeCopy(&b, v)
+	} else {
+		writeMessage(&b, v)
+	}
+	if v.Report != "" || v.Remove != "" {
+		b.WriteString("\n<footer>")
+		if v.Report != "" {
+			b.WriteString(`<a href="` + escLink(v.Report) + `" rel="nofollow">Report this page</a>`)
+		}
+		if v.Remove != "" {
+			b.WriteString(` <a href="` + escLink(v.Remove) + `" rel="nofollow">Remove this page</a>`)
+		}
+		b.WriteString("\n</footer>")
+	}
+	b.WriteString("\n</main>\n</body>\n</html>\n")
+	return b.String()
+}
+
+// writeCopy writes a copy: its heading, the attachments as JSON for the
+// viewer script, and the same attachments drawn without script.
+func writeCopy(b *strings.Builder, v view) {
+	b.WriteString("\n<header>\n<p class=\"by\">" + escText(v.By) + "</p>\n<h1>" + escText(v.Copy.Content.Title) +
+		"</h1>\n<p class=\"meta\">Version " + strconv.Itoa(v.Copy.Content.Version) + " · " + escText(v.Note) + "</p>\n</header>")
+	if v.Summary != "" {
+		b.WriteString(`<section class="summary">` + string(v.Summary) + "</section>")
+	}
+	if len(v.Post) > 0 || v.Live != "" {
+		b.WriteString("\n<div id=\"cz-view\" data-base=\"" + escText(v.Base) + `"`)
+		if v.Live != "" {
+			b.WriteString(` data-copy="` + escText(v.Live) + `"`)
+		}
+		b.WriteString(" hidden></div>\n<script type=\"application/json\" id=\"cz-post\">" + scriptJSON(v.Post) + "</script>")
+	}
+	b.WriteString("\n<script src=\"/viewer/viewer-page.js\" defer></script>\n<div id=\"cz-fallback\">")
+	for _, p := range v.Parts {
+		b.WriteString("\n<section class=\"part\">")
+		switch {
+		case p.Image:
+			b.WriteString(`<img src="` + escLink(p.Href) + `" alt="` + escText(p.Name) + `">`)
+		case p.Href != "":
+			b.WriteString(`<p><a href="` + escLink(p.Href) + `" rel="noopener">` + escText(p.Name) + "</a></p>")
+		default:
+			b.WriteString(string(p.Slots))
+		}
+		b.WriteString("\n</section>")
+	}
+	b.WriteString("\n</div>")
+}
+
+// writeMessage writes a page that is not a copy: a title, a sentence, and
+// an optional link and one-button form.
+func writeMessage(b *strings.Builder, v view) {
+	b.WriteString("\n<h1>" + escText(v.Title) + "</h1>\n<p>" + escText(v.Message) + "</p>")
+	if v.Link != nil {
+		b.WriteString("\n<p><a href=\"" + escLink(v.Link.Href) + `">` + escText(v.Link.Text) + "</a></p>")
+	}
+	if f := v.Form; f != nil {
+		b.WriteString("\n<form method=\"post\" action=\"" + escLink(f.Action) + "\">\n" +
+			`<input type="hidden" name="token" value="` + escText(f.Token) + "\">\n" +
+			`<input type="hidden" name="csrf" value="` + escText(f.CSRF) + `">`)
+		if f.TurnstileKey != "" {
+			// html/template reads data-action as an address, so it is escaped as one.
+			b.WriteString("\n<div class=\"cf-turnstile\" data-sitekey=\"" + escText(f.TurnstileKey) + `" data-action="` + escLink(f.TurnstileAction) +
+				`" data-appearance="interaction-only" data-size="flexible" data-theme="auto" data-refresh-expired="auto"></div>` +
+				"\n<script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>")
+		}
+		b.WriteString("\n<button type=\"submit\">" + escText(f.Button) + "</button>\n</form>")
+	}
+}

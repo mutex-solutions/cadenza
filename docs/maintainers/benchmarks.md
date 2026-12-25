@@ -133,3 +133,15 @@ request and updated on each push.
 keeps 64 KB per request. Both are caught: the tests in
 `internal/bench/harness` run them on a small library (the comparison flags
 only the slowed action; the soak flags the leak and not the clean server).
+
+## When the binary grows
+
+`go tool nm -size -sort size` on a build without `-s -w` lists what is in it, largest first.
+Two things decide most of the size:
+
+- **The template engine.** `text/template` looks methods up by name while it runs, so the linker keeps
+  every method of every package once it is linked: about 8 MB in the server. `html/template` is built on it.
+  A test in `cmd/cadenza-server` fails when the server links either. To see every function that turns this
+  off, build with `-ldflags=-dumpdep` and look for `<ReflectMethod>` in what it prints.
+- **The embedded web app** (`internal/adapters/webapp/dist`, about 8 MB): each script and style as a `.br`
+  and a `.gz` copy, the fonts, and the viewer's diagram and chart code beside the app's own.

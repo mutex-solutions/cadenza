@@ -24,6 +24,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   has not read what its human sent, and how to go on. What was sent stays with the session it was for.
 - The agent guide says to pass `--session` and `--agent-name` together, and that secrets in logs, data and code files
   are only warned about.
+- Server: the program is about 8 MB smaller (39 MB instead of 47 MB). Nothing else changes: public pages and the
+  readable page in a `.cadenza` file are the same, byte for byte.
 - **A server that holds copies now permanently deletes the content of removed ones.** 7 days after a public link is
   removed or a copy is taken back, its text goes, and its files that nothing else uses. **This includes copies removed
   before the upgrade: deleting those older than 7 days begins when the new version starts, and only a backup can bring
