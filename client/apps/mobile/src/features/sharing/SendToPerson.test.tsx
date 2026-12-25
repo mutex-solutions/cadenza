@@ -92,6 +92,25 @@ describe("SendToPerson", () => {
     expect(calls[3]!.send_id).toBe(calls[1]!.send_id);
   });
 
+  it("says who got it and who didn't, also when the next person is typed while it sends", async () => {
+    const s = setup([], [], true);
+    const answer = s.client.call.getMockImplementation()!;
+    let open = () => {};
+    const gate = new Promise<void>((r) => (open = r));
+    s.client.call.mockImplementation(async (...call) => {
+      await gate;
+      return answer(...call);
+    });
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai, @bao,");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await fireEvent.changeText(screen.getByTestId("share-to"), "chi");
+    open();
+    await waitFor(() => expect(screen.getByTestId("share-error")).toHaveTextContent("Sent to @mai. Not sent to @bao: still in the field."));
+    await fireEvent.changeText(screen.getByTestId("share-to"), "chin");
+    expect(screen.queryByTestId("share-error")).toBeNull();
+  });
+
   it("says before sending when the list is over what is left", async () => {
     const s = setup([], [], false, HERE, { copies: 1, invites: 20 });
     await renderInApp(s.ui, s);

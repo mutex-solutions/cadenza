@@ -43,7 +43,7 @@ export function SendToPerson(props: {
   const { hosts, copies, left } = props.data;
   const [people] = useState(() => new PeopleList(readRecipient));
   const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
-  const [failed, setFailed] = useState("");
+  const [failed, setFailed] = useState({ line: "", typed: "" });
   const [chosen, setHostId] = useState("");
   const open = useRef(false);
   useEffect(() => {
@@ -57,7 +57,7 @@ export function SendToPerson(props: {
     const done = await sendCopies(client, people, { id: props.id, hostId, version: props.version });
     if (!done) return;
     props.onDone();
-    setFailed(copiesNotSentLine(done));
+    setFailed({ line: copiesNotSentLine(done), typed: people.getState().typed });
     if (!done.failed.length) toast(copiesSentLine(done));
     else if (!open.current) toast(copiesNotSentLine(done, true));
   }
@@ -80,9 +80,9 @@ export function SendToPerson(props: {
         {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
         <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
         {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
-        {failed && !busy && !typed ? (
+        {failed.line && !busy && (!typed || typed === failed.typed) ? (
           <Note tone="error" testID="share-error">
-            {failed}
+            {failed.line}
           </Note>
         ) : null}
       </View>
