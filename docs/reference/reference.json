@@ -244,7 +244,7 @@
     {
       "name": "artifacts",
       "usage": "artifacts",
-      "summary": "The open artifacts you can continue with --artifact.",
+      "summary": "Open artifacts you can continue with --artifact.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -252,7 +252,7 @@
     {
       "name": "list",
       "usage": "list",
-      "summary": "What exists at your access level, each marked read or ask. Never content.",
+      "summary": "What exists at your access level, marked read or ask. Never content.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -269,6 +269,10 @@
         },
         {
           "name": "timeout",
+          "value": true
+        },
+        {
+          "name": "before",
           "value": true
         },
         {
@@ -849,6 +853,12 @@
           "description": "the artifact's id from list, or its title"
         },
         {
+          "name": "decisions_before",
+          "type": "string",
+          "required": false,
+          "description": "the decisions_before of an earlier answer: gives the decisions before those"
+        },
+        {
           "name": "edit",
           "type": "boolean",
           "required": false,
@@ -1148,6 +1158,7 @@
       "guard": "artifact",
       "agent": true,
       "summary": "Read an artifact's published content, if the access level or a grant allows it.",
+      "query": "ArtifactQuery",
       "output": "ArtifactContent"
     },
     {

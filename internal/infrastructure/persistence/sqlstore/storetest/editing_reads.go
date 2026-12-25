@@ -90,7 +90,7 @@ func testPickedUp(t *testing.T, s Store) {
 	w := newEditWork(t, s, "Plan")
 	r := s.Library()
 	must(t, r.CreateQuestion(ctx, &library.Question{ID: "q_pick", Owner: owner, ThreadID: w.thread, PostID: w.post, SessionID: w.a.SessionID,
-		Text: "Ship?", Status: librarydomain.QuestionOpen, RetryID: "q_pick", CreatedAt: t0}))
+		Detail: library.QuestionDetail{Key: "ship"}, Text: "Ship?", Status: librarydomain.QuestionOpen, RetryID: "q_pick", CreatedAt: t0}))
 	for i, x := range []struct{ id, question, session string }{
 		{"r_1", "q_pick", w.a.SessionID}, {"r_2", "", w.a.SessionID}, {"r_3", "", "s_gone"}, {"r_unread", "", w.a.SessionID},
 	} {
@@ -110,25 +110,44 @@ func testPickedUp(t *testing.T, s Store) {
 func testPickedUpList(t *testing.T, s Store, w editWork, machine string) {
 	r := s.Library()
 	for _, c := range []struct {
-		o     kernel.OwnerID
-		limit int
-		want  string
-	}{{owner, 10, "r_1 r_2 r_3"}, {owner, 2, "r_2 r_3"}, {"o_2", 10, ""}} {
-		got, err := r.PickedUp(ctx, c.o, w.thread, c.limit)
+		o      kernel.OwnerID
+		before string
+		limit  int
+		want   string
+	}{
+		{owner, "", 10, "r_1 r_2 r_3"}, {owner, "", 2, "r_2 r_3"}, {"o_2", "", 10, ""},
+		{owner, "r_3", 10, "r_1 r_2"}, {owner, "r_3", 1, "r_2"}, {owner, "r_1", 10, ""},
+	} {
+		got, err := r.PickedUp(ctx, c.o, w.thread, c.before, c.limit)
 		must(t, err)
 		var ids []string
 		for _, p := range got {
 			ids = append(ids, p.ID)
 		}
 		if strings.Join(ids, " ") != c.want {
-			t.Fatalf("picked up for %s with limit %d: %v, want %s", c.o, c.limit, ids, c.want)
+			t.Fatalf("picked up for %s before %q with limit %d: %v, want %s", c.o, c.before, c.limit, ids, c.want)
 		}
 	}
-	got, err := r.PickedUp(ctx, owner, w.thread, 10)
+	// Only a reply that was picked up in this artifact, by this owner, starts a page.
+	for _, c := range []struct {
+		o      kernel.OwnerID
+		before string
+	}{{owner, "r_unread"}, {owner, "r_none"}, {"o_2", "r_3"}} {
+		if _, err := r.PickedUp(ctx, c.o, w.thread, c.before, 10); !kernel.Is(err, kernel.KindNotFound) {
+			t.Fatalf("a page before %s for %s: %v, want not found", c.before, c.o, err)
+		}
+	}
+	if _, err := r.PickedUp(ctx, owner, "t_other", "r_3", 10); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a page before another artifact's reply: %v, want not found", err)
+	}
+	got, err := r.PickedUp(ctx, owner, w.thread, "", 10)
 	must(t, err)
-	about := []string{got[0].Question, got[0].ForAgent, got[0].ForMachine, got[1].Question, got[2].ForAgent, got[2].ForMachine}
-	if want := []string{"Ship?", w.a.Agent, machine, "", "", ""}; !slices.Equal(about, want) || machine == "" {
-		t.Fatalf("the question, the agent and the computer it was for: %q, want %q", about, want)
+	about := []string{got[0].Question, got[0].Key, got[0].ForAgent, got[0].ForMachine, got[1].Question, got[1].Key, got[2].ForAgent, got[2].ForMachine}
+	if want := []string{"Ship?", "ship", w.a.Agent, machine, "", "", "", ""}; !slices.Equal(about, want) || machine == "" {
+		t.Fatalf("the question, its key, the agent and the computer it was for: %q, want %q", about, want)
+	}
+	if !got[0].Asked || got[1].Asked {
+		t.Fatalf("which replies answer a question: %t %t, want true false", got[0].Asked, got[1].Asked)
 	}
 }
 

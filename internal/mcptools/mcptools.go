@@ -141,11 +141,12 @@ type ArchiveArgs struct {
 
 // OpenArgs is the open tool's input.
 type OpenArgs struct {
-	HTML     bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
-	Artifact string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
-	Reason   string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
-	Edit     bool   `json:"edit,omitempty" jsonschema:"ask your human to let you add versions to it, not only read it"`
-	Seconds  int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
+	HTML            bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
+	Artifact        string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
+	Reason          string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
+	Edit            bool   `json:"edit,omitempty" jsonschema:"ask your human to let you add versions to it, not only read it"`
+	DecisionsBefore string `json:"decisions_before,omitempty" jsonschema:"the decisions_before of an earlier answer: gives the decisions before those"`
+	Seconds         int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
 }
 
 // Ask is what the tool's input asks Open for.

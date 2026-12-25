@@ -183,6 +183,9 @@ func TestAgentSendsFromALocalServer(t *testing.T) {
 	}
 	_, err := send()
 	wantKind(t, err, kernel.KindConflict, "nothing connected")
+	if fix := kernelFix(err); !strings.HasPrefix(fix, "ask your human to connect a Public source") {
+		t.Fatalf("an agent can't do this fix itself: %q", fix)
+	}
 	waiting(0)
 
 	team := connect(t, svc, f.ana, "Team", teamURL, "team")

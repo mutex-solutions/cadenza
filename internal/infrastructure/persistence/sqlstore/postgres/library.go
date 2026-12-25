@@ -320,9 +320,20 @@ func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID s
 }
 
 // PickedUp lists the latest limit replies of an artifact their agent picked
-// up, oldest first.
-func (r *repo) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]library.PickedUp, error) {
-	xs, err := r.q.PickedUpReplies(ctx, db.PickedUpRepliesParams{OwnerID: string(owner), ThreadID: threadID, RowLimit: int64(limit)})
+// up, oldest first, or of those before the reply with the id before.
+func (r *repo) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID, before string, limit int) ([]library.PickedUp, error) {
+	arg := db.PickedUpRepliesParams{OwnerID: string(owner), ThreadID: threadID, RowLimit: int64(limit)}
+	if before != "" {
+		at, err := r.q.GetReply(ctx, db.GetReplyParams{OwnerID: string(owner), ID: before})
+		if err := notFound(err, "reply"); err != nil {
+			return nil, err
+		}
+		if at.ThreadID != threadID || !at.DeliveredAt.Valid {
+			return nil, kernel.NotFound("reply %s was not picked up in this artifact", before)
+		}
+		arg.BeforeID, arg.BeforeSeq, arg.BeforeAt = at.ID, at.Seq, at.CreatedAt
+	}
+	xs, err := r.q.PickedUpReplies(ctx, arg)
 	if err != nil {
 		return nil, wrap(err, "list picked-up replies")
 	}
@@ -332,7 +343,12 @@ func (r *repo) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID stri
 		if err != nil {
 			return nil, err
 		}
-		out[len(xs)-1-i] = library.PickedUp{Reply: *rep, Question: x.QuestionText, ForAgent: x.ForAgent, ForMachine: x.ForMachine}
+		detail, err := fromJSON[library.QuestionDetail](x.QuestionDetails)
+		if err != nil {
+			return nil, kernel.Internal(err, "decode question details")
+		}
+		out[len(xs)-1-i] = library.PickedUp{Reply: *rep, Asked: x.Asked, Question: x.QuestionText, Key: detail.Key,
+			ForAgent: x.ForAgent, ForMachine: x.ForMachine}
 	}
 	return out, nil
 }

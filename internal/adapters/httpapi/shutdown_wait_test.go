@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -37,6 +38,9 @@ func TestStoppingServerAnswersHeldWaitsUnavailable(t *testing.T) {
 		code, e := w.home.call(t, "GET", path+"/wait?timeout=10", w.agent, nil, nil)
 		if code != http.StatusServiceUnavailable || e.Kind != string(kernel.KindUnavailable) {
 			t.Errorf("%s: %d %+v, want unavailable", path, code, e)
+		}
+		if !strings.Contains(e.Message, "a wait goes on once it is back") || e.Fix != "" {
+			t.Errorf("%s: %q, fix %q: the CLI waits on by itself, so nobody is told to do it", path, e.Message, e.Fix)
 		}
 	}
 }

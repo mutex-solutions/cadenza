@@ -155,6 +155,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id from list, or its title |
+| `decisions_before` | string | no | the decisions_before of an earlier answer: gives the decisions before those |
 | `edit` | boolean | no | ask your human to let you add versions to it, not only read it |
 | `html` | boolean | no | include rendered HTML alongside Markdown |
 | `reason` | string | no | why you need it, shown to your human if you must ask |

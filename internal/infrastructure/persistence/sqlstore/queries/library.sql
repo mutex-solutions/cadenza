@@ -198,13 +198,20 @@ SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.a
 -- name: PickedUpReplies :many
 -- The latest replies of an artifact their agent picked up, the latest first,
 -- each with the question it answers and the agent and computer it was for.
-SELECT sqlc.embed(r), CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
+-- With a before_id only those before that reply, which the three before_
+-- values name.
+SELECT sqlc.embed(r), CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(q.details, '') AS TEXT) AS question_details,
+  CAST(q.id IS NOT NULL AS BOOLEAN) AS asked, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
   CAST(COALESCE(m.name, '') AS TEXT) AS for_machine
 FROM replies r
 LEFT JOIN questions q ON q.id = r.question_id AND q.owner_id = r.owner_id
 LEFT JOIN agent_sessions s ON s.id = r.session_id AND s.owner_id = r.owner_id
 LEFT JOIN machines m ON m.id = s.machine_id AND m.owner_id = s.owner_id
 WHERE r.owner_id = sqlc.arg(owner_id) AND r.thread_id = sqlc.arg(thread_id) AND r.delivered_at IS NOT NULL
+  AND (CAST(sqlc.arg(before_id) AS TEXT) = ''
+    OR r.seq < CAST(sqlc.arg(before_seq) AS BIGINT)
+    OR (r.seq = CAST(sqlc.arg(before_seq) AS BIGINT) AND r.created_at < CAST(sqlc.arg(before_at) AS BIGINT))
+    OR (r.seq = CAST(sqlc.arg(before_seq) AS BIGINT) AND r.created_at = CAST(sqlc.arg(before_at) AS BIGINT) AND r.id < CAST(sqlc.arg(before_id) AS TEXT)))
 ORDER BY r.seq DESC, r.created_at DESC, r.id DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 

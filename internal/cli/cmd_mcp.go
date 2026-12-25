@@ -202,7 +202,7 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 		return nil, err
 	}
 	ask.Wait = wait
-	res, err := mcptools.OpenFor(ctx, newOpener(c, wait), ask)
+	res, err := mcptools.OpenFor(ctx, newOpener(c, wait, in.DecisionsBefore), ask)
 	if err != nil || res.Content == nil {
 		return res, err
 	}

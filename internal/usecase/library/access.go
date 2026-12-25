@@ -307,8 +307,9 @@ func entry(r ThreadRow, d permissiondomain.Decision) ArtifactEntry {
 }
 
 // ReadArtifact is a readable artifact's published content. Hidden or missing
-// is "not found"; listed but not readable answers "ask".
-func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (ArtifactContent, error) {
+// is "not found"; listed but not readable answers "ask". before is an earlier
+// answer's DecisionsBefore, "" for the latest decisions.
+func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) (ArtifactContent, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {
 		return ArtifactContent{}, err
@@ -340,7 +341,7 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (Artifac
 		out.Posts = append(out.Posts, pv)
 	}
 	if out.CanEdit {
-		if out.Decisions, err = s.decisions(ctx, a, t, posts); err != nil {
+		if out.Decisions, out.DecisionsBefore, err = s.decisions(ctx, a, t, posts, before); err != nil {
 			return ArtifactContent{}, err
 		}
 	}

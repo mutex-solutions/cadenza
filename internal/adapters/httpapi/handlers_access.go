@@ -16,7 +16,7 @@ func (a *API) accessHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.ArtifactListToSpec)(a.d.Library.Artifacts(r.Context(), actor(p))))
 		},
 		"artifact": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.ArtifactContentToSpec)(a.d.Library.ReadArtifact(r.Context(), actor(p), r.PathValue("id"))))
+			return respond(w)(specmap.Result(specmap.ArtifactContentToSpec)(a.d.Library.ReadArtifact(r.Context(), actor(p), r.PathValue("id"), r.URL.Query().Get("decisions_before"))))
 		},
 		"artifact-request":    a.artifactRequest,
 		"access-request-wait": a.requestWait,

@@ -112,8 +112,10 @@ type Repo interface {
 	// whether it is live as for SessionLiveSince, in one read.
 	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (made map[string]bool, live bool, err error)
 	// PickedUp lists the latest limit replies in an artifact that their agent
+	// picked up, or of those before the reply with the id before (NotFound
+	// when that is none of them);
 	// picked up, oldest first, in one read.
-	PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]PickedUp, error)
+	PickedUp(ctx context.Context, owner kernel.OwnerID, threadID, before string, limit int) ([]PickedUp, error)
 	// LeftUnread is what an empty inbox looks through, in one read: of the
 	// window latest changed artifacts on a's computer that are not archived,
 	// those another agent session made, the latest changed first.
@@ -187,11 +189,13 @@ type LeftCandidate struct {
 	OwnCwd, OwnRepo string
 }
 
-// PickedUp is a reply its agent picked up, with the question it answers and
-// the agent and computer it was for ("" when gone).
+// PickedUp is a reply its agent picked up, with the question it answers
+// (Asked: there is one), that question's key, and the agent and computer it
+// was for ("" when gone).
 type PickedUp struct {
 	Reply
-	Question, ForAgent, ForMachine string
+	Asked                               bool
+	Question, Key, ForAgent, ForMachine string
 }
 
 // ReadVersion is a version of an artifact a session knows.

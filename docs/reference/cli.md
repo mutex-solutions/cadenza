@@ -217,7 +217,7 @@ cadenza archive t_123
 cadenza artifacts
 ```
 
-The open artifacts you can continue with --artifact.
+Open artifacts you can continue with --artifact.
 
 ### list
 
@@ -225,7 +225,7 @@ The open artifacts you can continue with --artifact.
 cadenza list
 ```
 
-What exists at your access level, each marked read or ask. Never content.
+What exists at your access level, marked read or ask. Never content.
 
 ### open
 
@@ -245,6 +245,7 @@ cadenza open t_123 --reason "need the checkout copy rules"
 |---|---|
 | `--reason` | yes |
 | `--timeout` | yes |
+| `--before` | yes |
 | `--wait` | no |
 | `--html` | no |
 | `--edit` | no |

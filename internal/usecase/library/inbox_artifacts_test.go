@@ -52,9 +52,9 @@ func (s *perArtifactStore) ListQuestions(ctx context.Context, owner kernel.Owner
 	return s.Store.ListQuestions(ctx, owner, threadID)
 }
 
-func (s *perArtifactStore) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]library.PickedUp, error) {
+func (s *perArtifactStore) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID, before string, limit int) ([]library.PickedUp, error) {
 	s.picked++
-	return s.Store.PickedUp(ctx, owner, threadID, limit)
+	return s.Store.PickedUp(ctx, owner, threadID, before, limit)
 }
 
 func (s *perArtifactStore) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, archived bool, limit int) ([]library.ThreadRow, error) {
@@ -195,7 +195,7 @@ func TestAnArtifactsDecisionsAndItsAccessPanelReadOnce(t *testing.T) {
 	store := &perArtifactStore{Store: f.Store.Library()}
 	named := namedOnce{Sessions: f.Access}
 	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock, Sessions: &named, Permissions: f.Permission})
-	c, err := s.ReadArtifact(ctx, f.a, ask.ThreadID)
+	c, err := s.ReadArtifact(ctx, f.a, ask.ThreadID, "")
 	mustOK(t, err)
 	if len(c.Decisions) != 1 || c.Decisions[0].Question != "Go on?" || c.Decisions[0].Text != "yes" || c.Decisions[0].ForMachine != "vm-03" || !c.Decisions[0].Mine {
 		t.Fatalf("decisions: %+v", c.Decisions)

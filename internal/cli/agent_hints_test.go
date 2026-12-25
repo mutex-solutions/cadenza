@@ -13,7 +13,7 @@ import (
 func TestHelpSaysWhatAgentsHadToGuess(t *testing.T) {
 	h := newCLIHarness(t)
 	for command, wants := range map[string][]string{
-		"wait":  {"a post with questions (p_…)", "says answered, dismissed or withdrawn"},
+		"wait":  {"a post with questions (p_…)", "answered, dismissed, withdrawn or replaced"},
 		"share": {"Status invited"},
 		"post":  {`"page/block" when the post has pages`},
 		"ask":   {"page/block on pages"},
@@ -63,5 +63,23 @@ func TestAdviceFitsTheCommand(t *testing.T) {
 	w.as("other", "withdraw", "p_unknown")
 	if said := w.stderr.String(); strings.Contains(said, "uestion p_unknown") || !strings.Contains(said, "p_unknown is no question this session asked, nor a post it asked on") {
 		t.Errorf("withdraw: %s", said)
+	}
+}
+
+// Waiting on a post a newer version closed ends with exit 0 and the status
+// replaced, as wait --help says; on its question it is exit 4.
+func TestWaitOnAReplacedPost(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	page := w.writeFile("a.html", []byte("<p>x"))
+	first := w.mustRun("post", "--title", "Review", "--review", page)
+	w.mustRun("post", "--title", "Round 2", "--artifact", first["thread"].(string), page)
+	out, code := w.run("wait", first["post"].(string), "--timeout", "1s")
+	if code != 0 || !strings.Contains(out, `"status":"replaced"`) {
+		t.Errorf("the post: exit %d, %s", code, out)
+	}
+	out, code = w.run("wait", first["question"].(string), "--timeout", "1s")
+	if code != spec.ExitReplaced || !strings.Contains(out, "replaced_by") {
+		t.Errorf("the question: exit %d, %s", code, out)
 	}
 }

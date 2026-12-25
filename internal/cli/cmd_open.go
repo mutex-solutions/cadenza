@@ -54,7 +54,7 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	res, err := mcptools.OpenFor(ctx, newOpener(c, wait), mcptools.Ask{Ref: strings.Join(f.pos, " "), Reason: media.Redact(f.str("reason")),
+	res, err := mcptools.OpenFor(ctx, newOpener(c, wait, f.str("before")), mcptools.Ask{Ref: strings.Join(f.pos, " "), Reason: media.Redact(f.str("reason")),
 		Edit: f.bool("edit"), Wait: wait})
 	if err != nil {
 		return a.openFailed(err)
@@ -112,18 +112,20 @@ func (a *App) openFailed(err error) error {
 type cliOpener struct {
 	c        *client
 	deadline time.Time
+	// before is the decisions_before the agent passed.
+	before string
 }
 
 // newOpener is a cliOpener for an open that waits up to wait, if at all.
-func newOpener(c *client, wait time.Duration) cliOpener {
+func newOpener(c *client, wait time.Duration, before string) cliOpener {
 	if wait <= 0 {
-		return cliOpener{c: c}
+		return cliOpener{c: c, before: before}
 	}
-	return cliOpener{c: c, deadline: time.Now().Add(wait)}
+	return cliOpener{c: c, deadline: time.Now().Add(wait), before: before}
 }
 
-func (o cliOpener) call(ctx context.Context, name string, params map[string]string, in, out any) error {
-	call := func() error { return o.c.call(ctx, name, params, nil, in, out) }
+func (o cliOpener) call(ctx context.Context, name string, params map[string]string, query url.Values, in, out any) error {
+	call := func() error { return o.c.call(ctx, name, params, query, in, out) }
 	if o.deadline.IsZero() {
 		return call()
 	}
@@ -132,17 +134,21 @@ func (o cliOpener) call(ctx context.Context, name string, params map[string]stri
 
 func (o cliOpener) List(ctx context.Context) (spec.ArtifactList, error) {
 	var out spec.ArtifactList
-	return out, o.call(ctx, "artifacts", nil, nil, &out)
+	return out, o.call(ctx, "artifacts", nil, nil, nil, &out)
 }
 
 func (o cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
 	var out spec.ArtifactContent
-	return out, o.call(ctx, "artifact", map[string]string{"id": id}, nil, &out)
+	var q url.Values
+	if o.before != "" {
+		q = url.Values{"decisions_before": {o.before}}
+	}
+	return out, o.call(ctx, "artifact", map[string]string{"id": id}, q, nil, &out)
 }
 
 func (o cliOpener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
 	var out spec.OpenRequestOutput
-	return out, o.call(ctx, "artifact-request", map[string]string{"id": id}, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
+	return out, o.call(ctx, "artifact-request", map[string]string{"id": id}, nil, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
 }
 
 // RequestState waits for the owner's answer, one held call at a time,
@@ -184,7 +190,9 @@ type opened struct {
 	// your human already answered here: history, not a task.
 	CanEdit   bool            `json:"can_edit,omitempty"`
 	Decisions []spec.Decision `json:"decisions,omitempty"`
-	Next      string          `json:"next,omitempty"`
+	// DecisionsBefore gives the earlier ones: open --before.
+	DecisionsBefore string `json:"decisions_before,omitempty"`
+	Next            string `json:"next,omitempty"`
 }
 
 // showOpened saves the latest version's files under
@@ -193,7 +201,7 @@ type opened struct {
 // the version: one it could not be given in full was not seen.
 func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened, html bool) (opened, error) {
 	ct := res.Content
-	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: ct.CanEdit, Decisions: ct.Decisions, Next: res.Next}
+	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: ct.CanEdit, Decisions: ct.Decisions, DecisionsBefore: ct.DecisionsBefore, Next: res.Next}
 	if len(ct.Posts) == 0 {
 		return out, nil
 	}

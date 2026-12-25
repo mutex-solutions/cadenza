@@ -52,7 +52,7 @@ func TestAnAnswerGoesToWhoAsked(t *testing.T) {
 	eq(t, "the maker's answer as history", []any{d.ID, d.Mine, d.Text, d.Question, d.ForMachine}, []any{x.toMaker, false, "blue", "Blue?", "vm-03"})
 	// History is for those who write there.
 	reader := f.reader(t)
-	c, err := f.Library.ReadArtifact(ctx, reader, f.art)
+	c, err := f.Library.ReadArtifact(ctx, reader, f.art, "")
 	mustOK(t, err)
 	eq(t, "a reader", []any{c.Decisions == nil, c.CanEdit}, []any{true, false})
 	eq(t, "a reader's inbox", len(f.pickUp(t, reader)), 0)
@@ -110,7 +110,7 @@ func (f *together) askAndAnswer(t *testing.T) asked {
 // decisions are the owner's earlier decisions the editor reads, n of them.
 func (f *together) decisions(t *testing.T, n int) []library.Decision {
 	t.Helper()
-	c, err := f.Library.ReadArtifact(ctx, f.ed, f.art)
+	c, err := f.Library.ReadArtifact(ctx, f.ed, f.art, "")
 	if err != nil || len(c.Decisions) != n {
 		t.Fatalf("the editor reads %d decisions, want %d: %+v, %v", len(c.Decisions), n, c.Decisions, err)
 	}
