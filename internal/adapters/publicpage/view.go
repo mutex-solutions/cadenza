@@ -120,7 +120,11 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 		if isImage(f) {
 			return fmt.Sprintf(`<img src="%s" alt="%s">`, esc(href), alt)
 		}
-		return fmt.Sprintf(`<a href="%s" rel="noopener">%s</a>`, esc(href), esc(f.Name))
+		link := fmt.Sprintf(`<a href="%s" rel="noopener">%s</a>`, esc(href), esc(f.Name))
+		if media.KindOf(f.Type) == media.KindVideo { // the link saves it
+			return fmt.Sprintf(`<video src="%s" controls playsinline preload="metadata" aria-label="%s"></video> `, esc(href), esc(f.Name)) + link
+		}
+		return link
 	})
 	return out, placed
 }

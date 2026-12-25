@@ -245,6 +245,28 @@ describe("files", () => {
     expect(el.querySelector("video")!.getAttribute("src")).toMatch(/^https:\/\/files.test\//);
   });
 
+  it("a video downloads under its name, in the browser or through the app", async () => {
+    const saved: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(`${this.href} as ${this.download}`);
+    });
+    const web = options({ openLink: undefined });
+    const file = ref("./demo.mp4", "video/mp4");
+    const btn = renderAttachment({ index: 0, file }, web).querySelector<HTMLButtonElement>(".cz-video-wrap button")!;
+    expect(btn.textContent).toBe("Download");
+    expect(btn.getAttribute("aria-label")).toBe(`Download ${file.name}`);
+    btn.click();
+    await flush();
+    expect(web.resolveFile).toHaveBeenCalledWith(file.sha256, file.name);
+    expect(saved).toEqual([`https://files.test/${file.sha256} as ${file.name}`]);
+    click.mockRestore();
+
+    const phone = options();
+    renderAttachment({ index: 0, file }, phone).querySelector<HTMLButtonElement>(".cz-video-wrap button")!.click();
+    await flush();
+    expect(phone.openLink).toHaveBeenCalledWith(`https://files.test/${file.sha256}`);
+  });
+
   it("shows 'unavailable' when a file can't be resolved", async () => {
     const o = options({ resolveFile: vi.fn(async () => Promise.reject(new Error("down"))) });
     for (const f of [ref("./a.png", "image/webp"), ref("./v.mp4", "video/mp4"), ref("./p.html", "text/html")]) {
