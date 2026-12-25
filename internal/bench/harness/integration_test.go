@@ -178,3 +178,25 @@ func TestAsksOfAWholeRunStayUnderTheSessionLimit(t *testing.T) {
 		}
 	}
 }
+
+// For the load test every agent has loadThreads threads of its own, so a long
+// soak does not pile its versions onto a few.
+func TestEveryAgentHasThreadsForTheLoadTest(t *testing.T) {
+	s, err := open(t.Context(), smallOptions(t), Engine{Name: "sqlite"}, "threads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	if err := s.w.giveEveryAgentThreads(t.Context(), loadThreads); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for i, a := range s.w.agents {
+		for _, id := range a.threads {
+			seen[id] = true
+		}
+		if len(a.threads) < loadThreads || len(seen) < (i+1)*loadThreads {
+			t.Errorf("agent %d has %d threads, all agents so far %d different ones", i, len(a.threads), len(seen))
+		}
+	}
+}
