@@ -20,6 +20,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -62,10 +63,10 @@ type Env struct {
 // Start is the fake clock's start time.
 var Start = time.Date(2026, 11, 11, 9, 0, 0, 0, time.UTC)
 
-// New builds an Env with an empty database.
+// New builds an Env with an empty database, its schema copied from one migrated once (migrated).
 func New(t testing.TB) *Env {
 	t.Helper()
-	st, err := sqlite.Open(context.Background(), ":memory:")
+	st, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

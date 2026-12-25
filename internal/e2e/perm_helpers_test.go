@@ -26,6 +26,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 // obj is a JSON object as sent or received.
@@ -71,6 +72,8 @@ func startOn(t *testing.T, url string) *system {
 	if url != "" {
 		emptyPostgres(t, url)
 		env["CADENZA_DATABASE"] = url
+	} else {
+		migrated.File(t, filepath.Join(env["CADENZA_DATA_DIR"], "cadenza.db"))
 	}
 	cfg, err := app.LoadConfig(func(k string) string { return env[k] })
 	if err != nil {

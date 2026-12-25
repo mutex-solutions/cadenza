@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 type failingSettings struct{}
@@ -23,7 +24,7 @@ func (failingSettings) SetSetting(context.Context, string, string) error {
 
 func TestNewDiscoveryIsBestEffort(t *testing.T) {
 	ctx := context.Background()
-	st, err := sqlite.Open(ctx, ":memory:")
+	st, err := sqlite.OpenWrapped(ctx, ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

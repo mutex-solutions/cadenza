@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/hostclient"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -37,6 +39,7 @@ func splitServer(t *testing.T, more map[string]string) (*Server, *httptest.Serve
 	if err != nil {
 		t.Fatal(err)
 	}
+	migrated.File(t, filepath.Join(cfg.DataDir, "cadenza.db"))
 	s, err := New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
