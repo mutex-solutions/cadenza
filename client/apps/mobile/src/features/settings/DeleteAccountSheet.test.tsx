@@ -56,7 +56,7 @@ describe("DeleteAccountSheet", () => {
     expect(onClose).not.toHaveBeenCalled();
     await fireEvent.press(again);
     await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));
-    expect(sources.signOut).toHaveBeenCalledWith("home");
+    expect(sources.signOut).toHaveBeenCalledWith("home", true);
     expect(sources.remove).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });

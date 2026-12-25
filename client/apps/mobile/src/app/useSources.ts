@@ -42,7 +42,8 @@ export interface Sources {
   addSignedOut(url: string, name?: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
-  signOut(id: string): Promise<void>;
+  /** comingBack: to sign in again at once, so unsent words stay for the same person. */
+  signOut(id: string, comingBack?: boolean): Promise<void>;
   /** Calls f with each change on a source and the event and its kind, or neither when changes may have been missed; returns the unsubscribe. */
   onChange(f: (id: string, kind?: string, e?: ChangeEvent) => void): () => void;
 }
@@ -117,9 +118,9 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onR
       await persist(removeSource(saved?.sources ?? [], id));
       onRemoved?.(id);
     },
-    async signOut(id) {
+    async signOut(id, comingBack = false) {
       await endSignIn(id);
-      const gone = signedOut(id, false);
+      const gone = signedOut(id, comingBack);
       await forget(conns[id], diskOf(id));
       await gone;
     },

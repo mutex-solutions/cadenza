@@ -9,7 +9,7 @@ export function CommentDialog({ post, comment, onClose }: { post: PostView; comm
   const answers = useAnswers();
   const [keepAs] = useState(() => {
     if (!comment) return wordsKey.comment(post.id);
-    const key = `${comment.id}.edit`;
+    const key = wordsKey.edit(comment.id);
     // Something half changed the last time is there again.
     if (!answers.read(key).text) answers.keep(key, { text: comment.text, part: comment.part });
     return key;

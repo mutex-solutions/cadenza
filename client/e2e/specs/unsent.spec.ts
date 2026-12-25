@@ -41,8 +41,9 @@ const stored = (page: Page) =>
 const signOut = async (page: Page) => {
   await page.goto(`${a.server.url}/settings/server`);
   await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
-  const sure = page.getByRole("dialog").getByRole("button", { name: /Sign out/ });
-  await sure.click({ timeout: 1500 }).catch(() => undefined);
+  const question = page.getByRole("dialog", { name: "Sign out?" });
+  await expect(question).toContainText("Not sent yet: 1 answer and text in 1 canvas.");
+  await question.getByRole("button", { name: "Delete and sign out" }).click();
 };
 
 for (const look of LOOKS)

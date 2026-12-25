@@ -21,6 +21,8 @@ const kept = new KeptMap<Words>(unsentKey, parse);
 export const unsent = {
   read: (source: string, key: string): Words => kept.get(source, key) ?? NONE,
   keep: (source: string, key: string, words: Words): void => kept.set(source, key, Object.values(words).some(Boolean) ? words : undefined),
+  /** Everything written for a source and not sent. */
+  all: (source: string): [string, Words][] => kept.all(source),
   /** Resolves once the phone has none of them. */
   forget: (source: string): Promise<void> => kept.forget(source),
   /** Changes when a source's words are forgotten. */

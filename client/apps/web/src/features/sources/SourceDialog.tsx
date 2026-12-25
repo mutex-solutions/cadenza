@@ -3,6 +3,7 @@ import { useState } from "react";
 import { forgetSource } from "@cadenza/app-state";
 import { Button, Confirm, Dialog, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useAskSignOut, useLost } from "../../app/useAskSignOut.tsx";
 import type { SourceStatus } from "./sourceModel.ts";
 import { modeName, statusWord } from "./wording.ts";
 
@@ -20,10 +21,13 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
   const [value, setValue] = useState(name);
   const [error, setError] = useState<string>();
   const [confirm, setConfirm] = useState(false);
+  const signOut = useAskSignOut(() => sources.signOut(id).then(() => toaster.show(`Signed out of ${name}`)), { source: id, name });
+  const removing = useLost("Removing it", id);
   const local = id === "home";
   const out = status === "signed-out";
   const library = local ? homeLibrary : sources.scope(id)?.library;
   const machines = library?.getState().counts?.clients.filter((m) => m.key.startsWith("m:"));
+  if (signOut.question) return signOut.question;
   if (confirm)
     return (
       <Confirm
@@ -32,13 +36,14 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
         danger
         onClose={() => setConfirm(false)}
         onConfirm={async () => {
+          removing.check();
           await sources.remove(id);
           forgetSource(recent, id);
           toaster.show(`Removed ${name} from this device`);
           onClose();
         }}
       >
-        This signs you out of {host} here. Nothing on the server changes. CLIs paired there keep working.
+        This signs you out of {host} here. Nothing on the server changes. CLIs paired there keep working. {removing.lost}
       </Confirm>
     );
   return (
@@ -90,7 +95,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
                 Sign in again
               </Button>
             ) : (
-              <Button variant="link" onClick={() => void sources.signOut(id).then(() => toaster.show(`Signed out of ${name}`))}>
+              <Button variant="link" onClick={signOut.ask}>
                 Sign out
               </Button>
             )}
@@ -114,7 +119,13 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
         </div>
       )}
       {!local && (
-        <Button variant="link-danger" onClick={() => setConfirm(true)}>
+        <Button
+          variant="link-danger"
+          onClick={() => {
+            removing.look();
+            setConfirm(true);
+          }}
+        >
           Remove from this device
         </Button>
       )}

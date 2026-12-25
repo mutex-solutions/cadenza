@@ -361,6 +361,55 @@ describe("several sources in the library", () => {
   });
 });
 
+it("says what was not sent before leaving a source deletes it, and lets the person stay", async () => {
+  withWork();
+  const answer = "cadenza.unsent/work.example/answer/q_1";
+  localStorage.setItem(answer, JSON.stringify({ note: "Monday" }));
+  // Nothing of this one goes.
+  localStorage.setItem("cadenza.unsent/home/answer/q_2", JSON.stringify({ note: "Tuesday" }));
+  const { services } = makeServices(routes);
+  act(() => {
+    services.sources.setEnabled(true, "local");
+    services.sources.start();
+  });
+  renderWith(<SourcesSettings />, services);
+  fireEvent.click(await screen.findByRole("button", { name: /^Work/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove from this device" }));
+  expect(screen.getByText(/Not sent yet: 1 answer\. Removing it deletes it from this browser\.$/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  expect(screen.getByRole("dialog", { name: "Sign out of Work?" }).textContent).toContain("Not sent yet: 1 answer. Signing out deletes it");
+  fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+  expect(localStorage.getItem(answer)).not.toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
+  await screen.findByRole("button", { name: "Sign in again" });
+  expect(localStorage.getItem(answer)).toBeNull();
+  localStorage.removeItem("cadenza.unsent/home/answer/q_2");
+});
+
+it("does not remove a source with an answer written in another tab after the question opened", async () => {
+  withWork();
+  const { services } = makeServices(routes);
+  act(() => {
+    services.sources.setEnabled(true, "local");
+    services.sources.start();
+  });
+  renderWith(<SourcesSettings />, services);
+  fireEvent.click(await screen.findByRole("button", { name: /^Work/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove from this device" }));
+  expect(screen.queryByText(/Not sent yet/)).toBeNull();
+  const answer = "cadenza.unsent/work.example/answer/q_1";
+  localStorage.setItem(answer, JSON.stringify({ note: "Monday" }));
+  const remove = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Remove" })));
+  await remove();
+  expect(localStorage.getItem(answer)).not.toBeNull();
+  expect(screen.getByText(/Not sent yet: 1 answer\. Removing it deletes it from this browser\.$/)).toBeTruthy();
+  await remove();
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]));
+  expect(localStorage.getItem(answer)).toBeNull();
+});
+
 describe("a page opened by plain http on the network", () => {
   const LAN = { origin: "http://192.168.1.20:8080" };
   const said =

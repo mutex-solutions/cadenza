@@ -87,7 +87,7 @@ export function shellOf(
     add: jest.fn(async () => list[0]),
     rename: jest.fn(async (_id: string, _name: string) => undefined),
     remove: jest.fn(async (_id: string) => undefined),
-    signOut: jest.fn(async (_id: string) => undefined),
+    signOut: jest.fn(async (_id: string, _comingBack?: boolean) => undefined),
   };
   const store = {
     getDevice: jest.fn(async (_id: string) => null),

@@ -1,7 +1,7 @@
 // Where this browser keeps words that were not sent or saved yet, by source, so that they survive closing the tab. Every
 // tab shares them: a tab notices that they were forgotten by the source's mark (unsentWords.ts).
 import { read, write } from "./kept.ts";
-import { forgetWords, kept, OLD_ANSWERS, placeOf } from "./unsentWords.ts";
+import { forgetWords, kept, OLD_ANSWERS, placeOf, PREFIX } from "./unsentWords.ts";
 
 type Kind = "answer" | "draft";
 
@@ -20,6 +20,8 @@ export const words = {
     const prefix = nameOf(source, kind, "");
     return kept(prefix).map((k) => [k.slice(prefix.length), read(k) ?? ""]);
   },
+  /** The sources something may be kept for. */
+  sources: (): string[] => [...new Set(kept(PREFIX).map((k) => decodeURIComponent(k.slice(PREFIX.length).split("/")[0] ?? "")))],
 };
 
 /** What a tab opened before 0.3.5 holds of an answer. */

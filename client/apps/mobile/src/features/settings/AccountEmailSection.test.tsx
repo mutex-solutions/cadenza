@@ -73,7 +73,7 @@ describe("AccountEmailSection", () => {
     expect(await screen.findByText("Changing your email needs a sign-in from the last 10 minutes.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
     await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));
-    expect(sources.signOut).toHaveBeenCalledWith("home");
+    expect(sources.signOut).toHaveBeenCalledWith("home", true);
   });
 
   it("drops the waiting address once the app is back from opening its link", async () => {

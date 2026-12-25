@@ -254,6 +254,20 @@ describe("the queue", () => {
     expect(s.all.size).toBe(0);
   });
 
+  it("forgets a half changed comment when the comment is taken out, and no other", () => {
+    const s = store();
+    keepComment(s, "p1", { text: "Too long" });
+    keepComment(s, "p1", { text: "Fine" });
+    const [first, second] = commentsOf(s.read, "p1");
+    s.keep(`${first!.id}.edit`, { text: "Too long by half" });
+    s.keep(`${second!.id}.edit`, { text: "Fine, thanks" });
+    keepComment(s, "p1", { ...first!, text: "Shorter" });
+    expect(s.read(`${first!.id}.edit`).text).toBe("Too long by half");
+    dropComment(s, "p1", first!.id);
+    expect(s.read(`${first!.id}.edit`)).toEqual({});
+    expect(s.read(`${second!.id}.edit`).text).toBe("Fine, thanks");
+  });
+
   it("keeps the words begun on each part apart, holds the version for them, and points back to it", () => {
     const s = store();
     const read = (key: string) => s.read(key);

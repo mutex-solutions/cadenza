@@ -149,7 +149,6 @@ export const S = {
     removeQuestion: (name: string) => `Remove ${name} from this phone?`,
     signOutQuestion: (name: string) => `Sign out of ${name}?`,
     signOutNote: (name: string) => `${name} stays in your sources. Sign in again to see it.`,
-    staySignedIn: "Stay signed in",
     removeNote: (name: string, host?: string) =>
       host && host !== name ? `${name} is ${host}. Nothing on it changes.` : `Nothing on ${name} changes.`,
     removed: "Removed from this phone",
