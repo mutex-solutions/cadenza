@@ -31,7 +31,7 @@ func (p plainText) Write(b []byte) (int, error) {
 func (a *App) notice(msg string) {
 	if a.JSON {
 		b, _ := json.Marshal(map[string]string{"notice": msg})
-		fmt.Fprintln(a.Stderr, string(b))
+		fmt.Fprintln(jsonText{a.Stderr}, string(b))
 		return
 	}
 	fmt.Fprintf(a.errText(), "cadenza: %s\n", msg)

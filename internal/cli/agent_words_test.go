@@ -364,3 +364,28 @@ func TestLocalMCPDoneSaysWhatItMarked(t *testing.T) {
 		t.Fatalf("done %s, %v", raw, err)
 	}
 }
+
+// The JSON notice goes out like every other JSON line: a control character a
+// server put in its words reaches the terminal only as an escape.
+func TestNoticeEscapesControlCharacters(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	calls := 0
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls == 1 {
+			writeFakeError(w, http.StatusServiceUnavailable, "unavailable", "restarting \u009b2J", "")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered})
+	})
+	_, errOut, code := h.run("wait", "q_1", "--timeout", "60")
+	var notice map[string]string
+	if err := json.Unmarshal([]byte(errOut), &notice); err != nil || code != 0 || !strings.Contains(notice["notice"], "\u009b") {
+		t.Fatalf("stderr is not one JSON notice with the server's words: exit %d %q (%v)", code, errOut, err)
+	}
+	if strings.ContainsRune(errOut, '\u009b') {
+		t.Fatalf("a control character reached the terminal: %q", errOut)
+	}
+}
