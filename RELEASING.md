@@ -78,6 +78,10 @@ request to its branch (`cadenza-check patch`):
 
 - verifies the tag is on its release branch, that the phone app's versions fit it, and that CI and the macOS and iOS run
   passed on that commit,
+- pushes two images by digest, without a tag, and signs both with keyless Cosign:
+  - `ghcr.io/mutex-solutions/cadenza`, the server for `linux/amd64` and `linux/arm64` (`Dockerfile`);
+  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment, `linux/amd64` (`web.Dockerfile`;
+    its settings are in [deploy/hosted](deploy/hosted/README.md)),
 - builds the web app and embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `nodynamic` (never load a system libwebp). The server also uses `nopgxregisterdefaulttypes`:
@@ -90,12 +94,9 @@ request to its branch (`cadenza-check patch`):
   Docker Compose stacks, `up.sh` and their README from `deploy/compose`, which `install-docker.sh` downloads) and
   `checksums.txt` as a GitHub release; the newest stable `vX.Y.Z` is marked **Latest**, a tag with a suffix
   (`v1.2.3-rc.1`) is a pre-release,
-- pushes two images with the release tag, the server for `linux/amd64` and `linux/arm64`, the web app for
-  `linux/amd64`; `latest` moves only for the newest stable `vX.Y.Z`, prereleases and patches of an older line stay pinned to
-  their tag:
-  - `ghcr.io/mutex-solutions/cadenza`, the server (`Dockerfile`);
-  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment (`web.Dockerfile`; its settings
-    are in [deploy/hosted](deploy/hosted/README.md)),
+- tags the two signed digests with the release tag; `latest` moves only for the newest stable `vX.Y.Z`, prereleases and
+  patches of an older line stay pinned to their tag
+  ([how to check a signature](SECURITY.md#verify-a-container-image)),
 - regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set
   and this is the newest stable release.
 

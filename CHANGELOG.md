@@ -9,7 +9,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
   can dismiss it until the app starts again, and nothing is blocked.
-
+- The container images are signed. [How to check a signature](SECURITY.md#verify-a-container-image) before you run an
+  image.
 
 ### Changed
 
