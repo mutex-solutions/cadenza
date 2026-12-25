@@ -35,6 +35,7 @@ type PublishRequestView struct {
 	Sync       bool   `json:"sync,omitempty"`
 	Version    int    `json:"version,omitempty"`
 	Number     int    `json:"number,omitempty"`
+	Pages      int    `json:"pages,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 	Status     string `json:"status"`
 	CreatedAt  int64  `json:"created_at"`

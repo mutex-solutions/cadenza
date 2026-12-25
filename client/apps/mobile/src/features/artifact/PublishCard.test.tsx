@@ -109,6 +109,15 @@ describe("PublishCard", () => {
     expect(screen.getByText("Version 3 · Keeps up to date")).toBeTruthy();
   });
 
+  it("says how many pages go public, and nothing about pages without them", async () => {
+    const inApp = { client: fakeClient({}), shell: fakeShell() };
+    const view = await renderInApp(<PublishCard req={{ ...REQ, version: 2, pages: 5 }} onDone={jest.fn()} />, inApp);
+    expect(screen.getByText("All 5 pages are shared, also folded parts.")).toBeTruthy();
+    await view.unmount();
+    await renderInApp(<PublishCard req={{ ...REQ, version: 2 }} onDone={jest.fn()} />, inApp);
+    expect(screen.queryByText(/pages are shared/)).toBeNull();
+  });
+
   it("reads the request again when the server refuses the version it showed, and says why", async () => {
     const client = fakeClient({
       "publish-request-decide": () => {

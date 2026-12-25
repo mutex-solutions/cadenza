@@ -347,7 +347,7 @@ export {
   sharedLine,
   undoneLateLine,
 } from "./sharing/wording.ts";
-export { publishDecision, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
+export { publishDecision, publishPages, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,
   asksWhose,

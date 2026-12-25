@@ -10,6 +10,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -44,6 +45,25 @@ func TestRequestNamesItsVersionAndMode(t *testing.T) {
 	f.publish(t, f.artifact)
 	if got := f.waiting(t); got.Version != 2 {
 		t.Fatalf("after a new version the request shows version %d, want 2", got.Version)
+	}
+}
+
+// The request says how many pages Allow would send, for the version it names.
+func TestRequestCountsThePagesOfItsVersion(t *testing.T) {
+	f := setup(t)
+	f.ask(t, f.agent, "")
+	if got := f.waiting(t); got.Pages != 0 {
+		t.Fatalf("a version without pages counts %d", got.Pages)
+	}
+	pages := `{"$pages":[
+		{"id":"start","title":"Start","blocks":[{"block":"text","value":"Hello"}]},
+		{"id":"plan","title":"Plan","blocks":[{"block":"text","value":"One"}]},
+		{"id":"costs","title":"Costs","blocks":[{"block":"text","value":"Few"}]}]}`
+	_, err := f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Plan", ThreadID: f.artifact, RetryID: kernel.NewID("r"),
+		Attachments: []library.AttachmentInput{{File: &f.file}, {Template: template.LayoutName, Version: template.LayoutVersion, Data: []byte(pages)}}})
+	must(t, err)
+	if got := f.waiting(t); got.Version != 2 || got.Pages != 3 {
+		t.Fatalf("the request shows version %d with %d pages, want version 2 with 3", got.Version, got.Pages)
 	}
 }
 

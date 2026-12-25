@@ -422,25 +422,28 @@ func (s *Service) PublishRequests(ctx context.Context, owner kernel.OwnerID) (Pu
 			}
 		}
 		v := requestView(&reqs[i], host)
-		if v.Title, v.Version, v.Number, err = s.shown(ctx, &reqs[i]); err != nil {
+		snap, err := s.shown(ctx, &reqs[i])
+		if err != nil {
 			return PublishRequestList{}, err
 		}
+		v.Title, v.Version, v.Number, v.Pages = snap.Title, snap.Version, snap.Number, snap.PageCount()
 		out.Requests = append(out.Requests, v)
 	}
 	return out, nil
 }
 
-// shown is what a waiting request tells the owner about its artifact: the
-// title, and the version an allow would send, which is the latest, with its
-// number among the versions. All are empty once the artifact is gone. A request
-// whose copy is already going out keeps the version that was allowed.
-func (s *Service) shown(ctx context.Context, req *sharingdomain.PublishRequest) (title string, version, number int, err error) {
+// shown is the version of its artifact a waiting request tells the owner
+// about: the one an allow would send, which is the latest. It is empty once
+// the artifact is gone. A request whose copy is already going out keeps the
+// version that was allowed.
+func (s *Service) shown(ctx context.Context, req *sharingdomain.PublishRequest) (library.Snapshot, error) {
+	version := 0
 	if req.Status == sharingdomain.RequestPublishing {
 		version = req.Version
 	}
 	snap, err := s.d.Artifacts.Snapshot(ctx, req.Owner, req.ArtifactID, version)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return "", 0, 0, nil
+		return library.Snapshot{}, nil
 	}
-	return snap.Title, snap.Version, snap.Number, err
+	return snap, err
 }
