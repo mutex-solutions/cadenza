@@ -16,7 +16,9 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
-import { SourcePicker } from "../sources/SourcePicker";
+import { placesOf, startPlace } from "../../lib/newPlace";
+import { placeAnswered, useSavedPlace } from "../../native/newPlace";
+import { PlaceChoice } from "../place/PlaceChoice";
 import {
   fileLine,
   publishUpload,
@@ -85,13 +87,15 @@ type Choice = "owner" | "agents" | { machine: string };
 export function UploadSheet(props: { pending: PendingUpload | null; onClose: () => void; onDone: (source: string, id: string) => void }) {
   const { colors } = useTheme();
   const { sources, toast } = useShell();
-  const targets = (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn);
-  const [to, setTo] = useState<string | undefined>(targets[0]?.id);
-  // Sources can sign in after the sheet is set up (a file shared into a cold app): pick one once there is one.
-  const targetIds = targets.map((s) => s.id).join("\n");
-  useEffect(() => {
-    if (!to || !targetIds.split("\n").includes(to)) setTo(targetIds ? targetIds.split("\n")[0] : undefined);
-  }, [to, targetIds]);
+  const targets = placesOf(sources);
+  const saved = useSavedPlace(props.pending);
+  /** Where it goes without asking; none until the choice is read. */
+  const start = saved === undefined ? undefined : startPlace(sources, saved);
+  /** Picked for these files; when that source signs out, the sheet asks again rather than taking another. */
+  const [picked, setPicked] = useState<string>();
+  const [keep, setKeep] = useState(false);
+  const to = picked === undefined ? start : targets.find((s) => s.id === picked)?.id;
+  const asks = saved !== undefined && start === undefined;
   const [rows, setRows] = useState<Row[]>(() => rowsOf(props.pending));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -113,6 +117,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     setRows(rowsOf(props.pending));
     setTyped(null);
     setChoice("owner");
+    setPicked(undefined);
+    setKeep(false);
     setError("");
     retryId.current = uploadRetryId();
   }, [props.pending]);
@@ -210,6 +216,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
           throw new Error("Uploaded, but who can read it was not applied. Try again.");
         }
       }
+      if (asks) void placeAnswered(to, keep);
       toast(
         addedText(
           went.length,
@@ -280,7 +287,11 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       </View>
       {ok.length ? <Field label="Name" value={title} onChangeText={setTyped} testID="upload-title" /> : null}
       {ok.length > 1 ? <Note>These files become one upload, so they stay together.</Note> : null}
-      <SourcePicker label="To" sources={targets} value={to} onChange={setTo} />
+      {saved === undefined || !targets.length ? null : targets.length === 1 && to && !asks ? (
+        <Note testID="upload-to">{`To ${targets[0]?.name}`}</Note>
+      ) : (
+        <PlaceChoice label="To" places={targets} value={to} onChange={setPicked} asks={asks} keep={keep} onKeep={setKeep} />
+      )}
       {ok.length ? (
         <>
           <SectionLabel inSheet>{`Who can read ${n > 1 ? "them" : "it"}`}</SectionLabel>
@@ -307,7 +318,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
           {error}
         </Note>
       ) : null}
-      {!to ? <Note tone="error">Sign in to a source first (⋯ → Sources).</Note> : null}
+      {targets.length && saved !== undefined && !to ? <Note testID="upload-choose">Choose where it goes first.</Note> : null}
+      {!targets.length ? <Note tone="error">Sign in to a source first (⋯ → Sources).</Note> : null}
       {ok.length ? (
         <Button testID="upload-done" title="Done" kind="primary" busy={busy} disabled={!to} onPress={() => void done()} />
       ) : (

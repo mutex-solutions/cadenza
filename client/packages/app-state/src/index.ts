@@ -45,6 +45,7 @@ export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts
 export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftTexts.ts";
 export { openDraft } from "./artifact/openDraft.ts";
 export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
+export { moveDraft } from "./artifact/moveDraft.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export { followSessions } from "./artifact/followSessions.ts";

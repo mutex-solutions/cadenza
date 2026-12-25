@@ -4,12 +4,16 @@ import { useState } from "react";
 import { ApiError, uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { screenReaderProblems } from "../../test/a11y";
 import { ShellContext } from "../../app/shell";
 import { UploadSheet, type PendingUpload } from "./UploadSheet";
+import { ASK_AGAIN, placeOfSource } from "../../lib/newPlace";
+import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { publishUpload } from "./uploads";
 
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../native/files", () => ({ readFiles: jest.fn() }));
+jest.mock("../../native/newPlace", () => ({ useSavedPlace: jest.fn(), placeAnswered: jest.fn(async () => undefined) }));
 jest.mock("./uploads", () => ({ ...jest.requireActual<object>("./uploads"), publishUpload: jest.fn() }));
 
 const upload = jest.mocked(uploadFiles);
@@ -47,6 +51,8 @@ beforeEach(() => {
   upload.mockReset();
   read.mockReset();
   publish.mockReset();
+  jest.mocked(placeAnswered).mockClear();
+  jest.mocked(useSavedPlace).mockReturnValue("");
 });
 
 describe("UploadSheet", () => {
@@ -277,7 +283,7 @@ describe("UploadSheet", () => {
     expect(upload).not.toHaveBeenCalled();
   });
 
-  it("with several signed-in sources, picks where the files go", async () => {
+  it("with several signed-in sources, sends the files only to the one picked", async () => {
     const { shell, client } = shellWith([
       { id: "a", name: "Home", signedIn: true },
       { id: "b", name: "Work", signedIn: true },
@@ -288,7 +294,6 @@ describe("UploadSheet", () => {
     publish.mockResolvedValue({ artifact_id: "new2", rule: "owner", hidden: false });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
-    expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
     expect(screen.queryByRole("radio", { name: "Old" })).toBeNull();
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
     await screen.findByRole("radio", { name: "Agents on vm0" });
@@ -316,6 +321,7 @@ describe("UploadSheet", () => {
     const p = props();
     const pending = { files: [{ uri: "file:///d", name: "plan.dwg", type: "application/octet-stream", size: 9 }] };
     await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
+    await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
     await fireEvent.press(screen.getByTestId("upload-done"));
     expect(await screen.findByText("Home takes no drawings. Not uploaded.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
@@ -370,7 +376,7 @@ describe("UploadSheet", () => {
       { id: "192.168.1.5:9090", name: "Cadenza", signedIn: true },
     ]);
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
-    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
   });
 
@@ -394,35 +400,43 @@ describe("UploadSheet", () => {
     expect(screen.getByTestId("upload-done")).not.toBeDisabled();
   });
 
-  it("moves to another source when the chosen one signs out while the sheet is open", async () => {
-    const both = (a: boolean) =>
-      shellWith([
-        { id: "a", name: "Home", signedIn: a },
-        { id: "b", name: "Work", signedIn: true },
-      ]);
-    const before = both(true);
-    const after = both(false);
-    let signOut = () => undefined as void;
-    const p = props();
-    function Harness() {
-      const [shell, setShell] = useState(before.shell);
-      signOut = () => setShell(after.shell);
-      return (
-        <ShellContext.Provider value={shell}>
-          <UploadSheet pending={PENDING} {...p} />
-        </ShellContext.Provider>
-      );
-    }
-    read.mockResolvedValue([]);
-    upload.mockResolvedValue(REFS);
-    publish.mockResolvedValue({ artifact_id: "new9", rule: "owner", hidden: false });
-    await renderInApp(<Harness />, { shell: before.shell });
-    expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
-    await act(async () => signOut());
-    await fireEvent.press(screen.getByTestId("upload-done"));
-    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "new9"));
-    expect(upload).toHaveBeenCalledWith(after.client("b"), expect.anything());
-  });
+  it.each(["the default", "picked for this one"])(
+    "asks again, never taking another, when the source %s signs out while the sheet is open",
+    async (how) => {
+      const both = (a: boolean) =>
+        shellWith([
+          { id: "a", name: "Home", signedIn: a },
+          { id: "b", name: "Work", signedIn: true },
+        ]);
+      const before = both(true);
+      const after = both(false);
+      let signOut = () => undefined as void;
+      const p = props();
+      function Harness() {
+        const [shell, setShell] = useState(before.shell);
+        signOut = () => setShell(after.shell);
+        return (
+          <ShellContext.Provider value={shell}>
+            <UploadSheet pending={PENDING} {...p} />
+          </ShellContext.Provider>
+        );
+      }
+      read.mockResolvedValue([]);
+      upload.mockResolvedValue(REFS);
+      publish.mockResolvedValue({ artifact_id: "new9", rule: "owner", hidden: false });
+      if (how === "the default") jest.mocked(useSavedPlace).mockReturnValue(placeOfSource("a"));
+      await renderInApp(<Harness />, { shell: before.shell });
+      if (how !== "the default") await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
+      expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
+      await act(async () => signOut());
+      expect(screen.getByRole("radio", { name: "Work" })).not.toBeChecked();
+      expect(screen.getByTestId("upload-done")).toBeDisabled();
+      await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+      await fireEvent.press(screen.getByTestId("upload-done"));
+      await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "new9"));
+      expect(upload).toHaveBeenCalledWith(after.client("b"), expect.anything());
+    },
+  );
 
   it("offers every CLI paired with the source, and sends the one picked", async () => {
     const machine = (id: string, name: string) => ({ id, name, created_at: 0, last_seen_at: 0, sessions: 0 });
@@ -448,6 +462,7 @@ describe("UploadSheet", () => {
     ]);
     const work = { machines: [{ id: "m9", name: "work-pc", created_at: 0, last_seen_at: 0, sessions: 0 }] };
     client("b").call.mockImplementation(async () => work);
+    jest.mocked(useSavedPlace).mockReturnValue(placeOfSource("a"));
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
     await fireEvent.press(await screen.findByRole("radio", { name: "Agents on vm0" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
@@ -573,5 +588,86 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={{ files: [file] }} onClose={jest.fn()} onDone={jest.fn()} />, { shell });
     expect(screen.getByText("Couldn't be read. Not uploaded.")).toBeTruthy();
     expect(screen.getByText("Nothing here can be uploaded.")).toBeTruthy();
+  });
+});
+
+describe("where an upload goes", () => {
+  const TWO = [
+    { id: "a", name: "Home", signedIn: true },
+    { id: "b", name: "Work", signedIn: true },
+  ];
+  async function open(saved: string | undefined, sources = TWO) {
+    jest.mocked(useSavedPlace).mockReturnValue(saved);
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue([]);
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    const { shell } = shellWith(sources);
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    return p;
+  }
+  const done = () => fireEvent.press(screen.getByTestId("upload-done"));
+
+  it("is asked, with nothing picked, and asked again next time without the tick", async () => {
+    const p = await open("");
+    for (const name of ["Home", "Work"]) expect(screen.getByRole("radio", { name })).not.toBeChecked();
+    expect(screen.getByText("Choose where it goes first.")).toBeTruthy();
+    expect(screen.getByTestId("upload-done")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Don't ask again" })).not.toBeChecked();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    expect(screen.queryByText("Choose where it goes first.")).toBeNull();
+    await done();
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "n"));
+    expect(placeAnswered).toHaveBeenCalledWith("b", false);
+  });
+
+  it("is kept with the tick, once the upload is there", async () => {
+    const p = await open("");
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Don't ask again" }));
+    expect(placeAnswered).not.toHaveBeenCalled();
+    await done();
+    await waitFor(() => expect(p.onDone).toHaveBeenCalled());
+    expect(placeAnswered).toHaveBeenCalledWith("b", true);
+  });
+
+  it("starts at the default, and changing it is for this upload only", async () => {
+    const p = await open(placeOfSource("b"));
+    expect(screen.getByRole("radio", { name: "Work" })).toBeChecked();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
+    await done();
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n"));
+    expect(placeAnswered).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { gone: "removed", saved: ASK_AGAIN, others: [] },
+    { gone: "signed out", saved: placeOfSource("a"), others: [{ id: "a", name: "Home", signedIn: false }] },
+  ])("is asked when the default is $gone, and the tick can still be changed after choosing the one left", async ({ saved, others }) => {
+    const p = await open(saved, [...others, { id: "b", name: "Work", signedIn: true }]);
+    expect(screen.getByTestId("upload-done")).toBeDisabled();
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    const tick = () => fireEvent.press(screen.getByRole("checkbox", { name: "Don't ask again" }));
+    await tick();
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    await tick();
+    await done();
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "n"));
+    expect(placeAnswered).toHaveBeenCalledWith("b", false);
+  });
+
+  it("is shown, not asked, with one source", async () => {
+    await open("", [{ id: "a", name: "Home", signedIn: true }]);
+    expect(screen.getByText("To Home")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByTestId("upload-done")).not.toBeDisabled();
+  });
+
+  it("waits until the phone has read the choice", async () => {
+    await open(undefined);
+    expect(screen.queryByRole("radio", { name: "Home" })).toBeNull();
+    expect(screen.getByTestId("upload-done")).toBeDisabled();
   });
 });

@@ -75,6 +75,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const { folded, toggle } = useFolded();
   const { always, fold, showNew, forget } = useAlwaysShown(state, selected, toggle);
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
+  const [pulls, setPulls] = useState(0);
   const shares = useShareRequests();
   const { restore, list: seen } = useArchived();
   const { senders } = shares;
@@ -220,7 +221,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
               </Text>
             ) : null}
-            {props.sidebar || showingRecent ? null : <DraftRows now={view.now} />}
+            {props.sidebar || showingRecent ? null : <DraftRows now={view.now} again={pulls} />}
             {requests.length ? <ShareRequestsHead /> : null}
             {!view.query.trim() && shares.error && !offline.length ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
@@ -260,6 +261,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
               forget();
               void sources.library.refresh();
               shares.reload();
+              setPulls((n) => n + 1);
             }}
             colors={[colors.accent]}
             tintColor={colors.accent}

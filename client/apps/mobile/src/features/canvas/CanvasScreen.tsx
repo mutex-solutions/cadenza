@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { Image, Linking, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -14,9 +14,7 @@ import {
   wrapSelection,
   type DraftChoice,
   type Edit,
-  type MdBlock,
   type ReadersWatch,
-  type Span,
   readersLine,
 } from "@cadenza/app-state";
 import { uploadFiles, type Client, type UploadItem } from "@cadenza/app-transport";
@@ -25,12 +23,17 @@ import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
 import { pickPhotos } from "../../native/photos";
 import { MONO, SANS, useTheme } from "../../theme";
+import { AboveKeyboard } from "../../ui/AboveKeyboard";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
+import { useKeyboardCover } from "../../ui/useKeyboardHeight";
+import { CanvasPlace } from "./CanvasPlace";
+import { CanvasPreview } from "./CanvasPreview";
 import { useCanvasDraft } from "./useCanvasDraft";
+import { useCaretInView } from "./useCaretInView";
 
 type Mode = "write" | "preview";
 const MODES = [
@@ -56,6 +59,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const { client, sourceId, sync } = useApp();
   const { sources, nav, toast } = useShell();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardCover() > 0;
   const d = useCanvasDraft(
     { artifactId: props.artifactId, draftId: props.draftId },
     { onKept: (e) => toast(unsavedWords.later(e)), onShown: toast },
@@ -71,6 +75,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const watch = useRef<ReadersWatch>(undefined);
   const readOf = d.canvas;
   const body = useRef<ComponentRef<typeof TextInput>>(null);
+  const caret = useCaretInView(sel.end >= d.content.body.length);
 
   useEffect(() => {
     const w = watchReaders({ client, onChange: sync.onChange, artifactId: readOf }, setReaders);
@@ -135,7 +140,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
 
   const disabled = d.empty || busy || !!d.question || attaching > 0;
   return (
-    <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <AboveKeyboard>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
         <Pressable testID="canvas-cancel" accessibilityRole="button" onPress={() => void cancel()} style={styles.txtbtn}>
           <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
@@ -163,7 +168,8 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         </View>
       ) : null}
       {d.question ? <Question text={d.question} busy={busy} choose={(c) => void choose(c)} /> : null}
-      <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
+      <ScrollView {...caret.scroller} testID="canvas-scroll" contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
+        <CanvasPlace move={d.move} published={editing} disabled={!d.shown || busy || !!d.question || attaching > 0} onMoving={setBusy} />
         {d.shown ? (
           <TextInput
             key={`title${d.shown}`}
@@ -185,6 +191,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <TextInput
             key={`text${d.shown}`}
             ref={body}
+            {...caret.box}
             testID="canvas-body"
             accessibilityLabel="Text"
             multiline
@@ -199,13 +206,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             style={[styles.body, { color: colors.text, backgroundColor: colors.sheet, borderColor: colors.line }]}
           />
         ) : (
-          <View testID="canvas-preview" style={[styles.preview, { backgroundColor: colors.sheet, borderColor: colors.line }]}>
-            {d.content.body.trim() ? (
-              markdownBlocks(d.content.body, d.content.files).map((b, i) => <Block key={i} b={b} />)
-            ) : (
-              <Text style={[styles.para, { color: colors.muted }]}>Nothing to preview yet.</Text>
-            )}
-          </View>
+          <CanvasPreview content={d.content} />
         )}
         {d.content.files.length || attaching ? (
           <View style={styles.files}>
@@ -243,7 +244,12 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           ) : null}
         </View>
       </ScrollView>
-      <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
+      <View
+        style={[
+          styles.edbar,
+          { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: keyboard ? 8 : 8 + insets.bottom },
+        ]}
+      >
         {TOOLS.map((t) => (
           <Pressable
             key={t.label}
@@ -291,7 +297,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         onConfirm={() => nav({ type: "pop" })}
         onCancel={() => setUnsaved(false)}
       />
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 
@@ -333,99 +339,6 @@ function Question({ text, busy, choose }: { text: string; busy: boolean; choose:
   );
 }
 
-function PreviewFile({ block: { file, alt } }: { block: Extract<MdBlock, { kind: "file" }> }) {
-  const { files } = useApp();
-  const { colors } = useTheme();
-  const [uri, setUri] = useState("");
-  useEffect(() => {
-    let active = true;
-    void files.get(file.sha256).then(
-      (url) => {
-        if (active) setUri(url);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-    };
-  }, [files, file.sha256]);
-  if (!uri) return <Text style={{ color: colors.muted }}>{file.name}</Text>;
-  if (file.type.startsWith("image/"))
-    return <Image accessibilityLabel={alt} source={{ uri }} resizeMode="contain" style={{ width: "100%", height: 200 }} />;
-  return <LinkButton label={file.name} onPress={() => void Linking.openURL(uri)} />;
-}
-
-function Spans(props: { spans: Span[] }) {
-  return (
-    <>
-      {props.spans.map((s, i) => (
-        <Text
-          key={i}
-          style={[s.bold && { fontWeight: "700" }, s.italic && { fontStyle: "italic" }, s.code && { fontFamily: MONO, fontSize: 14 }]}
-        >
-          {s.text}
-        </Text>
-      ))}
-    </>
-  );
-}
-
-/** One block of the Preview, from @cadenza/app-state's small Markdown reader. */
-function Block(props: { b: MdBlock }) {
-  const { colors } = useTheme();
-  const b = props.b;
-  const c = { color: colors.text };
-  switch (b.kind) {
-    case "file":
-      return <PreviewFile key={b.file.sha256} block={b} />;
-    case "heading":
-      return (
-        <Text accessibilityRole="header" style={[styles.h, c, { fontSize: b.level === 1 ? 24 : b.level === 2 ? 20 : 17 }]}>
-          <Spans spans={b.spans} />
-        </Text>
-      );
-    case "list":
-      return (
-        <View style={styles.list}>
-          {b.items.map((it, i) => (
-            <Text key={i} style={[styles.para, c]}>
-              {b.ordered ? `${i + 1}. ` : "• "}
-              <Spans spans={it} />
-            </Text>
-          ))}
-        </View>
-      );
-    case "table":
-      return (
-        <View style={[styles.table, { borderColor: colors.lineStrong }]}>
-          {[b.head, ...b.rows].map((row, r) => (
-            <View key={r} style={[styles.tableRow, r === 0 && { backgroundColor: colors.sheet2 }]}>
-              {row.map((cell, k) => (
-                <Text key={k} style={[styles.tableCell, c, { borderColor: colors.lineStrong }, r === 0 && styles.tableHead]}>
-                  <Spans spans={cell} />
-                </Text>
-              ))}
-            </View>
-          ))}
-        </View>
-      );
-    case "quote":
-      return (
-        <Text style={[styles.para, styles.quote, { color: colors.text2, borderLeftColor: colors.lineStrong }]}>
-          <Spans spans={b.spans} />
-        </Text>
-      );
-    case "code":
-      return <Text style={[styles.code, c, { backgroundColor: colors.sheet2 }]}>{b.text}</Text>;
-    case "paragraph":
-      return (
-        <Text style={[styles.para, c]}>
-          <Spans spans={b.spans} />
-        </Text>
-      );
-  }
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   nav: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth },
@@ -446,16 +359,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 26,
   },
-  preview: { minHeight: 240, borderRadius: 14, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 16, gap: 10 },
-  h: { fontFamily: SANS, fontWeight: "700" },
   para: { fontFamily: SANS, fontSize: 16, lineHeight: 26 },
-  list: { gap: 4 },
-  quote: { borderLeftWidth: 2, paddingLeft: 10 },
-  table: { borderTopWidth: 1, borderLeftWidth: 1 },
-  tableRow: { flexDirection: "row" },
-  tableCell: { flex: 1, fontFamily: SANS, fontSize: 15, lineHeight: 22, padding: 6, borderRightWidth: 1, borderBottomWidth: 1 },
-  tableHead: { fontWeight: "600" },
-  code: { fontFamily: MONO, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 8 },
   files: { gap: 8 },
   lbl: { fontFamily: MONO, fontSize: 13, fontWeight: "600", marginTop: 4 },
   file: {

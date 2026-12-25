@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { shortAgo } from "@cadenza/app-state";
+import { shortAgo, sourceHint } from "@cadenza/app-state";
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
@@ -14,8 +14,11 @@ interface SourceDraft {
   draft: DraftSummary;
 }
 
-/** Drafts of new canvases on every signed-in source, newest first; a draft of a published canvas opens from the canvas. */
-function useNewDrafts(): SourceDraft[] {
+/**
+ * Drafts of new canvases on every signed-in source, newest first, loaded again when `again` changes; a draft of a
+ * published canvas opens from the canvas. A source that can't be reached keeps the ones it had.
+ */
+function useNewDrafts(again: number): SourceDraft[] {
   const { sources } = useShell();
   const conns = useMemo(() => sources.conns ?? {}, [sources.conns]);
   const [list, setList] = useState<SourceDraft[]>([]);
@@ -28,22 +31,37 @@ function useNewDrafts(): SourceDraft[] {
       ids.map((id) =>
         (conns[id]?.client.call("drafts") ?? Promise.resolve({ drafts: [] as DraftSummary[] })).then(
           (r) => (r?.drafts ?? []).filter((d) => !d.artifact_id).map((draft) => ({ sourceId: id, draft })),
-          () => [] as SourceDraft[],
+          () => id,
         ),
       ),
-    ).then((all) => live && setList(all.flat().sort((a, b) => b.draft.updated_at - a.draft.updated_at)));
+    ).then((all) => {
+      if (!live) return;
+      setList((had) =>
+        all
+          .flatMap((got) => (typeof got === "string" ? had.filter((d) => d.sourceId === got) : got))
+          .sort((a, b) => b.draft.updated_at - a.draft.updated_at),
+      );
+    });
     return () => {
       live = false;
     };
-  }, [conns, saves]);
+  }, [conns, saves, again]);
   return list;
 }
 
 /** A draft row at the top of the library: an unpublished new canvas; tap goes on writing. */
-export function DraftRows(props: { now: number }) {
+export function DraftRows(props: { now: number; again?: number }) {
   const { colors } = useTheme();
-  const { nav } = useShell();
-  const drafts = useNewDrafts();
+  const { nav, sources } = useShell();
+  const drafts = useNewDrafts(props.again ?? 0);
+  const list = sources.list ?? [];
+  /** With several sources, two drafts of the same name are told apart by where they are. */
+  const place = (id: string) => {
+    const s = list.length > 1 ? list.find((x) => x.id === id) : undefined;
+    if (!s) return "";
+    const at = sourceHint(list, s);
+    return ` in ${s.name}${at ? ` (${at})` : ""}`;
+  };
   if (!drafts.length) return null;
   return (
     <View style={[styles.group, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
@@ -52,7 +70,7 @@ export function DraftRows(props: { now: number }) {
           key={`${sourceId}/${draft.id}`}
           testID={`draft-${draft.id}`}
           accessibilityRole="button"
-          accessibilityLabel={`${draft.title.trim() || "Untitled canvas"}, draft, not published`}
+          accessibilityLabel={`${draft.title.trim() || "Untitled canvas"}, draft${place(sourceId)}, not published`}
           onPress={() => nav({ type: "push", screen: { name: "canvas", source: sourceId, draft: draft.id } })}
           style={({ pressed }) => [
             styles.row,
@@ -67,7 +85,7 @@ export function DraftRows(props: { now: number }) {
             <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
               {draft.title.trim() || "Untitled canvas"}
             </Text>
-            <Text style={[styles.small, { color: colors.muted }]}>Draft · not published</Text>
+            <Text style={[styles.small, { color: colors.muted }]}>Draft{place(sourceId)} · not published</Text>
             <View style={styles.meta}>
               <Icon name="lock" size={14} color={colors.muted} />
               <Text style={[styles.small, { color: colors.muted }]}>Only you · saved {shortAgo(draft.updated_at, props.now)}</Text>

@@ -27,6 +27,8 @@ export const STORE_KEYS = {
   groupBy: "cadenza.library.groupBy",
   /** The library's groups and sources folded by hand (JSON). */
   folded: "cadenza.library.folded",
+  /** Where new notes and uploads go (lib/newPlace.ts); none: ask every time. */
+  newPlace: "cadenza.new.place",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
   /** Recently viewed: what this phone opened (JSON). */

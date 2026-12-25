@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addSource } from "@cadenza/app-state";
+import { placeOfSource } from "./newPlace";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
 import { STORE_KEYS, accountKey, shareDestKey, syncNewCopiesKey, unsavedCanvasKey, unsentKey } from "./storeKeys";
@@ -95,7 +96,11 @@ describe("source store", () => {
 
 describe("who signs in to a source", () => {
   function setup() {
-    const mem = memStore({ [shareDestKey("home")]: "links.example", [syncNewCopiesKey("home")]: "1" });
+    const mem = memStore({
+      [shareDestKey("home")]: "links.example",
+      [syncNewCopiesKey("home")]: "1",
+      [STORE_KEYS.newPlace]: placeOfSource("home"),
+    });
     const store = createSourceStore(mem);
     const left: string[] = [];
     store.onLeft((id) => void left.push(id));
@@ -107,12 +112,21 @@ describe("who signs in to a source", () => {
     expect(await store.signedInAs("home", "ana", false)).toBe(false);
     expect(await store.signedInAs("home", "ana", true)).toBe(false);
     expect(mem.data.get(shareDestKey("home"))).toBe("links.example");
+    expect(mem.data.get(STORE_KEYS.newPlace)).toBe(placeOfSource("home"));
     expect(left).toEqual([]);
     expect(await store.signedInAs("home", "ben", true)).toBe(true);
+    expect(mem.data.has(STORE_KEYS.newPlace)).toBe(false);
     expect(mem.data.has(shareDestKey("home"))).toBe(false);
     expect(mem.data.has(syncNewCopiesKey("home"))).toBe(false);
     expect(left).toEqual(["home"]);
     expect(await store.signedInAs("home", "ben", true)).toBe(false);
+  });
+
+  it("keeps where new notes go when somebody else signs in to another source", async () => {
+    const { mem, store } = setup();
+    await store.signedInAs("work", "ana", false);
+    expect(await store.signedInAs("work", "ben", true)).toBe(true);
+    expect(mem.data.get(STORE_KEYS.newPlace)).toBe(placeOfSource("home"));
   });
 
   it("takes a listed source whose last person isn't known, and a sign-in that can't be named, for someone else", async () => {

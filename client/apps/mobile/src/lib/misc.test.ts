@@ -93,6 +93,11 @@ describe("navigation", () => {
     expect(navReducer(s, { type: "pop" })).toBe(s);
     expect(navReducer(s, { type: "reset", screen: { name: "sources" } })).toEqual([{ name: "sources" }]);
   });
+  it("replaces the screen on top, so Back goes where it went before", () => {
+    const canvas: Screen = { name: "canvas", source: "home" };
+    const moved: Screen = { name: "canvas", source: "work", draft: "d_1" };
+    expect(navReducer([library, canvas], { type: "replace", screen: moved })).toEqual([library, moved]);
+  });
   it("opens an artifact from a notification or link over the library, once", () => {
     const s = navReducer([library, { name: "settings" }], { type: "open", source: "home", id: "t_1" });
     expect(s).toEqual([library, { name: "artifact", source: "home", id: "t_1" }]);

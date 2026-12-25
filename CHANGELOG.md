@@ -86,6 +86,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: choose how wide artifacts show: Normal, Medium or Full, with the button beside ⋯ or `shift W`. Lines of text stay
   readable; tables, code, charts, comparisons, pictures and web pages use the room. This browser remembers it, for all
   its tabs. Where there is no more room beside the sidebar, there is no button.
+- Phone: with several sources, the app asks where a new canvas, an upload or something shared into it goes. Tick **Don't
+  ask again** to keep the choice, or change it in Settings → **New notes and uploads**. The canvas and the upload always
+  show where they go, and you can change it there for that one. Before, a new canvas went to the first source.
 
 ### Changed
 
@@ -239,6 +242,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   server and the app updated. An older app can't ask: it doesn't publish over a version added since the draft was begun,
   says to update, and your draft is kept. A draft saved before the update asks once, if the canvas has more than one
   version.
+- Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
+  without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
+  device. Press Publish again to add your text as the next version. It needs both the server and the app updated; a
+  draft saved before the update is still published without the stop.
+- Phone (Android): the keyboard no longer hides the canvas toolbar and the end of a long text.
+- Phone: the left half of the canvas's Heading button reacts.
+- Phone: with several sources, a draft in the library says which source it is in. Pulling the library down also loads
+  drafts made on another device.
 - Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
 - If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
 - The push relay limits each phone on its own, so a burst to one phone no longer holds back notifications to the

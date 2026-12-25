@@ -108,6 +108,17 @@ describe("LibraryScreen", () => {
     await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
     expect(library.refresh).toHaveBeenCalledTimes(1);
   });
+  it("shows a draft made on another device after a pull", async () => {
+    let drafts: object[] = [];
+    const { client } = fakeClient({ drafts: () => ({ drafts }), shared: { items: [] } });
+    const { Wrapper } = shellWith(fakeLibrary({ libs: [sourceLib("home", items)] }), undefined, { home: { signedIn: true, client } });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    drafts = [{ id: "d1", title: "From the browser", updated_at: 1 }];
+    expect(screen.queryByText("From the browser")).toBeNull();
+    await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
+    expect(await screen.findByText("From the browser")).toBeTruthy();
+  });
   it("loads more from every source at the end", async () => {
     const { library } = await setup({ libs: [sourceLib("home", items), sourceLib("work", [])] });
     await fireEvent(screen.getByTestId("library"), "endReached");

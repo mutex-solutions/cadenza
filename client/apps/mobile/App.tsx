@@ -18,7 +18,7 @@ import { useKeptWords } from "./src/app/useKeptWords";
 import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
-import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
+import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
@@ -31,6 +31,7 @@ import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
 import { useSettingsSync } from "./src/app/useSettingsSync";
 import { sourceDisk } from "./src/native/disk";
+import { forgetPlace } from "./src/native/newPlace";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
 import { TEXT_SIZES } from "@cadenza/tokens";
@@ -77,7 +78,10 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const { colors, scheme } = useTheme();
   // Made after the install check, which may wipe the store it reads.
   const [recent] = useState(() => phoneRecent(secureStore));
-  const sources = useSources(sourceStore, sourceDisk, (id) => forgetSource(recent, id));
+  const sources = useSources(sourceStore, sourceDisk, (id) => {
+    forgetSource(recent, id);
+    void forgetPlace(id);
+  });
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
@@ -242,11 +246,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
         </SourceScope>,
       );
     case "canvas":
-      return swipeBack(
-        <SourceScope sourceId={top.source}>
-          <CanvasScreen artifactId={top.id} draftId={top.draft} />
-        </SourceScope>,
-      );
+      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} />;
     case "welcome":
       return (
         <SignInScreen

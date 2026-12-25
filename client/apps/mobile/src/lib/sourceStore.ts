@@ -1,4 +1,5 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
+import { placeOfSource } from "./newPlace";
 import type { PushRoute } from "./push";
 import type { DeviceRegistration } from "./pushRegistration";
 import type { SecureStoreLike } from "./session";
@@ -123,6 +124,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       else await store.deleteItemAsync(accountKey(id));
       if (!someoneElse) return false;
       await Promise.all([shareDestKey(id), syncNewCopiesKey(id)].map((k) => store.deleteItemAsync(k)));
+      // The last person sent new things here: the next one is asked.
+      if ((await store.getItemAsync(STORE_KEYS.newPlace)) === placeOfSource(id)) await store.deleteItemAsync(STORE_KEYS.newPlace);
       return true;
     },
     /**

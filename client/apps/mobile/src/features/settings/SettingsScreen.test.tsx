@@ -24,6 +24,7 @@ jest.mock("./MutedRequestsSection", () => {
     MutedRequestsSection: (p: { title: string }) => <Text>{`${p.title} for ${useApp().sourceId}`}</Text>,
   };
 });
+jest.mock("../../native/newPlace", () => ({ useSavedPlace: () => "", savePlace: jest.fn() }));
 jest.mock("./DevicesSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { DevicesSection: () => <Text>Approved phones and browsers</Text> };
@@ -102,6 +103,7 @@ describe("SettingsScreen", () => {
     const { shell, Wrapper } = shellOf([HOME, OTHER], { signedIn: [HOME.id] });
     await render(<SettingsScreen />, { wrapper: Wrapper });
     expect(screen.getByRole("header", { name: "This phone" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "New notes and uploads" })).toBeTruthy();
     expect(screen.queryByText(/^Notifications/)).toBeNull();
     await fireEvent.press(screen.getByTestId(`source-${HOME.id}`));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: HOME.id } });

@@ -6,9 +6,12 @@ import LibraryPage from "../library/LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
 import { useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
+import { App } from "../../app/App.tsx";
+import { requestUpload } from "../artifact/upload/uploadRequests.ts";
 import SourceArtifact from "./SourceArtifact.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
 import { AddSourceDialog } from "./AddSourceDialog.tsx";
+import { navigate } from "../../app/router.tsx";
 import { foldedPref, welcomePref } from "../../app/prefs.ts";
 
 const routes = {
@@ -229,6 +232,37 @@ describe("several sources in the library", () => {
     fireEvent.click(within(path).getByRole("button", { name: "Acme" }));
     expect(services.sources.getState().only).toBe("work.example");
     expect(location.pathname).toBe("/");
+    services.sources.stop();
+  });
+
+  it("saves an upload and a new canvas on this server, without asking, also while another source is on screen", async () => {
+    withWork();
+    history.replaceState(null, "", "/sources/work.example/a/t1");
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /api/v1/version": () => ({ body: { mode: "public", web_sources: true } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o" } }),
+      "GET /api/v1/machines": () => ({ body: { machines: [] } }),
+      "GET /api/v1/drafts": () => ({ body: { drafts: [], revisions: true } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_1", updated_at: 1, revision: 1 } }),
+      "POST /api/v1/uploads": () => ({ body: { uploads: [], existing: [] } }),
+      "POST /api/v1/artifacts/uploads": () => ({ body: { artifact_id: "t_9", post_id: "p", version: 1 } }),
+    });
+    renderWith(<App />, services);
+    await waitFor(() => expect(f.calls.some((c) => c.url.startsWith("https://work.example/api/v1/threads/t1"))).toBe(true));
+    act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
+    const dialog = await screen.findByRole("dialog", { name: "Upload 1 file" });
+    // The only question is who can read it.
+    expect(within(dialog).getAllByRole("radiogroup")).toHaveLength(1);
+    expect(within(dialog).queryByText("Work")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t_9"));
+    act(() => navigate("/new"));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Plan" } });
+    await waitFor(() => expect(f.calls.some((c) => c.method === "POST" && c.url.endsWith("/api/v1/drafts"))).toBe(true), { timeout: 3000 });
+    const sent = f.calls.filter((c) => c.method === "POST" && /\/(uploads|drafts)$/.test(c.url));
+    expect(sent.length).toBeGreaterThanOrEqual(3);
+    expect(sent.filter((c) => c.url.startsWith("https://work.example"))).toEqual([]);
     services.sources.stop();
   });
 

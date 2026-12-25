@@ -11,12 +11,18 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { placesOf } from "../../lib/newPlace";
+import { SourcePicker } from "../sources/SourcePicker";
 
-/** Add → Open a .cadenza file, read-only. From someone new it first says who sent what, and it says when you already have it. */
-export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) {
+/**
+ * Add → Open a .cadenza file, read-only, in the source around it or another one picked here. From someone new it first
+ * says who sent what, and it says when you already have it.
+ */
+export function OpenFileSheet(props: { visible: boolean; onClose: () => void; onSource: (id: string) => void }) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
-  const { sources, nav } = useShell();
+  const { nav, sources } = useShell();
+  const to = sources.conns[sourceId]?.source.name;
   const [file, setFile] = useState<FileRef | null>(null);
   const [preview, setPreview] = useState<OpenFileOutput | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,7 +109,11 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
         </>
       ) : (
         <>
-          <Text style={[styles.hint, { color: colors.text2 }]}>An artifact someone exported for you. It opens read-only.</Text>
+          <Text style={[styles.hint, { color: colors.text2 }]}>
+            An artifact someone exported for you. It opens read-only{to ? ` in ${to}` : ""}.
+          </Text>
+          {/* Not while a file is on its way to the source shown. */}
+          {busy ? null : <SourcePicker label="To" sources={placesOf(sources)} value={sourceId} onChange={props.onSource} />}
           <Button title="Choose a file" icon="upload" busy={busy} onPress={() => void run(choose)} testID="open-file-choose" />
         </>
       )}

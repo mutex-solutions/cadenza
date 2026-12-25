@@ -304,20 +304,24 @@ export class DraftHold {
     this.moved = false;
   }
 
-  /** Discards the draft; one already gone counts as discarded, one changed elsewhere is a DraftConflict. */
-  async discard(signal?: AbortSignal): Promise<void> {
+  /**
+   * Discards the draft; one already gone counts as discarded, one changed elsewhere is a DraftConflict. Nobody pressed
+   * Discard for an unasked one: a server before 0.3.2, which can't check that nothing changed meanwhile, keeps it.
+   */
+  async discard(signal?: AbortSignal, unasked = false): Promise<void> {
     // A save may have reached the server without returning the id it used.
     const id = this.id ?? (this.unanswered.length ? this.newId : undefined);
     if (!id) return;
     try {
       const saved = await this.current(id, signal);
       if (saved) this.meet(saved);
+      if (unasked && this.old) throw new Error("This server can't tell whether the draft was changed.");
       await this.client.call("draft-discard", { params: { id }, query: { revision: this.revision }, ...(signal && { signal }) });
     } catch (e) {
       if (signal?.aborted) throw e;
       if (!isGone(e)) {
         await this.caughtUp(e, undefined, signal);
-        return this.discard(signal);
+        return this.discard(signal, unasked);
       }
     }
     this.startAnew();

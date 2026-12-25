@@ -19,6 +19,7 @@ import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
 import { unsavedCanvases } from "./unsavedCanvases";
+import { useMoving } from "./useMoving";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -456,6 +457,7 @@ export function useCanvasDraft(
 
   const publish = usePublishing(hold, saving);
   const discard = useDiscarding(hold, saving, open);
+  const move = useMoving(hold, owner, saving);
 
   const choose = useChoosing(hold, saving);
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;
@@ -466,6 +468,7 @@ export function useCanvasDraft(
     publish,
     flush,
     ...discard,
+    move,
     choose,
     saved,
     error,

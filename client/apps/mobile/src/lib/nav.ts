@@ -19,6 +19,8 @@ export type Screen =
 
 export type NavAction =
   | { type: "push"; screen: Screen }
+  /** Puts a screen in the place of the one on top: Back goes where it went before. */
+  | { type: "replace"; screen: Screen }
   | { type: "pop" }
   | { type: "reset"; screen: Screen }
   | { type: "open"; source: string; id: string; at?: AddressPlace };
@@ -28,6 +30,8 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
   switch (a.type) {
     case "push":
       return [...stack, a.screen];
+    case "replace":
+      return [...stack.slice(0, -1), a.screen];
     case "pop":
       return stack.length > 1 ? stack.slice(0, -1) : stack;
     case "reset":
