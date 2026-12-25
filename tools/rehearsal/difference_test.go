@@ -300,3 +300,21 @@ func TestAnAgentsListMayOnlyBecomeNewestFirst(t *testing.T) {
 		}
 	}
 }
+
+// A list that ends after so many items may have either of two that were made in its last millisecond.
+func TestAListMayBeCutBetweenItemsOfOneMillisecond(t *testing.T) {
+	list := func(items string) map[string][]byte {
+		return map[string][]byte{"mai /threads": []byte(`{"threads":[` + items + `]}`)}
+	}
+	was := list(`{"id":"a","updated_at":9},{"id":"b","updated_at":5}`)
+	for items, problems := range map[string]int{
+		`{"id":"a","updated_at":9},{"id":"c","updated_at":5}`: 0,
+		`{"id":"a","updated_at":9},{"id":"c","updated_at":4}`: 2,
+		`{"id":"a","updated_at":9}`:                           1,
+		`{"id":"c","updated_at":9},{"id":"b","updated_at":5}`: 2,
+	} {
+		if d := compareAnswers(was, list(items)); len(d) != problems {
+			t.Errorf("now %s: %v, want %d differences", items, d, problems)
+		}
+	}
+}
