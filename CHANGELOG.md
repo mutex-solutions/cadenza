@@ -20,6 +20,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: reloading the library keeps your search. It is in the address now.
 - A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
 - Web, Phone: a very long text pasted into the search is cut to 256 letters. It gave an error before.
+- Web: **Delete account** waits until the export you started there has ended, and says so. The server refuses to delete your account while its export runs, also from older apps. Deleting too early left files out of the export, and they were gone.
 - Web: signing out takes the page down at once. When the browser was slow to drop its saved copy, the old page could be used for a moment and load the library again.
 - Phone: pull to refresh without a connection ends after ten seconds and says which source it can't reach. It could say "Checking…" for much longer. If the answer comes later, it still shows.
 - Phone: a canvas that could not open or save because the server was away for a moment tries again by itself while it is open. It could stay empty, or say "Saved on this phone", until you typed or left it.
@@ -46,6 +47,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Public pages: the links at the foot of a copy have space between them and are easier to hit.
 - Web: no stray line on Shared with you while it loads.
 - Web: in Settings and Admin, names and labels are shown in full on a phone and with large text. A button or a value that does not fit beside them goes below. In Settings → Notes the text no longer runs one syllable a line.
+- Web: in Admin → Users, screen readers now read the email too, so two people with the same name can be told apart.
 - Web: Admin looks like Settings: the same title row, menu and widths. On a phone, each person in Admin → Users takes less room.
 - Web: the sheet of a CLI on a phone no longer draws its handle through the name, and its sessions stay visible with large text.
 - Web: Settings → Clients no longer says that no CLI is paired when the list could not be loaded.
