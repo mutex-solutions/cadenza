@@ -34,8 +34,9 @@ const config: KnipConfig = {
       project: ["src/**/*.{ts,tsx,css}!", "scripts/**/*.{ts,mjs}!", ...notTestSupport],
     },
     "apps/mobile": {
-      entry: ["App.tsx!", "plugins/*.js!", "modules/*/index.ts!", "src/**/*.test.{ts,tsx}"],
-      project: ["*.{ts,tsx,js}!", "src/**/*.{ts,tsx,css}!", "plugins/**/*.js!", "modules/**/*.ts!", ...notTestSupport],
+      // metro/ is what metro.config.js uses: production mode doesn't follow a config file, and metro/empty/ is named by path.
+      entry: ["App.tsx!", "metro/**/!(*.test).js!", "plugins/*.js!", "modules/*/index.ts!", "src/**/*.test.{ts,tsx}", "metro/*.test.js"],
+      project: ["*.{ts,tsx,js}!", "metro/**/*.js!", "src/**/*.{ts,tsx,css}!", "plugins/**/*.js!", "modules/**/*.ts!", ...notTestSupport],
       // expo-updates works natively from its app.json settings; no code
       // imports it. expo-font is
       // used only as the app.json config plugin that embeds the bundled fonts,

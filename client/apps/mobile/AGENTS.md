@@ -29,6 +29,8 @@ signing are in `README.md`.
 - `modules/cadenza-fold`, `modules/cadenza-discovery`, `modules/cadenza-share`, `modules/cadenza-keyboard`:
   local native modules (foldable hinge; UDP multicast server discovery; what
   Android apps share into Cadenza; the keyboard for a new note); `plugins/`: config plugins.
+- `metro.config.js`, `metro/`: how the app's one file of code is put together. `leaveOut.js` leaves out library code the
+  app never runs (each rule has a test against the installed library).
 - `assets/fonts/`: Geist Mono (regular, bold; SIL OFL), embedded by the
   expo-font plugin in `app.json` as the family `MONO` names on both platforms.
 
