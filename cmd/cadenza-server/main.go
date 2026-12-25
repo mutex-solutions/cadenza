@@ -35,6 +35,9 @@ Usage:
   cadenza-server backup <file>           write a backup of the database (and files on disk) to <file>; safe while serving
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
+  cadenza-server host-copies <backup|time>
+                                         before a restore: list what was shared, changed or removed on other
+                                         servers since that backup; reads only
   cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
   cadenza-server owner remove-passkeys   remove the owner's passkeys when they are lost, and say how the owner
                                          signs in now; stop the server first
@@ -82,7 +85,7 @@ func run(args []string) error {
 	switch cmd {
 	case "upgrade":
 		return upgradeCommand(args[1:])
-	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "unused-files", "health":
+	case "serve", "address", "owner", "backup", "restore", "host-copies", "device", "export", "open", "unused-files", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -199,6 +202,8 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 		return runBackup(cfg, args)
 	case "restore":
 		return runRestore(cfg, args)
+	case "host-copies":
+		return runHostCopies(cfg, args)
 	case "device":
 		return runDevice(cfg, args, os.Stdout)
 	case "export":
@@ -239,8 +244,11 @@ on its own.
 
 Replaces this server's database (and files on disk) with a backup. Stop the
 server first. --force restores over a database that already has data.
+What was removed or switched off since the backup is open again, and copies on
+other servers stay as they are there: run cadenza-server host-copies first.
 `,
-	"owner": ownerHelp,
+	"host-copies": hostCopiesHelp,
+	"owner":       ownerHelp,
 	"unused-files": `usage: cadenza-server unused-files
 
 Lists the stored files nothing uses, as JSON: what a cleanup would delete, and

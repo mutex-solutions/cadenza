@@ -15,6 +15,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server address [--wait N]` | Prints the running server's addresses, the setup token while it has no owner, and the QR code for your phone. |
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk); safe while the server runs. |
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. |
+| `cadenza-server host-copies <backup or time>` | Before a restore: lists what was shared, changed or removed on other servers since that backup, as JSON; see [Before you restore a backup](#before-you-restore-a-backup). It only reads; safe while the server runs. |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
 | `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |
@@ -131,3 +132,27 @@ changed:
 
 `CADENZA_VERSION=v0.3.0` picks a version. `install.sh` does the same for the CLI on its own; the CLI also updates
 itself with [`cadenza upgrade`](cli.md#upgrade).
+
+## Before you restore a backup
+
+A restore brings back everything as it was, **also what people closed since then**: a page that was unpublished,
+switched off or had ended is open again, and a copy that was taken back is with its reader again. It also changes this
+server only. Copies and public pages on other servers stay as they are there, and afterwards nothing here knows about
+the newer ones.
+
+So, before the restore:
+
+1. Keep the server closed to the outside until the last step, for example by stopping the proxy in front of it.
+2. Run `cadenza-server host-copies <the backup's file>` with the version that runs now. Without the file, give the time
+   of the backup, such as `2026-12-26T08:00:00Z`. Keep the list. It names people's accounts, email addresses and links, so
+   store it like a backup.
+3. Go through the lines with `"change": "made"`: those pages stay open on the other server, and after the restore their
+   owner can't unpublish them from here. Have the owner unpublish what must not stay open **now**, while the server still knows it.
+4. Restore the backup.
+5. Go through the lines with `"change": "removed"`: this server lists them again although they are gone. Their owners
+   unpublish them once more. For `"change": "changed"` the other server keeps the newer text, address, end and switch,
+   while an older version of Cadenza shows neither the end nor the switch.
+6. On this server itself, unpublish again what was unpublished, switched off or ended since the backup, before you let
+   people in.
+
+Unpublish, rather than switch off, is no protection: a restore undoes both.
