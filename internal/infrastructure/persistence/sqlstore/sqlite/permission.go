@@ -99,7 +99,7 @@ func (r *repo) LiveSessions(ctx context.Context, owner kernel.OwnerID, since tim
 	out := make([]permission.LiveSession, 0, len(rows))
 	for _, x := range rows {
 		out = append(out, permission.LiveSession{Viewer: permissiondomain.Viewer{Owner: owner, MachineID: x.MachineID, SessionID: x.ID},
-			Agent: x.Agent, Machine: x.MachineName})
+			Agent: x.Agent, Machine: x.MachineName, LastUsedAt: tm(x.LastUsedAt)})
 	}
 	return out, nil
 }
@@ -116,15 +116,15 @@ func (r *repo) EditRefusals(ctx context.Context, owner kernel.OwnerID, artifactI
 	return out, nil
 }
 
-func (r *repo) GetAgentsEdit(ctx context.Context, owner kernel.OwnerID) (permissiondomain.AgentsEdit, error) {
-	v, err := r.q.GetAgentsEdit(ctx, string(owner))
+func (r *repo) Choices(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, permissiondomain.AgentsEdit, error) {
+	x, err := r.q.GetAccessChoices(ctx, string(owner))
 	if err := notFound(err, "access level"); err != nil {
 		if kernel.Is(err, kernel.KindNotFound) {
-			return permissiondomain.AgentsEditOwn, nil
+			return permissiondomain.DefaultLevel, permissiondomain.AgentsEditOwn, nil
 		}
-		return "", err
+		return 0, "", err
 	}
-	return permissiondomain.AgentsEdit(v), nil
+	return permissiondomain.Level(x.Level), permissiondomain.AgentsEdit(x.AgentsEdit), nil
 }
 
 func (r *repo) SetAgentsEdit(ctx context.Context, owner kernel.OwnerID, v permissiondomain.AgentsEdit, at time.Time) error {

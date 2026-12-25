@@ -255,7 +255,7 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, err)
 	sharp, err := s.Files().KeepSharp(ctx, mover)
 	must(t, err)
-	edit, err := s.Permission().GetAgentsEdit(ctx, mover)
+	_, edit, err := s.Permission().Choices(ctx, mover)
 	must(t, err)
 	if level != permissiondomain.DefaultLevel || days != 0 || sharp || edit != permissiondomain.AgentsEditOwn {
 		t.Fatalf("after importing an export without settings: level %v, retention %d days, sharp %v, agents edit %q; want the defaults", level, days, sharp, edit)
@@ -272,7 +272,7 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	level, _ = s.Permission().GetLevel(ctx, mover)
 	days, _ = s.Library().GetRetention(ctx, mover)
 	sharp, _ = s.Files().KeepSharp(ctx, mover)
-	edit, _ = s.Permission().GetAgentsEdit(ctx, mover)
+	_, edit, _ = s.Permission().Choices(ctx, mover)
 	if level != permissiondomain.LevelOwnWork || days != 30 || !sharp || edit != permissiondomain.AgentsEditEachOther {
 		t.Fatalf("after importing an export with settings: level %v, retention %d days, sharp %v, agents edit %q", level, days, sharp, edit)
 	}

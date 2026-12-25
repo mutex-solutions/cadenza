@@ -162,7 +162,12 @@ func (r txCountedRepo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, 
 // namedOnce counts the reads of a session or of a machine's name on its own.
 type namedOnce struct {
 	library.Sessions
-	apart int
+	apart, named int
+}
+
+func (n *namedOnce) SessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error) {
+	n.named++
+	return n.Sessions.SessionNamed(ctx, owner, id)
 }
 
 func (n *namedOnce) Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {
@@ -203,5 +208,21 @@ func TestAnArtifactsDecisionsAndItsAccessPanelReadOnce(t *testing.T) {
 	mustOK(t, err)
 	if acc.Maker == nil || acc.Maker.SessionID != f.a.SessionID || acc.Maker.Machine != "vm-03" || len(acc.Editors) != 1 || store.threads != 0 {
 		t.Fatalf("the access panel: maker %+v, %d editors, %d more reads of the artifact, want the maker, 1 and 0", acc.Maker, len(acc.Editors), store.threads)
+	}
+	testThePanelDoesNotReadTheMakerAgain(t, f, s, &named, acc, ask.ThreadID)
+}
+
+func testThePanelDoesNotReadTheMakerAgain(t *testing.T, f *fixture, lib *library.Service, named *namedOnce, acc library.ArtifactAccess, thread string) {
+	t.Helper()
+	// With "Each other's work too" the live sessions are read for who can
+	// edit: the maker is one of them and is not read again.
+	_, err := f.Permission.SetAgentsEdit(ctx, f.owner, string(permissiondomain.AgentsEditEachOther))
+	mustOK(t, err)
+	named.named = 0
+	again, err := lib.ArtifactAccess(ctx, f.owner, thread)
+	mustOK(t, err)
+	if again.Maker == nil || *again.Maker != *acc.Maker || len(again.Editors) != 1 || again.Editors[0] != acc.Editors[0] || named.named != 0 || named.apart != 0 {
+		t.Fatalf("with the live sessions read: maker %+v (before %+v), editors %+v, %d reads of the maker's session; want the same and 0",
+			again.Maker, acc.Maker, again.Editors, named.named+named.apart)
 	}
 }
