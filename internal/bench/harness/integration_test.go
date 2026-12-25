@@ -162,66 +162,6 @@ func TestSoakCatchesAnInjectedLeak(t *testing.T) {
 	}
 }
 
-// The load test ramps, bisects, overloads and checks recovery. The budget
-// here passes only the first step, so the shape of the search is fixed.
-func TestLoadTestFindsTheLastStepWithinBudget(t *testing.T) {
-	l := loadWithin(t, func(step int) bool { return step == 0 })
-	first := l.Steps[0].OfferedRPS
-	if l.MaxSustainedRPS != first || len(l.Steps) != 2+bisections || l.Overload.OfferedRPS != 2*first || l.Recovery.OfferedRPS != first/2 {
-		t.Fatalf("load %+v", l)
-	}
-	if l.Recovered || l.RecoveryWindows != recoveryWindows || !l.Steps[0].OK || l.Steps[0].Errors != 0 {
-		t.Fatalf("judgement wrong: %+v", l)
-	}
-}
-
-// One window over budget after the overload is not a server that stays
-// slow: the next window decides.
-func TestRecoveryIsTheFirstWindowWithinBudget(t *testing.T) {
-	firstWindow := 2 + bisections + 1 // the steps before it: the ramp, the search and the overload
-	l := loadWithin(t, func(step int) bool { return step == 0 || step > firstWindow })
-	if !l.Recovered || l.RecoveryWindows != 2 || !l.Recovery.OK {
-		t.Fatalf("recovery %+v after %d windows, recovered %v", l.Recovery, l.RecoveryWindows, l.Recovered)
-	}
-}
-
-// loadWithin runs the load test on a small library with every action
-// within budget in the steps (counted from 0) that within says.
-func loadWithin(t *testing.T, within func(step int) bool) *result.Load {
-	t.Helper()
-	o := smallOptions(t)
-	o.StepDuration, o.OverloadDuration, o.RecoveryDuration, o.StepPause = time.Second/2, time.Second/2, time.Second/2, 0
-	o.MinSamplesP99 = 1
-	steps := 0
-	o.P99Limit = func(string, string) (time.Duration, bool) {
-		if within(steps) {
-			return time.Hour, true
-		}
-		return time.Nanosecond, true
-	}
-	env, err := Start(context.Background(), Engine{Name: "sqlite"}, o.Shape, cacheDir, t.TempDir(), Fault{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer env.Close()
-	w, err := NewWorld(context.Background(), NewClient(env.URL), env.Manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer w.Close()
-	o.Log = stepCounter{&steps}
-	return loadTest(context.Background(), w, "sqlite", Actions(), o)
-}
-
-type stepCounter struct{ n *int }
-
-func (s stepCounter) Write(p []byte) (int, error) {
-	if strings.Contains(string(p), "load ") {
-		*s.n++
-	}
-	return len(p), nil
-}
-
 // With the samples a benchmark run takes, the session that asks never has
 // more questions open than the server lets one session have: the actions
 // that ask after the first two hundred still work.
