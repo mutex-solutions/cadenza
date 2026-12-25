@@ -156,3 +156,20 @@ describe("mergeNote", () => {
     expect(mergeNote(base, note("t", "y", base.files), note("t", "", [file("a.png", "2")])).text.files[0]?.sha256).toBe("2");
   });
 });
+
+describe("lines both sides added at one place", () => {
+  it("has a line both added once, and every other line of either", () => {
+    expect(mergeLines("a", "a\nsame\nmine", "a\nsame\ntheirs").text).toBe("a\nsame\nmine\ntheirs");
+    expect(mergeLines("a", "a\nmine\nsame", "a\ntheirs\nsame", true).text).toBe("a\nmine\ntheirs\nsame");
+    expect(mergeLines("a", "a\nx\n\ny", "a\nz").text).toBe("a\nx\n\ny\nz");
+  });
+
+  it("known case: has it twice when they also changed the line next to it, for it may be a second one", () => {
+    expect(mergeLines("a\nb", "a\nsame\nb", "a changed\nsame\nb").text).toBe("a changed\nsame\nsame\nb");
+  });
+
+  it("keeps the empty lines that part each side's paragraphs", () => {
+    expect(mergeLines("a", "a\n\nmine", "a\n\ntheirs").text).toBe("a\n\nmine\n\ntheirs");
+    expect(mergeLines("a", "a\n\nsame\n\nmine", "a\n\nsame\n\ntheirs").text).toBe("a\n\nsame\n\nmine\n\ntheirs");
+  });
+});

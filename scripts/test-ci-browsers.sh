@@ -1,6 +1,5 @@
 #!/bin/sh
-# ci-browsers.sh tries the system packages a second time when the first try runs out of time, and gives up after
-# the second. Stand-ins take the place of sudo, timeout, node and pnpm: nothing is installed and nothing waits.
+# ci-browsers.sh tries the system packages again when a try runs out of time, and gives up after the fourth. Stand-ins take the place of sudo, timeout, node and pnpm: nothing is installed and nothing waits.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
@@ -37,12 +36,15 @@ run 0
 run 1
 [ "$(count '^node ')" = 1 ] && [ "$(count '^dpkg --configure -a$')" = 1 ] && [ "$(count '^pnpm ')" = 1 ] ||
   { echo 'A slow first try was not followed by a second that installs.' >&2; cat "$t/calls" >&2; exit 1; }
-grep -qF 'trying once more' "$t/out"
+grep -qF 'trying again' "$t/out"
 
-if run 2; then
-  echo 'Two slow tries passed.' >&2
+run 3
+[ "$(count '^node ')" = 1 ] && [ "$(count '^pnpm ')" = 1 ] || { echo 'Three slow tries were not followed by a fourth.' >&2; cat "$t/calls" >&2; exit 1; }
+
+if run 4; then
+  echo 'Four slow tries passed.' >&2
   exit 1
 fi
-[ "$(count '^pnpm ')" = 0 ] || { echo 'The browsers were fetched after two failed tries.' >&2; exit 1; }
-grep -qF 'did not install in two tries' "$t/out"
+[ "$(count '^pnpm ')" = 0 ] || { echo 'The browsers were fetched after four failed tries.' >&2; exit 1; }
+grep -qF 'did not install in four tries' "$t/out"
 echo ok

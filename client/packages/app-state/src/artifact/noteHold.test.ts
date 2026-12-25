@@ -386,6 +386,7 @@ describe("a note without a version, open in two places", () => {
     await two.save(note("a\nb two"));
     const saves = server.saves().length;
     expect((await one.refresh(note("a\nb"))).text).toEqual(note("a\nb two"));
+    one.shown();
     expect(server.saves().length).toBe(saves);
     // It goes on from there: the next save is not refused, so no version is made of every change.
     await one.save(note("a one\nb two"));
@@ -393,11 +394,28 @@ describe("a note without a version, open in two places", () => {
     expect([...server.drafts.values()][0]?.body).toBe("a one\nb two");
   });
 
+  it("knows its events by the draft until it has a canvas, also while the first save has no answer yet", async () => {
+    const { server, hold } = world();
+    const h = hold();
+    const other = hold();
+    server.state.loseAnswer = true;
+    await expect(h.save(note("one"))).rejects.toThrow();
+    const [ref] = server.drafts.keys();
+    expect(h.isAbout({ ref })).toBe(true);
+    expect(other.isAbout({ ref })).toBe(false);
+    expect(h.isAbout({ ref: "d_other", thread: "t_9" })).toBe(false);
+    expect(h.isAbout({ thread: "t_9" })).toBe(false);
+    expect(h.isAbout({ ref, thread: "t_1" })).toBe(true);
+    expect(h.artifactId).toBe("t_1");
+    expect(h.isAbout({ ref: "p_1", thread: "t_1" })).toBe(true);
+    expect(h.isAbout({ ref, thread: "t_2" })).toBe(false);
+  });
+
   it("goes on in the canvas an older app published it to, not in a second one", async () => {
     const { server, client, one, id } = await twoOf();
     await client.call("draft-publish", { params: { id }, query: { revision: 1 } });
     // What the event of the Publish says.
-    one.became("t_1");
+    expect(one.isAbout({ ref: id, thread: "t_1" })).toBe(true);
     await one.save(note("a one\nb"));
     expect(server.text("t_1")).toBe("a one\nb");
     expect(server.notes.size).toBe(1);
@@ -597,6 +615,7 @@ describe("the other side's lines survive a save that fails halfway", () => {
     const { server, h } = await halfway();
     expect((await h.save(note("me, more\na"))).text.body).toBe("me, more\na\nagent");
     expect(server.text("t_1")).toBe("me, more\na\nagent");
+    h.shown();
     // Shown by now: taking the line out is the person's choice.
     await h.save(note("me, more\na"));
     expect(server.text("t_1")).toBe("me, more\na");
@@ -613,8 +632,8 @@ describe("the other side's lines survive a save that fails halfway", () => {
     const { server, open } = world();
     const h = await open("a");
     server.agentPost("t_1", "a\nagent");
-    const { text } = await h.refresh(note("a"));
-    h.notShown(note("a"), text);
+    await h.refresh(note("a"));
+    await h.show({ text: () => note("a"), apply: () => Promise.resolve(false) });
     await h.save(note("me\na"));
     expect(server.text("t_1")).toBe("me\na\nagent");
   });
@@ -697,4 +716,156 @@ describe("a choice about an earlier draft that is out of date", () => {
     expect((await h.useOld()).body).toBe("mine");
     expect(h.old).toBeUndefined();
   });
+});
+
+describe("what the editor doesn't show yet of the other side's text", () => {
+  it("stays when the page is opened again and that very line is changed", async () => {
+    const { client, hold } = world();
+    const a = hold();
+    await a.save(note("base"));
+    const b = hold({ draftId: a.draftId });
+    await b.open();
+    await b.save(note("other"));
+    await a.refresh(note("base"));
+    const later = NoteHold.from(client, JSON.parse(JSON.stringify(a.snapshot())) as ReturnType<NoteHold["snapshot"]>);
+    expect((await later.save(note("mine"))).text.body).toBe("mine\nother");
+  });
+
+  it("stays when the note is read a second time", async () => {
+    const { server, open, hold } = world();
+    const a = await open("one");
+    const b = hold({ artifactId: "t_1" });
+    await b.open();
+    await b.save(note("one from b"));
+    await a.refresh(note("one"));
+    await a.open(note("one from b"));
+    await a.save(note("one from a"));
+    expect(server.text("t_1")).toBe("one from a\none from b");
+  });
+
+  it("is no reason to miss newer news: a save with nothing to write reads the note", async () => {
+    const { server, open } = world();
+    const h = await open("base");
+    await h.save(note("a"));
+    server.idle();
+    server.agentPost("t_1", "a\nagent");
+    await h.refresh(note("a"));
+    server.agentPost("t_1", "a\nagent\nagent again");
+    expect((await h.save(note("a"))).text.body).toBe("a\nagent\nagent again");
+  });
+});
+
+describe("a refused save", () => {
+  it("keeps the line another device saved after the refusal and before the note was read again", async () => {
+    const { server, hold } = world();
+    server.note("t_1", "base");
+    const b = hold({ artifactId: "t_1" });
+    await b.open();
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const response = await server.fetch(input, init);
+      if (response.status === 409) await b.save(note("second"));
+      return response;
+    };
+    const a = new NoteHold(createClient({ fetch }), { artifactId: "t_1" });
+    await a.open();
+    await b.save(note("first"));
+    await a.save(note("mine"));
+    expect([server.text("t_1"), ...server.versions("t_1")].flatMap((t) => t.split("\n"))).toContain("second");
+  });
+
+  it("offers no version to look at where the note has none", async () => {
+    const { client, hold } = world();
+    const h = hold();
+    await h.save(note("base"));
+    await client.call("draft-save", { body: { id: h.draftId, ...note("old"), revision: 1 } });
+    const { strip } = await h.save(note("mine"));
+    expect(strip).toBeTruthy();
+    expect(strip?.action).toBeUndefined();
+  });
+
+  it("says that words saved here were replaced, and which version has them, also when that version is heard of first", async () => {
+    const { server, open, hold } = world();
+    const a = await open("alpha");
+    const b = hold({ artifactId: "t_1" });
+    await b.open();
+    await a.save(note("alpha from a"));
+    server.idle();
+    await a.refresh(note("alpha from a"));
+    await b.save(note("alpha from b"));
+    const out = await a.refresh(note("alpha from a"));
+    expect(out.text.body).toBe("alpha from b");
+    expect(server.versions("t_1")[1]).toBe("alpha from a");
+    expect(out.strip).toMatchObject({ version: 2, action: "Show version 2" });
+  });
+
+  it("says nothing when somebody who saw the words here changes them later", async () => {
+    const { server, open, hold } = world();
+    const a = await open("alpha");
+    await a.save(note("alpha from a"));
+    server.idle();
+    const b = hold({ artifactId: "t_1" });
+    await b.open();
+    server.state.clock += 10 * 60_000;
+    await b.save(note("alpha from b"));
+    const out = await a.refresh(note("alpha from a"));
+    expect(out.text.body).toBe("alpha from b");
+    expect(out.strip).toBeUndefined();
+  });
+
+  it("makes a new note of a first save that got no answer, when the canvas it became was deleted", async () => {
+    const { server, hold } = world();
+    const h = hold();
+    server.state.loseAnswer = true;
+    await expect(h.save(note("one"))).rejects.toThrow();
+    server.idle();
+    server.notes.get("t_1")!.deleted = true;
+    await h.save(note("one\ntwo"));
+    expect(server.saves().at(-1)).toMatchObject({ body: "one\ntwo", only_you: true });
+    expect(h.artifactId).toBeUndefined();
+  });
+
+  it("never merges from a text that got no answer: words typed before the answer was lost stay", async () => {
+    const { server, hold } = world();
+    const h = hold();
+    server.state.loseAnswer = true;
+    await expect(h.save(note("one mine"))).rejects.toThrow();
+    server.idle();
+    const [id] = server.drafts.keys();
+    const other = hold({ draftId: id });
+    await other.open();
+    await other.save(note("one other"));
+    const { text } = await h.save(note("one mine"));
+    const words = [text.body, ...server.versions("t_1")].join("\n").split(/\s+/);
+    expect(words).toEqual(expect.arrayContaining(["mine", "other"]));
+    expect(text.body.split(/\s+/)).toEqual(expect.arrayContaining(["mine", "other"]));
+  });
+});
+
+it("a line whose save got no answer is there once, after an agent wrote under it and more was typed", async () => {
+  const { server, hold } = world();
+  server.note("t_1", "base");
+  const h = hold({ artifactId: "t_1" });
+  await h.open();
+  server.state.loseAnswer = true;
+  await expect(h.save(note("base\nunique"))).rejects.toThrow();
+  server.idle();
+  server.agentPost("t_1", "base\nunique\nagent");
+  const { text } = await h.save(note("base\nunique\nlocal"));
+  expect(text.body).toBe("base\nunique\nlocal\nagent");
+  expect(server.text("t_1")).toBe(text.body);
+});
+
+it("a choice goes on from what was typed last, not from an earlier save that got no answer", async () => {
+  const { server, hold } = world();
+  server.note("t_1", "base");
+  const h = hold({ artifactId: "t_1" });
+  await h.open();
+  server.state.loseAnswer = true;
+  await expect(h.save(note("base\none"))).rejects.toThrow();
+  server.idle();
+  const [id, d] = [...server.drafts][0]!;
+  Object.assign(d, { body: "private", revision: d.revision + 1, live: false });
+  await expect(h.save(note("base\none\ntwo"))).rejects.toBeInstanceOf(NoteWaits);
+  server.drafts.delete(id);
+  expect((await h.useOld(note("base\none\ntwo"))).body).toBe("base\none\ntwo");
 });

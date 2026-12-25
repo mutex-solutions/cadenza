@@ -1,8 +1,8 @@
 // A web page drawn in the page: how its height is followed, and what goes into its frame.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fontCss, inPage, lookCss, readLook, safeColor, safeFont, type Look } from "./inpage.ts";
+import { fontCss, inPage, readLook, safeColor, safeFont, themeCss, type Look } from "./inpage.ts";
 import { PageHeight } from "./page-height.ts";
-import type { InPageArgs, PageLookName } from "../types.ts";
+import type { InPageArgs } from "../types.ts";
 
 const LOOK: Look = {
   colors: {
@@ -19,7 +19,6 @@ const LOOK: Look = {
   font: '"Geist Variable", system-ui, sans-serif',
   mono: '"Geist Mono Variable", ui-monospace, monospace',
   size: 17,
-  line: 27,
   radius: "8px",
   dark: true,
 };
@@ -144,35 +143,15 @@ describe("what goes into the frame", () => {
     expect(safeFont("a".repeat(500), "serif")).toBe("serif");
   });
 
-  it("writes the look as variables and as rules that weigh nothing", () => {
-    const css = lookCss(LOOK, false);
-    expect(css).toContain("--cz-bg:rgb(9, 9, 11)");
-    for (const name of ["surface", "line", "text", "muted", "accent", "good", "bad", "warn", "font", "mono", "radius"])
-      expect(css).toContain(`--cz-${name}:`);
-    expect(css).toContain("color-scheme:dark");
-    expect(css).toContain("font:17px/27px var(--cz-font)");
-    // Every rule but the one that stops scrolling is in the layer, and names its element inside :where().
-    const [layer, rest] = [css.slice(0, css.lastIndexOf("}}") + 2), css.slice(css.lastIndexOf("}}") + 2)];
-    expect(layer.startsWith("@layer cz-base{")).toBe(true);
-    expect(rest).toBe("html[data-cz-fit]{overflow-y:hidden!important}");
-    const selectors = layer
-      .slice("@layer cz-base{".length, -1)
-      .split("}")
-      .filter(Boolean)
-      .map((rule) => rule.split("{")[0]!);
-    expect(selectors.length).toBeGreaterThan(8);
-    for (const s of selectors) expect(s).toMatch(/^:where\([a-z0-9:,()[\]]+\)$/);
-  });
-
-  it("gives Original the browser's light page, and the variables in plain light colors", () => {
-    const css = lookCss(LOOK, true, "@font-face{font-family:x}");
-    expect(css).not.toContain("--cz-theme");
-    expect(css).not.toContain("rgb(9, 9, 11)");
-    expect(css).not.toContain("@font-face");
-    expect(css).toContain("--cz-bg:#fff");
-    expect(css).toContain("color-scheme:light");
-    // No background of ours on the page itself: one the page gives its body fills the whole frame.
-    expect(css).not.toContain("background");
+  it("offers the look as variables that weigh nothing, and no rule that changes what a page draws", () => {
+    const css = themeCss(LOOK, "@font-face{font-family:x}");
+    expect(css).toBe(
+      "@font-face{font-family:x}:where(:root){--cz-bg:rgb(9, 9, 11);--cz-surface:rgb(30, 30, 33);--cz-line:rgb(47, 47, 51);" +
+        "--cz-text:rgb(233, 233, 238);--cz-muted:rgb(126, 126, 137);--cz-accent:rgb(165, 148, 255);--cz-good:rgb(89, 196, 139);" +
+        '--cz-bad:rgb(242, 118, 110);--cz-warn:rgb(227, 168, 78);--cz-font:"Geist Variable", system-ui, sans-serif;' +
+        '--cz-mono:"Geist Mono Variable", ui-monospace, monospace;--cz-size:17px;--cz-radius:8px}' +
+        "html[data-cz-fit]{overflow-y:hidden!important}",
+    );
   });
 
   it("takes the background from what is painted behind the page", () => {
@@ -193,7 +172,6 @@ describe("what goes into the frame", () => {
     const look = readLook(box);
     for (const c of Object.values(look.colors)) expect(safeColor(c, "")).toBe(c);
     expect(look.size).toBeGreaterThanOrEqual(8);
-    expect(look.line).toBeGreaterThanOrEqual(look.size);
     expect(box.children).toHaveLength(0);
     box.remove();
   });
@@ -275,7 +253,7 @@ describe("the reader's fonts", () => {
 describe("one page", () => {
   afterEach(() => vi.useRealTimers());
 
-  function page(kept?: PageLookName, scroller?: InPageArgs["scroller"]) {
+  function page(scroller?: InPageArgs["scroller"], dark = false) {
     const wrap = document.createElement("div");
     wrap.className = "cz-page cz-measuring";
     wrap.innerHTML = '<p class="cz-loading">Loading page…</p>';
@@ -285,19 +263,19 @@ describe("one page", () => {
     const full = document.createElement("button");
     line.append(full);
     const box = document.createElement("div");
+    // The screen around the page, light or dark.
+    box.style.backgroundColor = dark ? "rgb(9, 9, 11)" : "rgb(250, 250, 250)";
+    box.style.setProperty("--_text", dark ? "rgb(233, 233, 238)" : "rgb(20, 20, 20)");
     box.append(wrap, line);
     document.body.append(box);
     const post = vi.fn<(m: object) => void>();
-    const store = { get: vi.fn(() => kept), set: vi.fn() };
     const args: InPageArgs = {
       doc: document,
       wrap,
       frame,
       line,
       full,
-      sha: "abc",
       post,
-      store,
       cleanups: [],
       ...(scroller ? { scroller } : {}),
     };
@@ -305,17 +283,16 @@ describe("one page", () => {
     const first = p.css();
     wrap.append(frame);
     p.placed();
-    const button = (name: string) => [...line.querySelectorAll("button")].find((b) => b.textContent === name)!;
-    return { p, wrap, line, full, post, store, first, button, args, box };
+    return { p, wrap, line, full, post, first, args, box, frame };
   }
 
   it("shows the page when its height is quiet, with no line under it", () => {
     const { p, wrap, line, post } = page();
-    p.say({ want: 900, at: 600, wide: false, own: false });
+    p.say({ want: 900, at: 600, wide: false });
     expect(wrap.style.getPropertyValue("--cz-page-h")).toBe("900px");
     expect(wrap.classList.contains("cz-measuring")).toBe(true);
     expect(post).toHaveBeenLastCalledWith({ at: 900 });
-    p.say({ want: 900, at: 900, wide: false, own: false });
+    p.say({ want: 900, at: 900, wide: false });
     expect(wrap.classList.contains("cz-measuring")).toBe(false);
     expect(wrap.querySelector(".cz-loading")).toBeNull();
     expect(line.hidden).toBe(true);
@@ -330,58 +307,37 @@ describe("one page", () => {
     expect(wrap.classList.contains("cz-measuring")).toBe(false);
   });
 
-  it("offers the switch for a page with colors of its own, which stays in the reader's theme", () => {
-    const { p, line, post, button, wrap } = page();
-    p.say({ want: 600, at: 600, wide: false, own: false, colors: true });
-    expect(line.hidden).toBe(false);
-    expect(button("My theme").getAttribute("aria-pressed")).toBe("true");
+  it("gives the frame the reader's light or dark, and no background of ours", () => {
+    const light = page();
+    expect(light.frame.style.colorScheme).toBe("light");
+    // A page that names no background shows the artifact's on a light screen; on a dark one the browser paints white.
+    expect(light.frame.style.background).toBe("");
+    const dark = page(undefined, true);
+    expect(dark.frame.style.colorScheme).toBe("dark");
+    expect(dark.frame.style.background).toBe("");
+    expect(dark.first).toContain("--cz-bg:rgb(9, 9, 11)");
+  });
+
+  it("offers nothing to choose: the line under a page holds Full screen only", () => {
+    const { p, line, post } = page();
+    p.say({ want: 600, at: 600, wide: true });
+    expect([...line.querySelectorAll("button")].map((b) => b.textContent)).toEqual([""]);
     expect(post.mock.calls.filter(([m]) => "css" in m)).toHaveLength(0);
-    expect(wrap.classList.contains("cz-measuring")).toBe(false);
   });
 
-  it("shows a page with a design of its own as Original, once, and offers the switch", () => {
-    const { p, line, post, button, first, store, wrap } = page();
-    expect(first).toContain("--cz-theme:1");
-    p.say({ want: 600, at: 600, wide: false, own: true });
-    // Not seen in the reader's theme first: it is shown when it answers in its own look.
+  it("shows the line with Full screen only together with the page, so the button never moves under a tap", () => {
+    const { p, wrap, line } = page();
+    p.say({ want: 900, at: 600, wide: true });
     expect(wrap.classList.contains("cz-measuring")).toBe(true);
-    p.say({ want: 600, at: 600, wide: false, own: true });
+    expect(line.hidden).toBe(true);
+    p.say({ want: 900, at: 900, wide: true });
     expect(wrap.classList.contains("cz-measuring")).toBe(false);
-    const css = post.mock.calls.map(([m]) => (m as { css?: string }).css).filter((c) => c !== undefined);
-    expect(css).toHaveLength(1);
-    expect(css[0]).not.toContain("--cz-theme");
     expect(line.hidden).toBe(false);
-    expect(button("Original").getAttribute("aria-pressed")).toBe("true");
-    expect(button("My theme").getAttribute("aria-pressed")).toBe("false");
-    // Nothing was chosen, so nothing is kept.
-    expect(store.set).not.toHaveBeenCalled();
-    button("My theme").click();
-    expect(store.set).toHaveBeenCalledExactlyOnceWith("abc", "theme");
-    // The mark says the reader asked for it, so the page's design is no reason to leave it alone.
-    expect(post).toHaveBeenLastCalledWith({ css: first.replace("--cz-theme:1", "--cz-theme:2") });
-    // It stays the reader's choice, whatever the page says later.
-    p.say({ want: 600, at: 600, wide: false, own: true });
-    expect(button("My theme").getAttribute("aria-pressed")).toBe("true");
-    expect(post.mock.calls.filter(([m]) => "css" in m)).toHaveLength(2);
-  });
-
-  it("starts with what the reader chose for this page before", () => {
-    const original = page("original");
-    expect(original.first).not.toContain("--cz-theme");
-    expect(original.args.frame.style.background).toMatch(/#fff|rgb\(255, 255, 255\)/);
-    original.button("My theme").click();
-    expect(original.args.frame.style.background).toBe("");
-    expect(original.store.get).toHaveBeenCalledWith("abc");
-    expect(original.line.hidden).toBe(false);
-    const mine = page("theme");
-    expect(mine.first).toContain("--cz-theme:2");
-    mine.p.say({ want: 600, at: 600, own: true });
-    expect(mine.post.mock.calls.filter(([m]) => "css" in m)).toHaveLength(0);
   });
 
   it("offers Full screen for a page that is wider than the column or scrolls inside", () => {
     const wide = page();
-    wide.p.say({ want: 600, at: 600, wide: true, own: false });
+    wide.p.say({ want: 600, at: 600, wide: true });
     expect(wide.line.hidden).toBe(false);
     expect(wide.full.hidden).toBe(false);
     const bound = page();
@@ -391,7 +347,7 @@ describe("one page", () => {
       [648, 632],
       [664, 648],
     ] as const)
-      bound.p.say({ want, at, wide: false, own: false });
+      bound.p.say({ want, at, wide: false });
     expect(bound.wrap.style.getPropertyValue("--cz-page-h")).toBe("");
     expect(bound.full.hidden).toBe(false);
     expect(bound.post).toHaveBeenCalledWith({ fit: false });
@@ -409,14 +365,6 @@ describe("one page", () => {
     expect(post).toHaveBeenLastCalledWith({ fit: true });
   });
 
-  it("shows a design of its own with its first answer, also when that asks for another height", () => {
-    const { p, wrap } = page();
-    p.say({ want: 600, at: 600, own: true });
-    expect(wrap.classList.contains("cz-measuring")).toBe(true);
-    p.say({ want: 616, at: 600, own: true });
-    expect(wrap.classList.contains("cz-measuring")).toBe(false);
-  });
-
   it("offers Full screen for a page as tall as its place, not for one that is only nearly so", () => {
     const screen = page();
     screen.p.say({ want: 600, at: 600 });
@@ -428,19 +376,12 @@ describe("one page", () => {
     expect(nearly.wrap.classList.contains("cz-measuring")).toBe(false);
   });
 
-  it("shows a page that fills the screen at once, a design of its own when it answers in its look", () => {
+  it("shows a page that fills the screen at once", () => {
     const plain = page();
     plain.p.say({ want: 900, at: 600 });
     expect(plain.wrap.classList.contains("cz-measuring")).toBe(true);
     plain.p.full(true);
     expect(plain.wrap.classList.contains("cz-measuring")).toBe(false);
-
-    const own = page();
-    own.p.say({ want: 600, at: 600, own: true });
-    own.p.full(true);
-    expect(own.wrap.classList.contains("cz-measuring")).toBe(true);
-    own.p.say({ want: 600, at: 600, own: true });
-    expect(own.wrap.classList.contains("cz-measuring")).toBe(false);
   });
 
   it("gives a page with a layer over its whole window the height of the screen part, and Full screen", () => {
@@ -468,16 +409,15 @@ describe("one page", () => {
     scrollBy.mockRestore();
 
     const by = vi.fn();
-    const phone = page(undefined, { top: () => 300, by });
+    const phone = page({ top: () => 300, by });
     phone.args.frame.getBoundingClientRect = () => ({ height: 600, top: 1000 }) as DOMRect;
     phone.p.say({ to: 9e9 });
     expect(by).toHaveBeenCalledWith(1000 + 50_000 - 8 - 300);
   });
 
   it("sends the frame nothing but the style, whether it may scroll, and its height", () => {
-    const { p, post, button } = page();
-    p.say({ want: 900, at: 600, own: true, wide: true });
-    button("My theme").click();
+    const { p, post } = page();
+    p.say({ want: 900, at: 600, wide: true });
     p.full(true);
     p.full(false);
     for (const [message] of post.mock.calls) {
@@ -498,17 +438,21 @@ describe("one page", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("hands on a new look when the theme around it changes, and stops when the post is closed", async () => {
-    const { post, args, wrap } = page();
-    wrap.style.setProperty("--_bg", "rgb(1, 2, 3)");
+  it("hands on the new variables when the theme around it changes, and stops when the post is closed", async () => {
+    const { post, args, box, frame } = page();
+    box.style.backgroundColor = "rgb(1, 2, 3)";
+    box.style.setProperty("--_text", "rgb(240, 240, 240)");
     document.documentElement.setAttribute("data-mode", "dark");
     await new Promise((r) => setTimeout(r, 0));
-    const sent = post.mock.calls.filter(([m]) => "css" in m);
+    const sent = post.mock.calls.map(([m]) => (m as { css?: string }).css).filter((c) => c !== undefined);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("--cz-bg:rgb(1, 2, 3)");
+    expect(frame.style.colorScheme).toBe("dark");
     args.cleanups.forEach((c) => c());
     document.documentElement.setAttribute("data-mode", "light");
-    wrap.style.setProperty("--_bg", "rgb(9, 9, 9)");
+    box.style.backgroundColor = "rgb(9, 9, 9)";
     await new Promise((r) => setTimeout(r, 0));
-    expect(post.mock.calls.filter(([m]) => "css" in m)).toHaveLength(sent.length);
+    expect(post.mock.calls.filter(([m]) => "css" in m)).toHaveLength(1);
     document.documentElement.removeAttribute("data-mode");
   });
 });

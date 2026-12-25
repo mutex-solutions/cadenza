@@ -182,3 +182,42 @@ test("an older tab publishes a new canvas that is open here: both go on in that 
   expect((await canvasBody(client, canvas)).trimEnd()).toBe("alpha from a\nbeta from b");
   expect((await client.call("library", {})).items).toHaveLength(1);
 });
+
+test("saved words that another browser's text replaced on this page are named", async ({ browser, cadenza }) => {
+  const path = `/a/${await makeCanvas(cadenza.owner.client, "Same line", "alpha")}/edit`;
+  const a = await Device.open(browser, cadenza, "laptop");
+  const b = await Device.open(browser, cadenza, "phone");
+  for (const d of [a, b]) {
+    await d.page.goto(path);
+    await expect(canvasText(d.page)).toContainText("alpha");
+  }
+  const write = async (d: Device, text: string) => {
+    await canvasText(d.page).locator(".cm-line").filter({ hasText: "alpha" }).click();
+    await d.page.keyboard.press("End");
+    await d.page.keyboard.insertText(text);
+  };
+  await b.context.setOffline(true);
+  await write(b, " from b");
+  await write(a, " from a");
+  await expectSaved(a.page);
+  await b.context.setOffline(false);
+  await expect(canvasText(a.page)).toContainText("alpha from b", { timeout: 30_000 });
+  // Its words are only in a version now.
+  await expect(canvasText(a.page)).not.toContainText("from a");
+  await expect(a.page.getByRole("button", { name: /Show version/ })).toBeVisible();
+});
+
+test("a canvas deleted elsewhere no longer names agents that can read it", async ({ browser, cadenza }) => {
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "Deleted", "alpha");
+  const a = await Device.open(browser, cadenza, "laptop");
+  await a.page.goto(`/a/${id}/edit`);
+  const readers = a.page.getByText(/^(All your agents can read this|Agents see the title)$/);
+  await expect(readers).toBeVisible();
+  await client.call("artifact-delete", { params: { id } });
+  await expect(a.page.getByText(/was deleted somewhere else/)).toBeVisible();
+  await expect(readers).toHaveCount(0);
+  await client.call("artifact-restore", { params: { id } });
+  await expect(a.page.getByText(/was deleted somewhere else/)).toHaveCount(0);
+  await expect(readers).toBeVisible();
+});

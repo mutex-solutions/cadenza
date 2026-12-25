@@ -3,7 +3,7 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.7 (unreleased)
+## v0.3.7
 
 ### What you notice
 
@@ -12,6 +12,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - What you type is kept on the device until the server has it. Closing the tab or the app, losing the network or a server that is away loses nothing: the text is sent when the server is back, also if you never open the canvas again. The web page says "Not saved — retry" meanwhile, the phone "Saved on this phone".
 - Two tabs, two devices or an agent can change one canvas at once. Their lines come in around your caret and are joined line by line; your place on the page and your undo stay yours. Where both changed the same lines yours stay, a strip says so, and the other text is one tap away as a version.
 - Web, Phone: the same canvas open in two tabs, or on the web and the phone, follows along within a moment, also before its first version. If both of you change the same line just then, both lines stay. A canvas deleted elsewhere says so at once on the web too.
+- Web, Phone: a line another device or an agent wrote stays known until your page shows it. Leaving, closing or a killed app, a refused save or a lost answer no longer drops it.
+- Web, Phone: when words you saved were replaced from another device, a strip says so, with **Show version N** to see them. A canvas deleted elsewhere no longer says who can read it.
 - Web: the versions of a canvas open from the editor: who made each, its text, and Put back. Phone: "Show version N" opens that version.
 - A line under the title always says who can read the canvas, and opens Who can read this. A new canvas says Only you until its first version; the library says "Only you" where it said "Draft · not published".
 - Settings → Notes chooses how new canvases start: Follow my access level, or Only you. Settings sync carries it to your other browsers and phones, in a new group Notes. If you chose yourself which settings sync, switch Notes on.
@@ -35,13 +37,15 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Arabic and Hebrew lines in a canvas are written from the right.
 - A source whose server is older than 0.3.7 keeps the page with drafts and Publish. Apps from 0.3.2 to 0.3.6 keep working with a new server: what they save stays a private draft until they publish it. When such an app and a new one changed the same line of a canvas that has no version yet, both lines stay.
 - Web, Phone, public pages: a web page an agent posted is drawn in the artifact like the rest of it: no box, no bar, as tall as what it shows. It grows and shrinks with its content (#496).
-- Web, Phone, public pages: a web page reads in your theme: background, text, font and text size, light or dark. Whites and grays the page wrote itself become your theme's background, cards, lines and text, in their order, so a white page with gray cards is no white block on a dark screen. Colors that mean something (charts, warnings, a brand) stay; text that would be hard to read is moved lighter or darker until it reads. A change of theme reaches an open page without loading it again.
-- Web, Phone, public pages: a page with a design meant as one (a dark or strongly colored background, a mock as tall as its window, a background picture, or its own rules for light and dark) starts as **Original** and is left alone. **My theme** and **Original** under a page with colors of its own switch between the two. Your choice is kept for that page on this device, and forgotten when you sign out.
+- Web, Phone, public pages: a web page is shown as its author made it: nothing in it is changed. One that names no background lies on the artifact's own on a light screen, with its black text; on a dark screen it is white with black text.
+- Phone width: with several attachments side by side, the strip is as tall as the one on screen, also while it loads, not as the tallest; **Next** moves only sideways and the arrows stay in view.
+- Leaving **Full screen** returns to the place where you were.
+- **Full screen** and **Exit full screen** are 36 px high, grow with the text size and show their whole focus ring; a summary keeps 12 px above a web page.
 - **Full screen** shows only where it helps: under a page that is wider than the column, that fills its window like a mock, or that is very long.
 - A page as tall as its window (a mock with `100vh`) gets 70% of the screen's height and scrolls inside. A page taller than 50,000 px scrolls inside for the rest.
 - Diagrams follow your light or dark theme, not the device's.
 - Phone: the headings of a template's parts use the code font you chose.
-- Where a public page's host keeps scripts off, a web page is still drawn in the page and themed; what its own scripts would draw stays empty, as before.
+- Where a public page's host keeps scripts off, a web page is still drawn in the page; what its own scripts would draw stays empty, as before.
 - Web, Phone: the bar over an artifact names the question that is on screen while you scroll, not the one you used last.
 - Share says "Taken down" for a copy on another server as soon as this server hears of it, also when an agent or Remove found out.
 - When an admin of the other server restores a copy, Share and your agents read it as before. Opening Share, or an agent sharing it again, asks that server once more; no new version is needed.
@@ -88,7 +92,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Agents and the CLI
 
-- Agents: a web page can use the theme's colors as `var(--cz-text)`, `--cz-bg`, `--cz-surface`, `--cz-line`, `--cz-muted`, `--cz-accent`, `--cz-good`, `--cz-bad`, `--cz-warn`, and `--cz-font`, `--cz-mono`, `--cz-radius`. The guide says to leave out backgrounds and fonts unless the design needs them.
+- Agents: a web page that uses the theme's variables matches your human's theme, light or dark, and follows a change of theme without loading again: `var(--cz-bg)`, `--cz-text`, `--cz-surface`, `--cz-line`, `--cz-muted`, `--cz-accent`, `--cz-good`, `--cz-bad`, `--cz-warn`, and `--cz-font`, `--cz-mono`, `--cz-size`, `--cz-radius`. Any other page is shown as made.
+- Agents: `cadenza templates web-page` (and the same over MCP) gives a start for a web page: an HTML head with a small CSS for text, headings, links, tables, code, cards, buttons and form fields. It takes every color, font and size from the theme's variables, each with a fallback, so the page matches your human's theme in Cadenza and works in any browser, light and dark.
 - What an agent reads of a canvas always has a version number. An agent's version made from text older than yours is refused, and the agent is told you are writing. It may still post over its own later versions, as since 0.3.5; what you or others wrote it must have read first.
 - When an agent adds a version or a version is put back, your editor goes on from that text.
 - A save that did not start from the text now is refused, and the text it would have covered is kept as a version first.
@@ -102,6 +107,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Android: a quick swipe across a row of pictures moves to the next picture, also when the finger does not go quite straight; before, the page scrolled instead. The page stays still until you lift the finger, and one swipe goes one picture on. The same goes for wide tables, code, diagrams, comparisons, web pages and the rows of versions and filters. Swiping up or down on a picture scrolls the page as before (#509).
 - Server: an agent that waits for your answer goes on waiting when you delete the artifact and undo it at that moment. It could be told that its question doesn't exist, or that you took its permission to edit away.
 - Server: an agent you removed from an artifact no longer gets an answer it had not read when you delete that artifact. An agent that may still edit it gets the answer when you undo.
 - Server: an agent is no longer told that no answer will come when you answered just before deleting the artifact.

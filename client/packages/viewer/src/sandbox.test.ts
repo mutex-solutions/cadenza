@@ -213,18 +213,18 @@ describe("webpage attachments", () => {
   it("with it, a page starts with the reader's look and is followed from the frame's reports", async () => {
     const never = () => Promise.reject(new Error("not here"));
     setLazyLoaders({ chart: never, diagram: never, inpage: () => import("./lazy/inpage.ts") });
-    const kept = { get: vi.fn(() => undefined), set: vi.fn() };
     try {
       const f = ref("./report.html", "text/html");
-      const el = renderAttachment({ index: 0, file: f }, options({ pageLook: kept }));
+      const el = renderAttachment({ index: 0, file: f }, options());
       document.body.append(el);
-      await flush();
-      await flush();
-      await flush();
-      const frame = el.querySelector("iframe")!;
+      // The part is loaded on use: the frame is there when it has come, however busy the machine is.
+      const frame = await vi.waitFor(() => {
+        const found = el.querySelector("iframe");
+        if (!found) throw new Error("no frame yet");
+        return found;
+      });
       const doc = new DOMParser().parseFromString(frame.getAttribute("srcdoc")!, "text/html");
-      expect(doc.head.children[1]!.textContent).toContain("@layer cz-base{:where(:root){--cz-theme:1;--cz-bg:");
-      expect(kept.get).toHaveBeenCalledWith(f.sha256);
+      expect(doc.head.children[1]!.textContent).toMatch(/^:where\(:root\)\{--cz-bg:/);
       expect(el.querySelector(".cz-page")!.classList.contains("cz-measuring")).toBe(true);
       expect(el.querySelector<HTMLElement>(".cz-page-line")!.hidden).toBe(true);
       // The frame's port: what our script reports reaches the page's height.
@@ -233,7 +233,7 @@ describe("webpage attachments", () => {
       window.dispatchEvent(
         new MessageEvent("message", { source: window, origin: "null", data: "cz-page-links", ports: [port as unknown as MessagePort] }),
       );
-      port.onmessage!(new MessageEvent("message", { data: { want: 1200, at: 0, wide: false, own: false } }));
+      port.onmessage!(new MessageEvent("message", { data: { want: 1200, at: 0, wide: false } }));
       expect(el.querySelector<HTMLElement>(".cz-page")!.style.getPropertyValue("--cz-page-h")).toBe("1200px");
       expect(port.postMessage).toHaveBeenLastCalledWith({ at: 1200 });
       el.remove();

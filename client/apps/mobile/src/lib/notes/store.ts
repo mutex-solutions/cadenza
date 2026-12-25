@@ -155,6 +155,12 @@ export class NoteStore {
     return claim;
   }
 
+  /** Tells later whether the place still has the person it has now: it is emptied when they leave. */
+  samePerson(): () => boolean {
+    const at = this.cleared;
+    return () => at === this.cleared;
+  }
+
   holds(claim: Claim): boolean {
     return this.claims.get(claim.key) === claim;
   }
@@ -184,6 +190,12 @@ export class NoteStore {
     if ((await this.load()).get(kept.key) !== kept) return false;
     await this.remove(kept.key);
     return true;
+  }
+
+  /** Removes the note's file, unless the claim is over: it is another page's by then. */
+  async removeClaimed(claim: Claim): Promise<void> {
+    await this.load();
+    if (this.holds(claim)) await this.remove(claim.key);
   }
 
   /** Runs what talks to the source about one note after what talked about it before: two at once would answer each other. */

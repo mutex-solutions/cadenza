@@ -26,9 +26,11 @@ signing are in `README.md`.
 - `src/lib/`: plain TypeScript with no React Native import (WebView bridge,
   layout and fold rules, LAN discovery rules, source storage, push routing).
 - `src/native/`: thin wrappers over Expo modules, mocked in tests.
-- `modules/cadenza-fold`, `modules/cadenza-discovery`, `modules/cadenza-share`, `modules/cadenza-keyboard`:
+- `modules/cadenza-fold`, `modules/cadenza-discovery`, `modules/cadenza-share`, `modules/cadenza-keyboard`,
+  `modules/cadenza-sideways`:
   local native modules (foldable hinge; UDP multicast server discovery; what
-  Android apps share into Cadenza; the keyboard for a new note); `plugins/`: config plugins.
+  Android apps share into Cadenza; the keyboard for a new note;
+  who gets a finger that moves sideways); `plugins/`: config plugins.
 - `metro.config.js`, `metro/`: how the app's one file of code is put together. `leaveOut.js` leaves out library code the
   app never runs (each rule has a test against the installed library).
 - `metro/directImports.js`: points imports of `@cadenza/app-state` at the files that hold the names while the app is

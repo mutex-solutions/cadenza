@@ -1,0 +1,34 @@
+# Quick swipes that start on a row of pictures. A steep one scrolls the page; one that is mostly sideways, but not quite
+# level (about 30 degrees, 150 ms), leaves the page where it is and goes one picture on. scripts/android-e2e.sh and
+# scripts/modes/android.sh post the pictures, check that the second one is in front (steps/pictures.py), then run
+# steps/swipe-on.yaml once more and check for the third.
+# Inputs: SERVER_URL, PASSWORD, PICTURES_TITLE.
+appId: solutions.mutex.cadenza
+---
+- runFlow: steps/sign-in.yaml
+- runFlow:
+    file: steps/open-artifact.yaml
+    env:
+      ARTIFACT: ${PICTURES_TITLE}
+- extendedWaitUntil:
+    visible: "Mockups"
+    timeout: 30000
+- waitForAnimationToEnd
+- swipe:
+    start: "55%, 55%"
+    end: "42%, 18%"
+    duration: 150
+- extendedWaitUntil:
+    notVisible:
+      id: "artifact-title"
+    timeout: 5000
+- swipe:
+    start: "42%, 25%"
+    end: "55%, 85%"
+    duration: 150
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+    timeout: 5000
+- waitForAnimationToEnd
+- runFlow: steps/swipe-on.yaml

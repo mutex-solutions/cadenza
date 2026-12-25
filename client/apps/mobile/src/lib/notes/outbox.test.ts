@@ -34,6 +34,7 @@ function setup(records: NoteRecord[]) {
         draftId = `d-${record.key}`;
         return { text: server.merged ?? mine };
       },
+      shown: () => undefined,
       async keep() {
         calls.push(`keep ${record.key}`);
         artifactId = `art-${record.key}`;

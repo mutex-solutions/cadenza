@@ -12,7 +12,8 @@ no DOM, no React; imports only `@cadenza/app-transport`.
   `SettingsStore`.
 - `src/artifact/`: artifact heading, cards, access wording, canvas drafts, attached files, markdown editing
   and preview, upload checks. A canvas that saves itself: `noteMerge.ts` (two texts merged by line),
-  `noteHold.ts` (saving against the server, merging when it refuses), `noteWords.ts` (what the page says).
+  `noteHold.ts` (saving against the server, merging when it refuses; its first comment is the rule no word is lost by,
+  and `tools/note-storm` tries to break it), `noteRead.ts` and `noteShow.ts` (its reading and its showing), `noteWords.ts` (what the page says).
 - `src/sources/`: the phone's list of servers and URL checks.
 - `src/links/`: `pastedLink.ts` (web: a link pasted into the app),
   `appLink.ts` (phone: web and `cadenza://` links), `kinds.ts` (shared table).
@@ -24,6 +25,7 @@ no DOM, no React; imports only `@cadenza/app-transport`.
   `index.ts` names, used or not, and the phone's code has a size budget: a rule only the web needs goes here.
 - `src/test/library.ts`: library fixtures, `@cadenza/app-state/test/library`.
 - `src/test/noteServer.ts`: a server that keeps notes, in memory, `@cadenza/app-state/test/notes`.
+  `e2e/src/together/note-fake.spec.ts` checks it against the real one.
 
 ## Commands
 

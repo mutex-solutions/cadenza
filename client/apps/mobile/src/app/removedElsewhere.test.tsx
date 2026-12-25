@@ -377,7 +377,6 @@ it("keeps a source while a note of it is open, with what was typed and not writt
     onChange: () => undefined,
     apply: async () => true,
     merge: (_base, mine) => ({ text: mine, clashes: 0 }),
-    clashStrip: (version) => ({ text: "", action: "", version }),
     away: () => true,
     errorText: String,
   });

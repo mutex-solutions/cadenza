@@ -2,7 +2,7 @@
 // and the account's notifications). App loads it once someone is signed in, so signing out offline has it at hand.
 // It takes the transport as types only: a value import would split the transport out of the first bundle's chunk.
 import type { ApiError, Client } from "@cadenza/app-transport";
-import { ACCOUNT_KEY, OWED_KEY, PAGE_LOOK_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { dropOldAnswers } from "./unsentWords.ts";
 
 /** True when the server's answer settles nothing: out of reach, failing, or asking to try again later. */
@@ -31,7 +31,6 @@ export function changedElsewhere(
 
 export function dropTraces(): Promise<void> {
   clearPrivateCaches();
-  write(PAGE_LOOK_KEY, null);
   return stopNotifications();
 }
 

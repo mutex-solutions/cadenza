@@ -8,7 +8,7 @@ const TurnstileOrigin = "https://challenges.cloudflare.com"
 // PageLinksHash allows only the viewer's own script in srcdoc frames, which inherit the host policy
 // (the script-free copy pages use it; the app gives a web page the frame below). That script carries
 // links out, and says how tall the page is.
-const PageLinksHash = "'sha256-WwvCeWahI/oiWVlNlhWykzz2hSPQhc9bIPLJyQuQcR0='"
+const PageLinksHash = "'sha256-9CkyBKsWbgdO1y+QOwFUvw/mUrNrBmZt9zVL2dTqI1U='"
 
 // pageFrame is the empty page the viewer writes an artifact's web page into,
 // inside a sandboxed frame. It is the one response with its own policy, so

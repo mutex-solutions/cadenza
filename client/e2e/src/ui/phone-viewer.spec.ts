@@ -46,8 +46,6 @@ class Phone {
   full = false;
   height = 0;
   theme: "light" | "dark" = "dark";
-  /** The looks the page asked the app to keep. */
-  readonly looks: [string, string][] = [];
   /** What the page told the app about questions. */
   readonly heard: { type: string; ids?: string[]; id?: string; act?: string; choice?: number; px?: number }[] = [];
   /** Where the page last said its questions are. */
@@ -95,7 +93,6 @@ class Phone {
       // The app keeps the viewer's parts and hands them over when the page asks.
       if (m?.type === "part") await this.call("part", m.name, readFileSync(join(viewerDist, `viewer-${m.name}.js`), "utf8"));
       if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where") this.heard.push(m);
-      if (m?.type === "pageLook") this.looks.push([m.sha256, m.look]);
       if (m?.type === "places") this.places = m.list;
       if (m?.type === "height") this.height = m.px;
       if (m?.type === "fullscreen") this.full = m.on;
@@ -214,27 +211,29 @@ test("a long web page is drawn whole in the post: no box, no button, and the app
   await expect.poll(() => phone.height).toBeGreaterThan(3000);
   await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
   await expect(phone.web.locator(".cz-page-line")).toBeHidden();
-  // The page reads like the app around it: its text has the color of the post's.
+  // The page is shown as it was made: the browser's black, also on the phone's dark screen.
   const agent = page.frames().find((f) => f.url() === "about:srcdoc")!;
-  const ink = await phone.web.locator("body").evaluate((el) => getComputedStyle(el).color);
-  expect(await agent.evaluate(() => getComputedStyle(document.querySelector("h1")!).color)).toBe(ink);
+  expect(await agent.evaluate(() => getComputedStyle(document.querySelector("h1")!).color)).toBe("rgb(0, 0, 0)");
   expect(phone.full).toBe(false);
 });
 
-test("the choice between My theme and Original goes to the app, which keeps it", async ({ page }) => {
+test("a white page of an agent's stays white on the phone's dark screen, with nothing to choose under it", async ({ page }) => {
   const phone = new Phone(page, SIZES.phone);
   phone.theme = "dark";
   FILES["8".repeat(64)] = `<!doctype html><body style="background:#fff;color:#222"><h1>Own</h1><p>Words</p>`;
+  FILES["9".repeat(64)] = `<!doctype html><body style="background:var(--cz-bg,#fff);color:var(--cz-text,#222)"><h1>Mine</h1>`;
   await phone.open([{ file: file(8, "own.html", "text/html") }]);
   const agent = () => page.frames().find((f) => f.url() === "about:srcdoc")!;
-  const paper = () => agent().evaluate(() => getComputedStyle(document.body).backgroundColor);
-  // A white page of an agent's is in the reader's dark theme from the start, and can be seen as it was written.
-  await expect(phone.web.getByRole("button", { name: "My theme" })).toHaveAttribute("aria-pressed", "true");
-  expect(await paper()).not.toBe("rgb(255, 255, 255)");
-  expect(phone.looks).toEqual([]);
-  await phone.web.getByRole("button", { name: "Original" }).click();
-  await expect.poll(() => phone.looks).toEqual([["8".repeat(64), "original"]]);
-  await expect.poll(paper).toBe("rgb(255, 255, 255)");
+  const paper = () => agent().evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color]);
+  await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
+  expect(await paper()).toEqual(["rgb(255, 255, 255)", "rgb(34, 34, 34)"]);
+  await expect(phone.web.locator(".cz-page-line")).toBeHidden();
+  expect(await phone.web.locator(".cz-page-line button").count()).toBe(1);
+  // One that uses the variables has the phone's colors.
+  await phone.call("render", [{ id: "p2", title: "Mine", attachments: [{ file: file(9, "mine.html", "text/html") }] }] as HostPost[]);
+  await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
+  const ink = await phone.web.locator("body").evaluate((el) => getComputedStyle(el).color);
+  await expect.poll(async () => (await paper())[1]).toBe(ink);
 });
 
 test("an agent's page can't turn full screen on", async ({ page }) => {
@@ -475,12 +474,13 @@ test("pictures keep their place before they come, and small ones in a gallery ar
     { file: picture(6, 1600, 800), caption: "Wide" },
   ];
   const gallery = { name: "g", block: "gallery", label: "Shots", value: shots };
+  const one = { ...gallery, name: "o", label: "One", value: [{ file: picture(8, 60, 40), caption: "Alone" }] };
   // The app is never answered: FILES has none of them.
   await phone.open(
     [
       { file: picture(3, 300, 150) },
       { file: picture(4, 1600, 800) },
-      { template: "t", version: 1, data: { template: "t", version: 1, slots: [gallery] } },
+      { template: "t", version: 1, data: { template: "t", version: 1, slots: [gallery, one] } },
     ],
     `<p><img src="cadenza-file:${"3".repeat(64)}" alt="In the text"></p>`,
   );
@@ -497,6 +497,11 @@ test("pictures keep their place before they come, and small ones in a gallery ar
   const [item] = await size(".cz-gallery-item:nth-child(2)");
   expect(item).toBeLessThan(wide);
   expect((await size('.cz-gallery-item img[alt="Wide"]'))[0]).toBe(item);
+  // However quick, a swipe goes one picture on, and at the last one it doesn't go on to what is around the row.
+  await expect(phone.web.locator(".cz-gallery-item").first()).toHaveCSS("scroll-snap-stop", "always");
+  await expect(phone.web.locator(".cz-gallery").first()).toHaveCSS("overscroll-behavior-x", "contain");
+  // One picture has nowhere to go: a swipe on it moves the row of attachments around it.
+  await expect(phone.web.locator(".cz-gallery").last()).toHaveCSS("overscroll-behavior-x", "auto");
 });
 
 test("a picture in a canvas's text has its own size once it is there, whatever the post says", async ({ page }) => {
@@ -529,7 +534,7 @@ test("a comparison of wide pictures is as wide as the screen's column, with both
 // Pictures for the eye, when CADENZA_SHOTS names a folder: sample pages as the phone draws them, light and dark.
 if (process.env.CADENZA_SHOTS)
   for (const theme of ["light", "dark"] as const)
-    for (const name of ["report", "dashboard", "dark-design", "half-styled", "cards-report", "plan-badges", "compare-table", "kpi-tiles"])
+    for (const name of ["report", "variables", "dashboard", "dark-design", "plan-badges"])
       test(`pictures: phone ${name} ${theme}`, async ({ page }) => {
         const phone = new Phone(page, { width: 390, height: 844 });
         phone.theme = theme;

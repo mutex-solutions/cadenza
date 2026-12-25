@@ -144,6 +144,58 @@ describe("moving a note from this phone to a source", () => {
   });
 });
 
+it("gives nothing to the next person on the source when this one signs out while the note moves", async () => {
+  const p = await phone();
+  p.a.during = async () => void (await p.to.clear());
+  await expect(p.move("a", true)).rejects.toThrow("signed out");
+  expect(await p.to.list()).toEqual([]);
+  expect((await p.from.get("n1"))?.text).toEqual(text);
+});
+
+it("keeps words written while the note's new file is written", async () => {
+  const p = await phone();
+  const more = { ...text, body: "thought, and more" };
+  const put = p.to.put.bind(p.to);
+  p.to.put = async (r) => {
+    await put(r);
+    p.typed.push(more);
+  };
+  await expect(p.move("a", true)).rejects.toThrow("changed while it moved");
+  expect((await p.from.get("n1"))?.text).toEqual(more);
+  p.to.put = put;
+  await p.move("a", true);
+  expect([...p.a.there.values()]).toEqual([{ text: more, onlyYou: true, kept: true }]);
+  expect(await p.from.list()).toEqual([]);
+});
+
+it("leaves alone a copy on the source that is written in while a second try is on its way", async () => {
+  const p = await phone();
+  await p.to.put({ ...record, unsent: false });
+  const more = { ...record, unsent: true, text: { ...text, body: "thought, and on the source" } };
+  p.a.during = async () => void (await p.to.put(more));
+  await expect(p.move("a", true)).rejects.toThrow("Open it there until it says Saved");
+  expect(await p.to.get("n1")).toEqual(more);
+  expect((await p.from.get("n1"))?.text).toEqual(text);
+});
+
+it("keeps words written while an earlier try is taken back", async () => {
+  const p = await phone();
+  p.a.fail = true;
+  await expect(p.move("a", false)).rejects.toThrow("lost");
+  const more = { ...text, body: "thought, and more" };
+  const { delete: gone } = p.a.there;
+  p.a.there.delete = (id) => {
+    p.a.there.delete = gone;
+    void p.from.get("n1").then((kept) => p.from.put({ ...kept!, text: more }));
+    return gone.call(p.a.there, id);
+  };
+  await expect(p.move("b", true)).rejects.toThrow("changed while it moved");
+  expect((await p.from.get("n1"))?.text).toEqual(more);
+  expect(p.b.there.size).toBe(0);
+  await p.move("b", true);
+  expect([...p.b.there.values()]).toEqual([{ text: more, onlyYou: true, kept: true }]);
+});
+
 describe("what the phone says before a note moves", () => {
   it("names who will read it by the access level", () => {
     expect(moveWords("Home", 2)).toBe("On Home, your agents will see its title.");

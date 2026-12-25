@@ -11,20 +11,25 @@ export interface NoteHoldState {
   baseVersion: number;
   /** The last text the server confirmed to this editor. */
   base: DraftText;
-  /** A text whose save got no answer: it may be on the server, and then it is this editor's own. */
+  /** The text of the last save that got no answer: it may be on the server, and then it is this editor's own. */
   unanswered?: DraftText;
+  /** The first of several such saves, when that was another text. */
+  unansweredFirst?: DraftText;
   ahead?: Ahead;
   onlyYou?: boolean;
 }
 
 /**
- * The other side's text is brought in, but the editor doesn't show it yet: the save of it failed, or the editor waits.
- * What the editor has was made from `from`; `text` is the same with the other side's lines.
+ * What this hold has and the editor doesn't show yet. The editor's text was made from `from`; `text` is the same with
+ * the other side's lines.
  */
 export interface Ahead {
   from: DraftText;
   text: DraftText;
   strip?: NoteStrip;
+  /** What to say if lines typed since turn out to be the ones the other side changed. */
+  other?: NoteStrip;
+  /** No version holds the other side's lines in it: where more was typed over them meanwhile, both stay. */
   unkept?: boolean;
 }
 
@@ -35,12 +40,10 @@ export interface OldDraft {
 }
 
 export interface NoteSaved {
-  /** What the server has now. When it is not what was given, the editor takes it. */
+  /** What the server has now. When it is not what was given, show brings it into the editor. */
   text: DraftText;
   /** Lines of both were changed, and mine stayed. */
   strip?: NoteStrip;
-  /** No version holds the other side's lines in it: where more was typed over them meanwhile, both stay. */
-  unkept?: boolean;
 }
 
 /** An older app's private draft is on the note: the person chooses before anything is saved (old). */

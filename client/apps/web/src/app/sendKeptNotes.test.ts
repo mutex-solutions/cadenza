@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { keepUnsentNote, noteLeft, dropUnsentNote } from "./keptNotes.ts";
+import { keepUnsentNote, noteLeft, dropUnsentNote, storedNote } from "./keptNotes.ts";
 import { sendKeptNotes } from "./sendKeptNotes.ts";
 import { forgetWords } from "./unsentWords.ts";
 
@@ -17,6 +17,7 @@ function connection(start: "live" | "offline" = "live") {
 }
 
 const keep = () => keepUnsentNote("e1", { scope: "home", note: "d:n1", kept: { text: "typed" }, at: 1 });
+const sent = () => dropUnsentNote("home", "e1", storedNote("home", "e1"));
 let stop = () => {};
 
 beforeEach(() => {
@@ -37,14 +38,14 @@ it("sends nothing while nothing waits", async () => {
 
 it("sends what a closed tab left when the app starts", async () => {
   keep();
-  const sendAll = vi.fn(async () => dropUnsentNote("home", "e1"));
+  const sendAll = vi.fn(async () => sent());
   stop = sendKeptNotes(connection(), sendAll);
   await vi.advanceTimersByTimeAsync(120_000);
   expect(sendAll).toHaveBeenCalledTimes(1);
 });
 
 it("sends what an editor left behind when it closed, while the app stays open", async () => {
-  const sendAll = vi.fn(async () => dropUnsentNote("home", "e1"));
+  const sendAll = vi.fn(async () => sent());
   stop = sendKeptNotes(connection(), sendAll);
   keep();
   noteLeft();
@@ -57,7 +58,7 @@ it("tries again after pauses that grow while the server is away, and at once whe
   const c = connection("offline");
   let away = true;
   const sendAll = vi.fn(async () => {
-    if (!away) dropUnsentNote("home", "e1");
+    if (!away) sent();
   });
   stop = sendKeptNotes(c, sendAll);
   await vi.advanceTimersByTimeAsync(0);

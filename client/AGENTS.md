@@ -16,6 +16,7 @@ start at `README.md`.
 | `packages/viewer`                    | Renders artifacts; also built as `viewer.js` for the phone's WebView                 |
 | `apps/web`, `apps/mobile`            | The web app (React + Vite) and the phone app (Expo)                                  |
 | `tools/bundle-size`                  | Compresses the web build, checks bundle budgets                                      |
+| `tools/note-storm`                   | Random runs of a browser, a phone and an agent on one canvas, for lost words         |
 | `e2e`                                | Playwright flows against a real server                                               |
 
 Each package and app has its own `AGENTS.md` with local details.
