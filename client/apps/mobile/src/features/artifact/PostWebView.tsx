@@ -15,8 +15,6 @@ import { secureStore } from "../../native/secureStore";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { SidewaysArea } from "../../../modules/cadenza-sideways";
-import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
-import { layoutFor } from "../../lib/layout";
 import { usePageLook } from "./usePageLook";
 import { usePageQuestions } from "./usePageQuestions";
 import { useViewerScript } from "./useViewerScript";
@@ -79,6 +77,8 @@ interface Props {
   /** A web page fills the screen. */
   full: boolean;
   onFull: (on: boolean) => void;
+  /** How far from the window's left a swipe is the screen's own (dp). */
+  edge?: number;
 }
 
 /** The window left around the view, to scroll the screen by, before a web page takes the drags on it. */
@@ -317,7 +317,7 @@ export function PostWebView(props: Props) {
   return (
     <SidewaysArea
       testID="post-view"
-      edge={layoutFor(window.width).cls === "compact" ? 0 : EDGE_SWIPE_WIDE_WIDTH}
+      edge={props.edge}
       onLayout={(e) => props.onTop?.(e.nativeEvent.layout.y)}
       style={[full ? StyleSheet.absoluteFill : { height: Math.max(height, ready ? 1 : 160) }, { backgroundColor: colors.bg }]}
     >

@@ -329,7 +329,10 @@ ${QUESTIONS_SCRIPT}
     questions: questions,
     where: whereQuestion,
     // Asked by the phone while a finger is coming down (modules/cadenza-sideways): is there anything under it that goes sideways?
+    // x and y are on the glass; zoomed in, the glass shows only a part of the page, larger.
     sideways: function (x, y) {
+      var seen = window.visualViewport;
+      if (seen) { x = seen.offsetLeft + x / seen.scale; y = seen.offsetTop + y / seen.scale; }
       for (var el = document.elementFromPoint(x, y); el && el !== root; el = el.parentElement) {
         // What a web page or a player does with a finger can't be seen from here.
         if (/^(iframe|video)$/i.test(el.tagName) || el.type === "range") return true;

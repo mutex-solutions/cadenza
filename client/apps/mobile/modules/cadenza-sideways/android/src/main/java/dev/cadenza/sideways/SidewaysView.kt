@@ -8,6 +8,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import dev.cadenza.sideways.TouchDirection.Owner
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
@@ -22,9 +23,10 @@ class SidewaysView(context: Context, appContext: AppContext) : ExpoView(context,
   var edge = 0f
   private val density = resources.displayMetrics.density
   private val touch = TouchDirection(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
-  /** Counts touches, so an answer that comes after its touch changes nothing. */
-  private var nth = 0
   private var list = false
+  /** The touch's first event and the move that decided it, for a page that has to be shown them again. */
+  private var first: MotionEvent? = null
+  private var decisive: MotionEvent? = null
 
   // React Native lays the children out.
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
@@ -33,9 +35,57 @@ class SidewaysView(context: Context, appContext: AppContext) : ExpoView(context,
     when (ev.actionMasked) {
       MotionEvent.ACTION_DOWN -> down(ev)
       MotionEvent.ACTION_POINTER_DOWN -> change { touch.leave() }
-      MotionEvent.ACTION_MOVE -> change { touch.move(ev.x, ev.y) }
+      MotionEvent.ACTION_MOVE -> {
+        val before = touch.owner
+        change { touch.move(ev.x, ev.y) }
+        if (before != touch.owner) decisive = MotionEvent.obtain(ev)
+      }
+      MotionEvent.ACTION_UP -> {
+        val taken = touch.end() && flick(ev)
+        forget()
+        if (taken) return cancelInside(ev)
+      }
+      MotionEvent.ACTION_CANCEL -> {
+        touch.end()
+        forget()
+      }
     }
     return super.dispatchTouchEvent(ev)
+  }
+
+  /** What is inside loses the touch, as when a scroll view outside takes it. */
+  private fun cancelInside(ev: MotionEvent): Boolean {
+    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+    return super.dispatchTouchEvent(cancel).also { cancel.recycle() }
+  }
+
+  override fun onDetachedFromWindow() {
+    touch.end()
+    forget()
+    super.onDetachedFromWindow()
+  }
+
+  private fun forget() {
+    first?.recycle()
+    decisive?.recycle()
+    first = null
+    decisive = null
+  }
+
+  /** Shows the scroll view outside a whole flick again, of which it saw no move. True when it took it. */
+  private fun flick(up: MotionEvent): Boolean {
+    val page = generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as? ScrollView ?: return false
+    val here = IntArray(2).also(::getLocationInWindow)
+    val there = IntArray(2).also(page::getLocationInWindow)
+    val shown = listOfNotNull(first, decisive, up).map {
+      MotionEvent.obtain(it).apply { offsetLocation((here[0] - there[0]).toFloat(), (here[1] - there[1]).toFloat()) }
+    }
+    if (shown.size < 3) return false
+    page.onInterceptTouchEvent(shown[0])
+    val taken = page.onInterceptTouchEvent(shown[1])
+    if (taken) page.onTouchEvent(shown[2])
+    shown.forEach { it.recycle() }
+    return taken
   }
 
   /** A child that asks for the touch itself gets it (a web page that scrolls by itself), but a list not against the direction. */
@@ -46,7 +96,8 @@ class SidewaysView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   private fun down(ev: MotionEvent) {
-    nth++
+    forget()
+    first = MotionEvent.obtain(ev)
     val inside = scroller(this)
     list = inside is HorizontalScrollView
     val at = IntArray(2).also(::getLocationInWindow)
@@ -56,7 +107,7 @@ class SidewaysView(context: Context, appContext: AppContext) : ExpoView(context,
       inside is WebView -> null
       else -> false
     }
-    touch.down(ev.x, ev.y, sideways)
+    val nth = touch.down(ev.x, ev.y, sideways)
     if (touch.owner == Owner.PAGE) return
     hold(true)
     if (inside is WebView) ask(inside, ev, nth)
@@ -67,7 +118,7 @@ class SidewaysView(context: Context, appContext: AppContext) : ExpoView(context,
     val x = ev.x / density
     val y = ev.y / density
     web.evaluateJavascript("!window.__cz||!window.__cz.sideways||window.__cz.sideways($x,$y)") {
-      if (it == "false" && asked == nth) change { touch.nothingSideways() }
+      if (it == "false") change { touch.nothingSideways(asked) }
     }
   }
 
