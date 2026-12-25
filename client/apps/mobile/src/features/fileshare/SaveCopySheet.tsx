@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
+import { cadenzaFileName } from "@cadenza/app-state";
 import { downloadCopy, uploadFiles } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -8,7 +9,6 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
-import { cadenzaFileName } from "./ExportSheet";
 import { SourcePicker } from "../sources/SourcePicker";
 
 /**

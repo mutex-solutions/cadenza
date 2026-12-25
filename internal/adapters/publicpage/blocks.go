@@ -357,8 +357,14 @@ func writeFile(b *strings.Builder, f fileValue, image bool, base string) {
 // writeMarkdown writes the HTML this server rendered from the field's
 // markdown (sharing.Readable), never HTML from elsewhere.
 func writeMarkdown(b *strings.Builder, m markdownValue) {
-	fmt.Fprintf(b, `<div class="md">%s</div>`, m.HTML)
+	fmt.Fprintf(b, `<div class="md">%s</div>`, scrollTables(m.HTML))
 }
+
+var tableBox = strings.NewReplacer("<table>", `<div class="table"><table>`, "</table>", "</table></div>")
+
+// scrollTables puts each table of this server's Markdown in a box that
+// scrolls; the same words written as text are escaped there.
+func scrollTables(html string) string { return tableBox.Replace(html) }
 
 func cell(v any) string {
 	switch x := v.(type) {

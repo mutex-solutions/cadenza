@@ -77,7 +77,7 @@ type part struct {
 // summary already shows is in neither.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
-	v := view{Copy: c, Note: note, Summary: markup(summary), Base: base}
+	v := view{Copy: c, Note: note, Summary: markup(scrollTables(summary)), Base: base}
 	for _, a := range content.Post.Attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			continue
