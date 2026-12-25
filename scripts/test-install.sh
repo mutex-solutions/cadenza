@@ -18,8 +18,21 @@ lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
 make_ca "$t/ca"
 trusting "$t/ca" "$root/install.sh" >"$t/install.sh"
 
+# CADENZA_TEST_AS=darwin tries a Mac's names on Linux: uname answers as a Mac does.
+as=
+if [ "${CADENZA_TEST_AS:-}" = darwin ]; then
+  as="$t/as"
+  mkdir -p "$as"
+  # shellcheck disable=SC2016 # the stand-in script is written as is
+  printf '#!/bin/sh\ncase "$1" in -m) echo arm64 ;; *) echo Darwin ;; esac\n' >"$as/uname"
+  chmod +x "$as/uname"
+  PATH="$as:$PATH"
+fi
+
+# The archive install.sh asks for on this system: one for both chips on a Mac.
 arch=$(uname -m)
 case "$arch" in x86_64|amd64) arch=amd64 ;; *) arch=arm64 ;; esac
+case "$(uname -s)" in Darwin) plat=darwin_universal ;; *) plat="linux_$arch" ;; esac
 
 # Fake releases holding a stand-in cadenza that prints its version: 0.2.11 as
 # plain text, as old releases did, and 9.9.9 as JSON.
@@ -29,8 +42,8 @@ make_release() {
   # shellcheck disable=SC2016 # the stand-in script is written as is
   printf '#!/bin/sh\n[ "$1" = version ] && echo '"'%s'"'\nexit 0\n' "$2" >"$rel/pkg/cadenza"
   chmod +x "$rel/pkg/cadenza"
-  tar -czf "$rel/cadenza_linux_$arch.tar.gz" -C "$rel/pkg" cadenza
-  (cd "$rel" && sha256sum "cadenza_linux_$arch.tar.gz" >checksums.txt)
+  tar -czf "$rel/cadenza_$plat.tar.gz" -C "$rel/pkg" cadenza
+  (cd "$rel" && sha256sum "cadenza_$plat.tar.gz" >checksums.txt)
   case "$1" in 0.2.*) ;; *) sign_release "$t/ca" "$rel" "$1" ;; esac
 }
 make_release 0.2.11 'cadenza 0.2.11'
@@ -41,7 +54,7 @@ mkdir -p "$home"
 # run installs release $VER (default 9.9.9); $DIR, when set, is CADENZA_INSTALL_DIR,
 # $SCRIPT another copy of install.sh, $SET one more setting.
 run() {
-  env -i PATH="${XPATH:-}${BIN:-/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
+  env -i PATH="${XPATH:-}${as:+$as:}${BIN:-/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
     ${DIR:+CADENZA_INSTALL_DIR=$DIR} ${SET:+"$SET"} sh "${SCRIPT:-$t/install.sh}" </dev/null >"$t/out" 2>&1
 }
@@ -84,12 +97,12 @@ has "$t/opt/homebrew/bin/cadenza" "cadenza 0.2.11"
 
 # 6. A bad checksum stops the install and leaves the old binary.
 VER=0.2.11 DIR="$t/bin" run || fail "back to 0.2.11"
-cp "$t/release-9.9.9/cadenza_linux_$arch.tar.gz" "$t/archive"
-cp "$t/release-0.2.11/cadenza_linux_$arch.tar.gz" "$t/release-9.9.9/"
+cp "$t/release-9.9.9/cadenza_$plat.tar.gz" "$t/archive"
+cp "$t/release-0.2.11/cadenza_$plat.tar.gz" "$t/release-9.9.9/"
 if DIR="$t/bin" run; then fail "bad checksum must fail"; fi
 has "$t/out" "checksum mismatch"
 has "$t/bin/cadenza" "cadenza 0.2.11"
-cp "$t/archive" "$t/release-9.9.9/cadenza_linux_$arch.tar.gz"
+cp "$t/archive" "$t/release-9.9.9/cadenza_$plat.tar.gz"
 
 # refused runs the install of 9.9.9 over 0.2.11, which must stop saying $1 and
 # leave 0.2.11 in place.
@@ -125,8 +138,8 @@ has "$t/bin/cadenza" "cadenza 0.2.11"
 # 10. Files changed after signing are not installed, even with matching checksums.
 cp "$rel/checksums.txt" "$t/sums"
 printf '#!/bin/sh\necho changed\n' >"$rel/pkg/cadenza"
-tar -czf "$rel/cadenza_linux_$arch.tar.gz" -C "$rel/pkg" cadenza
-(cd "$rel" && sha256sum "cadenza_linux_$arch.tar.gz" >checksums.txt)
+tar -czf "$rel/cadenza_$plat.tar.gz" -C "$rel/pkg" cadenza
+(cd "$rel" && sha256sum "cadenza_$plat.tar.gz" >checksums.txt)
 refused "the signature of release v9.9.9 is wrong (checksums.txt is not the file that was signed)"
 lacks "$t/out" "Checksum verified."
 
@@ -160,7 +173,7 @@ case "$*" in *api.github.com*) echo '"tag_name": "v0.2.11",'; exit 0 ;; esac
 exec /usr/bin/curl "$@"
 SH
 chmod +x "$t/web/curl"
-if env -i PATH="$t/web:/usr/bin:/bin" HOME="$home" CADENZA_RELEASE_URL="file://$t/release-0.2.11" CADENZA_INSTALL_DIR="$t/bin" \
+if env -i PATH="$t/web:${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_RELEASE_URL="file://$t/release-0.2.11" CADENZA_INSTALL_DIR="$t/bin" \
   sh "$t/install.sh" </dev/null >"$t/out" 2>&1; then fail "an unsigned latest release must be named"; fi
 has "$t/out" "the latest release, v0.2.11, has no signature"
 has "$t/out" "name it: CADENZA_VERSION=v0.2.11"
@@ -170,13 +183,13 @@ has "$t/bin/cadenza" "echo changed"
 # real certificates: GoReleaser's v2.20.7, signed the way Cadenza's releases are.
 real="$t/release-2.20.7"
 mkdir "$real"
-cp "$rel/cadenza_linux_$arch.tar.gz" "$real/"
+cp "$rel/cadenza_$plat.tar.gz" "$real/"
 cp "$root/internal/selfupdate/testdata/goreleaser-checksums.txt" "$real/checksums.txt"
 cp "$root/internal/selfupdate/testdata/goreleaser-checksums.txt.sigstore.json" "$real/checksums.txt.sigstore.json"
 sed 's|^SIGNER=.*|SIGNER="https://github.com/goreleaser/goreleaser/.github/workflows/release.yml"|' "$root/install.sh" >"$t/theirs.sh"
 if SCRIPT="$t/theirs.sh" VER=2.20.7 DIR="$t/bin" run; then fail "their checksums do not name our archive"; fi
 has "$t/out" "Signature verified: the release workflow made v2.20.7."
-has "$t/out" "no checksum for cadenza_linux_$arch.tar.gz"
+has "$t/out" "no checksum for cadenza_$plat.tar.gz"
 if SCRIPT="$root/install.sh" VER=2.20.7 DIR="$t/bin" run; then fail "their signature is not ours"; fi
 has "$t/out" "it was not made by the release workflow for v2.20.7"
 echo >>"$real/checksums.txt"
@@ -213,7 +226,7 @@ latest() {
   chmod +x "$t/newer/cadenza"
   echo "$2" >"$t/latest"
   (sign_release "$t/ca" "$rel" "$2") # it sets variables of its own
-  env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} CADENZA_INSTALL_DIR="$t/newer" \
+  env -i PATH="$t/fakebin:${as:+$as:}/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} CADENZA_INSTALL_DIR="$t/newer" \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$t/install.sh" </dev/null >"$t/out" 2>&1 || { cat "$t/out"; fail "$1 with latest $2"; }
 }
 while read -r installed release; do

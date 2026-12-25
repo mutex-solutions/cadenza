@@ -14,11 +14,13 @@ func TestInstallersAreTriedWhereTheyRun(t *testing.T) {
 	mac := workflowJobs(t, "macos.yml")["installers"]
 	requireAll(t, "macos.yml installers", mac,
 		"export PATH=\"/usr/bin:/bin:/usr/sbin:/sbin:$PATH\"\n", "export PATH=\"/usr/bin:/bin:/usr/sbin:/sbin\"\n",
-		"sh scripts/test-install.sh\n", "sh scripts/test-install-server.sh\n", "sh scripts/test-install-docker.sh\n",
+		"sh scripts/test-install.sh\n",
 		"CADENZA_VERSION: v0.3.5\n", "sh install.sh ", "sh install-server.sh --yes --no-service --no-cli ",
 		"grep -q 'Signature verified' \"$RUNNER_TEMP/install.log\"", "grep -q 'Signature verified' \"$RUNNER_TEMP/server.log\"")
 	requireAll(t, "macos.yml installers: the real install runs also after failed tests", mac,
 		"- name: Install the real v0.3.5\n        if: ${{ always() }}\n")
+	// A Mac's archive names are also tried on Linux, where a pull request sees them.
+	requireAll(t, "ci.yml", readWorkflow(t, "ci.yml"), "          CADENZA_TEST_AS=darwin sh scripts/test-install.sh\n")
 	whole, err := os.ReadFile("../../.github/workflows/windows-installer.yml")
 	if err != nil {
 		t.Fatal(err)
