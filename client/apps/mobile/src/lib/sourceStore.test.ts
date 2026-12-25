@@ -164,6 +164,20 @@ describe("who signs in to a source", () => {
     expect(mem.data.has(STORE_KEYS.pageLook)).toBe(false);
   });
 
+  it("signs out also when how web pages were shown can't be deleted", async () => {
+    const { mem, store } = setup();
+    await store.setToken("home", { kind: "password", token: "t" });
+    const stored = [...mem.data.keys()].filter((k) => k.includes("token"));
+    expect(stored).toHaveLength(1);
+    const remove = mem.deleteItemAsync;
+    mem.deleteItemAsync = async (k) => {
+      if (k === STORE_KEYS.pageLook) throw new Error("storage is busy");
+      await remove(k);
+    };
+    await expect(store.signOut("home")).rejects.toThrow("storage is busy");
+    expect(mem.data.has(stored[0]!)).toBe(false);
+  });
+
   it("says when a person signed out, until told to stop", async () => {
     const { store, left } = setup();
     const heard: [string, boolean][] = [];
