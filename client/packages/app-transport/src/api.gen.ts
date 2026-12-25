@@ -1608,6 +1608,12 @@ export interface SendInput {
   host_id?: string;
   sync?: boolean;
   version?: number;
+  send_id?: string;
+}
+
+export interface SendsLeft {
+  copies: number;
+  invites: number;
 }
 
 export interface SentCopy {
@@ -1632,6 +1638,7 @@ export interface SentCopy {
 
 export interface SentCopyList {
   copies: SentCopy[];
+  left?: SendsLeft;
 }
 
 export interface SentReply {

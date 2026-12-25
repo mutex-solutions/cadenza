@@ -56,6 +56,11 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 		return SentCopy{}, err
 	}
 	defer release()
+	if m.in.SendID != "" {
+		if first, err := s.sentBefore(ctx, &m); err != nil || first != nil {
+			return s.wireOf(ctx, first, err)
+		}
+	}
 	if m.in.HostID != "" {
 		return s.sendRemote(ctx, m)
 	}

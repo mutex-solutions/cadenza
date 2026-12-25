@@ -1,0 +1,71 @@
+package sharing
+
+import (
+	"context"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// An app that sends to several people makes one call for each, and names each
+// with an id of its own. When the answer to one is lost it asks again with the
+// same id, and gets the copy the first call made instead of a refusal.
+
+var sendIDForm = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
+
+// sentBefore returns the copy an earlier call of the same send made, nil for
+// none, and gives m the id that copy gets. The id also stands for the
+// artifact, the place, the address and the version: with another of them it
+// is another send, which the rule of one copy for each address judges.
+func (s *Service) sentBefore(ctx context.Context, m *sending) (*sharingdomain.Sent, error) {
+	if !sendIDForm.MatchString(m.in.SendID) {
+		return nil, kernel.Invalid("send_id must be 8 to 64 letters, digits, dashes or underscores")
+	}
+	m.sentID = kernel.DerivedID("sc", strings.Join([]string{"send", string(m.owner), m.in.SendID, m.artifactID, m.in.HostID,
+		strconv.Itoa(m.in.Version), sharingdomain.Address(m.in.To)}, " "))
+	x, err := s.d.Store.GetSent(ctx, m.owner, m.sentID)
+	switch {
+	case kernel.Is(err, kernel.KindNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case x.Removed():
+		return nil, kernel.NotFound("the copy for %s was sent and then removed", strings.TrimSpace(m.in.To)).
+			WithFix("send it again to make a new one")
+	case x.Unfinished():
+		return nil, nil // its source never answered: asking again finishes it
+	}
+	return x, nil
+}
+
+// wireOf is sent as the apps show it, unless err.
+func (s *Service) wireOf(ctx context.Context, sent *sharingdomain.Sent, err error) (SentCopy, error) {
+	if err != nil {
+		return SentCopy{}, err
+	}
+	return s.sentWire(ctx, sent, "")
+}
+
+// sendsLeft is what owner may still send to people here, by the counts deliver
+// and invite check; nil on a Local server, which has nobody to send to. It
+// says no more about an address than its copy's state does: only one listed
+// as invited took an invite.
+func (s *Service) sendsLeft(ctx context.Context, owner kernel.OwnerID) (*SendsLeft, error) {
+	if !s.publicMode() {
+		return nil, nil
+	}
+	now := s.d.Clock.Now()
+	copies, err := s.d.Store.CountPersonCopiesSince(ctx, owner, now.Add(-time.Hour))
+	if err != nil {
+		return nil, err
+	}
+	invites, err := s.d.Store.CountShareInvitesSince(ctx, owner, now.Add(-24*time.Hour))
+	if err != nil {
+		return nil, err
+	}
+	return &SendsLeft{Copies: max(0, sharingdomain.SendsPerHour-copies), Invites: max(0, sharingdomain.InvitesPerDay-invites)}, nil
+}

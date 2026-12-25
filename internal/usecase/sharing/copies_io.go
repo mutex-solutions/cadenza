@@ -25,9 +25,18 @@ type SentCopy struct {
 	WaitsUntil int64 `json:"waits_until,omitempty"`
 }
 
-// SentCopyList is the copies of one artifact.
+// SentCopyList is the copies of one artifact. Left is nil where nothing is
+// sent to people here.
 type SentCopyList struct {
 	Copies []SentCopy `json:"copies"`
+	Left   *SendsLeft `json:"left,omitempty"`
+}
+
+// SendsLeft is what an account may still send to people here: copies this
+// hour, and invites today.
+type SendsLeft struct {
+	Copies  int `json:"copies"`
+	Invites int `json:"invites"`
 }
 
 // PublishInput publishes a copy to a share host. Version is the published
@@ -39,12 +48,14 @@ type PublishInput struct {
 }
 
 // SendInput sends a copy to a person, here or through a share host. Version
-// is the published version (post seq) to freeze; 0 means the latest.
+// is the published version (post seq) to freeze; 0 means the latest. The
+// same send again with its SendID returns the copy the first one made.
 type SendInput struct {
 	To      string `json:"to"`
 	HostID  string `json:"host_id,omitempty"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	SendID  string `json:"send_id,omitempty"`
 }
 
 // CopyContent is the frozen version a copy holds: never who made it, a person
