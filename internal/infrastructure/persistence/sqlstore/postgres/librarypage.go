@@ -100,15 +100,12 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	if couldHaveShares(f) {
 		matching = int(total)
 		if len(f.Words) > 0 {
-			shares, err := a.shareRows(ctx, owner, nil, maxSharedRows)
-			if err != nil {
-				return nil, err
-			}
 			matching = 0
-			for _, r := range shares {
-				if sharedRowMatches(f, r) {
-					matching++
-				}
+			if err := a.eachMatchingShare(ctx, owner, f, nil, sharedBatch, func(library.PageRow) bool {
+				matching++
+				return true
+			}); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -143,41 +140,46 @@ func (a libraryStore) LibrarySessionCounts(ctx context.Context, owner kernel.Own
 	return out, wrap(rows.Err(), "count sessions")
 }
 
-// maxSharedRows bounds the shared rows read for a word-filtered page or count.
-const maxSharedRows = 1000
+// sharedBatch is how many shared rows a search reads at once.
+const sharedBatch = 1000
 
 // sharedRowsForPage reads accepted copies for one page. Without search
-// words the SQL LIMIT is the page bound; with words it reads bounded batches
-// until it has enough matching rows, so newer non-matches do not hide an
-// older match.
+// words the SQL LIMIT is the page bound; with words it reads on until it has
+// enough matching rows, so newer non-matches do not hide an older match.
 func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerID, q library.PageQuery) ([]library.PageRow, error) {
 	if len(q.Filter.Words) == 0 {
 		return a.shareRows(ctx, owner, q.After, q.Limit)
 	}
 	out := make([]library.PageRow, 0, q.Limit)
-	cursor, read := q.After, 0
-	for read < maxSharedRows {
-		batch := min(q.Limit, maxSharedRows-read)
-		rows, err := a.shareRows(ctx, owner, cursor, batch)
+	err := a.eachMatchingShare(ctx, owner, q.Filter, q.After, q.Limit, func(r library.PageRow) bool {
+		out = append(out, r)
+		return len(out) < q.Limit
+	})
+	return out, err
+}
+
+// eachMatchingShare calls fn with the accepted copies after the cursor that
+// f keeps, newest first, until fn returns false or there are no more. It
+// reads first rows, then sharedBatch at a time: every batch ranks all copies
+// again, so a search that finds little must not take small steps.
+func (a libraryStore) eachMatchingShare(ctx context.Context, owner kernel.OwnerID, f library.Filter, after *library.Cursor, first int,
+	fn func(library.PageRow) bool) error {
+	for batch := first; ; batch = sharedBatch {
+		rows, err := a.shareRows(ctx, owner, after, batch)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, r := range rows {
-			if sharedRowMatches(q.Filter, r) {
-				out = append(out, r)
-				if len(out) == q.Limit {
-					return out, nil
-				}
+			if sharedRowMatches(f, r) && !fn(r) {
+				return nil
 			}
 		}
-		read += len(rows)
 		if len(rows) < batch {
-			break
+			return nil
 		}
 		last := rows[len(rows)-1]
-		cursor = &library.Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}
+		after = &library.Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}
 	}
-	return out, nil
 }
 
 // shareRows are the copies accepted by owner, as Shared with you rows,

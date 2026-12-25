@@ -4,6 +4,7 @@
  */
 export { ApiError, createClient, csrfFromCookies, errorFromResponse } from "./client.ts";
 export type { Client, Input, Output } from "./client.ts";
+export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 export { downloadCopy } from "./download.ts";

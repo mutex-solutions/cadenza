@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, trustedLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { goneIsDone } from "@cadenza/app-transport";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
 import { Button } from "../../ui/Button";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
@@ -76,7 +77,7 @@ export function DevicesSection() {
   const remove = (d: TrustedDevice) => {
     setConfirming(null);
     void act(async () => {
-      await client.call("trusted-device-remove", { params: { id: d.id } });
+      await goneIsDone(client.call("trusted-device-remove", { params: { id: d.id } }));
       return `${d.name} is signed out`;
     });
   };

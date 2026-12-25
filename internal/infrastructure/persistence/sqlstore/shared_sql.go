@@ -76,19 +76,22 @@ func SharedCountSQL(d Dialect, person string) (string, []any) {
 
 // SharedPageSQL is the query for accepted copies as library rows: only the
 // fields the row uses, with the copy's content JSON extracted by the engine
-// so the whole content never crosses into Go.
+// so the whole content never crosses into Go. It chooses the page's copies
+// first and reads the content of those only: a content can be large, and a
+// person can have thousands of copies.
 func SharedPageSQL(d Dialect, owner string, after *library.Cursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	sql := `SELECT c.id, c.slug, ` + b.json("c.content", "title") + `, ` + b.json("c.content", "kind") + `, ` +
-		b.json("c.content", "author") + `, ` + b.jsonInt("c.content", "version") + `, c.created_at, c.updated_at
-FROM ` + b.shown(owner, "") + ` JOIN copies c ON c.id = shown.id
+	order := `
+ORDER BY c.updated_at DESC, ` + b.byteOrder("c.id") + " DESC"
+	page := "SELECT c.id FROM " + b.shown(owner, "") + ` JOIN copies c ON c.id = shown.id
 WHERE shown.state = '` + sharingdomain.ShareAccepted + `'`
 	if after != nil {
-		sql += " AND (c.updated_at < " + b.arg(after.UpdatedAt) + " OR (c.updated_at = " + b.arg(after.UpdatedAt) +
+		page += " AND (c.updated_at < " + b.arg(after.UpdatedAt) + " OR (c.updated_at = " + b.arg(after.UpdatedAt) +
 			" AND " + b.byteOrder("c.id") + " < " + b.byteOrderArg(after.ID) + "))"
 	}
-	sql += `
-ORDER BY c.updated_at DESC, ` + b.byteOrder("c.id") + ` DESC
-LIMIT ` + b.arg(limit)
+	page += order + " LIMIT " + b.arg(limit)
+	sql := `SELECT c.id, c.slug, ` + b.json("c.content", "title") + `, ` + b.json("c.content", "kind") + `, ` +
+		b.json("c.content", "author") + `, ` + b.jsonInt("c.content", "version") + `, c.created_at, c.updated_at
+FROM (` + page + `) page JOIN copies c ON c.id = page.id` + order
 	return b.finish(sql), b.args
 }

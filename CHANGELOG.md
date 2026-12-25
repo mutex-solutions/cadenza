@@ -300,6 +300,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   "Uploading" or "Checking…". A change that got no answer may have gone through, and the message says that too.
 - Phone and web: a canvas opened without a connection shows its text by itself once the connection is back.
 - Phone: switching between light and dark no longer leaves an open artifact empty, and keeps your place.
+- Library: opening a page no longer reads the content of every copy you accepted.
+- Library: a search finds, and counts, copies you accepted behind more than 1,000 newer ones.
+- Settings → Clients in the web app follows what another tab or phone approves or removes, and removing a phone that is
+  already gone takes it off the list instead of showing an error, on the phone too.
 
 ## v0.3.3
 

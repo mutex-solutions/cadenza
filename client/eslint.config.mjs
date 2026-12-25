@@ -69,7 +69,14 @@ export default tseslint.config(
     // http) and the flow's env (API_URL, OWNER_TOKEN).
     files: ["apps/mobile/e2e/**/*.js"],
     languageOptions: {
-      globals: { maestro: "readonly", http: "readonly", API_URL: "readonly", OWNER_TOKEN: "readonly" },
+      globals: {
+        maestro: "readonly",
+        http: "readonly",
+        json: "readonly",
+        output: "readonly",
+        API_URL: "readonly",
+        OWNER_TOKEN: "readonly",
+      },
     },
   },
   {

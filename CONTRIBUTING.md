@@ -190,8 +190,9 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   pull requests or pushes: macOS runners are scarce, and a job that never got one used to fail **CI passed**. Run
   them on your branch (`gh workflow run macos.yml --ref <branch>`) when a change behaves differently per operating
   system (`internal/cli` setup and file preparation, `_darwin`/`_unix` files, network addresses, disk storage,
-  dependencies) or touches the phone app's native side. A failed nightly run opens an issue, and a release needs a
-  run that passed on the tagged commit.
+  dependencies) or touches the phone app's native side. A failed nightly run opens an issue, which the next one
+  that passes closes; a night without a free runner starts again, up to three times. A release needs a run that
+  passed on the tagged commit.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
   surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). Other
   server changes are caught by the run on main.

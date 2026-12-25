@@ -111,15 +111,16 @@ jobs:
       - name: Release workflows keep their keys apart, check and sign
         run: go test ./internal/app/workflows_*test.go
       # shellcheck comes with the ubuntu runner.
-      - name: Installers
+      - name: Installers and the phone check
         run: |
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
-            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh
+            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
           sh scripts/test-install.sh
           pwsh -NoProfile -File scripts/test-install.ps1
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
           sh scripts/test-compose-up.sh
+          sh scripts/test-modes-android.sh
       - name: Hosted alert rules
         run: >-
           docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool

@@ -3,7 +3,10 @@ name: macOS and iOS
 # The Go tests on macOS and the iOS simulator build. macOS runners are scarce
 # (jobs have waited 15+ minutes for one and been cancelled), so these don't run
 # on pull requests or pushes to main (CONTRIBUTING.md "CI"):
-#   nightly:   on main; a failure opens an issue, or comments on the open one.
+#   nightly:   on main; a failure opens an issue, or comments on the open one,
+#              and the next night that passes closes it. A night without a
+#              free runner says nothing about the code: it starts again, up to
+#              three times (cadenza-check nightly).
 #   on demand: Actions → macOS and iOS → Run workflow, on any branch. Do this
 #              for a change that behaves differently on macOS or iOS.
 # A release needs a run that passed on the tagged commit (release.yml).
@@ -11,6 +14,10 @@ on:
   schedule:
     - cron: "17 19 * * *"
   workflow_dispatch:
+    inputs:
+      attempt:
+        description: Set by the nightly run on main when it starts itself again; leave empty
+        default: ""
 
 permissions:
   contents: read
@@ -53,26 +60,29 @@ jobs:
     uses: ./.github/workflows/ios.yml
 
   report:
-    name: Report a failed nightly run
+    name: Report the nightly run
     needs: [go, ios]
-    if: ${{ always() && github.event_name == 'schedule' && (needs.go.result != 'success' || needs.ios.result != 'success') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.attempt != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
+      actions: write # read this run's jobs, start the run again
       issues: write
     steps:
-      - name: Open or update the issue
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Start again, or open, update or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: "Nightly macOS and iOS run failed"
-          GO_RESULT: ${{ needs.go.result }}
-          IOS_RESULT: ${{ needs.ios.result }}
+          GH_REPO: ${{ github.repository }}
+          ATTEMPT: ${{ inputs.attempt || '1' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          body="[Run]($RUN_URL) on $GITHUB_SHA. Go tests on macOS: $GO_RESULT. iOS build: $IOS_RESULT. (cancelled can mean that no runner was free: re-run the failed jobs.)"
-          issue=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
-          if [ -n "$issue" ]; then
-            gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
-          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          scripts/nightly-report.sh "$RUNNER_TEMP/jobs.json"
