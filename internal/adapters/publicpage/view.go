@@ -142,10 +142,11 @@ func requestView(it sharing.SharedItem, appURL string) view {
 }
 
 // sender names a person with their handle and server, as requests always do.
+// The name of somebody without either already ends with their server.
 func sender(p sharing.Person) string {
 	who := p.Name
 	switch {
-	case p.Handle == "" && who == "":
+	case p.Handle == "" && (who == "" || who == "Someone on "+p.Server):
 		return "Someone on " + p.Server
 	case p.Handle == "":
 		return who + " on " + p.Server

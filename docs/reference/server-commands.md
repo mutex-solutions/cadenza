@@ -107,6 +107,9 @@ Updated cadenza-server v0.2.11 → v0.3.0
 Restarted the cadenza-server service: v0.3.0 is running.
 ```
 
+It says that the new version is running only once that version answers. If it does not answer within 30 seconds, the
+command exits 1 and names the log and the way back to the version before.
+
 It never installs an older version unless `--version` names it. A binary installed by Homebrew, or a server in a
 container, is not replaced: the command prints the commands from the table above instead and exits 1. If it cannot
 write the binary's folder, run it as a user who can (for example with `sudo`).

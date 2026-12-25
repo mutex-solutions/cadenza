@@ -120,6 +120,7 @@ func TestSenderAndArticle(t *testing.T) {
 		{Handle: "mai", Server: "x.test"}:                   "@mai on x.test",
 		{Name: "Mai", Server: "x.test"}:                     "Mai on x.test",
 		{Server: "x.test"}:                                  "Someone on x.test",
+		{Name: "Someone on x.test", Server: "x.test"}:       "Someone on x.test",
 	} {
 		if got := sender(p); got != want {
 			t.Errorf("%+v: %q, want %q", p, got, want)
