@@ -16,6 +16,7 @@ import type { Say } from "./Notice.tsx";
 const WHAT: { category: SyncCategory; label: string; hint: string }[] = [
   { category: "appearance", label: "Appearance", hint: "Theme, style, colours, font and text size." },
   { category: "notifications", label: "Notifications", hint: "Which kinds notify you, private titles and quiet hours." },
+  { category: "notes", label: "Notes", hint: "Who a new note starts for. Syncs through servers from 0.3.5." },
 ];
 
 export function SettingsSyncSection({ say }: { say: Say }) {

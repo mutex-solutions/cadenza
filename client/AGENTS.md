@@ -12,6 +12,7 @@ start at `README.md`.
 | `packages/app-state`                 | Stores and rules both apps share (library, sources, settings, links, sign-in)        |
 | `packages/tokens`, `keys`, `strings` | Theme tokens, key registry, user-facing sentences                                    |
 | `packages/ui-web`                    | Web building blocks (Menu, Dialog, Toast)                                            |
+| `packages/note-editor`               | The canvas editor (CodeMirror 6): loaded on use on the web, one file on the phone    |
 | `packages/viewer`                    | Renders artifacts; also built as `viewer.js` for the phone's WebView                 |
 | `apps/web`, `apps/mobile`            | The web app (React + Vite) and the phone app (Expo)                                  |
 | `tools/bundle-size`                  | Compresses the web build, checks bundle budgets                                      |

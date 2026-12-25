@@ -64,6 +64,9 @@ interface Kept {
   notifications?: Stamps;
   /** The notification choices the last sync saw. */
   seen?: Values;
+  notes?: Stamps;
+  /** The choices about notes the last sync saw. */
+  notesSeen?: Values;
   /** The account these were synced with. */
   account?: string;
 }

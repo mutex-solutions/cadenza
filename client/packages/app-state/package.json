@@ -10,7 +10,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./test/library": "./src/test/library.ts",
-    "./test/png": "./src/test/png.ts"
+    "./test/png": "./src/test/png.ts",
+    "./test/notes": "./src/test/noteServer.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

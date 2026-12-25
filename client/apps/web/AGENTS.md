@@ -30,6 +30,9 @@ pnpm size                          # bundle budgets (size-budgets.json)
   upload host); share logic through `@cadenza/app-state`, not across features.
 - Components never call `fetch`: they use the client and stores from
   `src/app/services.tsx`.
+- A canvas is written on `features/artifact/note/`: `NotePage.tsx` around the editor of
+  `@cadenza/note-editor`, `noteSession.ts` for saving (text waits in `localStorage` until the server has it).
+  `features/artifact/editor/` is the older page with Publish, kept for sources whose server has no notes.
 - Heavy screens load on use (canvas editor, viewer chart/diagram); the first
   screen must stay under the bundle budget. Use `lazy` from `src/app/lazy.ts`,
   not React's: it waits while the server is down.

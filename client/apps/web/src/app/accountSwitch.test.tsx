@@ -1,15 +1,19 @@
 // What one person leaves in the browser must not reach the next one, and must still be there for the same person.
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { RECENT_KEY, artifactOpened, parseSyncChoice, serializeRecent } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
+import { made, type FakeEditor } from "../features/artifact/note/test/fakeEditor.ts";
 import { App } from "./App.tsx";
+import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
 import { shareDestPref } from "./prefs.ts";
 import { setSyncChoice } from "./settingsSync.ts";
 import { words } from "./unsentStore.ts";
 import { HOME } from "./unsentWords.ts";
 import { libPage, makeServices, renderWith, thread, type Routes } from "./test/helpers.tsx";
+
+vi.mock("../features/artifact/note/loadEditor.ts", () => ({ loadEditor: () => import("../features/artifact/note/test/fakeEditor.ts") }));
 
 const refused = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials" } } };
 const offline = () => {
@@ -80,12 +84,24 @@ function start(extra: Routes = {}) {
   return { ...w, ...made, storage, expire };
 }
 
-async function openCanvas(title?: string) {
+/** Opens a new canvas; with words, types them. The server has no route to save them, so they stay in the browser. */
+async function openCanvas(words?: string) {
+  const before = made.length;
   go("/new");
-  const field = (await screen.findByRole("textbox", { name: "Title" })) as HTMLInputElement;
-  if (title) fireEvent.change(field, { target: { value: title } });
-  return field;
+  await waitFor(() => expect(made.length).toBe(before + 1));
+  const editor = made.at(-1) as FakeEditor;
+  if (words) {
+    act(() => editor.type(words));
+    window.dispatchEvent(new Event("pagehide"));
+  }
+  return editor;
 }
+
+const keptNotes = () =>
+  words
+    .all(HOME, "note")
+    .map(([, text]) => text)
+    .join();
 
 describe("someone else signs in on this browser", () => {
   it("does not show them what the last person opened", async () => {
@@ -106,14 +122,30 @@ describe("someone else signs in on this browser", () => {
     const { at, expire } = start();
     await screen.findByText(/Nothing here yet/);
     await openCanvas("Ana's plan");
+    expect(keptNotes()).toContain("Ana's plan");
     await expire();
     at.next = "ben";
     await signIn();
     go("/");
     await screen.findByText(/Nothing here yet/);
-    expect((await openCanvas()).value).toBe("");
+    expect(keptNotes()).toBe("");
+    expect((await openCanvas()).box.value).toBe("\n");
     expect(sessionStorage.getItem("cadenza.answer.q1")).toBeNull();
     expect(words.all(HOME, "answer")).toEqual([]);
+  });
+
+  it("shows them the line about agents reading along again, and new notes stay Only you", async () => {
+    everythingSeenPref.set(true);
+    notesStartPref.set("owner");
+    const { at, expire } = start();
+    await screen.findByText(/Nothing here yet/);
+    await expire();
+    at.next = "ben";
+    await signIn();
+    await screen.findByText(/Nothing here yet/);
+    expect(everythingSeenPref.get()).toBe(false);
+    expect(notesStartPref.get()).toBe("owner");
+    notesStartPref.set("level");
   });
 
   it("turns settings sync off, so the last person's choices never reach their account", async () => {
@@ -160,62 +192,46 @@ it("keeps what the same person opened and had not sent", async () => {
   await signIn();
   go("/");
   expect(await screen.findByRole("button", { name: "Recently viewed, 1" })).toBeTruthy();
-  expect((await openCanvas()).value).toBe("Ana's plan");
+  expect(keptNotes()).toContain("Ana's plan");
   expect(words.read(HOME, "answer", "q1")).toContain("Ana's note");
 });
 
-describe("canvas text that could not be saved", () => {
-  const down = { status: 503, body: { error: { kind: "unavailable", message: "down" } } };
-  const kept = () => words.all(HOME, "draft").map(([, text]) => text);
-
-  /** Types into a new canvas on a server that can't save it, and leaves the editor. */
-  async function typed() {
-    const state = { down: true };
-    const saves: unknown[] = [];
-    const s = start({
-      "POST /api/v1/drafts": (c) => {
-        if (state.down) return down;
-        saves.push(c.body);
-        return { body: { id: "d_1", updated_at: 1, revision: 1 } };
-      },
-    });
-    await screen.findByText(/Nothing here yet/);
-    await openCanvas("Ana's plan");
-    go("/");
-    await waitFor(() => expect(kept()).toHaveLength(1));
-    return { ...s, state, saves };
-  }
-
-  it("is saved in the background when the app opens again, and says so", async () => {
-    const { state, saves, services, routes } = await typed();
-    services.toaster.dismiss();
-    cleanup();
-    state.down = false;
-    const again = makeServices(routes);
-    renderWith(<App />, again.services);
-    await waitFor(() => expect(saves).toMatchObject([{ title: "Ana's plan" }]));
-    await waitFor(() => expect(again.services.toaster.getState()?.text).toBe("“Ana's plan” is saved now."));
-    expect(kept()).toEqual([]);
-    again.services.toaster.dismiss();
+it("sends the note text a closed tab left behind once the person is signed in", async () => {
+  const saved: unknown[] = [];
+  const state = { newId: "d_aaaaaaaaaaaaaaaaaaaaaaaaaa", revision: 0, baseVersion: 0, base: { title: "", body: "", files: [] } };
+  const kept = { text: { title: "Idea", body: "typed before the tab closed", files: [] }, state };
+  words.keep(HOME, "note", "e1", JSON.stringify({ scope: "home", note: `d:${state.newId}`, kept, at: 1 }));
+  start({
+    "POST /api/v1/drafts": (c) => {
+      saved.push(c.body);
+      return { status: 201, body: { id: state.newId, revision: 1, updated_at: 1 } };
+    },
+    [`POST /api/v1/drafts/${state.newId}/publish`]: () => ({ status: 201, body: { artifact_id: "t9", post_id: "p1", version: 1 } }),
   });
+  await waitFor(() =>
+    expect(saved).toMatchObject([{ new_id: state.newId, title: "Idea", body: "typed before the tab closed", live: true }]),
+  );
+  await waitFor(() => expect(words.read(HOME, "note", "e1")).toBeNull());
+});
 
-  it("and answers not sent are gone once the person signs out, also from an editor still open", async () => {
-    const { saves, services, state } = await typed();
-    words.keep(HOME, "answer", "q1", JSON.stringify({ note: "Ana's note" }));
-    await openCanvas("Ana's other plan");
-    go("/settings/server");
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    await screen.findByLabelText("Password");
-    state.down = false;
-    await act(async () => undefined);
-    expect(kept()).toEqual([]);
-    expect(words.all(HOME, "answer")).toEqual([]);
-    await signIn();
-    await screen.findByText("Settings", { selector: "h1" }).catch(() => undefined);
-    expect((await openCanvas()).value).toBe("");
-    expect(saves).toEqual([]);
-    services.toaster.dismiss();
+it("signing out deletes note text the server never got", async () => {
+  const state = { newId: "d_aaaaaaaaaaaaaaaaaaaaaaaaaa", revision: 0, baseVersion: 0, base: { title: "", body: "", files: [] } };
+  const kept = { text: { title: "Idea", body: "never sent", files: [] }, state };
+  words.keep(HOME, "note", "e1", JSON.stringify({ scope: "home", note: `d:${state.newId}`, kept, at: 1 }));
+  const saved: unknown[] = [];
+  start({
+    "POST /api/v1/drafts": (c) => {
+      saved.push(c.body);
+      return { status: 503, body: { error: { kind: "unavailable", message: "down" } } };
+    },
   });
+  await screen.findByText(/Nothing here yet/);
+  await waitFor(() => expect(saved.length).toBeGreaterThan(0));
+  expect(keptNotes()).toContain("never sent");
+  go("/settings/server");
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  await screen.findByLabelText("Password");
+  expect(keptNotes()).toBe("");
 });
 
 it("forgets a deleted account at once", async () => {
@@ -398,16 +414,16 @@ describe("another tab", () => {
     const { f } = start({ "POST /api/v1/drafts": offline });
     await screen.findByText(/Nothing here yet/);
     await openCanvas("Ana's plan");
-    act(() => void window.dispatchEvent(new Event("pagehide")));
-    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1));
     await screen.findByText(/Not saved/);
+    const tried = f.of("POST", "/api/v1/drafts").length;
+    expect(tried).toBeGreaterThan(0);
     // The other tab forgets this person's words before it names the next one, whose own words stay.
     localStorage.setItem("cadenza.unsent-mark/", "ben is here");
     localStorage.setItem("cadenza.unsent/home/draft/ben", "{}");
     await tell("cadenza.account", "ana", "ben");
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     await act(() => new Promise((ok) => setTimeout(ok)));
-    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(tried);
     expect(localStorage.getItem("cadenza.unsent/home/draft/ben")).toBe("{}");
   });
 });

@@ -371,6 +371,9 @@ importers:
       '@cadenza/keys':
         specifier: workspace:*
         version: link:../../packages/keys
+      '@cadenza/note-editor':
+        specifier: workspace:*
+        version: link:../../packages/note-editor
       '@cadenza/strings':
         specifier: workspace:*
         version: link:../../packages/strings

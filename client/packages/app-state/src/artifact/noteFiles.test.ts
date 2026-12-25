@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { NoteFiles } from "./noteFiles.ts";
+
+const file = (name: string) => ({ sha256: `sha-${name}`, size: 1, type: "image/png", name });
+const names = (files: { name: string }[]) => files.map((f) => f.name);
+
+describe("the files of a note", () => {
+  it("leaves out a picture once it was deleted from the text, and has it again after Undo", () => {
+    const files = new NoteFiles();
+    const all = [file("secret.png"), file("plan.png")];
+    const text = "![Picture](secret.png)\n![Picture](plan.png)";
+    expect(names(files.of(all, text))).toEqual(["secret.png", "plan.png"]);
+    expect(names(files.of(all, "![Picture](plan.png)"))).toEqual(["plan.png"]);
+    expect(names(files.of(all, text))).toEqual(["secret.png", "plan.png"]);
+  });
+
+  it("keeps a file the text never named", () => {
+    expect(names(new NoteFiles().of([file("report.pdf")], "see the report"))).toEqual(["report.pdf"]);
+  });
+
+  it("knows a name with spaces, brackets and marks, however the text writes it", () => {
+    for (const [name, written] of [
+      ["ảnh nhà.png", "ảnh%20nhà.png"],
+      ["shot (1).png", "shot%20%281%29.png"],
+      ["shot(1).png", "shot(1).png"],
+      ["my shot.png", "<my shot.png>"],
+      ["100%.png", "100%.png"],
+    ] as const) {
+      const files = new NoteFiles();
+      expect(names(files.of([file(name)], `a ![x](${written}) b`))).toEqual([name]);
+      expect(files.of([file(name)], "a b")).toEqual([]);
+    }
+  });
+
+  it("does not take a longer name for the one that was deleted", () => {
+    const files = new NoteFiles();
+    const all = [file("a.png"), file("data.png")];
+    files.of(all, "![x](a.png) ![x](data.png)");
+    expect(names(files.of(all, "![x](data.png)"))).toEqual(["data.png"]);
+  });
+});

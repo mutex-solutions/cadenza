@@ -569,6 +569,51 @@ jobs:
       - run: pnpm -r test
       - run: pnpm --filter @cadenza/web build
 
+  # The canvas editor alone in a real browser, at a desktop and a phone size:
+  # typing, the caret when another version arrives, Vim keys, the phone page.
+  editor-e2e:
+    name: Editor in a browser
+    needs: [changes, lint-repo, lint-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: client/packages/note-editor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Build the test page and the phone page
+        run: pnpm build
+      - name: Playwright's version
+        id: pw
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-editor-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Chromium and its system libraries
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Browser tests
+        run: pnpm e2e
+      - name: Traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: editor-e2e
+          path: client/packages/note-editor/test-results/
+          retention-days: 7
+
   # The test guide as Playwright tests (client/e2e): the built web app inside a
   # real cadenza-server, seeded through the real CLI. Runs on any web or
   # server change, in shards, and keeps traces of failed tests.
@@ -683,7 +728,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web-pages, web, web-e2e, mock-ui, android-apk, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web-pages, web, editor-e2e, web-e2e, mock-ui, android-apk, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

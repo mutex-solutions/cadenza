@@ -1,0 +1,491 @@
+import { createClient } from "@cadenza/app-transport";
+import { noteServer } from "@cadenza/app-state/test/notes";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keepUnsentNote, unsentNotes } from "../../../app/keptNotes.ts";
+import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
+import {
+  NoteSession,
+  SAVE_AFTER_MS,
+  sendAllUnsentNotes,
+  sendUnsentNotes,
+  startNote,
+  type KeptNote,
+  type NotePaper,
+  type NoteView,
+} from "./noteSession.ts";
+
+const split = (text: string) => {
+  const at = text.indexOf("\n");
+  return at < 0 ? { title: text, body: "" } : { title: text.slice(0, at), body: text.slice(at + 1) };
+};
+
+/** An editor as the session sees it: one text whose first line is the title. */
+function paper(text = "") {
+  const p = {
+    value: text,
+    readOnly: false,
+    /** What the person types while the next version waits to come in. */
+    meanwhile: undefined as string | undefined,
+    text: () => split(p.value),
+    apply: async (next: { title: string; body: string }, from: { title: string; body: string }) => {
+      await Promise.resolve();
+      if (p.meanwhile !== undefined) {
+        p.value = p.meanwhile;
+        p.meanwhile = undefined;
+        return false;
+      }
+      // As the page compares: "T" and "T" with an empty line after it are the same title and text.
+      const now = split(p.value);
+      if (now.title !== from.title || now.body !== from.body) return false;
+      p.value = `${next.title}\n${next.body}`;
+      return true;
+    },
+    setReadOnly: (on: boolean) => {
+      p.readOnly = on;
+    },
+  };
+  return p satisfies NotePaper & Record<string, unknown>;
+}
+
+let ids = 0;
+
+function world() {
+  const server = noteServer();
+  const client = createClient({ fetch: server.fetch });
+  /** Opens a page on a note, as a tab would. */
+  const page = async (at: { artifactId?: string; draftId?: string; onlyYou?: boolean } = {}) => {
+    const start = await startNote(client, "home", at, () => `e${++ids}`);
+    const p = paper(`${start.text.title}\n${start.text.body}`);
+    const views: NoteView[] = [];
+    const session = new NoteSession({ scope: "home", paper: p, show: (v) => views.push(v) }, start);
+    const type = (text: string) => {
+      p.value = text;
+      session.changed();
+    };
+    return { session, paper: p, views, type, start, view: () => views.at(-1)! };
+  };
+  return { server, client, page };
+}
+
+const settle = async () => {
+  await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  forgetWords();
+  ids = 0;
+});
+afterEach(() => vi.useRealTimers());
+
+describe("typing in a note", () => {
+  it("saves after a pause and says Saving, then Saved", async () => {
+    const { server, page } = world();
+    const { type, view } = await page();
+    expect(view().status).toBe("saved");
+    type("Plan\nfirst line");
+    expect(view().status).toBe("saving");
+    expect(server.saves()).toEqual([]);
+    await settle();
+    expect(server.saves()).toMatchObject([{ title: "Plan", body: "first line", live: true, revision: 0 }]);
+    expect(view().status).toBe("saved");
+  });
+
+  it("keeps the text in the browser until the server has it", async () => {
+    const { server, page } = world();
+    const { type } = await page();
+    type("Plan\nfirst");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.text).toMatchObject({ title: "Plan", body: "first" });
+    await settle();
+    expect(server.saves().length).toBe(1);
+    expect(hasUnsentNotes()).toBe(false);
+  });
+
+  it("says Not saved while the server is away, keeps the text, and sends it by itself later", async () => {
+    const { server, page } = world();
+    const { type, view } = await page();
+    server.state.down = true;
+    type("Plan\noffline words");
+    await settle();
+    expect(view().status).toBe("failed");
+    expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.text.body).toBe("offline words");
+    server.state.down = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(view().status).toBe("saved");
+    expect([...server.drafts.values()][0]?.body).toBe("offline words");
+    expect(hasUnsentNotes()).toBe(false);
+  });
+
+  it("asks the server to keep a version on leaving, after the last letters were saved", async () => {
+    const { server, page } = world();
+    const { type, session } = await page();
+    type("Plan\nleft at once");
+    await session.leave();
+    expect(server.versions("t_1")).toEqual(["left at once"]);
+    expect(server.calls.at(-1)?.query.get("keep")).toBe("true");
+  });
+
+  it("starts a new note as Only you when asked", async () => {
+    const { server, page } = world();
+    const { type, session } = await page({ onlyYou: true });
+    type("Private\nwords");
+    await session.leave();
+    expect(server.saves()[0]?.only_you).toBe(true);
+    expect(server.notes.get("t_1")?.hidden).toBe(true);
+  });
+});
+
+describe("an agent's version arriving while I write", () => {
+  it("comes into the editor around my unsent letters, with one save made from its version", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a\nb\nc");
+    const { type, paper: p, view, session } = await page({ artifactId: "t_1" });
+    type("T\na\nb\nc");
+    await settle();
+    server.agentPost("t_1", "a\nb\nc\nfrom codex");
+    type("T\nmine\na\nb\nc");
+    await settle();
+    expect(p.value).toBe("T\nmine\na\nb\nc\nfrom codex");
+    expect(server.text("t_1")).toBe("mine\na\nb\nc\nfrom codex");
+    expect(server.saves().at(-1)).toMatchObject({ base_version: 2 });
+    expect(view()).toMatchObject({ status: "saved", strip: undefined, version: 2 });
+    session.close();
+  });
+
+  it("does not send half a sentence early when the server says the note changed", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a\nb\nc");
+    const { type, paper: p, session } = await page({ artifactId: "t_1" });
+    type("T\na\nb\nc");
+    await settle();
+    const before = server.saves().length;
+    type("T\nhalf a sen\na\nb\nc");
+    server.agentPost("t_1", "a\nb\nc\nfrom codex");
+    session.heard();
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS - 1);
+    expect(server.saves().length).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(p.value).toBe("T\nhalf a sen\na\nb\nc\nfrom codex");
+    session.close();
+  });
+
+  it("comes in when the server says so, without a save when I wrote nothing", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a");
+    const { paper: p, session } = await page({ artifactId: "t_1" });
+    server.agentPost("t_1", "a\nb");
+    session.heard();
+    await settle();
+    expect(p.value).toBe("T\na\nb");
+    expect(server.saves()).toEqual([]);
+  });
+
+  it("keeps my line and shows the strip when the agent changed the same line", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a\nb");
+    const { type, paper: p, view, session } = await page({ artifactId: "t_1" });
+    server.agentPost("t_1", "a\nB codex");
+    type("T\na\nb mine");
+    await settle();
+    expect(p.value).toBe("T\na\nb mine");
+    expect(view().strip).toEqual({
+      text: "Codex on vm-03 changed lines you were writing. Yours stayed.",
+      action: "Show version 2",
+      version: 2,
+    });
+    session.hideStrip();
+    expect(view().strip).toBeUndefined();
+  });
+
+  it("merges again when I typed on before it could come in, and loses neither", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a\nb");
+    const { type, paper: p, view } = await page({ artifactId: "t_1" });
+    server.agentPost("t_1", "a\nb\nagent");
+    type("T\nmine\na\nb");
+    p.meanwhile = "T\nmine\na\nb and more";
+    await settle();
+    expect(p.value).toBe("T\nmine\na\nb and more\nagent");
+    // What I typed meanwhile is not saved yet: it goes with the next save.
+    expect(view().status).toBe("saving");
+    await settle();
+    expect(server.text("t_1")).toBe("mine\na\nb and more\nagent");
+    expect(view().status).toBe("saved");
+  });
+});
+
+describe("leaving never loses text", () => {
+  it("finds the text of a closed tab when the note opens again, and sends it", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a");
+    const first = await page({ artifactId: "t_1" });
+    server.state.down = true;
+    first.type("T\na\nwritten before the tab closed");
+    first.session.close();
+    expect(hasUnsentNotes()).toBe(true);
+    // The server is still away: the page shows the kept text all the same.
+    const again = await page({ artifactId: "t_1" });
+    expect(again.paper.value).toBe("T\na\nwritten before the tab closed");
+    expect(again.view().status).not.toBe("saved");
+    server.state.down = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(server.text("t_1")).toBe("a\nwritten before the tab closed");
+    expect(again.view().status).toBe("saved");
+    expect(hasUnsentNotes()).toBe(false);
+  });
+
+  it("merges the kept text with what an agent added while the tab was closed", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a");
+    const first = await page({ artifactId: "t_1" });
+    first.type("T\na");
+    await settle();
+    server.state.down = true;
+    first.type("T\nmine\na");
+    first.session.close();
+    server.state.down = false;
+    server.agentPost("t_1", "a\nagent");
+    const again = await page({ artifactId: "t_1" });
+    await settle();
+    expect(again.paper.value).toBe("T\nmine\na\nagent");
+    expect(server.text("t_1")).toBe("mine\na\nagent");
+  });
+
+  it("sends a new note that never reached the server when the app starts again", async () => {
+    const { server, client, page } = world();
+    const first = await page();
+    server.state.down = true;
+    first.type("Idea\nwritten offline");
+    first.session.close();
+    expect(await sendUnsentNotes(client, "home")).toBe(1);
+    server.state.down = false;
+    expect(await sendUnsentNotes(client, "home")).toBe(0);
+    expect(server.versions("t_1")).toEqual(["written offline"]);
+    expect(hasUnsentNotes()).toBe(false);
+    // Once only.
+    await sendUnsentNotes(client, "home");
+    expect(server.saves().length).toBe(1);
+  });
+
+  it("keeps the text of another source apart", async () => {
+    const { server, client, page } = world();
+    const first = await page();
+    server.state.down = true;
+    first.type("Idea\nfor home");
+    first.session.close();
+    server.state.down = false;
+    expect(await sendUnsentNotes(client, "other")).toBe(0);
+    expect(server.saves()).toEqual([]);
+    expect(hasUnsentNotes()).toBe(true);
+  });
+
+  it("keeps both tabs' words when the same note is written in two tabs", async () => {
+    const { server, page } = world();
+    server.note("t_1", "a\nb");
+    const one = await page({ artifactId: "t_1" });
+    const two = await page({ artifactId: "t_1" });
+    one.type("T\none\na\nb");
+    two.type("T\na\nb\ntwo");
+    await settle();
+    await settle();
+    expect(server.text("t_1")).toBe("one\na\nb\ntwo");
+    one.session.heard();
+    two.session.heard();
+    await settle();
+    expect(one.paper.value).toBe("T\none\na\nb\ntwo");
+    expect(two.paper.value).toBe("T\none\na\nb\ntwo");
+  });
+
+  it("stores what is typed at once when the tab is hidden or closed", async () => {
+    const { server, page } = world();
+    const { type, session } = await page();
+    server.state.down = true;
+    type("Plan\njust typed");
+    session.store();
+    expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.text.body).toBe("just typed");
+  });
+});
+
+describe("a draft from before notes saved themselves", () => {
+  it("makes typing wait and saves nothing until the person chose", async () => {
+    const { server, page } = world();
+    server.note("t_1", "v1", "v2");
+    server.oldDraft("d_old", "t_1", "v1 and private");
+    const { paper: p, view, session } = await page({ artifactId: "t_1" });
+    expect(p.value).toBe("T\nv2");
+    expect(p.readOnly).toBe(true);
+    expect(view().old?.text.body).toBe("v1 and private");
+    await session.useOld();
+    expect(p.readOnly).toBe(false);
+    expect(p.value).toBe("T\nv1 and private");
+    expect(view().old).toBeUndefined();
+    expect(server.drafts.get("d_old")).toMatchObject({ live: true, body: "v1 and private" });
+  });
+
+  it("goes on from the latest version after Discard", async () => {
+    const { server, page } = world();
+    server.note("t_1", "v1", "v2");
+    server.oldDraft("d_old", "t_1", "private");
+    const { paper: p, view, session, type } = await page({ artifactId: "t_1" });
+    await session.discardOld();
+    expect(p.readOnly).toBe(false);
+    expect(view().old).toBeUndefined();
+    expect(server.drafts.size).toBe(0);
+    type("T\nv2\nmore");
+    await settle();
+    expect(server.text("t_1")).toBe("v2\nmore");
+  });
+});
+
+describe("nothing is lost between the browser, the editor and the server", () => {
+  it("opens over plain HTTP, where browsers have no randomUUID", async () => {
+    const { client } = world();
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      await expect(startNote(client, "home", {})).resolves.toHaveProperty("editor");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("knows the canvas once the server kept its first version", async () => {
+    const { page, server } = world();
+    const tab = await page();
+    tab.type("T\na");
+    await settle();
+    server.idle();
+    tab.session.heard();
+    await settle();
+    expect(tab.view()).toMatchObject({ artifactId: "t_1", version: 1 });
+  });
+
+  it("stops asking an editor that refuses a version though nothing was typed, and tries again later", async () => {
+    const { page, server } = world();
+    server.note("t_1", "a");
+    const tab = await page({ artifactId: "t_1" });
+    const apply = tab.paper.apply;
+    let asked = 0;
+    tab.paper.apply = () => {
+      asked++;
+      return Promise.resolve(false);
+    };
+    server.agentPost("t_1", "a\nadded");
+    tab.session.heard();
+    await settle();
+    expect(asked).toBe(1);
+    expect(tab.view().status).toBe("failed");
+    tab.paper.apply = apply;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(tab.paper.value).toBe("T\na\nadded");
+    expect(server.text("t_1")).toBe("a\nadded");
+    expect(tab.view().status).toBe("saved");
+  });
+
+  it("saves my line and the other's when the page closes while it reads the other's", async () => {
+    const { page, server } = world();
+    server.note("t_1", "base");
+    const tab = await page({ artifactId: "t_1" });
+    server.agentPost("t_1", "base\nother");
+    const refresh = tab.session.hold.refresh.bind(tab.session.hold);
+    let leave: Promise<void> | undefined;
+    tab.session.hold.refresh = async (t) => {
+      const result = await refresh(t);
+      tab.type("T\nme\nbase");
+      leave = tab.session.leave();
+      tab.session.close();
+      return result;
+    };
+    tab.session.heard();
+    await settle();
+    await leave;
+    expect(server.text("t_1")).toBe("me\nbase\nother");
+  });
+
+  it("has the text in the browser while it is on its way", async () => {
+    const { page, server } = world();
+    const tab = await page();
+    tab.type("T\nunsaved");
+    let stored = false;
+    server.state.before = () => {
+      stored = hasUnsentNotes();
+    };
+    await tab.session.flush();
+    expect(stored).toBe(true);
+    expect(hasUnsentNotes()).toBe(false);
+  });
+
+  it("looks at news that came while it was saving", async () => {
+    const { page, server } = world();
+    server.note("t_1", "a");
+    const tab = await page({ artifactId: "t_1" });
+    const save = tab.session.hold.save.bind(tab.session.hold);
+    tab.session.hold.save = async (t) => {
+      const result = await save(t);
+      server.idle();
+      server.agentPost("t_1", "new");
+      tab.session.heard();
+      return result;
+    };
+    tab.type("T\nlocal");
+    await settle();
+    await settle();
+    expect(tab.paper.value).toBe("T\nnew");
+  });
+
+  it("neither stores nor sends once the kept text was forgotten: signed out in another tab", async () => {
+    const { page, server } = world();
+    const tab = await page();
+    server.state.down = true;
+    tab.type("T\nmine alone");
+    await settle();
+    expect(hasUnsentNotes()).toBe(true);
+    forgetWords();
+    server.state.down = false;
+    const before = server.calls.length;
+    tab.type("T\nmine alone, and more");
+    await settle();
+    void tab.session.leave();
+    tab.session.close();
+    await settle();
+    expect(hasUnsentNotes()).toBe(false);
+    expect(server.calls.length).toBe(before);
+  });
+
+  it("forgets one source's text only, and a page opened afterwards keeps its text again", async () => {
+    const { page } = world();
+    keepUnsentNote("other", { scope: "a.example", note: "a:t_9", kept: {}, at: 1 });
+    const tab = await page();
+    tab.type("T\nhome");
+    tab.session.store();
+    forgetWords("a.example");
+    expect(unsentNotes("a.example")).toEqual([]);
+    expect(unsentNotes("home").length).toBe(1);
+    tab.type("T\nhome still");
+    tab.session.store();
+    expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.text.body).toBe("home still");
+  });
+});
+
+it("sends every source's text at start, but nothing to a source that would publish it", async () => {
+  const servers = ["new.example", "old.example"].map((id) => {
+    const features = id === "new.example" ? ["notes"] : ["editing"];
+    const server = noteServer((c) => (c.path === "/api/v1/version" ? { body: { server: "0", features } } : undefined));
+    return { id, server, client: createClient({ fetch: server.fetch }) };
+  });
+  const home = world();
+  for (const { id, client } of [{ id: "home", client: home.client }, ...servers]) {
+    const start = await startNote(client, id, {}, () => `e-${id}`);
+    const tab = new NoteSession({ scope: id, paper: paper(`Idea\nfor ${id}`), show: () => undefined }, start);
+    tab.changed();
+    tab.store();
+    start.release();
+  }
+  await sendAllUnsentNotes(home.client, {
+    getState: () => ({ sources: servers.map(({ id }) => ({ source: { id } })) }),
+    scope: (id) => servers.find((s) => s.id === id),
+  });
+  expect(home.server.saves().map((s) => s.body)).toEqual(["for home"]);
+  expect(servers.map((s) => s.server.saves().map((x) => x.body))).toEqual([["for new.example"], []]);
+  expect(unsentNotes("old.example").length).toBe(1);
+});

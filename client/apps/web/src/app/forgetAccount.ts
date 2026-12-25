@@ -2,6 +2,7 @@
 // account is deleted. How the browser looks and behaves (theme, text size, keys, grouping) is nobody's content: it stays.
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
 import { ACCOUNT_KEY, write } from "./kept.ts";
+import { everythingSeenPref } from "./notePrefs.ts";
 import { foldedPref, shareDestPref, syncNewCopiesPref } from "./prefs.ts";
 import type { Services } from "./services.tsx";
 import { forgetSync } from "./settingsSync.ts";
@@ -10,6 +11,8 @@ export async function forgetAccount({ library, recent, sources, sync }: Services
   recent.show(false);
   recent.clear();
   forgetUnsavedDrafts();
+  // The next person hasn't seen that agents can read along. "Only you" for new notes stays: it only keeps more private.
+  everythingSeenPref.set(false);
   forgetSync();
   foldedPref.set("");
   shareDestPref.set("");

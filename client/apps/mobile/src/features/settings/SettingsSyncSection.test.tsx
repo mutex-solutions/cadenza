@@ -50,7 +50,7 @@ describe("SettingsSyncSection", () => {
     const { shell, turnOn } = shellWith(false);
     await show(shell);
     await fireEvent(screen.getByTestId("settings-sync"), "onChange", true);
-    expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "sources"]);
+    expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "sources", "notes"]);
     expect(screen.queryByText("Which settings should this phone use?")).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -70,7 +70,7 @@ describe("SettingsSyncSection", () => {
     await show(shell);
     expect(await screen.findByText("Which settings should this phone use?")).toBeTruthy();
     expect(turnOn).toHaveBeenCalledTimes(1);
-    expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "sources"]);
+    expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "sources", "notes"]);
     await fireEvent.press(screen.getByText("Use this device's settings"));
     await waitFor(() => expect(join).toHaveBeenCalledWith("mine"));
   });
@@ -90,9 +90,9 @@ describe("SettingsSyncSection", () => {
     expect(screen.getByText("Notifications")).toBeTruthy();
     expect(screen.getByText("List of sources")).toBeTruthy();
     await fireEvent(screen.getByTestId("sync-notifications"), "onChange", false);
-    expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ categories: ["appearance", "sources"] }));
+    expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ categories: ["appearance", "sources", "notes"] }));
     await fireEvent.press(screen.getByText("Cadenza Hosted"));
-    await waitFor(() => expect(turnOn).toHaveBeenCalledWith(HOSTED, ["appearance", "notifications", "sources"]));
+    await waitFor(() => expect(turnOn).toHaveBeenCalledWith(HOSTED, ["appearance", "notifications", "sources", "notes"]));
   });
 
   it("with two sources, asks which one and what syncs before sending anything", async () => {
@@ -105,7 +105,7 @@ describe("SettingsSyncSection", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
     await fireEvent(screen.getByTestId("choose-sources"), "onChange", false);
     await fireEvent.press(screen.getByTestId("sync-choose-on"));
-    await waitFor(() => expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications"]));
+    await waitFor(() => expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "notes"]));
   });
 
   it("pauses when the source picked is signed out, and never deletes on another one", async () => {

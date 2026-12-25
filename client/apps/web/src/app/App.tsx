@@ -158,14 +158,13 @@ function SignedIn() {
     return () => void kept.then((stop) => stop?.());
   }, [auth]);
 
-  // Settings sync (when this browser turned it on) runs while signed in; it
-  // loads after the library, outside the first bundle.
+  // Settings sync, and sending canvas text a closed tab left here, load after the library, outside the first bundle.
   useEffect(() => {
     if (auth !== "in") return;
     let stop: (() => void) | undefined;
     let live = true;
-    void untilLoaded(() => import("./settingsSync.ts")).then((m) => {
-      if (live) stop = m.startSettingsSync(client, services.sources);
+    void untilLoaded(() => import("./background.ts")).then((m) => {
+      if (live) stop = m.startBackground(client, services);
     });
     return () => {
       live = false;

@@ -295,7 +295,7 @@ type SyncedSetting struct {
 }
 
 // SyncedSettings is one category of settings a phone or browser syncs
-// through this source (appearance, notifications or sources), by key. The
+// through this source (appearance, notifications, sources or notes), by key. The
 // server keeps the newer value of each key. Credentials never sync.
 type SyncedSettings struct {
 	Settings map[string]SyncedSetting `json:"settings"`

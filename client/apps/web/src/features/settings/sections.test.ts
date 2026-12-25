@@ -7,14 +7,14 @@ const keys = (g: ReturnType<typeof settingsGroups>) => g.map((x) => [x.title, x.
 describe("Settings sections", () => {
   it("groups this browser, then the source by name", () => {
     expect(keys(settingsGroups(ctx))).toEqual([
-      ["This browser", ["appearance", "keyboard", "sync"]],
+      ["This browser", ["appearance", "keyboard", "notes", "sync"]],
       ["Home", ["clients", "access", "sharing", "pictures", "notifications", "server"]],
     ]);
   });
 
   it("in Public mode adds People and calls the last section Account; leaves out what isn't set up", () => {
     expect(keys(settingsGroups({ ...ctx, mode: "public", notifications: false, pictures: false, sources: true }))).toEqual([
-      ["This browser", ["appearance", "keyboard", "sync", "web-sources"]],
+      ["This browser", ["appearance", "keyboard", "notes", "sync", "web-sources"]],
       ["Home", ["clients", "access", "sharing", "people", "account"]],
     ]);
   });

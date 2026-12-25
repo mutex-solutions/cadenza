@@ -1,5 +1,5 @@
 /**
- * Settings sync for this browser: when on, its appearance and notification choices are kept on the source it syncs
+ * Settings sync for this browser: when on, its appearance, notification choices and how notes start are kept on the source it syncs
  * through (its own server, or another source it is signed in to), the newest value of each setting winning.
  * Sign-ins never sync; the choice and the stamps stay on this browser.
  */
@@ -11,6 +11,7 @@ import {
   joinStamps,
   notificationValues,
   parseSyncChoice,
+  serverHas,
   stampChanges,
   syncCategory,
   syncNotifications,
@@ -21,6 +22,7 @@ import {
 } from "@cadenza/app-state";
 import type { Look } from "@cadenza/tokens";
 import { currentLook, onLookChange, setLook } from "../theme/look.ts";
+import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
 import { applyTextSize, textSizePref } from "./prefs.ts";
 
 const CHOICE = "cadenza.settings-sync";
@@ -30,6 +32,7 @@ const NOTIFY_STAMPS = "cadenza.settings-sync.notifications";
 // Notification choices live on the server and change in Settings → Notifications; what the last sync saw tells
 // which of them changed since.
 const NOTIFY_SEEN = "cadenza.settings-sync.notifications.seen";
+const NOTES_STAMPS = "cadenza.settings-sync.notes";
 
 function load(key: string): string | null {
   try {
@@ -76,17 +79,25 @@ function loadJSON<T>(key: string): T | null {
 }
 const stamps = (key = STAMPS): Stamps => loadJSON<Stamps>(key) ?? {};
 
+/** The choices about notes as synced values; the phone uses the same names. */
+const noteValues = (): Values => ({ notes_start: notesStartPref.get(), everything_seen: everythingSeenPref.get() });
+
 let before = appearanceValues();
+let notesBefore = noteValues();
 let applying = false;
-/** Records when each appearance setting changed here, even with sync off, so turning it on later keeps the newest. */
+/** Records when each setting changed here, even with sync off, so turning it on later keeps the newest. */
 function track() {
   if (applying) return;
-  const after = appearanceValues();
-  save(STAMPS, JSON.stringify(stampChanges(before, after, stamps(), Date.now())));
-  before = after;
+  const [look, notes] = [appearanceValues(), noteValues()];
+  save(STAMPS, JSON.stringify(stampChanges(before, look, stamps(), Date.now())));
+  save(NOTES_STAMPS, JSON.stringify(stampChanges(notesBefore, notes, stamps(NOTES_STAMPS), Date.now())));
+  [before, notesBefore] = [look, notes];
 }
 
-const wants = (c: "appearance" | "notifications") => choice.categories.includes(c);
+type Category = "appearance" | "notifications" | "notes";
+const wants = (c: Category) => choice.categories.includes(c);
+/** A server from before notes refuses their group. */
+const syncsNotes = async (via: Client) => wants("notes") && (await serverHas(via, "notes"));
 
 /** The other sources this browser is signed in to, as sync needs them. */
 export interface SyncSources {
@@ -107,6 +118,7 @@ async function syncNow(home: Client, via: Client | null): Promise<void> {
   if (!choice.on || !choice.joined || !via) return;
   if (wants("appearance")) await syncAppearance(via);
   if (wants("notifications")) await notifications(home, via);
+  if (await syncsNotes(via)) await syncNotes(via);
   last = Date.now();
   save(LAST, String(last));
   changed();
@@ -122,6 +134,19 @@ async function syncAppearance(client: Client) {
   }
   before = appearanceValues();
   save(STAMPS, JSON.stringify(out.stamps));
+}
+
+async function syncNotes(client: Client) {
+  const { apply, stamps: next } = await syncCategory(client, "notes", noteValues(), stamps(NOTES_STAMPS), "browser");
+  applying = true;
+  try {
+    if (apply.notes_start === "owner" || apply.notes_start === "level") notesStartPref.set(apply.notes_start);
+    if (typeof apply.everything_seen === "boolean") everythingSeenPref.set(apply.everything_seen);
+  } finally {
+    applying = false;
+  }
+  notesBefore = noteValues();
+  save(NOTES_STAMPS, JSON.stringify(next));
 }
 
 // Notification choices stay on this browser's own server; only their synced copy is on the other source.
@@ -145,7 +170,7 @@ async function notifications(home: Client, via: Client) {
 export async function turnOn(home: Client, via: Client): Promise<boolean> {
   const first = !choice.joined;
   setSyncChoice({ ...choice, on: true, joined: false });
-  for (const [category, local] of await localValues(home)) {
+  for (const [category, local] of await localValues(home, via)) {
     if (asksWhose(first, local, await fetchSynced(via, category))) return true;
   }
   await join(home, via, "theirs");
@@ -155,8 +180,8 @@ export async function turnOn(home: Client, via: Client): Promise<boolean> {
 /** join answers the first-time question: use the settings from the other devices, or this browser's. */
 export async function join(home: Client, via: Client, mode: JoinMode): Promise<void> {
   const now = Date.now();
-  for (const [category, local] of await localValues(home)) {
-    const key = category === "appearance" ? STAMPS : NOTIFY_STAMPS;
+  for (const [category, local] of await localValues(home, via)) {
+    const key = { appearance: STAMPS, notifications: NOTIFY_STAMPS, notes: NOTES_STAMPS }[category];
     save(key, JSON.stringify(joinStamps(mode, local, await fetchSynced(via, category), stamps(key), now)));
     if (category === "notifications") save(NOTIFY_SEEN, JSON.stringify(local));
   }
@@ -169,10 +194,11 @@ export function syncThrough(through: string, on = choice.on) {
   setSyncChoice({ ...choice, on, through, joined: false });
 }
 
-async function localValues(client: Client): Promise<["appearance" | "notifications", Values][]> {
-  const out: ["appearance" | "notifications", Values][] = [];
+async function localValues(client: Client, via: Client): Promise<[Category, Values][]> {
+  const out: [Category, Values][] = [];
   if (wants("appearance")) out.push(["appearance", appearanceValues()]);
   if (wants("notifications")) out.push(["notifications", notificationValues(await client.call("notification-settings"))]);
+  if (await syncsNotes(via)) out.push(["notes", noteValues()]);
   return out;
 }
 
@@ -193,22 +219,18 @@ export function startSettingsSync(client: Client, sources: SyncSources): () => v
     reachable = !!syncClient(client, sources);
     if (reachable && !was) soon();
   });
-  const offLook = onLookChange(() => {
+  const chosen = () => {
     track();
-    soon();
-  });
-  const offSize = textSizePref.subscribe(() => {
-    track();
-    soon();
-  });
+    if (!applying) soon();
+  };
+  const off = [onLookChange(chosen), ...[textSizePref, notesStartPref, everythingSeenPref].map((p) => p.subscribe(chosen))];
   const onFocus = () => void now();
   window.addEventListener("focus", onFocus);
   void now();
   return () => {
     clearTimeout(timer);
     offSources();
-    offLook();
-    offSize();
+    for (const f of off) f();
     window.removeEventListener("focus", onFocus);
   };
 }
@@ -221,7 +243,7 @@ export function setSyncChoice(next: SyncChoice) {
 
 /** Someone else uses this browser now: sync is off, and nothing the last person's settings said is left to send. */
 export function forgetSync() {
-  for (const k of [CHOICE, STAMPS, LAST, NOTIFY_STAMPS, NOTIFY_SEEN]) {
+  for (const k of [CHOICE, STAMPS, LAST, NOTIFY_STAMPS, NOTIFY_SEEN, NOTES_STAMPS]) {
     try {
       localStorage.removeItem(k);
     } catch {

@@ -7,6 +7,19 @@ import { sent } from "./fixtures.ts";
 const words = { status: "", where: "on Mutex", removeAsk: "Remove the copy from Mutex? The link stops working." };
 
 describe("CopyControls", () => {
+  it("says a canvas's copy waits ten quiet minutes, and Update now sends at once", async () => {
+    const { services, f } = makeServices({ "POST /api/v1/copies/sc1/update": () => ({ body: sent() }) });
+    const waiting = sent({ sync: "auto", waits_until: Date.now() + 600_000 });
+    const first = renderWith(<CopyControls copy={waiting} words={words} onChanged={() => {}} />, services);
+    expect(screen.getByText("Updates 10 min after the last change.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/update")).toHaveLength(1));
+    first.unmount();
+    renderWith(<CopyControls copy={sent({ sync: "auto" })} words={words} onChanged={() => {}} />, services);
+    expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+    expect(screen.getByText("New versions go to the copy on their own.")).toBeTruthy();
+  });
+
   it("updates a copy that is behind, keeps it up to date, and removes it", async () => {
     const { services, f } = makeServices({
       "POST /api/v1/copies/sc1/update": () => ({ body: sent() }),

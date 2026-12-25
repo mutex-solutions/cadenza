@@ -75,7 +75,7 @@ A signed-in person: the web and phone apps.
 | `trusted-device-remove` | `DELETE /api/v1/trusted-devices/{id}` | owner-only | Remove an approved device; it is signed out. |  |  |
 | `logout` | `POST /api/v1/auth/logout` | owner-only | Log out. |  |  |
 | `me` | `GET /api/v1/me` | owner-only | The logged-in owner. |  | `Me` |
-| `synced-settings` | `GET /api/v1/settings-sync/{category}` | owner-only | The settings your phones and browsers sync through this source: appearance, notifications or sources. |  | `SyncedSettings` |
+| `synced-settings` | `GET /api/v1/settings-sync/{category}` | owner-only | The settings your phones and browsers sync through this source: appearance, notifications, sources or notes. |  | `SyncedSettings` |
 | `synced-settings-merge` | `POST /api/v1/settings-sync/{category}` | owner-only | Send changed settings; each key keeps its newest value, and the merged settings come back. | `SyncedSettings` | `SyncedSettings` |
 | `synced-settings-clear` | `DELETE /api/v1/settings-sync` | owner-only | Delete every setting synced through this source (stop syncing everywhere). |  |  |
 | `thread-view` | `GET /api/v1/threads/{id}` | owner-only | One artifact with its versions, questions and replies. |  | `ThreadView` |

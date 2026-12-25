@@ -87,7 +87,7 @@ describe("the library from the keyboard", () => {
 
   it("reaches a draft row with the same keys, though it is no artifact", async () => {
     await page({ "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d1", title: "Sketch", updated_at: Date.now() }] } }) });
-    const draft = await screen.findByRole("link", { name: "Sketch, Draft · not published" });
+    const draft = await screen.findByRole("link", { name: "Sketch, Only you" });
     press("j");
     expect(at()).toBe("t1");
     press("g");

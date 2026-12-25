@@ -149,7 +149,7 @@ describe("full-page library", () => {
     const published = { ...draft, id: "d2", title: "Edit of a canvas", artifact_id: "t9" };
     const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft, published] } }) });
     renderWith(<LibraryPage />, services);
-    const row = await screen.findByRole("link", { name: "Untitled canvas, Draft · not published" });
+    const row = await screen.findByRole("link", { name: "Untitled canvas, Only you" });
     expect(row.getAttribute("href")).toBe("/new/d1");
     expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
   });
@@ -159,7 +159,7 @@ describe("full-page library", () => {
     const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }) });
     renderWith(<LibraryPage />, services);
     const text = (await screen.findByText("Layout")).closest(".rtx");
-    expect(text?.querySelector(".what")?.textContent).toBe("Draft · not published");
+    expect(text?.querySelector(".what")?.textContent).toBe("Only you");
     expect(text?.parentElement?.className).toBe("row");
   });
 
@@ -183,7 +183,7 @@ describe("full-page library", () => {
       "GET /api/v1/drafts": () => ({ body: { drafts } }),
     });
     renderWith(<LibraryPage />, services);
-    await screen.findByRole("link", { name: "Tablet notes, Draft · not published" });
+    await screen.findByRole("link", { name: "Tablet notes, Only you" });
     const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
     expect(names.filter((n) => n !== "Recent")).toEqual(["Yours", "Chrome on macOS", "Galaxy Tab", "Pixel 9", "vm0"]);
     const under = (name: string) => [...screen.getByRole("region", { name }).querySelectorAll(".ttl")].map((e) => e.textContent);
@@ -200,7 +200,7 @@ describe("full-page library", () => {
       "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }),
     });
     renderWith(<LibraryPage />, services);
-    expect(await screen.findByRole("link", { name: "Draft one, Draft · not published" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Draft one, Only you" })).toBeTruthy();
     expect(screen.queryByText(/Nothing here yet/)).toBeNull();
   });
 
@@ -214,7 +214,7 @@ describe("full-page library", () => {
     await waitFor(() => expect(f.of("GET", "/api/v1/drafts")).toHaveLength(1));
     drafts = [{ id: "d2", title: "Fresh draft", updated_at: Date.now() }];
     act(() => draftsChanged());
-    expect(await screen.findByRole("link", { name: "Fresh draft, Draft · not published" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Fresh draft, Only you" })).toBeTruthy();
     expect(f.of("GET", "/api/v1/drafts")).toHaveLength(2);
   });
 
@@ -237,7 +237,7 @@ describe("full-page library", () => {
     down = false;
     services.sync.stop();
     services.sync.start();
-    expect(await screen.findByRole("link", { name: "Plan, Draft · not published" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Plan, Only you" })).toBeTruthy();
     services.sync.stop();
   });
 

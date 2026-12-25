@@ -1,0 +1,213 @@
+import { useContext, useEffect, useRef, useState } from "react";
+import { noteStatusWords, noteWords, oldDraftLine } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
+import { ErrorText, useAction } from "@cadenza/ui-web";
+import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
+import { useServices } from "../../../app/services.tsx";
+import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
+import { artifactPath, editPath, NEW_CANVAS_PATH } from "../paths.ts";
+import "../artifact.css";
+import "./note.css";
+import { NoteAccess } from "./NoteAccess.tsx";
+import { notesVimPref } from "../../../app/notePrefs.ts";
+import { NoteVersions } from "./NoteVersions.tsx";
+import { useNote } from "./useNote.ts";
+
+const STATUS = { saved: noteStatusWords.saved, saving: noteStatusWords.saving, failed: noteStatusWords.failed } as const;
+
+/**
+ * A note: one page to write on. It saves itself and the server keeps its versions, so there is nothing to publish;
+ * what an agent or another device changes meanwhile comes in around the caret.
+ */
+export default function NotePage({ id, draftId }: { id?: string; draftId?: string }) {
+  const base = useContext(PathBase);
+  const { toaster, resolveFile } = useServices();
+  const leaveTo = useRef<string>("/");
+  const saving = useRef<{ leave(): Promise<void> }>(undefined);
+  // What was typed is sent and kept before the page goes, whatever shows next.
+  const leave = () => {
+    void saving.current?.leave();
+    navigate(leaveTo.current);
+  };
+  const note = useNote(id, draftId, leave);
+  saving.current = note.session;
+  const { view, session, editor } = note;
+  const artifactId = view ? view.artifactId : id;
+  leaveTo.current = artifactId ? base + artifactPath(artifactId) : "/";
+  // The address follows a new note, so a reload opens it and not an empty page. So does the text of a note that was
+  // deleted elsewhere: it goes on as a new one.
+  const address = artifactId
+    ? artifactId !== id && base + editPath(artifactId)
+    : view?.draftId && `${base}${NEW_CANVAS_PATH}/${encodeURIComponent(view.draftId)}`;
+  useEffect(() => {
+    if (address && address !== location.pathname) renameHere(address);
+  }, [address]);
+  const [versions, setVersions] = useState<number | "list">();
+  const [oldShown, setOldShown] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const vim = notesVimPref.use();
+  useEffect(() => void editor?.setVim(vim), [editor, vim]);
+
+  const pictures = useAction((files: File[]) => note.addPictures(files));
+  const old = useAction(async (use: boolean) => {
+    await (use ? session?.useOld() : session?.discardOld());
+    setOldShown(false);
+  });
+  const remove = useAction(async () => {
+    if (!(await session?.deleteNew())) return;
+    toaster.show("Deleted");
+    navigate("/");
+  });
+  const ready = note.phase === "ready";
+  const waits = !!view?.old;
+  // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.
+  const refused = view?.status === "failed" && !(view.error instanceof ApiError && view.error.offline);
+  const tools = ready && !waits && !versions;
+
+  // Pictures pasted or dropped onto the page go in at the caret.
+  const dropped = (list: FileList | undefined, stop: () => void) => {
+    const files = [...(list ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (!files.length || !tools) return;
+    stop();
+    void pictures.run(files);
+  };
+
+  return (
+    <div className="cz-editor cz-note">
+      <header className="cz-art-nav">
+        <button type="button" className="cz-link" onClick={leave}>
+          ‹ {artifactId ? "Back" : "Library"}
+        </button>
+        <span className="cz-mid" />
+        {ready && view && artifactId && view.version > 0 && (
+          <NoteVersions.Line artifactId={artifactId} version={view.version} onOpen={() => setVersions("list")} />
+        )}
+        {ready &&
+          view &&
+          (view.status === "failed" ? (
+            <button type="button" className="cz-link cz-note-status" onClick={() => void session?.flush().catch(() => undefined)}>
+              {STATUS.failed}
+            </button>
+          ) : (
+            <span className="cz-note-status" role="status">
+              {STATUS[view.status]}
+            </span>
+          ))}
+      </header>
+      <div className="cz-col">
+        {note.phase === "loading" && <p className="cz-hint">Loading…</p>}
+        {note.phase === "load-error" && (
+          <p className="cz-hint" role="alert">
+            Couldn't open this canvas.{" "}
+            <button type="button" className="cz-link" onClick={note.reload}>
+              Try again
+            </button>
+          </p>
+        )}
+        <ErrorText error={note.phase === "load-error" ? note.error : null} />
+        {ready && view && (
+          <NoteAccess
+            artifactId={artifactId}
+            version={view.version}
+            session={session}
+            onDelete={!artifactId ? () => void remove.run() : undefined}
+          />
+        )}
+        {ready && view?.strip && (
+          <p className="cz-note-strip" role="status">
+            {view.strip.text}{" "}
+            <button type="button" className="cz-link" onClick={() => setVersions(view.strip?.version)}>
+              {view.strip.action}
+            </button>
+            <button type="button" className="cz-link cz-note-x" aria-label="Hide this message" onClick={() => session?.hideStrip()}>
+              ×
+            </button>
+          </p>
+        )}
+        {ready && view?.old && (
+          <div className="cz-note-strip" role="group" aria-label="Earlier draft">
+            <p>
+              {oldDraftLine(view.old.updatedAt)}{" "}
+              {!oldShown && (
+                <button type="button" className="cz-link" onClick={() => setOldShown(true)}>
+                  {noteWords.show}
+                </button>
+              )}
+            </p>
+            {oldShown && (
+              <>
+                <div className="cz-note-old">
+                  <MarkdownPreview body={view.old.text.body} files={view.old.text.files} resolveFile={resolveFile} />
+                </div>
+                <div className="cz-ed-choices">
+                  <button type="button" className="cz-btn" disabled={old.busy} onClick={() => void old.run(true)}>
+                    {noteWords.useOld}
+                  </button>
+                  <button type="button" className="cz-btn" disabled={old.busy} onClick={() => void old.run(false)}>
+                    {noteWords.discardOld}
+                  </button>
+                </div>
+              </>
+            )}
+            <ErrorText error={old.error} />
+          </div>
+        )}
+        {versions && artifactId && (
+          <NoteVersions
+            artifactId={artifactId}
+            show={versions}
+            onClose={() => setVersions(undefined)}
+            before={async () => session?.saved()}
+            after={() => {
+              session?.hideStrip();
+              session?.heard();
+            }}
+          />
+        )}
+        {tools && (
+          <div className="cz-ed-tools" role="toolbar" aria-label="Insert">
+            <button type="button" disabled={pictures.busy} onClick={() => picker.current?.click()}>
+              Picture
+            </button>
+            <button type="button" onClick={() => (note.task ? editor?.toggleTick() : editor?.insertChecklist())}>
+              {note.task === "open" ? "Tick" : note.task === "done" ? "Untick" : "Checklist"}
+            </button>
+            <button type="button" onClick={() => editor?.insertTable()}>
+              Table
+            </button>
+            <button type="button" onClick={() => void editor?.openFind()}>
+              Find
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              aria-label="Choose pictures"
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                void pictures.run(files);
+              }}
+            />
+          </div>
+        )}
+        <ErrorText error={refused ? view.error : null} />
+        <ErrorText error={pictures.error ?? remove.error} />
+        <div
+          ref={note.host}
+          className="cz-note-text"
+          hidden={!ready || !!versions}
+          onPaste={(e) => dropped(e.clipboardData.files, () => e.preventDefault())}
+          onDrop={(e) => dropped(e.dataTransfer.files, () => e.preventDefault())}
+        />
+        {ready && note.vimMode !== "off" && (
+          <p className="cz-note-vim" aria-live="polite">
+            -- {note.vimMode.toUpperCase()} --
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

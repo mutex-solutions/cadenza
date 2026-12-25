@@ -2098,7 +2098,7 @@ export const endpoints = {
   "logout": { method: "POST", path: "/api/v1/auth/logout", auth: "owner" },
   /** The logged-in owner. */
   "me": { method: "GET", path: "/api/v1/me", auth: "owner" },
-  /** The settings your phones and browsers sync through this source: appearance, notifications or sources. */
+  /** The settings your phones and browsers sync through this source: appearance, notifications, sources or notes. */
   "synced-settings": { method: "GET", path: "/api/v1/settings-sync/{category}", auth: "owner" },
   /** Send changed settings; each key keeps its newest value, and the merged settings come back. */
   "synced-settings-merge": { method: "POST", path: "/api/v1/settings-sync/{category}", auth: "owner" },

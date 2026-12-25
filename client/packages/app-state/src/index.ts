@@ -49,6 +49,13 @@ export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftT
 export { openDraft } from "./artifact/openDraft.ts";
 export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
+export { sameText } from "./artifact/draftTexts.ts";
+export { mergeNote } from "./artifact/noteMerge.ts";
+export { NoteFiles } from "./artifact/noteFiles.ts";
+export { NoteHold, NoteWaits } from "./artifact/noteHold.ts";
+export type { NoteHoldState, OldDraft } from "./artifact/noteHold.ts";
+export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
+export type { NoteStrip } from "./artifact/noteWords.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export { followSessions } from "./artifact/followSessions.ts";

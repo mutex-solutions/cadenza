@@ -1,0 +1,132 @@
+// The line under a note's title that always says who can read it, the dialog behind it, and what is said once about
+// agents reading along.
+import { useCallback, useEffect, useState } from "react";
+import { accessLine, copyWaitLine, noteWords } from "@cadenza/app-state";
+import type { SentCopy } from "@cadenza/app-transport/api";
+import { Icon, useAction } from "@cadenza/ui-web";
+import { useServices } from "../../../app/services.tsx";
+import { useArtifactAccess } from "../useArtifactAccess.ts";
+import { WhoCanReadDialog } from "../WhoCanReadDialog.tsx";
+import { everythingSeenPref, notesStartPref } from "../../../app/notePrefs.ts";
+import type { NoteSession } from "./noteSession.ts";
+
+interface Props {
+  /** None before the note's first version. */
+  artifactId?: string;
+  version: number;
+  session?: NoteSession;
+  /** Deletes a note that has no version yet. */
+  onDelete?: () => void;
+}
+
+export function NoteAccess(props: Props) {
+  return props.artifactId ? <Kept {...props} artifactId={props.artifactId} /> : <New {...props} />;
+}
+
+/** A note nobody else has yet. */
+function New({ session, onDelete }: Props) {
+  const { client, toaster } = useServices();
+  const start = notesStartPref.use();
+  const seen = everythingSeenPref.use();
+  const [everything, setEverything] = useState(false);
+  useEffect(() => {
+    let live = true;
+    client.call("access").then(
+      (a) => live && setEverything(a.level >= 4),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [client]);
+  const onlyYou = () => {
+    notesStartPref.set("owner");
+    everythingSeenPref.set(true);
+    if (session && !session.hold.startOnlyYou(true))
+      toaster.show("This canvas already follows your access level. New ones start as Only you.");
+  };
+  return (
+    <>
+      <p className="cz-note-access">
+        <Icon name="lock" size={16} />
+        <span>{noteWords.onlyYou}</span>
+        {onDelete && (
+          <button type="button" className="cz-link" onClick={onDelete}>
+            Delete
+          </button>
+        )}
+      </p>
+      {everything && !seen && start === "level" && (
+        <p className="cz-note-strip" role="status">
+          {noteWords.everything}{" "}
+          <button type="button" className="cz-link" onClick={onlyYou}>
+            {noteWords.makeOnlyYou}
+          </button>
+          <button type="button" className="cz-link" onClick={() => everythingSeenPref.set(true)}>
+            OK
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A note with a version: its access, and its public link when it has one. */
+function Kept({ artifactId, version }: Props & { artifactId: string }) {
+  const { client, onChange } = useServices();
+  const access = useArtifactAccess(artifactId);
+  const [copies, setCopies] = useState<SentCopy[]>([]);
+  const [open, setOpen] = useState(false);
+  const load = useCallback(() => {
+    client.call("artifact-copies", { params: { id: artifactId } }).then(
+      (out) => setCopies(out.copies.filter((c) => c.audience === "public" && c.state !== "removed" && c.state !== "taken_down")),
+      () => undefined,
+    );
+  }, [client, artifactId]);
+  // A copy's wait moves with every save.
+  useEffect(() => {
+    load();
+    // No event: the app was away and caught up.
+    return onChange((e) => {
+      if (!e || e.kind.startsWith("copy.") || (e.kind === "draft.changed" && e.thread === artifactId)) load();
+    });
+  }, [load, onChange, artifactId, version]);
+  const update = useAction(async (id: string) => {
+    await client.call("copy-update", { params: { id } });
+    load();
+  });
+  const link = copies.find((c) => c.sync === "auto") ?? copies[0];
+  const wait = link?.sync === "auto" ? copyWaitLine(link) : undefined;
+  return (
+    <>
+      <button type="button" className="cz-access-line cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
+        <Icon name="lock" size={16} />
+        <span>{access.access ? accessLine(access.access, { publicLink: !!link }) : "…"}</span>
+        <Icon name="chev" size={16} />
+      </button>
+      {wait && link && (
+        <p className="cz-hint cz-note-link">
+          {wait.text}
+          {wait.updateNow && (
+            <>
+              {" · "}
+              <button type="button" className="cz-link" disabled={update.busy} onClick={() => void update.run(link.id)}>
+                Update now
+              </button>
+            </>
+          )}
+        </p>
+      )}
+      {open && access.access && (
+        <WhoCanReadDialog
+          artifact={{ kind: "canvas" }}
+          access={access.access}
+          level={access.level}
+          names={access.names}
+          onClose={() => setOpen(false)}
+          onChanged={() => void access.reload()}
+        />
+      )}
+    </>
+  );
+}
