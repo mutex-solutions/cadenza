@@ -356,6 +356,35 @@ describe("ErrorText", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
   });
+
+  it("comes into view in a long dialog each time it appears, and never moves a page", () => {
+    const scroll = vi.fn();
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(scroll);
+    try {
+      const dialog = (error: unknown) => (
+        <Dialog title="Share" onClose={() => {}}>
+          <button type="button">Send</button>
+          <ErrorText error={error} />
+        </Dialog>
+      );
+      const { rerender, unmount } = render(dialog(null));
+      expect(scroll).not.toHaveBeenCalled();
+      rerender(dialog(new Error("down")));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+      // Read again in the background and failed again: whoever scrolled away stays there.
+      rerender(dialog(new Error("down")));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      rerender(dialog(null));
+      rerender(dialog(new Error("down")));
+      expect(scroll).toHaveBeenCalledTimes(2);
+      unmount();
+      render(<ErrorText error={new Error("down")} />);
+      expect(scroll).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe("Toaster", () => {

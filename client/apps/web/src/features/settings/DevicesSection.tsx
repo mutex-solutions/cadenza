@@ -73,7 +73,7 @@ export function DevicesSection({ say }: { say: Say }) {
           ))}
         </ul>
       )}
-      <h3 className="set-lbl">Phones</h3>
+      <h2 className="set-lbl">Phones</h2>
       <ul className="set-cells" aria-label="Phones">
         {groups.phone.map((d) => (
           <TrustedRow key={d.id} device={d} mine={d.id === mine} onRemoved={load} say={say} />
@@ -86,7 +86,7 @@ export function DevicesSection({ say }: { say: Say }) {
           </li>
         )}
       </ul>
-      <h3 className="set-lbl">Browsers</h3>
+      <h2 className="set-lbl">Browsers</h2>
       <ul className="set-cells" aria-label="Browsers">
         {/* A browser signed in with the password is on no list: it still shows, whatever else is approved. */}
         {devices !== null && !listed && (

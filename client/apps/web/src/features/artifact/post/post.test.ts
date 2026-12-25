@@ -30,6 +30,14 @@ describe("markers and Markdown", () => {
     expect(safeHtml('<p><a href="https://x">x</a></p>')).toBe('<p><a href="https://x" target="_blank" rel="noopener noreferrer">x</a></p>');
   });
 
+  it("names a task list's boxes, which can't be named in Markdown", () => {
+    const root = document.createElement("div");
+    root.innerHTML = safeHtml(
+      '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>',
+    );
+    expect([...root.querySelectorAll("input")].map((i) => i.getAttribute("aria-label"))).toEqual(["Done", "To do"]);
+  });
+
   it("keeps only what Markdown makes, whatever another server sends", () => {
     const out = safeHtml(
       '<p onclick="x()" style="position:fixed">hi <b>bold</b></p><script>alert(1)</script><style>*{}</style>' +
@@ -57,7 +65,7 @@ describe("markers and Markdown", () => {
     expect(out).toContain('<img src="https://x/i.png">');
     expect(out).not.toContain('src="cadenza-file:');
     expect(out).toContain('<img data-file="cadenza-file:abc">');
-    expect(out).toContain('<input type="checkbox" checked="" disabled="">');
+    expect(out).toContain('<input type="checkbox" checked="" disabled="" aria-label="Done">');
     expect(out).toContain('<td align="right">1</td>');
     expect(out).toContain('<code class="language-go">x</code><code>y</code>');
   });

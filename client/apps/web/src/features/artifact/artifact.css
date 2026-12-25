@@ -624,6 +624,7 @@ video.cz-inline-img {
 }
 .cz-ed-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin-bottom: 0.5rem;
 }
@@ -738,6 +739,7 @@ video.cz-inline-img {
 /* Share destinations with icon tiles, the link with Copy on one line, Send beside its field. */
 .cz-dest {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.875rem 1rem;
   border: 0;
@@ -801,10 +803,11 @@ video.cz-inline-img {
 }
 .cz-send-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .cz-send-row .field {
-  flex: 1;
+  flex: 1 1 9rem;
   min-width: 0;
 }
 

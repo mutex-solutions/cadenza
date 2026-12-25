@@ -57,6 +57,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web, Phone: when an agent asks to publish or send an artifact with several pages, the card with **Allow** says how many pages go out. It needs both the server and the app updated.
 - Server: a library search stays fast when people have sent you many artifacts.
 - Web, Phone: a double click or double tap on **Sign out**, or on any other button that opens a dialog, menu or sheet, no longer closes it at once, nor presses a button in it.
+- Web: with text at 200 % on a phone-size screen, the library, **Share**, Settings and the canvas editor stay within the screen.
+- Web: a row in the sidebar no longer cuts off its time when the line before it is long.
+- Web: an error in a long dialog, such as **Send** in **Share**, comes into view.
+- Web, Phone: messages no longer show raw ids: "Question is already withdrawn." Agents still see them.
+- Server, Web, Phone: the boxes of a task list have a name for screen readers, "Done" or "To do".
+- Web: the headings in Settings follow each other without skipping a level, for screen readers.
 
 ### For admins and self-hosters
 

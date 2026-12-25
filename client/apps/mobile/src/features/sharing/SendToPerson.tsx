@@ -54,6 +54,7 @@ export function SendToPerson(props: {
             value={to}
             onChangeText={(text) => {
               setIssue("");
+              act.forget();
               setTo(text);
             }}
             autoCapitalize="none"

@@ -32,6 +32,25 @@ func TestCopyView(t *testing.T) {
 	}
 }
 
+// A task list's boxes have a name for screen readers, in the summary and in a
+// block; the same HTML typed as text stays text.
+func TestChecksHaveANameWithoutScript(t *testing.T) {
+	html := markdown.New().Render("- [x] done\n- [ ] open `<input disabled=\"\" type=\"checkbox\">`")
+	data, err := json.Marshal(map[string]any{"slots": []any{map[string]any{"name": "n", "block": "text", "value": map[string]string{"md": "x", "html": html}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{{Template: "note", Data: data}}}}
+	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	for where, got := range map[string]string{"summary": string(v.Summary), "block": string(v.Parts[0].Slots)} {
+		for _, want := range []string{`checked="" disabled="" type="checkbox" aria-label="Done">`, `<input disabled="" type="checkbox" aria-label="To do">`} {
+			if strings.Count(got, want) != 1 {
+				t.Errorf("%s: want one %s in %s", where, want, got)
+			}
+		}
+	}
+}
+
 // A public copy links to the report form with its full address and version filled in;
 // without a public URL the form opens empty.
 func TestReportLink(t *testing.T) {

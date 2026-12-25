@@ -94,7 +94,7 @@ type part struct {
 // summary already shows is in neither.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
-	v := view{Copy: c, Note: note, Summary: markup(scrollTables(summary)), Base: base}
+	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base}
 	for _, a := range content.Post.Attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			continue
@@ -110,6 +110,13 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 	}
 	return v
 }
+
+// nameChecks gives a task list's boxes a name for screen readers. The renderer
+// writes them only this way, and escapes HTML that people type.
+var nameChecks = strings.NewReplacer(
+	`<input checked="" disabled="" type="checkbox">`, `<input checked="" disabled="" type="checkbox" aria-label="Done">`,
+	`<input disabled="" type="checkbox">`, `<input disabled="" type="checkbox" aria-label="To do">`,
+).Replace
 
 // inlineFile is one of the copy's files as this server's renderer writes it.
 var inlineFile = regexp.MustCompile(`<img src="` + library.FileScheme + `([^"]*)" alt="([^"]*)"[^>]*>`)

@@ -168,6 +168,12 @@ describe("XSS safety", () => {
     expect(o.openLink).toHaveBeenCalledWith("https://a.test");
   });
 
+  it("names a task list's boxes for a screen reader", () => {
+    const html = '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>';
+    const el = renderAttachment(slotAttachment("text", { md: "- [x] a", html }), options());
+    expect([...el.querySelectorAll("input")].map((b) => b.getAttribute("aria-label"))).toEqual(["Done", "To do"]);
+  });
+
   it("renders markdown in callouts, lists, checklists and choices", () => {
     const html = { md: "**b**", html: "<p><strong>b</strong></p>" };
     for (const [block, value] of [
