@@ -53,6 +53,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: a screen that can't be shown no longer takes the whole app. It has **Back** beside **Try again**, and a notification or link still opens what it names.
 - Phone: **Library** in Settings works when a notification opened Settings.
 - Phone: tapping the pin of a comment opens **Reply** at that comment.
+- Web, Phone: a comment's pin on a picture smaller than the column stays on the spot you pointed at. It could land beside the picture. A pin put on such a picture before this version can now sit further to the left.
 - Phone: a switch also reacts to a tap on its words, in menus and in Settings.
 - Phone (Android): notifications show Cadenza's mark instead of a plain ring or square. It needs the new app from the store.
 - Android: Back during sign-in goes one step back instead of leaving it.
