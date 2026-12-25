@@ -32,6 +32,12 @@ import {
 
 const DEFAULT_PAGE = 50;
 
+/**
+ * How long a pull waits for a source. One request may take longer, and a pull makes several.
+ * @internal Exported for its tests.
+ */
+export const PULL_WAIT_MS = 10_000;
+
 /** What the library screen shows. */
 export interface SourcesLibraryState {
   /** Sources the filter keeps, in connection order. */
@@ -118,7 +124,7 @@ export class SourcesLibraryStore {
   /** Reloads everything and makes the order new (pull to refresh). */
   async refresh(): Promise<void> {
     this.set({ refreshing: true, error: null });
-    const answered = await this.reloadAll(true);
+    const answered = await this.reloadAll(true, (c, gen) => this.pull(c, gen));
     this.set({ refreshing: false, pullMissed: !answered });
   }
 
@@ -352,14 +358,35 @@ export class SourcesLibraryStore {
   }
 
   /** Whether every source answered. */
-  private async reloadAll(sort = false): Promise<boolean> {
+  private async reloadAll(sort = false, load = (c: SourceConnection, gen: number) => this.loadFirst(c, gen)): Promise<boolean> {
     const gen = ++this.gen;
     if (sort) for (const c of this.conns) this.resort.add(c.source.id);
     try {
-      return (await Promise.all(this.conns.map((c) => this.loadFirst(c, gen)))).every(Boolean);
+      return (await Promise.all(this.conns.map((c) => load(c, gen)))).every(Boolean);
     } finally {
       // Only the newest load ends it: the answers of a replaced one were dropped, so the library is still unknown.
       if (gen === this.gen) this.set({ loading: false });
+    }
+  }
+
+  /** Loads a source, but waits only so long: then it counts as out of reach. An answer that comes later still shows. */
+  private async pull(conn: SourceConnection, gen: number): Promise<boolean> {
+    const id = conn.source.id;
+    const asks = (this.reloadSeq.get(id) ?? 0) + 1;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((done) => {
+      timer = setTimeout(() => {
+        done(false);
+        const query = toLibraryQuery(this.state.filter, id);
+        const current = () => gen === this.gen && (this.reloadSeq.get(id) ?? 0) <= asks;
+        if (current())
+          void this.notLoaded(id, query ? JSON.stringify(query) : "", new ApiError("offline", "The source gave no answer", 0), current);
+      }, PULL_WAIT_MS);
+    });
+    try {
+      return await Promise.race([this.loadFirst(conn, gen), late]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -429,19 +456,23 @@ export class SourcesLibraryStore {
     } catch (err) {
       const answered = err instanceof ApiError && err.unauthorized;
       const current = () => gen === this.gen && seq === this.reloadSeq.get(id);
-      if (!current()) return answered;
-      // A pull that failed is over: the next quiet reload holds the order.
-      this.resort.delete(id);
-      const shown = this.loaded.get(id) ?? had;
-      // The rows on screen answer another filter: the saved library answers this one.
-      const other = err instanceof ApiError && err.offline && shown?.query !== queryKey;
-      const base = other ? await this.fromSaved(id, shown, queryKey) : shown;
-      if (current()) this.failed(id, base, err);
+      if (current()) await this.notLoaded(id, queryKey, err, current);
       return answered;
     } finally {
       this.own.answered(id);
       this.fill(id);
     }
+  }
+
+  /** A source gave no library: what is at hand stays, unless something newer was asked meanwhile. */
+  private async notLoaded(id: string, query: string, err: unknown, current: () => boolean): Promise<void> {
+    // A pull that failed is over: the next quiet reload holds the order.
+    this.resort.delete(id);
+    const shown = this.loaded.get(id);
+    // The rows on screen answer another filter: the saved library answers this one.
+    const other = err instanceof ApiError && err.offline && shown?.query !== query;
+    const base = other ? await this.fromSaved(id, shown, query) : shown;
+    if (current()) this.failed(id, base, err);
   }
 
   /** What the current filter keeps of the saved library, or of the rows at hand when none is saved. */

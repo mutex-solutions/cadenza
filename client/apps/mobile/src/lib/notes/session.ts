@@ -2,7 +2,7 @@
 // source can be reached. Another text that arrives meanwhile is brought into the editor around what is being typed.
 // A note that lives on this phone only has no source: it ends at the file. The file never waits for the source: what is
 // typed while a request is on its way is on the phone all the same.
-import { showAhead, type DraftText, type NoteEditorText, type NoteSaved, type NoteStrip } from "@cadenza/app-state";
+import { retryDelay, showAhead, type DraftText, type NoteEditorText, type NoteSaved, type NoteStrip } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
 import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { Claim, NoteRecord, NoteStore } from "./store";
@@ -130,6 +130,9 @@ export class NoteSession {
   private news = false;
   /** A save failed because the source was away: the next sign of it sends again. */
   private waiting = false;
+  /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
+  private again: unknown;
+  private tries = 0;
 
   constructor(private readonly d: SessionDeps) {
     this.claim = d.store.claim(d.key);
@@ -175,6 +178,7 @@ export class NoteSession {
     if (!link) return;
     try {
       const got = await link.open(this.state.loaded ? (this.confirmed ?? EMPTY) : undefined);
+      this.reached();
       this.confirmed = got.text;
       if (this.state.loaded) await this.show(link);
       else this.set({ loaded: true, text: got.text });
@@ -184,7 +188,21 @@ export class NoteSession {
       // Without the source and without a file there is nothing to show, and nothing is typed into an empty page.
       if (this.state.loaded && this.d.away(e)) this.set({ status: "onPhone" });
       else this.set({ status: "failed", error: this.d.errorText(e) });
+      if (!this.state.loaded && this.d.away(e)) this.tryAgain();
     }
+  }
+
+  /** Asks once more after a pause, which grows with each try. */
+  private tryAgain(): void {
+    this.d.clearTimer(this.again);
+    if (!this.closed) this.again = this.d.setTimer(() => this.retry(), retryDelay(this.tries++));
+  }
+
+  /** The source answered, or nobody waits for it here any more. */
+  private reached(): void {
+    this.d.clearTimer(this.again);
+    this.again = undefined;
+    this.tries = 0;
   }
 
   /** The editor's text changed. */
@@ -254,6 +272,7 @@ export class NoteSession {
     this.d.clearTimer(this.idle);
     await this.flush();
     this.closed = true;
+    this.reached();
     if (this.local) await this.keepLocal();
     else this.later(() => this.keepOnSource());
   }
@@ -262,6 +281,7 @@ export class NoteSession {
   gone(): void {
     this.stopPause();
     this.d.clearTimer(this.idle);
+    this.reached();
     this.closed = true;
     this.moved = true;
   }
@@ -393,6 +413,7 @@ export class NoteSession {
       return this.refused(link, how, e);
     }
     this.waiting = false;
+    this.reached();
     this.deleted = false;
     this.confirmed = out.text;
     if (out.strip) this.set({ strip: out.strip });
@@ -412,6 +433,7 @@ export class NoteSession {
     this.waiting = this.d.away(e);
     if (how === "save") {
       this.set(this.waiting ? { status: "onPhone" } : { status: "failed", error: this.d.errorText(e) });
+      if (this.waiting) this.tryAgain();
     } else if (this.d.deleted?.(e)) {
       this.deleted = true;
       this.hasFile = false;
