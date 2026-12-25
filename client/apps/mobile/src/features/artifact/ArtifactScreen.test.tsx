@@ -19,6 +19,7 @@ import {
   renderInApp,
 } from "../../test/artifact";
 import type { AppContextValue } from "../../context";
+import { screenReaderOn } from "../../test/reader";
 import { ArtifactScreen } from "./ArtifactScreen";
 import { screenReaderProblems } from "../../test/a11y";
 import { libItem } from "../../test/library";
@@ -204,6 +205,17 @@ describe("ArtifactScreen", () => {
     expect(s.sync.scheduleThread).not.toHaveBeenCalled();
     await changed("machine.changed");
     expect(s.sync.scheduleThread).toHaveBeenCalledWith("t1");
+  });
+  it("moves a screen reader to the title when it opens, not again when an agent renames it", async () => {
+    const reader = screenReaderOn();
+    const s = setup(aView(), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(await reader.focused()).toEqual(["Login redesign"]);
+    const renamed = setup(aView({ thread: aThread({ title: "Sign-in redesign" }) }), []);
+    await screen.rerender(inApp(<ArtifactScreen id="t1" bar={bar} />, renamed));
+    expect(screen.getByRole("header", { name: "Sign-in redesign" })).toBeTruthy();
+    expect(await reader.focused()).toHaveLength(1);
+    reader.off();
   });
   it("shows where it is, its title as a header and its status", async () => {
     const s = setup(aView(), []);

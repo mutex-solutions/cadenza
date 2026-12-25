@@ -35,7 +35,7 @@ describe("AccountEmailSection", () => {
     expect(await screen.findByText("Waiting for you to verify new@acme.dev")).toBeTruthy();
     expect(screen.getByText("Check your inbox for the link. Until then, use old@acme.dev.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Resend verification email" }));
-    expect(await screen.findByText("Verification email sent to new@acme.dev")).toBeTruthy();
+    expect((await screen.findByText("Verification email sent to new@acme.dev")).props.accessibilityLiveRegion).toBe("polite");
     expect(f.call).toHaveBeenCalledWith("email-verify-resend");
     expect(screenReaderProblems()).toEqual([]);
   });

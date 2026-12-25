@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agentColor, colorsFor, lookColors, mix, readLookPrefs, type Colors } from "./palette";
+import { SCHEMES, STYLES } from "@cadenza/tokens";
+import { agentColor, colorsFor, DEFAULT_LOOK, lookColors, mix, readLookPrefs, type Colors } from "./palette";
 
 /** WCAG relative luminance of #RRGGBB. */
 function luminance(hex: string): number {
@@ -46,6 +47,21 @@ describe("text contrast (4.5:1 in every scheme, tinted cards included)", () => {
       expect(contrast(colors[fg], colors[bg])).toBeGreaterThanOrEqual(4.5);
     });
   }
+});
+
+describe("muted text on a fill", () => {
+  const looks = STYLES.flatMap((style) =>
+    (style.takesScheme ? SCHEMES : SCHEMES.slice(0, 1)).flatMap((s) =>
+      (["light", "dark"] as const).map(
+        (mode) => [`${style.id}, ${s.id}, ${mode}`, { ...DEFAULT_LOOK, style: style.id, scheme: s.id }, mode] as const,
+      ),
+    ),
+  );
+  it.each(looks)("%s: reads on a tinted card and on a disabled button", (_name, look, mode) => {
+    const c = lookColors(look, mode);
+    expect(contrast(c.mutedOnFill, c.accentSoft)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c.mutedOnFill, c.surface)).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 describe("mixed colours (color-mix)", () => {

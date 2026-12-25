@@ -38,6 +38,7 @@ import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
 import { useScrollKeep, type ScrollKeep } from "./useScrollKeep";
+import { LiveText } from "../../ui/spoken";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -237,9 +238,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
             ) : null}
             {rows.length && !showingRecent && nothingNeedsYou(state.libs, state.filter) ? (
-              <Text testID="nothing-needs-you" accessibilityLiveRegion="polite" style={[styles.note, { color: colors.text }]}>
+              <LiveText testID="nothing-needs-you" style={[styles.note, { color: colors.text }]}>
                 {S.library.nothingNeedsYou}
-              </Text>
+              </LiveText>
             ) : null}
             {requests.map((r, i) => (
               <ShareRequestRow

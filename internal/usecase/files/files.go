@@ -35,10 +35,11 @@ type Record struct {
 
 // Grant is an upload handed to an owner: what size it covers and the id its
 // PUT must record on the stored blob so confirming proves that upload wrote
-// the bytes.
+// the bytes. SessionID is the agent session it was handed to, "" for the owner.
 type Grant struct {
-	Size     int64
-	UploadID string
+	Size      int64
+	UploadID  string
+	SessionID string
 }
 
 // Repo stores file records.
@@ -61,12 +62,12 @@ type Repo interface {
 	ClearDeletion(ctx context.Context, sha256 string) error
 	DeletionPending(ctx context.Context, sha256 string) (bool, error)
 	// GrantUpload notes that the owner was handed an upload of the file at
-	// this size under g.UploadID (replacing an earlier grant) and drops the
+	// this size under g.UploadID, beside its other grants, and drops the
 	// owner's grants made before expired.
 	GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, g Grant, at, expired time.Time) error
-	// UploadGrant is the owner's upload grant for the file made at or after
-	// since; a NotFound error if there is none.
-	UploadGrant(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) (Grant, error)
+	// UploadGrants are the owner's upload grants for the file made at or
+	// after since, newest first.
+	UploadGrants(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) ([]Grant, error)
 	// ConsumeUploadGrant drops the owner's grant for the file when its id is
 	// uploadID, once the file is recorded.
 	ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error
@@ -108,7 +109,7 @@ func (s *Service) UseQuota(q Quota) { s.quota = q }
 // record of. Bytes another account stored are never listed as existing: the
 // owner uploads them like anyone else, so a hash alone gets no one a file.
 func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (UploadResponse, error) {
-	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
+	return s.prepare(ctx, owner, "", refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return false, nil
@@ -139,7 +140,7 @@ func (s *Service) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, ses
 // uploaded its bytes, see Reuploaded, or if the agent can read a thread that
 // has it: the library checks that when it posts.)
 func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (UploadResponse, error) {
-	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
+	return s.prepare(ctx, owner, sessionID, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		u, err := s.repo.FileUse(ctx, owner, ref.SHA256, sessionID)
 		if err != nil || !u.Mine || !sizeMatches(ref.Size, u.Size) {
 			return false, err
@@ -151,35 +152,12 @@ func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, 
 // ConfirmAgent is Confirm for an agent's post. A file confirmed for the first
 // time is recorded as this session's upload.
 func (s *Service) ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error {
-	return s.confirm(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) error {
+	return s.confirm(ctx, owner, sessionID, refs, func(ctx context.Context, ref media.FileRef) error {
 		return s.repo.RecordUpload(ctx, owner, ref.SHA256, sessionID, s.clock.Now())
 	})
 }
 
-// Reuploaded reports whether bytes the owner already has were just uploaded
-// again through the owner's grant, and then notes the session as one of the
-// file's uploaders. Another session's stored file looks new to an agent, so
-// its CLI uploads the bytes again: having them is what lets it post the
-// file, where knowing the hash alone never does.
-func (s *Service) Reuploaded(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (bool, error) {
-	grant, err := s.repo.UploadGrant(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
-	if kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
-	}
-	if err != nil || grant.UploadID == "" {
-		return false, err
-	}
-	defer s.dropper.Lock(ref.SHA256)()
-	if _, matched, err := s.uploadMatchesGrant(ctx, ref, grant); err != nil || !matched {
-		return false, err
-	}
-	if err := s.repo.RecordUpload(ctx, owner, ref.SHA256, sessionID, s.clock.Now()); err != nil {
-		return false, err
-	}
-	return true, s.repo.ConsumeUploadGrant(ctx, owner, ref.SHA256, grant.UploadID)
-}
-
-func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef,
+func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef,
 	isExisting func(context.Context, media.FileRef) (bool, error)) (UploadResponse, error) {
 	if len(refs) == 0 || len(refs) > 100 {
 		return UploadResponse{}, kernel.Invalid("send 1 to 100 files, got %d", len(refs))
@@ -216,7 +194,7 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 		}
 	}
 	for _, ref := range fresh {
-		up, err := s.grantUpload(ctx, owner, ref)
+		up, err := s.grantUpload(ctx, owner, sessionID, ref)
 		if err != nil {
 			return UploadResponse{}, err
 		}
@@ -225,37 +203,22 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 	return out, nil
 }
 
-// grantUpload signs an upload of ref and notes it for owner, so confirming
-// the file later records it as the owner's.
-func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (Upload, error) {
-	uploadID := kernel.NewID("u")
-	up, err := s.presignPut(ctx, uploadID, ref)
-	if err != nil {
-		return Upload{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
-	}
-	now := s.clock.Now()
-	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, Grant{Size: ref.Size, UploadID: uploadID}, now, now.Add(-UploadGrantTTL))
-}
-
 // storedNew reports whether the owner has ref's bytes, recording them if
 // the owner uploaded them and this is the first time they are confirmed
-// (created). Bytes stored for another account count only after this owner's
-// grant wrote them: the blob's upload proof must be this grant's id, at the
+// (created). Bytes stored for another account count only after a grant of this
+// owner wrote them: the blob's upload proof must be that grant's id, at the
 // size granted. Knowing a hash, with or without a size, claims nothing.
-func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (ok, created bool, err error) {
+func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (ok, created bool, err error) {
 	found, ok, err := s.storedRecord(ctx, owner, ref)
 	if err != nil || found {
 		return ok, false, err
 	}
-	grant, err := s.repo.UploadGrant(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
-	if kernel.Is(err, kernel.KindNotFound) {
-		return s.storedAfterGrantGone(ctx, owner, ref)
-	}
+	grants, err := s.repo.UploadGrants(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
 	if err != nil {
 		return false, false, err
 	}
-	if grant.UploadID == "" {
-		return false, false, nil
+	if len(grants) == 0 {
+		return s.storedAfterGrantGone(ctx, owner, ref)
 	}
 	defer s.dropper.Lock(ref.SHA256)()
 	// Another confirm may have recorded this file while we waited for the
@@ -263,7 +226,7 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 	if found, ok, err := s.storedRecord(ctx, owner, ref); err != nil || found {
 		return ok, false, err
 	}
-	size, matched, err := s.uploadMatchesGrant(ctx, ref, grant)
+	grant, matched, err := s.uploadMatchesGrant(ctx, ref, grants, sessionID)
 	if err != nil || !matched {
 		return false, false, err
 	}
@@ -272,15 +235,15 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 	// past the limit, and a file already recorded costs nothing.
 	if s.quota != nil {
 		defer s.quotaLocks.lock(string(owner))()
-		if err := s.quota.AllowBytes(ctx, owner, size); err != nil {
+		if err := s.quota.AllowBytes(ctx, owner, grant.Size); err != nil {
 			return false, false, err
 		}
 	}
-	ok, created, err = s.record(ctx, owner, ref, size)
+	ok, created, err = s.record(ctx, owner, ref, grant.Size)
 	if err != nil || !created {
 		return ok, created, err
 	}
-	if err := s.repo.ConsumeUploadGrant(ctx, owner, ref.SHA256, grant.UploadID); err != nil {
+	if err := s.endGrant(ctx, owner, sessionID, ref, grant); err != nil {
 		return false, false, err
 	}
 	return ok, created, nil
@@ -313,17 +276,22 @@ func (s *Service) storedAfterGrantGone(ctx context.Context, owner kernel.OwnerID
 	return ok, false, nil
 }
 
-// blobMatchesGrant reports whether the stored blob exists at the size
-// granted (and expected by ref) and carries grant's upload id as its proof.
-func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grant Grant) (size int64, matched bool, err error) {
+// blobMatchesGrant finds the grant whose upload id the stored blob carries as
+// its proof, if the blob has the size granted (and expected by ref).
+func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grants []Grant) (Grant, bool, error) {
 	size, uploadID, exists, err := s.blobs.UploadProof(ctx, ref.SHA256)
 	if err != nil {
-		return 0, false, kernel.Unavailable("file storage is not reachable")
+		return Grant{}, false, kernel.Unavailable("file storage is not reachable")
 	}
-	if !exists || size != grant.Size || !sizeMatches(ref.Size, size) || uploadID != grant.UploadID {
-		return 0, false, nil
+	if !exists || uploadID == "" || !sizeMatches(ref.Size, size) {
+		return Grant{}, false, nil
 	}
-	return size, true, nil
+	for _, g := range grants {
+		if g.UploadID == uploadID {
+			return g, g.Size == size, nil
+		}
+	}
+	return Grant{}, false, nil
 }
 
 // sizeMatches treats a want of zero as any size.
@@ -376,27 +344,26 @@ func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.Fi
 // Confirm checks every file is stored. A ref with Size 0 matches any size
 // (used for image previews, whose size the post does not carry).
 func (s *Service) Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
-	return s.confirm(ctx, owner, refs, nil)
+	return s.confirm(ctx, owner, "", refs, nil)
 }
 
 // confirm checks every file is stored, calling first for each file
 // confirmed for the first time. If a later file fails, earlier files stay
 // recorded; the error says which ones so the caller knows what is already
 // kept.
-func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, first func(context.Context, media.FileRef) error) error {
+func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef, first func(context.Context, media.FileRef) error) error {
 	// The name a file is recorded under is the one given here, which need not be the one its upload was prepared with.
 	if err := checkRefs(refs); err != nil {
 		return err
 	}
 	var kept []string
 	for _, ref := range refs {
-		ok, created, err := s.storedNew(ctx, owner, ref)
+		ok, created, err := s.storedNew(ctx, owner, sessionID, ref)
 		if err != nil {
 			return withKeptHint(err, kept)
 		}
 		if !ok {
-			return kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).
-				WithFix("upload it first: cadenza does this for you; retry the command")
+			return NotUploaded(ref)
 		}
 		if created {
 			kept = append(kept, ref.Name)
@@ -408,6 +375,15 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 		}
 	}
 	return nil
+}
+
+// NotUploaded is the error for a file whose bytes aren't stored, or not shown
+// to be the caller's.
+func NotUploaded(ref media.FileRef) error {
+	err := kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).
+		WithFix("upload it first: cadenza does this for you; retry the command")
+	err.Reason = kernel.ReasonNotUploaded
+	return err
 }
 
 // checkRefs is the error for the first file whose hash is malformed or whose

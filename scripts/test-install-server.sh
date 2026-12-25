@@ -12,7 +12,7 @@ trap 'rm -rf "$t"' EXIT
 fails=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
-lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
+lacks() { if [ -e "$1" ] && grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
 
 # shellcheck source=scripts/test-signing.sh
 . "$root/scripts/test-signing.sh"
@@ -24,7 +24,9 @@ case "$arch" in x86_64|amd64) arch=amd64 ;; *) arch=arm64 ;; esac
 
 # Fake releases: archives holding stand-in binaries, and their checksums.
 # The stand-in server's address command reports how it was called, and fails
-# while $t/address-fails exists. The stand-in cadenza CLI records how it was
+# while $t/address-fails exists; its health command fails while $t/no-answer
+# exists, after five seconds while $t/slow does, and answers for another
+# server when CADENZA_ADDR is :11111. The stand-in cadenza CLI records how it was
 # run and fails login when FAKE_LOGIN=fail. 0.2.11 prints its version as
 # plain text, as old releases did; 9.9.9 prints JSON.
 make_release() {
@@ -35,8 +37,12 @@ make_release() {
 if [ "\$1" = address ]; then
   [ -e "$t/address-fails" ] && exit 1
   echo "fake address \$* data=\$CADENZA_DATA_DIR"
+  [ -z "\$CADENZA_ADDR" ] || echo "address of \$CADENZA_ADDR"
   exit 0
 fi
+[ "\$1" != health ] || [ "\$CADENZA_ADDR" != :11111 ] || exit 0
+[ "\$1" != health ] || [ ! -e "$t/slow" ] || sleep 5
+[ "\$1" != health ] || [ ! -e "$t/no-answer" ] || exit 1
 echo cadenza-server $1
 EOF
   cat >"$rel/pkg/cadenza" <<EOF
@@ -49,7 +55,9 @@ EOF
   chmod +x "$rel/pkg/cadenza-server" "$rel/pkg/cadenza"
   tar -czf "$rel/cadenza-server_linux_$arch.tar.gz" -C "$rel/pkg" cadenza-server
   tar -czf "$rel/cadenza_linux_$arch.tar.gz" -C "$rel/pkg" cadenza
-  (cd "$rel" && sha256sum "cadenza-server_linux_$arch.tar.gz" "cadenza_linux_$arch.tar.gz" >checksums.txt)
+  cp "$rel/cadenza-server_linux_$arch.tar.gz" "$rel/cadenza-server_darwin_universal.tar.gz"
+  cp "$rel/cadenza_linux_$arch.tar.gz" "$rel/cadenza_darwin_universal.tar.gz"
+  (cd "$rel" && sha256sum ./*.tar.gz | sed 's|\./||' >checksums.txt)
   case "$1" in 0.2.*) ;; *) sign_release "$t/ca" "$rel" "$1" ;; esac
 }
 make_release 0.2.11 'cadenza 0.2.11'
@@ -58,21 +66,68 @@ rel="$t/release-9.9.9"
 mkdir -p "$t/fakebin"
 
 # A systemctl that records what it was asked, and fails as one with no user
-# session does while $t/no-session exists.
+# session does while $t/no-session exists. The service is down while $t/down
+# exists; while $t/crashing exists it stops at once, again and again, and is
+# active for a moment every five seconds, each time as another process. While
+# $t/restart-fails exists the old process stays. No wait takes time: sleep
+# and a slow health check ($t/slow) only move the clock in $t/clock.
 cat >"$t/fakebin/systemctl" <<EOF
 #!/bin/sh
 echo "\$*" >>"$t/systemctl.log"
+case "\$*" in
+  *MainPID*|*is-active*)
+    pid=\$(sh "$t/process")
+    case "\$*" in *MainPID*) echo "MainPID=\$pid"; exit 0 ;; esac
+    [ "\$pid" != 0 ]; exit ;;
+  *" enable "*) [ ! -e "$t/enable-fails" ] || { echo 'Failed to enable unit' >&2; exit 1; } ;;
+  *" restart "*) [ ! -e "$t/restart-fails" ] || exit 1 ;;
+esac
 [ ! -e "$t/no-session" ]
 EOF
+cat >"$t/process" <<EOF
+now=\$(cat "$t/clock")
+if [ -e "$t/down" ]; then echo 0
+elif [ ! -e "$t/crashing" ]; then echo 100
+elif [ \$((now % 5)) = 0 ]; then echo \$((100 + now))
+else echo 0; fi
+EOF
+cat >"$t/fakebin/sleep" <<EOF
+#!/bin/sh
+case "\$1" in *.*) exit 0 ;; esac
+echo \$((\$(cat "$t/clock") + \$1)) >"$t/clock"
+EOF
+cat >"$t/fakebin/date" <<EOF
+#!/bin/sh
+[ "\$*" = +%s ] || exec /usr/bin/date "\$@"
+cat "$t/clock"
+EOF
+echo 0 >"$t/clock"
 printf '#!/bin/sh\nexit 0\n' >"$t/fakebin/loginctl"
-chmod +x "$t/fakebin/systemctl" "$t/fakebin/loginctl"
+chmod +x "$t/fakebin/systemctl" "$t/fakebin/loginctl" "$t/fakebin/sleep" "$t/fakebin/date"
+
+# A Mac: its uname, and a launchctl that says what the real one says of a job.
+mkdir -p "$t/macbin"
+cat >"$t/macbin/uname" <<EOF
+#!/bin/sh
+case "\${1:-}" in -m) exec /usr/bin/uname -m ;; *) echo Darwin ;; esac
+EOF
+cat >"$t/macbin/launchctl" <<EOF
+#!/bin/sh
+echo "\$*" >>"$t/launchctl.log"
+[ "\$1" != bootstrap ] || [ ! -e "$t/restart-fails" ] || exit 5
+[ "\$1" = print ] || exit 0
+pid=\$(sh "$t/process")
+if [ "\$pid" = 0 ]; then printf '\tstate = spawn scheduled\n\tlast exit code = 1\n'; else printf '\tstate = running\n\n\tprogram = /bin/sh\n\tpid = %s\n' "\$pid"; fi
+EOF
+chmod +x "$t/macbin/uname" "$t/macbin/launchctl"
 
 home="$t/home"
 mkdir -p "$home"
 run() {
-  env -i PATH="${XPATH:-}$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
+  env -i PATH="${XPATH:-}${MAC:+$t/macbin:}$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" CADENZA_INSTALL_DIR="$t/bin" \
     ${S3_KEYS:+CADENZA_S3_ACCESS_KEY=ak CADENZA_S3_SECRET_KEY=s3-secret-42} ${FAKE_LOGIN:+FAKE_LOGIN=$FAKE_LOGIN} \
+    ${SHELL_ADDR:+CADENZA_ADDR=$SHELL_ADDR} \
     sh "$t/install-server.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 envf="$home/.config/cadenza-server/env"
@@ -453,6 +508,105 @@ in_work --uninstall --purge || { cat "$t/out"; fail "--purge in a work folder"; 
 [ "$(cd "$t/work" 2>/dev/null && find . -type f | sort | tr '\n' ' ')" = "./notes.txt ./src/main.go " ] \
   || fail "--purge in a work folder left: $(find "$t/work" 2>&1)"
 has "$t/out" "Kept the folder $t/work"
+
+# 24. "Started" is said only of a server that answers. One whose service is
+# down is an error that names the log; the CLI is installed, not paired. One
+# that runs but doesn't answer yet is reported as that. On Linux and a Mac.
+for MAC in "" 1; do
+  on=${MAC:+ on a Mac}
+  log="journalctl --user -u cadenza-server"
+  again="systemctl --user restart cadenza-server"
+  if [ -n "$MAC" ]; then
+    log="$home/Library/Logs/cadenza-server.log"
+    again="launchctl kickstart -k gui/$(id -u)/solutions.mutex.cadenza-server"
+  fi
+  fresh() { rm -rf "${home:?}" "${t:?}/bin" "$t/cadenza.log"; mkdir -p "$home"; }
+  fresh
+  run --yes --service --port 8123 || { cat "$t/out"; fail "service install$on"; }
+  has "$t/out" "Started the "
+  has "$t/out" "$log"
+  has "$t/cadenza.log" "login http://localhost:8123"
+
+  # Down, and another program answers at its port.
+  fresh
+  touch "$t/down"
+  if run --yes --service --port 8123; then fail "a server that is down must fail the install$on"; fi
+  lacks "$t/out" "Started the"
+  lacks "$t/out" "Listening on"
+  has "$t/out" "error: the server did not start"
+  has "$t/out" "$log"
+  has "$t/out" "$again"
+  has "$t/out" "The cadenza CLI is not paired yet: the server is not running."
+  lacks "$t/cadenza.log" "login"
+  rm "$t/down"
+
+  fresh
+  touch "$t/no-answer"
+  run --yes --service --port 8123 || { cat "$t/out"; fail "a slow server failed the install$on"; }
+  lacks "$t/out" "Started the"
+  lacks "$t/out" "Listening on"
+  has "$t/out" "does not answer yet"
+  has "$t/out" "$log"
+  has "$t/out" "The cadenza CLI is not paired yet: the server did not come up in time (its logs say why)."
+  lacks "$t/cadenza.log" "login"
+
+  # A slow check counts too: about 20 seconds in all, not 20 checks.
+  fresh
+  touch "$t/slow"
+  before=$(cat "$t/clock")
+  run --yes --service --port 8123 || { cat "$t/out"; fail "a server with slow checks failed the install$on"; }
+  has "$t/out" "does not answer yet"
+  took=$(($(cat "$t/clock") - before))
+  [ "$took" -le 27 ] || fail "the installer waited $took seconds$on"
+  rm "$t/slow"
+
+  # CADENZA_ADDR in this shell is another server's, which answers.
+  fresh
+  SHELL_ADDR=:11111 run --yes --service || { cat "$t/out"; fail "a slow server failed the install beside another$on"; }
+  lacks "$t/out" "Started the"
+  has "$t/out" "does not answer yet"
+  lacks "$t/cadenza.log" "login"
+  rm "$t/no-answer"
+  data=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$envf")
+  mkdir -p "$data"
+  echo '{"port": 8124}' >"$data/server.json"
+  SHELL_ADDR=:11111 run --yes --service || { cat "$t/out"; fail "update beside another server$on"; }
+  has "$t/out" "Started the "
+  has "$t/out" "fake address address --wait 15"
+  lacks "$t/out" "address of :11111"
+
+  # A server that stops at once, again and again, is down, also when the
+  # last look finds it just started.
+  fresh
+  touch "$t/no-answer" "$t/crashing"
+  for start in 0 1 2 3 4; do
+    echo "$start" >"$t/clock"
+    if run --yes --service --port 8123; then fail "a server that stops again and again must fail the install$on (second $start)"; fi
+    has "$t/out" "error: the server did not start"
+    lacks "$t/out" "does not answer yet"
+  done
+  rm "$t/no-answer" "$t/crashing"
+
+  # The restart fails and the old server still answers.
+  fresh
+  touch "$t/restart-fails"
+  if run --yes --service --port 8123; then fail "a failed restart must fail the install$on"; fi
+  lacks "$t/out" "Started the"
+  lacks "$t/cadenza.log" "login"
+  has "$t/out" "could not be restarted"
+  has "$t/out" "$log"
+  has "$t/out" "$again"
+  rm "$t/restart-fails"
+done
+MAC=""
+
+# systemd refuses the service: its words are shown.
+fresh
+touch "$t/enable-fails"
+if run --yes --service --port 8123; then fail "a service systemd refuses must fail the install"; fi
+has "$t/out" "error: systemd refused the service"
+has "$t/out" "Failed to enable unit"
+rm "$t/enable-fails"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2

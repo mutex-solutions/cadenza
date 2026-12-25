@@ -36,6 +36,10 @@ describe("security log wording", () => {
     expect(securityEntryText(e, "Acme SSO")).toBe(want);
   });
 
+  it.each(["passkey_removed", "settings_changed", "device_ended"])("%s says it was done on the server's command line", (kind) => {
+    expect(securityEntryText(entry(kind, { detail: "on the server's command line" }))).toContain("on the server's command line");
+  });
+
   it("joins device and address", () => {
     expect(securityEntryDetail(entry("signin", { device: "Firefox on Linux", where: "203.0.113.7" }))).toBe(
       "Firefox on Linux · 203.0.113.7",

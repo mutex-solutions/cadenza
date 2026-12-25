@@ -10,6 +10,24 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web, Phone: an exported file is named after its title in every language: "Kế hoạch thanh toán" is saved as `kế-hoạch-thanh-toán.cadenza`.
 - Server: on the page inside a `.cadenza` file, long words wrap everywhere instead of running off the screen.
 - Server: on public pages without scripts, a wide table scrolls in its own box and long words in a checklist wrap.
+- Web, Phone: two devices changing different notification settings at the same moment both keep their change.
+- Phone with a screen reader: the message at the bottom, such as “Answer sent”, is spoken; TalkBack left it out.
+- Phone with a screen reader: a new screen starts at its title, and form fields say their name, not only their example.
+- Phone with a screen reader: each device, session and server in Settings is read on its own, just before its button.
+- Phone with a screen reader: a message with Undo stays until you close it or the next one comes, instead of 5 seconds.
+- Phone with a screen reader: more results are announced, such as a failed answer to a share request, a removed permission,
+  what a button in Settings did, a sign-in code or a server found on your network. VoiceOver on an iPhone says them
+  too, and the seconds until a sign-in code can be sent again are no longer announced one by one.
+- Phone with a screen reader: buttons name what they act on (Remove, Sign in, Sign out, Copy, Approve, Deny), Share says
+  each address, codes are read one character at a time, and a sheet has one Close. When two waiting devices have the same
+  name, Approve and Deny say the code too.
+- Android: Back during sign-in goes one step back instead of leaving it.
+- Phone: with large text, tabs, chips, bars, the search box, dialog buttons, theme names and addresses grow or wrap instead
+  of being cut off.
+- Phone: quiet text on tinted cards, in form fields and on disabled buttons is easier to read, in light and dark.
+- Web: the Preview of a canvas shows a picture attached a moment ago as soon as the draft is saved.
+- Web, Phone: a computer you haven't used for long is "seen 2026-01-05", not "seen 2026-01-05 ago".
+- Server: a shared page names the server once for a sender without a name.
 
 ### For admins and self-hosters
 
@@ -18,6 +36,22 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - `cadenza upgrade`, `cadenza-server upgrade` and the install scripts check the release's signature before they
   install it, not only its checksum. The shell scripts need `openssl`. Releases before v0.3.5 have no signature and
   install only when you name one. [SECURITY.md](SECURITY.md#supply-chain) has the details.
+- For contributors: the Android and iPhone apps are built, signed and uploaded in separate jobs, `firebase-tools` and Wrangler come from lock files, and the push relay is tested apart from its deployment.
+- Server: `cadenza-server owner remove-passkeys` lets the owner back in after losing every passkey. It says how the owner signs in now, and it never leaves them without a way in.
+- Web: Admin → Sign-in saves only the switch you change, so a page opened long ago no longer turns a sign-in method back on that another admin turned off.
+- Server: `cadenza-server unused-files` lists the stored files nothing uses, and why: pictures of discarded drafts,
+  uploads that were never used, bytes no account has on record. It only reads, also while the server runs, and deletes
+  nothing. A file is left out when its hash stands anywhere in the database, or when it is younger than 7 days.
+- Server: many events at once no longer lose alerts. When one account's queue is full, the rest is read back from the event log.
+- Server: importing an account stores four files at a time, so a large one into S3 is done sooner.
+- Server: after an import, a question and its reasons are drawn as they were asked. A code block left open no longer swallows the reasons.
+- Server: an account moved to another server still shows which artifacts came from a file, and from whom. A server older than this one refuses such an export and says to upgrade first.
+- Server: `install-server.sh` says "Started" only once the server answers. If the server did not start, the installer ends with an error, where the log is and how to start it again.
+- Server: the installer says why when the service could not be set up or restarted, and asks only the server it installed, whatever `CADENZA_ADDR` is in your shell.
+- Server: `up.sh` repairs a `.env` whose ports are empty, as 0.3.2 could leave it: it writes the ports the server already uses (24680 and 24681) and completes its addresses.
+- Server: `up.sh` changes its `.env` whole or not at all. A full disk or a stop in the middle no longer empties it, and no copy of its passwords is readable by others.
+- Server: `cadenza-server upgrade` says that the new version is running only once that version answers. If it doesn't within 30 seconds, the command fails and names the log and the way back to the version before.
+- For contributors: a phone test shares a file from Android's Files app into Cadenza, with the app open and closed (#70).
 
 ### Agents and the CLI
 
@@ -37,6 +71,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - An agent's empty inbox is read faster: what its earlier sessions left unread is found in one read from its latest
   50 sessions on that computer.
 - **Who can read this** opens faster: the sessions that can edit are read only when one could.
+- Server, CLI: two agents that post the same picture at the same moment both get through. The CLI uploads the file once more when the other upload replaced its own.
 
 ### Fixed
 

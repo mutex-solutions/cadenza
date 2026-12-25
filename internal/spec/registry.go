@@ -181,6 +181,8 @@ var Endpoints = append([]Endpoint{
 		Summary: "Which kinds notify, private titles and quiet hours.", Output: NotificationSettings{}},
 	{Name: "notification-settings-set", Method: "POST", Path: "/api/v1/notifications/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Change which kinds notify, private titles and quiet hours.", Input: NotificationSettings{}, Output: NotificationSettings{}},
+	{Name: "notification-settings-change", Method: "POST", Path: "/api/v1/notifications/settings/change", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Change only the notification settings named; the others stay as they are.", Input: NotificationSettingsChange{}, Output: NotificationSettings{}},
 
 	// The owner's uploads and canvases.
 	{Name: "artifact-upload", Method: "POST", Path: "/api/v1/artifacts/uploads", Auth: AuthOwner, Guard: GuardOwnerOnly,

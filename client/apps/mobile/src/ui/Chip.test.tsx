@@ -4,10 +4,10 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Chip, CHIP_SLOP } from "./Chip";
 import { screenReaderProblems } from "../test/a11y";
 
-function height(el: { props: { style?: unknown } }): number {
+function height(el: { props: { style?: unknown } }, key: "minHeight" | "height" = "minHeight"): number {
   const raw = el.props.style;
   const style = typeof raw === "function" ? (raw as (s: { pressed: boolean }) => unknown)({ pressed: false }) : raw;
-  return (StyleSheet.flatten(style as never) as { height?: number }).height ?? 0;
+  return (StyleSheet.flatten(style as never) as Record<string, number | undefined>)[key] ?? 0;
 }
 
 describe("Chip", () => {
@@ -26,6 +26,10 @@ describe("Chip", () => {
     const h = height(screen.getByRole("button", { name: "Filter" }));
     expect(h).toBe(32);
     expect(h + CHIP_SLOP.top + CHIP_SLOP.bottom).toBeGreaterThanOrEqual(44);
+  });
+  it("grows with large text", async () => {
+    await render(<Chip label="Filter" menu onPress={() => undefined} accessibilityLabel="Filter" />);
+    expect(height(screen.getByRole("button", { name: "Filter" }), "height")).toBe(0);
   });
   it("fills with the accent when pressed", async () => {
     await render(<Chip label="Needs you" pressed onPress={() => undefined} accessibilityLabel="Needs you" />);

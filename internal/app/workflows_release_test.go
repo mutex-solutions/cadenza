@@ -48,10 +48,9 @@ func TestUpdateIsExportedWithoutKeys(t *testing.T) {
 
 func TestReleaseToolsAreLocked(t *testing.T) {
 	for _, name := range []string{"ios-testflight.yml", "android-play.yml"} {
-		for job, text := range workflowJobs(t, name) {
-			if strings.Contains(text, "bundle install") {
-				requireAll(t, name+" "+job, text, `BUNDLE_FROZEN: "true"`)
-			}
+		upload := workflowJobs(t, name)["upload"]
+		if strings.Count(upload, `BUNDLE_FROZEN: "true"`) != strings.Count(upload, "run: bundle ") || !strings.Contains(upload, "run: bundle install") {
+			t.Errorf("%s: every bundle command must take exactly Gemfile.lock", name)
 		}
 	}
 	lock, err := os.ReadFile("../../client/apps/mobile/Gemfile.lock")

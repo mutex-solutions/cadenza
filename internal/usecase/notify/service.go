@@ -49,6 +49,9 @@ type Service struct {
 	summariesMu sync.Mutex
 	summaries   map[kernel.OwnerID]bool
 	pace        pace
+	// settingsMu keeps a settings change from being read and saved around
+	// another one. One server writes to a database, so this process is enough.
+	settingsMu sync.Mutex
 }
 
 // NewService returns the notification service.

@@ -15,9 +15,17 @@ describe("SourcesScreen", () => {
     await render(<SourcesScreen onAdd={onAdd} />, { wrapper: Wrapper });
     expect(screen.getByText("cz.local:8080 · Signed out")).toBeTruthy();
     expect(screen.getByText("cadenza.mutex.solutions · Signed in")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in to Home" }));
     expect(onAdd).toHaveBeenCalledWith(HOME.url);
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("names the source on every button, so two sources don't sound the same", async () => {
+    const { Wrapper } = shellOf([HOME, HOSTED], { signedIn: [HOSTED.id] });
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    for (const name of ["Sign in to Home", "Remove Home", "Sign out of Cadenza", "Remove Cadenza"]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
   });
 
   it("adds a source, and offers the hosted one only when it isn't there", async () => {
@@ -54,20 +62,20 @@ describe("SourcesScreen", () => {
     await fireEvent.press(screen.getByTestId("confirm-action"));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Signed out"));
     expect(sources.signOut).toHaveBeenCalledWith(HOME.id);
-    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
     expect(sources.remove).not.toHaveBeenCalled();
     expect(screen.getByRole("header", { name: "Remove Home from this phone?" })).toBeTruthy();
     expect(screen.getByText("Home is cz.local:8080. Nothing on it changes.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
     expect(sources.remove).not.toHaveBeenCalled();
     sources.remove.mockRejectedValueOnce(new Error("Storage is locked"));
-    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
     await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(await screen.findByText("Storage is locked.")).toBeTruthy();
     expect(shell.toast).not.toHaveBeenCalledWith("Storage is locked");
     expect(screen.getByRole("header", { name: "Remove Home from this phone?" })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("confirm-cancel"));
-    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
     await fireEvent.press(screen.getByTestId("confirm-action"));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Removed from this phone"));
     expect(sources.remove).toHaveBeenCalledWith(HOME.id);

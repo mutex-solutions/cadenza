@@ -7,8 +7,10 @@ import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
 import { installIdFor } from "../../native/installId";
+import { spellCode } from "../../lib/text";
 import { MONO, useTheme } from "../../theme";
 import { Message } from "../../ui/Message";
+import { LiveText } from "../../ui/spoken";
 import { TextLink } from "../../ui/TextLink";
 import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
@@ -141,9 +143,14 @@ export function DeviceWait(props: {
     >
       <View style={styles.codeBox}>
         {code ? (
-          <Text testID="device-code" accessibilityLabel={`Code ${code}`} selectable style={[styles.code, { color: colors.text }]}>
+          <LiveText
+            testID="device-code"
+            accessibilityLabel={`Code ${spellCode(code)}`}
+            selectable
+            style={[styles.code, { color: colors.text }]}
+          >
             {code}
-          </Text>
+          </LiveText>
         ) : (
           <ActivityIndicator color={colors.muted} />
         )}
@@ -158,9 +165,9 @@ export function DeviceWait(props: {
           )}
         </>
       ) : (
-        <View style={styles.row} accessibilityLiveRegion="polite">
+        <View style={styles.row}>
           <ActivityIndicator color={colors.muted} size="small" />
-          <Text style={[styles.waiting, { color: colors.muted }]}>{S.onboarding.waiting}</Text>
+          <LiveText style={[styles.waiting, { color: colors.muted }]}>{S.onboarding.waiting}</LiveText>
         </View>
       )}
       {props.warning ? <Message>{props.warning}</Message> : null}

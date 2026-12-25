@@ -1699,6 +1699,17 @@
       "output": "NotificationSettings"
     },
     {
+      "name": "notification-settings-change",
+      "method": "POST",
+      "path": "/api/v1/notifications/settings/change",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Change only the notification settings named; the others stay as they are.",
+      "input": "NotificationSettingsChange",
+      "output": "NotificationSettings"
+    },
+    {
       "name": "artifact-upload",
       "method": "POST",
       "path": "/api/v1/artifacts/uploads",
@@ -2350,8 +2361,19 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Change the sign-in methods and company SSO.",
+      "summary": "Change the sign-in methods and company SSO, all at once.",
       "input": "SigninSettings",
+      "output": "SigninSettings"
+    },
+    {
+      "name": "signin-settings-change",
+      "method": "POST",
+      "path": "/api/v1/auth/settings/change",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Change only the sign-in settings named; the others stay as they are.",
+      "input": "SigninSettingsChange",
       "output": "SigninSettings"
     },
     {

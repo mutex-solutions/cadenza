@@ -206,3 +206,70 @@ func hashOf(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
+
+// Two sessions upload the same new file at the same moment. The one that
+// posts first gets it and doesn't end the other's upload; a third that only
+// asked for an upload gets nothing. The upload that was overwritten counts
+// once it is made again.
+func TestTwoSessionsUploadTheSameFileAtOnce(t *testing.T) {
+	for name, firstToPost := range map[string]string{"the overwritten one posts first": "s_a", "the last one posts first": "s_b"} {
+		t.Run(name, func(t *testing.T) {
+			s, _, blobs := newSvc()
+			ctx := context.Background()
+			refs := []media.FileRef{ref(shaA, 10)}
+			ask := func(session string) string {
+				t.Helper()
+				if _, err := s.PrepareAgentUpload(ctx, "o_1", session, refs); err != nil {
+					t.Fatal(err)
+				}
+				return blobs.lastUpload[shaA]
+			}
+			put := func(id string) { blobs.objects[shaA], blobs.proofs = 10, map[string]string{shaA: id} }
+			reuploaded := func(session string) bool {
+				t.Helper()
+				ok, err := s.Reuploaded(ctx, "o_1", session, refs[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				return ok
+			}
+			a, b := ask("s_a"), ask("s_b")
+			ask("s_nothing")
+			put(a)
+			put(b)
+			if err := s.ConfirmAgent(ctx, "o_1", firstToPost, refs); err != nil {
+				t.Fatalf("the first post: %v", err)
+			}
+			if reuploaded("s_nothing") {
+				t.Fatal("asking for an upload is not uploading")
+			}
+			if firstToPost == "s_a" {
+				if !reuploaded("s_b") {
+					t.Fatal("the first post ended the other session's upload")
+				}
+				return
+			}
+			if reuploaded("s_a") {
+				t.Fatal("an overwritten upload can't be told from none")
+			}
+			put(ask("s_a"))
+			if !reuploaded("s_a") {
+				t.Fatal("uploaded once more, it counts")
+			}
+		})
+	}
+}
+
+// Another's request for the same file doesn't end an upload already made.
+func TestAskingForAnUploadKeepsAnEarlierOne(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	refs := []media.FileRef{ref(shaA, 10)}
+	uploadAs(t, s, blobs, "o_1", refs[0])
+	if _, err := s.PrepareAgentUpload(ctx, "o_1", "s_other", refs); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(ctx, "o_1", refs); err != nil {
+		t.Fatalf("the upload was made and then refused: %v", err)
+	}
+}

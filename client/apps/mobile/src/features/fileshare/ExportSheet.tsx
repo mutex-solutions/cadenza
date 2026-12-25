@@ -48,9 +48,7 @@ export function ExportSheet(props: { id: string | null; title: string; version?:
       <View style={[styles.att, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
         <Text style={[styles.xt, { color: colors.text2, borderColor: colors.lineStrong }]}>CDZ</Text>
         <View style={styles.tx}>
-          <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
-            {cadenzaFileName(props.title)}
-          </Text>
+          <Text style={[styles.name, { color: colors.text }]}>{cadenzaFileName(props.title)}</Text>
           <Text style={[styles.small, { color: colors.muted }]}>
             {props.title} · {props.version ? `Version ${props.version}` : "Latest version"} · signed, read-only when opened
           </Text>

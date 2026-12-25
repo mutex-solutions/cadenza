@@ -11,11 +11,13 @@ import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
 import { PagesBar } from "../artifact/PagesBar";
+import { useTitleFocus } from "../../ui/useTitleFocus";
 import { PostWebView } from "../artifact/PostWebView";
 import { useFullScreen } from "../artifact/useFullScreen";
 import { usePostPages } from "../artifact/usePostPages";
 import { ScreenBar } from "../settings/ScreenBar";
 import { ReportSheet } from "./ReportSheet";
+import { LiveText } from "../../ui/spoken";
 
 const NOT_YOURS = "Nothing at this link is shared with you here. If it waits as a share request, accept it in your library first.";
 const NO_MARKERS = {};
@@ -50,6 +52,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
   useEffect(load, [load]);
 
   const id = copy?.item.id;
+  const heading = useTitleFocus(id ?? "");
   const posts = useMemo<HostPost[]>(() => {
     const p = copy?.content.post;
     return p ? [{ id: p.id, title: p.title, summary_html: p.summary_html, attachments: p.attachments }] : [];
@@ -71,7 +74,9 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
       </View>
       {!copy ? (
         <View style={styles.note}>
-          <Text style={[styles.text, { color: failure ? colors.danger : colors.muted }]}>{failure ? errorText(failure) : "Loading…"}</Text>
+          <LiveText style={[styles.text, { color: failure ? colors.danger : colors.muted }]}>
+            {failure ? errorText(failure) : "Loading…"}
+          </LiveText>
           {failure ? <Button title="Try again" onPress={load} /> : null}
         </View>
       ) : (
@@ -86,7 +91,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
           onContentSizeChange={pages.onContentSizeChange}
         >
           <View style={[styles.head, around]}>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
               {copy.content.title || "Untitled"}
             </Text>
             <Text style={[styles.text, { color: colors.muted }]}>

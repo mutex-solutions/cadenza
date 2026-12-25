@@ -733,6 +733,7 @@ type UploadGrant struct {
 	Size      int64
 	CreatedAt int64
 	UploadID  string
+	SessionID string
 }
 
 type WebSession struct {

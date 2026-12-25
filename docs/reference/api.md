@@ -105,6 +105,7 @@ A signed-in person: the web and phone apps.
 | `notifications` | `GET /api/v1/notifications` | owner-only | The log of sent notifications. |  | `NotificationLog` |
 | `notification-settings` | `GET /api/v1/notifications/settings` | owner-only | Which kinds notify, private titles and quiet hours. |  | `NotificationSettings` |
 | `notification-settings-set` | `POST /api/v1/notifications/settings` | owner-only | Change which kinds notify, private titles and quiet hours. | `NotificationSettings` | `NotificationSettings` |
+| `notification-settings-change` | `POST /api/v1/notifications/settings/change` | owner-only | Change only the notification settings named; the others stay as they are. | `NotificationSettingsChange` | `NotificationSettings` |
 | `artifact-upload` | `POST /api/v1/artifacts/uploads` | owner-only | Add one or more uploaded files as one artifact, published as version 1, with who can read it. | `UploadArtifactInput` | `PublishOutput` |
 | `drafts` | `GET /api/v1/drafts` | owner-only | Your canvas drafts, newest change first. Only you ever see drafts. |  | `DraftList` |
 | `draft` | `GET /api/v1/drafts/{id}` | owner-only | One canvas draft. |  | `Draft` |
@@ -156,7 +157,8 @@ A signed-in person: the web and phone apps.
 | `signin-devices-end-others` | `POST /api/v1/auth/devices/end-others` | owner-only | Sign out everywhere else; not from a device approved by code. |  |  |
 | `security-log` | `GET /api/v1/auth/log` | owner-only | Sign-ins, failures, setting changes and detected token reuse, newest first. |  | `SecurityLog` |
 | `signin-settings` | `GET /api/v1/auth/settings` | admin | This server's sign-in methods and company SSO. |  | `SigninSettings` |
-| `signin-settings-set` | `POST /api/v1/auth/settings` | admin | Change the sign-in methods and company SSO. | `SigninSettings` | `SigninSettings` |
+| `signin-settings-set` | `POST /api/v1/auth/settings` | admin | Change the sign-in methods and company SSO, all at once. | `SigninSettings` | `SigninSettings` |
+| `signin-settings-change` | `POST /api/v1/auth/settings/change` | admin | Change only the sign-in settings named; the others stay as they are. | `SigninSettingsChange` | `SigninSettings` |
 | `server-mode` | `GET /api/v1/server/mode` | owner-only | Local or Public, and whether CADENZA_MODE locks it. |  | `ServerMode` |
 | `server-mode-set` | `POST /api/v1/server/mode` | admin | Switch between Local and Public. Refused when CADENZA_MODE locks it. | `ServerModeInput` | `ServerMode` |
 | `usage` | `GET /api/v1/account/usage` | owner-only | What your account stores, against its limits. |  | `Usage` |

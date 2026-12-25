@@ -3,6 +3,7 @@ import { issuerProblem, parseDomains } from "@cadenza/app-state";
 import type { SigninSettings } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { changeSigninSettings } from "./changeSigninSettings.ts";
 
 interface Props {
   settings: SigninSettings;
@@ -39,7 +40,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
       admin_group: f.admins.trim(),
       only: f.only,
     };
-    onSaved(await client.call("signin-settings-set", { body: { ...settings, sso } }));
+    onSaved(await changeSigninSettings(client, { sso }));
   });
   const test = useAction(async () => go((await client.call("sso-start", { body: { return: "/settings" } })).url));
   const submit = (e: FormEvent) => {

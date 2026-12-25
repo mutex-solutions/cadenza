@@ -73,7 +73,7 @@ func TestClaimNeedsOwnUploadProof(t *testing.T) {
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 	store := newStore(t, testConfig(srv.URL))
-	repo := &memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}, grants: map[string]files.Grant{}}
+	repo := &memRecords{recs: map[string]files.Record{}, uploads: map[string]bool{}, grants: map[string][]files.Grant{}}
 	svc := files.NewService(repo, store, kernel.NewFakeClock(time.Now()))
 	ctx := context.Background()
 

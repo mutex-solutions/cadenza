@@ -52,7 +52,9 @@ type upgrader struct {
 	home     string // where the user's service files live
 	inDocker bool
 	run      func(ctx context.Context, name string, args ...string) error
-	out      io.Writer
+	// answering is the version of the server that answers for the service.
+	answering func(ctx context.Context) (string, error)
+	out       io.Writer
 }
 
 func defaultUpgrader() (upgrader, error) {
@@ -68,7 +70,7 @@ func defaultUpgrader() (upgrader, error) {
 		version:  Version,
 		releases: selfupdate.Source{HTTP: &http.Client{Timeout: 5 * time.Minute}, BaseURL: selfupdate.DefaultReleases, Signer: selfupdate.ReleaseSigner()},
 		exe:      exe, goos: runtime.GOOS, goarch: runtime.GOARCH, probe: binaryVersion, home: home,
-		inDocker: inContainer(exe), out: os.Stdout,
+		inDocker: inContainer(exe), answering: serviceVersion, out: os.Stdout,
 		run: func(ctx context.Context, name string, args ...string) error {
 			return exec.CommandContext(ctx, name, args...).Run()
 		},
@@ -185,7 +187,7 @@ func (u upgrader) install(ctx context.Context, current, want string) error {
 		return fmt.Errorf("install cadenza-server v%s: %w (your cadenza-server was left as it was)", want, err)
 	}
 	fmt.Fprintf(u.out, "Updated cadenza-server v%s → v%s\n", current, want)
-	return u.restart(ctx, want)
+	return u.restart(ctx, current, want)
 }
 
 // fetchServer returns the cadenza-server program of release want once the
@@ -226,8 +228,8 @@ func checksumsError(rel selfupdate.Source, want string, err error) error {
 }
 
 // restart restarts the user service install-server.sh set up for this
-// binary, or says to restart the server.
-func (u upgrader) restart(ctx context.Context, want string) error {
+// binary and waits until version want answers, or says to restart the server.
+func (u upgrader) restart(ctx context.Context, current, want string) error {
 	name, args := u.serviceRestart()
 	if name == "" {
 		fmt.Fprintf(u.out, "Restart cadenza-server to run v%s.\n", want)
@@ -235,6 +237,9 @@ func (u upgrader) restart(ctx context.Context, want string) error {
 	}
 	if err := u.run(ctx, name, args...); err != nil {
 		return fmt.Errorf("cadenza-server v%s is installed, but restarting the service failed (%w); run: %s %s", want, err, name, strings.Join(args, " "))
+	}
+	if err := u.awaitVersion(ctx, want); err != nil {
+		return u.notRunning(current, want, err)
 	}
 	fmt.Fprintf(u.out, "Restarted the cadenza-server service: v%s is running.\n", want)
 	return nil

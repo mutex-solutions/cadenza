@@ -189,9 +189,10 @@ func init() {
 	for _, name := range []string{"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish", "email-code",
 		"email-verify", "recovery-signin", "sso-start", "app-token", "app-code", "passkeys", "passkey-add-start", "passkey-add-finish",
 		"passkey-remove", "recovery-codes-new", "email-address", "email-verify-resend", "signin-devices", "signin-device-end",
-		"signin-devices-end-others", "security-log", "signin-settings", "signin-settings-set"} {
+		"signin-devices-end-others", "security-log", "signin-settings", "signin-settings-set", "signin-settings-change"} {
 		Unmeasured[name] = signinReason
 	}
+	Unmeasured["notification-settings-change"] = "rare; one read and one upsert of a small JSON row"
 }
 
 func (a Action) background(w *World, i int) Call {

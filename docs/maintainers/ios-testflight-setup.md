@@ -79,10 +79,12 @@ All signing material is stored base64-encoded in the secrets of the GitHub envir
   workflow**: versionName from the tag (`v0.2.4` → `0.2.4`; a manual dispatch on a branch uses `expo.version` from
   `app.json`), build number = 1000000 + the workflow's run number, so every upload grows. A rejected tag never
   distributes.
-- `expo prebuild --platform ios` generates the native project and installs pods; fastlane imports the certificate
-  and both profiles into a temporary keychain, sets manual signing on the app and share-extension targets, sets
-  `aps-environment` to `production`, builds and exports the IPA with `gym`, and uploads it with
-  `upload_to_testflight` to App Store Connect.
+- **Build**, in a job that can read no secret: `expo prebuild --platform ios` generates the native project and installs
+  pods, `aps-environment` is set to `production`, and Xcode makes an unsigned archive. An ad-hoc signature, which needs no
+  key, records the entitlements in it.
+- **Sign**, in a second job: `scripts/sign-ios.sh` imports the certificate into a temporary keychain, installs both
+  profiles, exports the IPA with Xcode, and fails if the app or the share extension lost an entitlement.
+- **Upload**, in a third job: fastlane sends the IPA to App Store Connect with `upload_to_testflight`.
 - The IPA is uploaded as the workflow artifact `cadenza-ios-ipa` (14 days) as a recovery copy; signing material is
   removed from the runner afterwards.
 - Pull requests never run this pipeline. The unsigned simulator build (`.github/workflows/ios.yml`) runs nightly, on

@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { StyleSheet } from "react-native";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ScreenBar } from "./ScreenBar";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -13,6 +13,17 @@ describe("ScreenBar", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);
   });
+  it("moves a screen reader to the title when the screen opens, and again when the step changes", async () => {
+    const reader = jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockClear();
+    await render(<ScreenBar title="Sources" onBack={() => undefined} />);
+    await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
+    expect(focus.mock.calls[0]?.[1]).toBe("focus");
+    await screen.rerender(<ScreenBar title="Sources" onBack={() => undefined} />);
+    await screen.rerender(<ScreenBar title="Sign in" onBack={() => undefined} />);
+    await waitFor(() => expect(focus).toHaveBeenCalledTimes(2));
+    reader.mockResolvedValue(false);
+  });
   it("lets a long title shrink and wrap beside Back instead of pushing it off a narrow screen", async () => {
     const title = "Sign in to cadenza.mutex.solutions";
     await render(<ScreenBar title={title} onBack={() => undefined} />);
@@ -21,6 +32,7 @@ describe("ScreenBar", () => {
     expect(header.props.numberOfLines).toBeUndefined();
     const back = screen.getByRole("button", { name: "Back" });
     const backStyle = StyleSheet.flatten(typeof back.props.style === "function" ? back.props.style({ pressed: false }) : back.props.style);
-    expect(backStyle).toMatchObject({ flexShrink: 0 });
+    expect(backStyle).toMatchObject({ flexShrink: 0, minHeight: 44 });
+    expect(backStyle.height).toBeUndefined();
   });
 });

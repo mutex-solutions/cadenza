@@ -29,7 +29,7 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
 const styles = StyleSheet.create({
   btn: {
     minWidth: 44,
-    height: 44,
+    minHeight: 44,
     borderRadius: 22,
     flexDirection: "row",
     alignItems: "center",
@@ -42,8 +42,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: "600",
     minWidth: 20,
-    height: 20,
-    lineHeight: 20,
+    paddingVertical: 2,
     borderRadius: 10,
     textAlign: "center",
     paddingHorizontal: 6,

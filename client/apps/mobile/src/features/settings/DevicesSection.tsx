@@ -5,6 +5,7 @@ import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, trustedLine }
 import { S } from "@cadenza/strings";
 import { goneIsDone } from "@cadenza/app-transport";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
+import { spellCode } from "../../lib/text";
 import { Button } from "../../ui/Button";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
@@ -108,6 +109,10 @@ export function DevicesSection() {
     );
   };
 
+  // Two of the same model wait under one name: their codes tell the buttons apart for someone who can't see the card.
+  const named = (p: PendingDevice) =>
+    pending.some((o) => o.id !== p.id && o.name === p.name) ? `${p.name}, code ${spellCode(p.code)}` : p.name;
+
   if (!local) return null;
   const groups = byClientKind(devices);
   return (
@@ -120,12 +125,23 @@ export function DevicesSection() {
       {pending.length > 0 ? <Note tone="strong">{S.settings.approveWarning}</Note> : null}
       {pending.map((p) => (
         <View key={p.id} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
-          <Text style={[styles.p, { color: colors.text }]}>{pendingLine(p)}</Text>
-          <Text style={[styles.sub, { color: colors.muted }]}>{pendingDetail(p)}</Text>
+          <Text accessibilityLabel={pendingLine({ ...p, code: spellCode(p.code) })} style={[styles.p, { color: colors.text }]}>
+            {pendingLine(p)}
+          </Text>
+          <Text style={[styles.sub, { color: colors.mutedOnFill }]}>{pendingDetail(p)}</Text>
           <View style={styles.row}>
-            <Button title="Deny" size="small" grow disabled={busy} onPress={() => void deny(p)} testID={`device-deny-${p.id}`} />
+            <Button
+              title="Deny"
+              accessibilityLabel={`Deny ${named(p)}`}
+              size="small"
+              grow
+              disabled={busy}
+              onPress={() => void deny(p)}
+              testID={`device-deny-${p.id}`}
+            />
             <Button
               title="Approve"
+              accessibilityLabel={`Approve ${named(p)}`}
               kind="primary"
               size="small"
               grow
@@ -146,7 +162,7 @@ export function DevicesSection() {
           testID="device-approve-code"
         />
       </View>
-      {info ? <Note>{info}</Note> : null}
+      {info ? <Note tone="done">{info}</Note> : null}
       {error ? <Note tone="error">{error}</Note> : null}
       <ConfirmSheet
         visible={confirming !== null}

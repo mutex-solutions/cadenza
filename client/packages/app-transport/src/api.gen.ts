@@ -1028,6 +1028,15 @@ export interface NotificationSettings {
   quiet: QuietHours;
 }
 
+export interface NotificationSettingsChange {
+  question?: boolean;
+  review?: boolean;
+  request?: boolean;
+  publish?: boolean;
+  private_titles?: boolean;
+  quiet?: QuietHoursChange;
+}
+
 export interface OpenFileInput {
   file: FileRef;
   accept?: boolean;
@@ -1347,6 +1356,13 @@ export interface QuietHours {
   start: string;
   end: string;
   tz: string;
+}
+
+export interface QuietHoursChange {
+  on?: boolean;
+  start?: string;
+  end?: string;
+  tz?: string;
 }
 
 export interface RecoveryCodes {
@@ -1798,6 +1814,13 @@ export interface SigninSettings {
   owner_password_only?: boolean;
 }
 
+export interface SigninSettingsChange {
+  passkey?: boolean;
+  email_link?: boolean;
+  password?: boolean;
+  sso?: SSOSettings;
+}
+
 export interface Spot {
   attachment: number;
   block?: string;
@@ -2115,6 +2138,8 @@ export const endpoints = {
   "notification-settings": { method: "GET", path: "/api/v1/notifications/settings", auth: "owner" },
   /** Change which kinds notify, private titles and quiet hours. */
   "notification-settings-set": { method: "POST", path: "/api/v1/notifications/settings", auth: "owner" },
+  /** Change only the notification settings named; the others stay as they are. */
+  "notification-settings-change": { method: "POST", path: "/api/v1/notifications/settings/change", auth: "owner" },
   /** Add one or more uploaded files as one artifact, published as version 1, with who can read it. */
   "artifact-upload": { method: "POST", path: "/api/v1/artifacts/uploads", auth: "owner" },
   /** Your canvas drafts, newest change first. Only you ever see drafts. */
@@ -2241,8 +2266,10 @@ export const endpoints = {
   "security-log": { method: "GET", path: "/api/v1/auth/log", auth: "owner" },
   /** This server's sign-in methods and company SSO. */
   "signin-settings": { method: "GET", path: "/api/v1/auth/settings", auth: "owner" },
-  /** Change the sign-in methods and company SSO. */
+  /** Change the sign-in methods and company SSO, all at once. */
   "signin-settings-set": { method: "POST", path: "/api/v1/auth/settings", auth: "owner" },
+  /** Change only the sign-in settings named; the others stay as they are. */
+  "signin-settings-change": { method: "POST", path: "/api/v1/auth/settings/change", auth: "owner" },
   /** Local or Public, and whether CADENZA_MODE locks it. */
   "server-mode": { method: "GET", path: "/api/v1/server/mode", auth: "owner" },
   /** Switch between Local and Public. Refused when CADENZA_MODE locks it. */
@@ -2466,6 +2493,7 @@ export interface EndpointTypes {
   "notifications": { input: void; output: NotificationLog };
   "notification-settings": { input: void; output: NotificationSettings };
   "notification-settings-set": { input: NotificationSettings; output: NotificationSettings };
+  "notification-settings-change": { input: NotificationSettingsChange; output: NotificationSettings };
   "artifact-upload": { input: UploadArtifactInput; output: PublishOutput };
   "drafts": { input: void; output: DraftList };
   "draft": { input: void; output: Draft };
@@ -2530,6 +2558,7 @@ export interface EndpointTypes {
   "security-log": { input: void; output: SecurityLog };
   "signin-settings": { input: void; output: SigninSettings };
   "signin-settings-set": { input: SigninSettings; output: SigninSettings };
+  "signin-settings-change": { input: SigninSettingsChange; output: SigninSettings };
   "server-mode": { input: void; output: ServerMode };
   "server-mode-set": { input: ServerModeInput; output: ServerMode };
   "usage": { input: void; output: Usage };

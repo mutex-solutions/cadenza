@@ -87,7 +87,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
-  const { toast, show: showToast, hide: hideToast } = useToast();
+  const { toast, show: showToast } = useToast();
   const [updateHidden, setUpdateHidden] = useState(false);
   const settingsSync = useSettingsSync({ ...props, sources });
   useForgetPeople(sourceStore, sources.conns, recent);
@@ -137,19 +137,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
           </ScreenBoundary>
         )}
       </ShellContext.Provider>
-      {toast ? (
-        <Toast
-          text={toast.text}
-          onUndo={
-            toast.undo
-              ? () => {
-                  toast.undo?.();
-                  hideToast();
-                }
-              : undefined
-          }
-        />
-      ) : null}
+      {toast ? <Toast text={toast.text} onUndo={toast.undo} onClose={toast.close} /> : null}
     </SafeAreaView>
   );
 }

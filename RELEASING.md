@@ -226,7 +226,7 @@ After the Release workflow succeeds for a version tag, `.github/workflows/androi
 refuses to create a release: if the release does not exist or is still a draft it fails with an error, so a rejected tag (for example,
 one whose commit is not on its release branch or has no green CI run) never gets a release or APK. That APK is signed with
 the same upload key as the test distributions, so a phone can move between them without uninstalling. In a fork
-without the `ANDROID_UPLOAD_*` secrets it is signed with the public debug key: fine for your own devices only. To
+without the `ANDROID_UPLOAD_*` secrets the signing job fails and nothing is attached. To
 attach an APK to an existing release, run
 the workflow by hand with the tag; a missing or draft release still fails instead of creating one.
 
@@ -238,6 +238,12 @@ install from App Tester; see [docs/maintainers/android-firebase-setup.md](docs/m
 candidate that is out, which would move testers back. Both still run by hand for builds that are not tied to
 a release; a rejected tag triggers neither. Google Play requires a yearly target SDK update: plan it into the
 yearly upgrade window with the other dependency updates.
+
+The four phone workflows build and sign in separate jobs. The build runs packages from npm, Gradle and CocoaPods and can
+read no secret. The next job signs with `scripts/sign-android.sh` or `scripts/sign-ios.sh`, and a last one uploads. The
+Android build arrives with the public debug key, and the script fails unless the upload key's signature is the only one left.
+`firebase-tools` and Wrangler come from lock files in `.github/tools`; to update one, change the version in its `package.json` and run
+`npm install --package-lock-only --ignore-scripts --before=<14 days ago>` there.
 
 ## iOS app
 

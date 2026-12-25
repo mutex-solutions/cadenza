@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { useSpokenOnIOS } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 
 /** An empty or offline library: one bold line, what to do about it, and any buttons to do it with (children). */
 export function EmptyState(props: { title: string; body?: string; tone?: "offline"; testID?: string; children?: ReactNode }) {
   const { colors } = useTheme();
+  useSpokenOnIOS([props.title, props.body].filter(Boolean).join(". "));
   return (
     <View style={styles.wrap}>
       {/* Read as one. The buttons stay outside it: iOS can't focus a control inside an accessible view. */}

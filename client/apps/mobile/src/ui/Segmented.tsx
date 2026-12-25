@@ -40,7 +40,10 @@ export function Segmented<T extends string>(props: {
             }
             style={[round ? styles.roundItem : styles.item, on && [styles.on, { backgroundColor: colors.segment }]]}
           >
-            <Text numberOfLines={1} style={[round ? styles.roundText : styles.text, { color: on ? colors.text : colors.text2 }]}>
+            <Text
+              numberOfLines={round ? 1 : undefined}
+              style={[round ? styles.roundText : styles.text, { color: on ? colors.text : colors.text2 }]}
+            >
               {o.label}
             </Text>
           </Pressable>
@@ -54,10 +57,10 @@ const shadow = { shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 1.5, sha
 
 const styles = StyleSheet.create({
   track: { flexDirection: "row", borderRadius: 11, padding: 3 },
-  item: { flex: 1, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  text: { fontFamily: MONO, fontSize: 14, fontWeight: "600" },
+  item: { flex: 1, minHeight: 34, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  text: { fontFamily: MONO, fontSize: 14, fontWeight: "600", textAlign: "center" },
   roundTrack: { flexDirection: "row", alignSelf: "flex-start", borderRadius: 10, padding: 3 },
-  roundItem: { height: 30, borderRadius: 7, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  roundItem: { minHeight: 30, borderRadius: 7, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
   roundText: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },
   on: shadow,
 });

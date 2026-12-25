@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SigninSettings } from "@cadenza/app-transport/api";
+import type { SigninSettings, SigninSettingsChange } from "@cadenza/app-transport/api";
 import { ErrorText, Icon, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { changeSigninSettings } from "./changeSigninSettings.ts";
 import { SSOSheet } from "./SSOSheet.tsx";
 
 /** One line about company SSO, as the row shows it. */
@@ -37,8 +38,8 @@ export function SigninMethodsPanel({ onChanged }: { onChanged?: () => void }) {
     client.call("signin-settings").then(setS, setLoadError);
   }, [client]);
   useEffect(load, [load]);
-  const save = useAction(async (next: SigninSettings) => {
-    setS(await client.call("signin-settings-set", { body: next }));
+  const save = useAction(async (change: SigninSettingsChange) => {
+    setS(await changeSigninSettings(client, change));
     onChanged?.();
   });
   const only = !!s?.sso?.on && !!s.sso.only;
@@ -54,7 +55,8 @@ export function SigninMethodsPanel({ onChanged }: { onChanged?: () => void }) {
             label="Passkeys"
             hint="The safest way in. Recovery codes when you add the first one."
             on={s.passkey}
-            onToggle={() => void save.run({ ...s, passkey: !s.passkey })}
+            disabled={save.busy}
+            onToggle={() => void save.run({ passkey: !s.passkey })}
           />
           <button type="button" className="cell" onClick={() => setEditing(true)}>
             <span className="set-acc-badge" aria-hidden="true">
@@ -76,15 +78,15 @@ export function SigninMethodsPanel({ onChanged }: { onChanged?: () => void }) {
                 : "Needs email set up on the server (CADENZA_SMTP_URL)."
             }
             on={s.email_link && !only}
-            disabled={only}
-            onToggle={() => void save.run({ ...s, email_link: !s.email_link })}
+            disabled={only || save.busy}
+            onToggle={() => void save.run({ email_link: !s.email_link })}
           />
           <SwitchRow
             label="Password"
             hint={passwordHint(s)}
             on={s.password && !only}
-            disabled={only}
-            onToggle={() => void save.run({ ...s, password: !s.password })}
+            disabled={only || save.busy}
+            onToggle={() => void save.run({ password: !s.password })}
           />
           <a className="cell" href="/signin/preview" target="_blank" rel="noopener">
             <span className="tx">Preview the sign-in page</span>

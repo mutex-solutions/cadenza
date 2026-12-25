@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { colorsFor } from "../lib/palette";
 import { Field } from "./Field";
 import { screenReaderProblems } from "../test/a11y";
 
@@ -11,6 +12,16 @@ describe("Field", () => {
     await fireEvent.changeText(screen.getByLabelText("Server"), "https://x.test");
     expect(onChangeText).toHaveBeenCalledWith("https://x.test");
     expect(screenReaderProblems()).toEqual([]);
+  });
+  it("is tied to its label: with an example in it, TalkBack reads the example instead of the name", async () => {
+    await render(<Field label="Server" placeholder="cadenza.home" />);
+    const id = screen.getByLabelText("Server").props.accessibilityLabelledBy;
+    expect(id).toBeTruthy();
+    expect(screen.getByText("Server").props.nativeID).toBe(id);
+  });
+  it("draws its example strong enough for the fill behind it", async () => {
+    await render(<Field label="Server" placeholder="cadenza.home" />);
+    expect(screen.getByLabelText("Server").props.placeholderTextColor).toBe(colorsFor("light", null).colors.mutedOnFill);
   });
   it("shows what's wrong right under the input, and tells screen readers", async () => {
     await render(<Field label="Server" value="x" error="That doesn't look like a web address." />);

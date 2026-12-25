@@ -34,7 +34,7 @@ describe("SignedInDevices", () => {
     expect(screen.getByText("This server saw a phone ask just now, from 203.0.113.7.")).toBeTruthy();
     expect(screen.getByText(/It calls itself “Fold”/)).toBeTruthy();
     expect(screen.getByText(/Only approve a device you have in your hand/)).toBeTruthy();
-    expect(screen.getByText(/It shows code KQ7-4XM/)).toBeTruthy();
+    expect(screen.getByText(/It shows code KQ7-4XM/).props.accessibilityLabel).toMatch(/shows code K Q 7, 4 X M$/);
     await fireEvent.press(screen.getByTestId("approve-device-ok"));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Fold is signed in to your account"));
     expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "KQ7-4XM" } });
@@ -50,7 +50,7 @@ describe("SignedInDevices", () => {
     const { call, toast } = await show({ "signin-devices": { devices: [phone, other] }, "signin-device-end": undefined });
     const phones = await screen.findByTestId("clients-phones");
     expect(within(phones).getByText("This phone")).toBeTruthy();
-    expect(within(phones).getByText("this one")).toBeTruthy();
+    expect(within(phones).getByText("this one")).toHaveProp("accessible", true);
     expect(within(screen.getByTestId("clients-browsers")).getByText("Firefox")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sign out Pixel" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Sign out Firefox" }));

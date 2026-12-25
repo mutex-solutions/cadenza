@@ -126,6 +126,23 @@ prepare_phone() {
   "$adb" shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" || true
 }
 
+# shared_file: a file of this run in the phone's Downloads, for the flow that
+# shares it, and the name of the phone's Files app (Google's or Android's own).
+SHARED_FILE=""
+files_app=""
+shared_file() {
+  SHARED_FILE="phone-share-$run.txt"
+  "$adb" shell "echo 'Shared from the phone, run $run.' > /sdcard/Download/$SHARED_FILE"
+  files_app=$("$adb" shell pm list packages documentsui | tr -d '\r' | sed -n 's/^package:\(com\.\(google\.\)\{0,1\}android\.documentsui\)$/\1/p')
+}
+
+# clean_up: what a run leaves behind goes: the second server, the Fold's screen and the shared file.
+clean_up() {
+  stop_server "$second"
+  fold_off >/dev/null 2>&1 || true
+  [ -z "$SHARED_FILE" ] || "$adb" shell "rm -f /sdcard/Download/$SHARED_FILE" || true
+}
+
 # agent <machine> <session> <agent> <args...>: the real CLI as one seeded machine's session.
 agent() {
   m="$state/machines/$1"
@@ -215,6 +232,7 @@ run_flow() {
     -e THREAD_TITLE="$THREAD_TITLE" -e QUESTION="$QUESTION" -e CHOICE="$CHOICE" \
     -e REVIEW_TITLE="$REVIEW_TITLE" -e CHANGES_TITLE="$CHANGES_TITLE" \
     -e ACCESS_TITLE="$ACCESS_TITLE" -e MUTE_TITLE="$MUTE_TITLE" -e ACCESS_REASON="$ACCESS_REASON" \
+    -e FILES_APP="$files_app" -e SHARED_FILE="$SHARED_FILE" \
     >"$dir/maestro.raw" 2>&1 || status=$?
   case "$name" in fold-*) fold_off ;; esac
   # Maestro echoes typed text; secrets are masked in what is kept.
@@ -237,7 +255,7 @@ say "Install $apk"
 prepare_phone
 fixtures
 second_source
-trap 'stop_server "$second"; fold_off >/dev/null 2>&1 || true' EXIT
+trap clean_up EXIT
 
 password=$(get_cred "$state" OWNER_PASSWORD)
 token=$(get_cred "$state" OWNER_TOKEN)
@@ -246,6 +264,7 @@ signin_link="http://10.0.2.2:$port/signin?app_challenge=$challenge&app_redirect=
 
 if [ ${#picked[@]} -eq 0 ]; then mapfile -t picked < <(all_flows); fi
 for name in "${picked[@]}"; do [ -f "$flows_dir/$name.yaml" ] || die "no flow $name in $flows_dir"; done
+case " ${picked[*]} " in *' share-file '*) shared_file ;; esac
 
 wait_pid=""
 passed=()

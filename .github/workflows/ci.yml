@@ -124,6 +124,7 @@ jobs:
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
             scripts/test-signing.sh scripts/test-install-release.sh \
             scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
+          shellcheck scripts/sign-android.sh scripts/sign-ios.sh
           sh scripts/test-install.sh
           CADENZA_TEST_AS=darwin sh scripts/test-install.sh
           pwsh -NoLogo -NoProfile -File scripts/test-install-older.ps1
@@ -512,7 +513,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      WRANGLER_VERSION: 4.171.0
       CADENZA_API_URL: https://cadenza-api.example.com
       CADENZA_FILES_URL: https://files.example.com
       CADENZA_ANDROID_APP_ID: solutions.mutex.cadenza
@@ -537,9 +537,10 @@ jobs:
       - name: Write the Pages directory
         run: go run ./cmd/cadenza-web pages client/apps/web/dist "$RUNNER_TEMP/pages"
       - name: Install wrangler
+        working-directory: .github/tools/wrangler
         run: |
-          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
-          echo "WRANGLER=$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "WRANGLER=$PWD/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
       - name: Check it, and serve it with wrangler pages dev
         run: sh scripts/check-pages.sh "$RUNNER_TEMP/pages"
 

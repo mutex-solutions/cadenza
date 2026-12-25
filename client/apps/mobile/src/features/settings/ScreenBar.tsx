@@ -1,11 +1,13 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
+import { useTitleFocus } from "../../ui/useTitleFocus";
 import { Icon } from "../../ui/Icon";
 
 /** The bar of a pushed screen: Back and the screen's name. */
 export function ScreenBar(props: { title: string; onBack: () => void; backLabel?: string }) {
   const { colors } = useTheme();
+  const heading = useTitleFocus(props.title);
   const back = props.backLabel ?? "Back";
   return (
     <View style={[styles.bar, { borderBottomColor: colors.line }]}>
@@ -20,7 +22,7 @@ export function ScreenBar(props: { title: string; onBack: () => void; backLabel?
         <Text style={[styles.text, { color: colors.text }]}>{back}</Text>
       </Pressable>
       {props.title ? (
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+        <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
           {props.title}
         </Text>
       ) : null}
@@ -30,7 +32,7 @@ export function ScreenBar(props: { title: string; onBack: () => void; backLabel?
 
 const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8 },
-  back: { flexDirection: "row", alignItems: "center", gap: 2, height: 44, paddingLeft: 2, paddingRight: 10, flexShrink: 0 },
+  back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingLeft: 2, paddingRight: 10, flexShrink: 0 },
   text: { fontFamily: MONO, fontSize: 16 },
   // Shrinks and wraps beside Back: a long name (Sign in to cadenza.mutex.solutions) on a Fold cover with large text.
   title: { fontFamily: MONO, fontSize: 16, fontWeight: "600", marginLeft: 8, marginRight: 10, paddingVertical: 8, flexShrink: 1 },

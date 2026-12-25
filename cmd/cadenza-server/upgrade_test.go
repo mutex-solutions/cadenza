@@ -121,7 +121,9 @@ func installedServer(t *testing.T, rel *fakeRelease, version string) upgradeRun 
 		run: func(_ context.Context, name string, args ...string) error {
 			ran = append(ran, name+" "+strings.Join(args, " "))
 			return nil
-		}}
+		},
+		// The service starts whatever program is installed.
+		answering: func(ctx context.Context) (string, error) { return fakeServerProbe(ctx, exe) }}
 	return upgradeRun{u: u, out: &out, ran: &ran}
 }
 

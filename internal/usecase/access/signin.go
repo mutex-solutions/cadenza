@@ -67,7 +67,11 @@ type Signin struct {
 	tries     *attempts
 	graces    *refreshGraces
 	refreshMu sync.Mutex
-	out       *outbox
+	// settingsMu makes changes of the sign-in settings take turns: in
+	// PostgreSQL two transactions could both read the settings and the later
+	// one undo the other. One server writes to a database, so this is enough.
+	settingsMu sync.Mutex
+	out        *outbox
 	// appJoins caps open sign-ups the phone app's requests start.
 	appJoins appSignups
 	// onSignUp runs once an open sign-up made an account (OnSignUp).

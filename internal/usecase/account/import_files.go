@@ -8,6 +8,7 @@ import (
 	"errors"
 	"hash"
 	"io"
+	"sync"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -67,41 +68,71 @@ func errZipHash(sha string) error {
 		WithFix("export it again from the server it came from")
 }
 
+// importWrites is how many files an import stores at a time: each waits
+// mostly for storage, so one after the other takes minutes for many.
+const importWrites = 4
+
 // putFiles stores each file's bytes, checked against its hash whatever the
 // backend checks. It returns the hashes it newly wrote, so a failed import
-// can remove them.
+// can remove them. The first failure stops the others.
 func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]string, error) {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	var mu sync.Mutex
 	var written []string
+	var writers sync.WaitGroup
+	free := make(chan struct{}, importWrites)
 	for sha, f := range blobs {
-		size, err := zipFileSize(f)
-		if err != nil {
-			return written, err
+		free <- struct{}{}
+		if ctx.Err() != nil {
+			break
 		}
-		_, exists, err := s.d.Blobs.Stat(ctx, sha)
-		if err != nil {
-			return written, err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return written, kernel.Invalid("the export is damaged: %s", f.Name)
-		}
-		if !exists {
-			written = append(written, sha)
-		}
-		reader := &zipHashReader{r: rc, h: sha256.New(), size: size, sha: sha}
-		err = s.d.Blobs.WriteBlob(ctx, sha, size, reader)
-		rc.Close()
-		if reader.bad != nil {
-			return written, reader.bad
-		}
-		if err != nil {
-			return written, err
-		}
-		if !reader.checked || reader.n != size {
-			return written, errZipHash(sha)
-		}
+		writers.Go(func() {
+			defer func() { <-free }()
+			err := s.putFile(ctx, sha, f, func() {
+				mu.Lock()
+				defer mu.Unlock()
+				written = append(written, sha)
+			})
+			if err != nil {
+				stop(err) // only the first counts
+			}
+		})
 	}
-	return written, nil
+	writers.Wait()
+	return written, context.Cause(ctx)
+}
+
+// putFile stores one file; it calls isNew before writing one storage lacks.
+func (s *Service) putFile(ctx context.Context, sha string, f *zip.File, isNew func()) error {
+	size, err := zipFileSize(f)
+	if err != nil {
+		return err
+	}
+	_, exists, err := s.d.Blobs.Stat(ctx, sha)
+	if err != nil {
+		return err
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return kernel.Invalid("the export is damaged: %s", f.Name)
+	}
+	defer rc.Close()
+	if !exists {
+		isNew()
+	}
+	reader := &zipHashReader{r: rc, h: sha256.New(), size: size, sha: sha}
+	err = s.d.Blobs.WriteBlob(ctx, sha, size, reader)
+	if reader.bad != nil {
+		return reader.bad
+	}
+	if err != nil {
+		return err
+	}
+	if !reader.checked || reader.n != size {
+		return errZipHash(sha)
+	}
+	return nil
 }
 
 // dropBlobs removes the bytes an import wrote when its rows did not go in,

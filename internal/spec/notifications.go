@@ -22,3 +22,22 @@ type QuietHours struct {
 	End      string `json:"end"`   // "07:00"
 	TimeZone string `json:"tz"`    // IANA name, e.g. "Europe/Berlin"
 }
+
+// NotificationSettingsChange changes only the choices it names; the ones left
+// out stay as they are on the server.
+type NotificationSettingsChange struct {
+	Question      *bool             `json:"question,omitempty"`
+	Review        *bool             `json:"review,omitempty"`
+	Request       *bool             `json:"request,omitempty"`
+	Publish       *bool             `json:"publish,omitempty"`
+	PrivateTitles *bool             `json:"private_titles,omitempty"`
+	Quiet         *QuietHoursChange `json:"quiet,omitempty"`
+}
+
+// QuietHoursChange changes only the parts of the quiet hours it names.
+type QuietHoursChange struct {
+	On       *bool   `json:"on,omitempty"`
+	Start    *string `json:"start,omitempty"`
+	End      *string `json:"end,omitempty"`
+	TimeZone *string `json:"tz,omitempty"`
+}

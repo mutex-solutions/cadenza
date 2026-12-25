@@ -1,7 +1,9 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { StyleSheet } from "react-native";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import { colorsFor } from "../../lib/palette";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { SendToPerson } from "./SendToPerson";
 
@@ -42,6 +44,13 @@ function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false, here: 
 }
 
 describe("SendToPerson", () => {
+  it("lets the address field grow with large text, with an example that can be read", async () => {
+    const s = setup([]);
+    await renderInApp(s.ui, s);
+    const field = StyleSheet.flatten(screen.getByTestId("share-to").props.style);
+    expect([field.height, field.minHeight]).toEqual([undefined, 44]);
+    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.mutedOnFill);
+  });
   it("shows a local error for an invalid recipient without sending", async () => {
     const s = setup([]);
     await renderInApp(s.ui, s);

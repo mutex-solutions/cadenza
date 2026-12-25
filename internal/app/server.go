@@ -374,6 +374,12 @@ func (s *Server) ResetPassword(ctx context.Context, password string) error {
 	return svc.ResetPassword(ctx, password)
 }
 
+// RemoveOwnerPasskeys removes the owner's lost passkeys and says how the
+// owner signs in now.
+func (s *Server) RemoveOwnerPasskeys(ctx context.Context) (access.OwnerPasskeysRemoved, error) {
+	return s.signinSvc.RemoveOwnerPasskeys(ctx)
+}
+
 // Close gives up the claim on the database and releases storage.
 func (s *Server) Close() error { return s.db.Close() }
 

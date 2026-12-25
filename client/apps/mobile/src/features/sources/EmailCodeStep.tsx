@@ -113,7 +113,7 @@ export function EmailCodeStep(props: {
         onPress={() => props.onSubmit(sent.attempt, code)}
       />
       {left > 0 || sending ? (
-        <Message>{resendLabel(left)}</Message>
+        <Message quiet>{resendLabel(left)}</Message>
       ) : (
         <TextLink testID="resend-code" label={resendLabel(0)} onPress={() => void send()} />
       )}

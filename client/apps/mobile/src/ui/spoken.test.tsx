@@ -1,0 +1,80 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo, Platform } from "react-native";
+import { UpdateNotice } from "../app/UpdateNotice";
+import { EmptyState } from "../features/library/EmptyState";
+import { FilterLine } from "../features/library/FilterLine";
+import { NewPill } from "../features/library/NewPill";
+import { EMPTY_FILTER } from "@cadenza/app-state";
+import { Message } from "./Message";
+import { Note } from "./Note";
+import { LiveText } from "./spoken";
+
+const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
+const said = () => say.mock.calls.map((c) => c[0]);
+const phone = (os: "ios" | "android") => jest.replaceProperty(Platform, "OS", os);
+beforeEach(() => {
+  say.mockClear();
+  phone("ios");
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe("what a screen reader says by itself", () => {
+  it("is said once on an iPhone, and again only when the words change", async () => {
+    await render(<LiveText>Server {"down"}.</LiveText>);
+    await screen.rerender(<LiveText style={{ color: "red" }}>Server {"down"}.</LiveText>);
+    expect(said()).toEqual(["Server down."]);
+    await screen.rerender(<LiveText>Back</LiveText>);
+    expect(said()).toEqual(["Server down.", "Back"]);
+  });
+  it("uses the words made for a screen reader", async () => {
+    await render(<LiveText accessibilityLabel="Code K Q 7">KQ7</LiveText>);
+    expect(said()).toEqual(["Code K Q 7"]);
+  });
+  it("is left to the live region on Android, so it isn't said twice", async () => {
+    phone("android");
+    await render(<LiveText>Server down.</LiveText>);
+    expect(screen.getByText("Server down.").props.accessibilityLiveRegion).toBe("polite");
+    expect(said()).toEqual([]);
+  });
+  it("covers a note's result and a form's error, not an explanation or a countdown", async () => {
+    await render(
+      <>
+        <Note tone="done">Pixel 9 is approved</Note>
+        <Note>Kept on this phone.</Note>
+        <Message kind="error">Wrong code.</Message>
+        <Message quiet>Resend in 29s</Message>
+      </>,
+    );
+    expect(said()).toEqual(["Pixel 9 is approved", "Wrong code."]);
+  });
+  it("covers the library's boxes: an update, new artifacts, an empty list, a filter's result", async () => {
+    const line = (total?: number) => (
+      <FilterLine
+        filter={{ ...EMPTY_FILTER, need: true }}
+        needsYou={2}
+        starred={0}
+        shown={2}
+        total={total}
+        names={{ source: (id) => id, machine: (_s, m) => m }}
+        onChange={jest.fn()}
+        onOpenFilter={jest.fn()}
+      />
+    );
+    await render(<UpdateNotice sourceName="Work" onDismiss={jest.fn()} />);
+    expect(said()).toEqual([expect.stringMatching(/^Update Cadenza\. .*Work/)]);
+    say.mockClear();
+    await render(<NewPill count={2} onPress={jest.fn()} />);
+    expect(said()).toEqual(["2 new artifacts"]);
+    say.mockClear();
+    await render(<EmptyState title="Can't reach Work" body="Check your connection" />);
+    expect(said()).toEqual(["Can't reach Work. Check your connection"]);
+    say.mockClear();
+    await render(line());
+    expect(said()).toEqual([]);
+    await screen.rerender(line(9));
+    expect(said()).toEqual([expect.stringMatching(/2.*9/)]);
+  });
+});

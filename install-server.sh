@@ -55,7 +55,7 @@ main() {
   unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
   db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
   set_db=0 set_storage=0 set_data=0 set_url=0
-  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0
+  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down=""
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -147,6 +147,7 @@ main() {
         pair_later "the server is not running."
       fi
     fi
+    [ -z "$down" ] || err "$down"
   else
     printf '\n  Start it with:\n    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
     print_address 0 || true
@@ -554,9 +555,62 @@ install_service() {
     printf '    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
     return 0
   fi
-  started=1
-  show_address
 }
+
+# wait_service says that the service $1 started only once the server answers.
+# $2 prints the process the service runs, $3 is where its log is, $4 how to
+# start it again. The server must answer in two looks in a row: one that stops
+# at once runs for a moment, and another program may answer at its port. The
+# service manager starts one that stopped again, so another process than
+# before means that the server stopped, also when it runs at the last look.
+wait_service() {
+  looks=0 first="" stopped=0
+  give_up=$(($(date +%s) + 20))
+  while :; do
+    pid=$("$2")
+    [ -n "$first" ] || first=$pid
+    [ "$pid" = "$first" ] || stopped=1
+    if [ -n "$pid" ] && answers; then looks=$((looks + 1)); else looks=0; fi
+    if [ $looks = 2 ]; then
+      started=1
+      info "Started the $1 (logs: $3)."
+      return 0
+    fi
+    [ "$(date +%s)" -lt "$give_up" ] || break
+    sleep 1
+  done
+  if [ -n "$pid" ] && [ $stopped = 0 ]; then
+    started=1
+    info "The $1 runs, but the server does not answer yet. It may still be updating its database (logs: $3)."
+  else
+    down="the server did not start. Its log says why: $3
+  Once that is fixed, start it again: $4"
+  fi
+  return 1
+}
+
+# not_restarted says that the service manager refused to start the service
+# $1: what answers now may be the version from before. $2 and $3 are as $3
+# and $4 of wait_service.
+not_restarted() {
+  down="the $1 could not be restarted; a server that still answers may be the old one. Its log: $2
+  Once that is fixed, start it again: $3"
+}
+
+# as_service runs a command with the settings the service has: those in the
+# settings file, not CADENZA_ variables of this shell, which may be for
+# another server.
+as_service() {
+  # shellcheck disable=SC1090,SC2046 # the settings file this script wrote; one word per name
+  (unset _ $(env | sed -n 's/^\(CADENZA_[A-Z0-9_]*\)=.*/\1/p'); set -a; . "$env_file"; set +a; "$@")
+}
+
+# answers reports whether the server answers on this computer.
+answers() { as_service "$install_dir/$BINARY" health >/dev/null 2>&1; }
+
+# The process each service manager runs the server as; nothing when it is down.
+systemd_pid() { systemctl --user show -p MainPID cadenza-server.service 2>/dev/null | sed -n 's/^MainPID=\([1-9][0-9]*\)$/\1/p'; }
+launchd_pid() { launchctl print "gui/$(id -u)/$LAUNCHD_LABEL" 2>/dev/null | sed -n 's/^[[:space:]]*pid = \([0-9][0-9]*\)$/\1/p' | head -1; }
 
 # unit_text prints $1 as systemd reads it back: % starts a specifier there.
 unit_text() { printf '%s' "$1" | sed 's/%/%%/g'; }
@@ -580,9 +634,13 @@ RestartSec=5
 WantedBy=default.target
 UNIT
   systemctl --user daemon-reload
-  systemctl --user enable cadenza-server.service >/dev/null 2>&1
-  systemctl --user restart cadenza-server.service
-  info "Started the systemd user service cadenza-server (logs: journalctl --user -u cadenza-server)."
+  said=$(systemctl --user enable cadenza-server.service 2>&1) || err "systemd refused the service $unit: $said"
+  what="systemd user service cadenza-server" log="journalctl --user -u cadenza-server" again="systemctl --user restart cadenza-server"
+  if ! systemctl --user restart cadenza-server.service; then
+    not_restarted "$what" "$log" "$again"
+  elif wait_service "$what" systemd_pid "$log" "$again"; then
+    show_address
+  fi
   if command -v loginctl >/dev/null 2>&1 && [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ]; then
     info "To keep it running after you log out: loginctl enable-linger $(id -un)"
   fi
@@ -616,8 +674,12 @@ install_launchd() {
 PLIST
   domain="gui/$(id -u)"
   launchctl bootout "$domain/$LAUNCHD_LABEL" >/dev/null 2>&1 || true
-  launchctl bootstrap "$domain" "$plist"
-  info "Started the launchd agent $LAUNCHD_LABEL (logs: $log_dir/cadenza-server.log)."
+  what="launchd agent $LAUNCHD_LABEL" log="$log_dir/cadenza-server.log" again="launchctl kickstart -k $domain/$LAUNCHD_LABEL"
+  if ! launchctl bootstrap "$domain" "$plist"; then
+    not_restarted "$what" "$log" "$again"
+  elif wait_service "$what" launchd_pid "$log" "$again"; then
+    show_address
+  fi
 }
 
 # show_address takes the port the settings give, or waits a little for the
@@ -721,10 +783,15 @@ pair_later() {
   [ -n "$later_port" ] || info "<port> is in the address the server prints when it starts."
 }
 
-# print_address runs `cadenza-server address` with the server's settings,
+# print_address runs `cadenza-server address` with the server's settings
+# (alone for the service, over this shell's for one started here by hand),
 # waiting up to $1 seconds for it to answer: its addresses on this network
 # and by name, the setup token while it has no owner, and the phone's QR code.
 print_address() {
+  if [ "$started" = 1 ]; then
+    as_service "$install_dir/$BINARY" address --wait "$1"
+    return
+  fi
   # shellcheck disable=SC1090 # the settings file this script wrote
   (set -a; . "$env_file"; set +a; "$install_dir/$BINARY" address --wait "$1")
 }

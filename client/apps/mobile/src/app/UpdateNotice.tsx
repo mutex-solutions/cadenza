@@ -3,11 +3,13 @@ import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
+import { useSpokenOnIOS } from "../ui/spoken";
 import { Text } from "../ui/Text";
 
 /** A source's server needs a newer app than this one: what to do about it, until dismissed. The app stays usable. */
 export function UpdateNotice(props: { sourceName: string; onDismiss: () => void }) {
   const { colors } = useTheme();
+  useSpokenOnIOS(`${S.app.update}. ${S.app.updateNote(props.sourceName)}`);
   return (
     <View testID="update-notice" style={[styles.box, { backgroundColor: colors.accentSoft }]}>
       <Icon name="info" size={18} color={colors.accentInk} />

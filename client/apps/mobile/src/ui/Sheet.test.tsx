@@ -19,6 +19,17 @@ describe("Sheet", () => {
     expect(screen.getByTestId("sheet").props.accessibilityViewIsModal).toBe(true);
     expect(screenReaderProblems()).toEqual([]);
   });
+  it("offers a screen reader one Close, after the title: Android doesn't hide what is beside a modal view", async () => {
+    await render(
+      <Sheet visible title="Filter" onClose={() => undefined}>
+        <Text>Body</Text>
+      </Sheet>,
+      { wrapper: SafeArea },
+    );
+    const read = screen.getAllByLabelText("Close", { includeHiddenElements: true });
+    expect(read.map((b) => b.props.testID)).toEqual(["sheet-close"]);
+    expect(screen.getByTestId("sheet-scrim", { includeHiddenElements: true }).props.importantForAccessibility).toBe("no-hide-descendants");
+  });
   it("renders nothing when hidden", async () => {
     await render(
       <Sheet visible={false} title="Filter" onClose={() => undefined}>
@@ -38,8 +49,7 @@ describe("Sheet", () => {
     );
     await fireEvent.press(screen.getByTestId("sheet-close"));
     expect(onClose).toHaveBeenCalledTimes(1);
-    const closers = screen.getAllByLabelText("Close", { includeHiddenElements: true });
-    await fireEvent.press(closers[0]!);
+    await fireEvent.press(screen.getByTestId("sheet-scrim", { includeHiddenElements: true }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 

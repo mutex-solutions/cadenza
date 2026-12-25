@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
 import {
@@ -10,6 +10,7 @@ import {
   quietLine,
   quietTimeError,
   settingsToast,
+  timesLeft,
   withQuietHours,
 } from "./preferences.ts";
 import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl } from "./relay.ts";
@@ -62,12 +63,51 @@ describe("notification settings", () => {
   it("change on top of what the server holds now, not what a screen read earlier", async () => {
     let kept: NotificationSettings = { ...D, publish: false };
     const call = async (name: string, o?: { body: NotificationSettings }) =>
-      name === "notification-settings-set" ? (kept = o!.body) : kept;
+      name === "version" ? { server: "0.3.3" } : name === "notification-settings-set" ? (kept = o!.body) : kept;
     const change = (now: NotificationSettings) => ({ ...now, private_titles: false });
     const { before, after } = await changeNotificationSettings({ call } as unknown as Client, change);
     expect(before).toEqual({ ...D, publish: false });
     expect(after).toEqual({ ...D, publish: false, private_titles: false });
     expect(kept).toEqual(after);
+  });
+
+  it("sends a newer server only what changed, so another device's change at the same moment stays", async () => {
+    let kept: NotificationSettings = D;
+    const call = vi.fn(async (name: string, o?: { body: Partial<NotificationSettings> }) => {
+      if (name === "version") return { features: ["one-setting"] };
+      if (name === "notification-settings") return kept;
+      expect(name).toBe("notification-settings-change");
+      kept = { ...kept, publish: false }; // another device was faster
+      return (kept = { ...kept, ...o!.body, quiet: { ...kept.quiet, ...o!.body.quiet } });
+    });
+    const client = { call } as unknown as Client;
+    const { after } = await changeNotificationSettings(client, (now) => withQuietHours({ ...now, review: false }, true, "UTC"));
+    expect(call).toHaveBeenLastCalledWith("notification-settings-change", { body: { review: false, quiet: { on: true } } });
+    expect(after).toEqual({ ...D, publish: false, review: false, quiet: { ...D.quiet, on: true } });
+
+    call.mockClear();
+    expect(await changeNotificationSettings(client, (now) => ({ ...now, review: false }))).toEqual({ before: after, after });
+    expect(call.mock.calls.map((c) => c[0])).toEqual(["notification-settings"]);
+  });
+
+  it("saves nothing when the server can't say whether it takes one setting alone", async () => {
+    const call = vi.fn(async (name: string) => {
+      if (name === "version") throw new Error("offline");
+      return D;
+    });
+    await expect(changeNotificationSettings({ call } as unknown as Client, (now) => ({ ...now, review: false }))).rejects.toThrow(
+      "offline",
+    );
+    expect(call.mock.calls.map((c) => c[0])).toEqual(["notification-settings", "version"]);
+  });
+
+  it("keeps a typed quiet time until the server has it or quiet hours are off", () => {
+    const on = withQuietHours(D, true, "UTC"); // 22:00 to 07:00
+    expect(timesLeft({ end: "06:15" }, on)).toEqual({ end: "06:15" });
+    expect(timesLeft({ start: "22:00", end: "06:15" }, on)).toEqual({ start: "22:00", end: "06:15" });
+    expect(timesLeft({ end: "07:00" }, on)).toBeNull();
+    expect(timesLeft({ end: "06:15" }, D)).toBeNull();
+    expect(timesLeft(null, on)).toBeNull();
   });
 
   it("allows overnight quiet hours but not invalid or identical times", () => {

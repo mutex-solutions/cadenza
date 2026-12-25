@@ -18,6 +18,9 @@ import (
 // maxSource bounds the address of the server a copy was saved from.
 const maxSource = 300
 
+// maxArtifactID bounds the id a file gives its artifact, far above a server's own.
+const maxArtifactID = 300
+
 // Open opens a .cadenza file the owner uploaded. The signature is
 // checked before anything else; a file from someone not accepted before
 // only shows who sent what, until the owner accepts them. When asked to
@@ -78,14 +81,17 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	return out, s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), sender)
 }
 
-// checkManifest refuses files named like a secrets file and a sender name
-// with control characters, and returns the name as it may be shown. Text
+// checkManifest refuses files named like a secrets file, an artifact id no
+// server gives and a sender name with control characters, and returns the name as it may be shown. Text
 // direction marks are taken out, not refused: earlier versions wrote them, and
 // Arabic and Hebrew keyboards type them.
 func checkManifest(m cadenzafile.Manifest) (string, error) {
 	name := kernel.CleanName(m.Sender.Name)
 	if strings.IndexFunc(m.Sender.Name, unicode.IsControl) >= 0 || checkName(name) != nil {
 		return "", kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
+	}
+	if len(m.Artifact.ID) > maxArtifactID {
+		return "", kernel.Invalid("not a valid Cadenza file: its artifact id is too long")
 	}
 	for _, ref := range m.Artifact.Files {
 		if err := media.RefuseSecretFile(ref.Name); err != nil {

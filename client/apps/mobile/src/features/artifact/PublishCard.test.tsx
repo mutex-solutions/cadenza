@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { colorsFor } from "../../lib/palette";
 import { PublishCard, publishWhere } from "./PublishCard";
 import { settle } from "./useSettled";
 
@@ -61,7 +62,9 @@ describe("PublishCard", () => {
       shell: fakeShell(),
     });
     expect(screen.getByText("“<b>finance</b> asked”")).toBeTruthy();
-    expect(screen.getByText(/own words, not checked/)).toBeTruthy();
+    const quiet = { color: colorsFor("light", null).colors.mutedOnFill };
+    for (const line of [/own words, not checked/, /Anyone with the link/, /min ago|m ago|5 min/])
+      expect(screen.getByText(line)).toHaveStyle(quiet);
   });
 
   it("Undo after Don't allow asks again, and says why when it fails", async () => {
@@ -221,5 +224,6 @@ describe("PublishCard", () => {
       expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "deny" } }),
     );
     expect(onDone).not.toHaveBeenCalled();
+    expect((await screen.findByText("Gone.")).props.accessibilityLiveRegion).toBe("polite");
   });
 });

@@ -1,4 +1,5 @@
-import { StyleSheet, View } from "react-native";
+import type { ComponentRef, RefObject } from "react";
+import { StyleSheet, View, type Text as NativeText } from "react-native";
 import { newerLine, shortAgo, type RowItem } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
@@ -9,6 +10,7 @@ import { OriginLine } from "./OriginLine";
 import { PutBack } from "./PutBack";
 import { RoundTabs } from "./RoundTabs";
 import { StateLines } from "./StateLines";
+import { LiveText } from "../../ui/spoken";
 
 /** What an artifact is: where it comes from, its title, state and versions, and that a newer one is waiting. */
 export function ArtifactHead(props: {
@@ -24,6 +26,8 @@ export function ArtifactHead(props: {
   onRestore: () => void;
   /** Something about the artifact changed on the server, or may have. */
   onChanged: () => void;
+  /** Where a screen reader starts when the artifact opens. */
+  heading?: RefObject<ComponentRef<typeof NativeText> | null>;
 }) {
   const { colors } = useTheme();
   const { view, row, tabs, shownId } = props;
@@ -35,6 +39,7 @@ export function ArtifactHead(props: {
         {where.join(" · ")}
       </Text>
       <Text
+        ref={props.heading}
         testID="artifact-title"
         accessibilityRole="header"
         accessibilityLabel={t.title || "Untitled"}
@@ -51,15 +56,14 @@ export function ArtifactHead(props: {
       <StateLines view={view} onRestore={props.onRestore} />
       {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shownId ?? ""} onChange={props.onVersion} /> : null}
       {props.newer ? (
-        <Text
+        <LiveText
           testID="newer-version"
           accessibilityRole="button"
-          accessibilityLiveRegion="polite"
           onPress={props.onNewer}
           style={[styles.newer, { color: colors.accentInk }]}
         >
           {newerLine(view.posts, props.newer)} · Show
-        </Text>
+        </LiveText>
       ) : null}
       <PutBack
         view={view}

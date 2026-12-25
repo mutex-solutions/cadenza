@@ -95,8 +95,8 @@ func removeTemp(stderr io.Writer, c cleaner) {
 }
 
 // upload sends every prepared file (and preview) that the server does not
-// have yet straight to storage with signed links.
-func (c *client) upload(ctx context.Context, files []prepared) error {
+// have yet straight to storage with signed links, and says how many it sent.
+func (c *client) upload(ctx context.Context, files []prepared) (int, error) {
 	var refs []media.FileRef
 	bodies := map[string]func() (io.ReadCloser, error){}
 	for _, f := range files {
@@ -112,11 +112,11 @@ func (c *client) upload(ctx context.Context, files []prepared) error {
 		}
 	}
 	if len(refs) == 0 {
-		return nil
+		return 0, nil
 	}
 	var resp spec.UploadResponse
 	if err := c.call(ctx, "upload", nil, nil, spec.UploadRequest{Files: refs}, &resp); err != nil {
-		return err
+		return 0, err
 	}
 	sizes := map[string]int64{}
 	for _, r := range refs {
@@ -125,13 +125,39 @@ func (c *client) upload(ctx context.Context, files []prepared) error {
 	for _, up := range resp.Uploads {
 		open, ok := bodies[up.SHA256]
 		if !ok {
-			return kernel.Internal(nil, "server asked for an unknown file %s", up.SHA256)
+			return 0, kernel.Internal(nil, "server asked for an unknown file %s", up.SHA256)
 		}
 		if err := c.put(ctx, up, open, sizes[up.SHA256]); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return len(resp.Uploads), nil
+}
+
+// uploadRounds is how often a post's files are uploaded again when the server
+// can't tell that they were.
+const uploadRounds = 4
+
+// postFiles sends the post. When another agent uploaded one of its files at the
+// same moment, the server no longer sees who sent this one's: the files are
+// then uploaded once more, and the post is sent again.
+func (c *client) postFiles(ctx context.Context, in spec.ShowInput, out *spec.ShowOutput) error {
+	err := c.call(ctx, "post", nil, nil, in, out)
+	for range uploadRounds {
+		var ke *kernel.Error
+		if !errors.As(err, &ke) || ke.Reason != kernel.ReasonNotUploaded {
+			return err
+		}
+		sent, uerr := c.upload(ctx, c.sent)
+		if uerr != nil {
+			return uerr
+		}
+		if sent == 0 {
+			return err // the file it misses isn't one of these
+		}
+		err = c.call(ctx, "post", nil, nil, in, out)
+	}
+	return err
 }
 
 // put uploads one file, retrying twice on network errors and 5xx answers.
