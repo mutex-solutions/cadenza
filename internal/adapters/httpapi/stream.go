@@ -236,11 +236,12 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 }
 
 // catchUp sends the stored changes after `after` and up to upTo, or "ready"
-// to a client starting fresh. It returns the last number sent, and false when
+// to a client starting fresh, numbered so that it resumes from there if the
+// connection drops before the first change. It returns the last number sent, and false when
 // the stream must end.
 func (a *API) catchUp(ctx context.Context, out sse, p *accessdomain.Principal, after, upTo int64) (int64, bool) {
 	if after == 0 {
-		return 0, out.send("ready", 0, map[string]bool{"ready": true}) == nil
+		return 0, out.send("ready", upTo, map[string]bool{"ready": true}) == nil
 	}
 	oldest, err := a.d.Events.OldestSeq(ctx, p.Owner)
 	if err != nil {

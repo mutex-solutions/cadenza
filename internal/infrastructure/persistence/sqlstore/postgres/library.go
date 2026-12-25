@@ -374,6 +374,18 @@ func (r *repo) AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID s
 	return toReply(x)
 }
 
+func (r *repo) WaitedAnswer(ctx context.Context, owner kernel.OwnerID, questionID string, usedSince time.Time) (*library.WaitedAnswer, error) {
+	x, err := r.q.WaitedAnswer(ctx, db.WaitedAnswerParams{OwnerID: string(owner), QuestionID: questionID, UsedSince: ms(usedSince)})
+	if err := notFound(err, "answer"); err != nil {
+		return nil, err
+	}
+	rep, err := toReply(x.Reply)
+	if err != nil {
+		return nil, err
+	}
+	return &library.WaitedAnswer{Reply: *rep, FirstSeq: x.FirstSeq, Made: x.Made > 0, Live: x.Live > 0}, nil
+}
+
 func (r *repo) AnswerBefore(ctx context.Context, rep *library.Reply) (*library.Reply, error) {
 	x, err := r.q.AnswerBefore(ctx, db.AnswerBeforeParams{OwnerID: string(rep.Owner), QuestionID: rep.QuestionID, BeforeSeq: rep.Seq})
 	if err := notFound(err, "earlier answer"); err != nil {

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import { makeServices, press, renderWith } from "../../../app/test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
 import { key, openArtifact, ownView } from "./setup.tsx";
 
@@ -129,6 +129,27 @@ describe(".cadenza files", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Open" }));
     expect(location.pathname).toBe("/a/t_3");
     expect(opens()).toHaveLength(1);
+  });
+
+  it("a double click on Open it opens nothing yet when you turn out to have the file", async () => {
+    history.replaceState(null, "", "/");
+    const have = { artifact_id: "t_3", title: "Launch notes, mine", version: 3 };
+    const { services } = makeServices({
+      "POST /api/v1/uploads": noNewFiles,
+      "POST /api/v1/artifact-files/open": (c) => ({
+        body: (c.body as { accept: boolean }).accept ? { ...preview, status: "have_it", have } : preview,
+      }),
+    });
+    renderWith(<AddMenu />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
+    fireEvent.change(dialog.querySelector("input[type=file]")!, { target: { files: [new File(["PK"], "notes.cadenza")] } });
+    press(await within(dialog).findByRole("button", { name: "Open it" }));
+    press(await within(dialog).findByRole("button", { name: "Open" }), 2);
+    expect(location.pathname).not.toBe("/a/t_3");
+    press(within(dialog).getByRole("button", { name: "Open" }));
+    expect(location.pathname).toBe("/a/t_3");
   });
 
   it("Add anyway opens a file you already have as a new artifact", async () => {

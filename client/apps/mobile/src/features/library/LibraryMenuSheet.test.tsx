@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeArea } from "../../test/safeArea";
 import { LibraryMenuSheet } from "./LibraryMenuSheet";
+import { tap, withClock } from "../../test/tap";
 import { screenReaderProblems } from "../../test/a11y";
 
 function setup(sidebar?: { shown: boolean; toggle: () => void }) {
@@ -67,6 +68,23 @@ describe("LibraryMenuSheet", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();
   });
+  it("opens Theme, and goes Back, on a double tap without pressing what comes there", () =>
+    withClock(async (later) => {
+      const { fns, ui } = setup();
+      await render(ui, { wrapper: SafeArea });
+      later(1000);
+      await tap(screen.getByRole("menuitem", { name: "Theme, Cadenza · Geist · Dark" }));
+      later(200);
+      await tap(screen.getByTestId("theme-nord"));
+      expect(fns.onLook).not.toHaveBeenCalled();
+      later(500);
+      await tap(screen.getByTestId("theme-nord"));
+      expect(fns.onLook).toHaveBeenCalledTimes(1);
+      await tap(screen.getByRole("menuitem", { name: "Back" }));
+      later(200);
+      await tap(screen.getByRole("menuitem", { name: "Settings" }));
+      expect(fns.onSettings).not.toHaveBeenCalled();
+    }));
   it("shows what you archived", async () => {
     const onArchived = jest.fn();
     const { fns } = setup();

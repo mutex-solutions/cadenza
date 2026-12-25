@@ -27,6 +27,7 @@ func editingTests() map[string]func(*testing.T, Store) {
 		"LiveSessions":        testLiveSessions,
 		"SessionPolicy":       testSessionPolicy,
 		"MadeBy":              testMadeBy,
+		"WaitedAnswerMadeBy":  testWaitedAnswerMadeBy,
 		"LeftUnread":          testLeftUnread,
 		"PickedUp":            testPickedUp,
 		"OpenQuestionsBefore": testOpenQuestionsBefore,

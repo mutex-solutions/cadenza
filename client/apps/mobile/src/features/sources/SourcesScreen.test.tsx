@@ -4,6 +4,7 @@ import { DraftHold, HOSTED_URL } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
 import { unsent } from "../../lib/unsent";
 import { aSource, shellOf } from "../../test/shellSources";
+import { tap, withClock } from "../../test/tap";
 import { forgetUnsavedCanvases, unsavedCanvases } from "../canvas/unsavedCanvases";
 import { SourcesScreen } from "./SourcesScreen";
 import { screenReaderProblems } from "../../test/a11y";
@@ -63,6 +64,24 @@ describe("SourcesScreen", () => {
     expect(screen.queryByTestId("confirm-sheet")).toBeNull();
     await unsent.forget("other");
   });
+
+  it("doesn't start signing in again on a double tap on Sign out", () =>
+    withClock(async (later) => {
+      const onAdd = jest.fn();
+      const { shell, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+      const { rerender } = await render(<SourcesScreen onAdd={onAdd} />, { wrapper: Wrapper });
+      later(1000);
+      await tap(screen.getByTestId("source-sign-out"));
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Signed out"));
+      shell.sources.conns[HOME.id]!.signedIn = false;
+      later(200);
+      await rerender(<SourcesScreen onAdd={onAdd} />);
+      await tap(screen.getByRole("button", { name: "Sign in to Home" }));
+      expect(onAdd).not.toHaveBeenCalled();
+      later(500);
+      await tap(screen.getByRole("button", { name: "Sign in to Home" }));
+      expect(onAdd).toHaveBeenCalledWith(HOME.url);
+    }));
 
   it("says what was not sent before signing out or removing deletes it, and lets the person stay", async () => {
     const { shell, sources, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });

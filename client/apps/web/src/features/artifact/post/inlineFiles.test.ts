@@ -30,3 +30,31 @@ describe("canvas files in the text", () => {
     expect(video.nextElementSibling?.matches('a[download="demo.mp4"][href="/blob/c"]')).toBe(true);
   });
 });
+
+describe("the place of a picture in the text", () => {
+  const file = { sha256: "a", name: "a.png", type: "image/png", size: 1, width: 300, height: 200 };
+  const place = (resolve: () => Promise<string>) => {
+    const root = document.createElement("div");
+    root.innerHTML = safeHtml('<p><img src="cadenza-file:a" alt="z"></p>');
+    return { img: root.querySelector("img")!, done: placeInlineFiles(root, [file], resolve) };
+  };
+
+  it("is kept before its link comes", () => {
+    const { img } = place(() => new Promise(() => undefined));
+    expect([img.getAttribute("width"), img.getAttribute("height"), img.className]).toEqual(["300", "200", "cz-inline-img"]);
+  });
+
+  it("is the picture's own once it is there, whatever the post said", async () => {
+    const { img, done } = place(async () => "/blob/a");
+    await done;
+    expect(img.getAttribute("width")).toBe("300");
+    img.dispatchEvent(new Event("load"));
+    expect(img.hasAttribute("width") || img.hasAttribute("height")).toBe(false);
+  });
+
+  it("is given back when there is no link", async () => {
+    const { img, done } = place(() => Promise.reject(new Error("down")));
+    await done;
+    expect(img.hasAttribute("width") || img.hasAttribute("height")).toBe(false);
+  });
+});

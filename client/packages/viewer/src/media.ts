@@ -1,4 +1,4 @@
-import { fileKind, fileSize } from "@cadenza/app-state";
+import { dropPictureSpace, fileKind, fileSize, pictureSpace } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
@@ -28,7 +28,7 @@ export function isFileRef(v: unknown): v is FileRef {
 /** An image, preview first when there is one; a tap opens the full size. One that can't be drawn shows as its file. */
 export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   const area = h(ctx.doc, "div", { class: "cz-pick-area cz-image" });
-  const img = h(ctx.doc, "img", { attrs: { alt: alt || f.name, loading: "lazy", decoding: "async" } });
+  const img = h(ctx.doc, "img", { attrs: { alt: alt || f.name, loading: "lazy", decoding: "async", ...pictureSpace(f) } });
   area.appendChild(img);
   let full = "";
   const broken = () => {
@@ -41,6 +41,11 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   // Only the full picture counts: it replaces a preview that fails.
   img.addEventListener("error", () => {
     if (full && img.getAttribute("src") === full) broken();
+  });
+  img.addEventListener("load", () => {
+    if (!full || img.getAttribute("src") !== full) return;
+    // What the post says of its size only kept its place: the picture itself knows.
+    dropPictureSpace(img);
   });
   img.addEventListener("click", () => {
     if (full && !area.closest(".cz-picking")) openLink(ctx, full);
@@ -84,6 +89,10 @@ export function video(ctx: Ctx, f: FileRef): HTMLElement {
   const wrap = h(ctx.doc, "div", { class: "cz-video-wrap" });
   const v = h(ctx.doc, "video", { attrs: { controls: "", playsinline: "", preload: "metadata" } });
   v.setAttribute("aria-label", f.name);
+  // Never drawn larger than it is.
+  v.addEventListener("loadedmetadata", () => {
+    if (v.videoWidth) v.style.maxWidth = `${v.videoWidth}px`;
+  });
   const { btn, status } = fileButton(ctx, f, "Download");
   btn.setAttribute("aria-label", `Download ${f.name}`);
   const size = h(ctx.doc, "span", { class: "cz-file-meta", text: fileSize(f.size) });

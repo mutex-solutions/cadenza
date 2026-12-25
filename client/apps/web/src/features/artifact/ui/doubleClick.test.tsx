@@ -1,14 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { press } from "../../../app/test/helpers.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Menu } from "./Menu.tsx";
-
-/** A mouse press as a browser sends it; `n` is 2 for the second click of a double click. */
-function press(el: Element, n = 1) {
-  fireEvent.mouseDown(el, { detail: n });
-  if (el.isConnected) fireEvent.click(el, { detail: n });
-}
 
 function Deleting({ onDelete }: { onDelete: () => void }) {
   const [open, setOpen] = useState(false);

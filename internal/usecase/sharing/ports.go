@@ -67,6 +67,8 @@ type Accounts interface {
 	// people can publish public links on it.
 	Public() bool
 	FileReport(ctx context.Context, in account.NewReport) (string, error)
+	// CheckRoom refuses a report whose reason FileReport would have no room for.
+	CheckRoom(ctx context.Context, in account.NewReport) error
 	InvitesStopped(ctx context.Context, email string) (bool, error)
 	StopInvitesTo(ctx context.Context, email string) error
 }

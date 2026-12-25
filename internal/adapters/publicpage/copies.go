@@ -100,6 +100,10 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slug := r.PathValue("slug")
+	var after int64
+	if p.d.LastChange != nil {
+		after = p.d.LastChange() // before the copy is read, so nothing falls between
+	}
 	c, err := p.d.Sharing.PersonCopy(r.Context(), viewer, slug)
 	if kernel.Is(err, kernel.KindNotFound) {
 		p.request(w, r, viewer, slug)
@@ -120,7 +124,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		v.Report = personReportLink(p.d.AppURL, c)
 		v.Leave = personRemoveLink(p.d.AppURL, c)
 	}
-	v.Live = c.ID
+	v.Live, v.After = c.ID, after
 	v.App = p.appBar(r)
 	p.render(w, http.StatusOK, v)
 }

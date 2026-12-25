@@ -23,9 +23,9 @@ export function MachinesSection({
   const open = state.machines.find((m) => m.id === openId);
   return (
     <section className="set-section" aria-labelledby="set-machines">
-      <h3 id="set-machines" className="set-lbl">
+      <h2 id="set-machines" className="set-lbl">
         CLIs
-      </h3>
+      </h2>
       <ul className="set-cells">
         {state.machines.map((m) => (
           <li key={m.id}>

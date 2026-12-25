@@ -1,3 +1,4 @@
+import { openPost, postAsking } from "../src/ask.ts";
 import { expect, test } from "../src/fixtures.ts";
 import { exampleData } from "../src/seed.ts";
 
@@ -107,4 +108,62 @@ test("a question the agent takes back says so while you read", async ({ app, pag
   await agent.json(["withdraw", posted.questions[0]!]);
   await expect(page.getByText(/Claude Code took this question back/)).toBeVisible();
   await expect(bar).toContainText("1 left");
+});
+
+test("Approve open proposals waits for Send all, and leaves the rest alone", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const posted = await postAsking(app, [
+    { key: "name", text: "Name?", proposal: "Call it Sync." },
+    { key: "colour", text: "Colour?", proposal: "Blue." },
+    { key: "price", text: "Price?", proposal: "Free." },
+    { key: "gone", text: "Logo?", proposal: "A fox." },
+    { key: "logs", ...recommended },
+  ]);
+  await openPost(page, posted);
+  const bar = page.getByRole("group", { name: "Questions" });
+  // You reject the first one yourself.
+  await page.getByRole("radio", { name: "Reject" }).click();
+  await page.getByRole("button", { name: "Add to queue" }).click();
+  await bar.getByRole("button", { name: /left/ }).click();
+  const list = app.dialog("Questions");
+  await expect(list.getByRole("button", { name: "Approve open proposals (3)" })).toBeVisible();
+  await app.agent("s1").json(["withdraw", posted.questions[3]!]);
+  const approve = list.getByRole("button", { name: "Approve open proposals (2)" });
+  await expect(approve).toBeVisible();
+  // Send all comes up when nothing waited; a double click must not reach it.
+  await approve.dblclick();
+  await expect(list).toContainText("2 approved, not sent yet");
+  expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await list.getByRole("button", { name: "Undo" }).click();
+  await approve.click();
+  await expect(list.getByRole("button", { name: /^Take out:/ })).toHaveCount(3);
+  await list.getByRole("button", { name: "Send all" }).click();
+  await expect(app.toast("Sent to Claude Code")).toBeVisible();
+  const got = await app.agent("s1").run(["wait", posted.post, "--timeout", "1s", "--json"]);
+  const items = (JSON.parse(got.stdout) as { items: { key: string; answer?: Record<string, unknown> }[] }).items;
+  const by = Object.fromEntries(items.map((i) => [i.key, i.answer?.decision]));
+  expect(by).toMatchObject({ name: "reject", colour: "approve", price: "approve" });
+  expect(by.logs).toBeUndefined();
+  expect(by.gone).toBeUndefined();
+});
+
+test("a double click on Use recommended approves no proposal, also in a scrolled list", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 667 });
+  const plain = [1, 2, 3].map((n) => ({ text: `Plain ${n}?`, choices: ["A", "B"], recommend: "A" }));
+  // The list is long: what is added on top keeps the rest in place, and the next button comes under the pointer.
+  const long = Array.from({ length: 6 }, (_, i) => ({ text: `Own ${i}? ${"Long words to read. ".repeat(15)}`, proposal: "Yes." }));
+  const posted = await postAsking(app, [...plain, ...long]);
+  await openPost(page, posted);
+  await page.getByRole("group", { name: "Questions" }).getByRole("button", { name: /left/ }).click();
+  const list = app.dialog("Questions");
+  await list.getByRole("button", { name: "Approve open proposals (6)" }).click();
+  for (const n of [4, 5]) await list.getByRole("button", { name: new RegExp(`^Take out: Own ${n}`) }).click();
+  const use = list.getByRole("button", { name: "Use recommended for the rest (3)" });
+  // Held back for a moment after the press above.
+  await expect(use).toBeEnabled();
+  await use.scrollIntoViewIfNeeded();
+  const b = (await use.boundingBox())!;
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2, { delay: 40 });
+  await expect(list.getByRole("button", { name: /^Take out: Plain/ })).toHaveCount(3);
+  await expect(list.getByRole("button", { name: /^Take out: Own/ })).toHaveCount(4);
 });

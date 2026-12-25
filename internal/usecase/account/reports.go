@@ -18,9 +18,12 @@ type NewReport struct {
 	TargetRef string
 	Title     string
 	Reason    string
-	Reporter  string // the reporter's name, or "" for a visitor
-	Snapshot  string
-	By        kernel.OwnerID // the reporter's account, or "" for a visitor
+	// NoWords says that Reason is only what the server puts before a person's
+	// words, and they gave none.
+	NoWords  bool
+	Reporter string // the reporter's name, or "" for a visitor
+	Snapshot string
+	By       kernel.OwnerID // the reporter's account, or "" for a visitor
 	// ShownAt is since when the copy held what Snapshot shows.
 	ShownAt time.Time
 	// SeenVersion is the older version the reporter had open, or 0.
@@ -47,7 +50,7 @@ const MaxPersonReason = 1000
 // Report this page). It returns the report's id. Reporting the same copy
 // again while the first report is open returns that one and tells nobody,
 // unless the copy holds something else by now; a reason the open report
-// doesn't have yet is added to it.
+// doesn't have yet is added to it, or refused when it has no room for more.
 func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) {
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
@@ -57,7 +60,7 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 		reporter = "a visitor"
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
-		Title: clip(in.Title, 200), Reason: kernel.ClipChars(strings.TrimSpace(in.Reason), maxReportReason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
+		Title: clip(in.Title, 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now(), ShownAt: in.ShownAt, SeenVersion: in.SeenVersion}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {
@@ -72,7 +75,7 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 				return err
 			}
 			if err == nil {
-				open, err := addToReport(ctx, repo, id, r.Reason, r.SeenVersion)
+				open, err := addToReport(ctx, repo, id, r, in.NoWords)
 				if err != nil {
 					return err
 				}
@@ -104,21 +107,61 @@ func cutSnapshot(text string) string {
 	return text
 }
 
+// CheckRoom refuses in as FileReport would when the open report about the same
+// copy has no room for its reason, and stores nothing.
+func (s *Service) CheckRoom(ctx context.Context, in NewReport) error {
+	id, err := s.d.Store.OpenAccountReportOn(ctx, in.Kind, clip(in.TargetRef, 128), cutSnapshot(in.Snapshot))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rep, err := s.d.Store.GetAccountReport(ctx, id)
+	if err != nil {
+		return err
+	}
+	_, err = withReason(rep.Reason, storedReason(in.Reason), in.NoWords)
+	return err
+}
+
+// storedReason is a report's reason as it is kept.
+func storedReason(reason string) string {
+	return kernel.ClipChars(strings.TrimSpace(reason), maxReportReason)
+}
+
+// withReason is an open report's reasons with one more, unless they have it
+// already. One without the reporter's own words is left out when there is no
+// room; any other is then refused.
+func withReason(reasons, reason string, noWords bool) (string, error) {
+	// Reasons can hold empty lines themselves, so whole ones are compared.
+	if reason == "" || strings.Contains("\n\n"+reasons+"\n\n", "\n\n"+reason+"\n\n") {
+		return reasons, nil
+	}
+	if utf8.RuneCountInString(reasons)+utf8.RuneCountInString(reason)+2 <= maxReasons {
+		return reasons + "\n\n" + reason, nil
+	}
+	if noWords {
+		return reasons, nil
+	}
+	return "", kernel.Conflict("your open report about this has no room for another reason").
+		WithFix("send a shorter one, or wait until an admin has answered the report")
+}
+
 // addToReport adds what reporting the same copy again says to the open report
-// id: a reason it doesn't have, up to maxReasons, and the older version the
-// reporter had open when it names none. It answers false when an admin closed
-// the report meanwhile.
-func addToReport(ctx context.Context, repo Repo, id, reason string, seen int) (bool, error) {
+// id: a reason it doesn't have, and the older version the reporter had open
+// when it names none. It answers false when an admin closed the report
+// meanwhile.
+func addToReport(ctx context.Context, repo Repo, id string, again *Report, noWords bool) (bool, error) {
 	rep, err := repo.GetAccountReport(ctx, id)
 	if err != nil || rep.Status != ReportOpen {
 		return false, err
 	}
-	reasons := rep.Reason
-	// Reasons can hold empty lines themselves, so whole ones are compared.
-	known := reason == "" || strings.Contains("\n\n"+reasons+"\n\n", "\n\n"+reason+"\n\n")
-	if !known && utf8.RuneCountInString(reasons)+utf8.RuneCountInString(reason)+2 <= maxReasons {
-		reasons += "\n\n" + reason
+	reasons, err := withReason(rep.Reason, again.Reason, noWords)
+	if err != nil {
+		return false, err
 	}
+	seen := again.SeenVersion
 	if rep.SeenVersion != 0 {
 		seen = rep.SeenVersion
 	}
@@ -263,46 +306,77 @@ func (s *Service) copySince(ctx context.Context, rep *Report) (state, now string
 
 // ResolveReport closes a report the admin handles: dismiss it, remove the
 // copy (through the share host's Remover) or suspend the account behind it.
+// Closing it and what that does are stored together, so of two answers at the
+// same moment only one does anything. The same answer again is no error.
 func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id string, in ReportResolveInput) error {
-	rep, err := s.d.Store.GetAccountReport(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := mayHandle(ctx, s.d.Store, admin, rep); err != nil {
-		return err
-	}
-	if rep.HandledBy != admin {
-		return kernel.Forbidden("open the report first; only the admin handling it can close it")
-	}
-	if rep.Status != ReportOpen {
-		return kernel.Conflict("this report is closed")
-	}
-	if err := s.act(ctx, admin, rep, in.Action); err != nil {
-		return err
-	}
-	return s.d.Store.InTx(ctx, func(r Repo) error {
-		ok, err := r.CloseAccountReport(ctx, id, in.Action, kernel.ClipChars(strings.TrimSpace(in.Note), maxReason), s.d.Clock.Now())
-		if err == nil && !ok {
-			err = kernel.Conflict("this report is closed")
-		}
+	var suspended kernel.OwnerID
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		rep, err := r.GetAccountReport(ctx, id)
 		if err != nil {
 			return err
 		}
+		if err := mayHandle(ctx, r, admin, rep); err != nil {
+			return err
+		}
+		if rep.Status != ReportOpen {
+			return answered(rep, in.Action)
+		}
+		if rep.HandledBy != admin {
+			return kernel.Forbidden("open the report first; only the admin handling it can close it")
+		}
+		if in.Action != ReportDismissed && in.Action != ReportRemoved && in.Action != ReportSuspended {
+			return kernel.Invalid("the action is dismissed, removed or suspended, not %q", in.Action)
+		}
+		won, err := r.CloseAccountReport(ctx, id, in.Action, kernel.ClipChars(strings.TrimSpace(in.Note), maxReason), s.d.Clock.Now())
+		if err != nil {
+			return err
+		}
+		if !won {
+			if rep, err = r.GetAccountReport(ctx, id); err != nil {
+				return err
+			}
+			return answered(rep, in.Action)
+		}
+		if err := s.act(ctx, r, admin, rep, in.Action); err != nil {
+			return err
+		}
+		if in.Action == ReportSuspended {
+			suspended = rep.AccountID
+		}
 		return s.log(ctx, r, admin, "report-"+in.Action, id, rep.Title)
 	})
+	if err != nil || suspended == "" {
+		return err
+	}
+	return s.applySuspended(ctx, suspended, true)
 }
 
-func (s *Service) act(ctx context.Context, admin kernel.OwnerID, rep *Report, action string) error {
-	switch action {
-	case ReportDismissed:
+// answered is what an admin hears who answers a closed report: nothing when
+// it was closed with the same answer, else where it stands.
+func answered(rep *Report, action string) error {
+	if rep.Status == action {
 		return nil
+	}
+	stands := "it was dismissed already"
+	switch rep.Status {
+	case ReportRemoved:
+		stands = "the copy was removed already"
+	case ReportSuspended:
+		stands = "the account was suspended already"
+	}
+	return kernel.Conflict("this report is closed: %s", stands).WithFix("reload the reports to see where it stands")
+}
+
+// act stores what an answer does, in the transaction that closes the report.
+func (s *Service) act(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report, action string) error {
+	switch action {
 	case ReportRemoved:
 		if s.d.Remover == nil {
 			return kernel.Unavailable("this server can't remove copies yet").WithFix("dismiss the report or suspend the account")
 		}
-		return s.d.Remover.RemoveReported(ctx, *rep)
+		return s.d.Remover.RemoveReported(ctx, r, *rep)
 	case ReportSuspended:
-		return s.Suspend(ctx, admin, rep.AccountID, SuspendInput{Suspended: true, Reason: "report " + rep.ID})
+		return s.storeSuspended(ctx, r, admin, rep.AccountID, SuspendInput{Suspended: true, Reason: "report " + rep.ID})
 	}
-	return kernel.Invalid("the action is dismissed, removed or suspended, not %q", action)
+	return nil
 }

@@ -177,7 +177,7 @@ export const S = {
     reportTitle: (title: string) => `Report “${title || "Untitled"}”?`,
     reportHint: "Tell this server's admins",
     reportHow:
-      "The server's admins get your reason, your name, and the artifact's title and text, but not its files. If the sender is an admin, they can see the report too. The artifact stays, and nobody is blocked.",
+      "The server's admins get your reason, your name, and the artifact's title and text, but not its files. If the sender is an admin, they see that there is a report, but not from whom, unless they are the only admin. The artifact stays, and nobody is blocked.",
     reportWhy: "Why? (optional, the admins read it)",
     reported: "Reported to the server's admins",
     remove: "Remove from my library",

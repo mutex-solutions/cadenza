@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MAX_REPORT_REASON, reportCopy, type CopyToReport } from "@cadenza/app-state";
+import { reasonProblem, reportCopy, type CopyToReport } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
@@ -17,6 +17,7 @@ export function ReportSheet(props: { client?: Client; copy: (CopyToReport & { ti
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = copy?.id;
+  const tooLong = reasonProblem(why);
   useEffect(() => {
     setWhy("");
     setError("");
@@ -47,9 +48,16 @@ export function ReportSheet(props: { client?: Client; copy: (CopyToReport & { ti
       testID="report-sheet"
     >
       <Note>{S.sharing.reportHow}</Note>
-      <Field label={S.sharing.reportWhy} value={why} onChangeText={setWhy} maxLength={MAX_REPORT_REASON} multiline testID="report-why" />
+      <Field label={S.sharing.reportWhy} value={why} onChangeText={setWhy} error={tooLong} multiline testID="report-why" />
       {error ? <Note tone="error">{error}</Note> : null}
-      <Button title={S.sharing.report} kind="primary" busy={busy} disabled={!client} onPress={() => void send()} testID="report-send" />
+      <Button
+        title={S.sharing.report}
+        kind="primary"
+        busy={busy}
+        disabled={!client || !!tooLong}
+        onPress={() => void send()}
+        testID="report-send"
+      />
     </Sheet>
   );
 }

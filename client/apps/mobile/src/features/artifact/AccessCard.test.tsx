@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { aSession, anAccessRequest, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { tap, withClock } from "../../test/tap";
 import { AccessCard } from "./AccessCard";
 
 function setup(opts: { fail?: boolean; failUndo?: boolean; withSession?: boolean; machine?: string } = {}) {
@@ -82,6 +83,20 @@ describe("AccessCard", () => {
       body: { decision: "deny-mute-machine" },
     });
     expect(s.shell.toast).toHaveBeenCalledWith("Not allowed, machine muted", undefined);
+  });
+  it("a double tap on Don't allow and mute mutes nothing yet", async () => {
+    const s = setup();
+    await withClock(async (later) => {
+      await renderInApp(s.ui, s);
+      later(5000);
+      await tap(screen.getByRole("button", { name: "Don't allow and mute" }));
+      later(300);
+      await tap(screen.getByRole("button", { name: "Mute laptop" }));
+      expect(s.client.call).not.toHaveBeenCalledWith("access-request-decide", expect.anything());
+      later(200);
+      await tap(screen.getByRole("button", { name: "Mute laptop" }));
+      expect(s.client.call).toHaveBeenCalledWith("access-request-decide", expect.anything());
+    });
   });
   it("mutes only this session", async () => {
     const s = setup();

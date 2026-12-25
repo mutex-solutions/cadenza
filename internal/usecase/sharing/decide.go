@@ -20,7 +20,7 @@ func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision
 // report passes on to the admins with the report.
 func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, decision, reason string) (SharedItem, error) {
 	if decision == sharingdomain.ShareBlock {
-		if err := checkReason(reason); err != nil {
+		if err := s.checkBlockReason(ctx, owner, id, reason); err != nil {
 			return SharedItem{}, err
 		}
 	}
@@ -61,7 +61,7 @@ func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, d
 func lockSender(ctx context.Context, r Repo, id string) error {
 	c, err := r.GetCopy(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return missingShare(id)
+		return missingShare()
 	}
 	if err != nil {
 		return err
@@ -127,7 +127,7 @@ func (s *Service) RemoveShared(ctx context.Context, owner kernel.OwnerID, id str
 			return err
 		}
 		if !row.Recipient.Visible() && row.Recipient.State != sharingdomain.ShareRemoved {
-			return missingShare(id)
+			return missingShare()
 		}
 		before := row.Recipient
 		if err := row.Recipient.Remove(now); err != nil || row.Recipient == before {

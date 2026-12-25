@@ -89,10 +89,11 @@
 }
 .find-row {
   display: flex;
+  flex-wrap: wrap; /* with large text the button goes under the search */
   gap: 0.375rem;
 }
 .search-in {
-  flex: 1;
+  flex: 1 1 9rem;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -351,6 +352,7 @@
 }
 .sess-h {
   display: flex;
+  flex-wrap: wrap;
   white-space: nowrap;
   align-items: center;
   gap: 0.5rem;
@@ -377,7 +379,10 @@
   color: color-mix(in srgb, var(--a2) 80%, var(--ink));
   background: color-mix(in srgb, var(--a2) 14%, var(--sheet));
 }
+/* A long repo is shortened first; only large text puts the time on a line of its own. */
 .sess-h .repo {
+  flex: 1 1 4rem;
+  max-width: max-content;
   color: var(--text2);
 }
 .sess-h .repo:hover {
@@ -436,6 +441,9 @@
   gap: 0.5rem;
   color: var(--muted);
   font-size: 0.75rem;
+}
+.meta svg {
+  flex: none;
 }
 .flag {
   display: inline-flex;
@@ -507,6 +515,19 @@
   flex-wrap: nowrap;
   white-space: nowrap;
   overflow: hidden;
+}
+/* A narrow row shortens what it says, never the time after it. */
+.compact .meta > * {
+  flex: none;
+}
+.compact .meta > :is(.flag, .verdict, .acc, .place, .pubm span) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.compact .meta :is(.flag, .verdict, .acc) > span,
+.compact .meta > .place {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .compact .lrow[data-current] .row {
   /* Muted grey is too faint on the pencil tint. */
@@ -770,6 +791,9 @@
 .compact .sess-h,
 .compact .mach {
   overflow: hidden;
+}
+.compact .sess-h {
+  flex-wrap: nowrap;
 }
 .compact .mach,
 .compact .mach .fold {

@@ -32,6 +32,25 @@ func TestCopyView(t *testing.T) {
 	}
 }
 
+// A task list's boxes have a name for screen readers, in the summary and in a
+// block; the same HTML typed as text stays text.
+func TestChecksHaveANameWithoutScript(t *testing.T) {
+	html := markdown.New().Render("- [x] done\n- [ ] open `<input disabled=\"\" type=\"checkbox\">`")
+	data, err := json.Marshal(map[string]any{"slots": []any{map[string]any{"name": "n", "block": "text", "value": map[string]string{"md": "x", "html": html}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{{Template: "note", Data: data}}}}
+	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	for where, got := range map[string]string{"summary": string(v.Summary), "block": string(v.Parts[0].Slots)} {
+		for _, want := range []string{`checked="" disabled="" type="checkbox" aria-label="Done">`, `<input disabled="" type="checkbox" aria-label="To do">`} {
+			if strings.Count(got, want) != 1 {
+				t.Errorf("%s: want one %s in %s", where, want, got)
+			}
+		}
+	}
+}
+
 // A public copy links to the report form with its full address and version filled in;
 // without a public URL the form opens empty.
 func TestReportLink(t *testing.T) {
@@ -89,6 +108,28 @@ func TestMarkdownTablesScrollInTheirOwnBox(t *testing.T) {
 	for where, got := range map[string]string{"summary": string(v.Summary), "text": string(v.Parts[0].Slots)} {
 		if strings.Count(got, `<div class="table"><table>`) != 1 || strings.Count(got, "</table></div>") != 1 || !strings.Contains(got, "<code>&lt;table&gt;</code>") {
 			t.Errorf("%s: %s", where, got)
+		}
+	}
+}
+
+// Text below a picture doesn't move when it comes: every picture of a known
+// size says it, in the text, on its own and in a template.
+func TestPicturesSayTheirSize(t *testing.T) {
+	inText := media.FileRef{SHA256: strings.Repeat("a", 64), Name: "a.png", Type: media.TypePNG, Width: 300, Height: 200}
+	alone := media.FileRef{SHA256: strings.Repeat("b", 64), Name: "b.png", Type: media.TypePNG, Width: 40, Height: 30}
+	html := library.RenderWithFiles(markdown.New(), "![A](a.png)", []media.FileRef{inText, alone})
+	v := copyView(&sharing.Copy{}, sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{
+		{File: &inText}, {File: &alone},
+		{Template: "t", Data: json.RawMessage(`{"template":"t","slots":[{"name":"i","block":"image","label":"I","value":{"file":{"sha256":"cc","name":"c.webp","width":7,"height":9}}}]}`)},
+	}}}, "/p/s", "Public copy")
+	v.Copy = &sharing.Copy{}
+	var b strings.Builder
+	writeCopy(&b, v)
+	got, _, _ := strings.Cut(b.String(), `<script type="application/json"`)
+	_, after, _ := strings.Cut(b.String(), `id="cz-fallback"`)
+	for _, want := range []string{`alt="A" width="300" height="200">`, `alt="b.png" width="40" height="30">`, `alt="c.webp" width="7" height="9">`} {
+		if !strings.Contains(got+after, want) {
+			t.Errorf("no %s in %s", want, got+after)
 		}
 	}
 }

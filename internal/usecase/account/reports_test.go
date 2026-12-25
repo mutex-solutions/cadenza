@@ -2,6 +2,7 @@ package account_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -84,5 +85,18 @@ func TestAReportedAdminDoesNotSeeWhoReportedThem(t *testing.T) {
 	must(t, e.Accounts.Suspend(ctx, owner, mai, account.SuspendInput{Suspended: true, Reason: "test"}))
 	if r := seenBy(owner); r.Reporter != "Chi" || r.Own {
 		t.Errorf("the only admin who can act sees %+v", r)
+	}
+}
+
+// An admin's note is counted in characters: a long Vietnamese one is kept
+// whole.
+func TestAnAdminsNoteIsKeptInEveryLanguage(t *testing.T) {
+	e, admin, _, id := reported(t)
+	note := strings.Repeat("ế", 1000)
+	must(t, e.Accounts.ResolveReport(ctx, admin, id, account.ReportResolveInput{Action: account.ReportDismissed, Note: note}))
+	rep, err := e.Store.Account().GetAccountReport(ctx, id)
+	must(t, err)
+	if rep.Note != note {
+		t.Fatalf("%d of %d bytes of the note are kept", len(rep.Note), len(note))
 	}
 }

@@ -129,6 +129,16 @@ describe("uploadFiles", () => {
     ]);
   });
 
+  it("says how big a picture is when that is known", async () => {
+    const api = fakeFetch({ "POST /api/v1/uploads": () => ({ body: { uploads: [], existing: [] } }) });
+    const item = { data: new Blob(["a"]), name: "a.webp", type: "image/webp" };
+    const refs = await uploadFiles(createClient({ fetch: api.fetch }), [{ ...item, width: 40, height: 30 }, item]);
+    expect(refs.map((r) => [r.width, r.height, "width" in r])).toEqual([
+      [40, 30, true],
+      [undefined, undefined, false],
+    ]);
+  });
+
   it("does nothing for an empty list", async () => {
     const api = fakeFetch({});
     expect(await uploadFiles(createClient({ fetch: api.fetch }), [])).toEqual([]);

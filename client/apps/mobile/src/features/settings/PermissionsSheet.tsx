@@ -54,7 +54,13 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
 
   const groups = groupGrants(state.grants, state);
   return (
-    <Sheet visible={props.visible} title={props.title ?? "All permissions"} onClose={props.onClose} testID="permissions-sheet">
+    <Sheet
+      visible={props.visible}
+      title={props.title ?? "All permissions"}
+      onClose={props.onClose}
+      step={state.grants.map((g) => g.id).join()}
+      testID="permissions-sheet"
+    >
       <Text style={[styles.hint, { color: colors.text2 }]}>
         {props.title
           ? "Narrowing the level keeps permissions you gave. Remove one to stop it."

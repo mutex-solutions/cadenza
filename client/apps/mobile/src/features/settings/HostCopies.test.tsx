@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { fakeClient, InSource } from "../../test/source";
 import { shellOf } from "../../test/shellSources";
+import { tap, withClock } from "../../test/tap";
 import { HostCopies } from "./HostCopies";
 
 const COPY: SentCopy = {
@@ -51,6 +52,28 @@ describe("HostCopies", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
+
+  it("asks before it removes a copy also after a double tap on Remove", () =>
+    withClock(async (later) => {
+      const { client, call } = fakeClient({ "copy-remove": undefined });
+      const { Wrapper } = shellOf([]);
+      await render(
+        <Wrapper>
+          <InSource client={client}>
+            <HostCopies host={HOST} onChanged={() => undefined} />
+          </InSource>
+        </Wrapper>,
+      );
+      await tap(screen.getByRole("button", { name: "Copies on Mutex" }));
+      later(1000);
+      await tap(screen.getByRole("button", { name: "Remove the copy of Plan" }));
+      later(200);
+      await tap(screen.getByTestId("host-copy-remove"));
+      expect(call).not.toHaveBeenCalled();
+      later(500);
+      await tap(screen.getByTestId("host-copy-remove"));
+      await waitFor(() => expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } }));
+    }));
 
   it("says that a copy was not confirmed", async () => {
     const { client } = fakeClient({});

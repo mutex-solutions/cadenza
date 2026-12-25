@@ -25,9 +25,9 @@ export function AgentLinks({ hosts, onChanged }: { hosts?: ShareHost[]; onChange
   }, [client]);
   return (
     <>
-      <h3 className="set-lbl" id="set-agent-links">
+      <h2 className="set-lbl" id="set-agent-links">
         {words.linksTitle}
-      </h3>
+      </h2>
       {links?.length === 0 && <p className="set-hint">{words.linksNone}</p>}
       {links && links.length > 0 && (
         <ul className="set-cells" aria-labelledby="set-agent-links">

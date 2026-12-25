@@ -27,6 +27,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     only: !!cur?.only,
   });
   const [problem, setProblem] = useState<string>();
+  const [presses, setPresses] = useState(0);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const save = useAction(async () => {
     const sso = {
@@ -47,6 +48,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     e.preventDefault();
     const p = issuerProblem(f.issuer);
     setProblem(p);
+    setPresses((n) => n + 1);
     if (!p) void save.run();
   };
   return (
@@ -74,11 +76,8 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
           hint="From your provider's OpenID settings; it starts with https://"
           aria-invalid={problem ? true : undefined}
         />
-        {problem && (
-          <p className="error" role="alert">
-            {problem}
-          </p>
-        )}
+        {/* A new one for each press, so the same problem comes into view again. */}
+        <ErrorText key={presses} error={problem} />
         <TextField id="sso-cid" label="Client ID" autoComplete="off" value={f.client} onChange={(e) => set("client")(e.target.value)} />
         <TextField
           id="sso-sec"

@@ -14,6 +14,9 @@ type Action struct {
 	Endpoint string
 	// Setup prepares n calls before they are measured (not timed). Optional.
 	Setup func(ctx context.Context, w *World, n int) error
+	// SetupFor caps how many calls one Setup prepares: more calls run Setup
+	// again in between (not timed). Zero prepares them all at once.
+	SetupFor int
 	// Call returns the i-th measured call.
 	Call func(w *World, i int) Call
 	// Background returns the i-th call of this action in the background mix,

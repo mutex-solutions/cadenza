@@ -138,20 +138,34 @@ test("real pins stay on the same spot of their pictures", async ({ app, page, br
   const where = () =>
     page.locator(".cz-pin").evaluateAll((pins) =>
       pins.map((p) => {
-        const img = (p.closest(".cz-image") ?? p.closest(".cz-slot")!).querySelector("img")!;
+        const slot = p.closest<HTMLElement>(".cz-slot")!;
+        const img = (p.closest(".cz-image") ?? slot).querySelector("img")!;
         const [a, b] = [p.getBoundingClientRect(), img.getBoundingClientRect()];
-        return [(a.left + a.width / 2 - b.left) / b.width, (a.top + a.height / 2 - b.top) / b.height] as const;
+        return {
+          slot: slot.dataset.slot,
+          x: (a.left + a.width / 2 - b.left) / b.width,
+          y: (a.top + a.height / 2 - b.top) / b.height,
+        };
       }),
     );
-  const normal = await where();
+  const check = async (width: string) => {
+    for (const { slot, x, y } of await where()) {
+      expect(Math.abs(x - 0.9), `${width} ${slot} across`).toBeLessThan(0.03);
+      expect(Math.abs(y - 0.8), `${width} ${slot} down`).toBeLessThan(0.03);
+    }
+  };
+  await check("Normal");
   for (const w of ["Medium", "Full"]) {
     await chooser(page).click();
     await expect(chooser(page)).toHaveText(w);
-    for (const [i, [x, y]] of (await where()).entries()) {
-      expect(Math.abs(x - normal[i]![0]), `${w} ${spots[i]![0]} across`).toBeLessThan(0.03);
-      expect(Math.abs(y - normal[i]![1]), `${w} ${spots[i]![0]} down`).toBeLessThan(0.03);
-    }
+    await check(w);
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(chooser(page)).toHaveCount(0);
+  await check("phone-size screen");
+  // Beside a small picture there is nothing to point at.
+  const small = page.locator('.cz-slot[data-slot="small"] .cz-image');
+  expect(await small.evaluate((el) => el.clientWidth - el.querySelector("img")!.clientWidth)).toBe(0);
 });
 
 test("a second tab takes the width over; back, offline and a new version keep it", async ({ app, page, context }) => {

@@ -230,6 +230,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       visible={props.pending !== null}
       title={`${busy ? "Uploading" : "Upload"} ${n} ${n === 1 ? "file" : "files"}`}
       onClose={props.onClose}
+      step={rows.map((r) => r.key).join()}
       testID="upload-sheet"
     >
       <View style={styles.list}>
