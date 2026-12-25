@@ -31,6 +31,7 @@ func prepareImage(ctx context.Context, path string, src media.Source, opts Optio
 	if err != nil {
 		return nil, err
 	}
+	full := img.Bounds()
 	img = upright(raw, img, opts.Limits.ImageSide)
 	main, warning, err := sharpImage(ctx, filepath.Base(path), raw, opts)
 	if err != nil {
@@ -52,8 +53,12 @@ func prepareImage(ctx context.Context, path string, src media.Source, opts Optio
 	}
 
 	prevSum := hashBytes(prev)
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	if typ == media.TypePNG {
+		w, h = sharpSize(full, img.Bounds())
+	}
 	ref := media.FileRef{SHA256: hashBytes(main), Size: int64(len(main)), Type: typ, Name: replaceExt(path, ext), PreviewSHA256: prevSum,
-		Width: img.Bounds().Dx(), Height: img.Bounds().Dy()}
+		Width: w, Height: h}
 	if err := ref.Validate(); err != nil {
 		return nil, err
 	}
@@ -86,6 +91,15 @@ func decodeImage(name string, raw []byte, side int) (image.Image, error) {
 		return nil, notImage(name, err)
 	}
 	return img, nil
+}
+
+// sharpSize is the size a PNG kept as it is shows in: all its pixels, turned
+// the way shown is. A turned picture was made smaller before it was turned.
+func sharpSize(full, shown image.Rectangle) (int, int) {
+	if (full.Dx() > full.Dy()) != (shown.Dx() > shown.Dy()) {
+		return full.Dy(), full.Dx()
+	}
+	return full.Dx(), full.Dy()
 }
 
 // smallImage is the WebP to store, and the image it shows.
