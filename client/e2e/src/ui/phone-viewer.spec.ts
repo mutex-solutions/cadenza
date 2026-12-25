@@ -328,6 +328,8 @@ test("pictures keep their place before they come, and small ones in a gallery ar
     return [Math.round(width), Math.round(height)];
   };
   expect(await size(".cz-host-summary img")).toEqual([300, 150]);
+  // The box a pin is placed in ends where the picture does.
+  expect(await size('.cz-pick-area:has(> img[alt="3.webp"])')).toEqual([300, 150]);
   const wide = SIZES.phone.width - 32;
   await expect.poll(async () => Math.abs((await size('.cz-image img[alt="4.webp"]'))[1]! - wide / 2)).toBeLessThan(3);
   expect((await size('.cz-gallery-item img[alt="Small"]'))[0]).toBeLessThan(65);
