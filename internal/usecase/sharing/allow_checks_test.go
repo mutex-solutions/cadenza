@@ -81,6 +81,7 @@ func TestANoIsFoundBehindANewerRequest(t *testing.T) {
 	_, err := f.askMode(true)
 	must(t, err)
 	f.deny(t, once.RequestID)
+	f.Clock.Advance(sharingdomain.UndoWindow)
 	f.publish(t, f.artifact)
 	_, err = f.askMode(true)
 	wantKind(t, err, kernel.KindForbidden, "asking for the new version after a no")
@@ -88,14 +89,21 @@ func TestANoIsFoundBehindANewerRequest(t *testing.T) {
 	wantKind(t, err, kernel.KindForbidden, "asking for the same person without the @")
 }
 
-// A no that lands while the agent asks again is not missed.
+// A no that lands while the agent asks again is not missed: the agent waits
+// on it while you can still undo it, and hears it after that.
 func TestANoWhileTheAgentAsksAgain(t *testing.T) {
 	f := setup(t)
 	out := f.ask(t, f.agent, "")
 	f.publish(t, f.artifact)
 	svc := testService(f, &beforeTx{Store: f.Store.Sharing(), hook: func() { f.deny(t, out.RequestID) }}, nil)
-	_, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
-	wantKind(t, err, kernel.KindForbidden, "an ask that crossed the no")
+	again, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	if again.Status != sharingdomain.ShareWaiting || again.RequestID != out.RequestID {
+		t.Fatalf("an ask that crossed the no: %+v, want it to wait on %s", again, out.RequestID)
+	}
+	f.Clock.Advance(sharingdomain.UndoWindow)
+	_, err = svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	wantKind(t, err, kernel.KindForbidden, "an ask after the no can't be undone any more")
 }
 
 // A person holds one copy: allowing one of two requests closes the other

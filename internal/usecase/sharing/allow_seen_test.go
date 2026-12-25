@@ -192,6 +192,7 @@ func TestANoCoversEveryVersionAndMode(t *testing.T) {
 	out := f.ask(t, f.agent, "")
 	_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
 	must(t, err)
+	f.Clock.Advance(sharingdomain.UndoWindow)
 	_, err = f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao", Sync: true})
 	wantKind(t, err, kernel.KindForbidden, "asking for a copy that keeps up to date after a no")
 	f.publish(t, f.artifact)
