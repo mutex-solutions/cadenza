@@ -1,0 +1,102 @@
+import { Suspense, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { newerLine, spotsOf } from "@cadenza/app-state";
+import type { ThreadView } from "@cadenza/app-transport/api";
+import type { PostViewer } from "@cadenza/viewer";
+import { useKeys } from "../../app/keys.tsx";
+import { lazy } from "../../app/lazy.ts";
+import { ArtifactBody } from "./ArtifactBody.tsx";
+import { inReadingPane } from "./keys.ts";
+import type { Notify } from "./notify.ts";
+import { QuestionBar } from "./questions/QuestionBar.tsx";
+import { QuestionSpot } from "./questions/QuestionSpot.tsx";
+import { useQuestions } from "./questions/useQuestions.ts";
+import { RequestCards } from "./RequestCards.tsx";
+import type { AccessData } from "./useArtifactAccess.ts";
+import type { useShownPost } from "./useShownPost.ts";
+
+const QuestionsDialog = lazy(() => import("./questions/QuestionsDialog.tsx"));
+
+/** One version with everything an agent asks about it: the bar on top, the cards above it, and questions at their part. */
+export function Reading({
+  view,
+  shown,
+  onRound,
+  access,
+  agent,
+  notify,
+  keys,
+  attempt,
+}: {
+  view: ThreadView;
+  shown: ReturnType<typeof useShownPost>;
+  /** A version tab was pressed. */
+  onRound: (at: number) => void;
+  access: AccessData;
+  agent: string;
+  notify: Notify;
+  /** Off while a dialog of the page is open. */
+  keys: boolean;
+  attempt: number;
+}) {
+  const { round, pick, newer, showNewer } = shown;
+  const post = view.posts[round];
+  const [drawn, setDrawn] = useState<{ postId: string; viewer: PostViewer }>();
+  const viewer = drawn && drawn.postId === post?.id ? drawn.viewer : null;
+  const questions = useQuestions({ view, postId: post?.id, viewer, agent, notify });
+  const [listed, setListed] = useState(false);
+  const spots = useMemo(() => spotsOf(questions.asked), [questions.asked]);
+  const go = (dir: 1 | -1) => (e: KeyboardEvent) => inReadingPane(e.target) && questions.step(dir);
+  useKeys(keys && !listed ? { "question-next": go(1), "question-prev": go(-1) } : {});
+  const spot = { questions, agent, access, posts: view.posts, notify, onList: () => setListed(true) };
+  return (
+    <>
+      <div className="cz-qtop">
+        {newer && (
+          <p className="cz-newer" role="status">
+            {newerLine(view.posts, newer)}
+            {" · "}
+            <button type="button" className="cz-link" onClick={showNewer}>
+              Show
+            </button>
+          </p>
+        )}
+        <QuestionBar key={post?.id} questions={questions} onList={() => setListed(true)} />
+      </div>
+      <RequestCards
+        view={view}
+        postId={post?.id}
+        onShowPost={pick}
+        access={access}
+        agent={agent}
+        notify={notify}
+        questions={questions}
+        top={spots
+          .filter((s) => !s.at)
+          .map((s) => (
+            <QuestionSpot key={s.key} spot={s} {...spot} />
+          ))}
+      />
+      <ArtifactBody
+        title={view.thread.title}
+        posts={view.posts}
+        replies={view.replies}
+        round={round}
+        onRound={onRound}
+        keys={keys && !listed}
+        attempt={attempt}
+        onViewer={(postId, v) => setDrawn(v ? { postId, viewer: v } : undefined)}
+      />
+      {viewer &&
+        spots.map((s) => {
+          const place = s.at && viewer.placeAfter(s.at.attachment, s.at.block);
+          return place && createPortal(<QuestionSpot spot={s} {...spot} />, place, s.key);
+        })}
+      {listed && (
+        <Suspense fallback={null}>
+          <QuestionsDialog questions={questions} posts={view.posts} postId={post?.id} onClose={() => setListed(false)} />
+        </Suspense>
+      )}
+    </>
+  );
+}

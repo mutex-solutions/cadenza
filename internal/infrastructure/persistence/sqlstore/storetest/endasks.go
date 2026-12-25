@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -40,28 +41,33 @@ type askWorld struct {
 	ends  *access.Service
 }
 
-// snapshots lets every agent read every artifact, and fails to copy any,
-// after running during.
-type snapshots struct {
-	sharing.Artifacts
-	during func()
-}
+// snapshots lets every agent and the owner read every artifact.
+type snapshots struct{ sharing.Artifacts }
 
 func (snapshots) AgentSnapshot(context.Context, library.Actor, string) (library.Snapshot, error) {
-	return library.Snapshot{Own: true, Version: 1}, nil
+	return library.Snapshot{Version: 1}, nil
 }
 
-func (a snapshots) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
-	if a.during != nil {
-		a.during()
-	}
-	return library.Snapshot{}, kernel.Unavailable("no copy today")
+func (snapshots) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
+	return library.Snapshot{Version: 1}, nil
 }
 
 // publicServer is a server in Public mode, where people send to each other.
-type publicServer struct{ sharing.Accounts }
+// Every send to an email fails once its request is claimed, after running
+// during.
+type publicServer struct {
+	sharing.Accounts
+	during func()
+}
 
 func (publicServer) Public() bool { return true }
+
+func (p publicServer) ByEmail(context.Context, string) (*account.Account, error) {
+	if p.during != nil {
+		p.during()
+	}
+	return nil, kernel.Unavailable("no copy today")
+}
 
 func newAskWorld(t *testing.T, s Store) askWorld {
 	t.Helper()
@@ -69,11 +75,11 @@ func newAskWorld(t *testing.T, s Store) askWorld {
 	p.Handle = "ana"
 	must(t, s.Sharing().SaveProfile(ctx, p))
 	svc := newRaceServices(s)
-	return askWorld{s: s, lib: libraryWith(s.Library(), svc), perms: svc.perms, ends: svc.access, share: shareWith(s, snapshots{})}
+	return askWorld{s: s, lib: libraryWith(s.Library(), svc), perms: svc.perms, ends: svc.access, share: shareWith(s, publicServer{})}
 }
 
-func shareWith(s Store, a snapshots) *sharing.Service {
-	return sharing.NewService(sharing.Deps{Store: s.Sharing(), Artifacts: a, Accounts: publicServer{},
+func shareWith(s Store, a publicServer) *sharing.Service {
+	return sharing.NewService(sharing.Deps{Store: s.Sharing(), Artifacts: snapshots{}, Accounts: a,
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 }
 
@@ -102,7 +108,7 @@ func canvases(t *testing.T, x askWorld, _ agentWork) []string {
 
 func shareRequest(t *testing.T, x askWorld, w agentWork) []string {
 	t.Helper()
-	out, err := x.share.AgentShare(ctx, w.a, w.thread, sharing.AgentShareInput{ToPerson: "@bao"})
+	out, err := x.share.AgentShare(ctx, w.a, w.thread, sharing.AgentShareInput{ToPerson: "bao@example.com"})
 	must(t, err)
 	return []string{out.RequestID}
 }
@@ -113,7 +119,7 @@ func accessRequest(decision string) func(*testing.T, askWorld, agentWork) []stri
 		t.Helper()
 		c := ownerCanvas(t, x.s, "Private")
 		v := permissiondomain.Viewer{Owner: owner, MachineID: w.a.MachineID, SessionID: w.a.SessionID}
-		_, err := x.perms.Request(ctx, v, permissiondomain.Artifact{ID: c.ID, Owner: owner, Author: permissiondomain.AuthorOwner}, "")
+		_, err := x.perms.Request(ctx, v, permissiondomain.Artifact{ID: c.ID, Owner: owner, Author: permissiondomain.AuthorOwner}, "", false)
 		must(t, err)
 		open, err := x.s.Permission().ListOpenRequests(ctx, owner, t0)
 		must(t, err)
@@ -178,20 +184,20 @@ func asks() []ask {
 		{"ask instead, with reasons", nothing, askWith(library.AskInput{Text: "next?", Replaces: "open", Why: "news", IfYes: "go", IfNo: "stop",
 			RetryID: "next"}), append([]kernel.Kind{kernel.KindConflict}, gone...)},
 		{"share", nothing, func(x askWorld, w agentWork, _ []string) error {
-			_, err := x.share.AgentShare(ctx, w.a, w.thread, sharing.AgentShareInput{ToPerson: "@bao"})
+			_, err := x.share.AgentShare(ctx, w.a, w.thread, sharing.AgentShareInput{ToPerson: "bao@example.com"})
 			return err
 		}, gone},
 		{"undo a denied share", func(t *testing.T, x askWorld, w agentWork) []string {
 			t.Helper()
 			ids := shareRequest(t, x, w)
-			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishDeny)
+			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishDeny, 0)
 			must(t, err)
 			return ids
 		}, func(x askWorld, _ agentWork, ids []string) error {
 			return x.share.UndoPublishDecision(ctx, owner, ids[0])
 		}, closed},
 		{"allow a share that fails", shareRequest, func(x askWorld, _ agentWork, ids []string) error {
-			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishAllow)
+			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishAllow, 1)
 			return err
 		}, []kernel.Kind{kernel.KindUnavailable, kernel.KindConflict}},
 		{"undo a denied read", accessRequest(permissiondomain.DecisionDeny), undoAccess, closed},
@@ -390,11 +396,11 @@ func failInsideEnd(t *testing.T, x askWorld, wait func()) {
 		close(removing)
 		wait()
 	}}, kernel.NewFakeClock(t0), eventlog.NewBus(0))
-	share := shareWith(x.s, snapshots{during: func() {
+	share := shareWith(x.s, publicServer{during: func() {
 		go func() { ended <- ends.RemoveMachine(ctx, owner, w.a.MachineID) }()
 		<-removing
 	}})
-	_, err := share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishAllow)
+	_, err := share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishAllow, 1)
 	must(t, <-ended)
 	if !kernel.Is(err, kernel.KindUnavailable) || deadlocked(err) {
 		t.Fatalf("the allow: %v", err)

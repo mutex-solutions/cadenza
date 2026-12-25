@@ -121,7 +121,7 @@ func (r *Report) AddCounter(in CounterInput, now time.Time) error {
 // Decide applies the operator's action. Restoring countered content before
 // the waiting period ends is refused: the reporter may still go to court.
 func (r *Report) Decide(action, note string, now time.Time) error {
-	if err := kernel.CheckText("note", note, maxDetails); err != nil {
+	if err := kernel.CheckChars("note", note, maxDetails); err != nil {
 		return err
 	}
 	next, err := r.next(action, now)

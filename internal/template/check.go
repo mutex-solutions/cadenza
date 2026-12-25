@@ -20,7 +20,7 @@ func checkBlock(c *checker, s Slot, v any) any {
 	if s.Max > 0 {
 		lim = s.Max
 	}
-	top := fmt.Sprintf("slot %q", s.Name)
+	top := s.place()
 	n := len(c.problems) + c.extra
 	var out any
 	switch s.Block {

@@ -5,10 +5,9 @@ import { Link } from "../../app/router.tsx";
 import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
-import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
-import { RecentList } from "./RecentList.tsx";
+import { GroupByMenu, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
@@ -58,13 +57,16 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
         {recent.showing ? (
           <RecentList compact q={state.filters.q} />
         ) : (
-          <SourceBands
-            compact
-            homeState={state}
-            currentId={currentId}
-            currentSource={currentSource}
-            home={<LibraryList state={state} compact currentId={currentSource ? undefined : currentId} />}
-          />
+          <>
+            <NewPill state={state} />
+            <SourceBands
+              compact
+              homeState={state}
+              currentId={currentId}
+              currentSource={currentSource}
+              home={(shut) => <LibraryList state={state} compact currentId={currentSource ? undefined : currentId} shut={shut} />}
+            />
+          </>
         )}
       </div>
     </aside>

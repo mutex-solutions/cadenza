@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
+import { AGENTS_ARCHIVE } from "@cadenza/app-state";
 import { useApp, errorText } from "../../context";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
+import { SheetItem } from "../../ui/SheetItem";
 import { DeleteAccountSheet } from "./DeleteAccountSheet";
 import { useLoadError } from "./settingsErrors";
 
@@ -15,12 +17,16 @@ const KEEP = [
   { value: "30", label: "30 days" },
 ] as const;
 
-/** Settings → Data: archive retention, Export everything and Delete account (never for the server's owner). */
+/** Settings → Data: archive retention, whose work agents may archive, Export everything and Delete account (never for the server's owner). */
 export function DataSection(props: { title: string; webUrl: string; role?: string }) {
   const { client } = useApp();
   const [days, setDays] = useState<string | null>(null);
+  // Undefined on a server from before agents could archive: then there is nothing to set.
+  const [others, setOthers] = useState<boolean>();
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  // One change at a time: of two on their way, the first could answer last and show what isn't saved.
+  const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const ownError = useLoadError("retention", loadError);
 
@@ -28,6 +34,7 @@ export function DataSection(props: { title: string; webUrl: string; role?: strin
     client.call("retention").then(
       (r) => {
         setDays(String(r.archived_days));
+        setOthers(r.agents_archive_others);
         setLoadError("");
       },
       (e: unknown) => setLoadError(errorText(e)),
@@ -37,12 +44,29 @@ export function DataSection(props: { title: string; webUrl: string; role?: strin
   async function keep(v: string) {
     const was = days;
     setDays(v);
+    setSaving(true);
     setError("");
     try {
       setDays(String((await client.call("retention-set", { body: { archived_days: Number(v) } })).archived_days));
     } catch (e) {
       setDays(was);
       setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function letAgents(on: boolean) {
+    setOthers(on);
+    setSaving(true);
+    setError("");
+    try {
+      setOthers((await client.call("retention-set", { body: { agents_archive_others: on } })).agents_archive_others);
+    } catch (e) {
+      setOthers(!on);
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -53,7 +77,27 @@ export function DataSection(props: { title: string; webUrl: string; role?: strin
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
-      <Segmented label="Keep archived artifacts" options={KEEP} value={value} onChange={(v) => void keep(v)} testID="retention" />
+      <Segmented
+        label="Keep archived artifacts"
+        options={KEEP}
+        value={value}
+        disabled={saving}
+        onChange={(v) => void keep(v)}
+        testID="retention"
+      />
+      {others === undefined ? null : (
+        <CellGroup style={{ marginTop: 10 }}>
+          <SheetItem
+            kind="switch"
+            label={AGENTS_ARCHIVE.label}
+            hint={AGENTS_ARCHIVE.hint}
+            checked={others}
+            disabled={saving}
+            testID="agents-archive"
+            onPress={() => void letAgents(!others)}
+          />
+        </CellGroup>
+      )}
       <CellGroup style={{ marginTop: 10 }}>
         <Cell
           title="Export everything"

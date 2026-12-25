@@ -35,7 +35,8 @@ export function rowStatus(item: LibraryItem, opts: RowStatusOptions): RowStatus 
   const req = opts.accessRequests?.find((r) => r.artifact_id === item.id && r.status === "open");
   if (req) {
     const who = opts.agentOfSession?.(req.session_id);
-    return { text: who ? `${agentLabel(who)} wants to read` : "An agent wants to read", needsYou: true, tone: "read" };
+    const verb = req.wants === "edit" ? "wants to edit" : "wants to read";
+    return { text: `${who ? agentLabel(who) : "An agent"} ${verb}`, needsYou: true, tone: "read" };
   }
   // "Working" on every open row says nothing; the time alone shows.
   const quiet = item.status === "active" || !agentAtWork(item);

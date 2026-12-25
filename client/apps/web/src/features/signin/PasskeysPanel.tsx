@@ -41,7 +41,7 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
   }, [client]);
   useEffect(() => {
     load();
-    // Set each time a passkey is added, here or from the banner above.
+    // Set each time a passkey is added, here or from the notice in the library.
     return passkeyUsedPref.subscribe(load);
   }, [load]);
   const add = usePasskeyAdder((c) => {

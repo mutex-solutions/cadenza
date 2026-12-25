@@ -20,5 +20,6 @@ test("an artifact posted while the app is open shows up", async ({ app, page }) 
   await app.gotoLibrary();
   await expect(page.getByText("Checkout redesign").first()).toBeVisible();
   await app.arrive("smoke-arrival", { session: "s5", title: "Smoke arrival", template: "release-notes", data: { version: "0.1.8" } });
-  await expect(page.getByText("Smoke arrival").first()).toBeVisible({ timeout: 15_000 });
+  await app.showNew();
+  await expect(page.getByText("Smoke arrival").first()).toBeVisible();
 });

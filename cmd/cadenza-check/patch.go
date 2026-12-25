@@ -59,13 +59,13 @@ func runPatch(args []string, out io.Writer) error {
 		return err
 	}
 	if len(broken) == 0 {
-		fmt.Fprintf(out, "patch: nothing since %.12s that phones with the %s build or a database could not take\n", base, first)
+		fmt.Fprintf(out, "patch: nothing since %.12s that phones with the %s build could not take\n", base, first)
 		return nil
 	}
 	for _, b := range broken {
 		fmt.Fprintln(out, "FAIL "+b)
 	}
-	fmt.Fprintln(out, "A patch release holds none of these: leave it on main for the next minor (RELEASING.md).")
+	fmt.Fprintln(out, "A patch release changes the native side only as a build of its own: set expo.runtimeVersion to its version (RELEASING.md).")
 	return errChecksFailed
 }
 

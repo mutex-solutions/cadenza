@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -23,15 +24,20 @@ type NewReport struct {
 // OnReport sets what tells the admins about a report once it is stored.
 func (s *Service) OnReport(f func(ctx context.Context, id string, by kernel.OwnerID)) { s.onReport = f }
 
+// maxReasons is how long an open report's reason grows as the same person
+// reports the same copy again with other reasons.
+const maxReasons = 3 * maxReason
+
 // FileReport records a report for the admins (the hook for blocking and
 // Report this page). It returns the report's id. Reporting the same copy
 // again while the first report is open returns that one and tells nobody,
-// unless the copy holds something else by now.
+// unless the copy holds something else by now; a reason the open report
+// doesn't have yet is added to it.
 func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) {
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
 	}
-	reporter := clip(in.Reporter, maxName)
+	reporter := kernel.ClipChars(strings.TrimSpace(in.Reporter), maxName)
 	if reporter == "" {
 		reporter = "a visitor"
 	}
@@ -47,9 +53,18 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 			// A copy sent to a person has that one recipient, so an open
 			// report about it is by the same person.
 			id, err := repo.OpenAccountReportOn(ctx, r.Kind, r.TargetRef, r.Snapshot)
-			if !kernel.Is(err, kernel.KindNotFound) {
-				first = id
+			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 				return err
+			}
+			if err == nil {
+				open, err := addReason(ctx, repo, id, r.Reason)
+				if err != nil {
+					return err
+				}
+				if open {
+					first = id
+					return nil
+				}
 			}
 		}
 		return repo.CreateAccountReport(ctx, r)
@@ -72,6 +87,23 @@ func cutSnapshot(text string) string {
 		return clip(text, MaxSnapshot)
 	}
 	return text
+}
+
+// addReason adds reason to the open report id unless it has it, up to
+// maxReasons. It answers false when an admin closed the report meanwhile.
+func addReason(ctx context.Context, repo Repo, id, reason string) (bool, error) {
+	rep, err := repo.GetAccountReport(ctx, id)
+	if err != nil || rep.Status != ReportOpen {
+		return false, err
+	}
+	// Reasons can hold empty lines themselves, so whole ones are compared.
+	if strings.Contains("\n\n"+rep.Reason+"\n\n", "\n\n"+reason+"\n\n") {
+		return true, nil
+	}
+	if reason == "" || len(rep.Reason)+len(reason)+2 > maxReasons {
+		return true, nil
+	}
+	return repo.SetAccountReportReason(ctx, id, rep.Reason+"\n\n"+reason)
 }
 
 // CountOpenReports is how many reports wait for an admin (for metrics and
@@ -109,16 +141,30 @@ func mayHandle(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report) e
 	if rep.AccountID != admin {
 		return nil
 	}
+	other, err := otherAdmin(ctx, r, admin)
+	if err == nil && other {
+		err = kernel.Forbidden("this report is about your own account").WithFix("another admin of this server handles it")
+	}
+	return err
+}
+
+// OtherAdmin reports whether the server has an admin besides this one who
+// can act.
+func (s *Service) OtherAdmin(ctx context.Context, admin kernel.OwnerID) (bool, error) {
+	return otherAdmin(ctx, s.d.Store, admin)
+}
+
+func otherAdmin(ctx context.Context, r Repo, admin kernel.OwnerID) (bool, error) {
 	all, err := r.ListAccounts(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, a := range all {
 		if a.ID != admin && a.Admin() && !a.Suspended() {
-			return kernel.Forbidden("this report is about your own account").WithFix("another admin of this server handles it")
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 // OpenReport shows one report with its snapshot and, while it is open, what
@@ -141,6 +187,9 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 		if rep, err = r.GetAccountReport(ctx, id); err != nil {
 			return err
 		}
+		if rep.HandledBy != admin && rep.Status != ReportOpen {
+			return kernel.Forbidden("another admin closed this report").WithFix("reload the list; only the admin who handled a report sees its snapshot")
+		}
 		if rep.HandledBy != admin {
 			return kernel.Forbidden("another admin is handling this report").WithFix("only the admin handling a report sees its snapshot")
 		}
@@ -154,7 +203,7 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 		return ReportView{}, err
 	}
 	view := ReportView{ReportSummary: summary(rep, names), Snapshot: rep.Snapshot}
-	if rep.Status == ReportOpen && s.d.Remover != nil {
+	if rep.Status == ReportOpen && s.d.Remover != nil && rep.TargetRef != "" {
 		view.CopyState, view.CopyNow, err = s.copySince(ctx, rep)
 	}
 	return view, err

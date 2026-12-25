@@ -22,3 +22,12 @@ func (s *Service) DescribeShared(ctx context.Context, recipient kernel.OwnerID, 
 	}
 	return library.EventInfo{Agent: from.Label(), Title: row.Copy.Content.Title}, nil
 }
+
+// PublishRequester is the agent session that made a publish or send request.
+func (s *Service) PublishRequester(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+	req, err := s.d.Store.GetPublishRequest(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	return req.SessionID, nil
+}

@@ -31,7 +31,7 @@ func newRowsFixture(t *testing.T) *rowsFixture {
 	_, err = f.Permission.AddGrant(ctx, f.owner, permission.GrantInput{ArtifactID: c.ArtifactID, Scope: permissiondomain.ScopeSession,
 		SubjectID: mac.SessionID})
 	must(t, err)
-	_, err = f.Library.RequestAccess(ctx, mac, up.ArtifactID, "to read it")
+	_, err = f.Library.RequestAccess(ctx, mac, up.ArtifactID, "to read it", false)
 	must(t, err)
 	f.postID, f.uploadID, f.canvasID = show.ThreadID, up.ArtifactID, c.ArtifactID
 	return f

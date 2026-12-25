@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   DraftConflict,
   draftConflictWords,
@@ -15,11 +15,13 @@ import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { draftPath, navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
+import "../ui/ui.css";
 import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { useReaders } from "./useReaders.ts";
-import { useDraft, type DraftStatus } from "./useDraft.ts";
+import { useDraft } from "./useDraft.ts";
+import type { DraftStatus } from "./useStartingDraft.ts";
 
 const tab: InFront = {
   now: () => document.visibilityState === "visible",
@@ -29,6 +31,7 @@ const tab: InFront = {
   },
 };
 
+const MODES = ["write", "preview"] as const;
 const CHOICES: DraftChoice[] = ["both", "mine", "theirs"];
 
 const STATUS: Record<DraftStatus, string> = {
@@ -39,26 +42,39 @@ const STATUS: Record<DraftStatus, string> = {
   saving: "Saving…",
   saved: "Draft saved. Agents see it only after you publish.",
   error: "Not saved —",
-  conflict: draftConflictWords.what,
+  conflict: "Not saved until you choose which text to keep.",
 };
 
 /** The canvas editor: an autosaved private draft, and Publish, which makes the next version agents can read. */
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
+  const { library, toaster, resolveFile } = useServices();
   const draft = useDraft(id, draftId);
   // Once it is a new canvas, it gets a new canvas's readers, not those of the one it began as.
   const { readers, confirm } = useReaders(draft.canvas);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
+  const top = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
   const { title, body } = draft.content;
   const ready = draft.status !== "loading" && draft.status !== "load-error";
-  const locked = !ready || draft.publishing;
-  const conflict = draft.status === "conflict";
+  const { question } = draft;
 
   useLayoutEffect(() => {
-    if (!id && ready) titleBox.current?.focus();
+    // A new canvas starts at its title; an edit starts at the top, so a phone's keyboard doesn't cover the text.
+    // Whoever is on Preview or Cancel by the time it has loaded stays there.
+    if (ready && !root.current?.contains(document.activeElement)) (id ? top : titleBox).current?.focus();
   }, [id, ready]);
+
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = { ArrowLeft: 0, Home: 0, ArrowRight: 1, End: 1 }[e.key];
+    if (at === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    setMode(MODES[at] ?? "write");
+    tabs.current?.querySelectorAll<HTMLElement>("[role=tab]")[at]?.focus();
+  };
 
   const apply = (f: (e: Edit) => Edit) => {
     const t = area.current;
@@ -74,6 +90,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const publish = useAction(async () => {
     await confirm();
     const out = await draft.publish();
+    library.returned(out.artifact_id);
     navigate(base + artifactPath(out.artifact_id));
   });
   const { told } = draft;
@@ -86,7 +103,6 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     await draft.flush().catch(() => undefined);
     leave();
   };
-  const { toaster, resolveFile } = useServices();
   const discard = useAction(async () => {
     try {
       await draft.discard();
@@ -104,25 +120,42 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     toaster.show(draftConflictWords.kept);
     navigate(base + draftPath(kept));
   });
+  // What is typed while a draft is being thrown away would go with it.
+  const locked = !ready || draft.publishing || discard.busy || choose.busy;
   const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;
 
   return (
-    <div className="cz-editor">
+    <div className="cz-editor" ref={root}>
       <header className="cz-art-nav">
         <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void close()}>
           Cancel
         </button>
-        <span className="cz-mid">{draft.canvas ? "Edit canvas" : "New canvas"}</span>
+        <span className="cz-mid" role="heading" aria-level={1} tabIndex={-1} ref={top}>
+          {draft.canvas ? "Edit canvas" : "New canvas"}
+        </span>
         <button
           type="button"
           className="cz-btn primary"
-          disabled={empty || publish.busy || locked || conflict}
+          disabled={empty || publish.busy || locked || !!question}
           onClick={() => void publish.run()}
         >
           Publish
         </button>
         {/* Beside the button, which stays in view: a long text puts everything under it off the screen. */}
         <ErrorText error={publish.error instanceof DraftConflict ? null : publish.error} />
+        {question && (
+          <div className="cz-ed-question">
+            <p aria-live="polite">{question}</p>
+            <div className="cz-ed-choices" role="group" aria-label={question}>
+              {CHOICES.map((c) => (
+                <Button key={c} disabled={choose.busy} onClick={() => void choose.run(c)}>
+                  {draftConflictWords[c]}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+        <ErrorText error={choose.error instanceof DraftConflict ? null : choose.error} />
       </header>
       <div className="cz-col">
         <input
@@ -134,13 +167,13 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           disabled={locked}
           onChange={(e) => draft.change({ title: e.target.value })}
         />
-        <div className="cz-rounds" role="tablist" aria-label="Write or preview">
-          <button type="button" role="tab" aria-selected={mode === "write"} onClick={() => setMode("write")}>
-            Write
-          </button>
-          <button type="button" role="tab" aria-selected={mode === "preview"} onClick={() => setMode("preview")}>
-            Preview
-          </button>
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its tabs take focus, one at a time */}
+        <div className="cz-rounds" role="tablist" aria-label="Write or preview" ref={tabs} onKeyDown={onTabKey}>
+          {MODES.map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={mode === m} tabIndex={mode === m ? 0 : -1} onClick={() => setMode(m)}>
+              {m === "write" ? "Write" : "Preview"}
+            </button>
+          ))}
         </div>
         {mode === "write" ? (
           <>
@@ -169,7 +202,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           <MarkdownPreview body={body} files={draft.content.files} resolveFile={resolveFile} />
         )}
         <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} disabled={locked} />
-        <p className={conflict ? "cz-hint cz-ed-conflict" : "cz-hint"} role="status">
+        <p className="cz-hint" role="status">
           {STATUS[draft.status]}
           {draft.status === "error" && (
             <>
@@ -187,21 +220,12 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
               </button>
             </>
           )}{" "}
-          {ready && !conflict && draft.hasDraft() && (
-            <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void discard.run()}>
+          {ready && !question && draft.hasDraft() && (
+            <button type="button" className="cz-link" disabled={locked} onClick={() => void discard.run()}>
               Discard draft
             </button>
           )}
         </p>
-        {conflict && (
-          <div className="cz-ed-choices" role="group" aria-label={draftConflictWords.what}>
-            {CHOICES.map((c) => (
-              <Button key={c} disabled={choose.busy} onClick={() => void choose.run(c)}>
-                {draftConflictWords[c]}
-              </Button>
-            ))}
-          </div>
-        )}
         {readers !== undefined && <p className="cz-hint">{readersLine(readers)}</p>}
         <ErrorText error={publish.error ? null : draft.error} />
       </div>

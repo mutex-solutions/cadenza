@@ -73,3 +73,101 @@ func TestOpenMarkdownOverMCP(t *testing.T) {
 		t.Fatalf("open with HTML: %s", out)
 	}
 }
+
+// A cloud agent asks to edit another agent's artifact over /mcp, gets the
+// version to build on once the owner allows it, and names it when it posts.
+func TestEditTogetherOverMCP(t *testing.T) {
+	e, srv, cloudKey := setup(t)
+	ctx := context.Background()
+	owner, _ := e.Owner(t)
+	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
+	data, _ := json.Marshal(map[string]string{"body": "one"})
+	show, err := e.Library.Show(ctx, author, library.ShowInput{Title: "Plan", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: library.NoteTemplate, Data: data}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := connect(t, srv.URL, cloudKey)
+	post := func(base int) (string, bool) {
+		args := map[string]any{"title": "Plan", "thread_id": show.ThreadID, "template": "note", "data": map[string]string{"body": "two"}}
+		if base > 0 {
+			args["base_version"] = base
+		}
+		return call(t, cs, "post", args)
+	}
+	out, isErr := call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "edit": true, "reason": "to add the costs"})
+	wantOut(t, "asking to edit", out, isErr, false, `"status":"waiting"`)
+	reqs, err := e.Permission.Requests(ctx, owner)
+	if err != nil || len(reqs.Requests) != 1 || reqs.Requests[0].Wants != spec.WantsEdit {
+		t.Fatalf("the owner's card: %+v, %v", reqs, err)
+	}
+	if err := e.Permission.DecideRequest(ctx, owner, reqs.Requests[0].ID, spec.DecisionAllowEdit); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "edit": true})
+	wantOut(t, "after Allow editing", out, isErr, false, `"status":"editable"`, `"can_edit":true`, `"version":1`)
+	out, isErr = post(0)
+	// It has opened it, and opening again would change nothing: the fix names the argument.
+	wantOut(t, "a version without its base", out, isErr, true, `call post again with "base_version": 1`)
+	if strings.Contains(out, "not opened") || strings.Contains(out, "CLI") {
+		t.Fatalf("a version without its base: %s", out)
+	}
+	out, isErr = post(1)
+	wantOut(t, "a version from version 1", out, isErr, false, `"version":2`)
+	v, err := e.Library.ThreadView(ctx, owner, show.ThreadID)
+	if err != nil || len(v.Posts) != 2 || v.Posts[1].BaseVersion != 1 || v.Posts[1].MadeBy.Machine != "cloud-1" {
+		t.Fatalf("the versions: %+v, %v", v.Posts, err)
+	}
+}
+
+// wantOut fails unless a tool call ended as an error or not, as wanted, with
+// every part in what it said.
+func wantOut(t *testing.T, what, out string, isErr, wantErr bool, parts ...string) {
+	t.Helper()
+	if isErr != wantErr {
+		t.Fatalf("%s: error %v: %s", what, isErr, out)
+	}
+	for _, p := range parts {
+		if !strings.Contains(out, p) {
+			t.Fatalf("%s: no %s in %s", what, p, out)
+		}
+	}
+}
+
+// With "Each other's work too", an agent over MCP adds a version to work it
+// can read without asking; before, it is refused and told how to ask.
+func TestEachOthersWorkOverMCP(t *testing.T) {
+	e, srv, cloudKey := setup(t)
+	ctx := context.Background()
+	owner, _ := e.Owner(t)
+	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
+	data, _ := json.Marshal(map[string]string{"body": "one"})
+	show, err := e.Library.Show(ctx, author, library.ShowInput{Title: "Plan", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: library.NoteTemplate, Data: data}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Permission.SetLevel(ctx, owner, spec.LevelAllAgents); err != nil {
+		t.Fatal(err)
+	}
+	cs := connect(t, srv.URL, cloudKey)
+	post := func() (string, bool) {
+		return call(t, cs, "post", map[string]any{"title": "Plan", "thread_id": show.ThreadID, "template": "note",
+			"data": map[string]string{"body": "two"}, "base_version": 1})
+	}
+	out, isErr := post()
+	wantOut(t, "only their own work", out, isErr, true, `call open with "artifact": "`+show.ThreadID+`", "edit": true, "reason": "…"`)
+	if strings.Contains(out, "cadenza open") || strings.Contains(out, "CLI") {
+		t.Fatalf("a hint an agent with no CLI can't follow: %s", out)
+	}
+	if _, err := e.Permission.SetAgentsEdit(ctx, owner, spec.AgentsEditEachOther); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "edit": true})
+	wantOut(t, "asking to edit", out, isErr, false, `"status":"editable"`, `"can_edit":true`)
+	out, isErr = post()
+	wantOut(t, "its version", out, isErr, false, `"version":2`)
+	if reqs, err := e.Permission.Requests(ctx, owner); err != nil || len(reqs.Requests) != 0 {
+		t.Fatalf("cards waiting: %+v, %v", reqs, err)
+	}
+}

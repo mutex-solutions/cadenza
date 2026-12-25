@@ -4,11 +4,16 @@ import { agentInitials, type LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { agentColor, MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { FoldHeading } from "./FoldHeading";
+import { WaitsText, waitsLabel } from "./WaitsText";
 
-type Heading = Exclude<LibraryRow, { kind: "item" }>;
+type Heading = Extract<LibraryRow, { kind: "starred" | "band" | "group" | "session" }>;
 
-/** The headings between groups (★ Starred, sources, clients, sessions); the dots are hidden from screen readers. */
-export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) => void }) {
+/**
+ * The headings between groups (★ Starred, sources, clients, sessions); the dots are hidden from screen readers.
+ * With onFold a tap folds or opens a group, or an old session.
+ */
+export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) => void; onFold?: () => void }) {
   const { colors } = useTheme();
   const r = props.row;
   if (r.kind === "starred") {
@@ -40,8 +45,17 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
   }
   if (r.kind === "group") {
     const [state, ...rest] = r.detail.split(" · ");
+    // A computer says how many sessions it has; other groups how many artifacts.
+    const waits = r.waits && { ...r.waits, total: r.online === undefined ? r.waits.total : 0 };
+    const words = waits ? waitsLabel(waits) : "";
     return (
-      <View style={styles.mach} accessible accessibilityRole="header" accessibilityLabel={r.detail ? `${r.title}, ${r.detail}` : r.title}>
+      <FoldHeading
+        testID={`group-${r.key}`}
+        style={styles.mach}
+        label={[r.title, r.detail, words].filter(Boolean).join(", ")}
+        open={!r.folded}
+        onPress={props.onFold}
+      >
         {r.online === undefined ? null : (
           <View
             style={[
@@ -52,40 +66,51 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
             ]}
           />
         )}
-        <Text style={[styles.h2, styles.shrink, { color: colors.text }]} numberOfLines={1}>
-          <Text style={r.online === undefined ? styles.yours : null}>{r.title}</Text>
-          {r.detail ? (
-            <Text style={[styles.detail, { color: colors.muted }]}>
-              {"  "}
-              {r.online ? <Text style={{ color: colors.good, fontWeight: "600" }}>{state}</Text> : state}
-              {rest.length ? ` · ${rest.join(" · ")}` : ""}
-            </Text>
-          ) : null}
-        </Text>
-      </View>
+        <View style={styles.words}>
+          {/* No line limit: the number of sessions at its end is never cut off. */}
+          <Text style={[styles.h2, { color: colors.text }]}>
+            <Text style={r.online === undefined ? styles.yours : null}>{r.title}</Text>
+            {r.detail ? (
+              <Text style={[styles.detail, { color: colors.muted }]}>
+                {"  "}
+                {r.online ? <Text style={{ color: colors.good, fontWeight: "600" }}>{state}</Text> : state}
+                {rest.length ? ` · ${rest.join(" · ")}` : ""}
+              </Text>
+            ) : null}
+          </Text>
+          {waits ? <WaitsText waits={waits} /> : null}
+        </View>
+      </FoldHeading>
     );
   }
   const tint = agentColor(colors, r.agentId);
+  const old = r.open !== undefined;
   return (
-    <View
-      style={styles.sess}
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={[r.agent, r.repo, r.when].filter(Boolean).join(", ")}
+    <FoldHeading
+      testID={`session-${r.key}`}
+      style={[styles.sess, old && styles.old]}
+      label={[r.agent, r.repo, r.when, r.waits ? waitsLabel(r.waits) : ""].filter(Boolean).join(", ")}
+      open={r.open}
+      onPress={old ? props.onFold : undefined}
     >
       <View style={[styles.badge, { backgroundColor: `${tint}24` }]}>
         <Text style={[styles.badgeText, { color: tint }]}>{agentInitials(r.agentId)}</Text>
       </View>
-      <Text style={[styles.agent, { color: colors.text }]} numberOfLines={1}>
-        {r.agent}
-      </Text>
-      <Text style={[styles.repo, { color: colors.text2 }]} numberOfLines={1}>
-        {r.repo}
-      </Text>
-      <Text style={[styles.when, { color: colors.muted }]} numberOfLines={1}>
-        {[r.short, r.when].filter(Boolean).join(" · ")}
-      </Text>
-    </View>
+      <View style={styles.words}>
+        <View style={styles.who}>
+          <Text style={[styles.agent, { color: colors.text }]} numberOfLines={1}>
+            {r.agent}
+          </Text>
+          <Text style={[styles.repo, { color: colors.text2 }]} numberOfLines={1}>
+            {r.repo}
+          </Text>
+          <Text style={[styles.when, { color: colors.muted }]} numberOfLines={1}>
+            {[r.short, r.when].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        {r.waits ? <WaitsText waits={r.waits} /> : null}
+      </View>
+    </FoldHeading>
   );
 }
 
@@ -100,6 +125,9 @@ const styles = StyleSheet.create({
   signInHit: { minHeight: 44, justifyContent: "center", marginLeft: "auto" },
   signIn: { fontFamily: MONO, fontSize: 14, fontWeight: "700" },
   sess: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 6, paddingBottom: 8, paddingHorizontal: 18 },
+  old: { paddingVertical: 6 },
+  words: { flex: 1, minWidth: 0 },
+  who: { flexDirection: "row", alignItems: "center", gap: 8 },
   badge: { width: 30, height: 22, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   badgeText: { fontFamily: MONO, fontSize: 11, fontWeight: "700" },
   agent: { fontFamily: MONO, fontSize: 15, fontWeight: "600", flexShrink: 0 },

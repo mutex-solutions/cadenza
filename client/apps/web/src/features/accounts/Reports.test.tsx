@@ -42,6 +42,17 @@ describe("Reports", () => {
     expect(await screen.findByText("None open")).toBeTruthy();
   });
 
+  it("says nothing about the copy since when the server doesn't say", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap" } }),
+    });
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("snap")).toBeTruthy();
+    expect(screen.queryByText(/The copy is|after the report/)).toBeNull();
+  });
+
   it("asks before removing the page, and keeps the error if it fails", async () => {
     let calls = 0;
     const { services, f } = makeServices({

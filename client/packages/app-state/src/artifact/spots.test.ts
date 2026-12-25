@@ -42,6 +42,31 @@ describe("spots", () => {
     expect(describeSpot({ attachment: 0, block: "other", quote: "a".repeat(50) })).toBe(`“${"a".repeat(40)}…” in other`);
     expect(describeSpot({ attachment: 3 })).toBe("attachment 4");
   });
+  it("names the page of a part in a paged version", () => {
+    const paged = {
+      attachments: [
+        {
+          index: 0,
+          template: "@pages",
+          data: {
+            slots: [
+              { name: "intro", label: "Review" },
+              { name: "rules", label: "Sharing / Link rules", heading: "Link rules" },
+            ],
+            pages: [
+              { id: "start", title: "Review", slots: ["intro"] },
+              { id: "sharing", title: "Sharing", slots: ["rules"] },
+            ],
+          },
+        },
+      ],
+    } as unknown as PostView;
+    expect(postParts(paged).map((p) => p.label)).toEqual(["Page Review", "Link rules, page Sharing"]);
+    expect(describeSpot({ attachment: 0, block: "rules" }, paged)).toBe("Link rules, page Sharing");
+    expect(describeSpot({ attachment: 0, block: "rules", quote: "A fixed link" }, paged)).toBe(
+      "“A fixed link” in Link rules, page Sharing",
+    );
+  });
   it("lists the parts a request for changes can name", () => {
     expect(postParts(post)).toEqual([
       { key: "0:fix", label: "Fix", spot: { attachment: 0, block: "fix" } },

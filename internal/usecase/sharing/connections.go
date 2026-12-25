@@ -5,8 +5,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -26,6 +28,9 @@ const (
 	ConnExpired   = "expired"
 	// connApproving is a request being confirmed right now; polls see pending.
 	connApproving = "approving"
+	// connUnfinished is a connection A started that can't finish: the source
+	// gave its key in an answer that never arrived, or forgot the request.
+	connUnfinished = "unfinished"
 )
 
 // connRequest is a request B holds for A.
@@ -47,6 +52,9 @@ type connStart struct {
 	name              string
 	expires           time.Time
 	status, hostID    string
+	// asking is set while one check asks the source: the key comes once, so
+	// a second check at the same moment waits for the first one's answer.
+	asking bool
 }
 
 type connections struct {
@@ -79,7 +87,7 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 			WithFix("connect a Public server, such as Cadenza Hosted")
 	}
 	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 120 {
+	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return ConnectionRequestOutput{}, kernel.Invalid("the server's name must be 1-120 characters")
 	}
 	secret := kernel.NewSecret("")
@@ -171,7 +179,8 @@ func (s *Service) ApproveConnection(ctx context.Context, owner kernel.OwnerID, a
 	}
 	r.status = connApproving
 	c.mu.Unlock()
-	key, err := s.AddHostKey(ctx, owner, r.name)
+	// A server's name may be longer than a key's label, which can be renamed.
+	key, err := s.AddHostKey(ctx, owner, kernel.ClipChars(r.name, sharingdomain.MaxHostKeyLabel))
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err != nil {
@@ -261,16 +270,38 @@ func (s *Service) ConnectionStatus(ctx context.Context, owner kernel.OwnerID, id
 	if st.status == ConnPending && s.d.Clock.Now().After(st.expires) {
 		st.status = ConnExpired
 	}
-	if st.status != ConnPending {
+	if st.status == connUnfinished {
+		c.mu.Unlock()
+		return StartConnectionOutput{}, errUnfinished(st.name)
+	}
+	if st.status != ConnPending || st.asking {
 		v := st.view()
 		c.mu.Unlock()
 		return v, nil
 	}
+	st.asking = true
 	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		st.asking = false
+		c.mu.Unlock()
+	}()
 	poll, err := s.d.Connector.PollConnection(ctx, st.apiURL, st.requestID, st.secret)
+	if kernel.Is(err, kernel.KindNotFound) || err == nil && poll.Status == ConnConnected && poll.Token == "" {
+		c.mu.Lock()
+		st.status = connUnfinished
+		c.mu.Unlock()
+		return StartConnectionOutput{}, errUnfinished(st.name)
+	}
 	if err != nil {
 		return StartConnectionOutput{}, err
 	}
+	return s.answered(ctx, owner, st, poll)
+}
+
+// answered records what the source said of a connection A started.
+func (s *Service) answered(ctx context.Context, owner kernel.OwnerID, st *connStart, poll ConnectionPollOutput) (StartConnectionOutput, error) {
+	c := s.conns()
 	switch poll.Status {
 	case ConnConnected:
 		h, err := s.AddHost(ctx, owner, ShareHostInput{Name: st.name, URL: st.apiURL, Key: poll.Token})
@@ -291,6 +322,12 @@ func (s *Service) ConnectionStatus(ctx context.Context, owner kernel.OwnerID, id
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return st.view(), nil
+}
+
+// errUnfinished ends a connection that can't finish, in words about what to
+// do: people never see keys or request numbers.
+func errUnfinished(name string) error {
+	return kernel.Conflict("connecting to %s did not finish", name).WithFix("start connecting again")
 }
 
 func (st *connStart) view() StartConnectionOutput {

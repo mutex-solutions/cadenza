@@ -40,3 +40,9 @@ export function signedOutOfAll(allLibs: SourceLibrary[], configured: number): So
 export function listedRows(rows: LibraryRow[], filter: LibraryFilter): LibraryRow[] {
   return isFiltering(filter) && !rows.some((r) => r.kind === "item") ? [] : rows;
 }
+
+/** Needs you is on and the last one was answered: said above the rows that stay as Done. Only when every source could tell. */
+export function nothingNeedsYou(libs: readonly SourceLibrary[], filter: LibraryFilter): boolean {
+  const live = libs.filter((l) => l.signedIn);
+  return filter.need && live.length > 0 && live.every((l) => l.reachable && l.counts?.needs_you === 0);
+}

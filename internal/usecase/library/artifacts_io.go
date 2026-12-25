@@ -95,7 +95,8 @@ type PublishDraftInput struct {
 	Revision int64
 	// BaseVersion is the published version the person's text was made from:
 	// when the canvas has another one by now, nothing is published. 0 when
-	// the app doesn't say: then that is not checked.
+	// the app doesn't say: then the draft's own counts, and without that
+	// nothing is published when a version was added since the draft was begun.
 	BaseVersion int
 	// ClientID is the phone or browser that publishes, "" when not known.
 	ClientID string

@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -148,4 +149,26 @@ func TestSetupNeedsTheCurrentTermsWhenTheServerHasThem(t *testing.T) {
 	if got, _, _ := svc.AcceptedTerms(context.Background(), legal.OwnerSubject); got != "2026-12" {
 		t.Fatalf("accepted terms = %q", got)
 	}
+}
+
+// A report about an admin's own page is decided by another admin.
+func TestAnAdminDoesNotDecideAboutTheirOwnPage(t *testing.T) {
+	h := newHarness(t)
+	id, owner := h.Public(t)
+	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Slug = "abc"
+	if err := h.Store.Sharing().CreateCopy(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	var rep spec.ReportOutput
+	h.mustCall(t, "POST", "/api/v1/reports", "", phishing(), &rep)
+	_, admin := h.Member(t, "mai@acme.dev", account.RoleAdmin)
+	decide := "/api/v1/reports/" + rep.ID + "/decide"
+	if code, e := h.call(t, "POST", decide, owner, spec.DecideReportInput{Action: spec.ActionReject}, nil); code != 403 || e.Fix == "" {
+		t.Fatalf("the page's own admin decided: %d %+v", code, e)
+	}
+	h.mustCall(t, "POST", decide, admin, spec.DecideReportInput{Action: spec.ActionDisable}, nil)
 }

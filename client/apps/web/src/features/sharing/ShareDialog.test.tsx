@@ -7,7 +7,7 @@ import { ShareDialog } from "./ShareDialog.tsx";
 
 const hosted = host({ id: "h1", name: "This server", url: "https://cadenza.mutex.solutions" });
 
-function open(routes: Routes, props: { version?: number; latest?: number } = {}) {
+function open(routes: Routes, props: { version?: number; latest?: number; note?: string } = {}) {
   const made = makeServices({
     "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
     "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [] } }),
@@ -30,6 +30,11 @@ describe("ShareDialog", () => {
     expect(screen.getByRole("heading", { name: "Send to a person" })).toBeTruthy();
     expect(screen.queryByText(/This server/)).toBeNull();
     expect(screen.queryByText(/Sharing version/)).toBeNull();
+  });
+
+  it("says that every page is shared when the version has pages", () => {
+    open({}, { note: "All 9 pages are shared, also folded parts." });
+    expect(screen.getByText("All 9 pages are shared, also folded parts.")).toBeTruthy();
   });
 
   it("doesn't say which version when there is only one", () => {
@@ -83,6 +88,17 @@ describe("ShareDialog", () => {
     expect(await screen.findByText("version 1 · 2 versions behind")).toBeTruthy();
     const acts = screen.getByRole("button", { name: "Update to version 3" }).parentElement as HTMLElement;
     expect(within(acts).getByRole("button", { name: "Remove link" })).toBeTruthy();
+  });
+
+  it("lets a link its source never confirmed be shared again, as its card says", async () => {
+    const { f } = open({
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [hosted] } }),
+      "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [sent({ link: "", state: "unconfirmed" })] } }),
+      "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }),
+    });
+    expect(await screen.findByText(/Share it again to finish it, or remove it\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /share again|create link/i }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1));
   });
 
   it("refreshes an open Share window when a copy is removed elsewhere", async () => {

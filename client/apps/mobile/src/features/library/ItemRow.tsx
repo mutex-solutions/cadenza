@@ -1,9 +1,21 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { accessLabel, agentLabel, rowAccessibleLabel, rowNeed, rowStatus, rowWhat, shortAgo, type RowItem } from "@cadenza/app-state";
+import {
+  accessLabel,
+  agentLabel,
+  archivedLine,
+  rowAccessibleLabel,
+  rowNeed,
+  rowStatus,
+  rowWhat,
+  shortAgo,
+  type RowItem,
+} from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
+import { ArchivedLine } from "../../ui/ArchivedLine";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { haptics } from "../../native/haptics";
 import { useShape } from "../../ui/shape";
@@ -15,6 +27,8 @@ export interface RowPlace {
   last: boolean;
 }
 
+const DONE: ReturnType<typeof rowStatus> = { text: S.library.done, needsYou: false, tone: "done" };
+
 /** One artifact in the library; tap opens it, long-press opens its menu. */
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
@@ -24,12 +38,16 @@ export const ItemRow = memo(function ItemRow(props: {
   selected?: boolean;
   /** What the new dot says to a screen reader; empty when there is no dot. */
   newLabel?: string;
+  /** Answered while Needs you is on: it keeps its place, says Done, and still opens. */
+  done?: boolean;
   place: RowPlace;
   now: number;
   /** The row's source's kept thumbnails, so its picture shows without the source. */
   thumbs?: ThumbKeeper;
   onOpen: (item: LibraryItem) => void;
   onMenu: (item: LibraryItem) => void;
+  /** Brings back what an agent archived. */
+  onRestore?: (item: LibraryItem) => void;
 }) {
   const { colors } = useTheme();
   const { item, place } = props;
@@ -37,8 +55,8 @@ export const ItemRow = memo(function ItemRow(props: {
   const r = shape.groupRadius;
   const row = item as RowItem;
   // What waits for you, in the web's words (wants to read / publish too), else the thread's state.
-  const need = rowNeed(row);
-  const base = rowStatus(item, { showAgent: true });
+  const need = props.done ? undefined : rowNeed(row);
+  const base = props.done ? DONE : rowStatus(item, { showAgent: true });
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
   const what = rowWhat(row);
@@ -144,6 +162,16 @@ export const ItemRow = memo(function ItemRow(props: {
         </View>
         <Thumb item={item} thumbs={props.thumbs} />
       </Pressable>
+      {item.archived_by && props.onRestore ? (
+        <View style={styles.archived}>
+          <ArchivedLine
+            text={archivedLine(item.archived_by, props.now)}
+            title={item.title || "Untitled"}
+            onRestore={() => props.onRestore?.(item)}
+            testID={`archived-${item.id}`}
+          />
+        </View>
+      ) : null}
       {place.last ? null : <DashedLine color={colors.line} />}
     </View>
   );
@@ -182,6 +210,7 @@ const styles = StyleSheet.create({
   when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
   acc: { flexShrink: 1 },
   pubm: { marginTop: 3 },
+  archived: { paddingHorizontal: 14, paddingBottom: 10 },
   ruled: { borderLeftWidth: 0, borderRightWidth: 0, marginHorizontal: 16 },
   shadow: { shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 1 },
   dashClip: { height: 1, overflow: "hidden", marginLeft: 14 },

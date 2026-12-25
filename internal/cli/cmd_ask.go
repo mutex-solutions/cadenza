@@ -44,7 +44,11 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	}
 	in := spec.AskInput{ThreadID: artifact, PostID: about, Why: media.Redact(f.str("why")), IfYes: media.Redact(f.str("if-yes")), IfNo: media.Redact(f.str("if-no")), Text: media.Redact(text), Choices: media.RedactAll(f.all("choice")),
 		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: media.Redact(f.str("notify-title")), NewThread: f.bool("new"),
-		Title: media.Redact(f.str("title")), Review: f.bool("review"), RetryID: f.str("retry-id")}
+		Title: media.Redact(f.str("title")), Review: f.bool("review"), RetryID: f.str("retry-id"),
+		At: f.str("at"), Recommend: media.Redact(f.str("recommend")), Reason: media.Redact(f.str("reason")), Proposal: media.Redact(f.str("proposal"))}
+	if err := c.canAskThis(ctx, in); err != nil {
+		return err
+	}
 	if in.RetryID == "" {
 		in.RetryID = retryID(c.sess.ID, "ask", in)
 	}
@@ -52,7 +56,16 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	if err := c.call(ctx, "ask", nil, nil, in, &out); err != nil {
 		return err
 	}
-	return a.print(map[string]string{"question": out.QuestionID, "thread": out.ThreadID, "url": out.URL, "next": waitNext(out.QuestionID)})
+	return a.print(asked{Question: out.QuestionID, Thread: out.ThreadID, URL: out.URL, Warnings: out.Warnings, Next: waitNext(out.QuestionID)})
+}
+
+// asked is what `cadenza ask` prints.
+type asked struct {
+	Question string   `json:"question"`
+	Thread   string   `json:"thread"`
+	URL      string   `json:"url"`
+	Warnings []string `json:"warnings,omitempty"`
+	Next     string   `json:"next"`
 }
 
 // checkRetryID refuses an ask's own --retry-id that looks like one made
@@ -72,12 +85,13 @@ func checkRetryID(id string) error {
 const serverWait = 25 * time.Second
 
 // Retry backoff for a poll that failed with a transient error, such as a
-// server restart. Consecutive failures are capped so a long wait cannot hang
-// forever while a server stays unreachable.
+// server restart or a proxy's 502, 503 or 504 meanwhile. An update can take a
+// few minutes, so the capped number of failures adds up to about five; after
+// that the server counts as unreachable.
 const (
 	waitRetryInitial = time.Second
 	waitRetryMax     = 30 * time.Second
-	waitMaxFailures  = 5
+	waitMaxFailures  = 15
 )
 
 // pollRetry tracks consecutive transient failures of one wait loop.
@@ -107,7 +121,7 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 	}
 	if !r.told {
 		r.told = true
-		fmt.Fprintf(a.errText(), "cadenza: %s failed: %v; retrying\n", what, err)
+		a.notice(fmt.Sprintf("%s failed: %v; retrying", what, err))
 	}
 	if limited {
 		left := time.Until(deadline)
@@ -147,16 +161,22 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	if len(f.pos) != 1 {
 		return kernel.Invalid("wait needs one question or request id").WithFix("cadenza wait q_… [--timeout 10m]")
 	}
+	if err := waitable(f.pos[0]); err != nil {
+		return err
+	}
 	limit, forever, err := parseTimeout(f.str("timeout"))
 	if err != nil {
 		return err
 	}
-	c, err := a.agentClient(ctx, f)
+	c, limit, err := a.waitClient(ctx, f, limit, forever)
 	if err != nil {
 		return err
 	}
 	if strings.HasPrefix(f.pos[0], spec.PublishRequestPrefix) {
 		return a.waitShared(ctx, c, f.pos[0], limit, forever)
+	}
+	if isPost(f.pos[0]) {
+		return a.waitPost(ctx, c, f.pos[0], limit, forever)
 	}
 	out, err := c.waitAnswer(ctx, f.pos[0], limit, forever)
 	if err != nil {
@@ -165,12 +185,53 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	switch out.Status {
 	case spec.QuestionAnswered:
 		return a.exit(out, spec.ExitAnswered)
-	case spec.QuestionDismissed:
+	case spec.QuestionDismissed, spec.QuestionWithdrawn:
 		return a.exit(out, spec.ExitDismissed)
 	case spec.QuestionReplaced:
-		return a.exit(out, spec.ExitReplaced)
+		return a.exit(replaced{WaitOutput: out, Next: replacedNext(out.ReplacedBy)}, spec.ExitReplaced)
 	}
 	return a.exit(out, spec.ExitStillOpen)
+}
+
+// waitable refuses an id wait can't take, saying what does wait for it.
+func waitable(id string) error {
+	if strings.HasPrefix(id, "ar_") {
+		return kernel.Invalid("%s is a request to read an artifact; wait takes a question (q_…) or a share request (pr_…)", id).
+			WithFix("run `cadenza open <artifact id> --wait`: it waits for your human, then prints the artifact")
+	}
+	return nil
+}
+
+// replaced is what wait prints for a question that was replaced.
+type replaced struct {
+	spec.WaitOutput
+	Next string `json:"next,omitempty"`
+}
+
+// replacedNext says what to do when a new version, not a new question,
+// replaced a review: nothing waits for an answer any more.
+func replacedNext(by string) string {
+	if !strings.HasPrefix(by, "p_") {
+		return ""
+	}
+	return "a newer version (" + by + ") without --review closed this review, so nobody will answer it; " +
+		"post the next version with --review to ask for your human's OK again"
+}
+
+// waitClient is agentClient for a wait: a session without a key gets one also
+// from a server that is restarting. It returns what is left of limit.
+func (a *App) waitClient(ctx context.Context, f *flags, limit time.Duration, forever bool) (*client, time.Duration, error) {
+	deadline := time.Now().Add(limit)
+	retry := pollRetry{delay: waitRetryInitial}
+	for {
+		c, err := a.agentClient(ctx, f)
+		if err == nil {
+			return c, max(time.Until(deadline), 0), nil
+		}
+		if rerr := retry.fail(ctx, a, "connecting", err, deadline, !forever); rerr != nil {
+			return nil, 0, rerr
+		}
+	}
 }
 
 // waitAnswer waits until question id is no longer open, or limit passes
@@ -179,15 +240,13 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 // backoff instead of ending the wait.
 func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration, forever bool) (spec.WaitOutput, error) {
 	deadline := time.Now().Add(limit)
-	retry := pollRetry{delay: waitRetryInitial}
+	retry, picking := pollRetry{delay: waitRetryInitial}, pollRetry{delay: waitRetryInitial}
+	var got pickedUp
 	refused, reread := "", false
 	for {
 		hold := serverWait
 		if !forever {
-			hold = min(hold, time.Until(deadline))
-		}
-		if hold < 0 {
-			hold = 0
+			hold = min(hold, max(time.Until(deadline), 0))
 		}
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
@@ -197,12 +256,18 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			}
 			continue
 		}
-		retry.ok()
 		if out.Status != spec.QuestionOpen {
 			if out.Answer == nil {
 				return out, nil
 			}
-			err := c.deliverAnswer(ctx, out.Answer)
+			err := c.deliverAnswer(ctx, out.Answer, &got)
+			if kernel.Is(err, kernel.KindUnavailable) {
+				// Not picked up, so the next poll gives the answer again.
+				if rerr := picking.fail(ctx, c.a, "picking up the answer", err, deadline, !forever); rerr != nil {
+					return out, rerr
+				}
+				continue
+			}
 			if !kernel.Is(err, kernel.KindNotFound) {
 				return out, err
 			}
@@ -222,8 +287,31 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			}
 			out = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}
 		}
+		retry.ok()
+		picking.ok()
 		if !forever && !time.Now().Before(deadline) {
 			return out, nil
+		}
+	}
+}
+
+// pickedUp is what a wait has saved of an answer it could not acknowledge
+// yet, so that trying again doesn't download it again.
+type pickedUp struct {
+	id    string
+	files []spec.ResponseFile
+	done  bool // every file is saved, or can't be
+}
+
+// restore puts what is saved into ans, the same answer read again.
+func (p *pickedUp) restore(ans *spec.Response) {
+	if p.id != ans.ID || len(p.files) != len(ans.Files) {
+		*p = pickedUp{id: ans.ID}
+		return
+	}
+	for i, f := range p.files {
+		if p.done || f.Path != "" {
+			ans.Files[i] = f
 		}
 	}
 }
@@ -231,13 +319,20 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 // deliverAnswer saves the answer's files, then acknowledges it, so
 // `responses` does not repeat it and the apps show it as delivered. A local
 // write failure is warned about and still acknowledged; a transient download
-// failure leaves the answer unacknowledged so it can be retried.
-func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response) error {
-	if err := c.a.saveResponseFiles(ctx, ans); err != nil {
+// failure leaves the answer unacknowledged so it can be retried. got keeps
+// what is saved for that retry.
+func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response, got *pickedUp) error {
+	got.restore(ans)
+	if !got.done {
+		err := c.a.saveResponseFiles(ctx, ans)
+		got.files = ans.Files
 		if kernel.Is(err, kernel.KindUnavailable) {
 			return err
 		}
-		c.a.warnResponseSave(err)
+		if err != nil {
+			c.a.warnResponseSave(err)
+		}
+		got.done = true
 	}
 	return c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: []string{ans.ID}}, nil)
 }
@@ -250,7 +345,7 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 }
 
 func (a *App) warnResponseSave(err error) {
-	fmt.Fprintf(a.Stderr, "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
+	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain

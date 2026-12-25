@@ -199,14 +199,15 @@ func TestReportShared(t *testing.T) {
 	told := 0
 	f.Accounts.OnReport(func(context.Context, string, kernel.OwnerID) { told++ })
 	must(t, f.Sharing.ReportShared(ctx, f.chi, id, " rude "))
-	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again")) // adds nothing while the first is open
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again")) // no second report while the first is open
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again"))
 	if told != 1 {
 		t.Fatalf("the admins were told %d times about one copy", told)
 	}
 	reports, err := f.Accounts.Reports(ctx)
 	must(t, err)
 	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportCopy ||
-		reports.Reports[0].Reason != "Reported by the person it was sent to: rude" {
+		reports.Reports[0].Reason != "Reported by the person it was sent to: rude\n\nReported by the person it was sent to: again" {
 		t.Fatalf("reports %+v", reports)
 	}
 	if got := f.shared(t, f.chi); len(got) != 1 || got[0].State != sharingdomain.ShareAccepted {
@@ -219,8 +220,8 @@ func TestReportShared(t *testing.T) {
 	}
 	open, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)
-	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") {
-		t.Fatalf("snapshot %q", open.Snapshot)
+	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopySame {
+		t.Fatalf("snapshot %q, copy %q", open.Snapshot, open.CopyState)
 	}
 
 	// A copy that holds something else by now is news to the admins.
@@ -232,5 +233,18 @@ func TestReportShared(t *testing.T) {
 	must(t, f.Sharing.ReportShared(ctx, f.chi, id, ""))
 	if told != 2 {
 		t.Fatalf("the admins were told %d times about a copy that changed once", told)
+	}
+	// The admin who reads the first report learns that the copy isn't what
+	// was reported any more, and later that it is gone.
+	open, err = f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopyChanged {
+		t.Fatalf("after the sender changed the copy: snapshot %q, copy %q", open.Snapshot, open.CopyState)
+	}
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	open, err = f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if open.CopyState != account.CopyGone {
+		t.Fatalf("after the sender took the copy back: copy %q", open.CopyState)
 	}
 }

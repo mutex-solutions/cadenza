@@ -2,7 +2,6 @@ package access
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -166,7 +165,7 @@ func (s *Service) checkDevice(ctx context.Context, id string) (string, error) {
 }
 
 func deviceName(name string) string {
-	name = clip(strings.TrimSpace(name), 64)
+	name = clipName(name)
 	if name == "" {
 		return "New device"
 	}

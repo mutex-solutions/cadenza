@@ -94,13 +94,40 @@ The report form is sent from the web host to the API host: the API's origin chec
 The terms checkbox itself shows only on a server's first run; the hosted script accepts the terms through that same
 setup call, and the web app's unit tests cover the checkbox.
 
+## Several agents and devices at once
+
+`scripts/e2e-together.sh [playwright args]` runs `client/e2e/src/together`: every case has a server of its own, two
+paired computers with an agent each (the real CLI), and two browsers of the owner, each signed in for itself. Each
+case runs on SQLite and on Postgres. The script starts Postgres in a container that is gone at the end, and fetches
+the CLIs of v0.3.1 and v0.3.3 once, checked against the sums in it. It runs nightly on main
+(`.github/workflows/e2e-together.yml`; a failure opens an issue) and before a new minor (RELEASING.md).
+
+```sh
+scripts/e2e-together.sh                                          # everything, about a minute after the build
+scripts/e2e-together.sh --project=sqlite two-posts               # one file, on SQLite
+CADENZA_E2E_PREBUILT=1 scripts/e2e-together.sh --repeat-each 10  # look for races, with bin/ as it is
+```
+
+- `cadenza.server.outage(during, signal)` stops the server (`SIGTERM`) or kills it (`SIGKILL`), runs `during` while
+  nothing listens, and starts it again on the same port and data.
+- Nothing is retried: a case that fails one time in ten has found a race, in the product or in the case.
+- Cases for a part that is not built yet are written with `scenario("<part>", …)` and listed as skipped. The change
+  that brings the part adds it to the list in `next.ts`; a server that names the part in its `features` without
+  that fails `waiting.spec.ts`. `CADENZA_E2E_JOINED=editing` runs them on another build.
+
+## The upgrade of a used server
+
+`scripts/upgrade-rehearsal.sh <commit>` fills the released server, replaces it with the commit's and compares what
+everybody sees, on SQLite and on Postgres. It also kills the server inside each migration and tries the way back.
+[tools/rehearsal](../../tools/rehearsal/README.md) says what it tries and what to do with a difference.
+
 ## The phone
 
 `scripts/modes/android.sh [app.apk] [flow ...]` runs the Maestro flows in `client/apps/mobile/e2e` against the Local
 stack, one per phone case of the test guide: sign-in (password, Local mode device approval, the browser's "Sign in
 the app?" consent before a `cadenza://` hand-off), the library (filters, search, star, pull to check), an artifact
 (read, approve and undo, ask for changes, access requests, answer a question), long-press, swipe back, Settings
-(notifications, text size, theme), a second source, sign out and remove, and the Fold's two panes. It boots the `pixel6a` AVD
+(clients, notifications, text size, theme), a second source, sign out and remove, and the Fold's two panes. It boots the `pixel6a` AVD
 headless through `sg kvm`, installs the APK, has `vm0` and `macbook` post, ask and ask to read through the real CLI,
 starts a second empty Local server for "add a source" (port + 1, `CADENZA_MODES_SECOND_PORT`), runs each flow and
 prints `PASS` or `FAIL` per flow, with its log and screenshots under `<modes dir>/android/<flow>/`. Name flows to run
@@ -109,7 +136,9 @@ with an open issue) run only when named. `fold-*` flows run with the screen at 1
 Fold's inner screen) and reset it afterwards. `answer-question` also checks the agent's `cadenza wait` gets the
 answer. Without an APK it builds a release one for x86_64 the way CI does (a debug APK loads its JavaScript from
 Metro, so it does not run on its own). Maestro 2.12.0, CI's version, is downloaded into the cache folder if it is
-not on `PATH`. `CADENZA_AVD` picks another AVD; `ANDROID_HOME` the SDK.
+not on `PATH`. `CADENZA_AVD` picks another AVD; `ANDROID_HOME` the SDK. The flows clear the
+app's and Chrome's data, so the script touches only the emulator that runs that AVD, or the emulator
+`ANDROID_SERIAL` names, whatever else is connected.
 
 ## Ports
 

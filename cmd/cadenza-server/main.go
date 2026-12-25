@@ -32,7 +32,7 @@ Usage:
   cadenza-server backup <file>           write a backup of the database (and files on disk) to <file>; safe while serving
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
-  cadenza-server owner reset-password    set the owner password (reads it from stdin)
+  cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
   cadenza-server device list | approve <code> | deny <code>
                                          Local mode: list, approve or deny phones and browsers
                                          asking to connect (run on the server, while it serves, with
@@ -200,8 +200,8 @@ server first. --force restores over a database that already has data.
 `,
 	"owner": `usage: cadenza-server owner reset-password
 
-Sets the owner's password, read from standard input. Run it on the server's
-computer with the same settings as the server.
+Sets the owner's password, read from standard input. Stop the server first, and
+run this on its computer with the same settings as the server.
 `,
 	"export": `usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
 
@@ -233,7 +233,7 @@ func resetPassword(cfg app.Config, args []string, stdin io.Reader) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "Owner password set. An owner set up by email (CADENZA_OWNER_EMAIL) can use it only while passwords are on in Settings → Sign-in, together with a passkey.")
+	fmt.Fprintln(os.Stderr, "Owner password set. An owner set up by email (CADENZA_OWNER_EMAIL) can use it only while passwords are on in Settings → Server admin → Sign-up and sign-in, together with a passkey.")
 	return nil
 }
 

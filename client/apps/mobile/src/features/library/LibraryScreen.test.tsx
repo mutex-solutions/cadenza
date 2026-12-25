@@ -108,6 +108,30 @@ describe("LibraryScreen", () => {
     await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
     expect(library.refresh).toHaveBeenCalledTimes(1);
   });
+  it("shows a draft made on another device after a pull", async () => {
+    let drafts: object[] = [];
+    const { client } = fakeClient({ drafts: () => ({ drafts }), shared: { items: [] } });
+    const { Wrapper } = shellWith(fakeLibrary({ libs: [sourceLib("home", items)] }), undefined, { home: { signedIn: true, client } });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    drafts = [{ id: "d1", title: "From the browser", updated_at: 1 }];
+    expect(screen.queryByText("From the browser")).toBeNull();
+    await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
+    expect(await screen.findByText("From the browser")).toBeTruthy();
+  });
+  it("shows no drafts under a filter, and those that match a search", async () => {
+    const drafts = [{ id: "d1", title: "Checkout notes", updated_at: 1 }];
+    const { client } = fakeClient({ drafts: { drafts }, shared: { items: [] } });
+    const library = fakeLibrary({ libs: [sourceLib("home", items)] });
+    const { Wrapper } = shellWith(library, undefined, { home: { signedIn: true, client } });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    expect(await screen.findByText("Checkout notes")).toBeTruthy();
+    await act(async () => library.emit({ filter: { ...EMPTY_FILTER, q: "notes" } }));
+    expect(await screen.findByText("Checkout notes")).toBeTruthy();
+    await act(async () => library.emit({ filter: { ...EMPTY_FILTER, also: ["archived"] } }));
+    expect(screen.queryByText("Checkout notes")).toBeNull();
+  });
   it("loads more from every source at the end", async () => {
     const { library } = await setup({ libs: [sourceLib("home", items), sourceLib("work", [])] });
     await fireEvent(screen.getByTestId("library"), "endReached");
@@ -373,6 +397,29 @@ describe("LibraryScreen share requests", () => {
     await waitFor(() => expect(shared(call)).toBe(3));
   });
 
+  it("loads again when changes may have been missed", async () => {
+    const shared = (c: { mock: { calls: unknown[][] } }) => c.mock.calls.filter((x) => x[0] === "shared").length;
+    let list: unknown[] = [];
+    const { call, change } = await withRequests({ shared: () => ({ items: list }) });
+    await waitFor(() => expect(shared(call)).toBe(1));
+    list = [request];
+    change("home");
+    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+  });
+
+  it("keeps a new request when the first, older answer comes last", async () => {
+    let late = () => {};
+    let asked = 0;
+    const { change } = await withRequests({
+      shared: () => (++asked > 1 ? { items: [request] } : new Promise((go) => (late = () => go({ items: [] })))),
+    });
+    await waitFor(() => expect(asked).toBe(1));
+    change("home");
+    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    await act(async () => late());
+    expect(screen.queryByText("Alex Le wants to share a post")).toBeTruthy();
+  });
+
   it("says when the requests didn't load", async () => {
     await withRequests({ shared: new Error("can't reach home") });
     expect(await screen.findByText("Can't reach home.")).toBeTruthy();
@@ -461,19 +508,6 @@ describe("LibraryScreen scrolling", () => {
     await fireEvent(list, "touchStart");
     await fireEvent(list, "contentSizeChange", 400, 3000);
     expect(to).not.toHaveBeenCalled();
-    to.mockRestore();
-  });
-  it("shows “1 new artifact” when a row arrives while scrolled down, and goes to the top on tap", async () => {
-    const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
-    const { library } = await setup();
-    await fireEvent.scroll(screen.getByTestId("library"), scrolled(600));
-    expect(screen.queryByTestId("new-pill")).toBeNull();
-    await act(async () => {
-      library.emit({ libs: [sourceLib("home", [libItem("n1", { title: "Fresh", updated_at: 9_000 }), ...items], { counts })] });
-    });
-    await fireEvent.press(screen.getByRole("button", { name: "1 new artifact" }));
-    expect(to).toHaveBeenCalledWith({ offset: 0, animated: true });
-    expect(screen.queryByTestId("new-pill")).toBeNull();
     to.mockRestore();
   });
 });

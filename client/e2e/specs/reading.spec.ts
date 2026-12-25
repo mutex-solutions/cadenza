@@ -125,7 +125,7 @@ guideCase("web-late", "Link to an artifact that isn't there yet", ["artifact"], 
   await expect(page.getByText("That artifact isn't here (any more)")).toBeVisible();
   // The real app cannot know an id before the server makes it: open the link
   // the moment the agent posts, before the library has synced it.
-  const id = await app.arrive("web-late", { session: "s1", title: "Late artifact", template: "release-notes" });
+  const id = await app.arrive("web-late", { session: "extra", title: "Late artifact", template: "release-notes" });
   await app.open("web-late");
   await expect(app.crumbs).toContainText("Late artifact", { timeout: 15_000 });
   expect(page.url()).toContain(id);

@@ -33,7 +33,7 @@ func TestDeleteHidesEverywhere(t *testing.T) {
 	}
 	f.setLevel(t, permissiondomain.LevelOwnWork)
 	_ = f.Permission.SetArtifactAccess(ctx, f.owner, c.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleOwnerOnly})
-	if out, err := f.Library.RequestAccess(ctx, mac, c.ArtifactID, "to read it"); err != nil || out.Status != permissiondomain.OpenWaiting {
+	if out, err := f.Library.RequestAccess(ctx, mac, c.ArtifactID, "to read it", false); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("a request waits: %+v %v", out, err)
 	}
 
@@ -41,7 +41,7 @@ func TestDeleteHidesEverywhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertDeleted(t, f, c.ArtifactID, kept.ArtifactID, d.ID)
-	if _, err := f.Library.RequestAccess(ctx, mac, c.ArtifactID, "again"); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.RequestAccess(ctx, mac, c.ArtifactID, "again", false); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("to agents it does not exist: %v", err)
 	}
 	agents := f.post(t, "Checkout")

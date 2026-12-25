@@ -3,12 +3,14 @@ package prepare
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -86,7 +88,10 @@ type Options struct {
 	AllowFFmpeg bool
 	// FFmpeg runs ffmpeg. Nil means the ffmpeg found on PATH.
 	FFmpeg Runner
-	Limits Limits
+	// KeepSharp says whether PNG images are kept without loss. It is asked
+	// once per PNG, never for other files. Nil means no.
+	KeepSharp func(ctx context.Context) (bool, error)
+	Limits    Limits
 }
 
 // Preview is the small WebP shown in lists and timelines.
@@ -168,7 +173,11 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := CheckSecrets(path, head); err != nil {
+	start := head
+	if t, ok := fromUTF16(head); ok {
+		start = t
+	}
+	if err := CheckSecrets(path, start); err != nil {
 		return nil, err
 	}
 	opts.Limits = opts.Limits.withDefaults()
@@ -177,7 +186,7 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	var p *Prepared
 	switch src {
 	case media.SourceRaster, media.SourceWebP:
-		p, err = prepareImage(path, src, st.Size(), opts)
+		p, err = prepareImage(ctx, path, src, opts)
 	case media.SourceMP4, media.SourceVideo:
 		p, err = prepareVideo(ctx, path, src, st.Size(), opts)
 	case media.SourceHTML:
@@ -231,12 +240,16 @@ func prepareOther(path string, size int64, l Limits) (*Prepared, error) {
 	if err != nil {
 		return nil, kernel.Internal(err, "cannot read %s", path)
 	}
-	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
-		return p, nil // not text
-	}
 	name := filepath.Base(path)
-	if int64(len(b)) > l.ScanBytes {
+	long := int64(len(b)) > l.ScanBytes
+	if long {
 		b = b[:l.ScanBytes]
+	}
+	b, ok := textOf(b)
+	if !ok {
+		return p, nil
+	}
+	if long {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%s: only the first %d MB were checked for secrets", name, l.ScanBytes/media.MB))
 	}
 	if found := media.ScanText(string(b)); len(found) > 0 {
@@ -244,6 +257,57 @@ func prepareOther(path string, size int64, l Limits) (*Prepared, error) {
 			"if they are real, change those secrets and ask your human to delete this post", name, secretCount(found)))
 	}
 	return p, nil
+}
+
+// textOf is the bytes of a text file as UTF-8, and false for any other file.
+func textOf(b []byte) ([]byte, bool) {
+	if t, ok := fromUTF16(b); ok {
+		return t, true
+	}
+	// A cut at the scan limit may split the last character.
+	for cut := 0; cut < utf8.UTFMax && !utf8.Valid(b); cut++ {
+		b = b[:len(b)-1]
+	}
+	return b, utf8.Valid(b) && bytes.IndexByte(b, 0) < 0
+}
+
+// fromUTF16 is text that starts with a UTF-16 byte order mark, as files
+// written on Windows often do, as UTF-8 without the mark.
+func fromUTF16(b []byte) ([]byte, bool) {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return nil, false
+	}
+	units := make([]uint16, 0, len(b)/2)
+	for i := 2; i+1 < len(b); i += 2 {
+		units = append(units, order.Uint16(b[i:]))
+	}
+	return []byte(string(utf16.Decode(units))), true
+}
+
+// readText reads a page or note within limit. One saved as UTF-16 comes back
+// as UTF-8 with decoded true, and has to fit the limit in that form too.
+func readText(path string, size, limit int64, kind media.Kind, fix string) (text string, decoded bool, err error) {
+	if size > limit {
+		return "", false, tooBig(path, size, limit, kind, fix)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false, kernel.Internal(err, "cannot read %s", path)
+	}
+	t, ok := fromUTF16(b)
+	if !ok {
+		return string(b), false, nil
+	}
+	if n := int64(len(t)); n > limit {
+		return "", false, tooBig(path, n, limit, kind, fix)
+	}
+	return string(t), true, nil
 }
 
 func preparePassThrough(path string, size int64, contentType string, limit int64) (*Prepared, error) {
@@ -262,14 +326,11 @@ func preparePassThrough(path string, size int64, contentType string, limit int64
 }
 
 func prepareInline(path string, size, limit int64) (*Prepared, error) {
-	if size > limit {
-		return nil, tooBig(path, size, limit, media.KindOther, "make the text shorter or split it into several files, or post it as a PDF or one HTML page")
-	}
-	b, err := os.ReadFile(path)
+	text, _, err := readText(path, size, limit, media.KindOther, "make the text shorter or split it into several files, or post it as a PDF or one HTML page")
 	if err != nil {
-		return nil, kernel.Internal(err, "cannot read %s", path)
+		return nil, err
 	}
-	p := &Prepared{Inline: true, Text: string(b)}
+	p := &Prepared{Inline: true, Text: text}
 	if found := media.ScanText(p.Text); len(found) > 0 {
 		p.Text = media.Redact(p.Text)
 		p.Warnings = append(p.Warnings, redactedWarning(filepath.Base(path), found))

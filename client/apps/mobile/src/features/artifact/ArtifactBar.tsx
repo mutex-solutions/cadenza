@@ -2,7 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { exportTitle, holdsOnlyQuestions, isOwnArtifact } from "@cadenza/app-state";
+import { exportTitle, holdsOnlyQuestions, isOwnArtifact, madeByAgent, shareVersions } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -17,15 +17,20 @@ import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
 import { ShareSheet } from "./ShareSheet";
 import { StarItem } from "./StarItem";
+import { useArchive } from "./useArchive";
 import { ExportSheet } from "../fileshare/ExportSheet";
 import { SaveCopySheet } from "../fileshare/SaveCopySheet";
 
-/** The artifact's bar: back to the library (or the sidebar icon on a Fold or tablet) and ⋯. */
+/** The artifact's bar: back through its pages, then to the library (or the sidebar icon on a Fold or tablet), and ⋯. */
 export function ArtifactBar(props: {
   view: ThreadView | undefined;
   /** The version on screen: Export as a file saves this one. */
   version?: number;
+  /** What the page on screen adds to the artifact's link, e.g. "?post=p_1&page=plan". */
+  linkQuery?: string;
   onBack: () => void;
+  /** Back goes to where you were in the pages before it leaves the artifact. */
+  backInPages?: boolean;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
   onReply: () => void;
   /** Comment on a part: pick a block or spot in the body. */
@@ -37,25 +42,26 @@ export function ArtifactBar(props: {
   const { sources, toast, nav } = useShell();
   const [menu, setMenu] = useState(false);
   const [access, setAccess] = useState<string | null>(null);
-  const [share, setShare] = useState<string | null>(null);
+  // Kept from when Share opened: a version that arrives meanwhile changes neither what is shared nor what is said about it.
+  const [share, setShare] = useState<{ id: string; version?: number; note?: string; linkQuery?: string } | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const t = props.view?.thread;
+  const archive = useArchive(t?.id, props.onChanged);
   // A copy goes to another source: with only this one signed in there is nowhere to save it.
   const canCopy = (sources.list ?? []).some((s) => s.id !== sourceId && sources.conns[s.id]?.signedIn);
   const run = (f: () => void) => () => {
     setMenu(false);
     f();
   };
-  async function setStatus(status: string) {
+  const posts = props.view?.posts ?? [];
+  function openShare() {
     if (!t) return;
-    try {
-      await client.call("thread-status", { params: { id: t.id }, body: { status } });
-      props.onChanged();
-      toast(status === "archived" ? "Archived" : "Reopened", () => void setStatus(status === "archived" ? "active" : "archived"));
-    } catch (err) {
-      toast(errorText(err));
-    }
+    const { version, note } = shareVersions(
+      posts,
+      posts.find((p) => p.seq === props.version),
+    );
+    setShare({ id: t.id, version, note, linkQuery: props.linkQuery });
   }
   async function setPublished(on: boolean) {
     if (!t) return;
@@ -67,6 +73,11 @@ export function ArtifactBar(props: {
       toast(errorText(err));
     }
   }
+  // On your own work only an agent's version has somebody who reads what you write about it.
+  const shown = props.view?.posts.find((p) => p.seq === props.version);
+  const heard = !t || !isOwnArtifact(t) || madeByAgent(shown);
+  // The viewer lets you pick a part of an attachment, not of a version that is only text, such as a canvas.
+  const hasParts = !!shown?.attachments.length;
   return (
     <View style={styles.bar}>
       {props.sidebar ? (
@@ -80,12 +91,12 @@ export function ArtifactBar(props: {
         <Pressable
           testID="back"
           accessibilityRole="button"
-          accessibilityLabel="Back to the library"
+          accessibilityLabel={props.backInPages ? "Back to where you were in this artifact" : "Back to the library"}
           onPress={props.onBack}
           style={({ pressed }) => [styles.back, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}
         >
           <Icon name="back" size={26} color={colors.text} />
-          <Text style={[styles.backText, { color: colors.text }]}>Library</Text>
+          <Text style={[styles.backText, { color: colors.text }]}>{props.backInPages ? "Back" : "Library"}</Text>
         </Pressable>
       )}
       <View style={styles.fill} />
@@ -100,8 +111,8 @@ export function ArtifactBar(props: {
               onPress={run(() => nav({ type: "push", screen: { name: "canvas", source: sourceId, id: t.id } }))}
             />
           ) : null}
-          <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} />
-          {props.onComment ? (
+          {heard ? <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} /> : null}
+          {heard && hasParts && props.onComment ? (
             <SheetItem
               icon="pen"
               label="Comment on a part"
@@ -110,10 +121,10 @@ export function ArtifactBar(props: {
               onPress={run(props.onComment)}
             />
           ) : null}
-          {holdsOnlyQuestions(props.view?.posts ?? []) ? (
+          {holdsOnlyQuestions(posts) ? (
             <Cell title={S.menu.nothingToShare} />
           ) : (
-            <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
+            <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(openShare)} />
           )}
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
           {t ? <StarItem id={t.id} onPick={() => setMenu(false)} /> : null}
@@ -144,20 +155,26 @@ export function ArtifactBar(props: {
           ) : null}
           <SheetItem
             icon="dl"
-            label={t?.status === "archived" ? "Reopen" : "Archive"}
-            onPress={run(() => void setStatus(t?.status === "archived" ? "active" : "archived"))}
+            label={t?.status === "archived" ? S.menu.restore : S.menu.archive}
+            onPress={run(() => archive(t?.status !== "archived"))}
           />
         </CellGroup>
       </Sheet>
-      <AccessSheet id={access} onClose={() => setAccess(null)} />
+      <AccessSheet id={access} artifact={t && { kind: t.kind, origin: props.view?.origin }} onClose={() => setAccess(null)} />
       <SaveCopySheet from={copying && t ? { source: sourceId, id: t.id, title: t.title } : null} onClose={() => setCopying(false)} />
       <ExportSheet
         id={exporting}
-        title={exportTitle(t?.title || "Untitled", props.view?.posts ?? [], props.version)}
+        title={exportTitle(t?.title || "Untitled", posts, props.version)}
         version={props.version}
         onClose={() => setExporting(null)}
       />
-      <ShareSheet id={share} title={t?.title || "Untitled"} onClose={() => setShare(null)} />
+      <ShareSheet
+        {...share}
+        id={share?.id ?? null}
+        title={t?.title || "Untitled"}
+        latest={shareVersions(posts).latest}
+        onClose={() => setShare(null)}
+      />
     </View>
   );
 }

@@ -7,7 +7,7 @@ import { copyText } from "../../app/clipboard.ts";
 import { useKeys } from "../../app/keys.tsx";
 import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { rowLink } from "./RowMenu.tsx";
+import { rowLink } from "./rowLink.ts";
 import { useStar } from "./useLibrary.ts";
 
 const PAGE_ROWS = 10;

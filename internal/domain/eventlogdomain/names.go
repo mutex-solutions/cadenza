@@ -16,7 +16,7 @@ const (
 )
 
 // EventDeviceChanged is sent when a device asked to connect, was approved,
-// denied or removed. The app refreshes its device list and pending requests.
+// denied or removed, or signed in. The app refreshes its device list and pending requests.
 const EventDeviceChanged = "device.changed"
 
 // EventStarChanged is a star added or removed; its thread is the artifact.

@@ -72,7 +72,6 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 -- name: ListThreadsOpenOnMachine :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  COALESCE(s.id, '') AS holder_id, COALESCE(s.last_used_at, 0) AS holder_last_used, s.revoked_at AS holder_revoked_at,
   t.post_count, t.open_questions
 FROM threads t
 LEFT JOIN machines m ON m.id = t.machine_id
@@ -82,9 +81,21 @@ ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CreatePost :exec
-INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question)
+INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question,
+  base_seq, by_grant, by_agent, by_machine, restored_from)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sqlc.arg(title), sqlc.arg(summary),
-  sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question));
+  sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question),
+  sqlc.arg(base_seq), sqlc.arg(by_grant), sqlc.arg(by_agent), sqlc.arg(by_machine), sqlc.arg(restored_from));
+
+-- name: VersionsSeen :one
+-- What a post is checked against: the artifact's latest version, the
+-- session's own latest and the latest somebody else made. A post that is only
+-- a question is no version of the content.
+SELECT
+  CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq,
+  CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN 0 ELSE seq END), 0) AS BIGINT) AS others_seq
+FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND NOT question;
 
 -- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)
@@ -110,16 +121,21 @@ ORDER BY p.seq, a.idx;
 
 -- name: CreateQuestion :exec
 INSERT INTO questions (id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title,
-  status, replaced_by, retry_id, created_at, closed_at, review)
+  status, replaced_by, retry_id, created_at, closed_at, review, ordinal, details, by_grant)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(session_id), sqlc.arg(text),
   sqlc.arg(text_html), sqlc.arg(choices), sqlc.arg(waiting), sqlc.arg(notify_title), sqlc.arg(status),
-  sqlc.arg(replaced_by), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.narg(closed_at), sqlc.arg(review));
+  sqlc.arg(replaced_by), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.narg(closed_at), sqlc.arg(review),
+  sqlc.arg(ordinal), sqlc.arg(details), sqlc.arg(by_grant));
 
 -- name: GetQuestion :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: GetQuestionByRetry :one
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND retry_id = sqlc.arg(retry_id);
+
+-- name: CountOpenQuestionsOfSession :one
+-- How many questions of one session wait for the owner.
+SELECT COUNT(*) FROM questions WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status = 'open';
 
 -- name: LockQuestionThread :exec
 -- Takes the row lock of a question's thread. Run before UpdateQuestion: the
@@ -141,7 +157,18 @@ UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: ListQuestions :many
-SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY created_at, id;
+-- Version by version, each version's as ListPostQuestions orders them.
+SELECT q.* FROM questions q LEFT JOIN posts p ON p.id = q.post_id
+WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(thread_id)
+ORDER BY COALESCE(p.seq, 0), q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id;
+
+-- name: OpenQuestionsBefore :many
+-- The questions still open on the versions of a thread before one, reviews
+-- left out, in the order of ListQuestions.
+SELECT q.* FROM questions q JOIN posts p ON p.id = q.post_id AND p.owner_id = q.owner_id AND p.thread_id = q.thread_id
+WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(thread_id) AND q.status = 'open' AND NOT q.review
+  AND p.seq < sqlc.arg(seq)
+ORDER BY p.seq, q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id;
 
 -- name: OpenReviewQuestions :many
 SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
@@ -149,11 +176,11 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc
 
 -- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
-  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts)
+  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(question_id), sqlc.arg(session_id),
   sqlc.arg(kind), sqlc.arg(choice), sqlc.arg(text), sqlc.arg(verdict), sqlc.arg(spot), sqlc.arg(files), sqlc.arg(extra),
   sqlc.arg(seq), sqlc.arg(created_at), sqlc.narg(delivered_at), sqlc.arg(agent_reply), sqlc.narg(agent_reply_at),
-  sqlc.arg(artifacts));
+  sqlc.arg(artifacts), sqlc.arg(decision), sqlc.arg(note), sqlc.arg(skipped), sqlc.arg(send_id));
 
 -- name: GetReply :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -164,6 +191,30 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListReplies :many
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq, created_at, id;
+
+-- name: PickedUpReplies :many
+-- The latest replies of an artifact their agent picked up, the latest first,
+-- each with the question it answers and the agent and computer it was for.
+SELECT sqlc.embed(r), CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(s.agent, '') AS TEXT) AS for_agent,
+  CAST(COALESCE(m.name, '') AS TEXT) AS for_machine
+FROM replies r
+LEFT JOIN questions q ON q.id = r.question_id AND q.owner_id = r.owner_id
+LEFT JOIN agent_sessions s ON s.id = r.session_id AND s.owner_id = r.owner_id
+LEFT JOIN machines m ON m.id = s.machine_id AND m.owner_id = s.owner_id
+WHERE r.owner_id = sqlc.arg(owner_id) AND r.thread_id = sqlc.arg(thread_id) AND r.delivered_at IS NOT NULL
+ORDER BY r.seq DESC, r.created_at DESC, r.id DESC
+LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: ThreadSessions :many
+SELECT s.id, s.agent, s.last_used_at, s.revoked_at, COALESCE(m.name, '') AS machine_name
+FROM agent_sessions s
+LEFT JOIN machines m ON m.id = s.machine_id
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.id IN (
+  SELECT q.session_id FROM questions q WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(thread_id)
+  UNION
+  SELECT p.session_id FROM replies p WHERE p.owner_id = sqlc.arg(owner_id) AND p.thread_id = sqlc.arg(thread_id)
+  UNION
+  SELECT v.session_id FROM posts v WHERE v.owner_id = sqlc.arg(owner_id) AND v.thread_id = sqlc.arg(thread_id));
 
 -- name: AnswerFor :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
@@ -183,19 +234,6 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 -- name: MarkDelivered :execrows
 UPDATE replies SET delivered_at = sqlc.arg(delivered_at)
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND seq <= sqlc.arg(up_to) AND delivered_at IS NULL;
-
--- name: MoveUndelivered :exec
--- Adoption hands the undelivered replies to a new session. Replies whose
--- sequence is at or behind the destination's acknowledged cursor get a
--- fresh delivery sequence (the adopting post or question's event number,
--- or above the cursor), so the session still receives them; newer ones
--- keep their place. A correction stays: only the session that got the
--- answer it corrects can redo what relied on it.
-UPDATE replies SET session_id = sqlc.arg(to_session_id),
-  seq = CASE WHEN replies.seq <= sqlc.arg(cursor) THEN sqlc.arg(seq) ELSE replies.seq END
-WHERE replies.owner_id = sqlc.arg(owner_id) AND replies.thread_id = sqlc.arg(thread_id) AND replies.delivered_at IS NULL
-  AND NOT (replies.kind = 'answer' AND EXISTS (SELECT 1 FROM replies earlier WHERE earlier.owner_id = replies.owner_id
-    AND earlier.question_id = replies.question_id AND earlier.kind = 'answer' AND earlier.delivered_at IS NOT NULL));
 
 -- name: GetCursor :one
 SELECT acked_seq FROM session_cursors WHERE session_id = sqlc.arg(session_id);

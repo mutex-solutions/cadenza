@@ -77,7 +77,7 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   if (slot) {
     const sel = doc.getSelection?.();
     const selected = sel && !sel.isCollapsed && sel.anchorNode && slot.contains(sel.anchorNode) ? sel.toString().trim() : "";
-    const text = selected || (slot.querySelector(":scope > :not(h3)")?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const text = selected || (slot.querySelector(":scope > :not(h3):not(.cz-marker)")?.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text) spot.quote = text.slice(0, QUOTE_MAX);
   }
   return spot;
@@ -128,7 +128,7 @@ export class MarkerLayer {
     if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope)) return;
     const label = slot?.querySelector(":scope > h3");
     if (label) label.append(this.button(m));
-    else section.prepend(this.button(m));
+    else scope.prepend(this.button(m));
   }
 
   private onLine(m: Marker, scope: HTMLElement): boolean {

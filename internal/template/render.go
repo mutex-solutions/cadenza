@@ -3,7 +3,6 @@ package template
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -41,6 +40,53 @@ type View struct {
 	Template string     `json:"template"`
 	Version  int        `json:"version,omitempty"`
 	Slots    []ViewSlot `json:"slots"`
+	// Pages groups the slots into pages, in reading order: every slot is on
+	// exactly one. Absent when the post has no pages. A viewer that does not
+	// know it shows every slot, one below the other.
+	Pages []Page `json:"pages,omitempty"`
+}
+
+// UnmarshalJSON reads a View. Its pages may come from another server: when
+// they, or a slot's heading or fold, have the wrong type, the View is read as
+// a viewer from before pages reads it, with every slot.
+func (v *View) UnmarshalJSON(data []byte) error {
+	return v.read(data, false)
+}
+
+// read is UnmarshalJSON; with numbers, figures stay as they were written
+// (json.Number), for text that must not round them.
+func (v *View) read(data []byte, numbers bool) error {
+	unmarshal := func(to any) error {
+		dec := json.NewDecoder(bytes.NewReader(data))
+		if numbers {
+			dec.UseNumber()
+		}
+		return dec.Decode(to)
+	}
+	type plain View
+	var p plain
+	if unmarshal(&p) == nil {
+		*v = View(p)
+		return nil
+	}
+	var flat struct {
+		Template string `json:"template"`
+		Version  int    `json:"version"`
+		Slots    []struct {
+			Name  string `json:"name"`
+			Block Block  `json:"block"`
+			Label string `json:"label"`
+			Value any    `json:"value"`
+		} `json:"slots"`
+	}
+	if err := unmarshal(&flat); err != nil {
+		return err
+	}
+	*v = View{Template: flat.Template, Version: flat.Version, Slots: make([]ViewSlot, 0, len(flat.Slots))}
+	for _, s := range flat.Slots {
+		v.Slots = append(v.Slots, ViewSlot{Name: s.Name, Block: s.Block, Label: s.Label, Value: s.Value})
+	}
+	return nil
 }
 
 // ViewSlot is one filled slot in a View.
@@ -49,6 +95,11 @@ type ViewSlot struct {
 	Block Block  `json:"block"`
 	Label string `json:"label"`
 	Value any    `json:"value"`
+	// Heading and Folded are set in a view with pages. Heading is the part's
+	// own heading; Label then also names the page, for viewers that show no
+	// pages. Folded shows only the heading until it is opened.
+	Heading string `json:"heading,omitempty"`
+	Folded  bool   `json:"folded,omitempty"`
 }
 
 // Markdown is how a markdown field appears in a View.
@@ -61,7 +112,7 @@ type Markdown struct {
 // with markdown turned into HTML by r.
 func (d Definition) Render(data json.RawMessage, r Renderer) (json.RawMessage, error) {
 	c, vals := d.check(data, Remote)
-	if err := c.err(fmt.Sprintf("data for template %q", d.Name)); err != nil {
+	if err := c.err(d.subject()); err != nil {
 		return nil, err
 	}
 	v := View{Template: d.Name, Version: d.Version, Slots: []ViewSlot{}}
@@ -70,7 +121,18 @@ func (d Definition) Render(data json.RawMessage, r Renderer) (json.RawMessage, e
 		if !ok {
 			continue
 		}
-		v.Slots = append(v.Slots, ViewSlot{Name: s.Name, Block: s.Block, Label: s.Label, Value: renderValue(val, r)})
+		v.Slots = append(v.Slots, ViewSlot{Name: s.Name, Block: s.Block, Label: s.Label, Value: renderValue(val, r), Folded: s.Folded})
+	}
+	if v.Slots, v.Pages = d.paginate(v.Slots); v.Pages != nil {
+		where := map[string]string{}
+		for _, s := range d.Slots {
+			where[s.Name] = s.place()
+		}
+		lc := &checker{mode: Remote}
+		checkInnerLinks(lc, v.Slots, v.Pages, where)
+		if err := lc.err(d.subject()); err != nil {
+			return nil, err
+		}
 	}
 	out, err := encode(v)
 	if err != nil {

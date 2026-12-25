@@ -1,6 +1,8 @@
 package notify
 
 import (
+	"strconv"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -13,8 +15,9 @@ const (
 	phraseReview   = "wants your OK"
 	phrasePosted   = "posted work to look at"
 	phraseReady    = "has finished"
-	phraseRequest  = "wants to read or publish something of yours"
-	phrasePublish  = "published something"
+	phraseRequest  = "wants to read, edit or publish something of yours"
+	phrasePublish  = "made a public link"
+	phraseSynced   = "made a public link that keeps up to date"
 )
 
 // Bodies with private titles off, under the agent's own title. They never
@@ -25,8 +28,9 @@ const (
 	bodyReview   = "Wants your OK."
 	bodyPosted   = "Posted work to look at."
 	bodyReady    = "Finished: ready for your review."
-	bodyRequest  = "Wants to read or publish an artifact. Open the request to answer."
-	bodyPublish  = "Published a copy of its work."
+	bodyRequest  = "Wants to read, edit or publish an artifact. Open the request to answer."
+	bodyPublish  = "Made a public link to this."
+	bodySynced   = "Made a public link to this. It keeps up to date."
 	bodyPrivate  = "Open Cadenza to see it."
 	// bodyOpenRequest never offers to approve: the app does that.
 	bodyOpenRequest = "Open the request to answer."
@@ -48,6 +52,11 @@ func questionNote(info library.EventInfo) note {
 		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReview, body: bodyReview}
 	case info.Waiting:
 		return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseWaiting, body: bodyWaiting}
+	}
+	if info.Questions > 1 {
+		// Questions sent together notify once, and say how many they are.
+		n := strconv.Itoa(info.Questions)
+		return note{kind: notifydomain.KindQuestion, info: info, phrase: "asks " + n + " questions", body: "Has " + n + " questions for you."}
 	}
 	return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseQuestion, body: bodyQuestion}
 }

@@ -169,6 +169,8 @@ var EnvVars = []EnvVar{
 
 	{Name: "CADENZA_WEB_URL", Shown: "`CADENZA_PUBLIC_URL`", Mode: InAnyMode, Group: GroupHosted,
 		About: "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. " +
+			"Both must be under one parent domain, such as `cadenza.example.com` and `cadenza-api.example.com`: on unrelated domains nobody can sign in, " +
+			"and the server warns when it starts. " +
 			"Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. " +
 			"The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."},
 	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,

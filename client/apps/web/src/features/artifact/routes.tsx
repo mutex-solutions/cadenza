@@ -1,13 +1,15 @@
 import { lazy } from "../../app/lazy.ts";
 import type { FeatureRoutes, RouteProps } from "../../app/registry.ts";
+import { loadReadingFont } from "../../theme/readingFont.ts";
 
 // Each screen loads on demand, keeping the first load small (bundle budget).
 // The key starts a fresh screen when the address moves to another artifact.
-const ArtifactScreen = lazy(() =>
-  import("./ArtifactPage.tsx").then(({ default: Page }) => ({
+const ArtifactScreen = lazy(() => {
+  void loadReadingFont();
+  return import("./ArtifactPage.tsx").then(({ default: Page }) => ({
     default: ({ params }: RouteProps) => <Page key={params.id} id={params.id ?? ""} />,
-  })),
-);
+  }));
+});
 const EditScreen = lazy(() =>
   import("./editor/CanvasEditor.tsx").then(({ default: Editor }) => ({
     default: ({ params }: RouteProps) => <Editor key={`edit-${params.id}`} id={params.id} />,

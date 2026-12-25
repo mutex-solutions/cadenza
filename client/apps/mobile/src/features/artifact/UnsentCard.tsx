@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { answerWords, type Unsent } from "@cadenza/app-state";
+import { answerWords, askedText, type Unsent } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { htmlToText } from "../../lib/text";
@@ -15,7 +15,7 @@ export function UnsentCard({ unsent }: { unsent: Unsent }) {
   const { colors } = useTheme();
   const { toast } = useShell();
   const [, keep] = useWords(unsent.key);
-  const asked = htmlToText(unsent.question.text_html);
+  const asked = htmlToText(askedText(unsent.question));
   return (
     <View testID="unsent-card" style={[req.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[req.head, { color: colors.accentInk }]}>{answerWords.notSent}</Text>

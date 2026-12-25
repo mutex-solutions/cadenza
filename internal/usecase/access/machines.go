@@ -30,7 +30,7 @@ func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (MachineLi
 // RenameMachine changes a machine's display name. Two computers with one
 // name cannot be told apart in the list, so a name another one has is refused.
 func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error {
-	name = clip(strings.TrimSpace(name), 64)
+	name = clipName(name)
 	if name == "" {
 		return kernel.Invalid("the name is empty")
 	}
@@ -164,6 +164,12 @@ func (s *Service) CountActiveSessions(ctx context.Context, owner kernel.OwnerID,
 // Session returns an agent session (for display and checks).
 func (s *Service) Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {
 	return s.store.GetAgentSession(ctx, owner, id)
+}
+
+// SessionNamed returns an agent session and its machine's name, "" when the
+// machine is gone.
+func (s *Service) SessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error) {
+	return s.store.GetAgentSessionNamed(ctx, owner, id)
 }
 
 // MachineName is a machine's name, for notifications.

@@ -3,6 +3,7 @@ import { NO_FILTERS, type TokenShelf } from "@cadenza/app-state";
 import { SourceRegistry, CALLBACK_PATH } from "./registry.ts";
 import { signInBlock, sourceFilters, statusOf } from "./sourceModel.ts";
 import { finishSignIn } from "./finish.ts";
+import { words } from "../../app/unsentStore.ts";
 
 interface Sent {
   url: string;
@@ -16,7 +17,7 @@ const B = "https://b.example";
 const HOME = "https://home.example";
 
 /** Two fake servers. Each mints tokens named after itself and answers the library with its needs. */
-function servers(opts: { down?: Set<string>; needs?: Record<string, number> } = {}) {
+function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?: string } = {}) {
   const sent: Sent[] = [];
   let n = 0;
   const fn = async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -39,6 +40,8 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number> } = 
       case "/api/v1/version":
         if (host === "web") return new Response("<html>a website</html>", { status: 200 });
         return json({ api: 1, mode: "public", web_sources: false });
+      case "/api/v1/me":
+        return opts.me ? json({ owner_id: opts.me }) : json({}, 404);
       case "/api/v1/events":
         return json({ events: [], last: 0 });
       default:
@@ -334,6 +337,44 @@ describe("SourceRegistry", () => {
     r.stop();
   });
 
+  it("keeps words not sent for the person who comes back to a source, until they sign out or someone else signs in", async () => {
+    localStorage.clear();
+    const opts: Parameters<typeof servers>[0] = { me: "ana" };
+    const net = servers(opts);
+    const { r, opened } = registry(net);
+    r.setEnabled(true);
+    r.add(A);
+    r.add(B);
+    const write = () => {
+      for (const id of ["a.example", "b.example"]) words.keep(id, "answer", "q1", "Ana's note");
+    };
+    const kept = (id: string) => words.read(id, "answer", "q1");
+    const back = () => signIn(r, opened, "a.example");
+    await back();
+    write();
+    r.tokens.clear("a.example"); // the sign-in ran out
+    await back();
+    expect(net.sent.filter((c) => c.url === `${A}/api/v1/me`).at(-1)).toMatchObject({
+      auth: expect.stringMatching(/^Bearer a-access-/),
+      redirect: "error",
+    });
+    expect(kept("a.example")).toBe("Ana's note");
+    opts.me = "ben";
+    await back();
+    expect(kept("a.example")).toBeNull();
+    write();
+    opts.me = undefined; // the source doesn't say who
+    await back();
+    expect(kept("a.example")).toBeNull();
+    write();
+    await r.signOut("a.example");
+    expect(kept("a.example")).toBeNull();
+    expect(kept("b.example")).toBe("Ana's note");
+    r.setEnabled(false);
+    expect(kept("b.example")).toBeNull();
+    r.stop();
+  });
+
   it("tells when more needs you on a source", async () => {
     const needs = { a: 1 };
     const net = servers({ needs });
@@ -368,15 +409,7 @@ describe("SourceRegistry", () => {
   });
 
   it("reads a status from a library", () => {
-    const base = {
-      filters: NO_FILTERS,
-      groupBy: "client" as const,
-      items: [],
-      starred: [],
-      ready: true,
-      loading: false,
-      loadingMore: false,
-    };
+    const base = { ready: true };
     expect(statusOf(false, base)).toBe("signed-out");
     expect(statusOf(true, base)).toBe("ok");
     expect(statusOf(true, { ...base, ready: false })).toBe("loading");

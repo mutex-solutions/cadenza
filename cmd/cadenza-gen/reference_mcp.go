@@ -30,7 +30,7 @@ func MCPReference() string {
 		if !slices.Contains(local, t.Name) {
 			where = "`/api/mcp` only"
 		}
-		b.WriteString("\n## " + t.Name + "\n\n" + t.Description + "\n\nOffered by " + where + ".\n")
+		b.WriteString("\n## " + t.Name + "\n\n" + fencedExample(t.Description) + "\n\nOffered by " + where + ".\n")
 		if rows := argumentRows(t.InputSchema); len(rows) > 0 {
 			b.WriteString("\n" + table([]string{"Argument", "Type", "Required", "What it is"}, rows))
 		} else {
@@ -38,6 +38,18 @@ func MCPReference() string {
 		}
 	}
 	return page("MCP tools", "The tools Cadenza offers over MCP, their arguments and where each is offered, generated from the code.", b.String())
+}
+
+// fencedExample puts the JSON example a description ends with into a code
+// block, so the page shows it as written and never as links.
+func fencedExample(description string) string {
+	const mark = "Example: {"
+	i := strings.LastIndex(description, mark)
+	if i < 0 {
+		return description
+	}
+	at := i + len(mark) - 1
+	return description[:at-1] + "\n\n```json\n" + description[at:] + "\n```"
 }
 
 // listTools registers the remote tool set on a server and lists it as an

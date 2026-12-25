@@ -4,8 +4,8 @@ import { MONO, useTheme } from "../../theme";
 import { OptionCard } from "../../ui/OptionCard";
 import { Sheet } from "../../ui/Sheet";
 
-/** How long the sheet takes to slide away before a system picker can open. */
-const SHEET_GONE_MS = 450;
+/** How long a sheet takes to slide away before a system picker or another sheet can open. */
+export const SHEET_GONE_MS = 450;
 
 /** + on the library: a new canvas, a photo or video, files, or a link. Upload is always offered. */
 export function CreateSheet(props: {

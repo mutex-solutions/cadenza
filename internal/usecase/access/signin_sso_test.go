@@ -236,6 +236,8 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"https:///cb",
 		"cadenza://elsewhere",
 		"cadenza://signin/extra",
+		"cadenza-dev://elsewhere",
+		"cadenza-other://signin",
 		// This server's own origin spelled another way.
 		"https://cadenza.test:443/blob/x",
 		"https://cadenza.test:/blob/x",
@@ -249,6 +251,7 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 	for _, redirect := range []string{
 		"cadenza://signin",
 		"cadenza://signin?state=s",
+		"cadenza-dev://signin?state=s",
 		"https://cadenza.test/app/signin",
 		"https://cadenza.test/app/signin?state=s",
 		// A web app with several servers, on its own origin.

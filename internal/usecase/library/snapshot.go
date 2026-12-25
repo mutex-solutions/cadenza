@@ -2,8 +2,8 @@ package library
 
 import (
 	"context"
+	"slices"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -29,8 +29,7 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string,
 }
 
 // AgentSnapshot is Snapshot for an agent, through the permission check:
-// hidden or missing is "not found", listed but unreadable is refused. Own
-// says whether it may publish it without asking.
+// hidden or missing is "not found", listed but unreadable is refused.
 func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapshot, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {
@@ -51,7 +50,7 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapsh
 		return Snapshot{}, permission.NotReadable(id)
 	}
 	snap, err := s.snapshot(ctx, row, 0)
-	snap.Own = row.ContinuableBy(a, row.Holder, s.clock.Now())
+	snap.Own = row.owns(a)
 	return snap, err
 }
 
@@ -75,15 +74,15 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	}
 	if len(posts) == 0 {
 		return Snapshot{}, kernel.Conflict("there's nothing to share yet: this artifact only holds a question").
-			WithFix("share it once the agent shows its work in it")
+			WithFix("share it once it has a version")
 	}
 	latest := posts[len(posts)-1]
-	chosen := latest
+	chosen, number := latest, len(posts)
 	if version != 0 {
 		found := false
-		for _, p := range posts {
+		for i, p := range posts {
 			if p.Seq == version {
-				chosen, found = p, true
+				chosen, number, found = p, i+1, true
 				break
 			}
 		}
@@ -92,14 +91,30 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 				WithFix("pick a published version from 1 to %d", latest.Seq)
 		}
 	}
-	author := permissiondomain.AuthorOwner
-	if row.Author == permissiondomain.AuthorAgent {
-		author = accessdomain.AgentLabel(row.Agent)
-	}
 	title := versionTitle(row.Title, chosen, posts)
-	snap := Snapshot{Title: title, Kind: row.Kind, Author: author, Version: chosen.Seq,
+	snap := Snapshot{Title: title, Kind: row.Kind, Version: chosen.Seq, Number: number,
 		Summary: chosen.Summary, Post: postView(chosen), Files: postFiles(chosen)}
 	return snap, nil
+}
+
+// workVersion is a post's number as the apps' tabs count: posts that are only
+// a question have none (0).
+func workVersion(ctx context.Context, r Repo, post *Post) (int, error) {
+	all, err := r.ListPosts(ctx, post.Owner, post.ThreadID)
+	if err != nil {
+		return 0, err
+	}
+	qs, err := r.ListQuestions(ctx, post.Owner, post.ThreadID)
+	if err != nil {
+		return 0, err
+	}
+	return 1 + slices.IndexFunc(withoutQuestions(all, qs), func(p Post) bool { return p.ID == post.ID }), nil
+}
+
+// reviewText asks for the owner's OK on post, by its title and number.
+func reviewText(ctx context.Context, r Repo, title string, post *Post) (string, error) {
+	n, err := workVersion(ctx, r, post)
+	return ReviewQuestionFor(title, n), err
 }
 
 // ListPosts is in sequence order. A question alone doesn't start a new work version.
@@ -108,9 +123,14 @@ func (s *Service) workPosts(ctx context.Context, owner kernel.OwnerID, id string
 	if err != nil {
 		return nil, err
 	}
+	return withoutQuestions(all, qs), nil
+}
+
+// withoutQuestions leaves out the posts that are only a question.
+func withoutQuestions(all []Post, qs []Question) []Post {
 	questions := questionPosts(all, qs)
 	if len(questions) == 0 {
-		return all, nil
+		return all
 	}
 	var posts []Post
 	for _, p := range all {
@@ -118,7 +138,7 @@ func (s *Service) workPosts(ctx context.Context, owner kernel.OwnerID, id string
 			posts = append(posts, p)
 		}
 	}
-	return posts, nil
+	return posts
 }
 
 // A rename applies to the latest work and any trailing questions.
@@ -164,10 +184,11 @@ func questionPosts(posts []Post, qs []Question) map[string]bool {
 
 // questionPost says whether a post with these attachments is only a
 // question: a decision, or a single block whose template asked one (asked).
+// Pages are work whatever is asked with them.
 func questionPost(atts []Attachment, asked bool) bool {
 	if len(atts) != 1 {
 		return false
 	}
 	name := atts[0].Template
-	return name == DecisionTemplate || name != "" && asked
+	return name == DecisionTemplate || name != "" && name != template.LayoutName && asked
 }

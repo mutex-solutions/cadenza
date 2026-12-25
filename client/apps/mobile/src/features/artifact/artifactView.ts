@@ -1,4 +1,13 @@
-import { agentLabel, isOwnArtifact, pinnedReplies, repoName, rowWhat, versionTabs, type RowItem } from "@cadenza/app-state";
+import {
+  agentLabel,
+  isOwnArtifact,
+  pinnedReplies,
+  repoName,
+  rowWhat,
+  versionOnScreen,
+  versionTabs,
+  type RowItem,
+} from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import type { HostMarker } from "../../lib/bridge";
 
@@ -21,23 +30,13 @@ export function roundTabs(
   return versionTabs(posts, questions, artifactTitle).map((t) => ({ value: t.id, label: t.label }));
 }
 
-/** The work version a post is, or for a decision the work version before it (0 when none). */
-function versionNumber(posts: readonly TabPost[], id: string | undefined): number {
-  let n = 0;
-  for (const t of versionTabs(posts)) {
-    if (t.n) n = t.n;
-    if (t.id === id) break;
-  }
-  return n;
-}
-
-/** The line under the title: "Canvas · version 3 · 4m ago", "version 2 of 2 · 4m ago". */
+/** The line under the title: "Canvas · version 3 · 4m ago", "Canvas · version 1 of 3 · 2h ago", "version 2 of 2 · 4m ago". */
 export function metaLine(t: ThreadSummary, posts: readonly TabPost[], shownId: string | undefined, ago: string, row?: RowItem): string {
   const when = ago === "now" ? "just now" : `${ago} ago`;
   // Decisions are not versions of the work: count only the work.
-  const n = Math.max(1, versionNumber(posts, undefined));
-  const at = Math.max(1, versionNumber(posts, shownId ?? posts[0]?.id));
-  if (t.kind === "canvas") return `Canvas · version ${n} · ${when}`;
+  const n = Math.max(1, versionOnScreen(posts));
+  const at = Math.max(1, versionOnScreen(posts, shownId ?? posts[0]?.id));
+  if (t.kind === "canvas") return `Canvas · version ${at === n ? n : `${at} of ${n}`} · ${when}`;
   if (t.kind === "upload") return n > 1 ? `File · version ${at} of ${n} · ${when}` : `File · ${when}`;
   const what = row?.template ? `${rowWhat({ ...row, posts: 1 })} · ` : "";
   return n > 1 ? `${what}version ${at} of ${n} · ${when}` : `${what}1 version · ${when}`;

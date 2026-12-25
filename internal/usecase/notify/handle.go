@@ -75,7 +75,11 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 	case eventlogdomain.EventThreadReady:
 		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReady, body: bodyReady}, true, nil
 	case eventlogdomain.EventCopyPublished:
-		return note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}, true, nil
+		n := note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}
+		if info.Synced {
+			n.phrase, n.body = phraseSynced, bodySynced
+		}
+		return n, true, nil
 	case eventlogdomain.EventCopyShared:
 		return note{kind: notifydomain.KindShared, info: info}, true, nil
 	case eventlogdomain.EventCopyTakenDown:

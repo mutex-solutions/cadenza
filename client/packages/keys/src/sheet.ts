@@ -57,7 +57,9 @@ const ENDS = [lists("First or last"), sets("First or last section")];
 const PAGE = lists("Ten at a time");
 const ARTIFACTS = goTo("Next or previous artifact");
 const SECTIONS = art("Next or previous section");
+const QUESTIONS = asks("Next or previous open question");
 const VERSIONS = art("Previous or next version");
+const PAGES = art("Previous or next page");
 
 /**
  * Every action's words, in the order they are shown. An entry that is no action only explains keys the browser or a
@@ -109,20 +111,27 @@ export const WORDS = {
   versions: { help: art("Versions, then ← →"), command: "Go to the versions" },
   "round-prev": { help: VERSIONS, command: "Previous version" },
   "round-next": { help: VERSIONS, command: "Next version" },
+  "page-prev": { help: PAGES, command: "Previous page" },
+  "page-next": { help: PAGES, command: "Next page" },
+  contents: { help: art("Contents of a post with pages"), command: "Contents" },
   comment: { help: [art("Comment"), asks("Ask for changes")], command: "Comment" },
   share: { help: art("Share"), command: "Share" },
   "copy-link": { help: art("Copy link"), command: "Copy link" },
   "copy-id": { help: art("Copy id for agents"), command: "Copy id for agents" },
   "who-can-read": { help: art("Who can read this"), command: "Who can read this" },
+  width: { help: art("Width: normal, medium or full"), command: "Change the width" },
   edit: { help: art("Edit your canvas"), command: "Edit" },
   export: { help: art("Export"), command: "Export" },
   delete: { help: art("Delete"), command: "Delete" },
 
   request: { help: asks("Reply: go to the request, then the next one"), command: "Go to the request" },
+  "question-next": { help: QUESTIONS, command: "Next open question" },
+  "question-prev": { help: QUESTIONS, command: "Previous open question" },
   pick: { help: asks("Pick an answer (or ← → in the answers)", ["1–9"]) },
   send: { help: asks("Send the answer", ["enter"]) },
   approve: { help: asks("Approve, allow, or go to the answers") },
-  deny: { help: asks("Don't allow") },
+  deny: { help: asks("Don't allow, or reject") },
+  queue: { help: asks("Add the answer to the queue") },
   "send-note": { help: asks("Send a comment or note") },
 
   "menu-move": { help: menus("Move in a menu", ["↑", "↓"]) },

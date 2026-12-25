@@ -111,22 +111,28 @@ jobs:
       - name: Baselines only shrink
         run: go run ./cmd/cadenza-check baselines -against origin/main
       # Here and not only with the Go tests: a change to a release workflow alone skips those.
-      - name: Release workflows check their tag
-        run: go test ./internal/app/workflows_test.go
+      - name: Release workflows keep their keys apart, check their tag and sign
+        run: go test ./internal/app/workflows_*test.go
       # On a push it looks at everything since the branch was made or its first release came out,
       # for what got there without this check on its pull request.
-      - name: A patch release changes nothing native and has no migration
+      - name: A patch release changes nothing native without a build of its own
         if: startsWith(github.base_ref || github.ref_name, 'release/v')
         run: go run ./cmd/cadenza-check patch -against "origin/${GITHUB_BASE_REF:-main}"
       # shellcheck comes with the ubuntu runner.
-      - name: Installers
+      - name: Installers and the phone check
         run: |
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
-            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh
+            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
           sh scripts/test-install.sh
+          pwsh -NoProfile -File scripts/test-install.ps1
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
           sh scripts/test-compose-up.sh
+          sh scripts/test-modes-android.sh
+      - name: Hosted alert rules
+        run: >-
+          docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool
+          prom/prometheus:v3.5.0 test rules alerts_test.yml
       # Dependencies change only with Go or web code.
       - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6

@@ -34,7 +34,8 @@ const (
 // What the owner answers to an access request.
 const (
 	DecisionAllow           = "allow"             // agents on that machine
-	DecisionAllowSession    = "allow-session"     // that session only
+	DecisionAllowSession    = "allow-session"     // that session only; View only for a request to edit
+	DecisionAllowEdit       = "allow-edit"        // that session may edit (only for a request to edit)
 	DecisionDeny            = "deny"              // no
 	DecisionDenyMuteSession = "deny-mute-session" // no, and no more requests from that session
 	DecisionDenyMuteMachine = "deny-mute-machine" // no, and no more requests from that machine
@@ -63,9 +64,16 @@ const (
 // What an access request answers an agent.
 const (
 	OpenReadable = "readable" // readable now: no request was needed, or the owner allowed it
+	OpenEditable = "editable" // it may add versions: it made the artifact, or the owner allowed it
 	OpenWaiting  = "waiting"  // the request waits for the owner
 	OpenDenied   = "denied"   // the owner said no
 	OpenExpired  = "expired"  // nobody answered within 24 hours, or the session ended
+)
+
+// What an access request asks for.
+const (
+	WantsRead = "read"
+	WantsEdit = "edit"
 )
 
 // AccessSettings is the source's access level.
@@ -74,6 +82,21 @@ type AccessSettings struct {
 	// NewReaders is how many agent sessions could read a new canvas of
 	// yours at this level, counted as ArtifactAccess.Readers.
 	NewReaders int `json:"new_readers"`
+	// AgentsEdit is what your agents may edit without asking: AgentsEditOwn
+	// or AgentsEditEachOther. A server before 0.3.5 leaves it out.
+	AgentsEdit string `json:"agents_edit"`
+}
+
+// What your agents may edit without asking. Your own canvases always need
+// Allow editing, and a View only or Don't allow you gave stays.
+const (
+	AgentsEditOwn       = "own"        // only what each agent session made itself
+	AgentsEditEachOther = "each_other" // also any agent's work the session can read
+)
+
+// AgentsEditInput sets what your agents may edit without asking.
+type AgentsEditInput struct {
+	AgentsEdit string `json:"agents_edit"`
 }
 
 // AccessLevelInput sets the access level.
@@ -98,6 +121,29 @@ type ArtifactAccess struct {
 	// Readers is how many agent sessions can read it while it is published:
 	// those that have not ended and were used in the last 30 days.
 	Readers int `json:"readers"`
+	// Maker is the agent session that made an agent's artifact: it can edit
+	// without asking. No other session takes its place. Absent on your own
+	// work.
+	Maker *AgentRef `json:"maker,omitempty"`
+	// Editors are the agent sessions that can add versions to it now, the
+	// maker first: the ones an answer or a comment can be sent to.
+	Editors []Editor `json:"editors"`
+}
+
+// How a session comes to edit an artifact.
+const (
+	EditorMaker   = "maker"   // it made the artifact
+	EditorGrant   = "grant"   // you allowed this session (Can edit)
+	EditorSetting = "setting" // your agents may edit each other's work
+)
+
+// Editor is one agent session that can edit an artifact, and why.
+type Editor struct {
+	SessionID string `json:"session_id"`
+	Agent     string `json:"agent,omitempty"`
+	Machine   string `json:"machine,omitempty"`
+	Ended     bool   `json:"ended,omitempty"`
+	By        string `json:"by"`
 }
 
 // ArtifactAccessInput sets who can read one artifact and whether agents see
@@ -120,6 +166,8 @@ type Grant struct {
 	// ReplyID is the reply the artifact was attached to, for OriginReply.
 	ReplyID   string `json:"reply_id,omitempty"`
 	CreatedAt int64  `json:"created_at"`
+	// CanEdit: the session may add versions too (Can edit, else Can view).
+	CanEdit bool `json:"can_edit"`
 }
 
 // GrantList is every explicit permission, for the review list.
@@ -132,6 +180,13 @@ type GrantInput struct {
 	ArtifactID string `json:"artifact_id"`
 	Scope      string `json:"scope"`
 	SubjectID  string `json:"subject_id"`
+	// CanEdit also lets the session edit; only with scope session.
+	CanEdit bool `json:"can_edit,omitempty"`
+}
+
+// GrantEditInput switches a session's grant between Can edit and Can view.
+type GrantEditInput struct {
+	CanEdit bool `json:"can_edit"`
 }
 
 // GrantOutput is the grant just made.
@@ -146,7 +201,9 @@ type AccessRequest struct {
 	SessionID  string `json:"session_id"`
 	MachineID  string `json:"machine_id"`
 	// Reason is the agent's own, unverified words.
-	Reason    string `json:"reason,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Wants is read, or edit when the agent asks to add versions too.
+	Wants     string `json:"wants"`
 	Status    string `json:"status"`
 	CreatedAt int64  `json:"created_at"`
 	ExpiresAt int64  `json:"expires_at"`
@@ -199,7 +256,8 @@ type ArtifactEntry struct {
 	// Kind is post, upload or canvas.
 	Kind string `json:"kind"`
 	// Version counts the published versions (an agent's posts, or the
-	// owner's publishes). Reading an upload or a canvas gives the latest.
+	// owner's publishes), in a list also the posts that are only a question.
+	// Reading an upload or a canvas gives the latest.
 	Version int `json:"version"`
 }
 
@@ -212,18 +270,57 @@ type ArtifactList struct {
 // of an agent's artifact, and the latest version of an upload or a canvas.
 type ArtifactContent struct {
 	Artifact ArtifactEntry `json:"artifact"`
-	// Version is the latest published version: one post is one version.
+	// Version is the latest published version, the one to build on. A post
+	// that is only a question has a number of its own but is no version.
 	Version int        `json:"version"`
 	Posts   []PostView `json:"posts"`
+	// CanEdit: this session may add versions: it made the artifact, or the
+	// owner allowed it.
+	CanEdit bool `json:"can_edit,omitempty"`
+	// Decisions are what the owner answered and commented on this artifact,
+	// once the agent it was for picked it up: history for a session that can
+	// edit, not a task, and without the files.
+	Decisions []Decision `json:"decisions,omitempty"`
 }
 
-// OpenRequestInput asks to read an artifact.
+// Decision is one answer or comment of the owner, as agents that can edit
+// the artifact read it afterwards.
+type Decision struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Question string `json:"question,omitempty"`
+	Choice   string `json:"choice,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Verdict  string `json:"verdict,omitempty"`
+	// Decision is the owner's word on a proposal: approve, change (Text is
+	// the new wording) or reject. Note is their remark on it.
+	Decision string `json:"decision,omitempty"`
+	Note     string `json:"note,omitempty"`
+	// Skipped: the owner left this question out.
+	Skipped bool   `json:"skipped,omitempty"`
+	PostID  string `json:"post_id,omitempty"`
+	// Version is the version it is about, 0 when none.
+	Version int `json:"version,omitempty"`
+	// ForAgent and ForMachine name who it was for; Mine: this session.
+	ForAgent   string `json:"for_agent,omitempty"`
+	ForMachine string `json:"for_machine,omitempty"`
+	Mine       bool   `json:"mine,omitempty"`
+	CreatedAt  int64  `json:"created_at"`
+}
+
+// OpenRequestInput asks to read an artifact, or with Edit to edit it.
 type OpenRequestInput struct {
 	Reason string `json:"reason,omitempty"`
+	// Edit asks to add versions to the artifact, not only to read it.
+	Edit bool `json:"edit,omitempty"`
 }
 
-// OpenRequestOutput is readable at once, or a request waiting for the owner.
+// OpenRequestOutput is readable or editable at once, or a request waiting
+// for the owner.
 type OpenRequestOutput struct {
 	Status    string `json:"status"`
 	RequestID string `json:"request_id,omitempty"`
+	// Wants is edit when the agent asked to edit: a server that leaves it
+	// out didn't understand the question.
+	Wants string `json:"wants,omitempty"`
 }

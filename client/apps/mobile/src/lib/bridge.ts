@@ -3,6 +3,7 @@
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
 import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
 import { KEPT_SCHEME } from "./kept/scheme";
+import { QUESTION_ACTS, type QuestionAct } from "./hostQuestions";
 
 /** Messages from the WebView to the app. */
 export type BridgeMessage =
@@ -18,8 +19,18 @@ export type BridgeMessage =
   | { type: "spot"; postId: string; spot: Spot | null }
   | { type: "marker"; id: string }
   | { type: "height"; px: number }
+  /** A tap on a question drawn in the page. */
+  | { type: "question"; id: string; act: QuestionAct; choice?: number }
+  /** The questions whose part the page doesn't have: the app shows them itself. */
+  | { type: "unplaced"; postId: string; ids: string[] }
+  /** How far down the page a question is, asked for to scroll there. */
+  | { type: "where"; id: string; px: number }
   /** The reader opened a web page in full screen, or left it. */
   | { type: "fullscreen"; on: boolean }
+  /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
+  | { type: "page"; postId: string; page: string; part?: string; depth: number; contents: boolean }
+  /** A paged post asks the screen to scroll, to put a part or the place the reader left at the top. */
+  | { type: "scrollBy"; px: number }
   | { type: "error"; message: string };
 
 /**
@@ -31,6 +42,9 @@ export const MAX_MESSAGE = 64 * 1024;
 const SHA = /^[0-9a-f]{64}$/;
 const KEPT = new RegExp(`^${KEPT_SCHEME}[0-9a-f]{64}$`);
 const ID = /^[A-Za-z0-9_\-:.]{1,128}$/;
+// As app-state's parsePlace: this file runs in tests that can't load a workspace package.
+const PAGE = /^[a-z][a-z0-9_-]{0,39}$/;
+const PART = /^[a-z][a-z0-9_]{0,39}$/;
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -132,9 +146,33 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       // The page's height, so the app can size the viewer inside its own scroll.
       if (!isInt(v.px) || v.px > 2_000_000) return null;
       return { type: "height", px: v.px };
+    case "question": {
+      const act = QUESTION_ACTS.find((a) => a === v.act);
+      if (typeof v.id !== "string" || !ID.test(v.id) || !act) return null;
+      if (act !== "choose" && act !== "to") return { type: "question", id: v.id, act };
+      return isInt(v.choice) && v.choice < 1000 ? { type: "question", id: v.id, act, choice: v.choice } : null;
+    }
+    case "unplaced": {
+      if (typeof v.postId !== "string" || !ID.test(v.postId) || !Array.isArray(v.ids) || v.ids.length > 1000) return null;
+      const ids = v.ids.filter((id): id is string => typeof id === "string" && ID.test(id));
+      return { type: "unplaced", postId: v.postId, ids };
+    }
+    case "where":
+      if (typeof v.id !== "string" || !ID.test(v.id) || !isInt(v.px) || v.px > 2_000_000) return null;
+      return { type: "where", id: v.id, px: v.px };
     case "fullscreen":
       if (typeof v.on !== "boolean") return null;
       return { type: "fullscreen", on: v.on };
+    case "page": {
+      if (typeof v.postId !== "string" || !ID.test(v.postId) || !isInt(v.depth) || v.depth > 10_000) return null;
+      if (typeof v.page !== "string" || !PAGE.test(v.page)) return null;
+      const part = v.part || undefined;
+      if (part !== undefined && (typeof part !== "string" || !PART.test(part))) return null;
+      return { type: "page", postId: v.postId, page: v.page, ...(part ? { part } : {}), depth: v.depth, contents: v.contents === true };
+    }
+    case "scrollBy":
+      if (typeof v.px !== "number" || !Number.isFinite(v.px) || Math.abs(v.px) > 2_000_000) return null;
+      return { type: "scrollBy", px: Math.round(v.px) };
     case "error":
       if (typeof v.message !== "string") return null;
       return { type: "error", message: v.message.slice(0, 500) };
@@ -158,7 +196,21 @@ export function safeJson(v: unknown): string {
 
 /** Builds a call to one of the host page's window.__cz functions, for injectJavaScript. */
 export function jsCall(
-  fn: "render" | "resolved" | "part" | "pick" | "cancelPick" | "markers" | "screen" | "leaveFullScreen",
+  fn:
+    | "render"
+    | "resolved"
+    | "part"
+    | "pick"
+    | "cancelPick"
+    | "markers"
+    | "screen"
+    | "leaveFullScreen"
+    | "scrolled"
+    | "openPage"
+    | "pageBack"
+    | "pressPage"
+    | "questions"
+    | "where",
   ...args: unknown[]
 ): string {
   return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;

@@ -8,7 +8,7 @@ import {
   type PhoneOS,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { goneIsDone, withTimeLimit, type Client } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { choosePushRoute, type PushRoute } from "./push";
 
@@ -45,6 +45,9 @@ export interface PushRegistrationDeps {
   hasPermission: () => Promise<boolean>;
   nativeToken: (route: PushRoute) => Promise<string>;
 }
+
+/** How long the push relay has to answer. */
+const RELAY_LIMIT_MS = 30_000;
 
 /** The server's notification log says this when a provider (the relay, for an expired handle) answered 410 Gone. */
 const GONE_ERROR_MARKER = "no longer registered";
@@ -173,11 +176,7 @@ export function disablePushRegistration(d: Pick<PushRegistrationDeps, "client" |
 async function disablePushRegistrationNow(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
   const registration = await d.devices.get();
   if (!registration) return;
-  try {
-    await d.client.call("device-remove", { params: { id: registration.deviceId } });
-  } catch (err) {
-    if (!(err instanceof ApiError && (err.status === 404 || err.kind === "not_found"))) throw err;
-  }
+  await goneIsDone(d.client.call("device-remove", { params: { id: registration.deviceId } }));
   await d.devices.clear();
 }
 
@@ -217,18 +216,23 @@ async function mintRelayHandle(
   const req = relayHandleRequest(cfg, d.os, native);
   if (!req) throw new Error("This server's push relay is not set up.");
   let res: Response;
+  let answer: unknown;
   try {
-    res = await d.fetch(req.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(req.body),
+    [res, answer] = await withTimeLimit(RELAY_LIMIT_MS, async (signal) => {
+      const r = await d.fetch(req.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(req.body),
+        signal,
+      });
+      return [r, r.ok ? await r.json() : undefined] as const;
     });
   } catch {
     // Say so in plain words, not the raw fetch error.
     throw new Error(S.notifications.relayUnreachable);
   }
   if (!res.ok) throw new Error(`The push relay refused this phone (${res.status}). Try again later.`);
-  return { token: relayDeviceToken(await res.json()), mintedAt: d.now() };
+  return { token: relayDeviceToken(answer), mintedAt: d.now() };
 }
 
 /** Drops the device whose handle was replaced; best effort because an expired handle's device is already disabled. */
@@ -253,7 +257,7 @@ export async function phonePushProblem(
   if (pick.route === null) return pick.reason;
   const url = relayProbeUrl(cfg);
   if (!url) return null;
-  const ok = await d.fetch(url, { method: "GET" }).then(
+  const ok = await withTimeLimit(RELAY_LIMIT_MS, (signal) => d.fetch(url, { method: "GET", signal })).then(
     (res) => res.ok,
     () => false,
   );

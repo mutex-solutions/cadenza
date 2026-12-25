@@ -5,7 +5,7 @@ import { stubPasskeys } from "../features/signin/webauthn.fake.ts";
 import { App } from "./App.tsx";
 import { sidebarPref } from "./prefs.ts";
 import { navigate } from "./router.tsx";
-import { libItem, libPage, makeServices, renderWith, thread, threadView } from "./test/helpers.tsx";
+import { fakeFetch, libItem, libPage, makeServices, renderWith, thread, threadView } from "./test/helpers.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   loadThrough: () => undefined,
@@ -316,6 +316,35 @@ describe("first run and login", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
+  it.each([200, 404, 503])(
+    "opens the saved copy behind a proxy's page with status %i, and the library by itself once the server is back",
+    async (status) => {
+      localStorage.setItem("cadenza.signedIn", "1");
+      const f = fakeFetch({
+        ...signedIn,
+        "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+        "GET /api/v1/library": () => libPage([libItem("t1", { title: "Back again" })]),
+      });
+      let away = true;
+      const { services } = makeServices(
+        {},
+        {
+          fetch: ((input, init) =>
+            away ? Promise.resolve(new Response("<!doctype html><h1>Restarting</h1>", { status })) : f.fetch(input, init)) as typeof fetch,
+          storage: memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 1 } }),
+          pollMs: 10,
+        },
+      );
+      renderWith(<App />, services);
+      expect(await screen.findByRole("heading", { level: 1, name: /Library/ })).toBeTruthy();
+      await waitFor(() => expect(services.library.getState().error).toBeTruthy());
+      expect(screen.queryByText("Can't open Cadenza")).toBeNull();
+      away = false;
+      expect(await screen.findByText("Back again")).toBeTruthy();
+      localStorage.removeItem("cadenza.signedIn");
+    },
+  );
+
   it("draws the sign-in page on the shared sign-in layout", async () => {
     const { services } = makeServices({
       "GET /api/v1/version": () => version(),
@@ -391,7 +420,7 @@ describe("shell", () => {
     history.replaceState(null, "", "/nope");
     const { services } = makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) });
     renderWith(<App />, services);
-    expect(await screen.findByText("There's no page at /nope.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "There's no page at /nope." })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Go to the library" }));
     expect(location.pathname).toBe("/");
   });

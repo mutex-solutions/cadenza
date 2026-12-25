@@ -3,12 +3,16 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
+import { Sidebar } from "../library/Sidebar.tsx";
 import { libItem, libPage, makeServices, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
 import { useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
+import { App } from "../../app/App.tsx";
+import { requestUpload } from "../artifact/upload/uploadRequests.ts";
 import SourceArtifact from "./SourceArtifact.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
 import { AddSourceDialog } from "./AddSourceDialog.tsx";
+import { navigate } from "../../app/router.tsx";
 import { foldedPref, welcomePref } from "../../app/prefs.ts";
 
 const routes = {
@@ -38,7 +42,7 @@ describe("several sources in the library", () => {
     localStorage.setItem(RECENT_KEY, serializeRecent([{ ...opened, openedAt: 1 }]));
     const { services } = makeServices({
       ...routes,
-      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout", unread: true, updated_at: 2 })]),
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout", unread: true })]),
     });
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -140,6 +144,61 @@ describe("several sources in the library", () => {
     services.sources.stop();
   });
 
+  it("has one New button over the sources shown, and one source alone folds nothing", async () => {
+    withWork();
+    const rows = { home: [libItem("h1")], work: [libItem("w1")] };
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => libPage(c.url.startsWith("https://work.example") ? rows.work : rows.home),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const work = await screen.findByRole("region", { name: "Work" });
+    await within(work).findByRole("link", { name: /^Artifact w1/ });
+    const NOW = Date.now();
+    rows.home = [libItem("h2", { updated_at: NOW - 1 }), libItem("h1")];
+    rows.work = [...Array.from({ length: 6 }, (_, i) => libItem(`n${i}`, { updated_at: NOW - i })), libItem("w1")];
+    await act(async () => {
+      await Promise.all([services.library.reload(), services.sources.scope("work.example")?.library.reload()]);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "7 new artifacts. Show them." }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("n0"));
+    expect(screen.getByRole("link", { name: /^Artifact h2/ })).toBeTruthy();
+    expect(within(work).getAllByRole("link")).toHaveLength(5);
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Sources" })).getByRole("button", { name: /^Work/ }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Work" })).getAllByRole("link")).toHaveLength(7));
+    services.sources.stop();
+  });
+
+  it("shows the open artifact, and the one Show goes to, in a source you folded", async () => {
+    withWork();
+    const work = [libItem("w1"), libItem("w2")];
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => libPage(c.url.startsWith("https://work.example") ? work : [libItem("h1")]),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<Sidebar currentId="w1" currentSource="work.example" />, services);
+    const band = await screen.findByRole("region", { name: "Work" });
+    await within(band).findByRole("link", { name: /^Artifact w1/ });
+    fireEvent.click(within(band).getByRole("button", { name: "Work" }));
+    const shown = () => within(band).queryAllByRole("link");
+    expect(shown().map((l) => l.dataset.row)).toEqual(["w1"]);
+    work.unshift(libItem("w9", { updated_at: Date.now() }));
+    await act(async () => services.sources.scope("work.example")?.library.reload());
+    fireEvent.click(await screen.findByRole("button", { name: "1 new artifact. Show it." }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("w9"));
+    expect(shown().map((l) => l.dataset.row)).toEqual(["w1", "w9"]);
+    foldedPref.set("");
+    services.sources.stop();
+  });
+
   it("passes a source's own changes to what its screens show", async () => {
     withWork();
     const { services } = makeServices(routes);
@@ -156,7 +215,7 @@ describe("several sources in the library", () => {
     };
     function Listener() {
       const { onChange } = useServices();
-      useEffect(() => onChange((e) => told.push(e.kind)), [onChange]);
+      useEffect(() => onChange((e) => told.push(e?.kind ?? "missed")), [onChange]);
       return null;
     }
     renderWith(
@@ -167,8 +226,15 @@ describe("several sources in the library", () => {
     );
     tell({ seq: 1, at: 1, kind: "access.changed" });
     tell();
-    expect(told).toEqual(["access.changed"]);
+    expect(told).toEqual(["access.changed", "missed"]);
     services.sources.stop();
+  });
+
+  it("says there is no page for a source you don't have, as the page's heading", async () => {
+    history.replaceState(null, "", "/sources/gone.example/a/t1");
+    const { services } = makeServices(routes);
+    renderWith(<SourceArtifact params={{ source: "gone.example", id: "t1" }} />, services);
+    expect(screen.getByRole("heading", { level: 1, name: "There's no page at /sources/gone.example/a/t1." })).toBeTruthy();
   });
 
   it("names the source in an artifact's path and in Who can read, and shows only that source from the path", async () => {
@@ -200,6 +266,37 @@ describe("several sources in the library", () => {
     fireEvent.click(within(path).getByRole("button", { name: "Acme" }));
     expect(services.sources.getState().only).toBe("work.example");
     expect(location.pathname).toBe("/");
+    services.sources.stop();
+  });
+
+  it("saves an upload and a new canvas on this server, without asking, also while another source is on screen", async () => {
+    withWork();
+    history.replaceState(null, "", "/sources/work.example/a/t1");
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /api/v1/version": () => ({ body: { mode: "public", web_sources: true } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o" } }),
+      "GET /api/v1/machines": () => ({ body: { machines: [] } }),
+      "GET /api/v1/drafts": () => ({ body: { drafts: [], revisions: true } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_1", updated_at: 1, revision: 1 } }),
+      "POST /api/v1/uploads": () => ({ body: { uploads: [], existing: [] } }),
+      "POST /api/v1/artifacts/uploads": () => ({ body: { artifact_id: "t_9", post_id: "p", version: 1 } }),
+    });
+    renderWith(<App />, services);
+    await waitFor(() => expect(f.calls.some((c) => c.url.startsWith("https://work.example/api/v1/threads/t1"))).toBe(true));
+    act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
+    const dialog = await screen.findByRole("dialog", { name: "Upload 1 file" });
+    // The only question is who can read it.
+    expect(within(dialog).getAllByRole("radiogroup")).toHaveLength(1);
+    expect(within(dialog).queryByText("Work")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t_9"));
+    act(() => navigate("/new"));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Plan" } });
+    await waitFor(() => expect(f.calls.some((c) => c.method === "POST" && c.url.endsWith("/api/v1/drafts"))).toBe(true), { timeout: 3000 });
+    const sent = f.calls.filter((c) => c.method === "POST" && /\/(uploads|drafts)$/.test(c.url));
+    expect(sent.length).toBeGreaterThanOrEqual(3);
+    expect(sent.filter((c) => c.url.startsWith("https://work.example"))).toEqual([]);
     services.sources.stop();
   });
 

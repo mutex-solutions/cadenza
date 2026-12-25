@@ -1,0 +1,115 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, screen } from "@testing-library/react-native";
+import type { QuestionView } from "@cadenza/app-transport/api";
+import { aQuestion, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { ReviewCard } from "./ReviewCard";
+
+function setup(q: QuestionView, fail = false, latestPostId?: string) {
+  const client = fakeClient({
+    answer: () => {
+      if (fail) throw new Error("Already answered");
+      return { reply: "r9" };
+    },
+    "reply-take-back": () => ({}),
+    dismiss: () => ({}),
+    version: () => ({ server: "0.3.2" }),
+  });
+  const shell = fakeShell();
+  const onDone = jest.fn();
+  return { client, shell, onDone, ui: <ReviewCard q={q} agent="codex" onDone={onDone} latestPostId={latestPostId} /> };
+}
+
+describe("ReviewCard", () => {
+  it("points a request for changes at a part of the version", async () => {
+    const q = aQuestion({ review: true, choices: undefined, post_id: "p1" });
+    const s = setup(q);
+    const data = { slots: [{ name: "sum", label: "Summary" }] };
+    const posts = [{ id: "p1", seq: 1, title: "x", created_at: 0, attachments: [{ index: 0, template: "x", data }] }];
+    await renderInApp(<ReviewCard q={q} agent="codex" onDone={s.onDone} posts={posts} />, s);
+    expect(screen.queryByRole("button", { name: "Summary" })).toBeNull();
+    await fireEvent.press(screen.getByTestId("ask-changes"));
+    await fireEvent.press(screen.getByRole("button", { name: "Summary" }));
+    await fireEvent.changeText(screen.getByTestId("ask-note"), "Shorter");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "request_changes", text: "Shorter", post_id: "p1", spot: { attachment: 0, block: "sum" } },
+    });
+  });
+  it("shows the error when the answer fails", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined }), true);
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByTestId("approve"));
+    expect(await screen.findByText("Already answered.")).toBeTruthy();
+    expect(s.onDone).not.toHaveBeenCalled();
+  });
+  it("a review asks for an OK: Approve sends the approve verdict", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined }));
+    await renderInApp(s.ui, s);
+    expect(screen.getByText(/Codex wants your OK/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByTestId("ask-note")).toBeNull();
+    const action = screen.getByRole("button", { name: "Ask for changes" });
+    expect(action).toHaveStyle({ flexGrow: 1 });
+    expect(action.parent).toHaveStyle({ flexWrap: "wrap" });
+    expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { verdict: "approve" } });
+    const [said, undo] = s.shell.toast.mock.calls[0]!;
+    expect(said).toBe("Approved. Sent to Codex");
+    undo?.();
+    await Promise.resolve();
+    expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r9" } });
+  });
+  it("a review's Ask for changes needs a note before Send", async () => {
+    const s = setup(aQuestion({ review: true }));
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Ask for changes" }));
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send.props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByLabelText("What should change"), "Bigger buttons");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "request_changes", text: "Bigger buttons" },
+    });
+    expect(s.shell.toast.mock.calls[0]![0]).toBe("Asked for changes");
+  });
+  it("sends the reviewed round with the review verdict", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined, post_id: "p1" }), false, "p1");
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "approve", post_id: "p1" },
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Ask for changes" }));
+    await fireEvent.changeText(screen.getByLabelText("What should change"), "Tighter copy");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(s.client.call).toHaveBeenLastCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "request_changes", text: "Tighter copy", post_id: "p1" },
+    });
+  });
+  it("uses the latest post as the round for a review question with no post id", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined }), false, "p1");
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "approve", post_id: "p1" },
+    });
+  });
+  it("disables stale verdicts and says a new version arrived when the review is for an older version", async () => {
+    const s = setup(aQuestion({ review: true, choices: undefined, post_id: "p1" }), false, "p2");
+    await renderInApp(s.ui, s);
+    expect(screen.getByText(/A new version arrived/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ask for changes" }).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Approve" }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(s.client.call).not.toHaveBeenCalledWith("answer", expect.anything());
+    await fireEvent.press(screen.getByRole("button", { name: "Dismiss" }));
+    expect(s.client.call).toHaveBeenCalledWith("dismiss", { params: { id: "q1" } });
+    expect(s.onDone).toHaveBeenCalled();
+  });
+});

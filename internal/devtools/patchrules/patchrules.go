@@ -26,8 +26,6 @@ var native = regexp.MustCompile(`^client/apps/mobile/(?:app\.config\.js$|modules
 
 var prose = regexp.MustCompile(`\.md$`)
 
-var migration = regexp.MustCompile(`^internal/infrastructure/persistence/sqlstore/schema/[^/]+/[^/]+\.sql$`)
-
 // nativePackage matches a package entry of the lockfile that can bring native
 // code: Expo's and React Native's.
 var nativePackage = regexp.MustCompile(`(?m)^  '?((?:@expo/[^:'@]*|expo(?:-[^:'@]*)?|@react-native[^:'@]*|react-native[^:'@]*)@[^:']+)'?:`)
@@ -66,18 +64,20 @@ func FirstRelease(before, after string) (string, error) {
 // Broken lists what in a change breaks the rules, one line each: files are the
 // changed paths, before and after the two sides.
 func Broken(files []string, before, after Version) ([]string, error) {
-	var out []string
-	for _, f := range files {
-		switch {
-		case migration.MatchString(f):
-			out = append(out, f+": a database migration")
-		case native.MatchString(f) && !prose.MatchString(f):
-			out = append(out, f+": the phone app's native side")
-		}
-	}
 	keys, err := appChanges(before[AppJSON], after[AppJSON])
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", AppJSON, err)
+	}
+	// A patch that names a build of its own tells phones with the older build
+	// to leave its updates alone, so its native side may change.
+	if i := slices.Index(keys, "runtimeVersion"); i >= 0 {
+		return ownBuild(after[AppJSON])
+	}
+	var out []string
+	for _, f := range files {
+		if native.MatchString(f) && !prose.MatchString(f) {
+			out = append(out, f+": the phone app's native side")
+		}
 	}
 	for _, k := range keys {
 		out = append(out, AppJSON+": expo."+k+" is part of the native app")
@@ -97,6 +97,24 @@ func Broken(files []string, before, after Version) ([]string, error) {
 		out = append(out, Lockfile+": "+p)
 	}
 	return out, nil
+}
+
+// ownBuild refuses a runtime version that is not the version of the release
+// that changes it: every build of the native side has one name.
+func ownBuild(appJSON string) ([]string, error) {
+	var a struct {
+		Expo struct {
+			Version        string `json:"version"`
+			RuntimeVersion any    `json:"runtimeVersion"`
+		} `json:"expo"`
+	}
+	if err := json.Unmarshal([]byte(appJSON), &a); err != nil {
+		return nil, fmt.Errorf("%s: %w", AppJSON, err)
+	}
+	if a.Expo.RuntimeVersion != a.Expo.Version {
+		return []string{fmt.Sprintf("%s: expo.runtimeVersion changes to %v, but a new native build is named after its release, %s", AppJSON, a.Expo.RuntimeVersion, a.Expo.Version)}, nil
+	}
+	return nil, nil
 }
 
 // appChanges are the keys of expo that differ. The version changes with every

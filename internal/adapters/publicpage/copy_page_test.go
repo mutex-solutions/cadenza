@@ -31,6 +31,12 @@ const reportData = `{"headline":[{"label":"Weekly signups","value":1240,"before"
 // as Bao, and returns it with its slug.
 func templateCopyPage(t *testing.T) (*httptest.ResponseRecorder, string) {
 	t.Helper()
+	return copyPage(t, reportData)
+}
+
+// copyPage is that page for a data-report post with the given data.
+func copyPage(t *testing.T, data string) (*httptest.ResponseRecorder, string) {
+	t.Helper()
 	e := testkit.New(t)
 	ctx := context.Background()
 	ana, _ := e.Public(t)
@@ -38,7 +44,7 @@ func templateCopyPage(t *testing.T) (*httptest.ResponseRecorder, string) {
 	bao, baoToken := e.Person(t, "bao")
 	_, actor := e.Session(t, e.Machine(t, "vm"), "session-1")
 	out, err := e.Library.Show(ctx, actor, library.ShowInput{Title: "Signups report", Summary: "x", RetryID: kernel.NewID("r"),
-		Attachments: []library.AttachmentInput{{Template: "data-report", Data: json.RawMessage(reportData)}}})
+		Attachments: []library.AttachmentInput{{Template: "data-report", Data: json.RawMessage(data)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,5 +147,59 @@ func TestCopyPageNamesTheSenderOfTheirOwnWork(t *testing.T) {
 	pages.ServeHTTP(w, r)
 	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, `<p class="by">ana (@ana on `) {
 		t.Fatalf("page %d %s", w.Code, body)
+	}
+}
+
+// A public page names nobody: not the owner, and not the agent that made the
+// version.
+func TestPublicPageNamesNobody(t *testing.T) {
+	e := testkit.New(t)
+	ctx := context.Background()
+	ana, _ := e.Public(t)
+	e.Handle(t, ana, "ana")
+	_, agent := e.Session(t, e.Machine(t, "vm"), "s1")
+	f := e.UploadAs(t, agent, "a.bin", "application/octet-stream", []byte("x"))
+	show, err := e.Library.Show(ctx, agent, library.ShowInput{Title: "Offsite", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &f}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := e.Sharing.PublishHere(ctx, ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.Sharing.AgentShare(ctx, agent, show.ThreadID, sharing.AgentShareInput{To: h.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := New(Deps{Sharing: e.Sharing, Access: e.Access, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session"})
+	_, slug, _ := strings.Cut(out.Link, "/p/")
+	w := httptest.NewRecorder()
+	pages.ServeHTTP(w, httptest.NewRequest("GET", "https://cadenza.test/p/"+slug, nil))
+	body := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(body, "Offsite") {
+		t.Fatalf("page %d %s", w.Code, body)
+	}
+	for _, name := range []string{"Claude", `class="by"`, "@ana"} {
+		if strings.Contains(body, name) {
+			t.Errorf("the page says %q", name)
+		}
+	}
+}
+
+// The page holds what a reader sees and no more: each text once, as it
+// was rendered, without the Markdown it was made from.
+func TestCopyPageSourceHoldsNoMarkdownSource(t *testing.T) {
+	w, _ := templateCopyPage(t)
+	body := w.Body.String()
+	m := regexp.MustCompile(`(?s)<script type="application/json" id="cz-post">(.*?)</script>`).FindStringSubmatch(body)
+	if w.Code != http.StatusOK || m == nil {
+		t.Fatalf("page %d: %s", w.Code, body)
+	}
+	if strings.Contains(m[1], `"md"`) || !strings.Contains(m[1], `"html"`) {
+		t.Errorf("post data: %s", m[1])
+	}
+	// Drawn without script once, and once in the data for the viewer.
+	if n := strings.Count(body, "Product analytics, 2 weeks."); n != 2 {
+		t.Errorf("the method is in the page %d times: %s", n, body)
 	}
 }

@@ -204,7 +204,7 @@ describe("SyncEngine response generations", () => {
     expect(sync.getState().threads.t1).toBeUndefined();
   });
 
-  it("does not count a discarded thread refresh as a completed reload", async () => {
+  it("drops an older answer after a newer one, and owes no more reads then", async () => {
     let inboxCalls = 0;
     const resolvers: ((res: { body: unknown }) => void)[] = [];
     const f = fakeFetch({
@@ -237,14 +237,11 @@ describe("SyncEngine response generations", () => {
     await flush(10);
     expect(sync.getState().threads.t1!.thread.updated_at).toBe(3);
 
-    // The reload retried because the older response was discarded, not counted ok.
+    // The newer answer was asked for after the stream opened, so nothing is owed: no third read.
     await flush(350);
-    expect(inboxCalls).toBe(2);
-    expect(resolvers).toHaveLength(3);
-    const resolveRetried = resolvers[2];
-    if (!resolveRetried) throw new Error("retry should be pending");
-    resolveRetried({ body: threadView("t1", 3) });
-    await flush(10);
+    expect(inboxCalls).toBe(1);
+    expect(resolvers).toHaveLength(2);
+    expect(stored(storage).threads.t1!.thread.updated_at).toBe(3);
     sync.stop();
   });
 

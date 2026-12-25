@@ -1,0 +1,189 @@
+// Questions that come together: the bar, their places, one at a time, and the keys. queue.test.tsx has the sending.
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { PostView, QuestionView, ThreadView } from "@cadenza/app-transport/api";
+import { describe, expect, it, vi } from "vitest";
+import { key, openArtifact, question, threadView } from "./setup.tsx";
+
+const slot = (name: string) => ({ name, block: "text", label: name, value: { md: name, html: `<p>${name} text</p>` } });
+const plan = { template: "plan", version: 1, slots: [slot("goal"), slot("risks")] };
+const post: PostView = {
+  ...threadView("t1").posts[0]!,
+  attachments: [{ index: 0, template: "plan", version: 1, data: plan }] as PostView["attachments"],
+};
+const ask = (n: number, extra: Partial<QuestionView> = {}) => question(`q_${n}`, { n, text_html: `<p>Question ${n}?</p>`, ...extra });
+const view = (questions: QuestionView[], extra: Partial<ThreadView> = {}) => threadView("t1", { posts: [post], questions, ...extra });
+const withQueue = { "GET /api/v1/version": () => ({ body: { features: ["questions"] } }) };
+
+const bar = () => screen.findByRole("group", { name: "Questions" });
+const asking = () => screen.getAllByRole("region", { name: "Claude Code asks" });
+const holder = (text: string) => screen.getByText(text).closest(".cz-place");
+const after = (text: string) => holder(text)?.previousElementSibling?.getAttribute("data-slot");
+
+describe("the bar", () => {
+  it("says where you are and what is left, and its arrows go round the open ones", async () => {
+    openArtifact(view([ask(1), ask(2, { status: "answered" }), ask(3)]));
+    const top = await bar();
+    expect(top.textContent).toContain("1 of 3 · 2 left");
+    fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+    expect(top.textContent).toContain("3 of 3 · 2 left");
+    expect(screen.getByText("Question 3?")).toBeTruthy();
+    expect(document.activeElement?.closest("[data-question]")?.getAttribute("data-question")).toBe("q_3");
+    fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+    expect(top.textContent).toContain("1 of 3");
+    fireEvent.click(within(top).getByRole("button", { name: "Previous open question" }));
+    expect(top.textContent).toContain("3 of 3");
+  });
+
+  it("isn't there for one question about the whole version, as before", async () => {
+    openArtifact(view([ask(1)]));
+    await screen.findByText("Question 1?");
+    expect(screen.queryByRole("group", { name: "Questions" })).toBeNull();
+  });
+
+  it("says All answered when the last one is, then goes", async () => {
+    const made = openArtifact(view([ask(1), ask(2, { status: "answered" })]));
+    await bar();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      made.update(view([ask(1, { status: "answered" }), ask(2, { status: "answered" })]));
+      await act(async () => void (await made.services.sync.refreshThread("t1")));
+      expect(await screen.findByText("All answered")).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(4100));
+      expect(screen.queryByText("All answered")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes to the first question when that is further down", async () => {
+    openArtifact(view([ask(1, { at: { attachment: 0, block: "goal" } }), ask(2, { at: { attachment: 0, block: "risks" } })]));
+    const top = await bar();
+    await waitFor(() => expect(top.textContent).toBe("‹2 left›"));
+    fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+    expect(top.textContent).toContain("1 of 2");
+  });
+
+  it("moves with ] q and [ q", async () => {
+    openArtifact(view([ask(1), ask(2)]));
+    const top = await bar();
+    key("]");
+    key("q");
+    expect(top.textContent).toContain("2 of 2");
+    key("[");
+    key("q");
+    expect(top.textContent).toContain("1 of 2");
+  });
+});
+
+describe("where questions show", () => {
+  it("puts a question after its part, and one about the whole version at the top", async () => {
+    openArtifact(view([ask(1), ask(2, { at: { attachment: 0, block: "goal" } }), ask(3, { at: { attachment: 0, block: "risks" } })]));
+    await bar();
+    await waitFor(() => expect(after("Question 2?")).toBe("goal"));
+    expect(after("Question 3?")).toBe("risks");
+    expect(holder("Question 1?")).toBeNull();
+    expect(screen.getByText("Question 1?").closest("#requests")).toBeTruthy();
+  });
+
+  it("puts a question at the top when its part isn't in the version", async () => {
+    openArtifact(view([ask(1, { at: { attachment: 0, block: "gone" } }), ask(2)]));
+    await bar();
+    expect(screen.getByText("Question 1?").closest("#requests")).toBeTruthy();
+  });
+
+  it("shows one question of a place at a time, also with 60 of them", async () => {
+    openArtifact(view(Array.from({ length: 60 }, (_, i) => ask(i + 1))));
+    expect((await bar()).textContent).toContain("1 of 60 · 60 left");
+    expect(asking()).toHaveLength(1);
+  });
+
+  it("answers the one you are at with the number keys, wherever it is", async () => {
+    openArtifact(view([ask(1), ask(2, { at: { attachment: 0, block: "goal" } })]));
+    const top = await bar();
+    await waitFor(() => expect(after("Question 2?")).toBe("goal"));
+    fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+    key("2");
+    const card = screen.getByText("Question 2?").closest("section")!;
+    expect(
+      within(card)
+        .getByRole("radio", { name: /Quarantine both/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+  });
+
+  it("folds many answered ones to a line that opens the list", async () => {
+    openArtifact(view([1, 2, 3, 4, 5].map((n) => ask(n, { status: "answered" })).concat(ask(6, { status: "withdrawn" }), ask(7))));
+    expect((await screen.findByText(/5 answered · 1 withdrawn/)).textContent).toContain("Show");
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    const list = await screen.findByRole("dialog", { name: "Questions" });
+    expect(within(list).getByText("Question 4?")).toBeTruthy();
+  });
+});
+
+describe("what a card says", () => {
+  it("marks the recommended answer with its reason, and never picks it for you", async () => {
+    openArtifact(view([ask(1, { recommend: "Retry once", reason: "It passed locally." })]));
+    const choice = await screen.findByRole("radio", { name: /Retry once/ });
+    expect(choice.textContent).toContain("Recommended · It passed locally.");
+    expect(choice.getAttribute("aria-checked")).toBe("false");
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows a question its agent took back, with nothing to answer", async () => {
+    openArtifact(view([ask(1, { status: "withdrawn", closed_at: Date.now() - 60_000 })]));
+    const card = await screen.findByRole("region", { name: "Withdrawn" });
+    expect(card.textContent).toContain("Claude Code took this question back");
+    expect(within(card).queryByRole("button")).toBeNull();
+  });
+
+  it("sends a decision on a proposal, and a change only with its new wording", async () => {
+    const { f } = openArtifact(
+      view([ask(1, { choices: undefined, ask_html: "<p>Use this title?</p>", proposal_html: "<p>Ship it</p>" })]),
+      {
+        ...withQueue,
+        "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
+      },
+    );
+    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    expect(card.textContent).toContain("Ship it");
+    const send = within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    fireEvent.click(within(card).getByRole("radio", { name: "Change" }));
+    expect(send.disabled).toBe(true);
+    fireEvent.change(within(card).getByRole("textbox", { name: "The new wording" }), { target: { value: "Ship it today" } });
+    fireEvent.change(within(card).getByRole("textbox", { name: "Add a reason…" }), { target: { value: "Says when" } });
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]?.body).toEqual({
+        decision: "change",
+        text: "Ship it today",
+        note: "Says when",
+      }),
+    );
+  });
+
+  it("picks a decision with a, and never approves the version's review by mistake once it is answered", async () => {
+    const proposal = ask(1, { choices: undefined, ask_html: "<p>Use this title?</p>", proposal_html: "<p>Ship it</p>" });
+    const review = question("q_r", { review: true, choices: undefined, text_html: "<p>Good to ship?</p>" });
+    const made = openArtifact(view([proposal, review]), withQueue);
+    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    act(() => within(card).getByRole("radio", { name: "Approve" }).focus());
+    const press = () => act(() => void fireEvent.keyDown(document.activeElement!, { key: "a" }));
+    press();
+    expect(within(card).getByRole("radio", { name: "Approve" }).getAttribute("aria-checked")).toBe("true");
+    const said = { id: "r_1", post: "p_1", question: "q_1", kind: "answer", decision: "approve", delivered: false, created_at: Date.now() };
+    made.update(view([{ ...proposal, status: "answered" }, review], { replies: [said] as unknown as ThreadView["replies"] }));
+    await act(async () => void (await made.services.sync.refreshThread("t1")));
+    expect(document.activeElement?.closest("section")?.getAttribute("aria-label")).toBe("Your answer");
+    press();
+    await act(async () => {});
+    expect(made.f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
+  });
+});
+
+it("names the version questions still wait on, and goes there", async () => {
+  const p2 = { ...post, id: "p_2", seq: 2, title: "Second", attachments: [] };
+  openArtifact(view([ask(1), ask(2)], { posts: [post, p2] }));
+  expect(await screen.findByText(/2 questions still wait on version 1/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  expect(await screen.findByText("Question 1?")).toBeTruthy();
+});

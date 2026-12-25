@@ -40,6 +40,8 @@ export interface SourceView {
   total: number;
   matching: number;
   starred: number;
+  /** New rows behind the New button. */
+  waiting: number;
   /** When the source last answered (ms), while it can't be reached. */
   lastOk?: number;
   /** The server's mode, from its /api/v1/version: "local", "public". */
@@ -137,8 +139,25 @@ export function sourceFilters(f: LibraryFilters): LibraryFilters {
   return { ...f, machine: "", session: "" };
 }
 
-export function statusOf(signedIn: boolean, s: LibraryState): SourceStatus {
+export function statusOf(signedIn: boolean, s: Pick<LibraryState, "ready" | "error">): SourceStatus {
   if (!signedIn || s.error?.unauthorized) return "signed-out";
   if (s.error) return "offline";
   return s.ready ? "ok" : "loading";
+}
+
+/** What the screens show of one source, from its library as it stands; without one it's loading or signed out. */
+export function viewOf(source: Source, now: { signedIn: boolean; library?: LibraryState; lastOk?: number; mode?: string }): SourceView {
+  const { signedIn, library, lastOk, mode } = now;
+  const status = library ? statusOf(signedIn, library) : signedIn ? "loading" : "signed-out";
+  return {
+    source,
+    status,
+    needs: library?.counts?.needs_you ?? 0,
+    total: library?.counts?.total ?? 0,
+    matching: library?.counts?.matching ?? 0,
+    starred: library?.counts?.starred ?? 0,
+    waiting: library?.view.waiting.length ?? 0,
+    ...(mode ? { mode } : {}),
+    ...(status === "offline" && lastOk ? { lastOk } : {}),
+  };
 }

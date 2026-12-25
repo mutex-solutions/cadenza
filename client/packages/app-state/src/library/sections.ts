@@ -1,13 +1,39 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
+import { boxKey, groupKey, olderKey } from "./boxKeys.ts";
+import { addWaits, boxPart, boxTotal, boxWaits, countRows, groupWaits, type BoxPart, type Waits } from "./boxes.ts";
 import type { GroupBy } from "./filters.ts";
 import { starredRows } from "./starred.ts";
+import type { LibraryView } from "./view.ts";
 
 /** One agent session inside a CLI's section, or a plain run of rows (no head). */
 export interface SessionBlock {
   key: string;
   /** Shown above the rows when the block is one agent session. */
   head?: { sessionId: string; agent: string; repo: string; at: number };
+  /** The rows to show: five, then more. */
   items: LibraryItem[];
+  /** Everything in the block; undefined where nothing is folded. */
+  waits?: Waits;
+  /** Rows that always show and aren't among `items`: they stand below them, also when the block is folded. */
+  pins?: LibraryItem[];
+  /** Rows "Show 5 more" adds, and whether it can close again. */
+  more: number;
+  fewer: boolean;
+  /** An old session: folded until you open it. */
+  old?: boolean;
+  open?: boolean;
+}
+
+/** A CLI's old sessions, under one line. */
+export interface OlderSessions extends Omit<BoxPart<SessionBlock>, "shown"> {
+  key: string;
+  open: boolean;
+  /** How many: "9", or "9+" while the library has more pages. */
+  count: string;
+  waits: Waits;
+  blocks: SessionBlock[];
+  /** Rows that always show, of the sessions that don't. */
+  pins: LibraryItem[];
 }
 
 /** A heading and what sits under it: Starred, Yours, a client, Agents, Shared with you, or the one flat list. */
@@ -19,7 +45,28 @@ export interface Section {
   title: string;
   /** Words after the heading, e.g. "canvases and uploads you added", "3 sessions". */
   note: string;
+  /** Everything under the heading; undefined where nothing is folded. */
+  waits?: Waits;
   blocks: SessionBlock[];
+  older?: OlderSessions;
+  /** Its rows that always show, for when you folded the whole group. */
+  pins?: LibraryItem[];
+}
+
+export interface SectionOptions {
+  counts?: LibraryCounts;
+  /** One list, in the server's order. */
+  searching?: boolean;
+  /** Groups that get their heading even with no rows (the web app lists drafts under it). */
+  also?: readonly string[];
+  /** Starred rows further down than the items go. */
+  beyond?: LibraryItem[];
+  /** The order the list keeps; without it, the order the rows are in. */
+  view?: LibraryView;
+  /** Rows that show whatever is folded or not loaded: the open artifact, and the one Show brought. */
+  always?: LibraryItem[];
+  /** Five rows per box, and old sessions under one line; needs the view. */
+  boxes?: boolean;
 }
 
 const TITLES: Record<string, string> = { yours: "Yours", agents: "From agents", shared: "Shared with you" };
@@ -31,24 +78,59 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** Splits a CLI's rows into one block per agent session, in the order they first appear (newest first). */
-function bySession(items: LibraryItem[]): SessionBlock[] {
-  const blocks = new Map<string, SessionBlock>();
-  for (const it of items) {
-    const sid = it.session_id ?? "";
-    let b = blocks.get(sid);
-    if (!b) {
-      b = { key: `s:${sid}`, items: [] };
-      if (sid) b.head = { sessionId: sid, agent: it.agent, repo: it.repo ?? "", at: it.updated_at };
-      blocks.set(sid, b);
-    }
-    b.items.push(it);
-  }
-  return [...blocks.values()];
+const pinned = (items: LibraryItem[], o: SectionOptions) => items.filter((i) => o.always?.includes(i));
+
+/** What shows below a box's first rows: what always shows, and what needs you. `counted`: how many the box's total has. */
+function pinsOf(key: string, items: LibraryItem[], shown: LibraryItem[], by: GroupBy, v: LibraryView, o: SectionOptions) {
+  const have = new Set(items.map((i) => i.id));
+  const below = v.needing.filter((i) => i.needs_you && !i.starred && !have.has(i.id) && boxKey(i, by) === key);
+  const pins = [...items.filter((i) => !shown.includes(i) && (o.always?.includes(i) || v.asked.includes(i.id))), ...below];
+  const counts = (i: LibraryItem) => !v.waiting.some((w) => w.id === i.id) && (!!v.next || !below.includes(i));
+  return { pins, counted: pins.filter(counts).length };
 }
 
-function groupKey(it: LibraryItem, by: GroupBy): string {
-  return by === "author" ? it.groups.author : it.groups.client;
+/** A block with its first rows, or all of them where nothing folds. */
+function block(key: string, items: LibraryItem[], by: GroupBy, o: SectionOptions, head?: SessionBlock["head"]): SessionBlock {
+  const v = o.boxes ? o.view : undefined;
+  if (!v) return { key, items, more: 0, fewer: false, ...(head && { head }) };
+  const old = !!head && v.old.includes(head.sessionId);
+  const opened = v.opened[key] ?? (old ? 0 : undefined);
+  const total = boxTotal(v, key, by);
+  const { shown, more, fewer } = boxPart(items, opened, total);
+  const waits = boxWaits(v, key, by);
+  const { pins, counted } = pinsOf(key, items, shown, by, v, o);
+  const left = Math.max(0, Math.max(items.length, total) - shown.length - counted);
+  return {
+    key,
+    items: shown,
+    pins,
+    more: Math.min(more, left),
+    fewer,
+    waits,
+    ...(head && { head }),
+    ...(old && { old, open: opened !== 0 }),
+  };
+}
+
+/** Splits a CLI's rows into one block per agent session, in the order the list keeps, else as they first appear. */
+function bySession(group: string, items: LibraryItem[], o: SectionOptions): SessionBlock[] {
+  const sessions = new Map<string, LibraryItem[]>();
+  for (const it of items) {
+    const sid = it.session_id ?? "";
+    const rows = sessions.get(sid);
+    if (rows) rows.push(it);
+    else sessions.set(sid, [it]);
+  }
+  const places = o.view?.places ?? [];
+  const at = (sid: string) => (places.includes(sid) ? places.indexOf(sid) : places.length);
+  return [...sessions]
+    .sort((a, b) => at(a[0]) - at(b[0]))
+    .map(([sid, rows]) => {
+      const [it] = rows;
+      if (!sid || !it) return block(group, rows, "client", o);
+      const newest = Math.max(...rows.map((r) => r.updated_at));
+      return block(`s:${sid}`, rows, "client", o, { sessionId: sid, agent: it.agent, repo: it.repo ?? "", at: newest });
+    });
 }
 
 /** Where a group sits: Yours, your phones and browsers, CLIs or agents, then what others shared. */
@@ -73,50 +155,80 @@ function clientName(key: string, items: LibraryItem[], counts: LibraryCounts | u
   return counts?.clients.find((g) => g.key === key)?.name || own || key.slice(2);
 }
 
-function groupSection(key: string, items: LibraryItem[], by: GroupBy, counts: LibraryCounts | undefined): Section {
-  if (by === "client" && key.startsWith("m:")) {
-    const blocks = bySession(items);
-    const sessions = blocks.filter((b) => b.head).length;
-    return { key, kind: key, title: clientName(key, items, counts), note: plural(sessions, "session", "sessions"), blocks };
-  }
-  const blocks = items.length ? [{ key: `${key}:rows`, items }] : [];
-  if (by === "client" && key.startsWith("c:")) return { key, kind: key, title: clientName(key, items, counts), note: CLIENT_NOTE, blocks };
-  return { key, kind: key, title: TITLES[key] ?? key, note: NOTES[key] ?? "", blocks };
+/** A CLI's old sessions as one line: five sessions once open, then more. */
+function olderSessions(group: string, blocks: SessionBlock[], v: LibraryView, o: SectionOptions): OlderSessions {
+  const key = olderKey(group);
+  const opened = v.opened[key] ?? 0;
+  const { shown, ...part } = boxPart(blocks, opened);
+  const hidden = blocks.slice(shown.length).flatMap((b) => [...b.items, ...(b.pins ?? [])]);
+  const pins = pinned(hidden, o);
+  const waits = addWaits(blocks.map((b) => b.waits ?? countRows(b.items)));
+  return { key, open: opened > 0, count: `${blocks.length}${v.next ? "+" : ""}`, waits, blocks: shown, pins, ...part };
 }
 
-/**
- * The library as headings and rows; while searching, one list in the server's best-match order.
- * Each key in `also` gets its heading even with no rows (the web app lists drafts under it); `beyond` are starred rows
- * further down than `items` goes.
- */
-export function buildSections(
-  items: LibraryItem[],
-  by: GroupBy,
-  counts?: LibraryCounts,
-  searching = false,
-  also: readonly string[] = [],
-  beyond: LibraryItem[] = [],
-): Section[] {
-  if (searching || by === "none")
-    return items.length ? [{ key: "all", kind: "all", title: "", note: "", blocks: [{ key: "all", items }] }] : [];
-  const starred = starredRows(items, beyond);
-  const rest = items.filter((i) => !i.starred);
-  const out: Section[] = [];
-  if (starred.length)
-    out.push({ key: "starred", kind: "starred", title: "Starred", note: "", blocks: [{ key: "starred", items: starred }] });
+function machineSection(key: string, items: LibraryItem[], o: SectionOptions): Section {
+  const all = bySession(key, items, o);
+  // While the library has more pages, nobody knows how many there are.
+  const note = o.view?.next ? "" : plural(all.filter((b) => b.head).length, "session", "sessions");
+  const sec: Section = { key, kind: key, title: clientName(key, items, o.counts), note, blocks: all };
+  if (!o.boxes || !o.view) return sec;
+  const old = all.filter((b) => b.old);
+  // Its sessions say how much is unread, its own count what needs you, also further down than the pages go.
+  const unread = addWaits(all.flatMap((b) => b.waits ?? [])).unread;
+  sec.waits = { ...groupWaits(o.view, key, "client"), unread };
+  sec.blocks = all.filter((b) => !b.old);
+  if (old.length) sec.older = olderSessions(key, old, o.view, o);
+  return sec;
+}
+
+function groupSection(key: string, items: LibraryItem[], by: GroupBy, o: SectionOptions): Section {
+  if (by === "client" && key.startsWith("m:")) return machineSection(key, items, o);
+  const blocks = items.length ? [block(key, items, by, o)] : [];
+  const client = by === "client" && key.startsWith("c:");
+  const title = client ? clientName(key, items, o.counts) : (TITLES[key] ?? key);
+  const note = client ? CLIENT_NOTE : (NOTES[key] ?? "");
+  return { key, kind: key, title, note, blocks, ...(blocks[0]?.waits && { waits: blocks[0].waits }) };
+}
+
+/** The starred rows in the order they keep; what you star now goes on top. */
+export function starredInOrder(items: LibraryItem[], beyond?: LibraryItem[], view?: LibraryView): LibraryItem[] {
+  const stars = view?.stars ?? [];
+  return starredRows(items, beyond).sort((a, b) => stars.indexOf(a.id) - stars.indexOf(b.id));
+}
+
+function starredSection(items: LibraryItem[], o: SectionOptions): Section | undefined {
+  const rows = starredInOrder(items, o.beyond, o.view);
+  if (!rows.length) return undefined;
+  const all = { key: "starred", items: rows, more: 0, fewer: false };
+  return { key: "starred", kind: "starred", title: "Starred", note: "", blocks: [all] };
+}
+
+/** The library as headings and rows; while searching, one list. */
+export function buildSections(loaded: LibraryItem[], by: GroupBy, o: SectionOptions = {}): Section[] {
+  const items = [...loaded, ...(o.always ?? []).filter((i) => !loaded.includes(i))];
+  if (o.searching || by === "none") {
+    const all = { key: "all", items, more: 0, fewer: false };
+    return items.length ? [{ key: "all", kind: "all", title: "", note: "", blocks: [all] }] : [];
+  }
+  const starred = starredSection(items, o);
   const groups = new Map<string, LibraryItem[]>();
-  for (const it of rest) {
+  for (const it of items) {
+    if (it.starred) continue;
     const k = groupKey(it, by);
     const list = groups.get(k);
     if (list) list.push(it);
     else groups.set(k, [it]);
   }
-  for (const k of also) if (!groups.has(k)) groups.set(k, []);
-  for (const k of order(groups.keys(), counts, by)) out.push(groupSection(k, groups.get(k) ?? [], by, counts));
-  return out;
+  for (const k of o.also ?? []) if (!groups.has(k)) groups.set(k, []);
+  const rest = order(groups.keys(), o.counts, by).map((k) => {
+    const mine = groups.get(k) ?? [];
+    return { ...groupSection(k, mine, by, o), pins: pinned(mine, o) };
+  });
+  return starred ? [starred, ...rest] : rest;
 }
 
 /** The rows in the order they show, for moving through them with the keyboard. */
 export function rowOrder(sections: Section[]): LibraryItem[] {
-  return sections.flatMap((s) => s.blocks.flatMap((b) => b.items));
+  const rows = (b: SessionBlock) => [...b.items, ...(b.pins ?? [])];
+  return sections.flatMap((s) => [...s.blocks.flatMap(rows), ...(s.older?.blocks.flatMap(rows) ?? []), ...(s.older?.pins ?? [])]);
 }

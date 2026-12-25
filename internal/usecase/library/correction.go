@@ -11,9 +11,9 @@ import (
 
 // Corrections: a second answer to a question whose first answer the agent
 // already has. The question stays answered, and the new answer is only for the
-// session that got the first one, also once another session holds the thread:
-// the inbox, wait and acknowledgements all follow that. The session that holds
-// the thread now reads the last answer that was picked up, as history. Nothing
+// session that got the first one: the inbox, wait and acknowledgements all
+// follow that. The session that made the thread, when the answer was for
+// another one, reads the last answer that was picked up, as history. Nothing
 // marks a correction in storage: it is an answer with an earlier one to the
 // same question.
 
@@ -34,17 +34,21 @@ func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerI
 	if prev.DeliveredAt == nil {
 		return nil, kernel.Conflict("the agent doesn't have your last answer yet").WithFix("take it back and answer again")
 	}
-	if prev.SessionID != t.SessionID {
-		return nil, kernel.Conflict("another agent session continued this work, and it never got your first answer").
-			WithFix("add a comment to the artifact instead: it goes to the session that has the work now")
-	}
 	ended, err := sessionEnded(ctx, r.GetAgentSession, q.Owner, prev.SessionID, now)
 	if err != nil {
 		return nil, err
 	}
 	if ended {
 		return nil, kernel.Conflict("the agent session that got your answer has ended, so it can't get a new one").
-			WithFix("add a comment instead: if a session continues this work, it gets it")
+			WithFix("add a comment instead, and choose the agent that gets it")
+	}
+	still, err := writes(ctx, r, t, now, prev.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	if !still {
+		return nil, kernel.Conflict("the agent session that got your answer can't edit this artifact any more, so it can't get a new one").
+			WithFix("add a comment instead, and choose the agent that gets it")
 	}
 	return prev, nil
 }
@@ -63,24 +67,6 @@ func sessionEnded(ctx context.Context, find findSession, owner kernel.OwnerID, i
 	return err == nil && !as.Usable(now), err
 }
 
-// endedSessions says which of the sessions that the answers among reps are
-// for have ended.
-func (s *Service) endedSessions(ctx context.Context, owner kernel.OwnerID, reps []Reply) (map[string]bool, error) {
-	out := map[string]bool{}
-	for i := range reps {
-		id := reps[i].SessionID
-		if _, done := out[id]; done || reps[i].Kind != librarydomain.ReplyAnswer {
-			continue
-		}
-		ended, err := sessionEnded(ctx, s.sessions.Session, owner, id, s.clock.Now())
-		if err != nil {
-			return nil, err
-		}
-		out[id] = ended
-	}
-	return out, nil
-}
-
 // currentAnswer is q's answer as it stands, or nil when it has none.
 func (s *Service) currentAnswer(ctx context.Context, q *Question) (*Reply, error) {
 	if q == nil || q.Status != librarydomain.QuestionAnswered {
@@ -95,23 +81,47 @@ func (s *Service) currentAnswer(ctx context.Context, q *Question) (*Reply, error
 
 // answerAsHistory is what a session that rep, a question's answer, is not
 // for reads instead: rep once it was picked up, else the answer it corrects.
-// It is nil when there is neither: the thread changed hands just now.
+// It is nil when there is neither. Its files and attached artifacts are left
+// out: they went to one session only.
 func (s *Service) answerAsHistory(ctx context.Context, rep *Reply) (*Reply, error) {
-	if rep == nil || rep.DeliveredAt != nil {
-		return rep, nil
+	if rep == nil {
+		return nil, nil
+	}
+	if rep.DeliveredAt != nil {
+		return wordsOnly(rep), nil
 	}
 	prev, err := s.store.AnswerBefore(ctx, rep)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, nil
 	}
-	return prev, err
+	if err != nil {
+		return nil, err
+	}
+	return wordsOnly(prev), nil
+}
+
+// wordsOnly is a copy of rep without what only its own session gets.
+func wordsOnly(rep *Reply) *Reply {
+	words := *rep
+	words.Files, words.Artifacts = nil, nil
+	return &words
 }
 
 // isHistory says whether rep, addressed to another session, was picked up in
-// a thread a holds now. Acknowledging it changes nothing.
+// a thread a made, or answers a question a asked and the owner sent to that
+// other one. Acknowledging it changes nothing.
 func isHistory(ctx context.Context, r Repo, a Actor, rep *Reply) (bool, error) {
 	if rep.DeliveredAt == nil {
 		return false, nil
+	}
+	if rep.QuestionID != "" {
+		q, err := r.GetQuestion(ctx, a.Owner, rep.QuestionID)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return false, err
+		}
+		if err == nil && q.SessionID == a.SessionID {
+			return true, nil
+		}
 	}
 	t, err := r.GetThread(ctx, a.Owner, rep.ThreadID)
 	if kernel.Is(err, kernel.KindNotFound) {

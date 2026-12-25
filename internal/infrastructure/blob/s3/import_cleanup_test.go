@@ -52,14 +52,14 @@ func checkStalledImportCleanup(t *testing.T, count int) {
 	release, err := svc.StartImport(owner)
 	must(t, err)
 	release()
-	pending, err := e.Store.Library().PendingFiles(ctx, 10)
+	pending, err := e.Store.Library().PendingFiles(ctx, "", 10)
 	must(t, err)
 	if !slices.Equal(pending, hashes) {
 		t.Fatalf("pending deletions after a stalled DELETE = %v, want %v", pending, hashes)
 	}
 	stalled.recovered.Store(true)
 	must(t, dropper.DropUnused(ctx, pending))
-	pending, err = e.Store.Library().PendingFiles(ctx, 10)
+	pending, err = e.Store.Library().PendingFiles(ctx, "", 10)
 	must(t, err)
 	if len(pending) != 0 {
 		t.Fatalf("pending deletions after S3 acknowledged retry = %v", pending)
@@ -85,7 +85,7 @@ func stalledImportStore(t *testing.T, e *testkit.Env, hashes []string) *stalledI
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodDelete:
 			if stalled.deletes.Add(1) == 1 {
-				pending, err := e.Store.Library().PendingFiles(r.Context(), 10)
+				pending, err := e.Store.Library().PendingFiles(r.Context(), "", 10)
 				if err != nil || !slices.Equal(pending, hashes) {
 					t.Errorf("pending at first DELETE = %v, want %v (error %v)", pending, hashes, err)
 				}

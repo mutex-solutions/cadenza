@@ -1,0 +1,68 @@
+/* A notice that comes by itself lies over the page and takes no room in it. */
+.corner-note {
+  position: fixed;
+  /* Over the page, under its bars, their menus, the toast and dialogs. */
+  z-index: 15;
+  right: max(1.5rem, env(safe-area-inset-right, 0px));
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  display: grid;
+  gap: 0.625rem;
+  width: 20rem;
+  max-height: min(26rem, calc(100dvh - 6rem));
+  overflow: auto;
+  padding: 0.875rem 1rem;
+  border-radius: 0.875rem;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 0.75rem 2rem rgb(0 0 0 / 0.22);
+  font: 400 0.875rem/1.25rem var(--ui);
+}
+.corner-note :is(h2, p) {
+  margin: 0;
+  font: inherit;
+}
+.corner-note h2 {
+  font-weight: 700;
+}
+.corner-note .cell {
+  padding-inline: 0;
+}
+.corner-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* One at a time: this one waits until the other is answered. */
+:root:has(.corner-note:not(.waits)) .corner-note.waits {
+  display: none;
+}
+
+/* Where it lies over the rows, the last ones scroll clear of it, also when keys move the focus. */
+@media (max-width: 88rem) {
+  :root:has(.corner-note) {
+    scroll-padding-bottom: 12rem;
+  }
+  :root:has(.corner-note) .lib-main {
+    padding-bottom: 12rem;
+  }
+  :root:has(.corner-note:not(.waits)) .lib-main {
+    padding-bottom: 28rem;
+  }
+}
+/* No room beside the toast: it goes first, unless someone is on this one's buttons. */
+@media (max-width: 77rem) {
+  :root:has(.toast.on) .corner-note:not(:focus-within) {
+    visibility: hidden;
+  }
+}
+@media (max-width: 40rem) {
+  .corner-note {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    width: auto;
+  }
+}

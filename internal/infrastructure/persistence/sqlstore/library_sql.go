@@ -23,6 +23,8 @@ const (
 const (
 	factAuthor   = `t.author`
 	factApproved = `(t.status = '` + librarydomain.ThreadApproved + `')`
+	// factUnread: changed since the owner last looked (library.Thread.Unread).
+	factUnread = `(t.updated_at > t.read_at)`
 	// factPublic: a public copy on a share host that was not removed.
 	factPublic = `EXISTS (SELECT 1 FROM sent_copies sc WHERE sc.owner_id = t.owner_id AND sc.artifact_id = t.id
   AND sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL)`
@@ -75,6 +77,19 @@ func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any)
 		sql += "\nUNION ALL\n" + matches.pass(b.base(owner, f.Archived)+filter)
 		b.args = append(b.args, fb.args...)
 	}
+	return b.finish(sql), b.args
+}
+
+// LibrarySessionCountsSQL is the query that counts the agents' unstarred
+// artifacts of each session in ids: how many, how many the owner has not
+// seen as they are now, and how many wait on the owner.
+func LibrarySessionCountsSQL(d Dialect, owner string, ids []string, f library.Filter) (string, []any) {
+	b := &sqlBuilder{d: d}
+	// Arguments follow their marks, in the order the text is written.
+	sql := `SELECT t.session_id, COUNT(*), ` + sum(factUnread) + `, ` + sum(b.needsYou(owner, f.Now)) + `
+FROM threads t WHERE ` + b.base(owner, f.Archived) + ` AND ` + factAuthor + ` = '` + permissiondomain.AuthorAgent + `'
+  AND t.session_id IN (` + b.list(ids) + `) AND NOT ` + b.starred(owner) + `
+GROUP BY t.session_id`
 	return b.finish(sql), b.args
 }
 

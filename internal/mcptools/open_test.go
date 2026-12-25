@@ -21,6 +21,8 @@ type fakeOpener struct {
 	toldNo     bool   // the owner said no before: asking answers denied at once
 	waited     time.Duration
 	asked      []string
+	old        bool   // a server from before agents could edit together
+	editNow    string // what asking to edit answers at once; "" is waiting
 }
 
 func (f *fakeOpener) List(context.Context) (spec.ArtifactList, error) {
@@ -39,10 +41,17 @@ func (f *fakeOpener) Read(_ context.Context, id string) (spec.ArtifactContent, e
 	return spec.ArtifactContent{}, kernel.NotFound("thread %s not found", id)
 }
 
-func (f *fakeOpener) Request(_ context.Context, id, reason string) (spec.OpenRequestOutput, error) {
+func (f *fakeOpener) Request(_ context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
 	f.asked = append(f.asked, id+": "+reason)
 	if f.requestErr != nil {
 		return spec.OpenRequestOutput{}, f.requestErr
+	}
+	if edit && f.old {
+		// It never read the field: it answers as for a request to read.
+		return spec.OpenRequestOutput{Status: spec.OpenReadable}, nil
+	}
+	if edit {
+		return spec.OpenRequestOutput{Status: orDefault(f.editNow, spec.OpenWaiting), RequestID: "ar_1", Wants: spec.WantsEdit}, nil
 	}
 	if f.toldNo {
 		return spec.OpenRequestOutput{Status: spec.OpenDenied, RequestID: "ar_1"}, nil
@@ -55,7 +64,11 @@ func (f *fakeOpener) RequestState(_ context.Context, id string, d time.Duration)
 	if f.decision == spec.OpenReadable {
 		f.readable["t_"+strings.Repeat("b", 26)] = true
 	}
-	return spec.OpenRequestOutput{Status: orDefault(f.decision, spec.OpenWaiting), RequestID: id}, nil
+	out := spec.OpenRequestOutput{Status: orDefault(f.decision, spec.OpenWaiting), RequestID: id}
+	if f.decision == spec.OpenEditable {
+		out.Wants = spec.WantsEdit
+	}
+	return out, nil
 }
 
 func orDefault(v, def string) string {
@@ -79,7 +92,7 @@ func newOpener() *fakeOpener {
 
 func TestOpenReadsWhatItMay(t *testing.T) {
 	o := newOpener()
-	got, err := Open(context.Background(), o, mine, "", 0)
+	got, err := open(o, mine, "", 0)
 	if err != nil || got.Status != spec.OpenReadable || got.Content == nil || got.Content.Artifact.ID != mine || len(o.asked) != 0 {
 		t.Fatalf("readable: %+v %v (asked %v)", got, err, o.asked)
 	}
@@ -87,7 +100,7 @@ func TestOpenReadsWhatItMay(t *testing.T) {
 
 func TestOpenAsksForWhatItMayNot(t *testing.T) {
 	o := newOpener()
-	got, err := Open(context.Background(), o, other, "need the prices", 0)
+	got, err := open(o, other, "need the prices", 0)
 	if err != nil || got.Status != spec.OpenWaiting || got.RequestID != "ar_1" || got.Content != nil || got.Next == "" {
 		t.Fatalf("ask: %+v %v", got, err)
 	}
@@ -100,7 +113,10 @@ func TestOpenWaitsForTheAnswer(t *testing.T) {
 	for decision, want := range map[string]string{spec.OpenReadable: spec.OpenReadable, spec.OpenExpired: spec.OpenExpired, "": spec.OpenWaiting} {
 		o := newOpener()
 		o.decision = decision
-		got, err := Open(context.Background(), o, other, "", time.Minute)
+		got, err := open(o, other, "", time.Minute)
+		if want == spec.OpenWaiting && !strings.Contains(got.Next, "again later, with seconds to wait") {
+			t.Errorf("a waiting request says: %s", got.Next)
+		}
 		if err != nil || got.Status != want || o.waited != time.Minute {
 			t.Fatalf("%q: %+v %v (waited %v)", decision, got, err, o.waited)
 		}
@@ -110,7 +126,7 @@ func TestOpenWaitsForTheAnswer(t *testing.T) {
 	}
 	o := newOpener()
 	o.decision = spec.OpenDenied
-	if _, err := Open(context.Background(), o, other, "", time.Minute); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := open(o, other, "", time.Minute); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("a no is not allowed: %v", err)
 	}
 }
@@ -119,7 +135,7 @@ func TestOpenWaitsForTheAnswer(t *testing.T) {
 func TestOpenAfterANoIsToldNoAgain(t *testing.T) {
 	o := newOpener()
 	o.toldNo = true
-	_, err := Open(context.Background(), o, other, "please", time.Minute)
+	_, err := open(o, other, "please", time.Minute)
 	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "said no to reading "+other) {
 		t.Fatalf("a no stands: %v", err)
 	}
@@ -131,12 +147,12 @@ func TestOpenAfterANoIsToldNoAgain(t *testing.T) {
 
 func TestOpenPassesRefusalsOn(t *testing.T) {
 	missing := "t_" + strings.Repeat("c", 26)
-	if _, err := Open(context.Background(), newOpener(), missing, "", 0); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := open(newOpener(), missing, "", 0); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
 	o := newOpener()
 	o.requestErr = kernel.Forbidden("this session already has 5 access requests waiting")
-	if _, err := Open(context.Background(), o, other, "", 0); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := open(o, other, "", 0); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("the limit: %v", err)
 	}
 }
@@ -144,20 +160,20 @@ func TestOpenPassesRefusalsOn(t *testing.T) {
 func TestOpenFindsByTitle(t *testing.T) {
 	o := newOpener()
 	o.list = append(o.list, spec.ArtifactEntry{ID: "t_" + strings.Repeat("d", 26), Title: "Pricing page v2"})
-	if got, err := Open(context.Background(), o, "checkout COPY rules", "", 0); err != nil || got.Content.Artifact.ID != mine {
+	if got, err := open(o, "checkout COPY rules", "", 0); err != nil || got.Content.Artifact.ID != mine {
 		t.Fatalf("exact title, any case: %+v %v", got, err)
 	}
-	if got, err := Open(context.Background(), o, "Pricing page", "", 0); err != nil || got.Status != spec.OpenWaiting {
+	if got, err := open(o, "Pricing page", "", 0); err != nil || got.Status != spec.OpenWaiting {
 		t.Fatalf("an exact title wins over one that contains it: %+v %v", got, err)
 	}
-	_, err := Open(context.Background(), o, "pricing", "", 0)
+	_, err := open(o, "pricing", "", 0)
 	if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "Pricing page v2") {
 		t.Fatalf("several matches list them: %v", err)
 	}
-	if _, err := Open(context.Background(), o, "Nothing like it", "", 0); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := open(o, "Nothing like it", "", 0); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("no match: %v", err)
 	}
-	if _, err := Open(context.Background(), o, "  ", "", 0); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := open(o, "  ", "", 0); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("empty: %v", err)
 	}
 }
@@ -168,4 +184,59 @@ func TestAcknowledgementCoversRepliesAndVersions(t *testing.T) {
 	if in.Cursor != 7 || len(in.Versions) != 1 || in.Versions[0].ArtifactID != mine || in.Versions[0].Version != 4 {
 		t.Fatalf("%+v", in)
 	}
+}
+
+// Asking to edit asks even for what the session reads, and gives the
+// artifact with its version once the owner allows it.
+func TestOpenToEdit(t *testing.T) {
+	o := newOpener()
+	out, err := OpenFor(context.Background(), o, Ask{Ref: mine, Reason: "to fix the totals", Edit: true})
+	if err != nil || out.Status != spec.OpenWaiting || out.RequestID != "ar_1" || out.Content != nil {
+		t.Fatalf("asking: %+v, %v", out, err)
+	}
+	if len(o.asked) != 1 || o.asked[0] != mine+": to fix the totals" {
+		t.Fatalf("asked: %v", o.asked)
+	}
+	o = newOpener()
+	o.decision = spec.OpenEditable
+	out, err = OpenFor(context.Background(), o, Ask{Ref: mine, Edit: true, Wait: time.Minute})
+	if err != nil || out.Status != spec.OpenEditable || out.Content == nil || out.Content.Version != 2 || !strings.Contains(out.Next, "version 2") {
+		t.Fatalf("allowed while waiting: %+v, %v", out, err)
+	}
+	o = newOpener()
+	o.editNow = spec.OpenEditable
+	if out, err = OpenFor(context.Background(), o, Ask{Ref: mine, Edit: true}); err != nil || out.Status != spec.OpenEditable || out.Content == nil {
+		t.Fatalf("allowed before: %+v, %v", out, err)
+	}
+}
+
+// View only and no are errors that say what the agent can still do.
+func TestOpenToEditRefused(t *testing.T) {
+	o := newOpener()
+	o.editNow = spec.OpenReadable
+	_, err := OpenFor(context.Background(), o, Ask{Ref: mine, Edit: true})
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "you can read "+mine+", not edit it") {
+		t.Fatalf("View only: %v", err)
+	}
+	o = newOpener()
+	o.editNow = spec.OpenDenied
+	if _, err := OpenFor(context.Background(), o, Ask{Ref: mine, Edit: true}); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("no: %v", err)
+	}
+}
+
+// An older server answers a request to edit as one to read: the tool says
+// the server can't do it, and never reports that the agent may edit.
+func TestOpenToEditOnAnOlderServer(t *testing.T) {
+	o := newOpener()
+	o.old = true
+	out, err := OpenFor(context.Background(), o, Ask{Ref: mine, Edit: true})
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "can't let agents edit together yet") || out.Content != nil {
+		t.Fatalf("%+v, %v", out, err)
+	}
+}
+
+// open asks to read ref, as an agent that does not ask to edit.
+func open(o Opener, ref, reason string, wait time.Duration) (Opened, error) {
+	return OpenFor(context.Background(), o, Ask{Ref: ref, Reason: reason, Wait: wait})
 }

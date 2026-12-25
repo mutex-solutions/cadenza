@@ -73,6 +73,25 @@ describe("ConnectSourceForm", () => {
     await waitFor(() => expect(f.of("GET", "/api/v1/connections/cs_1").length).toBeGreaterThan(1));
   });
 
+  it("offers only to start again when the connection can't finish", async () => {
+    const { services, f } = makeServices({
+      "POST /api/v1/connections": () => ({ body: pending }),
+      "GET /api/v1/connections/cs_1": () => ({
+        status: 409,
+        body: { error: { kind: "conflict", message: "connecting to hosted.test did not finish", fix: "start connecting again" } },
+      }),
+    });
+    renderWith(<ConnectSourceForm onConnected={() => {}} pollMs={5} />, services);
+    fireEvent.click(screen.getByRole("button", { name: /Connect Cadenza Hosted/ }));
+    const again = await screen.findByRole("button", { name: "Start again" });
+    expect(screen.getByRole("alert").textContent).toContain("did not finish");
+    expect(screen.queryByText("KQ7-4XM")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    fireEvent.click(again);
+    expect(screen.getByRole("button", { name: /Connect Cadenza Hosted/ })).toBeTruthy();
+    expect(f.of("GET", "/api/v1/connections/cs_1")).toHaveLength(1);
+  });
+
   it("starts connecting Cadenza Hosted at once when the Welcome sent you here", async () => {
     history.replaceState(null, "", "/settings/sharing?connect=hosted");
     const { services, f } = makeServices({ "POST /api/v1/connections": () => ({ body: pending }) });

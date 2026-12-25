@@ -26,6 +26,10 @@ const (
 // Kinds is every error kind, in the order the error reference lists them.
 var Kinds = []Kind{KindInvalid, KindNotFound, KindConflict, KindUnauthorized, KindForbidden, KindRateLimited, KindUnavailable, KindOutdated, KindInternal}
 
+// ReasonNobody is a not_found because nobody has the handle a copy was sent
+// to: the same send can't work later either.
+const ReasonNobody = "nobody"
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {
@@ -35,6 +39,9 @@ type Error struct {
 	// ArtifactID names an existing artifact a conflict is about, when one
 	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string
+	// Reason names the cause for a program, where Kind alone doesn't tell it
+	// apart: one of the Reason constants, or empty.
+	Reason string
 	// RetryAfter, when set, is how long to wait before trying again (a
 	// rate limit, or storage that is briefly busy).
 	RetryAfter time.Duration
@@ -58,6 +65,13 @@ func (e *Error) Unwrap() error { return e.Err }
 func (e *Error) WithFix(format string, args ...any) *Error {
 	c := *e
 	c.Fix = fmt.Sprintf(format, args...)
+	return &c
+}
+
+// WithReason returns a copy of e with the reason set.
+func (e *Error) WithReason(reason string) *Error {
+	c := *e
+	c.Reason = reason
 	return &c
 }
 
@@ -118,6 +132,12 @@ func KindOf(err error) Kind {
 		return e.Kind
 	}
 	return KindInternal
+}
+
+// HasReason reports whether err is a kernel error with this reason.
+func HasReason(err error, reason string) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Reason == reason
 }
 
 // Is reports whether err is a kernel error of kind k.

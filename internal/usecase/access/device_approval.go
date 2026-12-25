@@ -256,15 +256,16 @@ func (s *Service) claimDevice(ctx context.Context, r Repo, b *eventlog.Batch, d 
 		return refuseClaim(ctx, r, d)
 	}
 	if local {
-		return s.claimTrusted(ctx, r, d, now)
+		return s.claimTrusted(ctx, r, b, d, now)
 	}
 	return s.claimSignin(ctx, r, b, d, now)
 }
 
 // claimTrusted makes d a trusted device with its long web session (Local
 // mode). An older device from the same install is replaced, so connecting a
-// phone again leaves one row for it.
-func (s *Service) claimTrusted(ctx context.Context, r Repo, d *DeviceRequest, now time.Time) (DevicePoll, error) {
+// phone again leaves one row for it. The owner's open apps are told, because
+// the device is listed only from now on.
+func (s *Service) claimTrusted(ctx context.Context, r Repo, b *eventlog.Batch, d *DeviceRequest, now time.Time) (DevicePoll, error) {
 	if d.InstallHash != "" {
 		olds, err := r.ListTrustedDevices(ctx, d.Owner)
 		if err != nil {
@@ -291,6 +292,10 @@ func (s *Service) claimTrusted(ctx context.Context, r Repo, d *DeviceRequest, no
 	}
 	d.Status = DeviceRequestClaimed
 	if err := r.UpdateDeviceRequest(ctx, d, DeviceRequestApproved); err != nil {
+		return DevicePoll{}, err
+	}
+	changed := eventlogdomain.Event{Owner: d.Owner, Kind: eventlogdomain.EventDeviceChanged, RefID: d.DeviceID, At: now}
+	if _, err := b.Append(ctx, r, changed); err != nil {
 		return DevicePoll{}, err
 	}
 	out := DevicePollOutput{Status: DeviceApproved, DeviceID: d.DeviceID, Token: token, Expires: kernel.Millis(expires)}

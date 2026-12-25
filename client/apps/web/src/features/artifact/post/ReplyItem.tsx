@@ -16,7 +16,18 @@ function verdictText(v?: string): string {
 }
 
 /** A reply the owner sent, the agent's answer to it, and whether the agent has picked it up. */
-export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?: PostView; marker?: string }) {
+export function ReplyItem({
+  reply: r,
+  post,
+  marker,
+  onShow,
+}: {
+  reply: ReplyView;
+  post?: PostView;
+  marker?: string;
+  /** Shows the part the reply points at, on whichever page it is. */
+  onShow?: () => void;
+}) {
   const { resolveFile } = useServices();
   const [failed, setFailed] = useState(false);
   const open = async (sha: string, name: string) => {
@@ -37,7 +48,14 @@ export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?:
           </span>
         )}
         <span className="reply-kind">{r.verdict ? verdictText(r.verdict) : (KIND[r.kind] ?? r.kind)}</span>
-        {r.spot && <span className="muted small">on {describeSpot(r.spot, post)}</span>}
+        {r.spot &&
+          (onShow ? (
+            <button type="button" className="cz-link small" onClick={onShow}>
+              on {describeSpot(r.spot, post)}
+            </button>
+          ) : (
+            <span className="muted small">on {describeSpot(r.spot, post)}</span>
+          ))}
         {r.choice && <span className="pill">{r.choice}</span>}
         <span className="spacer" />
         <span className="delivered">

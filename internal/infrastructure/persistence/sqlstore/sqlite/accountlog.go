@@ -102,6 +102,11 @@ func (r *repo) OpenAccountReportOn(ctx context.Context, kind, targetRef, snapsho
 	return id, notFound(err, "open report")
 }
 
+func (r *repo) SetAccountReportReason(ctx context.Context, id, reason string) (bool, error) {
+	n, err := r.q.SetAccountReportReason(ctx, db.SetAccountReportReasonParams{ID: id, Reason: reason})
+	return n > 0, wrap(err, "set report reason")
+}
+
 func (r *repo) ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error {
 	_, err := r.q.ClaimAccountReport(ctx, db.ClaimAccountReportParams{ID: id, HandledBy: string(admin)})
 	return wrap(err, "claim report")

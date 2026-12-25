@@ -16,7 +16,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 		return ShowOutput{}, err
 	}
 	if prev, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); err == nil {
-		return s.showOutput(ctx, a, prev)
+		return s.showOutput(ctx, a, prev, in.Title)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return ShowOutput{}, err
 	}
@@ -37,7 +37,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	if kernel.Is(err, kernel.KindConflict) {
 		// A concurrent retry with the same retry id won the unique index.
 		if prev, gerr := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
-			return s.showOutput(ctx, a, prev)
+			return s.showOutput(ctx, a, prev, in.Title)
 		}
 	}
 	return out, err
@@ -52,6 +52,9 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if err != nil {
 		return nil, err
 	}
+	if err := checkPostQuestions(in.Questions, c.question != nil); err != nil {
+		return nil, err
+	}
 	if err := c.withReview(in.Review); err != nil {
 		return nil, err
 	}
@@ -62,7 +65,8 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 		return nil, err
 	}
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Summary: in.Summary, SessionID: a.SessionID,
-		RetryID: in.RetryID, CreatedAt: s.clock.Now(), Attachments: c.atts, Files: hashes(c.refs)}
+		RetryID: in.RetryID, CreatedAt: s.clock.Now(), Attachments: c.atts, Files: hashes(c.refs),
+		BaseSeq: in.BaseVersion, ByAgent: a.Agent, ByMachine: a.MachineName}
 	if in.Summary != "" {
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
@@ -92,27 +96,40 @@ func (pl postPlan) savePost(ctx context.Context, r Repo) error {
 	return r.CreatePost(ctx, pl.post)
 }
 
-// postThread is the thread the post goes to, whether it is new, and whether
-// this session took it over from another.
-func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) (t *Thread, created, adopted bool, err error) {
-	if pl.question != nil {
+// placed is the thread a post or question goes to.
+type placed struct {
+	t       *Thread
+	created bool
+	hand    hand
+}
+
+// place finds the thread tg names. It stays with the session that made it,
+// whoever writes to it: nothing moves to another session.
+func (s *Service) place(ctx context.Context, r Repo, a Actor, tg target) (placed, error) {
+	t, created, h, err := s.resolveThread(ctx, r, a, tg)
+	return placed{t: t, created: created, hand: h}, err
+}
+
+// postThread is the thread the post goes to.
+func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) (placed, error) {
+	if pl.question != nil || len(pl.in.Questions) > 0 {
 		if err := holdAsker(ctx, r, a, pl.target.id == ""); err != nil {
-			return nil, false, false, err
+			return placed{}, err
 		}
 	}
-	t, created, err = s.resolveThread(ctx, r, a, pl.target)
-	if err != nil {
-		return nil, false, false, err
-	}
-	return t, created, !created && t.Adopt(a), nil
+	return s.place(ctx, r, a, pl.target)
 }
 
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
 	now, post := pl.post.CreatedAt, pl.post
-	t, created, adopted, err := s.postThread(ctx, r, a, pl)
+	to, err := s.postThread(ctx, r, a, pl)
 	if err != nil {
+		return ShowOutput{}, err
+	}
+	t, created := to.t, to.created
+	if err := s.checkVersion(ctx, r, a, to, &pl); err != nil {
 		return ShowOutput{}, err
 	}
 	if post.Seq, err = t.AddPost(now); err != nil {
@@ -120,6 +137,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	}
 	post.ThreadID = t.ID
 	post.Question = pl.onlyAsks()
+	post.ByGrant = to.hand == handEdit
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return ShowOutput{}, err
 	}
@@ -129,25 +147,13 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
 		return ShowOutput{}, err
 	}
-	if adopted {
-		if err := r.MoveUndelivered(ctx, a.Owner, t.ID, a.SessionID); err != nil {
-			return ShowOutput{}, err
-		}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: keptName(post, pl.in.Title)}
+	asked, sent, err := s.postQuestions(ctx, r, rec, a, t, pl)
+	if err != nil {
+		return ShowOutput{}, err
 	}
-	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
-	var asked *Question
-	if pl.question != nil {
-		text := pl.question.Text
-		if pl.question.NameVersion {
-			text = ReviewQuestionFor(pl.in.Title, post.Seq)
-		}
-		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: text, choices: pl.question.Choices,
-			waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
-		if err != nil {
-			return ShowOutput{}, err
-		}
-		asked = q
-		out.QuestionID = q.ID
+	if asked != nil {
+		out.QuestionID = asked.ID
 	}
 	var replacement *Question
 	if asked != nil && asked.Review {
@@ -157,7 +163,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		keep: pl.in.replaces, now: now}); err != nil {
 		return ShowOutput{}, err
 	}
-	return out, nil
+	return out, s.askedNow(ctx, r, a, posted{t: t, p: post, sent: sent}, &out)
 }
 
 type earlierReviews struct {
@@ -189,13 +195,8 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 			}
 			continue
 		}
-		if err := q.ReplaceWith(in.replacedBy, in.now); err != nil {
-			return err
-		}
-		if err := r.CloseQuestion(ctx, q); err != nil {
-			return err
-		}
-		if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)); err != nil {
+		ev := s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)
+		if err := closeReview(ctx, r, rec, q, in.replacedBy, ev); err != nil {
 			return err
 		}
 	}
@@ -228,6 +229,7 @@ type checked struct {
 	refs     []media.FileRef
 	question *TemplateQuestion
 	review   bool
+	pages    bool // an attachment has pages
 }
 
 // withReview adds the review question a post asks for: with --review,
@@ -248,196 +250,22 @@ func (c *checked) withReview(asked bool) error {
 	return nil
 }
 
-// checkAttachments checks every attachment and collects its files, before
-// any transaction opens.
-func (s *Service) checkAttachments(ctx context.Context, a Actor, in []AttachmentInput) (checked, error) {
-	c := checked{atts: make([]Attachment, len(in))}
-	for i, at := range in {
-		switch {
-		case at.Template != "" && at.File != nil:
-			return c, kernel.Invalid("attachment %d has both a template and a file", i+1).WithFix("send one or the other")
-		case at.Template != "":
-			if err := s.checkTemplate(ctx, a, i, at, &c); err != nil {
-				return c, err
-			}
-		case at.File != nil:
-			if err := at.File.Validate(); err != nil {
-				return c, err
-			}
-			f := *at.File
-			c.atts[i] = Attachment{Index: i, File: &f}
-			c.addFile(f)
-		default:
-			return c, kernel.Invalid("attachment %d is empty", i+1).WithFix("give it a template or a file")
-		}
-	}
-	return c, nil
-}
-
-// checkTemplate checks attachment i, a filled template, into c.
-func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at AttachmentInput, c *checked) error {
-	tc, err := s.templates.Check(ctx, a.Owner, at.Template, at.Version, at.Data)
-	if err != nil {
-		return err
-	}
-	c.atts[i] = Attachment{Index: i, Template: at.Template, Version: tc.Version, Data: at.Data, View: tc.View}
-	for _, f := range tc.Files {
-		c.addFile(f)
-	}
-	c.review = c.review || tc.Review
-	if tc.Question == nil {
-		return nil
-	}
-	if c.question != nil {
-		return kernel.Invalid("a post can ask only one question").WithFix("use one options attachment per post")
-	}
-	c.question = tc.Question
-	return nil
-}
-
-// addFile adds a file and its preview, if it has one.
-func (c *checked) addFile(f media.FileRef) {
-	c.refs = append(c.refs, f)
-	if f.PreviewSHA256 != "" {
-		c.refs = append(c.refs, previewRef(f))
-	}
-}
-
-func hashes(refs []media.FileRef) []string {
-	out := make([]string, 0, len(refs))
-	for _, r := range refs {
-		out = append(out, r.SHA256)
-	}
-	return out
-}
-
-func (s *Service) showOutput(ctx context.Context, a Actor, p *Post) (ShowOutput, error) {
-	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID)}
+// showOutput is what the call that made p with the title sent returned, for a retry.
+func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string) (ShowOutput, error) {
+	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version(), Warnings: keptName(p, sent)}
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
-		out.QuestionID = q.ID
+		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return out, err
 	}
-	return out, nil
+	return out, s.asked(ctx, s.store, a, p, &out)
 }
 
 // previewRef is the stored preview of an image. Its size is not in the post,
 // so it is confirmed with size 0 (any size).
 func previewRef(f media.FileRef) media.FileRef {
 	return media.FileRef{SHA256: f.PreviewSHA256, Type: media.TypeWebP, Name: "preview-" + f.Name}
-}
-
-// target is the thread a post or question goes to: the one the agent named
-// (checked against policy), a forced new one, or the session's latest.
-type target struct {
-	id       string
-	forceNew bool
-	// anyLatest continues the session's latest open thread whatever its
-	// title: a question about it asked without context from inside the
-	// server (agents always name the artifact or post a decision).
-	anyLatest bool
-	title     string // for a new thread
-	gate      *gate
-}
-
-// resolveThread picks the thread for a post or question:
-// an explicit thread id the agent may continue, a forced new thread, or the
-// session's latest open thread, else a new one.
-func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target) (*Thread, bool, error) {
-	switch {
-	case tg.id != "" && tg.forceNew:
-		return nil, false, kernel.Invalid("thread_id and new_thread cannot be used together")
-	case tg.id != "":
-		t, err := getThreadForUpdate(ctx, r, a, tg.id)
-		if err != nil {
-			return nil, false, err
-		}
-		if err := continuable(tg.gate, a, t, tg.id); err != nil {
-			return nil, false, err
-		}
-		if t != nil && !t.Open() {
-			return nil, false, kernel.Conflict("artifact %s is archived", tg.id).WithFix("post without --artifact, which starts a new artifact")
-		}
-		return t, false, nil
-	case tg.forceNew:
-	default:
-		// New work is a new artifact: nothing is guessed from titles. Agents
-		// name the artifact with --artifact to add a version; only the
-		// server's own context-free questions continue.
-		if tg.anyLatest {
-			t, err := latestOpenForUpdate(ctx, r, a)
-			if err == nil {
-				return t, false, nil
-			}
-			if !kernel.Is(err, kernel.KindNotFound) {
-				return nil, false, err
-			}
-		}
-	}
-	if tg.title == "" {
-		return nil, false, kernel.Invalid("a new artifact needs a title").WithFix("give the post a title")
-	}
-	return NewThread(a, tg.title, s.clock.Now()), true, nil
-}
-
-// saveThread stores a thread a post or question just went to: a new one
-// with its thread.created event, else its changes.
-func (s *Service) saveThread(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, created bool) error {
-	if !created {
-		return r.UpdateThread(ctx, t)
-	}
-	if err := r.LockOwner(ctx, a.Owner); err != nil {
-		return err
-	}
-	if err := s.checkQuota(ctx, r, a.Owner); err != nil {
-		return err
-	}
-	if err := r.CreateThread(ctx, t); err != nil {
-		return err
-	}
-	_, err := rec.add(ctx, s.event(a, eventlogdomain.EventThreadCreated, t.ID, t.ID, t.UpdatedAt))
-	return err
-}
-
-// checkQuota refuses a new artifact over the account's limit. The count is
-// read in the transaction that adds the artifact.
-func (s *Service) checkQuota(ctx context.Context, r Repo, owner kernel.OwnerID) error {
-	limit := int64(0)
-	if s.quota != nil {
-		limit = s.quota.ArtifactLimit(owner)
-	}
-	if limit <= 0 {
-		return nil
-	}
-	n, err := r.CountThreads(ctx, owner)
-	if err != nil || n < limit {
-		return err
-	}
-	return kernel.Forbidden("this account has reached its limit of %d artifacts", limit).
-		WithFix("delete old ones, or ask the server's admins for more")
-}
-
-// latestOpenForUpdate locks the session's latest open thread before reading
-// its sequence, retrying when it changes hands between the two reads.
-func latestOpenForUpdate(ctx context.Context, r Repo, a Actor) (*Thread, error) {
-	for range 3 {
-		t, err := r.LatestOpenThread(ctx, a.Owner, a.SessionID)
-		if err != nil {
-			return nil, err
-		}
-		locked, err := r.GetThreadForUpdate(ctx, a.Owner, t.ID)
-		if kernel.Is(err, kernel.KindNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if locked.Open() && locked.SessionID == a.SessionID {
-			return locked, nil
-		}
-	}
-	return nil, kernel.NotFound("the session has no open artifact")
 }
 
 func (s *Service) event(a Actor, kind, threadID, ref string, at time.Time) eventlogdomain.Event {
@@ -457,9 +285,9 @@ func toList(rows []ThreadRow) ThreadList {
 func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply, q *Question) (Response, error) {
 	out := Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, QuestionID: r.QuestionID,
 		Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, Artifacts: r.Artifacts,
-		CreatedAt: kernel.Millis(r.CreatedAt)}
+		Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, SendID: r.SendID, CreatedAt: kernel.Millis(r.CreatedAt)}
 	if q != nil {
-		out.Question = q.Text
+		out.Question, out.Key = q.Text, q.Detail.Key
 	}
 	prev, err := earlierAnswer(ctx, s.store, r)
 	if err != nil {
@@ -483,16 +311,5 @@ func firstLine(s string, limit int) string {
 			break
 		}
 	}
-	return clipRunes(s, limit)
-}
-
-func clipRunes(s string, limit int) string {
-	n := 0
-	for i := range s {
-		if n == limit {
-			return s[:i]
-		}
-		n++
-	}
-	return s
+	return kernel.ClipChars(s, limit)
 }

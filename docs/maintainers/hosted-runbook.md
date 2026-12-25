@@ -151,23 +151,26 @@ codes, invites, address checks, and the emails about reports and takedowns. Each
 
 ### EmailsFailing
 
-More than 10 emails failed in an hour, and they are over a fifth of all. People may not get their sign-in codes.
+The mail server refused or did not answer more than 5 emails in half an hour (`cadenza_emails_total{result="failed"}`).
+People may not get their sign-in codes or invites; who signs in with a passkey or a password is not affected. An email
+the mail server took counts as sent, however the connection ended after it.
 
 1. Look in the log. `/healthz` also says when the settings stop every email.
    - Sign-in codes: `sending a sign-in email failed`, with a reason and the mail server's code.
    - Invites sent when sharing something: `sending an invite email failed`.
    - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines, which
      start with `emailing the reporter` and `emailing the account`.
-   - Not logged: a failed account invite and a failed address check. The person who asked sees it in the app. With
-     no line in the log it is one of these; ask for a sign-in code yourself, and if that fails too, the log says why.
+   - Account invites: `sending an invite email failed`. The person who invited also sees it in the app.
+   - Not logged: a failed address check. The person who asked sees it in the app. With no line in the log it is
+     this; ask for a sign-in code yourself, and if that fails too, the log says why.
 2. Every email fails: is the mail provider up, is its password still valid, is its sending limit used?
 3. Only some fail: the mail server refuses the addresses. With many new addresses it is a script; see
    [EmailJump](#emailjump).
 
 ### StorageGrowingFast
 
-All accounts together stored over 10 GB of new files in 6 hours (`cadenza_stored_bytes`; a file two accounts hold
-counts twice).
+All accounts together store over 10 GB more than at the lowest point of the last 6 hours (`cadenza_stored_bytes`; a
+file two accounts hold counts twice). Files deleted before the rise don't hide it.
 
 1. Find who: **Admin → Users** shows what each account stores.
 2. A few accounts that look like abuse: disable them. Disabling keeps their files; delete the account to remove them.
@@ -224,15 +227,14 @@ went to court; no counter-notice is accepted after that).
 
 ## Deploy
 
-A stable release tag publishes the image, which Argo CD Image Updater picks up and Argo CD rolls out
-([deploying hosted](deploying-hosted.md)). The server is one replica with the `Recreate` strategy: the
-old server stops before the new one starts. Never start a new server next to the old one: only one server may use
+A stable release tag publishes the image. It goes live by itself when the infrastructure repository allows that version,
+so make a database dump first ([deploying hosted](deploying-hosted.md)). The server is one replica with the `Recreate`
+strategy: the old server stops before the new one starts. Never start a new server next to the old one: only one server may use
 the database (advisory lock), so the new one would refuse to start.
 
 ## Rollback
 
-Pin the API image to the previous release tag in the infrastructure repository and let Argo CD sync (pause Image
-Updater for it until a fix is released).
+Name exactly the previous release in the infrastructure repository, by a merge request, and let Argo CD sync.
 
 **Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
 `pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling

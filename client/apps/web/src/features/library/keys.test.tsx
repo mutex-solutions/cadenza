@@ -1,10 +1,11 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { ToastView } from "@cadenza/ui-web";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeyProvider } from "../../app/keys.tsx";
 import { singleKeysPref } from "../../app/prefs.ts";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import LibraryPage from "./LibraryPage.tsx";
+import { loadLate } from "./lazy.tsx";
 
 const shared = libItem("c_s1", {
   title: "Onboarding flow",
@@ -29,6 +30,8 @@ const routes = {
   "GET /api/v1/shared": () => ({ body: { items: [] } }),
 };
 
+// A test here presses the menus at once.
+beforeAll(async () => void (await loadLate()));
 beforeEach(() => {
   gone = [];
   history.replaceState(null, "", "/");

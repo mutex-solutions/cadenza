@@ -60,9 +60,11 @@ func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) St
 			t.Fatalf("v0.1 data: %v\n%s", err, q)
 		}
 	}
+	noticesWait(t, db, engine)
 	must(t, sqlstore.Migrate(ctx, db, engine))
 	s := open(t)
 	upgradedAccount(t, s)
+	noticeSeen(t, s)
 	th, err := s.Library().GetThread(ctx, owner, "t_old")
 	must(t, err)
 	if th.Author != permissiondomain.AuthorAgent || th.Kind != librarydomain.KindPost || th.Unpublished {

@@ -68,7 +68,9 @@ type farSource struct {
 	removeErr          error
 }
 
-func (*farSource) Upload(context.Context, sharing.Conn, []sharing.FileSource) error { return nil }
+func (*farSource) Upload(context.Context, sharing.Conn, []sharing.FileSource) (bool, error) {
+	return false, nil
+}
 
 func (*farSource) Update(context.Context, sharing.Conn, string, sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	return sharing.IncomingCopyOutput{}, nil

@@ -33,6 +33,7 @@ func filePurgeTests() map[string]func(*testing.T, Store) {
 		"PurgeSharedInOneGo":   testPurgeSharedInOneGo,
 		"PurgeLastDraft":       testPurgeLastDraft,
 		"PurgeRacesUses":       testPurgeRacesUses,
+		"PendingFilesGoOn":     testPendingFilesGoOn,
 		"ImportIndexesFiles":   testImportIndexesFiles,
 	}
 }
@@ -228,6 +229,33 @@ func testPurgeLastDraft(t *testing.T, s Store) {
 	w.clock.Advance(time.Hour)
 	w.sweep(t, 1)
 	w.wantGone(t, posted, drafted, preview)
+}
+
+// The files to delete come in order, from after the one named, and the last
+// one is followed by none.
+func testPendingFilesGoOn(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	refs := []media.FileRef{w.stored(t, "a"), w.stored(t, "b"), w.stored(t, "c"), w.stored(t, "d")}
+	id, _ := w.artifact(t, refs...)
+	must(t, w.lib.Delete(ctx, owner, id))
+	content, err := s.Library().FilesInContent(ctx, owner, []string{id})
+	must(t, err)
+	must(t, s.Library().InTx(ctx, func(r library.Repo) error {
+		_, err := r.PurgeArtifact(ctx, owner, id, content)
+		return err
+	}))
+	all, err := s.Library().PendingFiles(ctx, "", 10)
+	must(t, err)
+	if len(all) != len(refs) || !slices.IsSorted(all) {
+		t.Fatalf("all: %v", all)
+	}
+	for after, want := range map[string][]string{"": all[:1], all[1]: all[2:3], all[3]: {}} {
+		got, err := s.Library().PendingFiles(ctx, after, 1)
+		must(t, err)
+		if !slices.Equal(got, want) {
+			t.Errorf("after %q: %v, want %v", after, got, want)
+		}
+	}
 }
 
 // Purges and new uses of the same files at once: every use that was saved

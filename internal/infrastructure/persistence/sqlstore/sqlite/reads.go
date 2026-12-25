@@ -66,10 +66,65 @@ func (a libraryStore) InboxQuestions(ctx context.Context, owner kernel.OwnerID, 
 	for rows.Next() {
 		var id string
 		var q library.InboxQuestion
-		if err := rows.Scan(&id, &q.Text, &q.FirstAnswerSeq); err != nil {
+		var details string
+		if err := rows.Scan(&id, &q.Text, &details, &q.FirstAnswerSeq); err != nil {
 			return nil, wrap(err, "scan inbox question")
 		}
+		detail, err := fromJSON[library.QuestionDetail](details)
+		if err != nil {
+			return nil, kernel.Internal(err, "decode question details")
+		}
+		q.Key = detail.Key
 		out[id] = q
 	}
 	return out, wrap(rows.Err(), "read inbox questions")
+}
+
+// MadeBy reads which of ids the session made and, when it made any, whether
+// it is live, in the transaction when there is one.
+func (r *repo) MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (map[string]bool, bool, error) {
+	if len(ids) == 0 {
+		return nil, false, nil
+	}
+	query, args := sqlstore.MadeBySQL(dialect, string(owner), sessionID, ms(usedSince), ids)
+	rows, err := r.read.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, false, wrap(err, "read the session's own artifacts")
+	}
+	defer rows.Close()
+	out := make(map[string]bool, len(ids))
+	var live int64
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id, &live); err != nil {
+			return nil, false, wrap(err, "scan the session's own artifacts")
+		}
+		out[id] = true
+	}
+	return out, live > 0, wrap(rows.Err(), "read the session's own artifacts")
+}
+
+// LeftUnread reads what an empty inbox looks through (sqlstore.LeftUnreadSQL).
+func (r *repo) LeftUnread(ctx context.Context, a library.Actor, window int) ([]library.LeftCandidate, error) {
+	query, args := sqlstore.LeftUnreadSQL(dialect, string(a.Owner), a.MachineID, a.SessionID, window)
+	rows, err := r.read.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, wrap(err, "look for unread replies of other sessions")
+	}
+	defer rows.Close()
+	var out []library.LeftCandidate
+	for rows.Next() {
+		var c library.LeftCandidate
+		var created, unpublished, found, sessionCreated, sent int64
+		if err := rows.Scan(&c.ThreadID, &c.Title, &c.SessionID, &created, &unpublished, &found, &c.Agent, &c.Cwd, &c.Repo, &sessionCreated,
+			&sent, &c.OwnCwd, &c.OwnRepo); err != nil {
+			return nil, wrap(err, "scan unread replies of other sessions")
+		}
+		c.CreatedAt, c.Unpublished, c.Found, c.SessionCreatedAt = tm(created), unpublished != 0, found != 0, tm(sessionCreated)
+		if sent != 0 {
+			c.Sent = tm(sent)
+		}
+		out = append(out, c)
+	}
+	return out, wrap(rows.Err(), "look for unread replies of other sessions")
 }

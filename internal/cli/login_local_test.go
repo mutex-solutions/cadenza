@@ -78,6 +78,30 @@ func TestLoginConsoleKeyStaysLocal(t *testing.T) {
 	}
 }
 
+// A file that can't be a console key is refused by name.
+func TestLoginRefusesAFileThatIsNoConsoleKey(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/version", spec.Version{API: spec.APIVersion})
+	a, _, errOut := fakeApp(t)
+	if code := a.Run([]string{"login", f.srv.URL, "--console-key", writeKey(t, "one\ntwo")}); code != spec.ExitError || !strings.Contains(errOut.String(), "is not a console key") {
+		t.Fatalf("exit %d %s", code, errOut.String())
+	}
+}
+
+// A server that asks for its setup token is announced with where to find it.
+func TestLoginNamesTheSetupToken(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/version", spec.Version{API: spec.APIVersion, SetupNeeded: true, SetupTokenNeeded: true})
+	for _, wait := range []string{"--no-wait", "--no-browser"} {
+		a, _, errOut := fakeApp(t)
+		a.Sleep = func(context.Context, time.Duration) error { return context.Canceled }
+		a.Run([]string{"login", f.srv.URL, "--console-key", writeKey(t, "cz_ck_x"), wait})
+		if !strings.Contains(errOut.String(), "enter the setup token (`cadenza-server address` shows it)") {
+			t.Errorf("%s: %s", wait, errOut.String())
+		}
+	}
+}
+
 // localPairing answers the pairing calls of a server with an owner and
 // records the token pair-approve got.
 func localPairing(f *fakeAPI, token *atomic.Value) {

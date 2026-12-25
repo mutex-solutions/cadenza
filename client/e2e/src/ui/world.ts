@@ -9,7 +9,7 @@ import { createClient } from "@cadenza/app-transport";
 import { test as base } from "@playwright/test";
 import { mockdataBin } from "../paths.ts";
 
-interface World {
+export interface World {
   url: string;
   token: string;
   ids: Record<string, string>;

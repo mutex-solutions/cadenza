@@ -71,21 +71,33 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	set("title", in.Title)
 	set("summary", in.Summary)
 	set("template", in.Template)
-	set("thread", in.ThreadID)
+	set("artifact", in.ThreadID)
 	set("notify-title", in.NotifyTitle)
 	if d := in.DataJSON(); d != nil {
 		set("data", string(d))
+	}
+	if err := c.canAsk(ctx, in.Questions); err != nil {
+		return nil, err
 	}
 	show, warnings, cleanup, err := b.a.buildShow(ctx, c, f, in.FileRefs)
 	defer cleanup()
 	if err != nil {
 		return nil, err
 	}
-	var out spec.ShowOutput
-	if err := c.call(ctx, "post", nil, nil, show, &out); err != nil {
+	c.withQuestions(&show, in.Questions, true)
+	out, err := c.sendPost(ctx, show, in.BaseVersion)
+	if err != nil {
 		return nil, err
 	}
-	return withWarnings(out, warnings)
+	return withWarnings(out, append(warnings, out.Warnings...))
+}
+
+func (b *localBackend) Withdraw(ctx context.Context, ids []string) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.withdraw(ctx, ids)
 }
 
 func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
@@ -93,17 +105,23 @@ func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := c.canAskThis(ctx, in); err != nil {
+		return nil, err
+	}
 	var out spec.AskOutput
 	return out, c.call(ctx, "ask", nil, nil, in, &out)
 }
 
 func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
-	c, err := b.client(ctx)
+	c, d, err := b.a.waitClient(ctx, b.f, d, false)
 	if err != nil {
 		return nil, err
 	}
 	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
 		return c.waitShare(ctx, id, d, false)
+	}
+	if isPost(id) {
+		return c.waitAnswers(ctx, id, d, false)
 	}
 	return c.waitAnswer(ctx, id, d, false)
 }
@@ -130,7 +148,16 @@ func (b *localBackend) Done(ctx context.Context, threadID, summary string) (any,
 		return nil, err
 	}
 	id := orDefault(threadID, spec.LatestThread)
-	return map[string]bool{"ok": true}, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(summary)}, nil)
+	out := spec.DoneOutput{OK: true}
+	return out, c.call(ctx, "done", map[string]string{"id": id}, nil, spec.DoneInput{Summary: media.Redact(summary)}, &out)
+}
+
+func (b *localBackend) Archive(ctx context.Context, id string) (any, error) {
+	c, err := b.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, c.archive(ctx, id)
 }
 
 func (b *localBackend) Threads(ctx context.Context) (any, error) {
@@ -173,8 +200,8 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 	if err != nil {
 		return nil, err
 	}
-	res, err := mcptools.Open(ctx, cliOpener{c: c}, in.Artifact, in.Reason, in.Wait())
-	if err != nil || res.Status != spec.OpenReadable {
+	res, err := mcptools.OpenFor(ctx, cliOpener{c: c}, in.Ask())
+	if err != nil || res.Content == nil {
 		return res, err
 	}
 	return b.a.showOpened(ctx, c, res, in.HTML)

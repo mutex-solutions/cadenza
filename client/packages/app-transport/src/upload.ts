@@ -1,6 +1,12 @@
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
+import { withTimeLimit } from "./timeLimit.ts";
+import { asUtf8 } from "./utf16.ts";
+
+/** How long one file may take to upload: a minute, and longer for its size on a very slow connection. */
+const UPLOAD_BASE_MS = 60_000;
+const UPLOAD_BYTES_PER_MS = 16;
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -60,7 +66,7 @@ export interface UploadItem {
   name: string;
   /** Content type; must be one the server stores (image/webp, image/jpeg, image/png, video/mp4, text/html, application/pdf, application/octet-stream). */
   type: string;
-  /** A small preview for images (same type as the image); uploaded too and linked as preview_sha256. */
+  /** A small preview for images (WebP, or JPEG); uploaded too and linked as preview_sha256. */
   preview?: Blob;
 }
 
@@ -86,16 +92,18 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
   const refs: FileRef[] = [];
   const all: { ref: FileRef; data: Blob }[] = [];
   for (const it of items) {
-    const ref = await fileRef(it.data, it.name, it.type);
+    const data = await asUtf8(it.data, it.name, it.type, blobBytes);
+    const ref = await fileRef(data, it.name, it.type);
     if (it.preview) {
       const base = it.name.replace(/\.[^.]+$/, "");
-      const jpeg = it.type === "image/jpeg";
+      // A PNG kept sharp can have a JPEG preview, from a browser that can't make WebP.
+      const jpeg = it.type === "image/jpeg" || it.preview.type === "image/jpeg";
       const pref = await fileRef(it.preview, `${base}.preview.${jpeg ? "jpg" : "webp"}`, jpeg ? "image/jpeg" : "image/webp");
       ref.preview_sha256 = pref.sha256;
       all.push({ ref: pref, data: it.preview });
     }
     refs.push(ref);
-    all.push({ ref, data: it.data });
+    all.push({ ref, data });
   }
   const res = await client.call("upload", { body: { files: all.map((a) => a.ref) } });
   const bySha = new Map(all.map((a) => [a.ref.sha256, a.data]));
@@ -108,7 +116,9 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
       if (!data) throw new ApiError("invalid", `The server asked for a file that was not sent (${u.sha256.slice(0, 12)})`, 0);
       let put: globalThis.Response;
       try {
-        put = await doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data });
+        put = await withTimeLimit(UPLOAD_BASE_MS + data.size / UPLOAD_BYTES_PER_MS, (signal) =>
+          doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data, signal }),
+        );
       } catch {
         throw new ApiError("offline", "Upload failed: can't reach the file store. Try again.", 0);
       }

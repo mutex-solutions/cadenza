@@ -28,6 +28,8 @@ type LibraryQuery struct {
 	Also string `json:"also,omitempty"`
 	// Archived includes archived artifacts.
 	Archived bool `json:"archived,omitempty"`
+	// Sessions also counts the whole of each agent session on the page.
+	Sessions bool `json:"sessions,omitempty"`
 }
 
 // Values of LibraryQuery.Who and .Also.
@@ -39,7 +41,7 @@ const (
 	AlsoPublic   = "public"   // has a copy on a share host
 	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
 	AlsoApproved = "approved" // you approved it
-	AlsoArchived = "archived" // you archived it; only archived artifacts
+	AlsoArchived = "archived" // you or an agent archived it; only archived artifacts
 )
 
 // LibraryPage is one page of the library, newest change first.
@@ -54,6 +56,19 @@ type LibraryPage struct {
 	// an artifact that changes later moves above the cursor and is not
 	// repeated; follow the events after AsOf to show it.
 	AsOf int64 `json:"as_of"`
+	// Sessions are the counts of the agent sessions with a row on this page,
+	// when the query asks for them.
+	Sessions []LibrarySessionCount `json:"sessions,omitempty"`
+}
+
+// LibrarySessionCount counts one agent session's artifacts, whatever the
+// filter keeps. Starred ones are left out: they show under Starred.
+type LibrarySessionCount struct {
+	ID    string `json:"id"`
+	Total int    `json:"total"`
+	// Unread changed since you opened them; NeedsYou wait for you.
+	Unread   int `json:"unread"`
+	NeedsYou int `json:"needs_you"`
 }
 
 // LibraryItem is one artifact in the library.
@@ -102,6 +117,11 @@ type LibraryRowExtras struct {
 	WantsPublish string `json:"wants_publish,omitempty"`
 	// WantsOK is set while a review of it waits for your verdict.
 	WantsOK bool `json:"wants_ok,omitempty"`
+	// ArchivedBy is set while the artifact is archived and an agent did it.
+	ArchivedBy *ArchivedBy `json:"archived_by,omitempty"`
+	// AskedBy is the agent (its id) whose review waits, else the one whose
+	// question does: not always the agent that made it.
+	AskedBy string `json:"asked_by,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's

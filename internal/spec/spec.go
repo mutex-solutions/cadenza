@@ -42,8 +42,8 @@ const (
 	GuardOwnSession Guard = "own-session"
 	// GuardCatalog: the template catalog, which holds no artifact content.
 	GuardCatalog Guard = "catalog"
-	// GuardUpload: stores file bytes by hash and returns no content; knowing a
-	// hash already means knowing the content.
+	// GuardUpload: stores file bytes by hash, or says how to prepare them, and
+	// returns no content; knowing a hash already means knowing the content.
 	GuardUpload Guard = "upload"
 	// GuardAdmin: a person whose account is an admin or the owner. It reaches
 	// the server's settings (mode, sign-in, devices waiting in Local mode),
@@ -98,6 +98,9 @@ type ErrorBody struct {
 	// ArtifactID names the existing artifact a conflict is about, when one
 	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string `json:"artifact_id,omitempty"`
+	// Reason names the cause where the kind alone doesn't tell it apart:
+	// "nobody" when nobody has the handle a copy was sent to.
+	Reason string `json:"reason,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).
 	RetryAfter int `json:"retry_after,omitempty"`
@@ -185,11 +188,30 @@ const (
 	FeatureDeleteWithCopies = "delete-with-copies"
 	// FeatureUndoDeny: publish-request-undo.
 	FeatureUndoDeny = "undo-deny"
+	// FeatureAllowVersion: publish-request-decide takes the version the
+	// owner saw, and a request names its version and number.
+	FeatureAllowVersion = "allow-version"
+	// FeatureEditing: agents the owner allows edit an artifact (grant-edit,
+	// the allow-edit decision, who made each version).
+	FeatureEditing = "editing"
+	// FeaturePutBack: artifact-put-back.
+	FeaturePutBack = "put-back"
+	// FeaturePictures: pictures and pictures-set.
+	FeaturePictures = "pictures"
+	// FeatureAgentPublishing: agent-publishing, agent-publishing-seen and
+	// agent-links; reading then includes publishing where that is on.
+	FeatureAgentPublishing = "agent-publishing"
+	// FeaturePages: a post can have pages ($pages, the @pages template).
+	FeaturePages = "pages"
+	// FeatureAgentArchive: agents archive their own work, and other agents'
+	// where the owner allows it (agents_archive_others in retention).
+	FeatureAgentArchive = "agent-archive"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
-	return []string{FeatureDeleteWithCopies, FeatureUndoDeny}
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
+		FeaturePages, FeatureAgentArchive}
 }
 
 // Discovery is whether the server announces itself on the local network.

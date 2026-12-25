@@ -1,6 +1,7 @@
 package specmap
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -25,6 +26,10 @@ func AnswerInputFromSpec(v spec.AnswerInput) library.AnswerInput {
 		Files:     v.Files,
 		Artifacts: v.Artifacts,
 		Again:     v.Again,
+		Decision:  v.Decision,
+		Note:      v.Note,
+		Skip:      v.Skip,
+		SessionID: v.SessionID,
 	}
 }
 
@@ -36,9 +41,11 @@ func ThreadStatusInputFromSpec(v spec.ThreadStatusInput) library.ThreadStatusInp
 // ArtifactContentToSpec converts the use case's ArtifactContent to the contract's.
 func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 	return spec.ArtifactContent{
-		Artifact: ArtifactEntryToSpec(v.Artifact),
-		Version:  v.Version,
-		Posts:    mapSlice(v.Posts, PostViewToSpec),
+		Artifact:  ArtifactEntryToSpec(v.Artifact),
+		Version:   v.Version,
+		Posts:     mapSlice(v.Posts, PostViewToSpec),
+		CanEdit:   v.CanEdit,
+		Decisions: mapSlice(v.Decisions, func(d library.Decision) spec.Decision { return spec.Decision(d) }),
 	}
 }
 
@@ -77,7 +84,8 @@ func ArtifactVersionToSpec(v library.ArtifactVersion) spec.ArtifactVersion {
 func AskInputFromSpec(v spec.AskInput) library.AskInput {
 	in := library.AskInput{ThreadID: v.ThreadID, PostID: v.PostID, Text: v.Text, Choices: v.Choices, Waiting: v.Waiting,
 		Replaces: v.Replaces, Notify: v.Notify, RetryID: v.RetryID, NewThread: v.NewThread, Title: v.Title, Review: v.Review,
-		Why: v.Why, IfYes: v.IfYes, IfNo: v.IfNo}
+		Why: v.Why, IfYes: v.IfYes, IfNo: v.IfNo,
+		At: v.At, Recommend: v.Recommend, Reason: v.Reason, Proposal: v.Proposal, Key: v.Key, Group: v.Group}
 	// Every agent asks through here (HTTP, MCP, CLI): a question on its own
 	// must say why and what happens on each answer.
 	in.RequireContext = true
@@ -177,7 +185,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, Template: v.Template, Files: (*spec.LibraryRowFiles)(v.Files),
 			CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
-			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK},
+			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy), AskedBy: v.AskedBy},
 	}
 }
 
@@ -188,6 +196,9 @@ func LibraryPageToSpec(v library.Page) spec.LibraryPage {
 		Next:   v.Next,
 		Counts: mapPtr(v.Counts, LibraryCountsToSpec),
 		AsOf:   v.AsOf,
+		Sessions: mapSlice(v.Sessions, func(c library.SessionCount) spec.LibrarySessionCount {
+			return spec.LibrarySessionCount(c)
+		}),
 	}
 }
 
@@ -207,6 +218,9 @@ func PostViewToSpec(v library.PostView) spec.PostView {
 		SummaryHTML:  v.SummaryHTML,
 		Attachments:  mapSlice(v.Attachments, AttachmentViewToSpec),
 		CreatedAt:    v.CreatedAt,
+		MadeBy:       mapPtr(v.MadeBy, func(m library.MadeBy) spec.MadeBy { return spec.MadeBy(m) }),
+		BaseVersion:  v.BaseVersion,
+		RestoredFrom: v.RestoredFrom,
 	}
 }
 
@@ -222,6 +236,7 @@ func PostViewFromSpec(v spec.PostView) library.PostView {
 		SummaryHTML:  v.SummaryHTML,
 		Attachments:  mapSlice(v.Attachments, AttachmentViewFromSpec),
 		CreatedAt:    v.CreatedAt,
+		RestoredFrom: v.RestoredFrom,
 	}
 }
 
@@ -233,7 +248,15 @@ func PublishOutputToSpec(v library.PublishOutput) spec.PublishOutput {
 
 // QuestionViewToSpec converts the use case's QuestionView to the contract's.
 func QuestionViewToSpec(v library.QuestionView) spec.QuestionView {
-	return spec.QuestionView(v)
+	return spec.QuestionView{ID: v.ID, PostID: v.PostID, TextHTML: v.TextHTML, Choices: v.Choices, Waiting: v.Waiting,
+		Status: v.Status, ReplacedBy: v.ReplacedBy, Review: v.Review, CreatedAt: v.CreatedAt, N: v.N, Key: v.Key, Group: v.Group,
+		At: mapPtr(v.At, placeToSpec), Recommend: v.Recommend, Reason: v.Reason, AskHTML: v.AskHTML,
+		ProposalHTML: v.ProposalHTML, ClosedAt: v.ClosedAt, AskedBy: mapPtr(v.AskedBy, AgentRefToSpec)}
+}
+
+// AgentRefToSpec converts the use case's AgentRef to the contract's.
+func AgentRefToSpec(v library.AgentRef) spec.AgentRef {
+	return spec.AgentRef(v)
 }
 
 // ReplyInputFromSpec converts the contract's ReplyInput to the use case's.
@@ -247,12 +270,13 @@ func ReplyInputFromSpec(v spec.ReplyInput) library.ReplyInput {
 		Files:     v.Files,
 		Extra:     v.Extra,
 		Artifacts: v.Artifacts,
+		SessionID: v.SessionID,
 	}
 }
 
 // ReplyOutputToSpec converts the use case's ReplyOutput to the contract's.
 func ReplyOutputToSpec(v library.ReplyOutput) spec.ReplyOutput {
-	return spec.ReplyOutput(v)
+	return spec.ReplyOutput{ReplyID: v.ReplyID, To: mapPtr(v.To, AgentRefToSpec)}
 }
 
 // ReplyViewToSpec converts the use case's ReplyView to the contract's.
@@ -263,6 +287,7 @@ func ReplyViewToSpec(v library.ReplyView) spec.ReplyView {
 		AgentReplyAt: v.AgentReplyAt,
 		Delivered:    v.Delivered,
 		SessionEnded: v.SessionEnded,
+		To:           mapPtr(v.To, AgentRefToSpec),
 	}
 }
 
@@ -279,6 +304,11 @@ func ResponseToSpec(v library.Response) spec.Response {
 		Choice:     v.Choice,
 		Text:       v.Text,
 		Verdict:    v.Verdict,
+		Decision:   v.Decision,
+		Note:       v.Note,
+		Skipped:    v.Skipped,
+		SendID:     v.SendID,
+		Key:        v.Key,
 		Spot:       mapPtr(v.Spot, SpotToSpec),
 		Files:      mapSlice(v.Files, ResponseFileToSpec),
 		Extra:      v.Extra,
@@ -302,6 +332,13 @@ func ResponsesOutputToSpec(v library.ResponsesOutput) spec.ResponsesOutput {
 	}
 }
 
+// SeenArchives converts the rows of Archived the owner saw.
+func SeenArchives(rows []spec.ArchivedRow) []library.SeenArchive {
+	return mapSlice(rows, func(v spec.ArchivedRow) library.SeenArchive {
+		return library.SeenArchive{ID: v.ID, ArchivedAt: kernel.FromMillis(v.At)}
+	})
+}
+
 // RetentionToSpec converts the use case's Retention to the contract's.
 func RetentionToSpec(v library.RetentionSetting) spec.Retention {
 	return spec.Retention(v)
@@ -318,8 +355,13 @@ func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
 		RetryID:     v.RetryID,
 		Attachments: mapSlice(v.Attachments, AttachmentFromSpec),
 		Review:      v.Review,
+		Questions:   mapSlice(v.Questions, postQuestionFromSpec),
+		BaseVersion: v.BaseVersion,
 	}
 }
+
+// DoneOutputToSpec converts the use case's DoneOutput to the contract's.
+func DoneOutputToSpec(v library.DoneOutput) spec.DoneOutput { return spec.DoneOutput(v) }
 
 // ShowOutputToSpec converts the use case's ShowOutput to the contract's.
 func ShowOutputToSpec(v library.ShowOutput) spec.ShowOutput {
@@ -351,11 +393,12 @@ func ThreadSummaryToSpec(v library.ThreadSummary) spec.ThreadSummary {
 // ThreadViewToSpec converts the use case's ThreadView to the contract's.
 func ThreadViewToSpec(v library.ThreadView) spec.ThreadView {
 	return spec.ThreadView{
-		Thread:    ThreadSummaryToSpec(v.Thread),
-		Posts:     mapSlice(v.Posts, PostViewToSpec),
-		Questions: mapSlice(v.Questions, QuestionViewToSpec),
-		Replies:   mapSlice(v.Replies, ReplyViewToSpec),
-		Origin:    mapPtr(v.Origin, FileOriginToSpec),
+		Thread:     ThreadSummaryToSpec(v.Thread),
+		Posts:      mapSlice(v.Posts, PostViewToSpec),
+		Questions:  mapSlice(v.Questions, QuestionViewToSpec),
+		Replies:    mapSlice(v.Replies, ReplyViewToSpec),
+		Origin:     mapPtr(v.Origin, FileOriginToSpec),
+		ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy),
 	}
 }
 

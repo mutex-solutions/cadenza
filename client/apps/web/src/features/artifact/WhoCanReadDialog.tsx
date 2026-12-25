@@ -2,6 +2,7 @@ import { LEVEL_NAMES, type Names, type Rule } from "@cadenza/app-state";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { AlsoLinks } from "../sharing/AlsoLinks.tsx";
 import { useSourceHere } from "../sources/useSources.ts";
 import { GrantList } from "./GrantList.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
@@ -23,9 +24,12 @@ export function WhoCanReadDialog({
   access,
   level,
   names,
+  artifact,
   onClose,
   onChanged,
 }: {
+  /** What it is: uploads and copies from others can't be edited. */
+  artifact: { kind?: string; origin?: unknown };
   access: ArtifactAccess;
   level: number;
   names: Names;
@@ -53,6 +57,7 @@ export function WhoCanReadDialog({
         Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Access). Anything else
         needs your OK.
       </p>
+      <AlsoLinks about="artifact" className="cz-hint" />
       <div className="cz-radios" role="radiogroup" aria-label="Who can read this">
         {RULES.map((r) => (
           <Radio
@@ -84,7 +89,7 @@ export function WhoCanReadDialog({
           </select>
         </label>
       )}
-      <GrantList access={access} names={names} onChanged={onChanged} />
+      <GrantList access={access} level={level} names={names} artifact={artifact} onChanged={onChanged} />
       <div className="cz-switch-row">
         <span>
           Hidden from agents' list

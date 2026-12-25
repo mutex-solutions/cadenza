@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { chipLine, pickSection, settingsGroups } from "./sections.ts";
 
-const ctx = { name: "Home", mode: "local", notifications: true, sources: false };
+const ctx = { name: "Home", mode: "local", notifications: true, pictures: true, sources: false };
 const keys = (g: ReturnType<typeof settingsGroups>) => g.map((x) => [x.title, x.sections.map((s) => s.key)]);
 
 describe("Settings sections", () => {
   it("groups this browser, then the source by name", () => {
     expect(keys(settingsGroups(ctx))).toEqual([
       ["This browser", ["appearance", "keyboard", "sync"]],
-      ["Home", ["clients", "access", "sharing", "notifications", "server"]],
+      ["Home", ["clients", "access", "sharing", "pictures", "notifications", "server"]],
     ]);
   });
 
   it("in Public mode adds People and calls the last section Account; leaves out what isn't set up", () => {
-    expect(keys(settingsGroups({ ...ctx, mode: "public", notifications: false, sources: true }))).toEqual([
+    expect(keys(settingsGroups({ ...ctx, mode: "public", notifications: false, pictures: false, sources: true }))).toEqual([
       ["This browser", ["appearance", "keyboard", "sync", "web-sources"]],
       ["Home", ["clients", "access", "sharing", "people", "account"]],
     ]);

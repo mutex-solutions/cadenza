@@ -26,7 +26,9 @@ const EDITORS = new Set(["edit", "new-canvas", "new-canvas-draft", "source-edit"
 function NotFound({ path }: { path: string }) {
   return (
     <main id="main" className="lib-msg">
-      <p>{S.app.notFound(path)}</p>
+      <p role="heading" aria-level={1}>
+        {S.app.notFound(path)}
+      </p>
       <Link to="/">{S.app.goLibrary}</Link>
     </main>
   );

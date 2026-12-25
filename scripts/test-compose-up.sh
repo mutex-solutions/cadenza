@@ -60,6 +60,43 @@ echo "$other" | grep -Eq '^COMPOSE_PROJECT_NAME=cadenza-sqlite-rustfs-[0-9a-f]{6
   || fail "the second folder's project name is not cadenza-<stack>-<random>: $other"
 [ "$other" != "$project" ] || fail "two folders share the project name $project"
 
+# Without ss, as on Alpine, a port still comes from BusyBox's tools: its lsof
+# ignores the options and always succeeds, its netstat lists the ports. Here
+# the first port tried is taken and the second is free. When every port is
+# taken the script stops instead of starting a server with no port.
+mkdir "$t/noss" "$t/alpine" "$t/full"
+ln -s /usr/bin/* "$t/noss/"
+rm -f "$t/noss/ss" "$t/noss/lsof" "$t/noss/netstat" "$t/noss/od"
+printf '#!/bin/sh\necho "1 /bin/busybox /dev/null"\n' >"$t/noss/lsof"
+cat >"$t/noss/netstat" <<'EOF'
+#!/bin/sh
+echo 'Active Internet connections (only servers)'
+echo 'Proto Recv-Q Send-Q Local Address           Foreign Address         State'
+echo 'tcp        0      0 127.0.0.1:20002         0.0.0.0:*               LISTEN'
+echo 'tcp        0      0 :::20000                :::*                    LISTEN'
+EOF
+# The random numbers for ports are 0, 1, 2, …: port 20000 comes first.
+cat >"$t/noss/od" <<EOF
+#!/bin/sh
+case "\$*" in *-N2*) ;; *) exec /usr/bin/od "\$@" ;; esac
+n=\$(cat "$t/od" 2>/dev/null || echo 0)
+echo "\$n"
+echo \$((n + 1)) >"$t/od"
+EOF
+chmod +x "$t/noss/lsof" "$t/noss/netstat" "$t/noss/od"
+cp "$root"/deploy/compose/* "$t/alpine/"
+cp "$root"/deploy/compose/* "$t/full/"
+PATH="$t/bin:$t/noss" sh "$t/alpine/up.sh" sqlite-rustfs >"$t/out" 2>&1 || fail "run without ss failed: $(cat "$t/out")"
+grep -qx 'CADENZA_PORT=20001' "$t/alpine/.env" || fail "without ss, not the first free port: $(cat "$t/alpine/.env")"
+grep -qx 'CADENZA_S3_PORT=20003' "$t/alpine/.env" || fail "without ss, not the next free port for RustFS: $(cat "$t/alpine/.env")"
+# shellcheck disable=SC2016 # the stand-in expands it
+printf '#!/bin/sh\necho "cadenza 1 me 3u IPv4 0t0 TCP *:${2#-iTCP:} (LISTEN)"\n' >"$t/noss/lsof"
+: >"$t/docker.log"
+if PATH="$t/bin:$t/noss" sh "$t/full/up.sh" sqlite >"$t/out" 2>&1; then fail "a run with no free port succeeded"; fi
+has "$t/out" "no free port found"
+lacks "$t/full/.env" "CADENZA_PORT="
+[ ! -s "$t/docker.log" ] || fail "a run with no free port started the stack"
+
 # A later run keeps the project name, and the pin even when a newer release is out.
 echo v0.3.1 >"$t/latest"
 : >"$t/docker.log"

@@ -125,7 +125,9 @@ func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
 	if err := m.deliver(c, mail); err != nil {
 		return err
 	}
-	return c.Quit()
+	// The server has the message now: how it says goodbye changes nothing.
+	_ = c.Quit()
+	return nil
 }
 
 func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {

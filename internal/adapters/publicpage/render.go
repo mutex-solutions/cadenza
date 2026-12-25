@@ -1,7 +1,7 @@
 package publicpage
 
 import (
-	"html/template"
+	"io"
 	"net/http"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -18,7 +18,6 @@ func (p *Pages) fail(w http.ResponseWriter, err error) {
 }
 
 func (p *Pages) render(w http.ResponseWriter, status int, v view) {
-	v.Style = template.CSS(style) //nolint:gosec // a constant, allowed by its hash in the policy
 	if v.Title == "" && v.Copy != nil {
 		v.Title = v.Copy.Content.Title
 	}
@@ -27,7 +26,7 @@ func (p *Pages) render(w http.ResponseWriter, status int, v view) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := page.Execute(w, v); err != nil {
+	if _, err := io.WriteString(w, pageHTML(v)); err != nil {
 		p.d.Log.Debug("writing a public page", "error", err)
 	}
 }

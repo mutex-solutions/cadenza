@@ -50,6 +50,8 @@ type Repo interface {
 	CreateQuestion(ctx context.Context, q *Question) error
 	GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*Question, error)
 	GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Question, error)
+	// CountOpenQuestions is how many questions of one session wait for the owner.
+	CountOpenQuestions(ctx context.Context, owner kernel.OwnerID, sessionID string) (int, error)
 	// UpdateQuestion writes the question's status as given; the caller holds
 	// the thread's row lock and read the question under it.
 	UpdateQuestion(ctx context.Context, q *Question) error
@@ -58,6 +60,18 @@ type Repo interface {
 	// it first.
 	CloseQuestion(ctx context.Context, q *Question) error
 	ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
+	// ListPostQuestions lists the questions about one version: those sent
+	// with it first, in the agent's order, then the ones asked later.
+	ListPostQuestions(ctx context.Context, owner kernel.OwnerID, postID string) ([]Question, error)
+	// AskedSince is every session of a's agent on its computer that asked
+	// something after since and didn't take it back.
+	AskedSince(ctx context.Context, a Actor, since time.Time) ([]AskingSession, error)
+	// CreateAnswerReceipt records a send; a conflict when its id was used.
+	CreateAnswerReceipt(ctx context.Context, x *AnswerReceipt) error
+	GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*AnswerReceipt, error)
+	// OpenQuestionsBefore lists the questions still open on the posts of a
+	// thread numbered below seq, reviews left out, in ListQuestions' order.
+	OpenQuestionsBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) ([]Question, error)
 	// ListOpenReviews lists the open review questions of one thread.
 	ListOpenReviews(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
 
@@ -67,6 +81,9 @@ type Repo interface {
 	// it; a NotFound error if the reply is gone.
 	SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error
 	ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Reply, error)
+	// ThreadSessions names the agent sessions that asked in a thread or that
+	// its replies are for; one that is gone is left out.
+	ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]SessionName, error)
 	// AnswerFor is the answer reply to a question.
 	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
 	// AnswerBefore is the answer rep, itself an answer, corrects: the one
@@ -80,11 +97,27 @@ type Repo interface {
 	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
 	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.
 	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
-	// MoveUndelivered hands a thread's undelivered replies to another session
-	// with a fresh delivery sequence, so a session already past the old
-	// numbers still receives them. A correction stays with the session that
-	// got the answer it corrects.
-	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
+	// VersionsSeen is what the session knows of the thread's versions
+	// without saying so.
+	VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (VersionsSeen, error)
+	// SessionPolicy is what decides the reads and edits of one session for
+	// one artifact; nil, which allows nothing, when the session is revoked,
+	// its machine removed, or it was not used after usedSince.
+	SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error)
+	// SessionLiveSince is whether SessionPolicy would give a policy at all: all
+	// that matters for the session that made an artifact.
+	SessionLiveSince(ctx context.Context, owner kernel.OwnerID, sessionID string, usedSince time.Time) (bool, error)
+	// MadeBy says which of the artifacts ids the session made itself (an
+	// agent's work it holds, not the owner's canvas) and, when it made any,
+	// whether it is live as for SessionLiveSince, in one read.
+	MadeBy(ctx context.Context, owner kernel.OwnerID, sessionID string, ids []string, usedSince time.Time) (made map[string]bool, live bool, err error)
+	// PickedUp lists the latest limit replies in an artifact that their agent
+	// picked up, oldest first, in one read.
+	PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]PickedUp, error)
+	// LeftUnread is what an empty inbox looks through, in one read: of the
+	// window latest changed artifacts on a's computer that are not archived,
+	// those another agent session made, the latest changed first.
+	LeftUnread(ctx context.Context, a Actor, window int) ([]LeftCandidate, error)
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).
 	TakeBackReply(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
@@ -124,9 +157,41 @@ type Repo interface {
 	Removal
 	Restoring
 	Retention
+	AgentArchives
 	ArtifactSettings
 	ReplyGrants
 	AgentSessions
+}
+
+// AskingSession is an agent session and when it last asked something.
+type AskingSession struct {
+	ID, Cwd, Repo      string
+	CreatedAt, AskedAt time.Time
+}
+
+// LeftCandidate is an artifact another agent session made, with that session
+// and what waits for it there.
+type LeftCandidate struct {
+	ThreadID, Title, SessionID string
+	CreatedAt                  time.Time
+	Unpublished                bool
+	// Found is false when the session is gone; else Agent, Cwd, Repo and
+	// SessionCreatedAt are its.
+	Found            bool
+	Agent, Cwd, Repo string
+	SessionCreatedAt time.Time
+	// Sent is when the latest reply for that session nobody picked up was
+	// sent; zero for none.
+	Sent time.Time
+	// OwnCwd and OwnRepo are where the asking session works.
+	OwnCwd, OwnRepo string
+}
+
+// PickedUp is a reply its agent picked up, with the question it answers and
+// the agent and computer it was for ("" when gone).
+type PickedUp struct {
+	Reply
+	Question, ForAgent, ForMachine string
 }
 
 // ReadVersion is a version of an artifact a session knows.
@@ -189,17 +254,22 @@ type Files interface {
 type Permissions interface {
 	// Policy loads what decides v's reads, for one artifact or, with "", all.
 	Policy(ctx context.Context, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error)
-	// Request is v asking the owner to read a.
-	Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string) (permission.OpenRequestOutput, error)
+	// Request is v asking the owner to read a, or with edit to edit it.
+	Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string, edit bool) (permission.OpenRequestOutput, error)
 	// RequestState is where v's own access request stands.
 	RequestState(ctx context.Context, v permissiondomain.Viewer, id string) (permission.OpenRequestOutput, error)
+	// ArtifactAccess is who can read and edit one artifact.
+	ArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) (permission.ArtifactAccess, error)
 }
 
 // Sessions finds agent sessions: the access context's service, wired in by
-// the server. Who may continue a thread depends on its holding session.
+// the server.
 type Sessions interface {
 	// Session returns one agent session, revoked or not, or a NotFound error.
 	Session(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
+	// SessionNamed is Session with the name of the session's machine, "" when
+	// the machine is gone.
+	SessionNamed(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, string, error)
 	// MachineName is a machine's name, for notifications.
 	MachineName(ctx context.Context, owner kernel.OwnerID, id string) (string, error)
 }
@@ -218,6 +288,8 @@ type Checked struct {
 	Question *TemplateQuestion
 	// Review is the template's default: posts with it ask for the owner's OK.
 	Review bool
+	// Pages says the view has pages. A post takes one set of them.
+	Pages bool
 }
 
 // TemplateQuestion is the question a post asks: a template's, with its fixed

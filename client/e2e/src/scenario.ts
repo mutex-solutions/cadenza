@@ -13,6 +13,8 @@ export const sessions = {
   s5: { machine: "vm0", agent: "claude-code", id: "e2e-s5-c7d1", repo: "cadenza" },
   s3: { machine: "macbook", agent: "codex", id: "e2e-s3-9c41", repo: "payments-api" },
   s4: { machine: "macbook", agent: "codex", id: "e2e-s4-5e02", repo: "payments-api" },
+  // Not in the guide: what tests post for themselves, so s1 keeps its two rows and none goes behind Show more.
+  extra: { machine: "vm0", agent: "claude-code", id: "e2e-extra-b4d7", repo: "shop-web" },
 } as const satisfies Record<string, Session & { machine: MachineName }>;
 
 export type MachineName = "vm0" | "macbook";

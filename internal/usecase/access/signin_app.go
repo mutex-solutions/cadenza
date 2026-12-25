@@ -13,8 +13,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
-// AppScheme is the custom scheme the apps register.
-const AppScheme = "cadenza"
+// The custom schemes the apps register: the phone app's, and that of its
+// development build, which installs beside it.
+const (
+	AppScheme    = "cadenza"
+	DevAppScheme = "cadenza-dev"
+)
 
 // RefreshGrace is how long an app may replay the refresh token it just
 // rotated: a lost response is retried with the old token, and within this
@@ -200,7 +204,7 @@ func (s *Signin) appRedirect(u *url.URL) bool {
 	if u.User != nil || u.Fragment != "" || u.RawPath != "" {
 		return false
 	}
-	if u.Scheme == AppScheme {
+	if u.Scheme == AppScheme || u.Scheme == DevAppScheme {
 		return u.Host == "signin" && u.Path == ""
 	}
 	base, err := url.Parse(s.d.BaseURL)
@@ -269,7 +273,7 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 // sign-in it came from, if any.
 func (s *Signin) mintApp(ctx context.Context, r Repo, b *eventlog.Batch, c Client, account kernel.OwnerID, ac appCode) (AppTokenOutput, error) {
 	now := s.d.Clock.Now()
-	name := clip(strings.TrimSpace(c.DeviceName), 64)
+	name := clipName(c.DeviceName)
 	if name == "" {
 		name = "Cadenza app"
 	}

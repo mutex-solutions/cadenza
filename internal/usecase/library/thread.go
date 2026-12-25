@@ -12,11 +12,11 @@ import (
 //
 //	active ──(owner requests changes)──► changes_requested ──(agent posts)──► active
 //	active ──(agent: done)──► ready ──(owner approves)──► approved
-//	any ──(owner archives)──► archived
+//	any ──(owner or agent archives)──► archived ──(owner brings back)──► active, or as it was
 type Thread struct {
 	ID        string
 	Owner     kernel.OwnerID
-	SessionID string // the agent session that receives replies
+	SessionID string // the agent session that made it: only it edits without the owner's yes
 	MachineID string
 	// ClientID and ClientName are the phone or browser the owner added it
 	// from and the name it had then; "" for an agent's work and when it
@@ -51,38 +51,6 @@ func NewThread(a Actor, title string, now time.Time) *Thread {
 // Open reports whether agents may still post to the thread.
 func (t *Thread) Open() bool { return t.Status != librarydomain.ThreadArchived }
 
-// AdoptAfterIdle is how long a session must be unused before another session
-// of the same agent on the same machine may continue its threads: the agent
-// after /clear, not a neighbour taking over live work.
-const AdoptAfterIdle = 10 * time.Minute
-
-// Holder is what continuing a thread needs to know about the session that
-// holds it (the access context's agent session).
-type Holder struct {
-	Found    bool
-	Agent    string
-	Revoked  bool
-	LastUsed time.Time
-}
-
-// ContinuableBy reports whether a may write to the thread (post, ask, done,
-// answer a comment, wait). Reading never implies writing: levels and grants
-// give reading only. The session that holds the thread may; so may another
-// session of the same agent on the same machine once the holder is revoked
-// or unused for AdoptAfterIdle (the /clear case), which then adopts it.
-func (t *Thread) ContinuableBy(a Actor, h Holder, now time.Time) bool {
-	if t.Owner != a.Owner || t.Author != permissiondomain.AuthorAgent {
-		return false
-	}
-	if t.SessionID == a.SessionID {
-		return true
-	}
-	if t.MachineID != a.MachineID || !h.Found || h.Agent != a.Agent {
-		return false
-	}
-	return h.Revoked || now.Sub(h.LastUsed) >= AdoptAfterIdle
-}
-
 // AddPost reserves the next post number. A new post answers a change request
 // and reopens a ready or approved thread.
 func (t *Thread) AddPost(now time.Time) (int, error) {
@@ -107,16 +75,6 @@ func (t *Thread) Unread() bool { return t.UpdatedAt.After(t.ReadAt) }
 func (t *Thread) Touch(now time.Time) {
 	t.Summary = ""
 	t.UpdatedAt = now
-}
-
-// Adopt moves the thread to another agent session on the same machine, e.g.
-// after /clear or in tomorrow's session. Returns true if it changed hands.
-func (t *Thread) Adopt(a Actor) bool {
-	if t.SessionID == a.SessionID {
-		return false
-	}
-	t.SessionID = a.SessionID
-	return true
 }
 
 // MarkReady is the agent saying the work is finished.
@@ -149,7 +107,7 @@ func verdictStatus(verdict string) string {
 // ApplyVerdict applies the owner's approve or request-changes.
 func (t *Thread) ApplyVerdict(verdict string, now time.Time) error {
 	if !t.Open() {
-		return kernel.Conflict("artifact %s is archived", t.ID).WithFix("reopen it first")
+		return kernel.Conflict("this artifact is archived").WithFix("restore it first")
 	}
 	switch verdict {
 	case librarydomain.VerdictApprove:

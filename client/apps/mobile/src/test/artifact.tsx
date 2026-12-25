@@ -8,6 +8,7 @@ import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { ApiError, Client, SyncEngine, SyncState } from "@cadenza/app-transport";
 import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
+import { EMPTY_FILTER } from "@cadenza/app-state";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
 import { unsent } from "../lib/unsent";
@@ -45,14 +46,21 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
 type FakeSync = ReturnType<typeof fakeSync>;
 
 /** An empty merged library, one object so useSyncExternalStore sees it unchanged. */
-const NO_LIBS = { libs: [] };
+const NO_LIBS = { libs: [], filter: EMPTY_FILTER };
 
 export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock<Shell["toast"]> } {
   return {
     sources: {
       list: [],
       conns: {},
-      library: { star: jest.fn(async () => undefined), markSeen: jest.fn(), subscribe: () => () => undefined, getState: () => NO_LIBS },
+      library: {
+        star: jest.fn(async () => undefined),
+        markSeen: jest.fn(),
+        removed: jest.fn(),
+        returned: jest.fn(),
+        subscribe: () => () => undefined,
+        getState: () => NO_LIBS,
+      },
     } as unknown as Shell["sources"],
     store: {} as Shell["store"],
     nav: jest.fn(),
@@ -71,6 +79,8 @@ interface AppParts {
   shell?: Shell;
   files?: Partial<AppContextValue["files"]>;
   viewerJs?: string;
+  /** Hears of each draft that is none any more. */
+  draftGone?: (id: string) => Promise<void>;
 }
 
 /** ui inside a shell and one source (client, sync, files), to render or to render again. */
@@ -90,6 +100,7 @@ export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
       ...opts.files,
     },
     viewer: { get: async () => opts.viewerJs, part: async () => undefined },
+    drafts: { gone: opts.draftGone ?? (async () => undefined) },
     devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
     nav: jest.fn(),
   };
@@ -149,6 +160,7 @@ export function anAccessRequest(over: Partial<AccessRequest> = {}): AccessReques
     session_id: "s1",
     machine_id: "m1",
     reason: "I need the spec to write tests",
+    wants: "read",
     status: "open",
     created_at: NOW,
     expires_at: NOW + 3_600_000,

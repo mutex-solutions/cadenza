@@ -10,24 +10,35 @@ export const answerWords = {
   correctionHint: (agent: string) => `${agent} already has your answer. A new one goes as a correction.`,
   correctionSent: (agent: string) => `Correction sent to ${agent}`,
   correctionTakenBack: (agent: string) => `Taken back. ${agent} keeps your earlier answer`,
+  /** Opens and closes the text of an answered question that is cut to two lines. */
+  showAll: "Show all",
+  showLess: "Show less",
   corrected: "You corrected this since",
-  sessionEnded: (agent: string) =>
-    `That ${agent} session has ended, so it can't get a new answer. Add a comment instead: if a session continues this work, it gets it.`,
+  sessionEnded: (agent: string) => `That ${agent} session has ended, so it can't get a new answer. Add a comment instead.`,
   /** On a comment about a version that isn't the latest. */
   olderVersion: (n?: number) => `There's a newer version. This goes with ${n ? `version ${n}, ` : ""}the one you were reading.`,
   notSent: "Not sent",
+  /** Beside words whose send failed or was cut off, once the error itself is gone. */
+  notSentYet: "Not sent yet. Your words are still here to send.",
   unsent: {
     newVersion: "A new version arrived before you sent this. Your words are still here to copy.",
     answered: "This was already answered. Your words are still here to copy.",
-    closed: "The question was closed before you sent this. Your words are still here to copy.",
+    closed: "This question was closed before your answer arrived. Your words are still here to copy.",
+    withdrawn: "The agent took this question back before you sent this. Your words are still here to copy.",
     ended: "The agent's session ended before you sent this. Your words are still here to copy.",
   },
 };
 
-/** What a reply the agent doesn't have says. Only a correction stays with its session; anything else goes to the next. */
-export function notPickedUp(r: Pick<ReplyView, "correction" | "session_ended">): string {
-  return r.correction && r.session_ended ? "Not picked up: the agent's session has ended" : "Not picked up yet";
+/**
+ * What a reply the agent doesn't have says. It stays with the session it is for; on a server that doesn't name that one
+ * (to), only a correction does, and anything else goes to the next.
+ */
+export function notPickedUp(r: Pick<ReplyView, "correction" | "session_ended" | "to">): string {
+  return (r.correction || r.to) && r.session_ended ? "Not picked up: the agent's session has ended" : "Not picked up yet";
 }
+
+/** What you can say to a proposal. */
+export const decisionNames = { approve: "Approve", change: "Change", reject: "Reject" };
 
 /** The canvas editor's line about who can read it. */
 export function readersLine(n: number): string {

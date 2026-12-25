@@ -28,7 +28,8 @@
 #                            service runs to pair it with, it prints the two commands to run later.
 #   --yes                    take the defaults, ask nothing
 #   --uninstall              stop and remove the service and the binary; keeps settings and data
-#   --purge                  with --uninstall, also delete the settings file and the data folder
+#   --purge                  with --uninstall, also delete the settings and the server's data; other files in
+#                            those folders stay
 #
 # Env overrides:
 #   CADENZA_VERSION=v0.2.0             install a specific tag (default: latest)
@@ -83,7 +84,7 @@ main() {
 
   check_port
   detect_platform
-  config_dir="${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza-server}"
+  config_dir=$(full_path "${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza-server}")
   env_file="$config_dir/env"
   install_dir=$(pick_install_dir)
 
@@ -104,13 +105,8 @@ main() {
   if [ "$set_data" = 1 ]; then
     data_dir=${data_dir-${CADENZA_DATA_DIR:-}}
     [ -n "$data_dir" ] || data_dir=$(ask "Data folder? [$(default_data_dir)]" "$(default_data_dir)")
-    # The service and the console commands start in other folders than this one.
-    # shellcheck disable=SC2088 # a ~ typed at the question is not expanded
-    case "$data_dir" in
-      /*) ;;
-      "~/"*) data_dir="$HOME/${data_dir#"~/"}" ;;
-      *) data_dir="$(pwd)/${data_dir#./}" ;;
-    esac
+    data_dir=$(full_path "$data_dir")
+    env_line CADENZA_DATA_DIR "$data_dir" >/dev/null # refuses what the file can't hold
   else
     fix_data_dir
   fi
@@ -239,7 +235,7 @@ detect_platform() {
 pick_install_dir() {
   found=$(command -v "$BINARY" 2>/dev/null || true)
   if [ -n "${CADENZA_INSTALL_DIR:-}" ]; then
-    printf '%s' "$CADENZA_INSTALL_DIR"
+    full_path "$CADENZA_INSTALL_DIR"
   elif [ -n "$found" ] && [ -w "$(dirname "$found")" ]; then
     dirname "$found"
   elif [ -w /usr/local/bin ] 2>/dev/null; then
@@ -247,6 +243,17 @@ pick_install_dir() {
   else
     printf '%s/.local/bin' "$HOME"
   fi
+}
+
+# full_path prints the folder $1 from the root: the service and the console
+# commands start in other folders than this one.
+full_path() {
+  # shellcheck disable=SC2088 # a ~ typed at a question is not expanded
+  case "$1" in
+    /*) printf '%s' "$1" ;;
+    "~/"*) printf '%s/%s' "$HOME" "${1#"~/"}" ;;
+    *) printf '%s/%s' "$(pwd)" "${1#./}" ;;
+  esac
 }
 
 default_data_dir() {
@@ -549,6 +556,9 @@ install_service() {
   show_address
 }
 
+# unit_text prints $1 as systemd reads it back: % starts a specifier there.
+unit_text() { printf '%s' "$1" | sed 's/%/%%/g'; }
+
 install_systemd() {
   unit=$(systemd_unit)
   mkdir -p "$(dirname "$unit")"
@@ -559,8 +569,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-EnvironmentFile=$env_file
-ExecStart="$install_dir/$BINARY" serve
+EnvironmentFile=$(unit_text "$env_file")
+ExecStart="$(unit_text "$install_dir/$BINARY")" serve
 Restart=on-failure
 RestartSec=5
 
@@ -717,6 +727,22 @@ print_address() {
   (set -a; . "$env_file"; set +a; "$install_dir/$BINARY" address --wait "$1")
 }
 
+# delete_data deletes what the server and its backup commands write to the
+# data folder, and nothing else: it may be a folder with other work in it.
+delete_data() {
+  for name in cadenza.db cadenza.db-wal cadenza.db-shm cadenza.db-journal cadenza.db.lock \
+    server.json console.key setup-token; do
+    rm -f "$dir/$name"
+  done
+  rm -rf "$dir/blobs" "$dir"/.cadenza-backup-* "$dir"/.cadenza-restore-*
+}
+
+# remove_empty removes the folder $1, or says why it stays.
+remove_empty() {
+  [ -d "$1" ] || return 0
+  rmdir "$1" 2>/dev/null || info "Kept the folder $1: it holds files that are not the server's."
+}
+
 do_uninstall() {
   found=0
   dir=""
@@ -752,11 +778,13 @@ do_uninstall() {
     [ "$found" = 1 ] || info "Nothing to uninstall: no cadenza-server in $install_dir and no settings in $config_dir."
   elif [ "$purge" = 1 ]; then
     case "$dir" in
-      ""|/|"$HOME"|"$HOME/") ;;
-      *) rm -rf "$dir"; info "Deleted the data folder $dir" ;;
+      ""|/|"$HOME"|"$HOME/") dir="" ;;
+      *) delete_data; info "Deleted the server's data in $dir" ;;
     esac
-    rm -rf "$config_dir"
+    rm -f "$env_file" "$env_file.bak" "$env_file.tmp"
     info "Deleted the settings in $config_dir"
+    [ -z "$dir" ] || remove_empty "$dir"
+    [ "$dir" = "$config_dir" ] || remove_empty "$config_dir"
   else
     info "Kept your settings ($env_file) and data${dir:+ ($dir)}; --purge deletes them."
   fi

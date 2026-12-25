@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { Linking } from "react-native";
 import { connectionLine } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, renderInApp } from "../../test/artifact";
 import { ConnectDest } from "./ConnectDest";
@@ -94,6 +95,22 @@ describe("ConnectDest", () => {
     await fireEvent.press(screen.getByRole("button", { name: NAME }));
     await waitFor(() => expect(onConnected).toHaveBeenCalledTimes(1));
     expect(calls).toBe(2);
+  });
+
+  it("offers only to start again when the connection can't finish", async () => {
+    const status = jest.fn(() => {
+      throw new ApiError("conflict", "connecting to hosted.test did not finish", 409, "start connecting again");
+    });
+    const client = fakeClient({ "connection-start": () => PENDING, "connection-status": status });
+    await renderInApp(<ConnectDest row={HOSTED} onConnected={jest.fn()} pollMs={5} />, { client });
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    const again = await screen.findByText("Start again");
+    expect(screen.getByText(/did not finish/)).toBeTruthy();
+    expect(screen.queryByText(/KQ7-4XM/)).toBeNull();
+    expect(screen.queryByTestId("connect-check")).toBeNull();
+    await fireEvent.press(again);
+    expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
+    expect(status).toHaveBeenCalledTimes(1);
   });
 
   it("says why when it can't start", async () => {

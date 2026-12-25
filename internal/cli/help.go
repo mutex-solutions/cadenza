@@ -5,12 +5,16 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // helpCommand handles a help request before any command runs: general help,
 // `help <command>` and `--help`/`-h` on any command. done is false when args
 // is not a help request.
 func (a *App) helpCommand(args []string) (code int, done bool) {
+	if args[0] == "help" {
+		args = append([]string{"help"}, globalsLast(args[1:])...)
+	}
 	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		if args[0] == "help" && len(args) > 1 && args[1] != "-h" && args[1] != "--help" {
 			if args[1] == "help" {
@@ -42,7 +46,11 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 }
 
 func (a *App) unknownCommand(name string) {
-	fmt.Fprintf(a.errText(), "cadenza: unknown command %q\n\n", name)
+	if strings.HasPrefix(name, "-") {
+		fmt.Fprint(a.errText(), "cadenza: flags go after the command, like `cadenza status --json`\n\n")
+	} else {
+		fmt.Fprintf(a.errText(), "cadenza: unknown command %q\n\n", name)
+	}
 	a.usage()
 }
 
@@ -77,6 +85,18 @@ func helpRequested(c spec.Command, args []string) bool {
 	return false
 }
 
+// moreHelp is what a command's help says beyond its one line.
+var moreHelp = map[string]string{
+	"post": "Pages: for long work, lay out pages with no template. Save this as pages.json and run\n" +
+		"  cadenza post --title \"Review\" --data @pages.json\n\n" + template.LayoutExample + "\n\n" +
+		"Each page has an id, a title and 1 to 30 blocks; optionally a group, a heading the list of pages shows.\n" +
+		"A block has block and value (the blocks and shapes of `cadenza templates <name>`), and optionally\n" +
+		"name, label and folded (only the label shows until it is opened; needs a label).\n" +
+		"Markdown links go to a page or to a named block on it: [plan](#plan), [risks](#plan/risks).\n" +
+		"A link to nothing is refused. Files work as in templates: {\"file\": \"<path>\"}.\n" +
+		"At most 64 pages, 96 blocks and 20 files in all; 256 KB of data.",
+}
+
 // commandHelp prints one command's usage, flags, examples and exit codes.
 func (a *App) commandHelp(c command) {
 	if summary := strings.TrimSpace(c.Summary()); summary != "" {
@@ -88,17 +108,26 @@ func (a *App) commandHelp(c command) {
 	if c.Example != "" {
 		fmt.Fprintf(a.Stdout, "\nExample:\n  cadenza %s\n", c.Example)
 	}
+	if more := moreHelp[c.Name]; more != "" {
+		fmt.Fprintf(a.Stdout, "\n%s\n", more)
+	}
 	fmt.Fprintln(a.Stdout, "\nFlags:")
 	flags := c.CurrentFlags()
 	if len(flags) == 0 {
 		fmt.Fprintln(a.Stdout, "  (none)")
 	}
 	for _, f := range flags {
-		a.printFlag(f)
+		a.printFlag(c.Name, f)
 	}
-	fmt.Fprintln(a.Stdout, "\nGlobal flags:")
+	fmt.Fprintln(a.Stdout, "\nGlobal flags (before or after the command):")
 	for _, f := range spec.GlobalFlags {
-		a.printFlag(f)
+		a.printFlag(c.Name, f)
+	}
+	if notes := commandNotes[c.Name]; len(notes) > 0 {
+		fmt.Fprintln(a.Stdout, "\nNotes:")
+		for _, n := range notes {
+			fmt.Fprintf(a.Stdout, "  %s\n", n)
+		}
 	}
 	fmt.Fprintln(a.Stdout, "\nExit codes:")
 	for _, e := range commandExits(c.Command) {
@@ -110,24 +139,29 @@ func (a *App) commandHelp(c command) {
 var flagHelp = map[string]string{
 	"name":       "the name this computer shows under Settings → Clients (default: its hostname)",
 	"no-browser": "print the approval link instead of opening it",
-	"session":    "the agent session to act for (agents set it from their session id)",
-	"agent-name": "the agent's name, shown with what it posts",
+	"session":    "the agent session to act for, if your agent's environment sets none; always pass --agent-name with it, the same each time",
+	"agent-name": "the agent's name, shown with what it posts; it is part of the session: the same --session under another name is another session",
 	"server":     "use this paired server instead of the default one",
-	"json":       "print JSON for programs instead of text",
+	"json":       "print one line of JSON instead of text; errors are JSON on stderr",
 	"help":       "show this help",
 	"why":        "why you ask: what the answer decides (a question needs --why, --if-yes and --if-no, or --about)",
 	"if-yes":     "what happens if your human says yes",
 	"if-no":      "what happens if your human says no",
 	"about":      "the id of the post the question is about (p_…, from post), instead of --why, --if-yes and --if-no",
 	"choice":     "one answer your human can pick; repeat for each",
+	"ask":        `questions sent with the post, as JSON or @file: [{"text", "choices", "recommend", "reason", "proposal", "at", "key", "group"}]; or put them in --data under "$questions". In a long post give each its place with "at", the part it shows after: "part", "2:part" (part of the second file or template), "file:2" (after all of it), or "page/block" when the post has pages; without it the question shows at the top`,
+	"at":         "the part of the post the question shows after: part, 2:part, file:2, or page/block on pages (needs --about)",
+	"recommend":  "the choice you recommend; it is marked, never picked for your human",
+	"reason":     "one line on why you recommend it",
+	"proposal":   "what you propose, in Markdown; your human approves, changes or rejects it",
 }
 
-func (a *App) printFlag(f spec.Flag) {
+func (a *App) printFlag(command string, f spec.Flag) {
 	name := "--" + f.Name
 	if f.Value {
 		name += " VALUE"
 	}
-	if h := flagHelp[f.Name]; h != "" {
+	if h := flagText(command, f.Name); h != "" {
 		fmt.Fprintf(a.Stdout, "  %-20s %s\n", name, h)
 		return
 	}

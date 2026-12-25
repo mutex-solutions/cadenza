@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -90,6 +91,16 @@ func TestResetDoesNotCreateDatabase(t *testing.T) {
 	}
 	if _, err := os.Stat("data"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("reset created ./data: %v", err)
+	}
+}
+
+// The command is refused while the server runs, so its help says to stop it before someone tries.
+func TestResetHelpSaysToStopTheServer(t *testing.T) {
+	line := regexp.MustCompile(`(?m)^.*owner reset-password.*$`).FindString(usage)
+	for name, help := range map[string]string{"cadenza-server --help": line, "cadenza-server owner --help": commandHelp["owner"]} {
+		if !strings.Contains(strings.ToLower(help), "stop the server first") {
+			t.Errorf("%s doesn't say to stop the server first:\n%s", name, help)
+		}
 	}
 }
 

@@ -73,10 +73,10 @@ type listening struct {
 	heard *refusals
 }
 
-func (l listening) Upload(ctx context.Context, c Conn, files []FileSource) error {
-	err := l.Remote.Upload(ctx, c, files)
+func (l listening) Upload(ctx context.Context, c Conn, files []FileSource) (bool, error) {
+	keepsIDs, err := l.Remote.Upload(ctx, c, files)
 	l.heard.hear(c.Key, err)
-	return err
+	return keepsIDs, err
 }
 
 func (l listening) Create(ctx context.Context, c Conn, in IncomingCopy) (IncomingCopyOutput, error) {
@@ -133,9 +133,9 @@ func (s *Service) askTwins(ctx context.Context, hosts []sharingdomain.Host) {
 			continue
 		}
 		// Offering no files changes nothing there: the source checks the key
-		// before it refuses the empty list.
+		// before it answers the empty list.
 		conn := Conn{URL: h.URL, Key: h.Key}
-		if err := s.remote(conn).Upload(ctx, conn, nil); err != nil {
+		if _, err := s.remote(conn).Upload(ctx, conn, nil); err != nil {
 			s.log.Debug("asking a source whether it is still connected", "host", h.ID, "error", err)
 		}
 	}

@@ -15,18 +15,20 @@ import (
 // memStore is a hand-written in-memory Store for service tests. Its
 // transactions roll back but are not isolated; the tests are sequential.
 type memStore struct {
-	mu       sync.Mutex
-	levels   map[kernel.OwnerID]permissiondomain.Level
-	settings map[string]permissiondomain.Setting
-	grants   map[string]permissiondomain.Grant
-	requests map[string]*Request
-	mutes    map[string]Mute
-	events   []eventlogdomain.Event
-	policies int               // PolicyFor calls
-	dead     map[string]bool   // revoked sessions and removed machines
-	sessions map[string]string // the sessions SubjectLive knows, with their machine
-	machines map[string]bool   // the machines SubjectLive knows
-	deleted  map[string]bool   // deleted artifacts, for LockArtifact
+	mu     sync.Mutex
+	levels map[kernel.OwnerID]permissiondomain.Level
+	// agentsEdit is what each owner's agents may edit without asking.
+	agentsEdit map[kernel.OwnerID]permissiondomain.AgentsEdit
+	settings   map[string]permissiondomain.Setting
+	grants     map[string]permissiondomain.Grant
+	requests   map[string]*Request
+	mutes      map[string]Mute
+	events     []eventlogdomain.Event
+	policies   int               // PolicyFor calls
+	dead       map[string]bool   // revoked sessions and removed machines
+	sessions   map[string]string // the sessions SubjectLive knows, with their machine
+	machines   map[string]bool   // the machines SubjectLive knows
+	deleted    map[string]bool   // deleted artifacts, for LockArtifact
 	// staleRead, if set, changes what GetRequest returns: a copy read before
 	// another transaction committed.
 	staleRead func(*Request)
@@ -34,7 +36,7 @@ type memStore struct {
 
 func newMemStore() *memStore {
 	return &memStore{levels: map[kernel.OwnerID]permissiondomain.Level{}, settings: map[string]permissiondomain.Setting{}, grants: map[string]permissiondomain.Grant{},
-		requests: map[string]*Request{}, mutes: map[string]Mute{}}
+		requests: map[string]*Request{}, mutes: map[string]Mute{}, agentsEdit: map[kernel.OwnerID]permissiondomain.AgentsEdit{}}
 }
 
 // InTx runs fn and, if it fails, puts back the grants, requests and mutes
@@ -53,27 +55,63 @@ func (m *memStore) InTx(_ context.Context, fn func(Repo) error) error {
 	return err
 }
 
-func (m *memStore) PolicyFor(_ context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.Level, []permissiondomain.Setting, []permissiondomain.Grant, error) {
+func (m *memStore) PolicyFor(_ context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.policies++
-	l, ok := m.levels[v.Owner]
-	if !ok {
-		l = permissiondomain.DefaultLevel
+	d := permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel, AgentsEdit: m.agentsEdit[v.Owner]}
+	if l, ok := m.levels[v.Owner]; ok {
+		d.Level = l
 	}
-	var ss []permissiondomain.Setting
 	for id, s := range m.settings {
 		if artifactID == "" || id == artifactID {
-			ss = append(ss, s)
+			d.Settings = append(d.Settings, s)
 		}
 	}
-	var gs []permissiondomain.Grant
 	for _, g := range m.grants {
 		if (artifactID == "" || g.ArtifactID == artifactID) && g.Covers(v, g.ArtifactID) {
-			gs = append(gs, g)
+			d.Grants = append(d.Grants, g)
 		}
 	}
-	return l, ss, gs, nil
+	for _, r := range m.requests {
+		if r.Status == permissiondomain.RequestDenied && r.WantsEdit && r.SessionID == v.SessionID && (artifactID == "" || r.ArtifactID == artifactID) {
+			d.Refused = append(d.Refused, permissiondomain.Refusal{ArtifactID: r.ArtifactID, SessionID: r.SessionID})
+		}
+	}
+	return d, nil
+}
+
+func (m *memStore) GetAgentsEdit(_ context.Context, owner kernel.OwnerID) (permissiondomain.AgentsEdit, error) {
+	if v, ok := m.agentsEdit[owner]; ok {
+		return v, nil
+	}
+	return permissiondomain.AgentsEditOwn, nil
+}
+
+func (m *memStore) SetAgentsEdit(_ context.Context, owner kernel.OwnerID, v permissiondomain.AgentsEdit, _ time.Time) error {
+	m.agentsEdit[owner] = v
+	return nil
+}
+
+func (m *memStore) EditRefusals(_ context.Context, _ kernel.OwnerID, artifactID string) ([]permissiondomain.Refusal, error) {
+	var out []permissiondomain.Refusal
+	for _, r := range m.requests {
+		if r.Status == permissiondomain.RequestDenied && r.WantsEdit && r.ArtifactID == artifactID {
+			out = append(out, permissiondomain.Refusal{ArtifactID: artifactID, SessionID: r.SessionID})
+		}
+	}
+	return out, nil
+}
+
+func (m *memStore) LiveSessions(_ context.Context, owner kernel.OwnerID, _ time.Time) ([]LiveSession, error) {
+	var out []LiveSession
+	for id, machine := range m.sessions {
+		if !m.dead[id] && !m.dead[machine] {
+			out = append(out, LiveSession{Viewer: permissiondomain.Viewer{Owner: owner, MachineID: machine, SessionID: id}})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SessionID < out[j].SessionID })
+	return out, nil
 }
 
 func (m *memStore) GetLevel(_ context.Context, owner kernel.OwnerID) (permissiondomain.Level, error) {
@@ -117,6 +155,25 @@ func (m *memStore) GetGrant(_ context.Context, _ kernel.OwnerID, id string) (*pe
 		return nil, kernel.NotFound("grant not found")
 	}
 	return &g, nil
+}
+
+func (m *memStore) GrantFor(_ context.Context, _ kernel.OwnerID, artifactID, scope, subjectID string) (*permissiondomain.Grant, error) {
+	for _, g := range m.grants {
+		if g.ArtifactID == artifactID && g.Scope == scope && g.SubjectID == subjectID {
+			return &g, nil
+		}
+	}
+	return nil, kernel.NotFound("grant not found")
+}
+
+func (m *memStore) SetGrantEdit(_ context.Context, _ kernel.OwnerID, id string, canEdit bool) error {
+	g, ok := m.grants[id]
+	if !ok || g.Scope != permissiondomain.ScopeSession {
+		return kernel.NotFound("grant %s not found", id)
+	}
+	g.CanEdit = canEdit
+	m.grants[id] = g
+	return nil
 }
 
 func (m *memStore) DeleteGrant(_ context.Context, _ kernel.OwnerID, id string) error {
@@ -223,16 +280,16 @@ func (m *memStore) OpenRequest(_ context.Context, _ kernel.OwnerID, sessionID, a
 
 func (m *memStore) SetRequestReason(_ context.Context, r *Request) error {
 	if cur, ok := m.requests[r.ID]; ok && cur.Status == permissiondomain.RequestOpen {
-		cur.Reason = r.Reason
+		cur.Reason, cur.WantsEdit = r.Reason, r.WantsEdit
 	}
 	return nil
 }
 
-func (m *memStore) DeniedRequest(_ context.Context, _ kernel.OwnerID, sessionID, artifactID string) (*Request, error) {
+func (m *memStore) DeniedRequest(_ context.Context, _ kernel.OwnerID, sessionID, artifactID string, edit bool) (*Request, error) {
 	var last *Request
 	for _, r := range m.requests {
 		if r.SessionID == sessionID && r.ArtifactID == artifactID && r.Status == permissiondomain.RequestDenied &&
-			(last == nil || r.DecidedAt.After(*last.DecidedAt)) {
+			(edit || !r.WantsEdit || r.ExpiresAt.After(*r.DecidedAt)) && (last == nil || r.DecidedAt.After(*last.DecidedAt)) {
 			last = r
 		}
 	}
@@ -245,7 +302,11 @@ func (m *memStore) DeniedRequest(_ context.Context, _ kernel.OwnerID, sessionID,
 
 func (m *memStore) ForgetDenials(_ context.Context, _ kernel.OwnerID, artifactID string) error {
 	for _, r := range m.requests {
-		if r.Status == permissiondomain.RequestDenied && (artifactID == "" || r.ArtifactID == artifactID) {
+		switch {
+		case r.Status != permissiondomain.RequestDenied || artifactID != "" && r.ArtifactID != artifactID:
+		case r.WantsEdit:
+			r.ExpiresAt = *r.DecidedAt
+		default:
 			r.Status = permissiondomain.RequestExpired
 		}
 	}

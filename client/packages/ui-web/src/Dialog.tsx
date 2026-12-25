@@ -18,14 +18,22 @@ export interface DialogProps {
 export function Dialog({ title, onClose, children, className }: DialogProps) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   // Read before the content mounts: a field in it with autofocus has the focus by the time effects run.
   const [from] = useState(() => document.activeElement as HTMLElement | null);
 
   useEffect(() => {
     const el = box.current;
+    const inner = body.current;
+    // Nothing in it takes focus: the content itself does, so the arrows can scroll it.
+    if (inner && !focusables(inner).length) {
+      inner.tabIndex = 0;
+      inner.setAttribute("role", "group");
+      inner.setAttribute("aria-labelledby", id);
+    }
     if (el) (focusables(el).find((f) => !f.classList.contains("dlg-x")) ?? el).focus();
     return () => from?.focus?.();
-  }, [from]);
+  }, [from, id]);
 
   // A click that removes the focused control (Cancel on an inline confirm) drops focus to <body>; Esc then still
   // closes the dialog in front rather than reaching the page under it.
@@ -71,7 +79,9 @@ export function Dialog({ title, onClose, children, className }: DialogProps) {
             <Icon name="close" size={20} />
           </button>
         </div>
-        <div className="dlg-b">{children}</div>
+        <div className="dlg-b" ref={body}>
+          {children}
+        </div>
       </div>
     </div>,
     document.body,

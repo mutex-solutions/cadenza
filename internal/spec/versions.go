@@ -94,6 +94,13 @@ func VersionOlder(v, minimum string) bool {
 	return compareVersions(pv, pm, max(len(pv), len(pm))) < 0
 }
 
+var fromCommit = regexp.MustCompile(`-[0-9]+-g[0-9a-f]{4,}(-dirty)?$`)
+
+// FromCommit reports whether v is a build from a commit after a release, as
+// `make build` stamps it ("v0.3.3-43-g05ab2949"). VersionOlder takes it for
+// that release, but it may already do what the next one does.
+func FromCommit(v string) bool { return fromCommit.MatchString(v) }
+
 // ReleaseOlder reports whether version v comes before other, pre-releases
 // included: 0.4.0-rc.1, 0.4.0-rc.2, 0.4.0 (semver.org, item 11). A
 // development build or an empty version is neither older nor newer.

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -26,22 +27,31 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	qs, err := a.takeQuestions(f)
+	if err != nil {
+		return err
+	}
+	if err := c.canAsk(ctx, qs); err != nil {
+		return err
+	}
 	in, warnings, cleanup, err := a.buildShow(ctx, c, f, nil)
 	defer cleanup()
 	if err != nil {
 		return err
 	}
-	var out spec.ShowOutput
-	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
+	c.withQuestions(&in, qs, f.str("retry-id") == "")
+	out, err := c.sendPost(ctx, in, 0)
+	if err != nil {
 		return err
 	}
+	warnings = append(warnings, out.Warnings...)
 	if !a.JSON {
 		for _, w := range warnings {
 			fmt.Fprintf(a.errText(), "cadenza: warning: %s\n", w)
 		}
-		warnings = nil
+		warnings, out.Warnings = nil, nil
 	}
-	res, err := withWarnings(posted{ShowOutput: out, Next: waitNext(out.QuestionID)}, warnings)
+	res, err := withWarnings(posted{ShowOutput: out, Next: questionsNext(out)}, warnings)
 	if err != nil {
 		return err
 	}
@@ -53,6 +63,24 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 type posted struct {
 	spec.ShowOutput
 	Next string `json:"next,omitempty"`
+}
+
+// postNext is waitNext for a post; an earlier post returned again, whose
+// question is closed, has nothing to wait for.
+func postNext(out spec.ShowOutput) string {
+	if out.QuestionStatus == "" {
+		return waitNext(out.QuestionID)
+	}
+	next := "this is your earlier post again, nothing new was stored; its question " + out.QuestionID + " is already " + out.QuestionStatus
+	switch out.QuestionStatus {
+	case spec.QuestionAnswered:
+		next += ": `cadenza wait " + out.QuestionID + "` prints the answer again"
+	case spec.QuestionDismissed:
+		next += ": your human closed it without an answer"
+	case spec.QuestionReplaced:
+		next += ": a newer version or question took its place"
+	}
+	return next + ". To post it once more, add --retry-id <new id>"
 }
 
 // waitNext tells the agent how to get the answer to question id, if any.
@@ -72,34 +100,18 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 	if in.Title == "" {
 		return in, nil, noop, kernel.Invalid("--title is required").WithFix(`pass --title "what this is"`)
 	}
-	var paths []string
-	var tmplData json.RawMessage
-	var def template.Definition
-	name := f.str("template")
-	if name != "" {
-		raw, err := a.readData(f.str("data"))
-		if err != nil {
-			return in, nil, noop, err
-		}
-		if def, err = c.definition(ctx, name); err != nil {
-			return in, nil, noop, err
-		}
-		res, err := def.Validate(raw, template.Local)
-		if err != nil {
-			return in, nil, noop, err
-		}
-		for _, lf := range res.Paths {
-			paths = append(paths, lf.Path)
-		}
-		tmplData = raw
-	} else if f.str("data") != "" {
-		return in, nil, noop, kernel.Invalid("--data needs --template").WithFix("pass --template <name>; see `cadenza templates`")
+	name, paths, tmplData, def, err := a.showData(ctx, c, f)
+	if err != nil {
+		return in, nil, noop, err
+	}
+	if err := checkSummary(in.Summary); err != nil {
+		return in, nil, noop, err
 	}
 	filePaths := f.pos
 	if name == "" && len(filePaths) == 0 && len(refs) == 0 {
-		return in, nil, noop, kernel.Invalid("nothing to show").WithFix("pass --template with --data, or one or more files")
+		return in, nil, noop, kernel.Invalid("nothing to show").WithFix("pass --template with --data, pages (see cadenza post --help), or one or more files")
 	}
-	files, warnings, cleanup, err := a.prepareFiles(ctx, append(append([]string{}, paths...), filePaths...))
+	files, warnings, cleanup, err := a.prepareFiles(ctx, c, append(append([]string{}, paths...), filePaths...))
 	if err != nil {
 		return in, nil, noop, err
 	}
@@ -107,43 +119,39 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 	for _, p := range files {
 		byPath[p.path] = p
 	}
+	// Everything that can be refused is, before a file leaves this computer.
+	fileText, err := textFiles(filePaths, byPath)
+	if err != nil {
+		return in, nil, cleanup, err
+	}
+	if err := slotFiles(paths, byPath); err != nil {
+		return in, nil, cleanup, err
+	}
 	if err := c.upload(ctx, files); err != nil {
 		return in, nil, cleanup, err
 	}
 	if name != "" {
 		slots := map[string]media.FileRef{}
 		for _, p := range paths {
-			pf := byPath[p]
-			if pf.Inline {
-				return in, nil, cleanup, kernel.Invalid("%s is text, but a template slot needs a file", p).
-					WithFix("put text straight into the slot's JSON instead of a file path")
-			}
-			ref := pf.File
-			if pf.Preview != nil {
-				ref.PreviewSHA256 = pf.Preview.File.SHA256
-			}
-			slots[p] = ref
+			slots[p] = byPath[p].ref()
 		}
-		data, err := def.ReplacePaths(tmplData, slots)
+		replace, version := def.ReplacePaths, def.Version
+		if name == template.LayoutName {
+			replace, version = template.ReplaceLayoutPaths, template.LayoutVersion
+		}
+		data, err := replace(tmplData, slots)
 		if err != nil {
 			return in, nil, cleanup, err
 		}
-		data = redactJSON(data)
-		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: def.Version, Data: data})
+		data, warnings = redactData(data, warnings)
+		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: version, Data: data})
 	}
-	fileText, err := addPlainFiles(&in, filePaths, byPath)
-	if err != nil {
-		return in, nil, cleanup, err
-	}
-	if err := addText(&in, fileText); err != nil {
+	addPlainFiles(&in, filePaths, byPath)
+	if err := addText(&in, fileText, files); err != nil {
 		return in, nil, cleanup, err
 	}
 	for i := range refs {
 		in.Attachments = append(in.Attachments, spec.Attachment{File: &refs[i]})
-	}
-	if len([]rune(in.Summary)) > spec.MaxSummary {
-		return in, nil, cleanup, kernel.Invalid("the summary is longer than %d characters", spec.MaxSummary).
-			WithFix("shorten it, or put the full text in a Markdown file and post that file too")
 	}
 	if len(in.Attachments) == 0 {
 		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file")
@@ -152,6 +160,83 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		in.RetryID = retryID(c.sess.ID, "post", in)
 	}
 	return in, warnings, cleanup, nil
+}
+
+// showData reads --data and checks it: a filled template when --template names
+// one, pages when the data holds them. It returns the attachment's template
+// name, the local files the data points at, the data and the definition.
+func (a *App) showData(ctx context.Context, c *client, f *flags) (string, []string, json.RawMessage, template.Definition, error) {
+	var def template.Definition
+	name := f.str("template")
+	if name == "" && f.str("data") == "" {
+		return "", nil, nil, def, nil
+	}
+	raw, err := a.readData(f.str("data"))
+	if err != nil {
+		return "", nil, nil, def, err
+	}
+	if name == "" {
+		if !template.IsLayout(raw) {
+			return "", nil, nil, def, kernel.Invalid("--data needs --template, or pages").
+				WithFix(`pass --template <name>, or data with "$pages"; see cadenza post --help`)
+		}
+		res, err := c.checkLayout(ctx, raw)
+		if err != nil {
+			return "", nil, nil, def, err
+		}
+		return template.LayoutName, localPaths(res), raw, def, nil
+	}
+	if template.IsLayout(raw) {
+		return "", nil, nil, def, kernel.Invalid("%q can't be used with --template", template.PagesKey).
+			WithFix("leave out --template, or fill the template's slots")
+	}
+	if def, err = c.definition(ctx, name); err != nil {
+		return "", nil, nil, def, err
+	}
+	res, err := def.Validate(raw, template.Local)
+	if err != nil {
+		return "", nil, nil, def, err
+	}
+	return name, localPaths(res), raw, def, nil
+}
+
+// localPaths are the local files filled data names, in order.
+func localPaths(res template.Result) []string {
+	paths := make([]string, 0, len(res.Paths))
+	for _, lf := range res.Paths {
+		paths = append(paths, lf.Path)
+	}
+	return paths
+}
+
+// pagesSince is the first server release that shows pages.
+const pagesSince = "0.3.5"
+
+// checkLayout checks pages laid out with no template, before anything is
+// uploaded. A server from before pages would refuse them only after the
+// upload, as an unknown template: it is asked for its version first.
+func (c *client) checkLayout(ctx context.Context, raw json.RawMessage) (template.Result, error) {
+	l, err := template.ParseLayout(raw)
+	if err != nil {
+		return template.Result{}, err
+	}
+	res, err := l.Validate(template.Local)
+	if err != nil {
+		return template.Result{}, err
+	}
+	var v spec.Version
+	if err := c.call(ctx, "version", nil, nil, nil, &v); err != nil {
+		return template.Result{}, err
+	}
+	if spec.VersionOlder(v.Server, pagesSince) && !spec.FromCommit(v.Server) {
+		server := v.Server
+		if !spec.ValidVersion(server) {
+			server = "an unknown version"
+		}
+		return template.Result{}, kernel.Invalid("this server (%s) can't show pages", server).
+			WithFix("ask whoever runs the server to upgrade it to %s or newer, or post a template or files", pagesSince)
+	}
+	return res, nil
 }
 
 // definition finds a template: built-ins locally, custom ones from the server.
@@ -188,6 +273,9 @@ func (a *App) readData(v string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, kernel.Invalid("reading --data: %v", err)
 	}
+	if b, err = utf8JSON("--data", b); err != nil {
+		return nil, err
+	}
 	if !json.Valid(b) {
 		return nil, kernel.Invalid("--data is not valid JSON").WithFix("check quotes and commas; pass a file with --data @file.json")
 	}
@@ -196,6 +284,16 @@ func (a *App) readData(v string) (json.RawMessage, error) {
 
 // redactJSON hides secret-looking text inside template data, keeping it valid JSON.
 func redactJSON(data json.RawMessage) json.RawMessage { return media.RedactJSON(data) }
+
+// redactData hides secrets in template data and says so: the agent wrote that
+// text and would not see the change otherwise.
+func redactData(data json.RawMessage, warnings []string) (json.RawMessage, []string) {
+	shown := redactJSON(data)
+	if !bytes.Equal(shown, data) {
+		warnings = append(warnings, "--data: hid secret-looking text; it shows as [redacted …], so check the post reads right")
+	}
+	return shown, warnings
+}
 
 // retryID makes the same call produce the same id, so retrying is safe. Give
 // it the whole input: a field left out is lost when only that field changed.
@@ -233,35 +331,62 @@ func (a *App) artifactFlag(f *flags) string {
 	return artifact
 }
 
-// addPlainFiles attaches files that need no template; text files are
-// returned as one text instead.
-func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepared) (string, error) {
-	var text string
+// checkSummary refuses a summary the server would.
+func checkSummary(summary string) error {
+	if utf8.RuneCountInString(summary) <= spec.MaxSummary {
+		return nil
+	}
+	return kernel.Invalid("the summary is longer than %d characters", spec.MaxSummary).
+		WithFix("shorten it, or put the full text in a Markdown file and post that file too")
+}
+
+// slotFiles refuses text files in template slots that need a file.
+func slotFiles(paths []string, byPath map[string]prepared) error {
+	for _, p := range paths {
+		if byPath[p].Inline {
+			return kernel.Invalid("%s is text, but a template slot needs a file", p).
+				WithFix("put text straight into the slot's JSON instead of a file path")
+		}
+	}
+	return nil
+}
+
+// textFiles is the text files among paths as one text. It refuses a source
+// that needs a template, and more text than one post holds.
+func textFiles(paths []string, byPath map[string]prepared) (string, error) {
+	var texts []string
 	for _, p := range paths {
 		pf := byPath[p]
 		switch {
 		case pf.Inline && pf.Source == media.SourceText:
-			if text != "" {
-				text += "\n\n"
-			}
-			text += pf.Text
+			texts = append(texts, pf.Text)
 		case pf.Inline:
 			return "", kernel.Invalid("%s is a %s source, which needs a template", p, pf.Source).
 				WithFix("put it in a template slot: diagrams use {\"mermaid\": \"…\"}, charts take the Vega-Lite spec; e.g. the plan or data-report template")
-		default:
-			ref := pf.File
-			if pf.Preview != nil {
-				ref.PreviewSHA256 = pf.Preview.File.SHA256
-			}
-			in.Attachments = append(in.Attachments, spec.Attachment{File: &ref})
 		}
+	}
+	text := strings.Join(texts, "\n\n")
+	if n := utf8.RuneCountInString(text); n > template.MaxDocumentChars {
+		return "", kernel.Invalid("the text is %d characters; one post holds %d", n, template.MaxDocumentChars).WithFix("%s", template.DocumentFix)
 	}
 	return text, nil
 }
 
+// addPlainFiles attaches the uploaded files that need no template.
+func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepared) {
+	for _, p := range paths {
+		if pf := byPath[p]; !pf.Inline {
+			ref := pf.ref()
+			in.Attachments = append(in.Attachments, spec.Attachment{File: &ref})
+		}
+	}
+}
+
 // addText adds text files to the summary. With nothing else to show, or
-// when the summary can't hold them, they are a note.
-func addText(in *spec.ShowInput, text string) error {
+// when the summary can't hold them, they are a note. Both show the pictures
+// among files.
+func addText(in *spec.ShowInput, text string, files []prepared) error {
+	in.Summary, text = nameSentPictures(in.Summary, files), nameSentPictures(text, files)
 	if text == "" {
 		return nil
 	}

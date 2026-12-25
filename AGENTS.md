@@ -16,13 +16,14 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/usecase/<context>` | One package per bounded context: its services, their inputs and outputs, aggregates and ports |
 | `internal/adapters` | Inbound: the HTTP API, MCP, the spec mapping (`specmap`), the embedded web app, request logging and metrics |
 | `internal/infrastructure` | Outbound: SQL storage, file storage, push, email, SSO, passkeys, Markdown, backup |
-| `internal/pkg` | Small helpers the server layers share, each named for what it does: `safedial` (HTTP clients that reach only public addresses), `searchtext` (the words library search indexes and looks for) |
+| `internal/pkg` | Small helpers, each named for what it does: `filelock` (one process at a time, also for the CLI), `safedial` (HTTP clients that reach only public addresses), `searchtext` (the words library search indexes and looks for) |
 | `internal/app` | The composition root: configuration, wire, HTTP routing, background jobs |
 | `internal/cli` | The agent CLI; it reaches the server only over HTTP |
 | `internal/updates` | The phone app's over-the-air update service and publisher, apart from the server |
 | `internal/testkit`, `internal/e2e`, `internal/bench`, `internal/devtools` | Test wiring, whole-system tests, benchmarks, repository checks |
 | `client/` | The web app, the Android app and their shared packages |
 | `tools/mockdata` | Mock worlds (`schema.json`, `worlds/`) and the seeder that fills a server for UI work: `go run ./tools/mockdata serve` |
+| `tools/rehearsal` | The rehearsal of an upgrade, run by `scripts/upgrade-rehearsal.sh <commit>` |
 | `docs/` | The generated reference the docs site fetches, maintainer notes and stubs; the user docs live on the company site (CONTRIBUTING.md "Docs") |
 
 ## Commands

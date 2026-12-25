@@ -7,7 +7,11 @@ import { prepareMarkdownTables } from "./table-scroll.ts";
 const summary = document.querySelector<HTMLElement>("main .summary");
 if (summary) prepareMarkdownTables(summary, document.querySelector("main h1")?.textContent ?? "");
 bootPage(document, renderPost);
-watchPage(document, (url) => new EventSource(url, { withCredentials: true }));
+watchPage(
+  document,
+  (url) => new EventSource(url, { withCredentials: true }),
+  () => location.reload(),
+);
 try {
   rememberPage(document, location.href, localStorage);
 } catch {

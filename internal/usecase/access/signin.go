@@ -3,7 +3,6 @@ package access
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -373,7 +372,7 @@ func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method strin
 
 // deviceName is the name the signed-in device is listed by.
 func (c Client) deviceName() string {
-	if name := clip(strings.TrimSpace(c.DeviceName), 64); name != "" {
+	if name := clipName(c.DeviceName); name != "" {
 		return name
 	}
 	return accessdomain.DeviceName(c.UserAgent)

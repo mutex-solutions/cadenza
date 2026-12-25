@@ -3,10 +3,8 @@ package publicpage
 import (
 	"context"
 	"crypto/sha256"
-	_ "embed" // the page template
 	"encoding/base64"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -20,11 +18,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-//go:embed page.html
-var pageHTML string
-
-var page = template.Must(template.New("page").Parse(pageHTML))
-
 // style is the pages' only CSS, allowed by its hash. Its colours are the
 // app's default scheme (Cadenza, light and dark), set as the --cz-*
 // variables the viewer reads, so a copy reads as it does in the app; the
@@ -35,7 +28,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`@media (prefers-color-scheme:dark){:root{--bg:#09090b;--sheet:#111114;--ink:#e9e9ee;--text2:#a6a6b0;--muted:#8a8a95;` +
 	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e}}` +
 	`body{margin:0;overflow-wrap:break-word;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);` +
-	`--cz-bg:var(--sheet);--cz-surface:var(--surface);--cz-line:var(--line);--cz-text:var(--ink);--cz-muted:var(--muted);` +
+	`--cz-bg:var(--sheet);--cz-page:var(--bg);--cz-surface:var(--surface);--cz-line:var(--line);--cz-text:var(--ink);--cz-muted:var(--muted);` +
 	`--cz-accent:var(--link);--cz-good:var(--good);--cz-bad:var(--bad);--cz-warn:var(--warn);--cz-mono:var(--mono)}` +
 	`main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0}` +
 	`h2{font-size:1rem;margin:1.5rem 0 .25rem}h3{font-size:.95rem;margin:0 0 .6rem}h4{margin:.5rem 0 .25rem}` +
@@ -44,6 +37,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:.5rem}video{display:block;max-width:100%;max-height:70vh;border-radius:.5rem}a{color:var(--link)}` +
 	`pre,code{font:.85rem/1.5 var(--mono)}pre{background:var(--surface);border:1px solid var(--line);border-radius:.6rem;` +
 	`padding:.75rem;overflow:auto;white-space:pre}.part,.slot{margin:0 0 1.75rem}` +
+	`.page{border-top:1px solid var(--line);margin-top:2rem}.page>h2{font-size:1.25rem;margin:1.25rem 0 1rem}summary{cursor:pointer;font-weight:600;margin:0 0 .6rem}` +
 	`.callout{background:var(--surface);border-radius:.6rem;padding:.75rem .9rem}.tone-success{color:var(--good)}` +
 	`.tone-warning{color:var(--warn)}.tone-danger{color:var(--bad)}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}` +
 	`.checklist{list-style:none;padding:0}.checklist li{display:flex;gap:.5rem}` +
@@ -63,7 +57,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`border:1px solid var(--line);border-radius:.6rem;background:var(--sheet);font-size:.9375rem}` +
 	`.app .open{font-weight:600}.app .get{color:var(--muted);font-size:.875rem}`
 
-// referrerPolicy must match page.html's meta tag.
+// referrerPolicy must match the page's meta tag (page.go).
 const referrerPolicy = "same-origin"
 
 // Deps are what the pages need.

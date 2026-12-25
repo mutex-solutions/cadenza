@@ -19,19 +19,22 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
-| `post` | `POST /api/v1/posts` | artifact | Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. | `ShowInput` | `ShowOutput` |
+| `post` | `POST /api/v1/posts` | artifact | Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to retry with the same retry_id. | `ShowInput` | `ShowOutput` |
 | `ask` | `POST /api/v1/questions` | artifact | Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. | `AskInput` | `AskOutput` |
 | `wait` | `GET /api/v1/questions/{id}/wait` | artifact | Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. |  | `WaitOutput` |
+| `post-answers` | `GET /api/v1/posts/{id}/answers` | own-session | The answers to the questions you sent with a post. The server holds the request up to 30 s while one is open; call again to keep waiting. |  | `PostAnswers` |
+| `withdraw` | `POST /api/v1/questions/withdraw` | own-session | Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand. | `WithdrawInput` | `WithdrawOutput` |
 | `inbox` | `GET /api/v1/responses` | own-session | Everything the owner sent since the last acknowledged check: what to do next, then each reply. |  | `ResponsesOutput` |
 | `responses-ack` | `POST /api/v1/responses/ack` | own-session | Acknowledge responses up to a cursor, or specific replies, after their files are saved. | `AckInput` |  |
 | `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments, e.g. "fixed in round 2". | `AgentReplyInput` |  |
-| `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` |  |
+| `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` | `DoneOutput` |
+| `archive` | `POST /api/v1/threads/{id}/archive` | artifact | Put away work you made. |  |  |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List what exists: every listed artifact, marked read or ask. Never content. |  | `ArtifactList` |
 | `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. |  | `ArtifactContent` |
-| `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
+| `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
-| `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
+| `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
 
 ## Agent or owner calls
@@ -46,6 +49,7 @@ An agent session key or a signed-in person.
 | `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. Usable at once, no approval. | `MakeTemplateInput` | `MakeTemplateOutput` |
 | `upload` | `POST /api/v1/uploads` | upload | Ask which files are new and get signed upload links for them. | `UploadRequest` | `UploadResponse` |
 | `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
+| `pictures` | `GET /api/v1/pictures` | upload | Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. |  | `Pictures` |
 
 ## Machine calls
 
@@ -81,6 +85,7 @@ A signed-in person: the web and phone apps.
 | `thread-read` | `POST /api/v1/threads/{id}/read` | owner-only | Mark an artifact read: it stops showing as unread until it changes again. |  |  |
 | `thread-status` | `POST /api/v1/threads/{id}/status` | owner-only | Approve, archive or reopen an artifact. | `ThreadStatusInput` |  |
 | `answer` | `POST /api/v1/questions/{id}/answer` | owner-only | Answer a question. | `AnswerInput` | `ReplyOutput` |
+| `send-answers` | `POST /api/v1/threads/{id}/answers` | owner-only | Send collected answers, comments and a verdict together: stored whole or not at all. The same send_id again returns the first result. | `SendAnswersInput` | `SendAnswersOutput` |
 | `dismiss` | `POST /api/v1/questions/{id}/dismiss` | owner-only | Dismiss a question without answering. |  |  |
 | `add-reply` | `POST /api/v1/replies` | owner-only | Send a note, verdict, pinned comment or sketch on a post. | `ReplyInput` | `ReplyOutput` |
 | `reply-take-back` | `POST /api/v1/replies/{id}/take-back` | owner-only | Take back an answer, note or comment the agent has not picked up yet; an answered question opens again. |  |  |
@@ -106,6 +111,7 @@ A signed-in person: the web and phone apps.
 | `draft-save` | `POST /api/v1/drafts` | owner-only | Save a canvas draft. A new draft of a published canvas takes its current name if title matches base_title. The reply includes the saved title. | `DraftInput` | `DraftOutput` |
 | `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. | `DiscardDraftQuery` (query) |  |
 | `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. | `PublishDraftQuery` (query) | `PublishOutput` |
+| `artifact-put-back` | `POST /api/v1/artifacts/{id}/put-back` | owner-only | Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased. | `PutBackInput` | `PublishOutput` |
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. | `RenameArtifactInput` |  |
 | `artifact-unpublish` | `POST /api/v1/artifacts/{id}/unpublish` | owner-only | Take back one of your artifacts: agents see nothing of it until you publish it again. |  |  |
 | `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Publish an unpublished artifact again, as it was. |  |  |
@@ -114,16 +120,21 @@ A signed-in person: the web and phone apps.
 | `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  | `DeleteArtifactOutput` |
 | `artifact-delete-copies` | `POST /api/v1/artifacts/{id}/delete-with-copies` | owner-only | Remove every copy of an artifact you published or sent, then delete it; if one can't be removed, the artifact stays. |  | `DeleteArtifactOutput` |
 | `artifact-restore` | `POST /api/v1/artifacts/{id}/restore` | owner-only | Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. |  |  |
-| `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept. |  | `Retention` |
-| `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. | `RetentionInput` | `Retention` |
+| `archived-seen` | `POST /api/v1/artifacts/archived-seen` | owner-only | You saw these in Archived: what an agent archived may now be deleted after your retention time. | `ArchivedSeenInput` |  |
+| `artifact-unsent` | `POST /api/v1/artifacts/{id}/unsent` | owner-only | Say whether this phone or browser holds an unsent answer or comment, so that no agent archives the artifact. | `UnsentInput` |  |
+| `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept, and whether agents may archive other agents' work. |  | `Retention` |
+| `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not. | `RetentionInput` | `Retention` |
+| `pictures-set` | `POST /api/v1/pictures` | owner-only | Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. | `Pictures` | `Pictures` |
 | `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |
 | `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore or uphold. | `DecideReportInput` | `Report` |
-| `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking. |  | `AccessSettings` |
+| `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking, and what they may edit without asking. |  | `AccessSettings` |
 | `access-level` | `POST /api/v1/access/level` | owner-only | Set the access level. Explicit grants stay; the answer lists them. | `AccessLevelInput` | `AccessLevelOutput` |
+| `access-agents-edit` | `POST /api/v1/access/agents-edit` | owner-only | Set what your agents may edit without asking: only their own work, or each other's work too. | `AgentsEditInput` | `AccessSettings` |
 | `artifact-access` | `GET /api/v1/artifacts/{id}/access` | owner-only | Who can read one artifact, and whether agents see it listed. |  | `ArtifactAccess` |
 | `artifact-access-set` | `POST /api/v1/artifacts/{id}/access` | owner-only | Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it. | `ArtifactAccessInput` |  |
 | `grants` | `GET /api/v1/grants` | owner-only | Every permission given beyond the level. |  | `GrantList` |
 | `grant-add` | `POST /api/v1/grants` | owner-only | Let a session or a machine read an artifact. | `GrantInput` | `GrantOutput` |
+| `grant-edit` | `POST /api/v1/grants/{id}/edit` | owner-only | Switch an agent session's permission between Can edit and Can view. | `GrantEditInput` |  |
 | `grant-remove` | `DELETE /api/v1/grants/{id}` | owner-only | Remove a permission; the artifact follows the level again for that agent. |  |  |
 | `access-requests` | `GET /api/v1/access-requests` | owner-only | Access requests waiting for an answer. |  | `AccessRequestList` |
 | `access-request-decide` | `POST /api/v1/access-requests/{id}/decide` | owner-only | Allow or deny an access request, optionally muting the session or machine. | `DecideInput` |  |
@@ -176,6 +187,9 @@ A signed-in person: the web and phone apps.
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
+| `agent-publishing` | `GET /api/v1/agent-publishing` | owner-only | Whether agents may make public links to what they can open, where, and whether you still have to be told. |  | `AgentPublishing` |
+| `agent-publishing-seen` | `POST /api/v1/agent-publishing/seen` | owner-only | You saw the notice about what agents may publish: no device shows it again. |  |  |
+| `agent-links` | `GET /api/v1/agent-links` | owner-only | The public links agents made that are still there, newest first. |  | `SentCopyList` |
 | `artifact-copies` | `GET /api/v1/artifacts/{id}/copies` | owner-only | The copies of one artifact you sent: public links and people. |  | `SentCopyList` |
 | `copy-publish` | `POST /api/v1/artifacts/{id}/copies` | owner-only | Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. | `PublishInput` | `SentCopy` |
 | `copy-send` | `POST /api/v1/artifacts/{id}/send` | owner-only | Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. | `SendInput` | `SentCopy` |
@@ -203,7 +217,7 @@ A signed-in person: the web and phone apps.
 | `person-take-back` | `DELETE /api/v1/people/{id}/copies` | owner-only | Take back everything you sent this person by handle. |  |  |
 | `invite-claim` | `POST /api/v1/invites/claim` | owner-only | Collect what an invite brought, after signing up from its link. | `InviteTokenInput` | `SharedList` |
 | `publish-requests` | `GET /api/v1/publish-requests` | owner-only | Agents' publish and send requests waiting for your OK. |  | `PublishRequestList` |
-| `publish-request-decide` | `POST /api/v1/publish-requests/{id}/decide` | owner-only | Allow or deny an agent's publish or send request. | `PublishDecisionInput` | `AgentShareOutput` |
+| `publish-request-decide` | `POST /api/v1/publish-requests/{id}/decide` | owner-only | Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists. | `PublishDecisionInput` | `AgentShareOutput` |
 | `publish-request-undo` | `POST /api/v1/publish-requests/{id}/undo` | owner-only | Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. |  |  |
 
 ## Share host calls

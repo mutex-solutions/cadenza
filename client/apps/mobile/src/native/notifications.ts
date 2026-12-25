@@ -13,6 +13,8 @@ import {
   type PushRegistrationDeps,
 } from "../lib/pushRegistration";
 import type { PushRoute } from "../lib/push";
+import { S } from "@cadenza/strings";
+import { DEV_APP } from "./devApp";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -65,11 +67,13 @@ function deps(client: Client, devices: DeviceRegistrations): PushRegistrationDep
 
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
 export async function enableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
+  if (DEV_APP) throw new Error(S.notifications.devApp);
   await enablePushNotifications(deps(client, devices));
 }
 
 /** Why notifications can't reach this phone from this source, or null when they can. */
 export function pushProblem(client: Client): Promise<string | null> {
+  if (DEV_APP) return Promise.resolve(S.notifications.devApp);
   return phonePushProblem({ client, os: OS, hasExpoProject: projectId() !== "", fetch: (input, init) => globalThis.fetch(input, init) });
 }
 

@@ -18,14 +18,19 @@ export async function resolveLink({ client: home, sources }: Pick<Services, "cli
   const source = sources.getState().sources.find((v) => v.source.id === link.host)?.source;
   const base = source ? `/sources/${encodeURIComponent(source.id)}` : "";
   const url = source ? source.url + new URL(link.url).pathname : link.url;
+  // The page the link names stays named; the server is asked only about the artifact.
+  const place = link.place ?? "";
   // The source's own screen asks to sign in; a copy opens on its server, which does too.
-  const there: LinkResult = link.kind === "artifact" ? { path: base + artifactPath(link.id) } : { href: url };
+  const there: LinkResult = link.kind === "artifact" ? { path: base + artifactPath(link.id) + place } : { href: url + place };
   const client = source ? sources.scope(source.id)?.client : home;
   if (!client) return there;
   const res = await client.call("link-resolve", { query: { url } });
   const out = linkOutcome(res);
-  if ("open" in out) return { path: base + artifactPath(out.open) };
-  if ("visit" in out) return res.title ? { href: out.visit, title: res.title } : { href: out.visit };
+  if ("open" in out) return { path: base + artifactPath(out.open) + place };
+  if ("visit" in out) {
+    const href = out.visit + (place.startsWith("#") ? place : "");
+    return res.title ? { href, title: res.title } : { href };
+  }
   if ("pending" in out) return { ...out, client };
   // A source may know itself by another name than the one it was added with.
   return source && "otherHost" in out ? there : out;

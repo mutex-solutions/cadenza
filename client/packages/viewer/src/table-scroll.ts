@@ -1,7 +1,7 @@
 // Model a table's keyboard scroll box from both the available width and the size of its contents.
 import { injectStyles } from "./styles.ts";
 
-/** A table's scroll box gets a Tab stop only when there is more to read. */
+/** A scroll box (a table's, a diagram's) gets a Tab stop only when there is more to read. */
 export function watchTableScroll(box: HTMLElement, label: string): () => void {
   const setOverflow = (overflows: boolean) => {
     // Removing the Tab stop must not blur a reader who is already inside it.

@@ -2,7 +2,6 @@ package prepare
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -71,14 +70,10 @@ func findRefs(html string) pageRefs {
 // URLs are allowed but warned about. Secret-looking text is redacted.
 func prepareHTML(path string, size, limit int64) (*Prepared, error) {
 	name := filepath.Base(path)
-	if size > limit {
-		return nil, tooBig(path, size, limit, media.KindWebpage, "remove large inlined images or data from the page, or show them as separate files")
-	}
-	b, err := os.ReadFile(path)
+	text, decoded, err := readText(path, size, limit, media.KindWebpage, "remove large inlined images or data from the page, or show them as separate files")
 	if err != nil {
-		return nil, kernel.Internal(err, "cannot read %s", path)
+		return nil, err
 	}
-	text := string(b)
 	refs := findRefs(text)
 	if len(refs.local) > 0 {
 		shown := refs.local
@@ -89,6 +84,9 @@ func prepareHTML(path string, size, limit int64) (*Prepared, error) {
 			WithFix("inline %s into the HTML file; cadenza shows one self-contained file", strings.Join(shown, ", "))
 	}
 	p := &Prepared{Path: path}
+	if decoded { // the viewer reads every page as UTF-8
+		p.Data, p.Path = []byte(text), ""
+	}
 	for _, u := range refs.external {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%s loads %s; it will not load in the viewer (no network)", name, u))
 	}

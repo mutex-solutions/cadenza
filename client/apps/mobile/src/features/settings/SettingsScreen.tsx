@@ -16,6 +16,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
 import { SwatchPicker } from "../../ui/SwatchPicker";
 import { FontPicker } from "./FontPicker";
+import { NewPlaceSection } from "./NewPlaceSection";
 import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
 
@@ -74,6 +75,7 @@ export function SettingsScreen() {
         <SectionLabel>Appearance</SectionLabel>
         <Segmented<Appearance> label="Appearance" options={APPEARANCES} value={appearance} onChange={setAppearance} testID="appearance" />
         <SettingsSyncSection />
+        <NewPlaceSection />
 
         <View style={styles.srcHead}>
           <SectionLabel>Sources</SectionLabel>

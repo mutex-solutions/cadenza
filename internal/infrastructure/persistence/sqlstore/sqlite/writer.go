@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/pkg/filelock"
 )
 
 // ClaimWriter makes this process the database file's only writer, which
@@ -33,15 +34,11 @@ func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err erro
 }
 
 func lockDatabaseFile(path string) (*os.File, error) {
-	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("claim database: %w", err)
+	f, err := filelock.Try(path + ".lock")
+	if errors.Is(err, filelock.ErrLocked) {
+		return nil, sqlstore.OtherWriterError()
 	}
-	if err := lockFile(f); err != nil {
-		f.Close()
-		if errors.Is(err, errLocked) {
-			return nil, sqlstore.OtherWriterError()
-		}
+	if err != nil {
 		return nil, fmt.Errorf("claim database: %w", err)
 	}
 	return f, nil
@@ -59,6 +56,3 @@ func (s *Store) filePath(ctx context.Context) (string, error) {
 	}
 	return file, nil
 }
-
-// errLocked means another process holds the lock.
-var errLocked = errors.New("locked by another process")

@@ -5,7 +5,8 @@ import type { Source } from "../sources/sources.ts";
 import { libItem } from "../test/library.ts";
 import { EMPTY_FILTER } from "./sourceFilter.ts";
 import { libraryRows } from "./rows.ts";
-import { SourcesLibraryStore, type SourceConnection } from "./sourcesStore.ts";
+import type { SourceConnection } from "./sourceLibrary.ts";
+import { SourcesLibraryStore } from "./sourcesStore.ts";
 
 const NOW = 100 * 60_000;
 
@@ -100,8 +101,8 @@ describe("SourcesLibraryStore", () => {
     await s.loadMore("a"); // no next page: no call
     expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["a1", "a2", "a3"]);
     expect(a.calls.filter((c) => c.name === "library").map((c) => c.opts)).toEqual([
-      { query: { limit: 2 } },
-      { query: { limit: 2, cursor: "c1" } },
+      { query: { sessions: true, limit: 2 } },
+      { query: { sessions: true, limit: 2, cursor: "c1" } },
     ]);
   });
 
@@ -169,34 +170,10 @@ describe("SourcesLibraryStore", () => {
   });
 
   it("restores 250 loaded rows with bounded cursor pages on reload", async () => {
-    const pages = [
-      page(
-        Array.from({ length: 50 }, (_, i) => libItem(`a${i}`)),
-        "p2",
-      ),
-      page(
-        Array.from({ length: 50 }, (_, i) => libItem(`b${i}`)),
-        "p3",
-      ),
-      page(
-        Array.from({ length: 50 }, (_, i) => libItem(`c${i}`)),
-        "p4",
-      ),
-      page(
-        Array.from({ length: 50 }, (_, i) => libItem(`d${i}`)),
-        "p5",
-      ),
-      page(
-        Array.from({ length: 50 }, (_, i) => libItem(`e${i}`)),
-        "p6",
-      ),
-      // reload: first 200, then the remaining 50
-      page(
-        Array.from({ length: 200 }, (_, i) => libItem(`r${i}`)),
-        "r200",
-      ),
-      page(Array.from({ length: 50 }, (_, i) => libItem(`s${i}`))),
-    ];
+    const all = Array.from({ length: 250 }, (_, i) => libItem(`a${i}`, { updated_at: 10_000 - i }));
+    const pages = [0, 50, 100, 150, 200].map((at) => page(all.slice(at, at + 50), `p${at}`));
+    // reload: first 200, then the remaining 50
+    pages.push(page(all.slice(0, 200), "r200"), page(all.slice(200)));
     const a = fakeClient(pages);
     const s = new SourcesLibraryStore({ connections: [{ source: src("a"), client: a.client }], now: () => NOW, pageSize: 50 });
     await s.refresh();
@@ -206,7 +183,10 @@ describe("SourcesLibraryStore", () => {
     await s.reload("a");
     expect(s.getState().libs[0]?.items).toHaveLength(250);
     const reloadCalls = a.calls.filter((c) => c.name === "library").slice(5);
-    expect(reloadCalls.map((c) => c.opts)).toEqual([{ query: { limit: 200 } }, { query: { limit: 50, cursor: "r200" } }]);
+    expect(reloadCalls.map((c) => c.opts)).toEqual([
+      { query: { sessions: true, limit: 200 } },
+      { query: { sessions: true, limit: 50, cursor: "r200" } },
+    ]);
   });
 
   it.each([

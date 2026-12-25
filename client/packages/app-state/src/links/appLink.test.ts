@@ -19,6 +19,15 @@ describe("parseAppLink", () => {
       { kind: "artifact", origin: "https://home.lan:8443", id: "abcd" },
     ],
     [`cadenza://p/abcd?origin=${encodeURIComponent(O)}`, { kind: "public", origin: O, id: "abcd" }],
+    // a version and a page of it, and the page of a copy
+    [
+      `${O}/a/abcd?post=p_1&page=plan&part=risks`,
+      { kind: "artifact", origin: O, id: "abcd", post: "p_1", place: { page: "plan", part: "risks" } },
+    ],
+    [openInAppUrl(`${O}/a/abcd?post=p_1&page=plan`), { kind: "artifact", origin: O, id: "abcd", post: "p_1", place: { page: "plan" } }],
+    [`${O}/a/abcd?post=no%20id&page=NO`, { kind: "artifact", origin: O, id: "abcd" }],
+    [`${O}/p/abcd#plan/risks`, { kind: "public", origin: O, id: "abcd", place: { page: "plan", part: "risks" } }],
+    [`${O}/s/abcd#plan`, { kind: "shared", origin: O, id: "abcd", place: { page: "plan" } }],
     // not links Cadenza opens
     ["cadenza://signin?code=c1", null],
     [`${O}/a/abc`, null],
@@ -42,6 +51,11 @@ describe("webUrl and openInAppUrl", () => {
     [{ kind: "artifact", origin: O, id: "abcd" } as const, `${O}/a/abcd`],
     [{ kind: "public", origin: O, id: "abcd" } as const, `${O}/p/abcd`],
     [{ kind: "shared", origin: O, id: "abcd" } as const, `${O}/s/abcd`],
+    [
+      { kind: "artifact", origin: O, id: "abcd", post: "p_1", place: { page: "plan", part: "risks" } } as const,
+      `${O}/a/abcd?post=p_1&page=plan&part=risks`,
+    ],
+    [{ kind: "public", origin: O, id: "abcd", place: { page: "plan", part: "risks" } } as const, `${O}/p/abcd#plan/risks`],
   ])("%o → %s", (t, url) => {
     expect(webUrl(t)).toBe(url);
     expect(parseAppLink(openInAppUrl(url))).toEqual(t);

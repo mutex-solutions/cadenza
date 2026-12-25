@@ -56,6 +56,12 @@ var settingChecks = map[string]struct {
 		return err
 	}},
 	"retention_settings": {"archived_days", librarydomain.CheckRetention},
+	"picture_settings": {"sharp", func(n int) error {
+		if n != 0 && n != 1 {
+			return kernel.Invalid("pictures are kept sharp (1) or made smaller (0), not %d", n)
+		}
+		return nil
+	}},
 }
 
 func checkSettings(tables []Table) error {

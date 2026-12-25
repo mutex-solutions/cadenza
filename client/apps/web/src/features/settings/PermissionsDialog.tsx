@@ -22,9 +22,9 @@ export function PermissionsDialog({
 }) {
   const groups = groupGrants(state.grants, state);
   const remove = useAction(async (grant: Grant, title: string) => {
-    await store.removeGrant(grant.id);
+    const still = await store.removeGrant(grant.id);
     say(
-      grantRemovedMessage(title),
+      grantRemovedMessage(title, still),
       () => void store.restoreGrant(grant).catch((e: unknown) => say(e instanceof Error ? e.message : String(e))),
     );
   });

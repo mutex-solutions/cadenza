@@ -1,6 +1,6 @@
 # Alerts for the hosted service. severity "page" wakes the on-call person;
 # "ticket" waits for working hours. Every alert links to its runbook section.
-# A Go test checks that every cadenza_* metric named here exists in /metrics.
+# A Go test checks that every cadenza_* metric named here exists in /metrics; alerts_test.yml tests the abuse rules.
 groups:
   - name: cadenza-availability
     rules:
@@ -74,33 +74,40 @@ groups:
         annotations:
           summary: "New people can't sign up from the phone app: the hour's sign-ups are used"
           runbook: docs/maintainers/hosted-runbook.md#appsignupsfull
+      - alert: AppSignupsOneAddress
+        expr: increase(cadenza_app_signups_refused_address_total[1h]) > 10
+        labels: {severity: ticket}
+        annotations:
+          summary: "Sign-ups from the phone app are refused for an address that used its share of the hour"
+          runbook: docs/maintainers/hosted-runbook.md#appsignupsfull
 
   # Signs of abuse on a server with open sign-up. The thresholds are examples a
   # small server does not reach on a normal day; raise them as it grows.
+  # increase() estimates a little high (under 1% at a scrape every 30 seconds), so floor() gives whole accounts and
+  # emails. Stored bytes are compared with their lowest value in the window: a delete before the rise hides nothing,
+  # and a new pod, which is a new series, changes nothing.
   - name: cadenza-abuse
     rules:
       - alert: SignupJump
-        expr: sum(increase(cadenza_accounts_created_total{by="signup"}[1h])) > 50
+        expr: floor(sum(increase(cadenza_accounts_created_total{by="signup"}[1h]))) > 50
         labels: {severity: page}
         annotations:
           summary: "More than 50 people signed up in an hour"
           runbook: docs/maintainers/hosted-runbook.md#signupjump
       - alert: EmailJump
-        expr: sum(increase(cadenza_emails_total[1h])) > 300
+        expr: floor(sum(increase(cadenza_emails_total[1h]))) > 300
         labels: {severity: page}
         annotations:
           summary: "The server sent, or tried to send, more than 300 emails in an hour"
           runbook: docs/maintainers/hosted-runbook.md#emailjump
       - alert: EmailsFailing
-        expr: |
-          sum(increase(cadenza_emails_total{result="failed"}[1h])) > 10
-            and sum(increase(cadenza_emails_total{result="failed"}[1h])) > 0.2 * sum(increase(cadenza_emails_total[1h]))
+        expr: floor(sum(increase(cadenza_emails_total{result="failed"}[30m]))) > 5
         labels: {severity: ticket}
         annotations:
-          summary: "More than 10 emails, and a fifth of all, failed in an hour"
+          summary: "More than 5 emails failed in half an hour: sign-in codes and invites may not arrive"
           runbook: docs/maintainers/hosted-runbook.md#emailsfailing
       - alert: StorageGrowingFast
-        expr: delta(cadenza_stored_bytes[6h]) > 10 * 1024 ^ 3
+        expr: max(cadenza_stored_bytes) - min(min_over_time(cadenza_stored_bytes[6h])) > 10 * 1024 ^ 3
         labels: {severity: ticket}
         annotations:
           summary: "Accounts stored more than 10 GB of new files in 6 hours"

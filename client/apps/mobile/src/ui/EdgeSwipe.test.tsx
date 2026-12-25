@@ -1,10 +1,18 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { PanResponder, type GestureResponderEvent, type PanResponderCallbacks, type PanResponderGestureState } from "react-native";
+import {
+  PanResponder,
+  Pressable,
+  type GestureResponderEvent,
+  type PanResponderCallbacks,
+  type PanResponderGestureState,
+} from "react-native";
 import { render, screen } from "@testing-library/react-native";
-import { EDGE_SWIPE_DISTANCE, EDGE_SWIPE_WIDE_WIDTH, EdgeSwipe, useWideSwipe } from "./EdgeSwipe";
+import { EDGE_SWIPE_DISTANCE, EDGE_SWIPE_WIDE_WIDTH, EdgeSwipe, SwipeBack, useWideSwipe } from "./EdgeSwipe";
 
 const gesture = (dx: number, dy = 0) => ({ dx, dy }) as PanResponderGestureState;
 const event = {} as GestureResponderEvent;
+/** A move from start before the swipe is claimed: PanResponder leaves x0 at 0 until then. */
+const from = (start: number, dx: number, dy = 0) => ({ x0: 0, moveX: start + dx, dx, dy }) as PanResponderGestureState;
 
 /** Renders EdgeSwipe and returns the callbacks it gave PanResponder. */
 async function renderEdge(onSwipe: () => void): Promise<PanResponderCallbacks> {
@@ -27,11 +35,10 @@ describe("EdgeSwipe", () => {
     const config = create.mock.calls.at(-1)?.[0];
     create.mockRestore();
     if (!config) throw new Error("PanResponder.create not called");
-    const at = (x0: number, dx: number, dy = 0) => ({ x0, dx, dy }) as PanResponderGestureState;
-    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(30, 20))).toBe(true);
-    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(EDGE_SWIPE_WIDE_WIDTH + 5, 20))).toBe(false);
-    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(30, 20, 40))).toBe(false);
-    expect(config.onMoveShouldSetPanResponderCapture?.(event, at(30, 4))).toBe(false);
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, from(30, 20))).toBe(true);
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, from(EDGE_SWIPE_WIDE_WIDTH + 5, 20))).toBe(false);
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, from(30, 20, 40))).toBe(false);
+    expect(config.onMoveShouldSetPanResponderCapture?.(event, from(30, 4))).toBe(false);
     expect(config.onMoveShouldSetPanResponder?.(event, gesture(30))).toBe(false);
   });
   it("is hidden from screen readers", async () => {
@@ -54,5 +61,26 @@ describe("EdgeSwipe", () => {
     expect(onSwipe).not.toHaveBeenCalled();
     c.onPanResponderRelease?.(event, gesture(EDGE_SWIPE_DISTANCE + 1));
     expect(onSwipe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SwipeBack", () => {
+  it("goes back from the left edge with nothing lying over the buttons there", async () => {
+    const back = jest.fn();
+    const create = jest.spyOn(PanResponder, "create");
+    await render(
+      <SwipeBack onSwipe={back}>
+        <Pressable accessibilityRole="button" />
+      </SwipeBack>,
+    );
+    const c = create.mock.calls.at(-1)?.[0];
+    create.mockRestore();
+    // The strip that made half of the Heading button dead was a second child, over the screen.
+    expect(screen.getByTestId("swipe-back").children).toHaveLength(1);
+    expect(c?.onMoveShouldSetPanResponderCapture?.(event, from(15, 20))).toBe(true);
+    expect(c?.onMoveShouldSetPanResponderCapture?.(event, from(60, 20))).toBe(false);
+    expect(c?.onMoveShouldSetPanResponderCapture?.(event, from(15, 20, 40))).toBe(false);
+    c?.onPanResponderRelease?.(event, gesture(EDGE_SWIPE_DISTANCE + 1));
+    expect(back).toHaveBeenCalledTimes(1);
   });
 });

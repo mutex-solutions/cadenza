@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import appConfig from "../../app.config.js";
+import appJson from "../../app.json";
 import signing from "../../plugins/release-signing.js";
 import { HOSTED_LINK_HOST, HOSTED_URL } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -153,5 +154,54 @@ describe("app.config over-the-air updates", () => {
 
   it("refuses a value it does not know", () => {
     expect(() => appConfig.withUpdates(base, { CADENZA_UPDATES: "false" })).toThrow(/on" or "off/);
+  });
+});
+
+describe("app.config development app", () => {
+  const official = (env = {}) => appConfig.withUpdates(appConfig.withLinks(appConfig.withVersion(appJson.expo, env), env), env);
+  const dev = appConfig.withVariant(official(), { CADENZA_APP_VARIANT: "dev" });
+
+  it("leaves the official app alone without the variable", () => {
+    const c = official();
+    expect(appConfig.withVariant(c, {})).toBe(c);
+    expect(appConfig.withVariant(c, { CADENZA_APP_VARIANT: "" })).toBe(c);
+  });
+
+  it("installs beside the official app: its own ids, name, icon and links", () => {
+    expect(dev).toMatchObject({
+      name: "Cadenza Dev",
+      scheme: "cadenza-dev",
+      icon: "./assets/images/icon-dev.png",
+      android: {
+        package: "solutions.mutex.cadenza.dev",
+        adaptiveIcon: { foregroundImage: "./assets/images/adaptive-icon-dev.png" },
+      },
+      ios: { bundleIdentifier: "solutions.mutex.cadenza.dev", supportsTablet: true },
+    });
+  });
+
+  it("takes no web links and no over-the-air updates", () => {
+    expect(dev.android).not.toHaveProperty("intentFilters");
+    expect(dev.ios).not.toHaveProperty("associatedDomains");
+    expect(dev.updates).toEqual({ enabled: false });
+  });
+
+  it("has no push, even when a Firebase file is given", () => {
+    const c = appConfig.withVariant({ ...official(), android: { googleServicesFile: "/tmp/g.json" } }, { CADENZA_APP_VARIANT: "dev" });
+    expect(c.android).not.toHaveProperty("googleServicesFile");
+    expect(dev.ios?.infoPlist).not.toHaveProperty("UIBackgroundModes");
+    expect(dev.ios?.infoPlist).toHaveProperty("NSLocalNetworkUsageDescription");
+    expect(dev.plugins).toContainEqual(["expo-notifications", { defaultChannel: "default", enableRemoteNotifications: false }]);
+  });
+
+  it("keeps every plugin, and names its share extension", () => {
+    const names = (plugins: unknown) => (plugins as unknown[]).map((p) => (Array.isArray(p) ? p[0] : p));
+    expect(names(dev.plugins)).toEqual(names(appJson.expo.plugins));
+    const share = (dev.plugins as unknown[][]).find((p) => p[0] === "expo-share-intent");
+    expect(share?.[1]).toMatchObject({ iosShareExtensionName: "Cadenza Dev Share", androidIntentFilters: ["text/*", "*/*"] });
+  });
+
+  it("refuses a variant it does not know", () => {
+    expect(() => appConfig.withVariant({}, { CADENZA_APP_VARIANT: "beta" })).toThrow(/"dev" or unset/);
   });
 });

@@ -29,11 +29,12 @@ export interface SplitStack {
 
 const webDist = join(repoRoot, "client", "apps", "web", "dist");
 
-export async function startSplit(): Promise<SplitStack> {
+/** hosts are the two names; other than *.localhost, the browser must be told where they are (--host-resolver-rules). */
+export async function startSplit(hosts = { api: "api.cadenza.localhost", web: "app.cadenza.localhost" }): Promise<SplitStack> {
   const dir = await mkdtemp(join(scratchDir, "split-"));
   const [apiPort, webPort] = [await freePort(), await freePort()];
-  const api = `http://api.cadenza.localhost:${apiPort}`;
-  const web = `http://app.cadenza.localhost:${webPort}`;
+  const api = `http://${hosts.api}:${apiPort}`;
+  const web = `http://${hosts.web}:${webPort}`;
   const apiLocal = `http://127.0.0.1:${apiPort}`;
   const mail = await startMailSink();
   const proc = spawn(serverBin(), ["serve"], {

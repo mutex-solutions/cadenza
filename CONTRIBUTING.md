@@ -190,14 +190,16 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   pull requests or pushes: macOS runners are scarce, and a job that never got one used to fail **CI passed**. Run
   them on your branch (`gh workflow run macos.yml --ref <branch>`) when a change behaves differently per operating
   system (`internal/cli` setup and file preparation, `_darwin`/`_unix` files, network addresses, disk storage,
-  dependencies) or touches the phone app's native side. A failed nightly run opens an issue, and a release needs a
-  run that passed on the tagged commit.
+  dependencies) or touches the phone app's native side. A failed nightly run opens an issue, which the next one
+  that passes closes; a night without a free runner starts again, up to three times. A release needs a run that
+  passed on the tagged commit.
 - **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
   `cadenza-check patch`: a patch release has no native change to the phone app and no migration.
+- **Several agents at once** (`scripts/e2e-together.sh`) runs nightly on main and on demand, and reports a failed night
+  the same way.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
-  surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). The
-  merge queue also runs it for every Go change, so a server change that breaks the phone does not reach
-  main; until the queue is on, other server changes are caught by the run on main.
+  surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). Other
+  server changes are caught by the run on main.
 - **Fail fast.** Lint runs first, in parallel per part; tests wait for it.
 - **Sharded tests.** `go test -race` is split across three runners, balanced by
   [scripts/test-weights.txt](scripts/test-weights.txt) (seconds per package; refresh it when a package gets
@@ -210,16 +212,15 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   reporting without failing the build. The PR that fixes it removes the line. The nightly **CI health**
   workflow fails when an entry is older than 30 days or its issue is closed. Never retry a test until it
   passes.
-- **Required and advisory checks.** Three checks are required: **CI passed**, **Secret scan** and **security-gate**
-  ([Vulnerability scan](#vulnerability-scan)).
-  **CI passed** fails when any job that ran failed, was cancelled or never got a runner, and passes when
-  jobs were skipped because their part did not change. The rest are advisory: **Benchmark verdict** and
-  **Bundle size against main** comment on the pull request and run only when their part changed, so a
-  required one would wait forever on other pull requests; review them like a failing test.
-- **Merge queue.** `main` takes changes only through the merge queue: the required checks above must
-  pass and merges are squashed. CI, the secret scan, the vulnerability scan, the quick benchmark tier and the bundle
-  budgets run on `merge_group`. The queue runs the same selection against the queue's base, plus the
-  phone flow for every Go change. Only the owner creates release tags (`v*`).
+- **Which checks count.** `main` requires two checks: **CI passed** and **Secret scan**. Whoever merges also looks
+  that **security-gate** ([Vulnerability scan](#vulnerability-scan)) is green. **CI passed** fails when any job that
+  ran failed, was cancelled or never got a runner, and passes when jobs were skipped because their part did not
+  change. **Benchmark verdict** and **Bundle size against main** only advise: they comment on the pull request and
+  run only when their part changed; review them like a failing test.
+- **Merging.** `main` takes changes through pull requests with one approval and every review thread resolved, and
+  merges are squashed. There is no merge queue: when main moved since your last run and touches the same part,
+  update the branch and let CI run again. (The workflows also know `merge_group`, for the day a queue is turned
+  on.) Only the owner creates release tags (`v*`).
 - **CI time.** Each run's **CI passed** job prints how long the attempt took and warns past 10 minutes; the
   nightly **CI health** workflow reports the median and slowest of the last 50 pull request runs
   (`cadenza-check ci-time`) and warns when the median is over.

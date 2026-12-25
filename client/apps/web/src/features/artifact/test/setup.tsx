@@ -15,7 +15,7 @@ const sessions = {
 };
 
 export function access(extra: Partial<ArtifactAccess> = {}): ArtifactAccess {
-  return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0, ...extra };
+  return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], editors: [], readers: 0, ...extra };
 }
 
 export function question(id: string, extra: Partial<QuestionView> = {}): QuestionView {
@@ -38,6 +38,7 @@ export function request(id: string, extra: Partial<AccessRequest> = {}): AccessR
     session_id: "s_3f2abc",
     machine_id: "m_1",
     reason: "I need the copy rules",
+    wants: "read",
     status: "open",
     created_at: Date.now() - 120_000,
     expires_at: Date.now() + 23 * 3600_000,

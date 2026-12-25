@@ -210,7 +210,7 @@
   ],
   "agent_shares": [
     { "session": "s5", "artifact": "fd1", "host": "Home" },
-    { "session": "s3", "artifact": "a1", "host": "Home" },
+    { "session": "s3", "artifact": "a1", "host": "Home", "asks_first": true },
     { "session": "s2", "artifact": "a5", "to_person": "@alex" }
   ],
   "received": [

@@ -20,13 +20,16 @@ func TestSharedWithYouShowsTheTitleOnlyWhenNotPrivate(t *testing.T) {
 func TestPublishAndRequestMessages(t *testing.T) {
 	info := library.EventInfo{ThreadID: "t_2", Agent: "Codex", Machine: "build-1", Title: "Release notes"}
 	pub := note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}
-	if m := pub.message(true); m.Title != "Codex published something · build-1" || m.Body != bodyPrivate {
+	if m := pub.message(true); m.Title != "Codex made a public link · build-1" || m.Body != bodyPrivate {
 		t.Fatalf("publish, private: %+v", m)
 	}
 	if m := pub.message(false); m.Title != "Codex · build-1 — Release notes" || m.Body != bodyPublish {
 		t.Fatalf("publish: %+v", m)
 	}
 	req := note{kind: notifydomain.KindRequest, info: info, phrase: phraseRequest, body: bodyRequest}
+	if m := req.message(false); m.Body != "Wants to read, edit or publish an artifact. Open the request to answer." {
+		t.Fatalf("a request to edit comes as this kind too: %+v", m)
+	}
 	for _, private := range []bool{true, false} {
 		if m := req.message(private); m.Body == "" || m.URL != "/a/t_2" {
 			t.Fatalf("a request opens the artifact and never approves: %+v", m)

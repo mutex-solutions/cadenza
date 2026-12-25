@@ -1,12 +1,34 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import { NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
-import { MAX_LIMIT, starredBeyond } from "./starred.ts";
+import { BOX_ROWS, boxKey } from "./boxKeys.ts";
+import { boxTotal } from "./boxes.ts";
+import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
+import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from "./fetchView.ts";
+import { hasBoxes, isFiltered, NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
+import {
+  addPage,
+  addStarred,
+  dropRow,
+  EMPTY_VIEW,
+  holdView,
+  keepBrought,
+  openBox,
+  patchRow,
+  revealRow,
+  rowsFor,
+  sortView,
+  toggleBox,
+  unanswered,
+  undropRow,
+  type LibraryView,
+} from "./view.ts";
 
 export interface LibraryState {
   filters: LibraryFilters;
   groupBy: GroupBy;
-  /** What's loaded so far, newest change first. */
+  /** What the list shows and in which order: rows keep their place until a sort. */
+  view: LibraryView;
+  /** The rows shown, in the order they keep. */
   items: LibraryItem[];
   /** Starred rows further down than `items` goes; a row can be in both. */
   starred: LibraryItem[];
@@ -19,6 +41,8 @@ export interface LibraryState {
   loading: boolean;
   loadingMore: boolean;
   error?: ApiError;
+  /** The new artifact Show went to: its row shows whatever is folded, until you fold something or the order is new. */
+  brought?: string;
 }
 
 export interface LibraryStoreOptions {
@@ -28,11 +52,24 @@ export interface LibraryStoreOptions {
   /** Typing in search and bursts of changes are fetched once after this delay. Default 150 ms. */
   debounceMs?: number;
   groupBy?: GroupBy;
+  now?: () => number;
 }
 
 function asApiError(e: unknown): ApiError {
   return e instanceof ApiError ? e : new ApiError("network", e instanceof Error ? e.message : String(e), 0);
 }
+
+const EMPTY = {
+  view: EMPTY_VIEW,
+  items: [],
+  starred: [],
+  counts: undefined,
+  next: undefined,
+  ready: false,
+  loading: false,
+  loadingMore: false,
+  brought: undefined,
+};
 
 /** One server's library; the full page and the sidebar share one store, so they always agree. */
 export class LibraryStore {
@@ -41,23 +78,30 @@ export class LibraryStore {
   private readonly client: Client;
   private readonly pageSize: number;
   private readonly debounceMs: number;
+  private readonly now: () => number;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Bumped by every first-page request; older answers are dropped. */
   private seq = 0;
+  /** Goes up at sign-out: what was asked for before belongs to another account. */
+  private life = 0;
+  /** The artifact that is open. */
+  private current = "";
+  /** The next answer makes the order new: the first one, and the first for new filters. */
+  private resort = true;
+  /** Goes up when rows change under a request for more of a box: that answer is asked for again. */
+  private moved = 0;
+  /** What you removed or brought back here since the last answer. */
+  private gone = new Set<string>();
+  private back = new Set<string>();
+  /** What you opened while an answer was on its way: that answer still calls it new. */
+  private readonly seen = new Set<string>();
 
   constructor(o: LibraryStoreOptions) {
     this.client = o.client;
     this.pageSize = o.pageSize ?? 50;
     this.debounceMs = o.debounceMs ?? 150;
-    this.state = {
-      filters: NO_FILTERS,
-      groupBy: o.groupBy ?? "client",
-      items: [],
-      starred: [],
-      ready: false,
-      loading: false,
-      loadingMore: false,
-    };
+    this.now = o.now ?? Date.now;
+    this.state = { ...EMPTY, filters: NO_FILTERS, groupBy: o.groupBy ?? "client" };
   }
 
   getState = (): LibraryState => this.state;
@@ -72,61 +116,212 @@ export class LibraryStore {
     for (const f of this.listeners) f(this.state);
   }
 
+  private show(view: LibraryView, patch: Partial<LibraryState> = {}): void {
+    if (view === this.state.view && !Object.keys(patch).length) return;
+    this.set({ view, items: view.items, starred: view.starred, counts: view.counts, next: view.next, ...patch });
+  }
+
+  /** The query, with the counts per session where the list shows sessions. */
+  private query(cursor?: string, limit?: number) {
+    const { filters, groupBy } = this.state;
+    const q = toQuery(filters, cursor, limit);
+    return hasBoxes(filters, groupBy) && groupBy === "client" ? { ...q, sessions: true } : q;
+  }
+
   /** Changes the filters and fetches again; typing in search waits a moment so each key isn't a request. */
   setFilters(next: LibraryFilters | ((f: LibraryFilters) => LibraryFilters)): void {
     const filters = typeof next === "function" ? next(this.state.filters) : next;
     const typing = filters.q !== this.state.filters.q;
     // Ignore the previous search even during the debounce window.
     if (typing) this.seq++;
-    this.set({ filters, loading: true, next: undefined, starred: [] });
+    this.resort = true;
+    this.show({ ...this.state.view, next: undefined, starred: [], needing: [], waiting: [] }, { filters, loading: true });
     if (typing) this.schedule();
     else void this.reload();
   }
 
   setGroupBy(groupBy: GroupBy): void {
+    if (groupBy === this.state.groupBy) return;
     this.set({ groupBy });
+    this.show(sortView({ ...this.state.view, rest: {}, whole: [] }, this.now()));
+    // Only the list by client asks for the counts of its sessions.
+    if (this.state.ready && groupBy === "client" && !this.state.view.sessions) this.schedule();
+    else void this.fill();
   }
 
-  /** Fetches the first page again, as many rows as are loaded now so the list doesn't shrink under you. */
+  /** Brings what is loaded up to date. Rows keep their place; new ones wait until `sort`. */
   async reload(): Promise<void> {
     clearTimeout(this.timer);
     const seq = ++this.seq;
-    const limit = Math.min(MAX_LIMIT, Math.max(this.pageSize, this.state.items.length));
+    // What you opened before this was asked for, its answer knows.
+    this.seen.clear();
+    const had = this.resort ? undefined : this.state.view;
+    const need = this.state.filters.need;
+    const settled = new Set(this.gone);
     this.set({ loading: true });
     try {
-      const query = toQuery(this.state.filters, undefined, limit);
-      const page = await this.client.call("library", { query });
+      const query = this.query();
+      const fresh = await fetchPages(this.client, { query, by: this.state.groupBy, pageSize: this.pageSize, had });
+      const missing = had ? unanswered(had, fresh, need) : [];
+      const left = await leftLibrary(this.client, missing, this.state.filters.also.includes("archived"));
       if (seq !== this.seq) return;
-      this.set({ items: page.items, counts: page.counts, next: page.next || undefined, ready: true, loading: false, error: undefined });
+      const v = this.state.view;
+      if (had && v.pages.length > had.pages.length) {
+        // A page arrived meanwhile: this answer doesn't reach as far down.
+        this.set({ loading: false });
+        return this.schedule();
+      }
+      if (had) keepBrought(fresh, had, v);
+      fresh.starred = v.starred;
+      fresh.needing = v.needing;
+      this.resort = false;
+      const { gone, back } = this;
+      const open = v.open && !gone.has(v.open.id) ? v.open : undefined;
+      let view = had
+        ? holdView(v, fresh, { now: this.now(), need, gone: new Set([...gone, ...left]), back })
+        : sortView({ ...EMPTY_VIEW, ...fresh, open, turn: v.turn }, this.now());
+      // What was removed while this was asked for can still be in the answer: only the next one forgets it.
+      for (const id of settled) gone.delete(id);
+      for (const i of fresh.pages) back.delete(i.id);
+      for (const id of this.seen) view = patchRow(view, id, { unread: false });
+      this.seen.clear();
+      this.moved++;
+      this.show(view, { ready: true, loading: false, error: undefined, ...(!had && { brought: undefined }) });
       // The page shows without waiting for these; when they fail, the next reload asks again.
-      const starred = await starredBeyond(this.client, query, page).catch(() => undefined);
-      if (starred && seq === this.seq) this.set({ starred });
+      fresh.starred = await fetchStarred(this.client, toQuery(this.state.filters), fresh, v.starred);
+      const needing = isFiltered(this.state.filters) ? [] : await fetchNeeding(this.client, fresh, v.needing);
+      if (seq !== this.seq) return;
+      this.show({ ...addStarred(this.state.view, fresh.starred), needing });
+      void this.fill();
     } catch (e) {
       if (seq !== this.seq) return;
       this.set({ loading: false, ready: true, error: asApiError(e) });
     }
   }
 
+  /** Makes the order new and shows the rows that waited; returns the newest of those. */
+  sort(): LibraryItem | undefined {
+    const first = this.state.view.waiting[0];
+    const view = sortView(this.state.view, this.now());
+    this.show(first ? revealRow(view, first.id, this.state.groupBy) : view, { brought: undefined });
+    void this.fill();
+    return first;
+  }
+
+  /** Show goes to this row: it shows also in a group you folded. Without an id, no more. */
+  bring(id?: string): void {
+    if (id !== this.state.brought) this.set({ brought: id });
+  }
+
   /** Loads the next page, if there is one and none is loading. */
   async loadMore(): Promise<void> {
     const { next, loadingMore } = this.state;
     if (!next || loadingMore) return;
-    const seq = this.seq;
+    const { seq, life } = this;
     this.set({ loadingMore: true });
     try {
-      const page = await this.client.call("library", { query: toQuery(this.state.filters, next, this.pageSize) });
+      const page = await this.client.call("library", { query: this.query(next, this.pageSize) });
       if (seq !== this.seq) return this.set({ loadingMore: false });
-      const have = new Set(this.state.items.map((i) => i.id));
-      const items = [...this.state.items, ...page.items.filter((i) => !have.has(i.id))];
-      this.set({ items, next: page.next || undefined, loadingMore: false });
+      this.show(addPage(this.state.view, page, this.now()), { loadingMore: false, error: undefined });
+      void this.fill();
     } catch (e) {
-      this.set({ loadingMore: false, error: asApiError(e) });
+      if (life === this.life) this.set({ loadingMore: false, error: asApiError(e) });
     }
+  }
+
+  /** Opens a box to `rows` rows, and fetches those that aren't here yet. */
+  async openBox(key: string, rows: number): Promise<void> {
+    const by = this.state.groupBy;
+    const { life } = this;
+    const { turn } = this.state.view;
+    this.show(openBox(this.state.view, key, rows));
+    const v = this.state.view;
+    const have = v.items.filter((i) => boxKey(i, by) === key && !i.starred).length;
+    if (key.startsWith("old:") || have >= Math.min(rows, boxTotal(v, key, by))) return;
+    try {
+      if (await bringRest(this.shown(), key, rows)) this.set({ error: undefined });
+    } catch (e) {
+      if (life === this.life && turn === this.state.view.turn) this.set({ error: asApiError(e) });
+    }
+  }
+
+  private shown(): ShownView {
+    const { client, now, life } = this;
+    return {
+      client,
+      now,
+      by: this.state.groupBy,
+      view: () => (life === this.life ? this.state.view : undefined),
+      stamp: () => this.moved,
+      change: (f) => this.show(f(this.state.view)),
+    };
+  }
+
+  /** Each session shows its five newest, also those below the pages; an answer on its way asks for them itself, later. */
+  private async fill(): Promise<void> {
+    if (!hasBoxes(this.state.filters, this.state.groupBy)) return;
+    const s = this.shown();
+    await fillSessions({ ...s, view: () => (this.state.loading ? undefined : s.view()) });
+  }
+
+  /** Closes a box to five rows, or to as many as show the artifact that is open. */
+  closeBox(key: string, keep?: string): void {
+    this.show(openBox(this.state.view, key, Math.max(BOX_ROWS, rowsFor(this.state.view, key, keep, this.state.groupBy))));
+  }
+
+  /** Folds or opens an old session, or a CLI's "Older sessions" line. */
+  toggleBox(key: string): void {
+    this.show(toggleBox(this.state.view, key));
+    void this.fill();
+  }
+
+  /** Opens the box of the artifact that is open far enough to show its row; a row that isn't loaded is fetched alone. */
+  reveal(id = ""): void {
+    this.current = id;
+    const { view } = this.state;
+    const left = view.open && view.open.id !== id;
+    this.show(revealRow(left ? { ...view, open: undefined } : view, id, this.state.groupBy));
+    if (id && !isFiltered(this.state.filters) && !this.has(id)) void this.fetchOpen(id);
+  }
+
+  private has(id: string): boolean {
+    const { items, waiting, starred, open } = this.state.view;
+    return open?.id === id || [...items, ...waiting, ...starred].some((i) => i.id === id);
+  }
+
+  private async fetchOpen(id: string): Promise<void> {
+    const { life } = this;
+    // Without an answer the list is as it was; the next new order or reconnect tries again.
+    const row = await fetchRow(this.client, id).catch(() => undefined);
+    if (!row || life !== this.life || id !== this.current || this.gone.has(id) || this.has(id)) return;
+    this.show({ ...this.state.view, open: { ...row, unread: false } });
   }
 
   /** Something changed on the server (the live stream): fetch again once things settle. */
   changed(): void {
     this.schedule();
+  }
+
+  /** You archived or deleted this here: its row goes at once, also under Needs you. */
+  removed(id: string): void {
+    this.back.delete(id);
+    this.gone.add(id);
+    this.moved++;
+    this.show(dropRow(this.state.view, id));
+    this.schedule();
+  }
+
+  /** You added this or brought it back here: its row shows as soon as the server lists it. */
+  returned(id: string): void {
+    this.gone.delete(id);
+    this.back.add(id);
+    this.schedule();
+  }
+
+  /** You archived (or restored) this here: it leaves the list, or joins it where the filter asks for archived ones. */
+  archived(id: string, on: boolean): void {
+    if (on === this.state.filters.also.includes("archived")) this.returned(id);
+    else this.removed(id);
   }
 
   private schedule(): void {
@@ -136,49 +331,57 @@ export class LibraryStore {
 
   /** Stars or unstars at once, and puts it back if the server says no. */
   async setStar(id: string, on: boolean): Promise<void> {
+    const { view: before, filters } = this.state;
+    // Under Starred, what you unstar leaves at once.
+    const leaves = !on && filters.star;
     const flip = (v: boolean) => {
-      const mark = (list: LibraryItem[]) => list.map((i) => (i.id === id ? { ...i, starred: v } : i));
-      const counts = this.state.counts && { ...this.state.counts, starred: Math.max(0, this.state.counts.starred + (v ? 1 : -1)) };
-      this.set({ items: mark(this.state.items), starred: mark(this.state.starred), counts });
+      const { counts, view: now } = this.state;
+      let view = leaves && v && filters === this.state.filters ? undropRow(now, before, id) : now;
+      view = leaves && !v ? dropRow(view, id) : patchRow(view, id, { starred: v });
+      this.show({ ...view, counts: counts && { ...counts, starred: Math.max(0, counts.starred + (v ? 1 : -1)) } });
     };
-    const was = !![...this.state.items, ...this.state.starred].find((i) => i.id === id)?.starred;
+    const { open } = before;
+    const was = !![...before.items, ...before.starred, ...(open ? [open] : [])].find((i) => i.id === id)?.starred;
     if (was === on) return;
     flip(on);
+    if (leaves) this.gone.add(id);
+    else this.gone.delete(id);
+    if (leaves) this.moved++;
     // A first page asked for before this still has the old star: its answer is dropped and asked for again.
     const stale = this.state.loading;
     if (stale) this.seq++;
+    const { life } = this;
     try {
       await this.client.call(on ? "star" : "unstar", { params: { id } });
     } catch (e) {
-      flip(was);
+      if (life === this.life) {
+        flip(was);
+        this.gone.delete(id);
+      }
       throw asApiError(e);
     } finally {
-      if (stale) void this.reload();
+      if (stale && life === this.life) void this.reload();
     }
   }
 
   /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
   markSeen(id: string): void {
+    if (this.state.loading) this.seen.add(id);
     const { items, starred } = this.state;
     if (![...items, ...starred].some((i) => i.id === id && i.unread)) return;
-    const seen = (list: LibraryItem[]) => list.map((i) => (i.id === id && i.unread ? { ...i, unread: false } : i));
-    this.set({ items: seen(items), starred: seen(starred) });
+    this.show(patchRow(this.state.view, id, { unread: false }));
   }
 
   /** Stops pending work and clears the signed-in account's data, e.g. on sign-out. */
   stop(): void {
     clearTimeout(this.timer);
     this.seq++;
-    this.set({
-      filters: NO_FILTERS,
-      items: [],
-      starred: [],
-      counts: undefined,
-      next: undefined,
-      ready: false,
-      loading: false,
-      loadingMore: false,
-      error: undefined,
-    });
+    this.life++;
+    this.current = "";
+    this.resort = true;
+    this.gone.clear();
+    this.back.clear();
+    this.seen.clear();
+    this.set({ ...EMPTY, filters: NO_FILTERS, error: undefined });
   }
 }

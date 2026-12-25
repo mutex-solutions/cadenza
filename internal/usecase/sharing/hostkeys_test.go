@@ -74,7 +74,7 @@ func TestSuspensionStopsHostKeysAndPages(t *testing.T) {
 	k, err := f.Sharing.AuthenticateHostKey(ctx, out.Key)
 	must(t, err)
 	c := &sharing.Copy{ID: "c_susp", Owner: f.bao, Slug: "susp-slug", Audience: sharingdomain.AudiencePublic,
-		Content:   sharing.CopyContent{Title: "Plan", Kind: "post", Author: "Bao", Version: 1, Post: library.PostView{Attachments: []library.AttachmentView{}}},
+		Content:   sharing.CopyContent{Title: "Plan", Kind: "post", Version: 1, Post: library.PostView{Attachments: []library.AttachmentView{}}},
 		Origin:    sharing.CopyOrigin{Source: "https://home.test", ArtifactID: "t_1", Version: 1},
 		CreatedAt: f.Clock.Now(), UpdatedAt: f.Clock.Now()}
 	must(t, f.Store.Sharing().CreateCopy(ctx, c))
@@ -94,4 +94,29 @@ func TestSuspensionStopsHostKeysAndPages(t *testing.T) {
 	if _, err := f.Sharing.PublicCopy(ctx, c.Slug); err != nil {
 		t.Fatalf("the page comes back after the suspension is lifted: %v", err)
 	}
+}
+
+// Another server's name is counted in characters, as the refusal says, and a
+// name longer than a key's label still connects: only the label is cut.
+func TestAnotherServersNameIsCountedInCharacters(t *testing.T) {
+	f := setup(t)
+	for _, n := range []int{80, 81, 120} {
+		name := strings.Repeat("ế", n)
+		req, err := f.Sharing.RequestConnection(ctx, name, "192.0.2.1", false)
+		must(t, err)
+		waiting, err := f.Sharing.PendingConnectionByCode(ctx, req.Code)
+		must(t, err)
+		approved, err := f.Sharing.ApproveConnection(ctx, f.ana, "ana@acme.dev", req.Code)
+		if err != nil || waiting.Name != name || approved != name {
+			t.Fatalf("a name of %d characters: asked as %q, approved as %q: %v", n, waiting.Name, approved, err)
+		}
+		poll, err := f.Sharing.PollConnection(ctx, req.ID, req.Secret)
+		must(t, err)
+		k, err := f.Sharing.AuthenticateHostKey(ctx, poll.Token)
+		if err != nil || poll.Status != sharing.ConnConnected || k.Label != strings.Repeat("ế", 80) {
+			t.Fatalf("a name of %d characters: %s, key %+v: %v", n, poll.Status, k, err)
+		}
+	}
+	_, err := f.Sharing.RequestConnection(ctx, strings.Repeat("ế", 121), "192.0.2.1", false)
+	wantKind(t, err, kernel.KindInvalid, "a name of 121 characters")
 }

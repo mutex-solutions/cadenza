@@ -1,6 +1,10 @@
 package account_test
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -244,6 +248,33 @@ func TestReportsAboutAnAdminGoToTheOthers(t *testing.T) {
 	must(t, e.Accounts.ResolveReport(ctx, owner, id, dismiss))
 }
 
+// Opening a closed report never changes who handled it, nor shows its
+// snapshot to another admin.
+func TestClosedReportStaysWithItsHandler(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	id, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: owner, TargetRef: "c_1", Snapshot: "text"})
+	must(t, err)
+	_, err = e.Accounts.OpenReport(ctx, owner, id)
+	must(t, err)
+	must(t, e.Accounts.ResolveReport(ctx, owner, id, account.ReportResolveInput{Action: account.ReportDismissed}))
+
+	mai, _ := e.Member(t, "mai@acme.dev", account.RoleAdmin)
+	view, err := e.Accounts.OpenReport(ctx, mai, id)
+	wantKind(t, err, kernel.KindForbidden, "a later admin opening a closed report")
+	if !strings.Contains(err.Error(), "another admin closed this report") {
+		t.Errorf("a closed report says: %v", err)
+	}
+	if view.Snapshot != "" {
+		t.Errorf("the later admin sees the snapshot %q", view.Snapshot)
+	}
+	list, err := e.Accounts.Reports(ctx)
+	must(t, err)
+	if by := list.Reports[0].HandledBy; by == "mai@acme.dev" {
+		t.Errorf("the closed report is now handled by %s", by)
+	}
+}
+
 // Only the owner makes admins: an admin can invite members, not admins, and
 // can't cancel an admin's invite (as changeOther keeps admins' accounts the owner's).
 func TestOnlyTheOwnerInvitesAdmins(t *testing.T) {
@@ -275,5 +306,34 @@ func TestInviteLeavesPendingOnceThePersonJoined(t *testing.T) {
 	must(t, err)
 	if len(list.Invites) != 1 || list.Invites[0].Email != "bao@acme.dev" {
 		t.Fatalf("pending invites after mai joined: %+v", list.Invites)
+	}
+}
+
+// brokenMailer is a mail server that refuses every message.
+type brokenMailer struct{}
+
+func (brokenMailer) Enabled() bool { return true }
+
+func (brokenMailer) Send(context.Context, account.Mail) error {
+	return errors.New("the mail server refused the sign-in")
+}
+
+// An invite whose email fails stands, says it was not emailed, and leaves the
+// reason in the log, without the address, for the operator.
+func TestAnInviteEmailThatFailsIsLogged(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	var logged bytes.Buffer
+	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Mailer: brokenMailer{}, Clock: e.Clock,
+		Config: account.Config{PublicURL: e.BaseURL}, Log: slog.New(slog.NewTextHandler(&logged, nil))})
+	svc.UseInviteSignIn(func(context.Context) (bool, error) { return true, nil })
+	must(t, svc.Load(ctx))
+	out, err := svc.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
+	must(t, err)
+	if out.Emailed || out.Link == "" {
+		t.Fatalf("invite = %+v", out)
+	}
+	if l := logged.String(); !strings.Contains(l, "the mail server refused the sign-in") || strings.Contains(l, "mai@acme.dev") {
+		t.Fatalf("log = %q", l)
 	}
 }

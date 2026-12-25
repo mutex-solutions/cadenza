@@ -41,7 +41,7 @@ func TestInboxWithoutPerAnswerReads(t *testing.T) {
 	_, err = f.Library.Answer(ctx, f.owner, other.QuestionID, library.AnswerInput{Text: "yes"})
 	mustOK(t, err)
 	store := &inboxStore{Store: f.Store.Library()}
-	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus})
+	s := library.NewService(library.Deps{Store: store, Publisher: f.Bus, Clock: f.Clock})
 	got, err := s.Responses(ctx, f.a)
 	mustOK(t, err)
 	if len(got.Items) != 2 || !got.Items[0].Correction || got.Items[0].Question != "Postgres?" ||

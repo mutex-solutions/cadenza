@@ -1,10 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RECENT_KEY, parseRecent, serializeRecent, type RecentEntry } from "@cadenza/app-state";
 import { ToastView } from "@cadenza/ui-web";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { browserRecent } from "../../app/recent.ts";
 import LibraryPage from "./LibraryPage.tsx";
+import { loadLate } from "./lazy.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 
 const shared = libItem("sh1", {
@@ -49,6 +50,8 @@ function page() {
   return made;
 }
 
+// A test here presses the menus at once.
+beforeAll(async () => void (await loadLate()));
 beforeEach(() => history.replaceState(null, "", "/"));
 
 describe("new marks", () => {
@@ -103,7 +106,7 @@ describe("Recently viewed", () => {
       await services.library.reload();
       services.recent.show(true);
     });
-    const row = within(screen.getByRole("region", { name: "Recently viewed" })).getByRole("link", { name: /^Checkout redesign/ });
+    const row = within(await screen.findByRole("region", { name: "Recently viewed" })).getByRole("link", { name: /^Checkout redesign/ });
     expect(row.getAttribute("aria-label")).toMatch(/, new activity$/);
     expect(row.querySelector(".new-dot")?.getAttribute("title")).toBe("new activity");
   });
@@ -113,7 +116,7 @@ describe("Recently viewed", () => {
     page();
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(screen.getByRole("button", { name: "Recently viewed, 2" }));
-    const list = screen.getByRole("region", { name: "Recently viewed" });
+    const list = await screen.findByRole("region", { name: "Recently viewed" });
     const rows = within(list).getAllByRole("link");
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
       "Checkout redesign, Artifact · Home, opened 1h ago, changed since you opened it",
@@ -132,7 +135,7 @@ describe("Recently viewed", () => {
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     act(() => services.recent.show(true));
     fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "release" } });
-    const list = screen.getByRole("region", { name: "Recently viewed" });
+    const list = await screen.findByRole("region", { name: "Recently viewed" });
     await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(1));
     fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "zzz" } });
     expect(await within(list).findByText("Nothing you opened matches “zzz”.")).toBeTruthy();
@@ -145,7 +148,7 @@ describe("Recently viewed", () => {
     page();
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(screen.getByRole("button", { name: /^Recently viewed/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove Release notes from Recently viewed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Release notes from Recently viewed" }));
     await waitFor(() => expect(parseRecent(localStorage.getItem(RECENT_KEY)).map((e) => e.url)).toEqual([t1.url]));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getAllByRole("button", { name: /from Recently viewed$/ })).toHaveLength(2);
@@ -160,7 +163,7 @@ describe("Recently viewed", () => {
     renderWith(<Sidebar />, services);
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(screen.getByRole("button", { name: "Recently viewed, 1" }));
-    expect(screen.getByRole("region", { name: "Recently viewed" }).className).toContain("compact");
+    expect((await screen.findByRole("region", { name: "Recently viewed" })).className).toContain("compact");
     expect(screen.queryByText("Public link · cadenza.mutex.solutions")).toBeNull();
   });
 

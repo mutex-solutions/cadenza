@@ -18,6 +18,7 @@ func exportWithSettings(t *testing.T) []byte {
 	must(t, err)
 	_, err = src.Library.SetRetention(ctx, owner, 30)
 	must(t, err)
+	must(t, src.Files.SetKeepSharp(ctx, owner, true))
 	var buf bytes.Buffer
 	must(t, src.Accounts.Export(ctx, owner, &buf))
 	return buf.Bytes()
@@ -42,8 +43,10 @@ func wantSettingsKept(t *testing.T, e *testkit.Env, owner kernel.OwnerID) {
 	must(t, err)
 	ret, err := e.Library.Retention(ctx, owner)
 	must(t, err)
-	if lvl.Level != 3 || ret.ArchivedDays != 90 {
-		t.Fatalf("a refused import changed the settings: level %d, retention %d", lvl.Level, ret.ArchivedDays)
+	sharp, err := e.Files.KeepSharp(ctx, owner)
+	must(t, err)
+	if lvl.Level != 3 || ret.ArchivedDays != 90 || sharp {
+		t.Fatalf("a refused import changed the settings: level %d, retention %d, sharp %v", lvl.Level, ret.ArchivedDays, sharp)
 	}
 }
 
@@ -54,8 +57,9 @@ func TestImportSetsTheExportsSettings(t *testing.T) {
 	must(t, err)
 	lvl, _ := e.Permission.Settings(ctx, owner)
 	ret, _ := e.Library.Retention(ctx, owner)
-	if lvl.Level != 1 || ret.ArchivedDays != 30 {
-		t.Fatalf("imported settings: level %d, retention %d", lvl.Level, ret.ArchivedDays)
+	sharp, _ := e.Files.KeepSharp(ctx, owner)
+	if lvl.Level != 1 || ret.ArchivedDays != 30 || !sharp {
+		t.Fatalf("imported settings: level %d, retention %d, sharp %v", lvl.Level, ret.ArchivedDays, sharp)
 	}
 }
 
@@ -100,6 +104,8 @@ func TestImportRefusesSettingsASettingsChangeWould(t *testing.T) {
 	wantKind(t, importInto(t, e, owner, oneDay), kernel.KindInvalid, "a one-day retention")
 	noLevel := editJSONL(t, file, "access_levels", func(r map[string]any) { r["level"] = 9 })
 	wantKind(t, importInto(t, e, owner, noLevel), kernel.KindInvalid, "access level 9")
+	halfSharp := editJSONL(t, file, "picture_settings", func(r map[string]any) { r["sharp"] = 2 })
+	wantKind(t, importInto(t, e, owner, halfSharp), kernel.KindInvalid, "a picture choice that doesn't exist")
 	notNumber := editJSONL(t, file, "access_levels", func(r map[string]any) { r["level"] = "1" })
 	wantKind(t, importInto(t, e, owner, notNumber), kernel.KindInvalid, "a level that is not a number")
 	wantSettingsKept(t, e, owner)

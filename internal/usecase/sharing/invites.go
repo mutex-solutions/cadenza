@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -37,16 +38,38 @@ func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (*acco
 	return s.inviteMail(from, email, token), nil
 }
 
-// inviteMail is the invite email. It never carries the title or content.
+// inviteMail is the invite email. It never carries the title or content, and
+// it opens with the server's own words: the sender is named by handle, which
+// holds no spaces, and their name follows on a line of its own.
 func (s *Service) inviteMail(from sharingdomain.Profile, to, token string) *account.Mail {
-	who := from.Label()
+	who := "Someone on " + s.server()
 	if from.Handle != "" {
-		who += " (@" + from.Handle + " on " + s.server() + ")"
+		who = "@" + from.Handle + " on " + s.server()
 	}
-	text := fmt.Sprintf("%s shared something with you on Cadenza.\n\nSign up to see it: %s/invites/%s\n\n"+
+	text := who + " shared something with you on Cadenza.\n"
+	if name := mailName(from); name != "" {
+		text += "Name on their profile: " + name + "\n"
+	}
+	text += fmt.Sprintf("\nSign up to see it: %s/invites/%s\n\n"+
 		"The invite expires in %d days.\n\nDon't want invites? Stop all invites to this address: %s/invites/stop?token=%s\n",
-		who, s.d.BaseURL, token, sharingdomain.InviteDays, s.d.BaseURL, token)
+		s.d.BaseURL, token, sharingdomain.InviteDays, s.d.BaseURL, token)
 	return &account.Mail{To: to, Subject: who + " shared something with you", Text: text}
+}
+
+// linkLike is text a mail program may turn into a link: an address with a
+// scheme or "www.", a domain, or an email address. A domain can have accents
+// or unseen characters around its dot, and the full stops of Chinese and
+// Japanese count as one.
+var linkLike = regexp.MustCompile(`(?i)://|www\.|@|[\pL\pN][\pM\p{Cf}]*[.\x{3002}\x{FF0E}\x{FF61}]\p{Cf}*[\pL\pN]`)
+
+// mailName is the sender's name as an email to a stranger may show it: none
+// when it could become a link there.
+func mailName(from sharingdomain.Profile) string {
+	name := kernel.CleanName(from.Name)
+	if linkLike.MatchString(name) {
+		return ""
+	}
+	return name
 }
 
 // sendMail sends an invite email after its transaction committed. A failure

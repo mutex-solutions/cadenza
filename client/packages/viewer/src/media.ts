@@ -190,6 +190,8 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
           frame.setAttribute("src", ctx.opts.pageFrame);
         } else frame.setAttribute("srcdoc", sandboxSrcdoc(html));
         loading.replaceWith(frame);
+        const note = ctx.opts.pageNote?.(html);
+        if (note) box.append(h(ctx.doc, "p", { class: "cz-note", text: note }));
       })
       .catch(() => {
         loading.className = "cz-unavailable";

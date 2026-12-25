@@ -105,11 +105,13 @@ func (s *Service) DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id s
 	})
 }
 
-// deleteIfArchived is Delete for retention: only if the artifact is still
-// archived when the transaction reads it.
-func (s *Service) deleteIfArchived(ctx context.Context, owner kernel.OwnerID, id string) error {
-	_, err := s.remove(ctx, owner, id, func(_ Repo, t *Thread) (bool, error) { return t.Archived(), nil })
-	return err
+// deleteIfArchivedBefore is Delete for retention: only if the artifact is
+// archived, and last changed at or before before, when the transaction reads
+// it. It reports whether it deleted.
+func (s *Service) deleteIfArchivedBefore(ctx context.Context, owner kernel.OwnerID, id string, before time.Time) (bool, error) {
+	return s.remove(ctx, owner, id, func(_ Repo, t *Thread) (bool, error) {
+		return t.Archived() && !t.UpdatedAt.After(before), nil
+	})
 }
 
 // remove deletes the artifact if ok says so of it as read in the

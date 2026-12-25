@@ -3,9 +3,11 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -48,8 +50,15 @@ func TestHumanOutputHasNoControlCharacters(t *testing.T) {
 		t.Fatalf("exit %d: %q", failed.code, failed.errOut.String())
 	}
 	var out struct{ Artifacts []struct{ Title string } }
-	if err := json.Unmarshal(f.run("", "list", "--json").out.Bytes(), &out); err != nil || out.Artifacts[0].Title != "A\x1b]0;x\x07\x7f\u009bB\tC" {
+	listed := f.run("", "list", "--json").out.Bytes()
+	if err := json.Unmarshal(listed, &out); err != nil || out.Artifacts[0].Title != "A\x1b]0;x\x07\x7f\u009bB\tC" {
 		t.Fatalf("JSON output must keep the text: %+v %v", out, err)
+	}
+	refused := f.run("", "templates").errOut.Bytes()
+	for _, b := range [][]byte{listed, refused} {
+		if strings.ContainsFunc(string(b), func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) || !bytes.Contains(b, []byte(`\u009b`)) {
+			t.Fatalf("JSON output with a control character as it is: %q", b)
+		}
 	}
 }
 
@@ -179,5 +188,15 @@ func TestHumanAttachments(t *testing.T) {
 `
 	if !strings.Contains(b.String(), want) || strings.Contains(b.String(), "{") {
 		t.Fatalf("got\n%swant\n%s", b.String(), want)
+	}
+}
+
+// An answer's file is named by its sender; the warning about it is plain text.
+func TestTheWarningAboutAnAnswersFilesIsPlainText(t *testing.T) {
+	var stderr bytes.Buffer
+	a := &App{Stderr: &stderr}
+	a.warnResponseSave(errors.New("download a\x1b[2K.webp: read-only file system"))
+	if got := stderr.String(); !strings.Contains(got, "download a\ufffd[2K.webp") || strings.ContainsRune(got, 0x1b) {
+		t.Fatalf("%q", got)
 	}
 }

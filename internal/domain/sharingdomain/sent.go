@@ -25,7 +25,16 @@ type Sent struct {
 	Recipient kernel.OwnerID
 	Version   int
 	Sync      string
+	// SyncSet: the owner chose whether the copy keeps up to date, so no
+	// agent changes that.
+	SyncSet bool
+	// SentBy is the agent that made or asked for the copy, on the computer
+	// MachineID. Only the owner ever sees either.
 	SentBy    string
+	MachineID string
+	// TakenDown is what the source last said of a public copy it holds: an
+	// admin there took it down after a report.
+	TakenDown bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	RemovedAt *time.Time
@@ -55,6 +64,20 @@ func (s *Sent) SetSync(on bool) {
 	}
 }
 
+// PublicOn reports whether the copy is a public link on a host.
+func (s *Sent) PublicOn(hostID string) bool {
+	return s.Audience == AudiencePublic && s.HostID == hostID
+}
+
+// ByAgent reports whether an agent made or asked for the copy.
+func (s *Sent) ByAgent() bool { return s.SentBy != "" }
+
+// Shows reports whether the copy already is what an agent asks for: it holds
+// version, or will soon, and it keeps up to date if that is asked.
+func (s *Sent) Shows(version int, sync bool) bool {
+	return s.Sync == SyncAuto || !sync && s.Version >= version
+}
+
 // Updated records that the copy now holds version v.
 func (s *Sent) Updated(v int, title string, now time.Time) {
 	s.Version, s.Title, s.UpdatedAt = v, title, now
@@ -71,9 +94,13 @@ func (s *Sent) Remove(now time.Time) {
 // Removed reports whether the copy was removed.
 func (s *Sent) Removed() bool { return s.RemovedAt != nil }
 
+// Unfinished reports whether the copy was sent to a source whose answer
+// never arrived: it may be there or not, until it is sent again or removed.
+func (s *Sent) Unfinished() bool { return s.HostID != "" && s.RemoteID == "" && !s.Removed() }
+
 // Due reports whether Keep up to date must push a newer version.
 func (s *Sent) Due(latest int) bool {
-	return !s.Removed() && s.Sync == SyncAuto && latest > s.Version
+	return !s.Removed() && !s.Unfinished() && s.Sync == SyncAuto && latest > s.Version
 }
 
 // Behind is how many versions the copy is behind latest.
@@ -100,6 +127,10 @@ func (s *Sent) State(seen Seen) string {
 	switch {
 	case s.Removed():
 		return CopyRemoved
+	case s.Unfinished():
+		return CopyUnconfirmed
+	case s.Audience == AudiencePublic && s.TakenDown:
+		return CopyTakenDown
 	case s.Audience == AudiencePublic:
 		return CopyPublic
 	case seen.Invited:

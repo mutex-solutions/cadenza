@@ -53,7 +53,8 @@ type Retention interface {
 	// RetentionPolicies lists the owners who delete archived artifacts.
 	RetentionPolicies(ctx context.Context) ([]RetentionPolicy, error)
 	// ArchivedBefore lists the owner's artifacts archived (last changed) at
-	// or before before, oldest first.
+	// or before before, oldest first. One an agent archived counts from when
+	// the owner saw it in Archived, and not before.
 	ArchivedBefore(ctx context.Context, owner kernel.OwnerID, before time.Time, limit int) ([]string, error)
 	// DueDeletions lists artifacts deleted at or before before, oldest first.
 	DueDeletions(ctx context.Context, before time.Time, limit int) ([]DeletedRef, error)
@@ -69,14 +70,18 @@ type Retention interface {
 	// means another change is using one of the files right now.
 	PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string, content ContentFiles) ([]string, error)
 	// PendingFiles lists files nobody has whose bytes still need deleting, in
-	// the order of their hashes, at most limit.
-	PendingFiles(ctx context.Context, limit int) ([]string, error)
+	// the order of their hashes, starting after the hash after, at most limit.
+	PendingFiles(ctx context.Context, after string, limit int) ([]string, error)
 }
 
 // Retention is how long the owner keeps archived artifacts.
 func (s *Service) Retention(ctx context.Context, owner kernel.OwnerID) (RetentionSetting, error) {
 	days, err := s.store.GetRetention(ctx, owner)
-	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays}, err
+	if err != nil {
+		return RetentionSetting{}, err
+	}
+	others, err := s.store.AgentsArchiveOthers(ctx, owner)
+	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays, AgentsArchiveOthers: others}, err
 }
 
 // SetRetention sets how long archived artifacts are kept.
@@ -87,7 +92,7 @@ func (s *Service) SetRetention(ctx context.Context, owner kernel.OwnerID, days i
 	if err := s.store.SetRetention(ctx, owner, days, s.clock.Now()); err != nil {
 		return RetentionSetting{}, err
 	}
-	return RetentionSetting{ArchivedDays: days, GraceDays: DeleteGraceDays}, nil
+	return s.Retention(ctx, owner)
 }
 
 // SweepResult is what one sweep did.
@@ -117,13 +122,14 @@ func (s *Service) expireArchived(ctx context.Context) (int, error) {
 	var errs []error
 	now := s.clock.Now()
 	for _, p := range policies {
-		ids, err := s.store.ArchivedBefore(ctx, p.Owner, now.Add(-time.Duration(p.ArchivedDays)*24*time.Hour), sweepBatch)
+		before := now.Add(-time.Duration(p.ArchivedDays) * 24 * time.Hour)
+		ids, err := s.store.ArchivedBefore(ctx, p.Owner, before, sweepBatch)
 		if err != nil {
 			return n, errors.Join(append(errs, err)...)
 		}
 		for _, id := range ids {
-			// Deleted meanwhile, or unarchived: nothing to do.
-			err := s.deleteIfArchived(ctx, p.Owner, id)
+			// Deleted meanwhile, unarchived or archived again: nothing to do.
+			deleted, err := s.deleteIfArchivedBefore(ctx, p.Owner, id, before)
 			if ctx.Err() != nil {
 				return n, errors.Join(append(errs, err)...)
 			}
@@ -132,7 +138,9 @@ func (s *Service) expireArchived(ctx context.Context) (int, error) {
 				errs = append(errs, fmt.Errorf("delete %s: %w", id, err))
 				continue
 			}
-			n++
+			if deleted {
+				n++
+			}
 		}
 	}
 	return n, errors.Join(errs...)
@@ -188,7 +196,8 @@ func (s *Service) purge(ctx context.Context, d DeletedRef, before time.Time, con
 	if err != nil {
 		return false, err
 	}
-	return done, s.dropPending(ctx, unused)
+	_, err = s.dropPending(ctx, unused)
+	return done, err
 }
 
 // filesInContent is Retention.FilesInContent for each owner with something
@@ -212,14 +221,27 @@ func (s *Service) filesInContent(ctx context.Context, due []DeletedRef) (map[ker
 	return out, errs
 }
 
-// retryPending drains clean batches and leaves any failed batch for the next sweep.
+// retryPending deletes the pending files batch by batch until one fails. The
+// next sweep goes on after the last file tried, so files that keep failing
+// never keep the others waiting, and starts again from the first at the end.
 func (s *Service) retryPending(ctx context.Context) error {
+	after, _ := s.pendingAfter.Load().(string)
+	defer func() { s.pendingAfter.Store(after) }()
+	wrapped := after == ""
 	for ctx.Err() == nil {
-		shas, err := s.store.PendingFiles(ctx, sweepBatch)
-		if err != nil || len(shas) == 0 {
+		shas, err := s.store.PendingFiles(ctx, after, sweepBatch)
+		if err != nil {
 			return err
 		}
-		if err := s.dropPending(ctx, shas); err != nil {
+		if len(shas) == 0 {
+			after = ""
+			if wrapped {
+				return nil
+			}
+			wrapped = true
+			continue
+		}
+		if after, err = s.dropPending(ctx, shas); err != nil {
 			return err
 		}
 	}
@@ -227,12 +249,14 @@ func (s *Service) retryPending(ctx context.Context) error {
 }
 
 // dropPending continues after one timeout so a single bad file cannot block
-// the batch. A second timeout stops it; unconfirmed marks stay pending.
-func (s *Service) dropPending(ctx context.Context, shas []string) error {
+// the batch. A second timeout stops it; unconfirmed marks stay pending. last
+// is the last file it tried.
+func (s *Service) dropPending(ctx context.Context, shas []string) (last string, err error) {
 	const timeoutLimit = 2
 	timeouts := 0
 	var errs []error
 	for _, sha := range shas {
+		last = sha
 		err := s.files.DropUnused(ctx, []string{sha})
 		if err != nil {
 			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
@@ -245,5 +269,5 @@ func (s *Service) dropPending(ctx context.Context, shas []string) error {
 			break
 		}
 	}
-	return errors.Join(errs...)
+	return last, errors.Join(errs...)
 }

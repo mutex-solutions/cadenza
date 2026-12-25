@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -40,6 +41,19 @@ func TestMetricsShowSignupsEmailsAndStorage(t *testing.T) {
 	}
 	if strings.Contains(body, "acme.dev") || strings.Contains(body, string(a.ID)) {
 		t.Error("metrics name an account")
+	}
+}
+
+// Without a mail server the email counter is there and stays 0, so an
+// alert's rule finds its series.
+func TestMetricsShowEmailsWithoutAMailServer(t *testing.T) {
+	_, srv := opsServer(t, io.Discard)
+	_, body := fetch(t, srv.URL+"/metrics", "Authorization", "Bearer "+metricsToken)
+	for _, want := range []string{"cadenza_accounts 0", "cadenza_stored_bytes 0", `cadenza_emails_total{result="sent"} 0`,
+		`cadenza_emails_total{result="failed"} 0`} {
+		if !strings.Contains(body, "\n"+want+"\n") {
+			t.Errorf("metrics lack %s", want)
+		}
 	}
 }
 

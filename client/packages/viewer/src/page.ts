@@ -1,7 +1,19 @@
-import { RECENT_KEY, linkOpened, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
+import { RECENT_KEY, linkOpened, pagesOf, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
+import { pagesInAddress } from "./address.ts";
 import type { AttachmentView, PostViewer, ViewerOptions } from "./types.ts";
 
 type RenderPost = (container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions) => PostViewer;
+
+const RUNS = /^(|module|(text|application)\/(x-)?(java|ecma)script)$/i;
+
+/** Whether a webpage has scripts that run in the app, which loads none from elsewhere. */
+function hasScripts(html: string): boolean {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return (
+    [...doc.querySelectorAll("script:not([src])")].some((s) => RUNS.test(s.getAttribute("type")?.trim() ?? "") && s.textContent?.trim()) ||
+    [...doc.querySelectorAll("*")].some((el) => el.getAttributeNames().some((name) => name.startsWith("on") && name in el))
+  );
+}
 
 /**
  * Draws a copy's page (/p/ and /s/) with the app's viewer and returns whether it drew. The server's script-free
@@ -15,9 +27,15 @@ export function bootPage(doc: Document, renderPost: RenderPost): boolean {
     const attachments = JSON.parse(data.textContent || "[]") as AttachmentView[];
     if (!Array.isArray(attachments) || attachments.length === 0) return false;
     const base = box.dataset.base ?? "";
-    renderPost(box, attachments, {
+    const first = attachments.map((a) => pagesOf(a.data)[0]?.id).find(Boolean);
+    // A copy holds every page; its address can name one of them.
+    const pages = first ? pagesInAddress({ first, viewer: () => viewer, missing: "Page not in this copy." }) : undefined;
+    const viewer: PostViewer = renderPost(box, attachments, {
       resolveFile: (sha) => Promise.resolve(`${base}/files/${encodeURIComponent(sha)}`),
       document: doc,
+      // This page's policy keeps a webpage's scripts from running.
+      pageNote: (html) => (hasScripts(html) ? "Parts of this page work only in Cadenza." : undefined),
+      ...(pages ? { pages: pages.host } : {}),
     });
   } catch {
     box.replaceChildren();
@@ -36,9 +54,10 @@ interface Stream {
 
 /**
  * Follows changes to a copy sent to the signed-in reader (/s/), so the page drops its content as soon as the
- * sender takes it back. Null on a page with nothing to follow.
+ * sender takes it back, and is loaded again when an admin takes it or one of its files down. Null on a page with
+ * nothing to follow.
  */
-export function watchPage(doc: Document, open: (url: string) => Stream): Stream | null {
+export function watchPage(doc: Document, open: (url: string) => Stream, reload: () => void): Stream | null {
   const box = doc.getElementById("cz-view");
   const copy = box?.dataset.copy;
   if (!box || !copy) return null;
@@ -50,9 +69,12 @@ export function watchPage(doc: Document, open: (url: string) => Stream): Stream 
     } catch {
       return;
     }
-    if (ev.kind !== "copy.taken_back" || ev.ref !== copy) return;
+    if (ev.ref !== copy || (ev.kind !== "copy.taken_back" && ev.kind !== "shared.changed")) return;
     stream.close();
-    takenBack(doc);
+    if (ev.kind === "copy.taken_back") return takenBack(doc);
+    // Not left on the screen while the page loads, or when it can't.
+    doc.querySelector("main")?.replaceChildren();
+    reload();
   });
   return stream;
 }

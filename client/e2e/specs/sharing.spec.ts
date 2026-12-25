@@ -50,7 +50,9 @@ guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async 
   const agents = page.getByRole("switch", { name: /Agents may publish to/ }).first();
   const was = await agents.isChecked();
   await agents.click();
+  // The switch moves once the server has saved it; a reload before that would cut the save off.
+  await expect(agents).toBeChecked({ checked: !was });
   await page.reload();
-  await expect(page.getByRole("switch", { name: /Agents may publish to/ }).first()).toBeChecked({ checked: !was });
+  await expect(agents).toBeChecked({ checked: !was });
   await expect(page.getByRole("switch", { name: "Keep new public copies up to date" })).toBeVisible();
 });

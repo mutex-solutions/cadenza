@@ -15,6 +15,7 @@ export interface AccessRequest {
   session_id: string;
   machine_id: string;
   reason?: string;
+  wants: string;
   status: string;
   created_at: number;
   expires_at: number;
@@ -28,6 +29,7 @@ export interface AccessRequestList {
 export interface AccessSettings {
   level: number;
   new_readers: number;
+  agents_edit: string;
 }
 
 export interface Account {
@@ -96,6 +98,26 @@ export interface AgentHostList {
   hosts: AgentHost[];
 }
 
+export interface AgentPublishing {
+  on: boolean;
+  notice: boolean;
+  hosts: AgentPublishingHost[];
+}
+
+export interface AgentPublishingHost {
+  id: string;
+  name: string;
+  url: string;
+  agents_may_publish: boolean;
+}
+
+export interface AgentRef {
+  session_id: string;
+  agent?: string;
+  machine?: string;
+  ended?: boolean;
+}
+
 export interface AgentReplyInput {
   /** your answer to the owner's comment, e.g. fixed in round 2 */
   text: string;
@@ -112,7 +134,13 @@ export interface AgentShareInput {
 export interface AgentShareOutput {
   status: string;
   link?: string;
+  sync?: boolean;
   request_id?: string;
+  note?: string;
+}
+
+export interface AgentsEditInput {
+  agents_edit: string;
 }
 
 export interface AnswerInput {
@@ -124,6 +152,10 @@ export interface AnswerInput {
   files?: FileRef[];
   artifacts?: string[];
   again?: boolean;
+  decision?: string;
+  note?: string;
+  skip?: boolean;
+  session_id?: string;
 }
 
 export interface AppCodeInput {
@@ -151,6 +183,20 @@ export interface AppTokenOutput {
   refresh_token: string;
 }
 
+export interface ArchivedBy {
+  agent: string;
+  at: number;
+}
+
+export interface ArchivedRow {
+  id: string;
+  at: number;
+}
+
+export interface ArchivedSeenInput {
+  rows: ArchivedRow[];
+}
+
 export interface ArtifactAccess {
   artifact_id: string;
   rule: string;
@@ -158,6 +204,8 @@ export interface ArtifactAccess {
   hidden: boolean;
   grants: Grant[];
   readers: number;
+  maker?: AgentRef;
+  editors: Editor[];
 }
 
 export interface ArtifactAccessInput {
@@ -170,6 +218,8 @@ export interface ArtifactContent {
   artifact: ArtifactEntry;
   version: number;
   posts: PostView[];
+  can_edit?: boolean;
+  decisions?: Decision[];
 }
 
 export interface ArtifactEntry {
@@ -224,12 +274,25 @@ export interface AskInput {
   if_yes?: string;
   /** what you do if your human asks for changes or says no */
   if_no?: string;
+  /** the part of the post the question comes after; needs post_id */
+  at?: string;
+  /** the choice you recommend; it is marked, never picked */
+  recommend?: string;
+  /** one sentence on why you recommend or propose it */
+  reason?: string;
+  /** what you propose, markdown; your human approves, changes or rejects it */
+  proposal?: string;
+  /** your own id for this item; it comes back with the answer */
+  key?: string;
+  /** a heading questions that belong together share */
+  group?: string;
 }
 
 export interface AskOutput {
   question: string;
   thread: string;
   url: string;
+  warnings?: string[];
 }
 
 export interface Attachment {
@@ -309,7 +372,6 @@ export interface ConnectionStartInput {
 export interface CopyContent {
   title: string;
   kind: string;
-  author: string;
   version: number;
   summary?: string;
   post: PostView;
@@ -319,7 +381,6 @@ export interface CopyOrigin {
   source: string;
   artifact_id: string;
   version: number;
-  author: string;
   at: number;
 }
 
@@ -360,6 +421,24 @@ export interface DecideInput {
 export interface DecideReportInput {
   action: string;
   note?: string;
+}
+
+export interface Decision {
+  id: string;
+  kind: string;
+  question?: string;
+  choice?: string;
+  text?: string;
+  verdict?: string;
+  decision?: string;
+  note?: string;
+  skipped?: boolean;
+  post_id?: string;
+  version?: number;
+  for_agent?: string;
+  for_machine?: string;
+  mine?: boolean;
+  created_at: number;
 }
 
 export interface DeleteArtifactOutput {
@@ -437,6 +516,12 @@ export interface DoneInput {
   summary?: string;
 }
 
+export interface DoneOutput {
+  ok: boolean;
+  thread?: string;
+  title?: string;
+}
+
 export interface Draft {
   id: string;
   artifact_id?: string;
@@ -483,6 +568,14 @@ export interface DraftSummary {
   client_name?: string;
 }
 
+export interface Editor {
+  session_id: string;
+  agent?: string;
+  machine?: string;
+  ended?: boolean;
+  by: string;
+}
+
 export interface EmailAddressInput {
   email: string;
 }
@@ -523,6 +616,7 @@ export interface ErrorBody {
   fix?: string;
   request_id?: string;
   artifact_id?: string;
+  reason?: string;
   retry_after?: number;
 }
 
@@ -605,12 +699,18 @@ export interface Grant {
   request_id?: string;
   reply_id?: string;
   created_at: number;
+  can_edit: boolean;
+}
+
+export interface GrantEditInput {
+  can_edit: boolean;
 }
 
 export interface GrantInput {
   artifact_id: string;
   scope: string;
   subject_id: string;
+  can_edit?: boolean;
 }
 
 export interface GrantList {
@@ -658,9 +758,9 @@ export interface ImportQuery {
 }
 
 export interface IncomingCopy {
+  id?: string;
   audience: string;
   to?: string;
-  sent_by?: string;
   content: CopyContent;
   origin: CopyOrigin;
 }
@@ -753,6 +853,7 @@ export interface LibraryPage {
   next?: string;
   counts?: LibraryCounts;
   as_of: number;
+  sessions?: LibrarySessionCount[];
 }
 
 export interface LibraryQuery {
@@ -766,6 +867,7 @@ export interface LibraryQuery {
   session?: string;
   also?: string;
   archived?: boolean;
+  sessions?: boolean;
 }
 
 export interface LibraryRowAccess {
@@ -787,6 +889,8 @@ export interface LibraryRowExtras {
   wants_read?: string;
   wants_publish?: string;
   wants_ok?: boolean;
+  archived_by?: ArchivedBy;
+  asked_by?: string;
 }
 
 export interface LibraryRowFiles {
@@ -800,6 +904,13 @@ export interface LibraryRowFiles {
 export interface LibraryRowPublished {
   agent: string;
   at: number;
+}
+
+export interface LibrarySessionCount {
+  id: string;
+  total: number;
+  unread: number;
+  needs_you: number;
 }
 
 export interface LinkQuery {
@@ -837,6 +948,14 @@ export interface Machine {
 
 export interface MachineList {
   machines: Machine[];
+}
+
+export interface MadeBy {
+  kind: string;
+  session_id?: string;
+  agent?: string;
+  machine?: string;
+  ended?: boolean;
 }
 
 export interface MakeTemplateInput {
@@ -921,11 +1040,13 @@ export interface OpenFileOutput {
 
 export interface OpenRequestInput {
   reason?: string;
+  edit?: boolean;
 }
 
 export interface OpenRequestOutput {
   status: string;
   request_id?: string;
+  wants?: string;
 }
 
 export interface PairApproveInput {
@@ -1047,6 +1168,44 @@ export interface PersonPage {
   blocked: boolean;
 }
 
+export interface Pictures {
+  keep_sharp: boolean;
+}
+
+export interface Place {
+  attachment: number;
+  page?: string;
+  block?: string;
+}
+
+export interface PostAnswer {
+  question: string;
+  key?: string;
+  n?: number;
+  status: string;
+  answer?: Response;
+  history?: boolean;
+}
+
+export interface PostAnswers {
+  post: string;
+  thread: string;
+  status: string;
+  open: number;
+  items: PostAnswer[];
+}
+
+export interface PostQuestion {
+  key?: string;
+  group?: string;
+  text: string;
+  choices?: string[];
+  recommend?: string;
+  reason?: string;
+  proposal?: string;
+  at?: string;
+}
+
 export interface PostView {
   question_only?: boolean;
   id: string;
@@ -1056,10 +1215,14 @@ export interface PostView {
   summary_html?: string;
   attachments: AttachmentView[];
   created_at: number;
+  made_by?: MadeBy;
+  base_version?: number;
+  restored_from?: number;
 }
 
 export interface PublishDecisionInput {
   decision: string;
+  version?: number;
 }
 
 export interface PublishDraftQuery {
@@ -1094,6 +1257,8 @@ export interface PublishRequest {
   host?: string;
   to?: string;
   sync?: boolean;
+  version?: number;
+  number?: number;
   reason?: string;
   status: string;
   created_at: number;
@@ -1115,6 +1280,11 @@ export interface PushConfig {
   relay_server?: string;
 }
 
+export interface PutBackInput {
+  version: number;
+  base_version: number;
+}
+
 export interface QuestionView {
   id: string;
   post_id?: string;
@@ -1125,6 +1295,44 @@ export interface QuestionView {
   replaced_by?: string;
   review?: boolean;
   created_at: number;
+  n?: number;
+  key?: string;
+  group?: string;
+  at?: Place;
+  recommend?: string;
+  reason?: string;
+  ask_html?: string;
+  proposal_html?: string;
+  closed_at?: number;
+  asked_by?: AgentRef;
+}
+
+export interface QueuedAnswer {
+  question_id: string;
+  choice?: string;
+  text?: string;
+  decision?: string;
+  note?: string;
+  skip?: boolean;
+  session_id?: string;
+}
+
+export interface QueuedComment {
+  post_id: string;
+  kind: string;
+  text: string;
+  spot?: Spot;
+  session_id?: string;
+  send_id?: string;
+}
+
+export interface QueuedReview {
+  question_id: string;
+  verdict: string;
+  text?: string;
+  post_id?: string;
+  spot?: Spot;
+  session_id?: string;
 }
 
 export interface QuietHours {
@@ -1159,10 +1367,12 @@ export interface ReplyInput {
   files?: FileRef[];
   extra?: unknown;
   artifacts?: string[];
+  session_id?: string;
 }
 
 export interface ReplyOutput {
   reply: string;
+  to?: AgentRef;
 }
 
 export interface ReplyView extends Response {
@@ -1170,6 +1380,7 @@ export interface ReplyView extends Response {
   agent_reply_at?: number;
   delivered: boolean;
   session_ended?: boolean;
+  to?: AgentRef;
 }
 
 export interface Report {
@@ -1243,6 +1454,11 @@ export interface Response {
   choice?: string;
   text?: string;
   verdict?: string;
+  decision?: string;
+  note?: string;
+  skipped?: boolean;
+  key?: string;
+  send_id?: string;
   spot?: Spot;
   files?: ResponseFile[];
   extra?: unknown;
@@ -1265,10 +1481,12 @@ export interface ResponsesOutput {
 export interface Retention {
   archived_days: number;
   grace_days: number;
+  agents_archive_others: boolean;
 }
 
 export interface RetentionInput {
-  archived_days: number;
+  archived_days?: number;
+  agents_archive_others?: boolean;
 }
 
 export interface SSOButton {
@@ -1309,6 +1527,20 @@ export interface SecurityLog {
   entries: SecurityEntry[];
 }
 
+export interface SendAnswersInput {
+  send_id: string;
+  answers?: QueuedAnswer[];
+  comments?: QueuedComment[];
+  review?: QueuedReview;
+}
+
+export interface SendAnswersOutput {
+  send_id: string;
+  replies: SentReply[];
+  open: number;
+  replayed?: boolean;
+}
+
 export interface SendInput {
   to: string;
   host_id?: string;
@@ -1330,12 +1562,19 @@ export interface SentCopy {
   sync: string;
   state: string;
   sent_by?: string;
+  machine_id?: string;
   created_at: number;
   updated_at: number;
 }
 
 export interface SentCopyList {
   copies: SentCopy[];
+}
+
+export interface SentReply {
+  reply: string;
+  question_id?: string;
+  to?: AgentRef;
 }
 
 export interface ServerAddress {
@@ -1462,7 +1701,6 @@ export interface SharedItem {
   kind: string;
   title?: string;
   version?: number;
-  sent_by?: string;
   link?: string;
   created_at: number;
   updated_at: number;
@@ -1493,6 +1731,10 @@ export interface ShowInput {
   attachments: Attachment[];
   /** ask your human to approve this post; wait on the returned question */
   review?: boolean;
+  /** questions asked with this post, each with choices, a recommendation or a proposal, and the part it comes after */
+  questions?: PostQuestion[];
+  /** with thread_id: the version you opened and built on */
+  base_version?: number;
 }
 
 export interface ShowOutput {
@@ -1500,6 +1742,10 @@ export interface ShowOutput {
   post: string;
   url: string;
   question?: string;
+  question_status?: string;
+  questions?: string[];
+  warnings?: string[];
+  version?: number;
 }
 
 export interface SigninDevice {
@@ -1618,6 +1864,7 @@ export interface ThreadView {
   questions: QuestionView[];
   replies: ReplyView[];
   origin?: FileOrigin;
+  archived_by?: ArchivedBy;
 }
 
 export interface TrustedDevice {
@@ -1630,6 +1877,10 @@ export interface TrustedDevice {
 
 export interface TrustedDeviceList {
   devices: TrustedDevice[];
+}
+
+export interface UnsentInput {
+  unsent: boolean;
 }
 
 export interface Upload {
@@ -1656,6 +1907,7 @@ export interface UploadRequest {
 export interface UploadResponse {
   uploads: Upload[];
   existing: string[];
+  keeps_ids?: boolean;
 }
 
 export interface Usage {
@@ -1696,6 +1948,15 @@ export interface WaitOutput {
   replaced_by?: string;
 }
 
+export interface WithdrawInput {
+  ids: string[];
+}
+
+export interface WithdrawOutput {
+  withdrawn: string[];
+  already?: string[];
+}
+
 export type Auth = "none" | "machine" | "session" | "owner" | "any" | "host-key";
 
 export interface Endpoint {
@@ -1705,12 +1966,16 @@ export interface Endpoint {
 }
 
 export const endpoints = {
-  /** Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. */
+  /** Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to retry with the same retry_id. */
   "post": { method: "POST", path: "/api/v1/posts", auth: "session" },
   /** Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. */
   "ask": { method: "POST", path: "/api/v1/questions", auth: "session" },
   /** Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. */
   "wait": { method: "GET", path: "/api/v1/questions/{id}/wait", auth: "session" },
+  /** The answers to the questions you sent with a post. The server holds the request up to 30 s while one is open; call again to keep waiting. */
+  "post-answers": { method: "GET", path: "/api/v1/posts/{id}/answers", auth: "session" },
+  /** Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand. */
+  "withdraw": { method: "POST", path: "/api/v1/questions/withdraw", auth: "session" },
   /** Everything the owner sent since the last acknowledged check: what to do next, then each reply. */
   "inbox": { method: "GET", path: "/api/v1/responses", auth: "session" },
   /** Acknowledge responses up to a cursor, or specific replies, after their files are saved. */
@@ -1719,6 +1984,8 @@ export const endpoints = {
   "reply": { method: "POST", path: "/api/v1/replies/{id}/agent-reply", auth: "session" },
   /** Mark an artifact ready for review: the work is finished. */
   "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session" },
+  /** Put away work you made. */
+  "archive": { method: "POST", path: "/api/v1/threads/{id}/archive", auth: "session" },
   /** List artifacts. For an agent: the open ones it may continue. */
   "threads": { method: "GET", path: "/api/v1/threads", auth: "any" },
   /** List templates. */
@@ -1735,7 +2002,7 @@ export const endpoints = {
   "artifacts": { method: "GET", path: "/api/v1/artifacts", auth: "session" },
   /** Read an artifact's published content, if the access level or a grant allows it. */
   "artifact": { method: "GET", path: "/api/v1/artifacts/{id}", auth: "session" },
-  /** Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. */
+  /** Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. */
   "artifact-request": { method: "POST", path: "/api/v1/artifacts/{id}/request", auth: "session" },
   /** Wait for the owner to answer your access request. The server holds the call up to 30 s. */
   "access-request-wait": { method: "GET", path: "/api/v1/access-requests/{id}/wait", auth: "session" },
@@ -1801,6 +2068,8 @@ export const endpoints = {
   "thread-status": { method: "POST", path: "/api/v1/threads/{id}/status", auth: "owner" },
   /** Answer a question. */
   "answer": { method: "POST", path: "/api/v1/questions/{id}/answer", auth: "owner" },
+  /** Send collected answers, comments and a verdict together: stored whole or not at all. The same send_id again returns the first result. */
+  "send-answers": { method: "POST", path: "/api/v1/threads/{id}/answers", auth: "owner" },
   /** Dismiss a question without answering. */
   "dismiss": { method: "POST", path: "/api/v1/questions/{id}/dismiss", auth: "owner" },
   /** Send a note, verdict, pinned comment or sketch on a post. */
@@ -1851,6 +2120,8 @@ export const endpoints = {
   "draft-discard": { method: "DELETE", path: "/api/v1/drafts/{id}", auth: "owner" },
   /** Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. */
   "draft-publish": { method: "POST", path: "/api/v1/drafts/{id}/publish", auth: "owner" },
+  /** Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased. */
+  "artifact-put-back": { method: "POST", path: "/api/v1/artifacts/{id}/put-back", auth: "owner" },
   /** Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. */
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner" },
   /** Take back one of your artifacts: agents see nothing of it until you publish it again. */
@@ -1867,10 +2138,18 @@ export const endpoints = {
   "artifact-delete-copies": { method: "POST", path: "/api/v1/artifacts/{id}/delete-with-copies", auth: "owner" },
   /** Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. */
   "artifact-restore": { method: "POST", path: "/api/v1/artifacts/{id}/restore", auth: "owner" },
-  /** How long archived artifacts are kept. */
+  /** You saw these in Archived: what an agent archived may now be deleted after your retention time. */
+  "archived-seen": { method: "POST", path: "/api/v1/artifacts/archived-seen", auth: "owner" },
+  /** Say whether this phone or browser holds an unsent answer or comment, so that no agent archives the artifact. */
+  "artifact-unsent": { method: "POST", path: "/api/v1/artifacts/{id}/unsent", auth: "owner" },
+  /** How long archived artifacts are kept, and whether agents may archive other agents' work. */
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner" },
-  /** Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. */
+  /** Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not. */
   "retention-set": { method: "POST", path: "/api/v1/retention", auth: "owner" },
+  /** Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. */
+  "pictures": { method: "GET", path: "/api/v1/pictures", auth: "any" },
+  /** Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. */
+  "pictures-set": { method: "POST", path: "/api/v1/pictures", auth: "owner" },
   /** Report content on this server: a takedown notice or an abuse report. */
   "report": { method: "POST", path: "/api/v1/reports", auth: "none" },
   /** Send a counter-notice against content taken down by a report. */
@@ -1879,10 +2158,12 @@ export const endpoints = {
   "reports": { method: "GET", path: "/api/v1/reports", auth: "owner" },
   /** Decide a report: disable, reject, restore or uphold. */
   "report-decide": { method: "POST", path: "/api/v1/reports/{id}/decide", auth: "owner" },
-  /** The access level: what agents can read without asking. */
+  /** The access level: what agents can read without asking, and what they may edit without asking. */
   "access": { method: "GET", path: "/api/v1/access", auth: "owner" },
   /** Set the access level. Explicit grants stay; the answer lists them. */
   "access-level": { method: "POST", path: "/api/v1/access/level", auth: "owner" },
+  /** Set what your agents may edit without asking: only their own work, or each other's work too. */
+  "access-agents-edit": { method: "POST", path: "/api/v1/access/agents-edit", auth: "owner" },
   /** Who can read one artifact, and whether agents see it listed. */
   "artifact-access": { method: "GET", path: "/api/v1/artifacts/{id}/access", auth: "owner" },
   /** Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it. */
@@ -1891,6 +2172,8 @@ export const endpoints = {
   "grants": { method: "GET", path: "/api/v1/grants", auth: "owner" },
   /** Let a session or a machine read an artifact. */
   "grant-add": { method: "POST", path: "/api/v1/grants", auth: "owner" },
+  /** Switch an agent session's permission between Can edit and Can view. */
+  "grant-edit": { method: "POST", path: "/api/v1/grants/{id}/edit", auth: "owner" },
   /** Remove a permission; the artifact follows the level again for that agent. */
   "grant-remove": { method: "DELETE", path: "/api/v1/grants/{id}", auth: "owner" },
   /** Access requests waiting for an answer. */
@@ -1999,7 +2282,7 @@ export const endpoints = {
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner" },
   /** List the share hosts: name, address, and whether agents may publish there. */
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session" },
-  /** Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. */
+  /** Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. */
   "share": { method: "POST", path: "/api/v1/artifacts/{id}/share", auth: "session" },
   /** Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. */
   "share-wait": { method: "GET", path: "/api/v1/publish-requests/{id}/wait", auth: "session" },
@@ -2027,6 +2310,12 @@ export const endpoints = {
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** Forget a share host. The copies on it stay until you remove them there. */
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner" },
+  /** Whether agents may make public links to what they can open, where, and whether you still have to be told. */
+  "agent-publishing": { method: "GET", path: "/api/v1/agent-publishing", auth: "owner" },
+  /** You saw the notice about what agents may publish: no device shows it again. */
+  "agent-publishing-seen": { method: "POST", path: "/api/v1/agent-publishing/seen", auth: "owner" },
+  /** The public links agents made that are still there, newest first. */
+  "agent-links": { method: "GET", path: "/api/v1/agent-links", auth: "owner" },
   /** The copies of one artifact you sent: public links and people. */
   "artifact-copies": { method: "GET", path: "/api/v1/artifacts/{id}/copies", auth: "owner" },
   /** Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. */
@@ -2089,7 +2378,7 @@ export const endpoints = {
   "invite-claim": { method: "POST", path: "/api/v1/invites/claim", auth: "owner" },
   /** Agents' publish and send requests waiting for your OK. */
   "publish-requests": { method: "GET", path: "/api/v1/publish-requests", auth: "owner" },
-  /** Allow or deny an agent's publish or send request. */
+  /** Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists. */
   "publish-request-decide": { method: "POST", path: "/api/v1/publish-requests/{id}/decide", auth: "owner" },
   /** Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. */
   "publish-request-undo": { method: "POST", path: "/api/v1/publish-requests/{id}/undo", auth: "owner" },
@@ -2102,10 +2391,13 @@ export interface EndpointTypes {
   "post": { input: ShowInput; output: ShowOutput };
   "ask": { input: AskInput; output: AskOutput };
   "wait": { input: void; output: WaitOutput };
+  "post-answers": { input: void; output: PostAnswers };
+  "withdraw": { input: WithdrawInput; output: WithdrawOutput };
   "inbox": { input: void; output: ResponsesOutput };
   "responses-ack": { input: AckInput; output: void };
   "reply": { input: AgentReplyInput; output: void };
-  "done": { input: DoneInput; output: void };
+  "done": { input: DoneInput; output: DoneOutput };
+  "archive": { input: void; output: void };
   "threads": { input: void; output: ThreadList };
   "templates": { input: void; output: TemplateList };
   "template": { input: void; output: TemplateInfo };
@@ -2147,6 +2439,7 @@ export interface EndpointTypes {
   "thread-read": { input: void; output: void };
   "thread-status": { input: ThreadStatusInput; output: void };
   "answer": { input: AnswerInput; output: ReplyOutput };
+  "send-answers": { input: SendAnswersInput; output: SendAnswersOutput };
   "dismiss": { input: void; output: void };
   "add-reply": { input: ReplyInput; output: ReplyOutput };
   "reply-take-back": { input: void; output: void };
@@ -2172,6 +2465,7 @@ export interface EndpointTypes {
   "draft-save": { input: DraftInput; output: DraftOutput };
   "draft-discard": { input: void; output: void };
   "draft-publish": { input: void; output: PublishOutput };
+  "artifact-put-back": { input: PutBackInput; output: PublishOutput };
   "artifact-rename": { input: RenameArtifactInput; output: void };
   "artifact-unpublish": { input: void; output: void };
   "artifact-publish": { input: void; output: void };
@@ -2180,18 +2474,24 @@ export interface EndpointTypes {
   "artifact-delete": { input: void; output: DeleteArtifactOutput };
   "artifact-delete-copies": { input: void; output: DeleteArtifactOutput };
   "artifact-restore": { input: void; output: void };
+  "archived-seen": { input: ArchivedSeenInput; output: void };
+  "artifact-unsent": { input: UnsentInput; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
+  "pictures": { input: void; output: Pictures };
+  "pictures-set": { input: Pictures; output: Pictures };
   "report": { input: ReportInput; output: ReportOutput };
   "report-counter": { input: CounterInput; output: CounterOutput };
   "reports": { input: void; output: ReportList };
   "report-decide": { input: DecideReportInput; output: Report };
   "access": { input: void; output: AccessSettings };
   "access-level": { input: AccessLevelInput; output: AccessLevelOutput };
+  "access-agents-edit": { input: AgentsEditInput; output: AccessSettings };
   "artifact-access": { input: void; output: ArtifactAccess };
   "artifact-access-set": { input: ArtifactAccessInput; output: void };
   "grants": { input: void; output: GrantList };
   "grant-add": { input: GrantInput; output: GrantOutput };
+  "grant-edit": { input: GrantEditInput; output: void };
   "grant-remove": { input: void; output: void };
   "access-requests": { input: void; output: AccessRequestList };
   "access-request-decide": { input: DecideInput; output: void };
@@ -2260,6 +2560,9 @@ export interface EndpointTypes {
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };
   "share-host-remove": { input: void; output: void };
+  "agent-publishing": { input: void; output: AgentPublishing };
+  "agent-publishing-seen": { input: void; output: void };
+  "agent-links": { input: void; output: SentCopyList };
   "artifact-copies": { input: void; output: SentCopyList };
   "copy-publish": { input: PublishInput; output: SentCopy };
   "copy-send": { input: SendInput; output: SentCopy };

@@ -1,4 +1,9 @@
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
+
+/** Whether a failed check ended a connection that waits for its code: it can't finish, so only starting again helps. */
+export function connectionEnded(error: unknown): boolean {
+  return error instanceof ApiError && error.kind === "conflict";
+}
 
 /**
  * Connects one source to another that the same app is signed in to, so the first publishes public links on the

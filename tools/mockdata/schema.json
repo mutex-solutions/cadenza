@@ -229,7 +229,7 @@
     },
     "agent_shares": {
       "type": "array",
-      "description": "An agent publishes or sends (`cadenza share`). Anything but its own work on a host that lets agents publish waits for the owner: a publish request.",
+      "description": "An agent publishes or sends (`cadenza share`). A send to a person waits for the owner, a publish request; a link waits only with asks_first or on a host without agents_publish.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -238,7 +238,8 @@
           "session": { "$ref": "#/$defs/key" },
           "artifact": { "$ref": "#/$defs/key" },
           "host": { "type": "string", "description": "The share host's name." },
-          "to_person": { "type": "string" }
+          "to_person": { "type": "string" },
+          "asks_first": { "type": "boolean", "description": "The link is asked for while agents have to ask on that host, so it waits for the owner." }
         },
         "oneOf": [{ "required": ["host"] }, { "required": ["to_person"] }]
       }

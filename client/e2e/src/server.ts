@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { randomInt } from "node:crypto";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { scratchDir, serverBin } from "./paths.ts";
@@ -16,8 +17,16 @@ export interface RunningServer {
 
 /** A server this process started, so it can also go down and come back. */
 export interface OwnServer extends RunningServer {
-  /** Stops the server while during runs, then starts it again at the same address with the same data. */
-  outage(during: () => Promise<void>): Promise<void>;
+  /**
+   * Stops the server while during runs, then starts it again at the same address with the same data. SIGTERM is an
+   * update or a reboot, SIGKILL a crash.
+   */
+  outage(during: () => Promise<void>, signal?: "SIGTERM" | "SIGKILL"): Promise<void>;
+  /**
+   * Keeps a copy of everything in dir as it is now. The function it returns throws away what happened since and starts
+   * the server again from that copy, at the same address.
+   */
+  keep(): Promise<() => Promise<void>>;
 }
 
 const startTimeoutMs = 15_000;
@@ -61,27 +70,42 @@ export async function startServer(env: Record<string, string> = {}, host = "127.
     return proc;
   };
   let proc = await start();
+  const kept = `${dir}-kept`;
+  const copy = { recursive: true, preserveTimestamps: true };
   return {
     url,
     dir,
     log,
-    outage: async (during) => {
-      await end(proc);
+    outage: async (during, signal) => {
+      await end(proc, signal);
       try {
         await during();
       } finally {
         proc = await start();
       }
     },
+    keep: async () => {
+      // Stopped, so that the database is whole on disk.
+      await end(proc);
+      await cp(dir, kept, copy);
+      proc = await start();
+      return async () => {
+        // Its data goes away, so it need not end in order.
+        await end(proc, "SIGKILL");
+        await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+        await cp(kept, dir, copy);
+        proc = await start();
+      };
+    },
     stop: async () => {
       await end(proc);
-      await rm(dir, { recursive: true, force: true });
+      for (const d of [dir, kept]) await rm(d, { recursive: true, force: true });
     },
   };
 }
 
 /** A second server that holds public copies for the first: only a Public one takes host keys and copies. */
-export function startShareHost(): Promise<RunningServer> {
+export function startShareHost(): Promise<OwnServer> {
   return startServer({ CADENZA_MODE: "public" });
 }
 
@@ -94,26 +118,35 @@ export async function waitHealthy(url: string, proc: ChildProcess): Promise<void
     } catch {
       // Not listening yet: try again shortly.
     }
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 20));
   }
   throw new Error(`not healthy after ${startTimeoutMs} ms`);
 }
 
-async function end(proc: ChildProcess): Promise<void> {
-  if (proc.exitCode !== null) return;
+async function end(proc: ChildProcess, signal: NodeJS.Signals = "SIGTERM"): Promise<void> {
+  // One ended by a signal has no exit code.
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
   const exited = new Promise((r) => proc.once("exit", r));
-  proc.kill("SIGTERM");
+  proc.kill(signal);
   await exited;
 }
 
-/** A port nothing listens on right now (the OS picks it). */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
+/**
+ * A port nothing listens on right now, picked at random as the server picks its own: below the ports the OS gives to
+ * outgoing connections, so other tests and programs don't take it while a server is down.
+ */
+export async function freePort(): Promise<number> {
+  for (let i = 0; i < 50; i++) {
+    const port = randomInt(20_000, 32_768);
+    if (await isFree(port)) return port;
+  }
+  throw new Error("no free port between 20000 and 32767");
+}
+
+function isFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
     const srv = createServer();
-    srv.once("error", reject);
-    srv.listen(0, "127.0.0.1", () => {
-      const addr = srv.address();
-      srv.close(() => (addr && typeof addr === "object" ? resolve(addr.port) : reject(new Error("no port"))));
-    });
+    srv.once("error", () => resolve(false));
+    srv.listen(port, "127.0.0.1", () => srv.close(() => resolve(true)));
   });
 }

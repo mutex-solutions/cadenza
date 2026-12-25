@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_FILTER, libraryRows, type SourceLibrary } from "@cadenza/app-state";
 import { libItem } from "@cadenza/app-state/test/library";
-import { emptyMessage, listedRows, signedOutOfAll } from "./libraryEmpty";
+import { emptyMessage, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
 
 const names = { source: (id: string) => id, machine: (_s: string, m: string) => m };
 const lib = (over: Partial<SourceLibrary> = {}): SourceLibrary => ({
@@ -66,5 +66,20 @@ describe("listedRows", () => {
     expect(listedRows(found, { ...EMPTY_FILTER, q: "a" })).toBe(found);
     const empty = libraryRows(two, "none", { now: 0 });
     expect(listedRows(empty, EMPTY_FILTER)).toBe(empty);
+  });
+});
+
+describe("nothingNeedsYou", () => {
+  const need = { ...EMPTY_FILTER, need: true };
+  const counted = (needs_you: number) => lib({ counts: { total: 4, matching: 0, needs_you, starred: 0, clients: [], authors: [] } });
+  it("is said once nothing waits on any source", () => {
+    expect(nothingNeedsYou([counted(0), counted(0)], need)).toBe(true);
+    expect(nothingNeedsYou([counted(0), counted(1)], need)).toBe(false);
+  });
+  it("is not said without Needs you, or when a source can't tell", () => {
+    expect(nothingNeedsYou([counted(0)], EMPTY_FILTER)).toBe(false);
+    expect(nothingNeedsYou([{ ...counted(0), reachable: false }], need)).toBe(false);
+    expect(nothingNeedsYou([lib()], need)).toBe(false);
+    expect(nothingNeedsYou([lib({ signedIn: false })], need)).toBe(false);
   });
 });

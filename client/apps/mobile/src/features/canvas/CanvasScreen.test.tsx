@@ -3,25 +3,25 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import { AccessibilityInfo, AppState } from "react-native";
 import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
+import { canvasServer, pause, publish, scrolls, type } from "../../test/canvasServer";
 import { CanvasScreen } from "./CanvasScreen";
-import { unsavedCanvases } from "./unsavedCanvases";
+import { forgetUnsavedCanvases, unsavedCanvases, unsavedOnPhone } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
 import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
+jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 
-function setup() {
-  const client = fakeClient({
-    drafts: () => ({ drafts: [], revisions: true }),
-    draft: () => ({ id: "d1", title: "Notes", body: "", files: [], revision: 1 }),
-    "draft-save": () => ({ id: "d1", updated_at: 1, revision: 1 }),
-    "draft-publish": () => ({ artifact_id: "t9", post_id: "p1", version: 1 }),
-    "draft-discard": () => undefined,
-    access: () => ({ level: 2, new_readers: 0 }),
-  });
-  return { client, shell: fakeShell() };
-}
+const answers = {
+  drafts: () => ({ drafts: [], revisions: true }),
+  draft: () => ({ id: "d1", title: "Notes", body: "", files: [], revision: 1 }),
+  "draft-save": () => ({ id: "d1", updated_at: 1, revision: 1 }),
+  "draft-publish": () => ({ artifact_id: "t9", post_id: "p1", version: 1 }),
+  "draft-discard": () => undefined,
+  access: () => ({ level: 2, new_readers: 0 }),
+};
+const setup = () => ({ client: fakeClient(answers), shell: fakeShell() });
 
 describe("CanvasScreen", () => {
   const appState = AppState.currentState;
@@ -30,7 +30,7 @@ describe("CanvasScreen", () => {
     jest.useFakeTimers();
   });
   afterEach(() => {
-    unsavedCanvases.forget();
+    forgetUnsavedCanvases("src1");
     AppState.currentState = appState;
     jest.useRealTimers();
   });
@@ -59,8 +59,23 @@ describe("CanvasScreen", () => {
       query: { revision: 1 },
       signal: expect.anything(),
     });
+    expect(s.shell.sources.library.returned).toHaveBeenCalledWith("src1", "t9");
     expect(s.shell.toast).toHaveBeenCalledWith("Published. Only you can see it until you allow an agent");
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it.each([
+    ["Publish", (): Promise<void> => fireEvent.press(screen.getByTestId("canvas-publish"))],
+    ["Discard draft", (): Promise<void> => fireEvent.press(screen.getByText("Discard draft"))],
+  ])("%s takes the draft off the rows kept on the phone", async (_, press) => {
+    const draftGone = jest.fn(async (_id: string) => undefined);
+    const s = setup();
+    const draft = () => ({ id: "d1", title: "Notes", body: "Text", files: [], revision: 1 });
+    await renderInApp(<CanvasScreen draftId="d1" />, { ...s, client: fakeClient({ ...answers, draft }), draftGone });
+    await screen.findByDisplayValue("Text");
+    expect(draftGone).not.toHaveBeenCalled();
+    await press();
+    await waitFor(() => expect(draftGone).toHaveBeenCalledWith("d1"));
   });
 
   it("says how many agent sessions can read it, and nothing on a server that can't say", async () => {
@@ -83,7 +98,7 @@ describe("CanvasScreen", () => {
     await renderInApp(<CanvasScreen />, s);
     expect(await screen.findByText("Readable by 0 agent sessions once you publish.")).toBeTruthy();
     count = 1;
-    await act(async () => s.sync.onChange.mock.lastCall?.[0]({ seq: 1, at: 1, kind: "access.changed" }));
+    await act(async () => s.sync.onChange.mock.calls.forEach(([f]) => f({ seq: 1, at: 1, kind: "access.changed" })));
     expect(await screen.findByText(/Readable by 1 agent session once/)).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "Hello");
     count = 3;
@@ -121,6 +136,25 @@ describe("CanvasScreen", () => {
     expect(screen.getByText("Loading…")).toBeTruthy();
     await act(async () => arrive({ id: "d1", title: "Plan", body: "one", files: [], revision: 1 }));
     expect(screen.getByTestId("canvas-body").props.value).toBe("one");
+  });
+
+  it("opened without a connection, shows the draft once the connection is back", async () => {
+    let down = true;
+    const client = fakeClient({
+      draft: () => {
+        if (down) throw new ApiError("offline", "Can't reach the Cadenza server.", 0);
+        return { id: "d1", title: "Plan", body: "one", files: [], revision: 1 };
+      },
+    });
+    await renderInApp(<CanvasScreen draftId="d1" />, { client });
+    expect(await screen.findByTestId("canvas-error")).toBeTruthy();
+    expect(screen.queryByTestId("canvas-body")).toBeNull();
+    down = false;
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByTestId("canvas-body").props.value).toBe("one");
+    expect(screen.queryByTestId("canvas-error")).toBeNull();
   });
 
   it("wraps and prefixes with the toolbar, and previews the Markdown", async () => {
@@ -343,6 +377,7 @@ describe("CanvasScreen", () => {
     const draft = { id: "d1", artifact_id: "t1", title: "Old", body: "first", files: [], revision: 1 };
     const client = fakeClient({
       "artifact-access": () => ({ readers: 1 }),
+      version: () => ({ features: [] }),
       draft: () => ({ ...draft }),
       "draft-save": (o) => {
         Object.assign(draft, (o as { body: object }).body);
@@ -402,208 +437,111 @@ describe("CanvasScreen", () => {
     expect(shell.toast).toHaveBeenCalledWith("Published a new version");
   });
 
-  describe("when a newer version was published elsewhere since the editor opened", () => {
-    /** The canvas t1, open here at v1, with a version published elsewhere since. */
-    async function behind() {
-      const versions = ["v1"];
-      let draft: { body: string; base_version?: number } | undefined;
-      const state = { publishing: undefined as Promise<void> | undefined, readers: 1, down: false };
-      const client = fakeClient({
-        "artifact-access": () => ({ readers: state.readers }),
-        drafts: () => ({ drafts: draft ? [{ id: "d9", artifact_id: "t1", title: "Plan" }] : [], revisions: true }),
-        draft: () => ({ id: "d9", artifact_id: "t1", title: "Plan", files: [], revision: 1, ...draft }),
-        "thread-view": () => ({
-          thread: { title: "Plan" },
-          posts: versions.map((summary, i) => ({ seq: i + 1, summary, attachments: [] })),
-        }),
-        "draft-save": (o) => {
-          if (state.down) throw new ApiError("offline", "Can't reach the server", 0);
-          draft = { ...draft, ...(o as { body: { body: string; base_version?: number } }).body };
-          return { id: "d9", updated_at: 1, revision: 1 };
-        },
-        "draft-publish": async (o) => {
-          const { signal } = o as { signal?: AbortSignal };
-          await Promise.race([
-            state.publishing,
-            new Promise((_, fail) => signal?.addEventListener("abort", () => fail(new Error("aborted")))),
-          ]);
-          const { base_version } = (o as { query: { base_version?: number } }).query;
-          if (base_version && base_version !== versions.length) throw new ApiError("conflict", "newer version", 409, undefined, "t1");
-          return { artifact_id: "t1", post_id: "p3", version: versions.push(draft?.body ?? "") };
-        },
-        "draft-discard": () => {
-          draft = undefined;
-        },
-      });
-      const shell = fakeShell();
-      const open = () => renderInApp(<CanvasScreen artifactId="t1" />, { client, shell });
-      const view = await open();
+  describe("when Publish stops", () => {
+    const message = /saved as a new draft of this canvas/;
+
+    /** Typed into, and the draft was discarded somewhere else: the text goes to a new one, and Publish says so first. */
+    async function moved() {
+      const s = canvasServer();
+      await s.open();
       await screen.findByDisplayValue("v1");
-      versions.push("web");
-      await fireEvent.changeText(screen.getByTestId("canvas-body"), "phone");
-      return { versions, state, shell, open, view };
+      await type("phone");
+      await pause();
+      s.state.draft = undefined;
+      return s;
     }
-    const message = /published.*somewhere else.*Look at the latest version/;
-    const scrolls = (node: { type: unknown; parent: unknown } | null): boolean =>
-      !!node && (node.type === "RCTScrollView" || scrolls(node.parent as typeof node));
 
-    it("stops once, and not again after leaving to look at it", async () => {
-      const { versions, shell, open, view } = await behind();
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      expect(await screen.findByText(message)).toBeTruthy();
-      expect(versions).toEqual(["v1", "web"]);
-      await view.unmount();
-      await open();
-      await screen.findByDisplayValue("phone");
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
-      expect(versions).toEqual(["v1", "web", "phone"]);
-    });
-
-    it("stops again when the person left before the message was on the screen", async () => {
-      const { versions, state, open, view } = await behind();
-      let refuse: () => void = () => undefined;
-      state.publishing = new Promise((r) => (refuse = r));
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await fireEvent.press(screen.getByTestId("canvas-cancel"));
-      await view.unmount();
-      await act(async () => refuse());
-      await open();
-      await screen.findByDisplayValue("phone");
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      expect(await screen.findByText(message)).toBeTruthy();
-      expect(versions).toEqual(["v1", "web"]);
-    });
-
-    it("shows it above the text, however long that is, and says it to VoiceOver", async () => {
+    it("says why above the text and to VoiceOver, and publishes when asked again", async () => {
       const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => undefined);
       say.mockClear();
-      await behind();
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      expect(scrolls(screen.getByTestId("canvas-body"))).toBe(true);
+      const { versions } = await moved();
+      await publish();
       expect(scrolls(await screen.findByText(message))).toBe(false);
       expect(say).toHaveBeenCalledTimes(1);
       expect(say).toHaveBeenCalledWith(expect.stringMatching(message), { queue: true });
+      expect(versions).toEqual(["v1"]);
+      await publish();
+      await waitFor(() => expect(versions).toEqual(["v1", "phone"]));
     });
 
     it.each([
       ["more agents can read it now", { readers: 3 }, /3 agent sessions can read this now, not 1\./],
       ["the save before it failed", { down: true }, /Can't reach the server/],
     ])("shows beside the button, in place of the older message, that %s", async (_, change, why) => {
-      const { versions, state } = await behind();
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      const { versions, state } = await moved();
+      await publish();
       await screen.findByText(message);
       Object.assign(state, change);
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await publish();
       // The only place: getByText fails when it is there twice.
       expect(scrolls(await screen.findByText(why))).toBe(false);
       expect(screen.queryByText(message)).toBeNull();
-      expect(versions).toEqual(["v1", "web"]);
+      expect(versions).toEqual(["v1"]);
       state.down = false;
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await waitFor(() => expect(versions).toEqual(["v1", "web", "phone"]));
+      await publish();
+      await waitFor(() => expect(versions).toEqual(["v1", "phone"]));
     });
 
-    it("stops again for the newer version when another reason took the message's place before it was seen", async () => {
-      const { versions, state, back } = await refusedInTheBackground();
-      state.readers = 3;
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await screen.findByText(/3 agent sessions can read this now/);
-      await back();
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      expect(await screen.findByText(message)).toBeTruthy();
-      expect(versions).toEqual(["v1", "web"]);
-    });
-
-    /** Publishes, and the refusal arrives while another app is in front. */
-    async function refusedInTheBackground() {
-      const s = await behind();
+    it("counts the message as seen only once the person is back in the app", async () => {
+      const { versions } = await moved();
       const listen = jest.spyOn(AppState, "addEventListener");
       const before = listen.mock.calls.length;
       AppState.currentState = "background";
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await publish();
       await screen.findByText(message);
-      const back = async () => {
-        AppState.currentState = "active";
-        const removed = (i: number) => jest.mocked(listen.mock.results[i]!.value as { remove: () => void }).remove.mock.calls.length > 0;
-        const heard = listen.mock.calls.flatMap(([, f], i) => (i < before || removed(i) ? [] : [f as (state: string) => void]));
-        await act(async () => heard.forEach((f) => f("active")));
-      };
-      return { ...s, back };
-    }
-
-    it.each([
-      ["stops again when the app was closed before the person came back to it", false, ["v1", "web"]],
-      ["counts the message as seen once the person comes back to the app", true, ["v1", "web", "phone"]],
-    ])("%s", async (_, cameBack, want) => {
-      const { versions, open, view, back } = await refusedInTheBackground();
-      if (cameBack) await back();
-      await view.unmount();
+      await publish();
+      await screen.findByText(message);
+      expect(versions).toEqual(["v1"]);
       AppState.currentState = "active";
-      await open();
-      await screen.findByDisplayValue("phone");
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      if (!cameBack) expect(await screen.findByText(message)).toBeTruthy();
-      await waitFor(() => expect(versions).toEqual(want));
+      const removed = (i: number) => jest.mocked(listen.mock.results[i]!.value as { remove: () => void }).remove.mock.calls.length > 0;
+      const heard = listen.mock.calls.flatMap(([, f], i) => (i < before || removed(i) ? [] : [f as (state: string) => void]));
+      await act(async () => heard.forEach((f) => f("active")));
+      await publish();
+      await waitFor(() => expect(versions).toEqual(["v1", "phone"]));
+    });
+
+    it("keeps the message while what is typed next is saved", async () => {
+      const { versions } = await moved();
+      await publish();
+      await screen.findByText(message);
+      await type("phone, more");
+      await pause();
+      expect(screen.getByText(message)).toBeTruthy();
+      await publish();
+      await waitFor(() => expect(versions).toEqual(["v1", "phone, more"]));
+      expect(screen.queryByText(message)).toBeNull();
     });
 
     it("unlocks the text and says so when a publish gets no answer", async () => {
-      const { state } = await behind();
+      const { state, open } = canvasServer();
+      await open();
+      await screen.findByDisplayValue("v1");
+      await type("phone");
       state.publishing = new Promise(() => undefined);
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await act(async () => {
-        jest.advanceTimersByTime(29_000);
-      });
+      await publish();
+      await act(async () => jest.advanceTimersByTime(29_000));
       expect(screen.getByTestId("canvas-body").props.editable).toBe(false);
-      await act(async () => {
-        jest.advanceTimersByTime(1_000);
-      });
+      await act(async () => jest.advanceTimersByTime(1_000));
       expect(await screen.findByText(/server didn't answer/)).toBeTruthy();
       expect(screen.getByTestId("canvas-body").props.editable).toBe(true);
     });
 
     it("locks the text while it publishes", async () => {
-      const { state } = await behind();
+      const { state, open } = canvasServer();
+      await open();
+      await screen.findByDisplayValue("v1");
+      await type("phone");
       let refuse: () => void = () => undefined;
-      state.publishing = new Promise((r) => (refuse = r));
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      state.publishing = new Promise((_, fail) => (refuse = () => fail(new ApiError("offline", "Can't reach the server", 0))));
+      await publish();
       const locked = () => [
         ...["canvas-title", "canvas-body"].map((id) => screen.getByTestId(id).props.editable === false),
         ...["Heading", "Take a photo", "Attach files"].map((l) => screen.getByLabelText(l).props.accessibilityState?.disabled === true),
       ];
       expect(locked()).toEqual([true, true, true, true, true]);
       await act(async () => refuse());
-      expect(await screen.findByText(message)).toBeTruthy();
+      expect(await screen.findByText(/Can't reach the server/)).toBeTruthy();
       expect(locked()).toEqual([false, false, false, false, false]);
-    });
-
-    it("keeps the message while what is typed next is saved", async () => {
-      const { versions, shell } = await behind();
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await screen.findByText(message);
-      await fireEvent.changeText(screen.getByTestId("canvas-body"), "phone, more");
-      await act(async () => {
-        jest.advanceTimersByTime(SAVE_AFTER_MS);
-      });
-      expect(screen.getByText(message)).toBeTruthy();
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
-      expect(screen.queryByText(message)).toBeNull();
-      expect(versions).toEqual(["v1", "web", "phone, more"]);
-    });
-
-    it("leaves the newer published version and clears the Publish message when the draft is discarded", async () => {
-      const { versions, shell, open, view } = await behind();
-      await fireEvent.press(screen.getByTestId("canvas-publish"));
-      await screen.findByText(message);
-      await fireEvent.press(screen.getByText("Discard draft"));
-      expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" });
-      expect(screen.queryByText(message)).toBeNull();
-      expect(versions).toEqual(["v1", "web"]);
-      await view.unmount();
-      await open();
-      expect(await screen.findByDisplayValue("web")).toBeTruthy();
-      expect(screen.queryByText(message)).toBeNull();
     });
   });
 
@@ -716,14 +654,75 @@ describe("CanvasScreen", () => {
     const { client, saves, shell } = await leftUnsaved();
     await renderInApp(<CanvasScreen />, { client, shell });
     expect(await screen.findByDisplayValue("typed offline")).toBeTruthy();
-    expect(screen.getByTestId("canvas-error")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("canvas-cancel"));
     await waitFor(() => expect(saves).toEqual(["typed offline"]));
+    expect(screen.queryByTestId("canvas-error")).toBeNull();
+    // Saved, it is the server's: the phone keeps nothing.
+    expect(unsavedCanvases.waiting(unsavedCanvases.owner("src1"), client)).toEqual([]);
+  });
+
+  /** A new canvas typed into while the server is down, and the connection coming back. */
+  async function typedOffline() {
+    const state = { down: true, connection: "offline" };
+    const heard = new Set<() => void>();
+    const sync = {
+      ...fakeSync(),
+      getState: () => state,
+      subscribe: (f: () => void) => {
+        heard.add(f);
+        return () => void heard.delete(f);
+      },
+    } as unknown as ReturnType<typeof fakeSync>;
+    const save = jest.fn(() => {
+      if (state.down) throw new ApiError("offline", "down", 0);
+      return { id: "d1", updated_at: 1, revision: 1 };
+    });
+    const client = fakeClient({ drafts: () => ({ drafts: [], revisions: true }), "draft-save": save, "draft-discard": () => undefined });
+    await renderInApp(<CanvasScreen />, { client, sync });
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "typed offline");
+    await act(async () => jest.advanceTimersByTime(SAVE_AFTER_MS));
+    expect(await screen.findByTestId("canvas-error")).toBeTruthy();
+    const kept = () => unsavedOnPhone("src1");
+    return {
+      save,
+      kept,
+      async back() {
+        state.down = false;
+        state.connection = "polling";
+        await act(async () => heard.forEach((f) => f()));
+      },
+    };
+  }
+
+  it("saves itself when the connection is back, and is on the phone until then", async () => {
+    const s = await typedOffline();
+    expect(s.kept()).toEqual(["typed offline"]);
+    expect(s.save).toHaveBeenCalledTimes(1);
+    await s.back();
+    expect(s.save).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("canvas-error")).toBeNull();
+    expect(s.kept()).toEqual([]);
+  });
+
+  it("puts what was just typed on the phone when the app goes to the background", async () => {
+    const s = await typedOffline();
+    const listen = jest.spyOn(AppState, "addEventListener");
+    await screen.unmount();
+    await renderInApp(<CanvasScreen draftId="d5" />, {
+      client: fakeClient({
+        draft: () => ({ id: "d5", title: "", body: "one", files: [], revision: 1 }),
+        "draft-save": () => new Promise(() => undefined),
+      }),
+    });
+    await screen.findByDisplayValue("one");
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "one last line");
+    const heard = listen.mock.calls.filter(([kind]) => kind === "change").at(-1)?.[1] as (state: string) => void;
+    await act(async () => heard("background"));
+    expect(s.kept()).toContain("one last line");
   });
 
   it("neither shows nor sends it to someone else who signed in since", async () => {
     const { client, saves, shell } = await leftUnsaved();
-    unsavedCanvases.forget("src1");
+    forgetUnsavedCanvases("src1");
     await renderInApp(<CanvasScreen />, { client, shell });
     expect(screen.getByTestId("canvas-body").props.value).toBe("");
     expect(saves).toEqual([]);
@@ -733,7 +732,7 @@ describe("CanvasScreen", () => {
     const s = setup();
     const view = await renderInApp(<CanvasScreen />, s);
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "the last person's words");
-    unsavedCanvases.forget("src1");
+    forgetUnsavedCanvases("src1");
     await view.unmount();
     await act(async () => undefined);
     expect(s.client.call).not.toHaveBeenCalledWith("draft-save", expect.anything());
@@ -749,4 +748,16 @@ describe("CanvasScreen", () => {
     expect(s.client.call).toHaveBeenCalledWith("draft-save", { body: expect.objectContaining({ body: "one last line" }), keepalive: true });
     listen.mockRestore();
   });
+});
+
+it("text is on the phone while the save made on leaving waits for its answer", async () => {
+  jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() } as never);
+  const save = jest.fn(() => new Promise<never>(() => undefined));
+  await renderInApp(<CanvasScreen />, { client: fakeClient({ "draft-save": save }) });
+  await fireEvent.changeText(screen.getByTestId("canvas-body"), "last line");
+  await screen.unmount();
+  jest.restoreAllMocks();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(unsavedOnPhone("src1")).toContain("last line");
+  await forgetUnsavedCanvases("src1");
 });

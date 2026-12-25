@@ -19,6 +19,11 @@ var (
 	canvas = Artifact{ID: "t_canvas", Owner: owner, Author: AuthorOwner}
 )
 
+// pol is the policy of the default setting: agents edit only their own work.
+func pol(v Viewer, level Level, settings []Setting, grants []Grant) *Policy {
+	return NewPolicy(v, PolicyData{Level: level, Settings: settings, Grants: grants})
+}
+
 // One row per level, viewer and artifact: what the level alone allows.
 func TestLevels(t *testing.T) {
 	cases := []struct {
@@ -40,7 +45,7 @@ func TestLevels(t *testing.T) {
 		{LevelEverything, s3, canvas, Read}, // level 4: the owner's too
 	}
 	for _, c := range cases {
-		got := NewPolicy(c.viewer, c.level, nil, nil).Decide(c.art)
+		got := pol(c.viewer, c.level, nil, nil).Decide(c.art)
 		if got != c.want {
 			t.Errorf("level %d, %s reading %s: %s, want %s", c.level, c.viewer.SessionID, c.art.ID, got, c.want)
 		}
@@ -57,12 +62,12 @@ func TestDefaultDeny(t *testing.T) {
 	unknownAuthor.SessionID = "s_9"
 	for name, d := range map[string]Decision{
 		"nil policy":                 nilPolicy.Decide(post),
-		"another owner's artifact":   NewPolicy(s1, LevelEverything, nil, nil).Decide(other),
-		"an empty viewer":            NewPolicy(Viewer{}, LevelEverything, nil, nil).Decide(post),
-		"a viewer with no session":   NewPolicy(Viewer{Owner: owner, MachineID: "m_vm0"}, LevelEverything, nil, nil).Decide(canvas),
-		"an artifact with no id":     NewPolicy(s1, LevelEverything, nil, nil).Decide(Artifact{Owner: owner, Author: AuthorAgent}),
-		"an unknown author, level 3": NewPolicy(s3, LevelAllAgents, nil, nil).Decide(unknownAuthor),
-		"no level":                   NewPolicy(s2, 0, nil, nil).Decide(post),
+		"another owner's artifact":   pol(s1, LevelEverything, nil, nil).Decide(other),
+		"an empty viewer":            pol(Viewer{}, LevelEverything, nil, nil).Decide(post),
+		"a viewer with no session":   pol(Viewer{Owner: owner, MachineID: "m_vm0"}, LevelEverything, nil, nil).Decide(canvas),
+		"an artifact with no id":     pol(s1, LevelEverything, nil, nil).Decide(Artifact{Owner: owner, Author: AuthorAgent}),
+		"an unknown author, level 3": pol(s3, LevelAllAgents, nil, nil).Decide(unknownAuthor),
+		"no level":                   pol(s2, 0, nil, nil).Decide(post),
 	} {
 		if d == Read {
 			t.Errorf("%s: read", name)
@@ -75,15 +80,15 @@ func TestDefaultDeny(t *testing.T) {
 func TestHiddenOpensOnlyWithAGrant(t *testing.T) {
 	hidden := []Setting{{ArtifactID: post.ID, Hidden: true}}
 	for _, l := range []Level{LevelOwnWork, LevelSameMachine, LevelAllAgents, LevelEverything} {
-		if d := NewPolicy(s2, l, hidden, nil).Decide(post); d != Unseen {
+		if d := pol(s2, l, hidden, nil).Decide(post); d != Unseen {
 			t.Errorf("level %d: hidden is %s, want unseen", l, d)
 		}
 	}
 	g := mustGrant(t, ScopeSession, "s_2", post.ID)
-	if d := NewPolicy(s2, LevelOwnWork, hidden, []Grant{*g}).Decide(post); d != Read {
+	if d := pol(s2, LevelOwnWork, hidden, []Grant{*g}).Decide(post); d != Read {
 		t.Fatalf("a grant must open a hidden artifact, got %s", d)
 	}
-	if d := NewPolicy(s3, LevelEverything, hidden, []Grant{*g}).Decide(post); d != Unseen {
+	if d := pol(s3, LevelEverything, hidden, []Grant{*g}).Decide(post); d != Unseen {
 		t.Fatalf("a grant for s2 must not open it for s3, got %s", d)
 	}
 }
@@ -113,12 +118,12 @@ func TestRules(t *testing.T) {
 		{"follow is the level", rule(RuleFollow, ""), LevelSameMachine, s3, Ask},
 	}
 	for _, c := range cases {
-		if got := NewPolicy(c.viewer, c.level, c.settings, nil).Decide(post); got != c.want {
+		if got := pol(c.viewer, c.level, c.settings, nil).Decide(post); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
 	all := rule(RuleAllAgents, "")
-	if d := NewPolicy(s3, LevelOwnWork, all, nil).Decide(canvas); d != Ask {
+	if d := pol(s3, LevelOwnWork, all, nil).Decide(canvas); d != Ask {
 		t.Errorf("a rule on one artifact must not open another: %s", d)
 	}
 }
@@ -127,54 +132,29 @@ func TestRules(t *testing.T) {
 func TestGrants(t *testing.T) {
 	session := mustGrant(t, ScopeSession, "s_3", canvas.ID)
 	machine := mustGrant(t, ScopeMachine, "m_mac", canvas.ID)
-	if d := NewPolicy(s3, LevelOwnWork, nil, []Grant{*session}).Decide(canvas); d != Read {
+	if d := pol(s3, LevelOwnWork, nil, []Grant{*session}).Decide(canvas); d != Read {
 		t.Errorf("session grant: %s", d)
 	}
-	if d := NewPolicy(s3, LevelOwnWork, nil, []Grant{*machine}).Decide(canvas); d != Read {
+	if d := pol(s3, LevelOwnWork, nil, []Grant{*machine}).Decide(canvas); d != Read {
 		t.Errorf("machine grant: %s", d)
 	}
-	if d := NewPolicy(s2, LevelOwnWork, nil, []Grant{*session, *machine}).Decide(canvas); d != Ask {
+	if d := pol(s2, LevelOwnWork, nil, []Grant{*session, *machine}).Decide(canvas); d != Ask {
 		t.Errorf("grants for macbook must not open it on vm0: %s", d)
 	}
 	foreign := *machine
 	foreign.Owner = "o_2"
-	if d := NewPolicy(s3, LevelOwnWork, nil, []Grant{foreign}).Decide(canvas); d != Ask {
+	if d := pol(s3, LevelOwnWork, nil, []Grant{foreign}).Decide(canvas); d != Ask {
 		t.Errorf("another owner's grant must be ignored: %s", d)
 	}
-	if d := NewPolicy(s3, LevelOwnWork, nil, []Grant{*session}).Decide(post); d != Ask {
+	if d := pol(s3, LevelOwnWork, nil, []Grant{*session}).Decide(post); d != Ask {
 		t.Errorf("a grant opens only its own artifact: %s", d)
-	}
-}
-
-// Taking over another session's thread needs it seen, not hidden and not
-// "Only you", whatever the level or grants say.
-func TestAdoptable(t *testing.T) {
-	ownerOnly, _ := NewRule(RuleOwnerOnly, "")
-	grant := mustGrant(t, ScopeSession, s2.SessionID, post.ID)
-	cases := []struct {
-		name     string
-		level    Level
-		settings []Setting
-		grants   []Grant
-		want     bool
-	}{
-		{"listed at level 1", LevelOwnWork, nil, nil, true},
-		{"readable at level 2", LevelSameMachine, nil, nil, true},
-		{"hidden", LevelEverything, []Setting{{ArtifactID: post.ID, Hidden: true}}, nil, false},
-		{"hidden even with a grant", LevelEverything, []Setting{{ArtifactID: post.ID, Hidden: true}}, []Grant{*grant}, false},
-		{"only you", LevelEverything, []Setting{{ArtifactID: post.ID, Rule: ownerOnly}}, []Grant{*grant}, false},
-	}
-	for _, c := range cases {
-		if got := NewPolicy(s2, c.level, c.settings, c.grants).Adoptable(post); got != c.want {
-			t.Errorf("%s: %v, want %v", c.name, got, c.want)
-		}
 	}
 }
 
 func TestNarrowingKeepsGrants(t *testing.T) {
 	g := mustGrant(t, ScopeMachine, "m_mac", post.ID)
 	for _, l := range []Level{LevelEverything, LevelAllAgents, LevelSameMachine, LevelOwnWork} {
-		if d := NewPolicy(s3, l, nil, []Grant{*g}).Decide(post); d != Read {
+		if d := pol(s3, l, nil, []Grant{*g}).Decide(post); d != Read {
 			t.Errorf("level %d: granted artifact is %s", l, d)
 		}
 	}
@@ -249,15 +229,71 @@ func TestUnpublishedIsUnseen(t *testing.T) {
 	rules := []Setting{{ArtifactID: canvas.ID, Rule: Rule{kind: RuleAllAgents}}}
 	grants := []Grant{{Owner: owner, ArtifactID: canvas.ID, Scope: ScopeSession, SubjectID: s1.SessionID}}
 	for _, p := range []*Policy{
-		NewPolicy(s1, LevelEverything, nil, nil),
-		NewPolicy(s1, LevelOwnWork, rules, nil),
-		NewPolicy(s1, LevelOwnWork, nil, grants),
+		pol(s1, LevelEverything, nil, nil),
+		pol(s1, LevelOwnWork, rules, nil),
+		pol(s1, LevelOwnWork, nil, grants),
 	} {
 		if d := p.Decide(taken); d != Unseen {
 			t.Fatalf("unpublished: %s", d)
 		}
 		if d := p.Decide(canvas); d != Read {
 			t.Fatalf("published again: %s", d)
+		}
+	}
+}
+
+// With "Each other's work too", a session edits any agent's work it can
+// read. The owner's canvas, a Can view grant and the owner's no stay as they
+// are; with "Only their own work" reading never gives editing.
+func TestAgentsEditEachOther(t *testing.T) {
+	post, canvas := post, canvas
+	post.Editable, canvas.Editable = true, true
+	upload := Artifact{ID: "t_up", Owner: owner, Author: AuthorOwner}
+	view := mustGrant(t, ScopeSession, s2.SessionID, post.ID)
+	edit := *mustGrant(t, ScopeSession, s2.SessionID, post.ID)
+	edit.CanEdit = true
+	canvasEdit := *mustGrant(t, ScopeSession, s2.SessionID, canvas.ID)
+	canvasEdit.CanEdit = true
+	machine := mustGrant(t, ScopeMachine, s3.MachineID, post.ID)
+	no := []Refusal{{ArtifactID: post.ID, SessionID: s2.SessionID}}
+	cases := []struct {
+		name   string
+		viewer Viewer
+		data   PolicyData
+		art    Artifact
+		want   string
+	}{
+		{"own work only: a reader", s2, PolicyData{Level: LevelSameMachine}, post, EditNo},
+		{"own work only: a grant", s2, PolicyData{Level: LevelSameMachine, Grants: []Grant{edit}}, post, EditGrant},
+		{"each other: a reader at its level", s2, PolicyData{Level: LevelSameMachine, AgentsEdit: AgentsEditEachOther}, post, EditSetting},
+		{"each other: a reader by its computer's grant", s3, PolicyData{Level: LevelOwnWork, AgentsEdit: AgentsEditEachOther, Grants: []Grant{*machine}}, post, EditSetting},
+		{"each other: it can't read", s3, PolicyData{Level: LevelSameMachine, AgentsEdit: AgentsEditEachOther}, post, EditNo},
+		{"each other: Can view beats it", s2, PolicyData{Level: LevelSameMachine, AgentsEdit: AgentsEditEachOther, Grants: []Grant{*view}}, post, EditNo},
+		{"each other: the owner's no beats it", s2, PolicyData{Level: LevelSameMachine, AgentsEdit: AgentsEditEachOther, Refused: no}, post, EditNo},
+		{"each other: a no for another session", s2, PolicyData{Level: LevelSameMachine, AgentsEdit: AgentsEditEachOther,
+			Refused: []Refusal{{ArtifactID: post.ID, SessionID: "s_9"}}}, post, EditSetting},
+		{"each other: Can edit beats an older no", s2, PolicyData{Level: LevelSameMachine, AgentsEdit: AgentsEditEachOther, Grants: []Grant{edit}, Refused: no}, post, EditGrant},
+		{"each other: the owner's canvas needs a grant", s2, PolicyData{Level: LevelEverything, AgentsEdit: AgentsEditEachOther}, canvas, EditNo},
+		{"each other: the owner's canvas with a grant", s2, PolicyData{Level: LevelEverything, AgentsEdit: AgentsEditEachOther, Grants: []Grant{canvasEdit}}, canvas, EditGrant},
+		{"each other: an upload", s2, PolicyData{Level: LevelEverything, AgentsEdit: AgentsEditEachOther}, upload, EditNo},
+	}
+	for _, c := range cases {
+		p := NewPolicy(c.viewer, c.data)
+		if got := p.EditBy(c.art); got != c.want || p.MayEdit(c.art) != (c.want != EditNo) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestParseAgentsEdit(t *testing.T) {
+	for _, ok := range []string{"own", "each_other"} {
+		if v, err := ParseAgentsEdit(ok); err != nil || string(v) != ok {
+			t.Errorf("%s: %q, %v", ok, v, err)
+		}
+	}
+	for _, bad := range []string{"", "all", "Own"} {
+		if _, err := ParseAgentsEdit(bad); err == nil {
+			t.Errorf("%q passed", bad)
 		}
 	}
 }

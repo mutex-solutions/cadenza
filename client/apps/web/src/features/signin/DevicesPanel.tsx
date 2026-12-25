@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { byClientKind, deviceSubtitle } from "@cadenza/app-state";
+import { byClientKind, deviceSubtitle, newestOnly } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -19,21 +19,24 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
   const [all, setAll] = useState(false);
   const [approving, setApproving] = useState(false);
   const [confirm, setConfirm] = useState<SigninDevice | "others">();
+  const [ask] = useState(newestOnly);
   const load = useCallback(() => {
+    const newest = ask();
     setError(null);
     client.call("signin-devices").then(
-      (r) => setList(r.devices),
+      (r) => newest() && setList(r.devices),
       (e: unknown) => {
+        if (!newest()) return;
         setList(null);
         setError(e);
       },
     );
-  }, [client]);
+  }, [client, ask]);
   useEffect(() => {
     load();
     // An approved device is listed only once it collects its sign-in, a moment after Approve.
     return onChange((e) => {
-      if (e.kind === "device.signed_in") load();
+      if (!e || e.kind === "device.signed_in") load();
     });
   }, [load, onChange]);
   const end = async (d: SigninDevice) => {

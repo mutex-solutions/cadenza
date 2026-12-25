@@ -1,0 +1,154 @@
+#!/bin/sh
+# Tests scripts/modes/android.sh with a stand-in adb, emulator, Maestro, server
+# and CLI: which emulator it uses, and when the agent starts to wait. No
+# phone, no network, no real wait. Linux only (the CI runner).
+#   sh scripts/test-modes-android.sh
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+export TEST_DIR="$t"
+fails=0
+fail() { printf 'FAIL: %s: %s\n' "$case" "$1" >&2; fails=$((fails + 1)); }
+script() { cat >"$1" && chmod +x "$1"; }
+
+# The runner in a repository of its own, so its bin/ holds the stand-ins.
+mkdir -p "$t/repo/scripts/modes" "$t/repo/bin" "$t/repo/client/apps/mobile/e2e" "$t/bin" "$t/sdk/platform-tools" "$t/sdk/emulator"
+cp "$root/scripts/modes/android.sh" "$root/scripts/modes/lib.sh" "$t/repo/scripts/modes/"
+touch "$t/repo/client/apps/mobile/e2e/add-source.yaml" "$t/repo/client/apps/mobile/e2e/answer-question.yaml"
+
+# adb: $TEST_DIR/devices has a line "<serial> <avd>" for each device ("-" for a
+# real phone). What changes a device goes to $TEST_DIR/calls, with its serial.
+script "$t/sdk/platform-tools/adb" <<'EOF2'
+#!/bin/sh
+serial=${ANDROID_SERIAL:-}
+if [ "$1" = -s ]; then serial=$2; shift 2; fi
+if [ "$1" = devices ]; then
+  echo 'List of devices attached'
+  while read -r s _; do printf '%s\tdevice\n' "$s"; done <"$TEST_DIR/devices"
+  exit 0
+fi
+if [ -z "$serial" ]; then
+  [ "$(wc -l <"$TEST_DIR/devices")" = 1 ] || { echo 'error: more than one device/emulator, or none' >&2; exit 1; }
+  serial=$(cut -d' ' -f1 "$TEST_DIR/devices")
+fi
+avd=$(sed -n "s/^$serial //p" "$TEST_DIR/devices")
+[ -n "$avd" ] || { echo "error: device '$serial' not found" >&2; exit 1; }
+[ "$avd" != - ] || avd=
+case "$*" in
+get-state) echo device ;;
+get-serialno) echo "$serial" ;;
+wait-for-device) ;;
+'shell getprop sys.boot_completed') echo 1 ;;
+'shell getprop ro.boot.qemu.avd_name') echo "$avd" ;;
+*) echo "adb $serial $*" >>"$TEST_DIR/calls" ;;
+esac
+EOF2
+script "$t/sdk/emulator/emulator" <<'EOF2'
+#!/bin/sh
+port=5554
+while [ $# -gt 0 ]; do
+  case "$1" in -avd) avd=$2 ;; -port) port=$2 ;; esac
+  shift
+done
+echo "emulator-$port $avd" >>"$TEST_DIR/devices"
+echo "started emulator-$port" >>"$TEST_DIR/calls"
+echo up >"$TEST_DIR/booted"
+EOF2
+script "$t/bin/sg" <<'EOF2'
+#!/bin/sh
+exec sh -c "$3"
+EOF2
+# The runner sleeps only while it waits for the emulator to boot, or for a server to stop.
+script "$t/bin/sleep" <<'EOF2'
+#!/bin/sh
+grep -q ' pixel6a$' "$TEST_DIR/devices" || read -r _ <"$TEST_DIR/booted"
+EOF2
+script "$t/bin/curl" <<'EOF2'
+#!/bin/sh
+case "$*" in */auth/setup*) cat >/dev/null; echo '{"token":"t"}' ;; esac
+EOF2
+# Maestro: at add-source it looks whether the runner has a wait in the
+# background (a bash of its own); at answer-question it answers once the agent waits.
+script "$t/bin/maestro" <<'EOF2'
+#!/bin/sh
+echo "maestro $*" >>"$TEST_DIR/calls"
+case "$*" in
+*add-source.yaml*) if ps -o comm= --ppid "$PPID" | grep -q '^bash'; then echo 'early wait' >>"$TEST_DIR/calls"; fi ;;
+*answer-question.yaml*) read -r _ <"$TEST_DIR/waiting"; echo yes >"$TEST_DIR/answer" ;;
+esac
+EOF2
+script "$t/repo/bin/cadenza-server" <<'EOF2'
+#!/bin/sh
+read -r _ <"$TEST_DIR/never"
+EOF2
+script "$t/repo/bin/cadenza" <<'EOF2'
+#!/bin/sh
+case "$1" in
+post) echo '{"post":"p1","thread":"t1"}' ;;
+ask) echo '{"question":"q1"}' ;;
+open) exit 2 ;;
+wait) echo now >"$TEST_DIR/waiting"; read -r _ <"$TEST_DIR/answer"; echo '{"status":"answered"}' ;;
+esac
+EOF2
+mkfifo "$t/booted" "$t/waiting" "$t/answer" "$t/never"
+# Held open, so writing to one never waits for its reader.
+exec 5<>"$t/booted" 6<>"$t/waiting" 7<>"$t/answer" 8<>"$t/never"
+
+# run <case> <serial to ask for, or ""> <device line>...: both flows against
+# those devices; sets rc.
+run() {
+  case=$1 want=$2
+  shift 2
+  : >"$t/devices"
+  for d in "$@"; do echo "$d" >>"$t/devices"; done
+  : >"$t/calls"
+  rm -rf "$t/modes"
+  mkdir -p "$t/modes/local"
+  echo '{}' >"$t/modes/local/stack.json"
+  printf 'OWNER_PASSWORD=p\nOWNER_TOKEN=t\n' >"$t/modes/local/credentials.env"
+  rc=0
+  env -u CADENZA_AVD ANDROID_SERIAL="$want" PATH="$t/bin:$PATH" ANDROID_HOME="$t/sdk" CADENZA_MODES_DIR="$t/modes" \
+    timeout 60 bash "$t/repo/scripts/modes/android.sh" app.apk add-source answer-question >"$t/out" 2>&1 || rc=$?
+}
+# only <serial>: the run passed, and touched that device alone.
+only() {
+  [ "$rc" = 0 ] || { fail "exit $rc"; cat "$t/out" >&2; }
+  grep -q "^adb $1 install" "$t/calls" || fail "the app was not installed on $1"
+  [ "$(grep -c "^maestro --device $1 test " "$t/calls")" = 2 ] || fail "Maestro was not told to use $1"
+  if grep '^adb ' "$t/calls" | grep -v "^adb $1 "; then fail "another device was changed"; fi
+}
+# refused <words>: the run stopped with those words before it changed anything.
+refused() {
+  [ "$rc" != 0 ] || fail "it ran"
+  grep -qF -- "$1" "$t/out" || { fail "it does not say: $1"; cat "$t/out" >&2; }
+  [ ! -s "$t/calls" ] || { fail "it changed a device"; cat "$t/calls" >&2; }
+}
+
+run "someone else's emulator is the only device" "" "emulator-5554 devapp"
+only emulator-5556
+grep -qx 'started emulator-5556' "$t/calls" || fail "it did not start its own emulator"
+if grep -qx 'early wait' "$t/calls"; then fail "the agent waited before the flow that answers it"; fi
+
+run "a phone is plugged in" "" "R5CT10 -"
+only emulator-5554
+
+run "its emulator runs beside another" "" "emulator-5554 devapp" "emulator-5558 pixel6a"
+only emulator-5558
+if grep -q '^started' "$t/calls"; then fail "it started a second emulator"; fi
+
+run "two emulators have its name" "" "emulator-5554 pixel6a" "emulator-5558 pixel6a"
+refused "name one with ANDROID_SERIAL"
+
+run "the emulator to use is named" emulator-5558 "emulator-5554 pixel6a" "emulator-5558 mine"
+only emulator-5558
+
+run "the named device is a real phone" R5CT10 "R5CT10 -" "emulator-5554 pixel6a"
+refused "R5CT10 is not a running emulator"
+
+run "the named emulator is not there" emulator-5570 "emulator-5554 pixel6a"
+refused "emulator-5570 is not a running emulator"
+
+[ "$fails" = 0 ] || exit 1
+echo 'scripts/modes/android.sh: ok'

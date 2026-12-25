@@ -2,6 +2,7 @@ import { jest } from "@jest/globals";
 import type { ReactNode } from "react";
 import {
   EMPTY_FILTER,
+  type GroupBy,
   type LibraryFilter,
   type RecentStore,
   type Source,
@@ -11,6 +12,7 @@ import {
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { SafeArea } from "./safeArea";
+import { keptDrafts } from "./shellSources";
 
 export { libItem, yourItem } from "@cadenza/app-state/test/library";
 
@@ -52,6 +54,14 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
     loadMore: jest.fn(async (_id: string) => undefined),
     reload: jest.fn(async (_id?: string) => undefined),
     star: jest.fn(async (_id: string, _artifact: string, _on: boolean) => undefined),
+    setGroupBy: jest.fn((_by: GroupBy) => undefined),
+    showNew: jest.fn((): { source: string; id: string } | undefined => undefined),
+    showMore: jest.fn(async (_id: string, _box: string) => undefined),
+    showFewer: jest.fn((_id: string, _box: string, _keep?: string) => undefined),
+    toggleBox: jest.fn((_id: string, _box: string) => undefined),
+    reveal: jest.fn((_id: string, _artifact: string) => undefined),
+    removed: jest.fn((_id: string, _artifact: string) => undefined),
+    returned: jest.fn((_id: string, _artifact: string) => undefined),
     markSeen: jest.fn((_id: string, _artifact: string) => undefined),
     /** Changes the state, as a reload or a live update would. */
     emit: (next: Partial<SourcesLibraryState>) => {
@@ -74,14 +84,15 @@ export function shellWith(
 ) {
   const toast = jest.fn();
   const sources = list ?? library.getState().libs.map((l) => l.source);
-  const listeners = new Set<(id: string, kind: string) => void>();
-  const onChange = (f: (id: string, kind: string) => void) => {
+  const listeners = new Set<(id: string, kind?: string) => void>();
+  const onChange = (f: (id: string, kind?: string) => void) => {
     listeners.add(f);
     return () => void listeners.delete(f);
   };
-  const shell = { sources: { library, list: sources, conns, onChange }, toast, recent } as unknown as Shell;
-  /** Delivers a change event on a source, as its change feed would. */
-  const change = (id: string, kind: string) => listeners.forEach((f) => f(id, kind));
+  const all = Object.fromEntries(Object.entries(conns).map(([id, c]) => [id, { drafts: keptDrafts(c as object, id), ...(c as object) }]));
+  const shell = { sources: { library, list: sources, conns: all, onChange }, toast, recent } as unknown as Shell;
+  /** Delivers a change event on a source, as its change feed would; no kind when changes may have been missed. */
+  const change = (id: string, kind?: string) => listeners.forEach((f) => f(id, kind));
   function Wrapper(props: { children: ReactNode }) {
     return (
       <SafeArea>

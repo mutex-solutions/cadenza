@@ -17,6 +17,7 @@ type SentCopy struct {
 	Sync       string `json:"sync"`
 	State      string `json:"state"`
 	SentBy     string `json:"sent_by,omitempty"`
+	MachineID  string `json:"machine_id,omitempty"`
 	CreatedAt  int64  `json:"created_at"`
 	UpdatedAt  int64  `json:"updated_at"`
 }
@@ -43,12 +44,12 @@ type SendInput struct {
 	Version int    `json:"version,omitempty"`
 }
 
-// CopyContent is the frozen version a copy holds. Its JSON is what servers
-// send each other, so the tags are the contract's.
+// CopyContent is the frozen version a copy holds: never who made it, a person
+// or an agent. Its JSON is what servers send each other, so the tags are the
+// contract's.
 type CopyContent struct {
 	Title   string           `json:"title"`
 	Kind    string           `json:"kind"`
-	Author  string           `json:"author"`
 	Version int              `json:"version"`
 	Summary string           `json:"summary,omitempty"`
 	Post    library.PostView `json:"post"`
@@ -59,15 +60,16 @@ type CopyOrigin struct {
 	Source     string `json:"source"`
 	ArtifactID string `json:"artifact_id"`
 	Version    int    `json:"version"`
-	Author     string `json:"author"`
 	At         int64  `json:"at"`
 }
 
 // IncomingCopy is a copy another server sends with a host key.
 type IncomingCopy struct {
+	// ID is the sender's own id for the copy; a repeated one is answered
+	// with the copy already held. Empty from a server that sends none.
+	ID       string      `json:"id,omitempty"`
 	Audience string      `json:"audience"`
 	To       string      `json:"to,omitempty"`
-	SentBy   string      `json:"sent_by,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
 }

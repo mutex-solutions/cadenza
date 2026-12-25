@@ -12,7 +12,7 @@ import (
 const MaxReplyArtifacts = 10
 
 // Attaching one of the owner's artifacts to a reply gives the agents on the
-// thread's machine access to it: a grant with origin reply, which the app
+// machine of the session that gets the reply access to it: a grant with origin reply, which the app
 // shows as "shared with <agent> on <machine>" and the owner can remove. The
 // machine, not the session, as with Allow: sessions restart often. The grant
 // is made in the reply's transaction, so the agent never gets a reply naming
@@ -38,22 +38,23 @@ func attachedIDs(ids []string) ([]string, error) {
 	return out, nil
 }
 
-// grantAttached gives the agents on t's machine access to each artifact rep
-// attaches. An agent that already has the same grant keeps it as it is.
-func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply) error {
+// grantAttached gives the agents on the machine of rep's session access to
+// each artifact rep attaches. An agent that already has the same grant keeps
+// it as it is.
+func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply) error {
 	if len(rep.Artifacts) == 0 {
 		return nil
 	}
-	if t.OwnerMade() || t.MachineID == "" {
-		return kernel.Invalid("%s is yours, so there is no agent to share with", t.ID).
+	if rep.SessionID == "" {
+		return kernel.Invalid("%s is yours, so there is no agent to share with", w.t.ID).
 			WithFix("attach artifacts to a reply on an agent's work")
 	}
-	live, err := r.SubjectLive(ctx, rep.Owner, permissiondomain.ScopeMachine, t.MachineID)
-	if err != nil {
-		return err
+	machine, ok := w.machineOf(rep.SessionID)
+	if !ok {
+		return kernel.Conflict("the agent this is for changed while you sent it, so nothing was sent").WithFix("send it again")
 	}
-	if !live {
-		return kernel.Conflict("the machine of %s was removed, so there is no agent to share with", t.ID).
+	if !w.live[machine] {
+		return kernel.Conflict("the machine of the agent this is for was removed, so there is no agent to share with").
 			WithFix("send the reply without attached artifacts")
 	}
 	for _, id := range rep.Artifacts {
@@ -61,7 +62,7 @@ func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, t *T
 		if err != nil {
 			return err
 		}
-		if err := s.grantForReply(ctx, r, rec, a, rep, t.MachineID); err != nil {
+		if err := s.grantForReply(ctx, r, rec, a, rep, machine); err != nil {
 			return err
 		}
 	}

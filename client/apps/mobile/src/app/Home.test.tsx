@@ -6,6 +6,8 @@ import * as WebBrowser from "expo-web-browser";
 import { RecentStore } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { pickFiles } from "../native/files";
+import { ASK_AGAIN, placeOfSource } from "../lib/newPlace";
+import { placeAnswered, savedPlace } from "../native/newPlace";
 import { pickMedia } from "../native/photos";
 import { aSource, shellOf } from "../test/shellSources";
 import type { AccessSheet } from "../features/artifact/AccessSheet";
@@ -14,6 +16,7 @@ import type { CreateSheet } from "../features/library/CreateSheet";
 import type { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
 import type { LibraryScreen } from "../features/library/LibraryScreen";
 import type { OpenLinkSheet } from "../features/links/OpenLinkSheet";
+import type { OpenFileSheet } from "../features/fileshare/OpenFileSheet";
 import type { UploadSheet } from "../features/upload/UploadSheet";
 import { Home } from "./Home";
 import { screenReaderProblems } from "../test/a11y";
@@ -29,6 +32,7 @@ interface Stubbed {
   Menu: ComponentProps<typeof LibraryMenuSheet>;
   Link: ComponentProps<typeof OpenLinkSheet>;
   Upload: ComponentProps<typeof UploadSheet>;
+  OpenFile: ComponentProps<typeof OpenFileSheet>;
 }
 type StubProps = Record<string, unknown>;
 const mockProps: Record<string, StubProps> = {};
@@ -43,6 +47,7 @@ jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
 jest.mock("../native/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickMedia: jest.fn() }));
+jest.mock("../native/newPlace", () => ({ savedPlace: jest.fn(async () => ""), placeAnswered: jest.fn(async () => undefined) }));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
 function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
   const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -67,6 +72,7 @@ jest.mock("../features/artifact/AccessSheet", () => ({ AccessSheet: mockStub("Ac
 jest.mock("../features/library/CreateSheet", () => ({ CreateSheet: mockStub("Create", (p) => !!p.visible) }));
 jest.mock("../features/library/LibraryMenuSheet", () => ({ LibraryMenuSheet: mockStub("Menu", (p) => !!p.visible) }));
 jest.mock("../features/links/OpenLinkSheet", () => ({ OpenLinkSheet: mockStub("Link", (p) => !!p.visible) }));
+jest.mock("../features/fileshare/OpenFileSheet", () => ({ OpenFileSheet: mockStub("OpenFile", (p) => !!p.visible) }));
 jest.mock("../features/upload/UploadSheet", () => ({ UploadSheet: mockStub("Upload", (p) => !!p.pending) }));
 
 const HOME = aSource("http://cz.local", "Home");
@@ -112,6 +118,76 @@ describe("Home", () => {
     expect(shell.setAppearance).toHaveBeenCalledWith("dark");
   });
 
+  describe("where a new canvas goes", () => {
+    const newCanvas = () => act(async () => last("Create").onCanvas?.());
+    const canvasOn = (source: string) => ({ type: "push", screen: { name: "canvas", source } });
+    beforeEach(() => {
+      jest.mocked(placeAnswered).mockClear();
+    });
+
+    it("is asked with several sources, nothing picked, and kept only with the tick", async () => {
+      const { shell } = await renderHome({ sources: [HOME, WORK] });
+      await newCanvas();
+      expect(shell.nav).not.toHaveBeenCalled();
+      expect(screen.getByRole("header", { name: "Where should it go?" })).toBeTruthy();
+      expect(screen.getByTestId("place-go")).toBeDisabled();
+      await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+      await fireEvent.press(screen.getByTestId("place-go"));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(WORK.id));
+      expect(placeAnswered).toHaveBeenLastCalledWith(WORK.id, false);
+      await newCanvas();
+      expect(screen.getByRole("radio", { name: "Work" })).not.toBeChecked();
+      await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Don't ask again" }));
+      await fireEvent.press(screen.getByTestId("place-go"));
+      expect(placeAnswered).toHaveBeenLastCalledWith(WORK.id, true);
+    });
+
+    it("is the default without a question", async () => {
+      const { shell } = await renderHome({ sources: [HOME, WORK] });
+      jest.mocked(savedPlace).mockResolvedValueOnce(placeOfSource(WORK.id));
+      await newCanvas();
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(WORK.id));
+      expect(screen.queryByTestId("place-sheet")).toBeNull();
+    });
+
+    it("is asked after the default was removed, also with one source left", async () => {
+      const { shell } = await renderHome();
+      jest.mocked(savedPlace).mockResolvedValueOnce(ASK_AGAIN);
+      await newCanvas();
+      expect(shell.nav).not.toHaveBeenCalled();
+      expect(screen.getByRole("radio", { name: "Home" })).not.toBeChecked();
+      await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
+      await fireEvent.press(screen.getByTestId("place-go"));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
+    });
+
+    it("isn't asked with one source", async () => {
+      const { shell } = await renderHome();
+      await newCanvas();
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
+      expect(screen.queryByTestId("place-sheet")).toBeNull();
+    });
+
+    it("is asked for a .cadenza file too, which then opens on that source", async () => {
+      jest.useFakeTimers();
+      try {
+        await renderHome({ sources: [HOME, WORK] });
+        await act(async () => last("Create").onOpenFile?.());
+        await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+        await fireEvent.press(screen.getByTestId("place-go"));
+        await act(async () => jest.runOnlyPendingTimers());
+        expect(screen.getByText(`OpenFile ${WORK.id}`)).toBeTruthy();
+        // Another one for this file only.
+        await act(() => last("OpenFile").onSource(HOME.id));
+        expect(screen.getByText(`OpenFile ${HOME.id}`)).toBeTruthy();
+        expect(placeAnswered).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
   it("says which source needs a newer app above the library, until it is dismissed", async () => {
     const dismissUpdate = jest.fn();
     const s = shellOf([HOME, WORK], { updateFor: WORK, over: { dismissUpdate } });
@@ -147,6 +223,13 @@ describe("Home", () => {
     jest.mocked(pickMedia).mockRejectedValueOnce(new Error("Camera is off for Cadenza"));
     await act(() => last("Create").onCamera());
     expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza");
+  });
+
+  it("opens what you uploaded, which shows in the library at once", async () => {
+    const { shell } = await renderHome();
+    await act(() => last("Upload").onDone(HOME.id, "u1"));
+    expect(shell.sources.library.returned).toHaveBeenCalledWith(HOME.id, "u1");
+    expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: HOME.id, id: "u1" });
   });
 
   it("opens a pasted link to a signed-in source, and Open a link closes", async () => {

@@ -1,4 +1,5 @@
 import { expect, guideCase } from "../src/fixtures.ts";
+import { standsStill } from "../src/scrolling.ts";
 
 // Test guide group "Keyboard and screen readers".
 
@@ -41,6 +42,8 @@ guideCase("kb-scroll", "Scroll by keyboard", ["artifact", "library"], async ({ a
     page.evaluate(() => (document.scrollingElement?.scrollTop ?? 0) + (document.querySelector("main")?.scrollTop ?? 0));
   await page.keyboard.press("Space");
   await expect.poll(scrolled).toBeGreaterThan(0);
+  // The page glides down for a moment, and a Home pressed meanwhile is lost.
+  await standsStill(page);
   await page.keyboard.press("Home");
   await expect.poll(scrolled).toBe(0);
   // A row with another under it (Webhook outage is the last one).

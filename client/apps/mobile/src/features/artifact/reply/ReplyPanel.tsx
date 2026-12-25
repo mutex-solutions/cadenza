@@ -1,14 +1,16 @@
-/** The reply sheet over an artifact: open questions and a note form on one fixed version. */
+/** The reply sheet over an artifact: the open question you are at, reviews and a note form on one fixed version. */
 import { useEffect, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { S } from "@cadenza/strings";
-import { correctedReplies, workVersion } from "@cadenza/app-state";
+import { correctedReplies, workVersion, type PagePlace } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
+import type { Questions } from "../questions/useQuestions";
+import { ReviewCard } from "../ReviewCard";
 import { UnsentCard } from "../UnsentCard";
 import { useUnsent } from "../useWords";
 import { QuestionCard } from "./QuestionCard";
@@ -19,16 +21,22 @@ interface Props {
   view: ThreadView;
   /** The version on screen: a note is about it. The latest without one. */
   postId?: string;
+  questions: Questions;
   visible: boolean;
   onClose: () => void;
   onSent: () => void;
+  /** Shows the page and part a reply is pinned to. */
+  onShow?: (postId: string, place: PagePlace) => void;
 }
 
 export function ReplyPanel(props: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { view } = props;
-  const open = view.questions.filter((q) => q.status === "open");
+  // The questions themselves are on the version, with their place and the queue. Here is the one you are at, to answer
+  // with photos; a proposal takes none.
+  const { asked, current: atId } = props.questions;
+  const at = asked.find((a) => a.q.id === atId && a.state === "open") ?? asked.find((a) => a.state === "open");
   const lastPost = view.posts[view.posts.length - 1];
   // The post the form opened on stays fixed, so a round arriving while the
   // owner writes does not silently retarget work to a post they haven't seen.
@@ -42,6 +50,8 @@ export function ReplyPanel(props: Props) {
   }, [props.visible, props.postId, lastPost?.id]);
   const targetId = postId ?? props.postId ?? lastPost?.id;
   const target = view.posts.find((p) => p.id === targetId);
+  // Only of the version you opened this on: its comments go along, and you see what you approve.
+  const reviews = view.questions.filter((q) => q.status === "open" && q.review && (q.post_id || lastPost?.id) === targetId);
   const stale = !!target && !!lastPost && target.id !== lastPost.id;
   const corrected = correctedReplies(view.replies);
   const unsent = useUnsent(view);
@@ -74,17 +84,18 @@ export function ReplyPanel(props: Props) {
             <Button title="Close" onPress={props.onClose} />
           </View>
           <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-            {open.map((q) => (
-              <QuestionCard
+            {reviews.map((q) => (
+              <ReviewCard
                 key={q.id}
                 q={q}
-                agent={view.thread.agent}
+                agent={q.asked_by?.agent ?? view.thread.agent}
                 latestPostId={lastPost?.id}
                 posts={view.posts}
-                colors={colors}
-                onSent={props.onSent}
+                onDone={props.onSent}
+                questions={props.questions}
               />
             ))}
+            {at && !at.q.proposal_html ? <QuestionCard key={at.q.id} q={at.q} colors={colors} onSent={props.onSent} /> : null}
             {unsent.map((u) => (
               <UnsentCard key={u.key} unsent={u} />
             ))}
@@ -98,6 +109,7 @@ export function ReplyPanel(props: Props) {
                 reply={r}
                 post={view.posts.find((p) => p.id === r.post)}
                 corrected={corrected.has(r.id)}
+                onShow={props.onShow && r.post ? (place) => props.onShow?.(r.post ?? "", place) : undefined}
                 colors={colors}
               />
             ))}

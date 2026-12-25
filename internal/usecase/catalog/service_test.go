@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 )
 
@@ -20,7 +21,7 @@ func (upper) Render(md string) string { return "<p>" + strings.ToUpper(md) + "</
 
 func newService(t *testing.T) *catalog.Service {
 	t.Helper()
-	st, err := sqlite.Open(context.Background(), ":memory:")
+	st, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

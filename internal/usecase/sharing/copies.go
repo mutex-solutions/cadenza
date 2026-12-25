@@ -1,6 +1,7 @@
 package sharing
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -16,15 +17,7 @@ func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID s
 	if err != nil {
 		return SentCopyList{}, err
 	}
-	out := SentCopyList{Copies: make([]SentCopy, 0, len(sent))}
-	for i := range sent {
-		w, err := s.sentWire(ctx, &sent[i], "")
-		if err != nil {
-			return SentCopyList{}, err
-		}
-		out.Copies = append(out.Copies, w)
-	}
-	return out, nil
+	return s.sentWires(ctx, sent)
 }
 
 // UpdateCopy moves a copy to the original's latest version (Update copy).
@@ -39,14 +32,23 @@ func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	return s.sentWire(ctx, sent, "")
 }
 
+// update moves a copy to the original's latest version, as the owner may.
 func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	if sent.Removed() {
 		return errCopyRemoved()
+	}
+	if sent.Unfinished() {
+		return errUnconfirmed()
 	}
 	snap, err := s.d.Artifacts.Snapshot(ctx, sent.Owner, sent.ArtifactID, 0)
 	if err != nil {
 		return err
 	}
+	return s.updateTo(ctx, sent, snap)
+}
+
+// updateTo moves a copy to snap.
+func (s *Service) updateTo(ctx context.Context, sent *sharingdomain.Sent, snap library.Snapshot) error {
 	if sent.HostID != "" {
 		if err := s.updateRemote(ctx, sent, snap); err != nil {
 			return err
@@ -54,7 +56,7 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	}
 	now := s.d.Clock.Now()
 	sent.Updated(snap.Version, snap.Title, now)
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if sent.CopyID != "" {
 			if err := s.replaceHeld(ctx, r, sent, snap, now); err != nil {
 				return err
@@ -84,11 +86,19 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 		return err
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
-	if err := s.pushFiles(ctx, sent.Owner, conn, snap.Files); err != nil {
+	if _, err := s.pushFiles(ctx, sent.Owner, conn, snap.Files); err != nil {
 		return err
 	}
-	_, err = s.remote(conn).Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.SentBy, sent.ArtifactID, snap))
-	return err
+	out, err := s.remote(conn).Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.ArtifactID, snap))
+	if err != nil {
+		return err
+	}
+	// Only a source that knows the state says "taken_down"; any other answer means the page is up.
+	if down := out.State == sharingdomain.CopyTakenDown; down != sent.TakenDown {
+		sent.TakenDown = down
+		return s.d.Store.SetSentTakenDown(ctx, sent.Owner, sent.ID, down)
+	}
+	return nil
 }
 
 func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.Sent, snap library.Snapshot, now time.Time) error {
@@ -96,7 +106,7 @@ func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.S
 	if err != nil {
 		return err
 	}
-	if err := c.Replace(s.safe(contentOf(snap)), s.incoming("", "", "", sent.ArtifactID, snap).Origin, now); err != nil {
+	if err := c.Replace(s.safe(contentOf(snap)), s.incoming("", "", sent.ArtifactID, snap).Origin, now); err != nil {
 		return err
 	}
 	if err := keepFiles(ctx, r, c); err != nil {
@@ -113,6 +123,9 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if sent.Unfinished() {
+		return SentCopy{}, errUnconfirmed()
+	}
 	if on && !sent.Removed() {
 		latest, err := s.latestVersion(ctx, sent.Owner, sent.ArtifactID, sent.Version)
 		if err != nil {
@@ -126,7 +139,14 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 	}
 	sent.SetSync(on)
 	sent.UpdatedAt = s.d.Clock.Now()
-	if err := s.d.Store.SetSentSync(ctx, owner, sent.ID, sent.Sync, sent.UpdatedAt); err != nil {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.SetSentSync(ctx, owner, sent.ID, sent.Sync, sent.UpdatedAt); err != nil {
+			return err
+		}
+		// Whoever is about to let an agent edit hears that its versions go out by themselves, or no longer do.
+		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
+	})
+	if err != nil {
 		return SentCopy{}, err
 	}
 	return s.sentWire(ctx, sent, "")
@@ -143,6 +163,22 @@ func (s *Service) RemoveCopy(ctx context.Context, owner kernel.OwnerID, id strin
 }
 
 func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
+	if sent.Unfinished() {
+		release, err := s.claimCopy(sent)
+		if err != nil {
+			return err
+		}
+		defer release()
+		// Its answer may have arrived since it was read, or its source refused it.
+		now, err := s.d.Store.GetSent(ctx, sent.Owner, sent.ID)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		*sent = *now
+	}
 	if sent.Removed() {
 		return nil
 	}
@@ -184,7 +220,9 @@ func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) er
 		return err
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
-	err = s.remote(conn).Remove(ctx, conn, sent.RemoteID)
+	// A copy never confirmed goes by the id this server gave it: its source
+	// removes it if it arrived, and says so either way.
+	err = s.remote(conn).Remove(ctx, conn, cmp.Or(sent.RemoteID, sent.ID))
 	var refused *KeyRefused
 	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindUnauthorized) || errors.As(err, &refused) {
 		fallback := s.removeWithoutHost(ctx, sent, h.Name)
@@ -204,6 +242,9 @@ func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) er
 // stays listed and can be tried again: nobody is told a page is gone while
 // people can still open it.
 func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sent, source string) error {
+	if sent.RemoteID == "" {
+		return errUnconfirmedLeft(source)
+	}
 	held, err := s.removeHeldHere(ctx, sent)
 	if held || err != nil {
 		return err
@@ -211,6 +252,9 @@ func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sen
 	switch s.linkState(ctx, sent) {
 	case LinkGone:
 		return nil
+	case LinkHidden:
+		return kernel.Conflict("the copy was not removed: the account on %s that holds it is suspended. Nobody can open it now, but it comes back when the suspension ends", source).
+			WithFix("keep it listed; when %s works again, remove it there or connect %s again and remove it here", sent.Link, source)
 	case LinkTakenDown:
 		return kernel.Conflict("the copy was not removed: an admin of %s took it down after a report. Nobody can open it now, but they can restore it", source).
 			WithFix("keep it listed; if %s works again, try to remove it again", sent.Link)
@@ -229,7 +273,7 @@ func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkS
 	if s.d.LinkChecker == nil || sent.Link == "" {
 		return LinkUnknown
 	}
-	state, err := s.d.LinkChecker.CheckLink(ctx, sent.Link)
+	state, err := s.d.LinkChecker.CheckLink(ctx, sent.Link, sent.RemoteID)
 	if err != nil {
 		s.log.Warn("removing a copy: its link could not be checked", "copy", sent.ID, "error", err)
 		return LinkUnknown

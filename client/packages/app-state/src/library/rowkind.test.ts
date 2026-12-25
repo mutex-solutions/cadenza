@@ -11,6 +11,7 @@ describe("row kind line", () => {
     expect(rowKind(item({ template: "perf-compare" }))).toBe("Before & after, in numbers");
     expect(rowKind(item({ template: "test-report", status: "changes_requested" }))).toBe("Test report · changes requested");
     expect(templateLabel("my-own_template")).toBe("My own template");
+    expect(templateLabel("@pages")).toBe("Pages");
   });
 
   it("describes uploads and canvases by their files and version", () => {
@@ -66,7 +67,10 @@ describe("what waits for you", () => {
     expect(rowNeed(item({ status: "ready", open_questions: 1 }))?.text).toBe("Codex wants your OK");
     expect(rowNeed(item({ open_questions: 1 }))?.text).toBe("Codex asks a question");
     expect(rowNeed(item({ open_questions: 1, wants_ok: true }))?.text).toBe("Codex wants your OK");
-    expect(rowNeed(item({ wants_read: "gemini" }))).toEqual({ text: "Gemini wants to read", icon: "key" });
+    // Another agent asks on Codex's artifact.
+    expect(rowNeed(item({ open_questions: 1, asked_by: "gemini" }))?.text).toBe("Gemini asks a question");
+    expect(rowNeed(item({ open_questions: 1, wants_ok: true, asked_by: "gemini" }))?.text).toBe("Gemini wants your OK");
+    expect(rowNeed(item({ wants_read: "gemini" }))).toEqual({ text: "Gemini asks for access", icon: "key" });
     expect(rowNeed(item({ wants_publish: "claude-code" }))).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
     expect(rowNeed(item({ author: "shared", needs_you: true }))?.text).toBe("Wants to share with you");
     expect(rowNeed(item())).toBeNull();

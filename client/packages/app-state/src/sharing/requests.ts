@@ -1,5 +1,5 @@
 /** Share requests in the library: which copies wait for your answer, and the message after one. */
-import type { SharedItem } from "@cadenza/app-transport/api";
+import type { PublishRequest, SharedItem } from "@cadenza/app-transport/api";
 import { personLabel } from "./wording.ts";
 
 /** The copies sent to you that wait for an answer, newest first. */
@@ -7,9 +7,9 @@ export function shareRequests(items: SharedItem[]): SharedItem[] {
   return items.filter((i) => i.state === "request").sort((a, b) => b.created_at - a.created_at);
 }
 
-const SHARE_EVENTS = new Set(["share.requested", "share.decided", "copy.shared"]);
+const SHARE_EVENTS = new Set(["share.requested", "share.decided", "copy.shared", "shared.changed"]);
 
-/** Whether an event may change the share requests: one arrived, or one was answered. */
+/** Whether an event may change the share requests: one arrived or was answered, or an admin took one down. */
 export function shareEvent(kind: string): boolean {
   return SHARE_EVENTS.has(kind);
 }
@@ -27,4 +27,15 @@ export function shareAnswerLine(it: SharedItem, decision: string): string {
     default:
       return it.title ? `Accepted “${it.title}”` : "Accepted";
   }
+}
+
+/** Which version an agent's request sends, numbered as the tabs are, and whether the copy keeps up to date. A server before v0.3.5 names none and sends the latest. */
+export function publishScope(r: PublishRequest): string {
+  const mode = r.sync ? "Keeps up to date" : "Once";
+  return `${r.version ? `Version ${r.number ?? r.version}` : "Latest version"} · ${mode}`;
+}
+
+/** The answer to an agent's request. An allow names the version shown: the server sends that one, or refuses if there is a newer one. */
+export function publishDecision(r: PublishRequest, decision: "allow" | "deny"): { decision: string; version?: number } {
+  return decision === "allow" && r.version ? { decision, version: r.version } : { decision };
 }

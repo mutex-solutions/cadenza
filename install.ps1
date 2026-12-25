@@ -2,8 +2,10 @@
 #
 #   irm https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.ps1 | iex
 #
+# Run it again to update, unless the cadenza already installed is newer.
+#
 # Env overrides:
-#   $env:CADENZA_VERSION = "v0.1.0"   install a specific tag (default: latest)
+#   $env:CADENZA_VERSION = "v0.1.0"   install this tag, also over a newer one (default: latest)
 #   $env:CADENZA_INSTALL_DIR = "..."  where to put the binary
 #   $env:CADENZA_SKIP_CHECKSUM = "1"  install without verifying checksums.txt (not recommended)
 
@@ -32,6 +34,50 @@ $checksumsUrl = "https://github.com/$Repo/releases/download/$version/checksums.t
 $installDir = $env:CADENZA_INSTALL_DIR
 if (-not $installDir) { $installDir = Join-Path $env:LOCALAPPDATA "Programs\cadenza" }
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+
+# Get-InstalledVersion is the version the cadenza at $path reports, or nothing.
+function Get-InstalledVersion([string]$path) {
+  if (-not (Test-Path $path)) { return }
+  $guide = $env:CADENZA_NO_GUIDE_REFRESH
+  $env:CADENZA_NO_GUIDE_REFRESH = "1"
+  try {
+    $text = (& $path version 2>$null) -join "`n"
+    if ($text -match '\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?') { return $Matches[0] }
+  } catch {
+    return # it doesn't run: replace it
+  } finally {
+    $env:CADENZA_NO_GUIDE_REFRESH = $guide
+  }
+}
+
+# Test-Older says whether version $a comes before $b in semantic versioning
+# order: 0.9.0 before 0.10.0, and 1.0.0-rc.2 before 1.0.0-rc.10 before 1.0.0.
+function Test-Older([string]$a, [string]$b) {
+  $aCore, $aPre = ($a -replace '^v|\+.*$') -split '-', 2
+  $bCore, $bPre = ($b -replace '^v|\+.*$') -split '-', 2
+  if ([version]$aCore -ne [version]$bCore) { return [version]$aCore -lt [version]$bCore }
+  if (-not $aPre -or -not $bPre) { return [bool]$aPre -and -not $bPre }
+  $x = $aPre -split '\.'
+  $y = $bPre -split '\.'
+  for ($i = 0; $i -lt [Math]::Min($x.Length, $y.Length); $i++) {
+    if ($x[$i] -ceq $y[$i]) { continue }
+    $xNumber = $x[$i] -match '^\d+$'
+    $yNumber = $y[$i] -match '^\d+$'
+    if ($xNumber -and $yNumber) { return [long]$x[$i] -lt [long]$y[$i] }
+    if ($xNumber -ne $yNumber) { return $xNumber }
+    return [string]::CompareOrdinal($x[$i], $y[$i]) -lt 0
+  }
+  return $x.Length -lt $y.Length
+}
+
+if (-not $env:CADENZA_VERSION) {
+  $old = Get-InstalledVersion (Join-Path $installDir "cadenza.exe")
+  if ($old -and (Test-Older $version $old)) {
+    Write-Host "  Kept cadenza v${old}: it is newer than the latest release, $version."
+    Write-Host "  To install $version anyway, set `$env:CADENZA_VERSION = `"$version`" and run this again."
+    return
+  }
+}
 
 function Assert-Checksum([string]$archivePath, [string]$archiveName, [string]$tmpDir) {
   if ($env:CADENZA_SKIP_CHECKSUM -eq "1") {

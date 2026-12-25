@@ -1,12 +1,16 @@
 import { fileSize } from "@cadenza/app-state";
-import { errorFromResponse, type Client } from "@cadenza/app-transport";
+import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 /** Content types the server stores as they are; anything else is kept as plain bytes. */
 const STORED = new Set(["image/webp", "image/jpeg", "image/png", "video/mp4", "text/html", "application/pdf"]);
 
-/** storedType is the type a picked or shared file is uploaded as. */
-export function storedType(mime: string | null | undefined): string {
+/**
+ * storedType is the type a picked or shared file is uploaded as. Android often knows no type for a web page, so its
+ * name counts too, as on the web: it is then shown as a page and not as a file to download.
+ */
+export function storedType(mime: string | null | undefined, name: string): string {
+  if (/\.html?$/i.test(name)) return "text/html";
   const m = (mime ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
   return STORED.has(m) ? m : "application/octet-stream";
 }
@@ -61,26 +65,21 @@ export function uploadRetryId(): string {
 }
 
 /** publishUpload adds stored files as one artifact of yours, version 1, with who can read it in the same call. */
-export async function publishUpload(
+export function publishUpload(
   client: Client,
   files: FileRef[],
   title: string,
   audience: UploadAudience,
   retryId: string,
-  fetchFn: typeof fetch = globalThis.fetch,
 ): Promise<Published> {
-  const res = await fetchFn(`${client.baseUrl}/api/v1/artifacts/uploads`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", ...client.authHeaders() },
-    body: JSON.stringify({
+  return client.call("artifact-upload", {
+    body: {
       title,
       files,
       retry_id: retryId,
       rule: audience.rule,
       ...(audience.machine_id ? { machine_id: audience.machine_id } : {}),
       hidden: audience.hidden,
-    }),
+    },
   });
-  if (!res.ok) throw await errorFromResponse(res);
-  return (await res.json()) as Published;
 }

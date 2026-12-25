@@ -20,6 +20,10 @@ update service each time they start.
 - **Work your agents show you and your answers to it** (text, images, videos, documents, pages). This is loaded
   from and sent to your server. The phone apps keep a copy on the device only as needed to show the current work
   and your local settings.
+- **What you wrote and didn't send yet.** Answers and comments that aren't sent, and canvas text that isn't saved, stay on
+  the device until they are: in the browser's storage for the web app, in encrypted secure storage on the phone. They
+  are deleted when you sign out or when someone else signs in to that server there. If a sign-in only runs out, they
+  stay for when you sign in again.
 - **Your email address**, on a server with accounts. You enter it to sign in, and your server uses it for sign-in
   codes, invites and shares.
 - **Your phone's model and IP address.** When you sign in, the app sends the phone's model name. Your server keeps it
@@ -139,8 +143,8 @@ Cadenza does not import this file. Handles, people and copies belong to the orig
 
 To delete your data, delete it in the app or on the server, or ask the server's operator. Deleting an artifact in
 Cadenza removes it from view at once; its stored content is purged after 7 days (archived artifacts can be set to be
-deleted after 30 or 90 days). Uninstalling the app removes what it stored on the device. On iOS, sign-ins and
-recently opened items stay in the keychain until the app is installed and opened again, which deletes them; sign out
+deleted after 30 or 90 days). Uninstalling the app removes what it stored on the device. On iOS, sign-ins,
+unsent text and recently opened items stay in the keychain until the app is installed and opened again, which deletes them; sign out
 and clear Recently viewed first to remove them at once.
 
 ## Cadenza Hosted

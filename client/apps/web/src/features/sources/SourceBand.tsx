@@ -5,7 +5,15 @@ import { useServices } from "../../app/services.tsx";
 import { useFolded } from "../library/useFolded.ts";
 import { bandLine, type SourceLine } from "./wording.ts";
 
-export function SourceBand({ id, name, line, children }: { id: string; name: string; line: SourceLine; children: ReactNode }) {
+interface SourceBandProps {
+  id: string;
+  name: string;
+  line: SourceLine;
+  /** Its rows; of a folded source only those that always show. */
+  children: (shut: boolean) => ReactNode;
+}
+
+export function SourceBand({ id, name, line, children }: SourceBandProps) {
   const { sources } = useServices();
   const { folded: isFolded, toggle } = useFolded();
   const key = `source:${id}`;
@@ -32,7 +40,7 @@ export function SourceBand({ id, name, line, children }: { id: string; name: str
         )}
       </div>
       {out && sources.noSignIn && <p className="src-why">{sources.noSignIn}</p>}
-      {!out && !folded && children}
+      {!out && children(folded)}
     </section>
   );
 }

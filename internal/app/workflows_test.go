@@ -30,6 +30,37 @@ func requireAll(t *testing.T, name, text string, wants ...string) {
 	}
 }
 
+var jobKey = regexp.MustCompile(`(?m)^  ([a-z][a-z0-9_-]*):.*\n`)
+
+// workflowJobs splits a workflow into its jobs by name, without comments.
+func workflowJobs(t *testing.T, name string) map[string]string {
+	t.Helper()
+	_, text, found := strings.Cut(readWorkflow(t, name), "\njobs:\n")
+	if !found {
+		t.Fatalf("%s has no jobs", name)
+	}
+	text = regexp.MustCompile(`(?m)(^|\s)#.*$`).ReplaceAllString(text, "")
+	jobs := map[string]string{}
+	keys := jobKey.FindAllStringSubmatchIndex(text, -1)
+	for i, key := range keys {
+		end := len(text)
+		if i+1 < len(keys) {
+			end = keys[i+1][0]
+		}
+		jobs[text[key[2]:key[3]]] = text[key[1]:end]
+	}
+	return jobs
+}
+
+func requireNone(t *testing.T, name, text string, bans ...string) {
+	t.Helper()
+	for _, ban := range bans {
+		if strings.Contains(text, ban) {
+			t.Errorf("%s: must not have %q", name, ban)
+		}
+	}
+}
+
 // Release-chain hardening: release-triggered workflows validate the tag from
 // a default-branch checkout and never re-resolve a tag for a checkout.
 func TestReleaseWorkflowsValidateTheirTags(t *testing.T) {
@@ -58,8 +89,9 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 	}
 	requireAll(t, name, sign, "needs: images", "id-token: write", "packages: write",
 		"SERVER: ${{ needs.images.outputs.server }}", "WEB: ${{ needs.images.outputs.web }}")
-	if strings.Count(text, "id-token: write") != 1 || strings.Contains(sign, "continue-on-error") {
-		t.Error("only the signing job may request OIDC and it must fail on error")
+	// The second one signs the checksums of the archives, which are built after this job.
+	if strings.Count(text, "id-token: write") != 2 || strings.Contains(sign, "continue-on-error") {
+		t.Error("only the two signing jobs may request OIDC and they must fail on error")
 	}
 	requireAll(t, name, sign, `cosign sign --yes "$SERVER" "$WEB"`)
 	if strings.Contains(sign, "actions/checkout@") || strings.Contains(sign, "imagetools") {
@@ -70,7 +102,7 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 	if strings.Contains(publish, "imagetools") {
 		t.Error("the images get their tags after the release is out, in a job that can run again")
 	}
-	requireAll(t, name, tags, "needs: [images, goreleaser]", `for image in "$SERVER" "$WEB"`,
+	requireAll(t, name, tags, "needs: [images, publish]", `for image in "$SERVER" "$WEB"`,
 		"LATEST: ${{ steps.line.outputs.latest }}", `if [ "$LATEST" = true ]`, ":latest", "imagetools create --prefer-index=false")
 }
 
@@ -134,6 +166,7 @@ func TestReleaseNamesItsTag(t *testing.T) {
 func TestUpdateTagRuntime(t *testing.T) {
 	for _, c := range []struct{ ref, version, runtime, want string }{
 		{"v0.3.5", "0.3.5", `"0.3.3"`, "0.3.3"},
+		{"v0.3.5", "0.3.5", `"0.3.5"`, "0.3.5"}, // a patch with a build of its own
 		{"v0.4.0-rc.1", "0.4.0", `"0.4.0"`, "0.4.0"},
 		{"v0.3.3", "0.3.3", `{"policy": "appVersion"}`, "0.3.3"}, // a tag from before
 		{"v0.3.5", "0.3.4", `"0.3.3"`, ""},                       // the version was not raised

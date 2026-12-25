@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { fromHost, jsCall, type HostPost } from "../../../apps/mobile/src/lib/bridge.ts";
 import { buildHostHtml } from "../../../apps/mobile/src/lib/hostHtml.ts";
+import type { HostQuestion } from "../../../apps/mobile/src/lib/hostQuestions.ts";
 import { e2eDir } from "../paths.ts";
 
 const ORIGIN = "https://cadenza.test";
 const KEY = "test-key";
-const viewerJs = readFileSync(join(e2eDir, "../packages/viewer/dist/viewer.js"), "utf8");
+const viewerDist = join(e2eDir, "../packages/viewer/dist");
+const viewerJs = readFileSync(join(viewerDist, "viewer.js"), "utf8");
 
 const FOLD_OPEN = { width: 933, height: 704 };
 const FOLD_CLOSED = { width: 411, height: 960 };
@@ -39,6 +41,8 @@ const WEB_PAGE = { file: file(1, "report.html", "text/html") };
 class Phone {
   full = false;
   height = 0;
+  /** What the page told the app about questions. */
+  readonly heard: { type: string; ids?: string[]; id?: string; act?: string; choice?: number; px?: number }[] = [];
   readonly page: Page;
   readonly window: { width: number; height: number };
 
@@ -79,6 +83,9 @@ class Phone {
       if (m?.type === "ready") ready();
       if (m?.type === "resolve")
         await this.call("resolved", m.id, `data:text/plain;base64,${Buffer.from(FILES[m.sha256]!).toString("base64")}`);
+      // The app keeps the viewer's parts and hands them over when the page asks.
+      if (m?.type === "part") await this.call("part", m.name, readFileSync(join(viewerDist, `viewer-${m.name}.js`), "utf8"));
+      if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where") this.heard.push(m);
       if (m?.type === "height") this.height = m.px;
       if (m?.type === "fullscreen") this.full = m.on;
       if (m?.type === "height" || m?.type === "fullscreen") await this.fit();
@@ -217,4 +224,84 @@ test("text keeps its reading width beside a wide web page, and code gets its hei
     FOLD_OPEN.height * 0.7,
     0,
   );
+});
+
+const slot = (name: string) => ({ name, label: name, block: "text", value: { md: name, html: `<p>${"Words ".repeat(120)}</p>` } });
+const PLAN = { index: 0, data: { template: "test", slots: [slot("goal"), slot("risks"), slot("cost")] } };
+const question = (id: string, attachment: number, block: string): HostQuestion => ({
+  id,
+  at: { attachment, block },
+  head: "2 of 3 · Claude Code asks",
+  html: "<p>Which way should the migration run, and who watches it?</p>",
+  open: true,
+  choices: [
+    { text: "One night, all at once, with the whole team awake", on: true, tag: "Recommended" },
+    { text: "Account by account over a week", on: false },
+  ],
+  reason: "It is the shortest time with two systems.",
+  words: { text: "Add your own words", empty: true, label: "Add your own words" },
+  buttons: [
+    { act: "skip", label: "Skip" },
+    { act: "queue", label: "Add to queue" },
+    { act: "send", label: "Send", main: true },
+  ],
+});
+
+for (const [name, size] of Object.entries(SIZES)) {
+  test(`${name}: a question sits after its part, fits, and its taps reach the app`, async ({ page }) => {
+    const phone = new Phone(page, size);
+    await phone.open([PLAN]);
+    await phone.call("questions", "p1", [question("q1", 0, "risks"), question("q2", 0, "gone")]);
+    await expect.poll(() => phone.heard.find((m) => m.type === "unplaced")?.ids).toEqual(["q2"]);
+    const [risks, card, cost] = [
+      await phone.box('[data-slot="risks"].cz-slot'),
+      await phone.box(".cz-q"),
+      await phone.box('[data-slot="cost"]'),
+    ];
+    expect(card.y).toBeGreaterThanOrEqual(risks.y + risks.height);
+    expect(card.y + card.height).toBeLessThanOrEqual(cost.y);
+    expect(card.x + card.width).toBeLessThanOrEqual(size.width);
+    await phone.fit();
+    if (process.env.SHOTS) await phone.web.locator(".cz-q").screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+    for (const b of await phone.web.locator(".cz-q button").all()) {
+      const box = (await b.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    }
+    await phone.web.getByRole("radio", { name: /Account by account/ }).click();
+    await phone.web.getByRole("button", { name: "Add your own words" }).click();
+    await phone.web.getByRole("button", { name: "Send" }).click();
+    // A click a script makes is not the reader's.
+    await phone.web.getByRole("button", { name: "Skip" }).evaluate((el: HTMLElement) => el.click());
+    await phone.call("where", "q1");
+    await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeCloseTo(card.y, 0);
+    expect(phone.heard.filter((m) => m.type === "question").map((m) => [m.act, m.choice])).toEqual([
+      ["choose", 1],
+      ["write", undefined],
+      ["send", undefined],
+    ]);
+  });
+}
+
+test("looking for a question in another attachment swipes to it", async ({ page }) => {
+  const phone = new Phone(page, FOLD_CLOSED);
+  await phone.open([PLAN, { ...PLAN, index: 1 }]);
+  await phone.call("questions", "p1", [question("q1", 1, "goal")]);
+  await expect(phone.web.locator(".cz-q")).not.toBeInViewport();
+  await phone.call("where", "q1");
+  await expect(phone.web.locator(".cz-q")).toBeInViewport();
+});
+
+test("looking for a question on another page opens that page first", async ({ page }) => {
+  const phone = new Phone(page, FOLD_CLOSED);
+  const pages = [
+    { id: "aims", title: "Aims", slots: ["goal"] },
+    { id: "money", title: "Money", slots: ["risks", "cost"] },
+  ];
+  await phone.open([{ ...PLAN, data: { ...PLAN.data, pages } }]);
+  await phone.call("questions", "p1", [question("q1", 0, "risks")]);
+  await expect(phone.web.locator(".cz-q")).toBeHidden();
+  await phone.call("where", "q1");
+  await expect(phone.web.locator(".cz-q")).toBeVisible();
+  await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeGreaterThan(100);
 });

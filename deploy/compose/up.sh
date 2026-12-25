@@ -50,7 +50,7 @@ main() {
   fi
   own_settings
   grep -q '^CADENZA_VERSION=' .env || set_default CADENZA_VERSION "$(latest_version)"
-  set_default CADENZA_PORT "$(free_port)"
+  set_port CADENZA_PORT
   ip=$(lan_ip)
   set_default CADENZA_PUBLIC_URL "http://$ip:$(get CADENZA_PORT)"
   case "$stack" in
@@ -58,7 +58,7 @@ main() {
   esac
   case "$stack" in
     *-rustfs)
-      set_default CADENZA_S3_PORT "$(free_port "$(get CADENZA_PORT)")"
+      set_port CADENZA_S3_PORT "$(get CADENZA_PORT)"
       set_default CADENZA_S3_PUBLIC_ENDPOINT "http://$ip:$(get CADENZA_S3_PORT)"
       set_default S3_ACCESS_KEY "cadenza$(secret | cut -c1-12)"
       set_default S3_SECRET_KEY "$(secret)"
@@ -139,6 +139,14 @@ set_default() {
   grep -q "^$1=" .env || printf '%s=%s\n' "$1" "$2" >>.env
 }
 
+# set_port gives NAME a free port, other than the one given, unless NAME is
+# already there. Without a free port it stops the script.
+set_port() {
+  grep -q "^$1=" .env && return 0
+  p=$(free_port "${2:-}") || exit 1
+  set_default "$1" "$p"
+}
+
 secret() {
   if command -v openssl >/dev/null 2>&1; then
     openssl rand -hex 24
@@ -172,10 +180,11 @@ free_port() {
 in_use() {
   if command -v ss >/dev/null 2>&1; then
     [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ]
-  elif command -v lsof >/dev/null 2>&1; then
-    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
   else
-    return 1
+    # macOS has lsof. BusyBox's lsof ignores the options and names no ports,
+    # so its netstat is read, too.
+    { lsof -nP -iTCP:"$1" -sTCP:LISTEN; netstat -ltn; } 2>/dev/null \
+      | grep LISTEN | grep -Eq "[:.]$1[[:space:]]"
   fi
 }
 

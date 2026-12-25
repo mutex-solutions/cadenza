@@ -153,6 +153,7 @@ test("signs in with the passkey; a new artifact arrives over the event stream", 
   await expect(page.getByText("Split checkout").first()).toBeVisible();
   await streamed;
   await postArtifact(machines(), { session: "s1", title: "Arrived live", template: "release-notes" });
+  await page.getByRole("button", { name: "1 new artifact. Show it." }).click();
   await expect(page.getByText("Arrived live").first()).toBeVisible();
   expect(polls).toBe(0);
 });

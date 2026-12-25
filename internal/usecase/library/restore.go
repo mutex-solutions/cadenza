@@ -98,11 +98,13 @@ func bringBack(ctx context.Context, r Repo, rec *recorder, d *Removed, now time.
 		_, err := rec.add(ctx, ownerEvent(t.Owner, kind, t, ref, now))
 		return err
 	}
-	if t.MachineID != "" {
-		// RestoreThread locks the questions, which removing the machine closes.
-		if _, err := r.SubjectLive(ctx, t.Owner, permissiondomain.ScopeMachine, t.MachineID); err != nil {
-			return err
-		}
+	// RestoreThread locks the questions, which removing the machine closes.
+	machines, err := restoredMachines(ctx, r, d)
+	if err != nil {
+		return err
+	}
+	if _, err := lockMachines(ctx, r, t.Owner, machines); err != nil {
+		return err
 	}
 	if err := restoreAccess(ctx, r, d, record); err != nil {
 		return err
@@ -130,6 +132,24 @@ func bringBack(ctx context.Context, r Repo, rec *recorder, d *Removed, now time.
 		return err
 	}
 	return record(eventlogdomain.EventArtifactRestored, t.ID)
+}
+
+// restoredMachines are the machines of the artifact's agent and of whom its
+// rule and grants let in.
+func restoredMachines(ctx context.Context, r Repo, d *Removed) ([]string, error) {
+	ids := []string{d.Thread.MachineID, d.Setting.Rule.MachineID()}
+	for i := range d.Grants {
+		g := &d.Grants[i].Grant
+		id := g.SubjectID
+		if g.Scope == permissiondomain.ScopeSession {
+			var err error
+			if id, err = sessionMachine(ctx, r, g.Owner, id); err != nil {
+				return nil, err
+			}
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 func restoreDraft(ctx context.Context, r Repo, d *Draft, record func(kind, ref string) error) error {

@@ -11,6 +11,7 @@ export {
   LEVEL_NAMES,
   decisionMessage,
   expiresIn,
+  grantAgain,
   grantLabel,
   machineName,
   openRequestsFor,
@@ -18,34 +19,123 @@ export {
   sessionName,
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
+export {
+  canSwitchEditing,
+  editWords,
+  grantRole,
+  madeByAgent,
+  makerRow,
+  commentRecipient,
+  correctionRecipient,
+  goesWith,
+  recipient,
+  settingEditors,
+  stillEditsLine,
+  stillReadsLine,
+  surelyOut,
+  versionBy,
+  wantsEdit,
+} from "./artifact/editing.ts";
+export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
+export { loadFollowing } from "./sharing/following.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
-export { DRAFT_REQUEST_WAIT_MS, DraftConflict, draftConflictWords, DraftHold, DraftMoved } from "./artifact/drafts.ts";
-export type { DraftChoice, DraftText } from "./artifact/drafts.ts";
+export { saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
+export { SaveAgain } from "./artifact/saveAgain.ts";
+export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
+export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftTexts.ts";
+export { openDraft } from "./artifact/openDraft.ts";
+export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
+export { moveDraft } from "./artifact/moveDraft.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
-export { serverHas } from "./serverFeatures.ts";
+export { askServer, serverHas } from "./serverFeatures.ts";
+export { pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
+export { sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
-export { correctionArrived, sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
+export { searchName } from "./library/searchWords.ts";
+export {
+  pageOfPart,
+  pagesOf,
+  parsePlace,
+  addressPlace,
+  placeFromQuery,
+  placeSearch,
+  placeOfSpot,
+  placeTarget,
+  postPages,
+  queryWithPlace,
+} from "./artifact/pages.ts";
+export type { AddressPlace, PageEntry, PagePlace } from "./artifact/pages.ts";
+export {
+  commentsWait,
+  correctionArrived,
+  keepWhileSending,
+  sameWords,
+  sendWords,
+  unsentWords,
+  wordsKey,
+  writingOn,
+} from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
+export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
+export type { Asked, AskedSpot, Place } from "./questions/order.ts";
+export {
+  answerBody,
+  canSend,
+  changeWaiting,
+  commentPart,
+  commentsOf,
+  dropComment,
+  keepComment,
+  keepSpotDraft,
+  queueAnswer,
+  queueRecommended,
+  recommendedRest,
+  spotDraft,
+  takeOut,
+  waitingAnswer,
+} from "./questions/queue.ts";
+export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
+export { sendQueue, settleSend } from "./questions/send.ts";
+export type { ReviewDecision } from "./questions/send.ts";
+export {
+  askedLine,
+  commentsElsewhereLine,
+  doneLine,
+  elsewhereLine,
+  namesOf,
+  questionWords,
+  recommendedNote,
+  sendsLine,
+  sentLine,
+  togetherLine,
+  tooMuchLine,
+  waitingLine,
+  withdrawnLine,
+} from "./questions/wording.ts";
+export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
 export type { Original } from "./artifact/origin.ts";
-export { exportTitle, versionTabs, workVersion } from "./artifact/versions.ts";
+export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";
+export { olderVersion, putBackWords, putVersionBack, type OlderVersion } from "./artifact/putBack.ts";
 export type { Crumb } from "./artifact/heading.ts";
 export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
 export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
 export type { Edit } from "./artifact/markdown-edit.ts";
 export { cadenzaFile, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
+export { AGENTS_EDIT, agentsEditChangedMessage, agentsEditOf, agentsEditTitle } from "./settings/agentsEdit.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
+export { AGENTS_ARCHIVE } from "./settings/archiving.ts";
 export {
   CLI_INSTALL,
   codeComplete,
@@ -61,12 +151,22 @@ export {
   shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
+export { newestOnly } from "./newestOnly.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
 export type { VisibleSettings } from "./settings/visible.ts";
 export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
 export type { Capabilities } from "./sources/capabilities.ts";
-export { KIND_SWITCHES, privateTitlesLine, quietLine, quietTimeError, settingsToast, withQuietHours } from "./notifications/preferences.ts";
+export {
+  changeNotificationSettings,
+  KIND_SWITCHES,
+  privateTitlesLine,
+  privateTitlesWait,
+  quietLine,
+  quietTimeError,
+  settingsToast,
+  withQuietHours,
+} from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
   RELAY_HANDLE_TTL_MS,
@@ -77,10 +177,22 @@ export {
 } from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
-export { ALSO_OPTIONS, GROUP_OPTIONS, NO_FILTERS, WHO_OPTIONS, isFiltered, menuFilterCount, toggleAlso } from "./library/filters.ts";
+export { BOX_ROWS } from "./library/boxKeys.ts";
+export { waitingWords } from "./library/boxes.ts";
+export type { Waits } from "./library/boxes.ts";
+export {
+  ALSO_OPTIONS,
+  GROUP_OPTIONS,
+  NO_FILTERS,
+  WHO_OPTIONS,
+  hasBoxes,
+  isFiltered,
+  menuFilterCount,
+  toggleAlso,
+} from "./library/filters.ts";
 export type { GroupBy, LibraryFilters } from "./library/filters.ts";
 export { buildSections, rowOrder } from "./library/sections.ts";
-export type { Section, SessionBlock } from "./library/sections.ts";
+export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
 export {
   agentInitials,
   emptyText,
@@ -95,8 +207,10 @@ export {
   tabTitle,
 } from "./library/wording.ts";
 export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
+export { archivedLine, sawArchived } from "./library/archived.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
+export { endsRecent } from "./library/view.ts";
 export {
   EMPTY_FILTER,
   filterCount,
@@ -108,12 +222,12 @@ export {
   sourceFilterTags,
 } from "./library/sourceFilter.ts";
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
-export { arrivals } from "./library/arrivals.ts";
 export { libraryRows } from "./library/rows.ts";
-export type { LibraryRow, SourceLibrary } from "./library/rows.ts";
+export type { LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
-export type { KeptLibraries, KeptLibrary, SourcesLibraryState } from "./library/sourcesStore.ts";
+export type { SourcesLibraryState } from "./library/sourcesStore.ts";
+export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
 export {
   HOSTED_LINK_HOST,
   HOSTED_URL,
@@ -192,9 +306,21 @@ export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersion
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
-export { connectSources } from "./sharing/connectSources.ts";
+export {
+  agentLinkLine,
+  agentLinks,
+  agentPublishing,
+  agentPublishWords,
+  agentsPublished,
+  agentSwitchLabel,
+  onAgentsPublish,
+  removeAgentLinkAsk,
+} from "./sharing/agentPublishing.ts";
+export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
+export { shareAgain } from "./sharing/shareAgain.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
+  NO_TOLD_AFTER_MS,
   connectionLine,
   copyWhere,
   looksLikeWarning,
@@ -205,8 +331,9 @@ export {
   removeCopyAsk,
   removeHostAsk,
   sharedLine,
+  undoneLateLine,
 } from "./sharing/wording.ts";
-export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
+export { publishDecision, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,
   asksWhose,
@@ -226,6 +353,8 @@ export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
 export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
+export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { RecentStore } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export type { RecentState } from "./recent/store.ts";
+export { retryDelay } from "./retry.ts";

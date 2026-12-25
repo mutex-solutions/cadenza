@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
-import { pinnedReplies, timeAgo } from "@cadenza/app-state";
-import type { PostView, ReplyView } from "@cadenza/app-transport/api";
-import { loadThrough, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
+import { pinnedReplies, postPages, timeAgo } from "@cadenza/app-state";
+import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
+import { loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
 import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
+import { barBottom, watchBars } from "./pagesHost.ts";
 import { ReplyItem } from "./ReplyItem.tsx";
 
 loadThrough(untilLoaded);
@@ -23,12 +24,15 @@ export function PostCard({
   post,
   version,
   replies,
+  latest = true,
   onViewer,
   threadTitle,
 }: {
   post: PostView;
   /** Which version of the work this is; a question has no number. */
   version?: number;
+  /** Whether it is the newest version, the one an address without a version is about. */
+  latest?: boolean;
   /** The artifact's title above: a post with the same title doesn't repeat it. */
   threadTitle?: string;
   replies: ReplyView[];
@@ -40,22 +44,39 @@ export function PostCard({
   const inline = inlineNames(post.summary_html ?? "");
   const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   const viewer = useRef<PostViewer | null>(null);
+  const isLatest = useRef(latest);
+  useEffect(() => {
+    isLatest.current = latest;
+  }, [latest]);
   const markers = markersFor(replies);
   const markerKey = markers.map((m) => m.id).join(",");
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    const first = postPages(post)[0]?.id;
+    const pages = first
+      ? pagesInAddress({
+          post: post.id,
+          latest: () => isLatest.current,
+          first,
+          viewer: () => viewer.current,
+          head: barBottom,
+          onHead: watchBars,
+        })
+      : undefined;
     const v = renderPost(el, shown, {
       resolveFile,
       pageFrame: "/page-frame.html",
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      ...(pages ? { pages: pages.host } : {}),
     });
     viewer.current = v;
     onViewer(post.id, v);
     return () => {
       onViewer(post.id, null);
       viewer.current = null;
+      pages?.stop();
       v.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
@@ -93,7 +114,13 @@ export function PostCard({
       {replies.length > 0 && (
         <div className="post-replies" aria-label="Your replies on this post">
           {replies.map((r) => (
-            <ReplyItem key={r.id} reply={r} post={post} marker={labels.get(r.id)} />
+            <ReplyItem
+              key={r.id}
+              reply={r}
+              post={post}
+              marker={labels.get(r.id)}
+              onShow={r.spot ? () => viewer.current?.showSpot(r.spot as Spot) : undefined}
+            />
           ))}
         </div>
       )}

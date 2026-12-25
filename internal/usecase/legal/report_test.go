@@ -168,3 +168,28 @@ func TestAddBusinessDaysSkipsWeekends(t *testing.T) {
 		t.Fatalf("+0 = %v", got)
 	}
 }
+
+// The form counts characters: a Vietnamese name may be as long as an English one.
+func TestAReportersNameIsCountedInCharacters(t *testing.T) {
+	in := copyright()
+	in.Name, in.Signature = strings.Repeat("ế", maxShort), strings.Repeat("ế", maxShort)
+	if _, err := NewReport(in, hosts, monday); err != nil {
+		t.Errorf("a name of %d characters: %v", maxShort, err)
+	}
+	in.Name += "ế"
+	if _, err := NewReport(in, hosts, monday); !kernel.Is(err, kernel.KindInvalid) {
+		t.Errorf("a name of %d characters: %v", maxShort+1, err)
+	}
+}
+
+// The note on a decision counts characters, like the form it answers.
+func TestADecisionsNoteIsCountedInCharacters(t *testing.T) {
+	r, _ := NewReport(copyright(), hosts, monday)
+	note := strings.Repeat("ế", maxDetails)
+	if err := r.Decide(ActionDisable, note+"ế", monday); !kernel.Is(err, kernel.KindInvalid) {
+		t.Errorf("a note of %d characters: %v", maxDetails+1, err)
+	}
+	if err := r.Decide(ActionDisable, note, monday); err != nil {
+		t.Errorf("a note of %d characters: %v", maxDetails, err)
+	}
+}

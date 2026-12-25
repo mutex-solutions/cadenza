@@ -24,6 +24,21 @@ describe("plain text files (phone QA F7)", () => {
   });
 });
 
+describe("a log", () => {
+  it("is marked, so a wide page can give its lines more room than text", async () => {
+    for (const [name, log] of [
+      ["./run.LOG", true],
+      ["./notes.txt", false],
+    ] as const) {
+      const el = renderAttachment({ index: 0, file: ref(name, "text/plain") }, options({ fetchText: async () => "a line" }));
+      document.body.append(el);
+      await flush();
+      await flush();
+      expect(el.querySelector(".cz-text-file")?.classList.contains("cz-log"), name).toBe(log);
+    }
+  });
+});
+
 describe("a long text file", () => {
   const shown = async (text: string) => {
     const el = renderAttachment(

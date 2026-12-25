@@ -18,6 +18,7 @@ for (const [problem, html] of [
   ["indent", '<ul style="list-style:none"><li>Copy</li></ul>'],
   ["wrapped button", '<button style="width:60px"><span>Copy</span> link</button>'],
   ["unstyled button", `${reset}<button>Cancel</button>`],
+  ["unstyled button: Close", `${reset}<style>p, .x:is(a, button), [title="a, button"] { color: blue }</style><button>Close</button>`],
   ["unstyled field", '<label for="a" style="display:block">Client ID</label><input id="a">'],
   ["label beside field", '<label for="b">Issuer URL</label> <input id="b" class="field">'],
 ] as const) {
@@ -35,6 +36,7 @@ test("allows adjacent text, clipped labels, authored lists, hidden backgrounds a
       <section class="cz-ask" style="padding:8px">A <strong>question</strong></section>
       <span style="display:inline-block;overflow:hidden;width:32px;white-space:nowrap;text-overflow:ellipsis">Long title</span>
       <button class="cell"><span aria-hidden="true" style="display:block">ME</span>Owner<small style="display:block">Signed in</small></button>
+      <button class="cell">macbook<span class="waits" style="display:block">3 unread</span></button>
       <button class="cell">Member<small style="display:block">Joined today</small><span class="adm-tag">Disabled</span></button>
       <ul style="list-style:none;padding:0"><li>Copy</li></ul>
       <div class="cz-body"><ol><li>Step one</li></ol></div>
@@ -46,4 +48,12 @@ test("allows adjacent text, clipped labels, authored lists, hidden backgrounds a
       <div class="set-cell" style="display:flex;gap:12px"><label for="d">Your handle</label><input id="d" class="field"></div>
     </div>`);
   expect(await problems(page)).toEqual([]);
+});
+
+test("a rule with commas inside :not(), :is() or a quoted value still styles its button", async ({ page }) => {
+  for (const selector of ["main :is(a, button)", "p, .bar button:not(.a, :is(.b, .c))", '[title="a, (b"], .none']) {
+    await page.setContent(`${reset}<style>${selector} { color: blue }</style>
+      <main class="bar" style="padding:12px"><button title="a, (b">Save</button></main>`);
+    expect(await problems(page), selector).toEqual([]);
+  }
 });

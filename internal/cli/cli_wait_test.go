@@ -113,6 +113,207 @@ func TestWaitStopsAfterConsecutiveFailures(t *testing.T) {
 	}
 }
 
+// A proxy answers 502, 503 or 504 with its own page while the server behind it
+// restarts for an update. Every wait goes on for minutes, for a question's
+// answer also when picking it up is what fails.
+func TestWaitOutlastsARestartBehindAProxy(t *testing.T) {
+	const down = 12 // about 4 minutes of retries
+	proxy := func(n *atomic.Int32, then any) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			if i := int(n.Add(1)); i <= down {
+				http.Error(w, "<html>proxy</html>", []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}[i%3])
+				return
+			}
+			_ = json.NewEncoder(w).Encode(then)
+		}
+	}
+	answered := spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered, Answer: &spec.Response{ID: "r_1", Text: "ship it"}}
+	ok := map[string]bool{"ok": true}
+	for _, c := range []struct {
+		name, id, path string
+		then           any
+		ackFails       bool
+	}{
+		{"question", "q_1", "/api/v1/questions/q_1/wait", answered, false},
+		{"picking up", "q_1", "/api/v1/questions/q_1/wait", answered, true},
+		{"share", "pr_1", "/api/v1/publish-requests/pr_1/wait", spec.AgentShareOutput{RequestID: "pr_1", Status: spec.CopySent}, false},
+	} {
+		h := newCLIHarness(t)
+		f := newFakeAPI(t)
+		h.pair(f.srv.URL)
+		var polls, acks atomic.Int32
+		if c.ackFails {
+			f.answer("GET "+c.path, c.then)
+			f.handle("POST /api/v1/responses/ack", proxy(&acks, ok))
+		} else {
+			f.handle("GET "+c.path, proxy(&polls, c.then))
+			f.answer("POST /api/v1/responses/ack", ok)
+		}
+		out, errOut, code := h.run("wait", c.id)
+		if code != spec.ExitAnswered || len(h.sleeps) != down || strings.Count(errOut, "retrying") != 1 {
+			t.Errorf("%s: exit %d after %d retries: %s %s", c.name, code, len(h.sleeps), out, errOut)
+		}
+	}
+}
+
+// An answer whose files are saved is not downloaded again when only telling the
+// server fails, not even once the file store is gone.
+func TestWaitKeepsSavedFilesWhilePickingUp(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	file := responseFile(strings.Repeat("a", 64), "note.txt", f.srv.URL+"/blob")
+	f.answer("GET /api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
+		Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Text: "here", Files: []spec.ResponseFile{file}}})
+	var downloads, acks atomic.Int32
+	f.handle("GET /blob", func(w http.ResponseWriter, _ *http.Request) {
+		if downloads.Add(1) > 1 {
+			http.Error(w, "gone", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, "saved")
+	})
+	f.handle("POST /api/v1/responses/ack", func(w http.ResponseWriter, _ *http.Request) {
+		if acks.Add(1) == 1 {
+			http.Error(w, "proxy", http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	})
+	out, errOut, code := h.run("wait", "q_1")
+	if code != spec.ExitAnswered || downloads.Load() != 1 || acks.Load() != 2 || !strings.Contains(out, "note.txt") {
+		t.Fatalf("exit %d, downloads %d, acks %d: %s %s", code, downloads.Load(), acks.Load(), out, errOut)
+	}
+}
+
+// Of two files with one name, only the one that failed is fetched again, and
+// it never overwrites the other.
+func TestWaitFetchesOnlyTheFilesItLacks(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	f.answer("GET /api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
+		Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Files: []spec.ResponseFile{
+			responseFile(strings.Repeat("a", 64), "note.txt", f.srv.URL+"/one"),
+			responseFile(strings.Repeat("b", 64), "note.txt", f.srv.URL+"/two"),
+		}}})
+	var one, two atomic.Int32
+	f.handle("GET /one", func(w http.ResponseWriter, _ *http.Request) { one.Add(1); _, _ = io.WriteString(w, "one") })
+	f.handle("GET /two", func(w http.ResponseWriter, _ *http.Request) {
+		if two.Add(1) == 1 {
+			http.Error(w, "proxy", http.StatusBadGateway)
+			return
+		}
+		_, _ = io.WriteString(w, "two")
+	})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
+	out, errOut, code := h.run("wait", "q_1")
+	var got spec.WaitOutput
+	if err := json.Unmarshal([]byte(out), &got); err != nil || code != spec.ExitAnswered || one.Load() != 1 || two.Load() != 2 {
+		t.Fatalf("exit %d, downloads %d and %d: %v %s %s", code, one.Load(), two.Load(), err, out, errOut)
+	}
+	for i, want := range []string{"one", "two"} {
+		if b, err := os.ReadFile(filepath.Join(h.cwd, got.Answer.Files[i].Path)); err != nil || string(b) != want {
+			t.Fatalf("file %d is %q %v, want %q", i, b, err, want)
+		}
+	}
+}
+
+// Picking up an answer starts its own short pauses: those of a restart before
+// it don't count.
+func TestPickingUpStartsWithShortPauses(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	var polls, acks atomic.Int32
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, _ *http.Request) {
+		if polls.Add(1) <= 6 {
+			http.Error(w, "proxy", http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered, Answer: &spec.Response{ID: "r_1"}})
+	})
+	f.handle("POST /api/v1/responses/ack", func(w http.ResponseWriter, _ *http.Request) {
+		if acks.Add(1) <= 3 {
+			http.Error(w, "proxy", http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	})
+	_, errOut, code := h.run("wait", "q_1")
+	want := []time.Duration{1, 2, 4, 8, 16, 30, 1, 2, 4}
+	for i := range want {
+		want[i] *= time.Second
+	}
+	if code != spec.ExitAnswered || !slices.Equal(h.sleeps, want) {
+		t.Fatalf("exit %d after pauses %v, want %v: %s", code, h.sleeps, want, errOut)
+	}
+}
+
+// A wait begun while the server restarts gets its session key once the server
+// is back. What the server refuses for good ends it at once.
+func TestWaitBegunDuringARestart(t *testing.T) {
+	for _, c := range []struct {
+		name, id, path string
+		then           any
+	}{
+		{"question", "q_1", "/api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionDismissed}},
+		{"share", "pr_1", "/api/v1/publish-requests/pr_1/wait", spec.AgentShareOutput{RequestID: "pr_1", Status: spec.ShareDenied}},
+	} {
+		h := newCLIHarness(t)
+		f := newFakeAPI(t)
+		if err := h.app(io.Discard, io.Discard).saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"); err != nil {
+			t.Fatal(err)
+		}
+		var mints atomic.Int32
+		f.handle("POST /api/v1/sessions", func(w http.ResponseWriter, _ *http.Request) {
+			if mints.Add(1) <= 2 {
+				http.Error(w, "proxy", http.StatusBadGateway)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"session_key": "session-key"})
+		})
+		f.answer("GET "+c.path, c.then)
+		_, errOut, code := h.run("wait", c.id)
+		if code != spec.ExitDismissed || len(h.sleeps) != 2 || strings.Count(errOut, "retrying") != 1 {
+			t.Errorf("%s: exit %d after %d retries: %s", c.name, code, len(h.sleeps), errOut)
+		}
+	}
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	if err := h.app(io.Discard, io.Discard).saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"); err != nil {
+		t.Fatal(err)
+	}
+	f.refuse("POST /api/v1/sessions", http.StatusUnauthorized, "unauthorized", "machine removed", "")
+	if _, _, code := h.run("wait", "q_1"); code == spec.ExitUnreachable || len(h.sleeps) != 0 {
+		t.Errorf("a removed machine: exit %d after %d retries", code, len(h.sleeps))
+	}
+}
+
+// Time spent connecting is part of --timeout, and once that is over a server
+// that is still away ends the wait.
+func TestConnectingCountsAgainstTheTimeout(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	flags, err := parseCommandFlags("wait", []string{"q_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = 10 * time.Minute
+	if _, left, err := h.app(io.Discard, io.Discard).waitClient(context.Background(), flags, limit, false); err != nil || left >= limit || left <= 0 {
+		t.Fatalf("%v is left of %v: %v", left, limit, err)
+	}
+	h = newCLIHarness(t)
+	if err := h.app(io.Discard, io.Discard).saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"); err != nil {
+		t.Fatal(err)
+	}
+	f.refuse("POST /api/v1/sessions", http.StatusServiceUnavailable, "unavailable", "restarting", "")
+	if _, _, code := h.run("wait", "q_1", "--timeout", "0s"); code != spec.ExitUnreachable || len(h.sleeps) != 0 {
+		t.Fatalf("exit %d after %d retries, want %d at once", code, len(h.sleeps), spec.ExitUnreachable)
+	}
+}
+
 // wait with a share request's id gives the owner's answer: the link when
 // allowed, exit 3 when not, exit 2 while it still waits.
 func TestWaitAnswersAShareRequest(t *testing.T) {
@@ -204,7 +405,7 @@ func TestWaitsAskAgainAfterAnEmptyAnswer(t *testing.T) {
 	}{
 		{[]string{"wait", "q_1"}, "/api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionDismissed}, spec.ExitDismissed},
 		{[]string{"wait", "pr_1"}, "/api/v1/publish-requests/pr_1/wait", spec.AgentShareOutput{RequestID: "pr_1", Status: spec.ShareDenied}, spec.ExitDismissed},
-		{[]string{"open", openID, "--wait"}, "/api/v1/access-requests/ar_1/wait", spec.OpenRequestOutput{RequestID: "ar_1", Status: spec.OpenExpired}, spec.ExitWaiting},
+		{[]string{"open", openID, "--wait"}, "/api/v1/access-requests/ar_1/wait", spec.OpenRequestOutput{RequestID: "ar_1", Status: spec.OpenExpired}, spec.ExitNotAllowed},
 	} {
 		h := newCLIHarness(t)
 		f := newFakeAPI(t)
@@ -246,7 +447,7 @@ func TestOpenWaitRetriesTransientPollErrors(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(spec.OpenRequestOutput{Status: spec.OpenExpired, RequestID: "ar_1"})
 	})
 	out, errOut, code := h.run("open", openID, "--wait", "--timeout", "10s")
-	if code != spec.ExitWaiting || !strings.Contains(out, `"status":"expired"`) {
+	if code != spec.ExitNotAllowed || !strings.Contains(out, `"status":"expired"`) {
 		t.Fatalf("open wait: exit %d %q %s", code, out, errOut)
 	}
 	if calls.Load() != 2 || len(h.sleeps) != 1 || !strings.Contains(errOut, "open wait poll failed") {

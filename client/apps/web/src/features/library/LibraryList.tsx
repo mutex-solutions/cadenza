@@ -1,34 +1,37 @@
 import { useEffect, useRef } from "react";
-import { emptyText, isFiltered, type GroupBy, type LibraryState } from "@cadenza/app-state";
-import type { DraftSummary } from "@cadenza/app-transport/api";
+import { endsRecent, isFiltered, type GroupBy, type LibraryState } from "@cadenza/app-state";
+import type { DraftSummary, LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
-import { ErrorText, Icon } from "@cadenza/ui-web";
-import { Link } from "../../app/router.tsx";
+import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { DraftRow } from "./DraftRow.tsx";
+import { Block, GroupHead, Older } from "./LibraryGroups.tsx";
+import { LibraryEmpty } from "./lazy.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
-import { SessionHead } from "./SessionHead.tsx";
 import { useDrafts } from "./useDrafts.ts";
 import { useFolded } from "./useFolded.ts";
 import { useListKeys } from "./useListKeys.ts";
-import { useMachineName, useSections } from "./useLibrary.ts";
+import { useSections } from "./useLibrary.ts";
 import { machineState, useMachineStates } from "./useMachineStates.ts";
-
-/** A first prompt that shows the whole loop: the agent asks, you answer here, it reads your answer. */
-const TRY_PROMPT =
-  "Ask me in Cadenza whether to use the dark theme for tomorrow's demo. We need to choose before taking screenshots. " +
-  "If yes, use Dark; if no, keep Light. Wait and tell me my answer.";
 
 export interface LibraryListProps {
   state: LibraryState;
   compact: boolean;
   /** The artifact open beside the sidebar. */
   currentId?: string;
+  /** You folded the whole source: only the rows that always show. */
+  shut?: boolean;
 }
 
-function useLoadMore(more: boolean) {
+/**
+ * Loads the next page when the end of the list comes near. A page can end up in folded sessions and leave the end where
+ * it is: then it looks again after each page, as long as recent work can follow. Older work waits for you.
+ */
+function useLoadMore(state: LibraryState, shut: boolean) {
   const { library } = useServices();
   const end = useRef<HTMLDivElement>(null);
+  const { next, loading, view } = state;
+  const more = !shut && next && (endsRecent(view, Date.now()) ? `${next} ${loading}` : "older");
   useEffect(() => {
     const el = end.current;
     if (!more || !el || typeof IntersectionObserver !== "function") return;
@@ -39,25 +42,52 @@ function useLoadMore(more: boolean) {
   return end;
 }
 
+/** Opens the list as far as the open artifact: once for each artifact and order, so you can still fold what is around it. */
+function useReveal(state: LibraryState, id: string | undefined) {
+  const { library } = useServices();
+  const { turn } = state.view;
+  const here = state.items.some((i) => i.id === id);
+  const settled = !id || here || (state.ready && !state.error);
+  useEffect(() => {
+    if (settled) library.reveal(id);
+  }, [library, id, here, settled, turn]);
+}
+
 /** The group a draft sits in: the phone or browser it was started on when grouping by client, else Yours. */
 function draftGroup(d: DraftSummary, by: GroupBy): string {
   return by === "client" && d.client_name ? `c:${d.client_name}` : "yours";
 }
 
 /** The library's headings and rows, for the full page and the sidebar alike. */
-export function LibraryList({ state, compact, currentId }: LibraryListProps) {
+export function LibraryList({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
   const { library, source } = useServices();
   const seen = useMachineStates();
   const allDrafts = useDrafts();
   const drafts = isFiltered(state.filters) ? [] : allDrafts;
   const draftKeys = [...new Set(drafts.map((d) => draftGroup(d, state.groupBy)))];
-  const { sections, rows } = useSections(state, draftKeys.join("\n"));
-  const machineName = useMachineName(state);
+  const { sections, rows, limited, always } = useSections(state, draftKeys.join("\n"), currentId);
   const list = useRef<HTMLDivElement>(null);
-  const end = useLoadMore(!!state.next);
+  const end = useLoadMore(state, allShut);
   const { folded, toggle: toggleFold } = useFolded(source?.id);
   const tabbable = useListKeys(list, rows, currentId);
+  useReveal(state, currentId);
   const now = Date.now();
+  const fold = (key: string) => {
+    library.bring();
+    toggleFold(key);
+  };
+  const row = (it: LibraryItem, agentInHeading: boolean) => (
+    <LibraryRow
+      key={it.id}
+      item={it}
+      agentInHeading={agentInHeading}
+      compact={compact}
+      current={it.id === currentId}
+      tabbable={it.id === tabbable}
+      now={now}
+      done={state.view.done.includes(it.id)}
+    />
+  );
   const draftList = (list: DraftSummary[]) =>
     list.length > 0 ? (
       <ul className="group">
@@ -70,6 +100,14 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   // One flat list has no headings: its drafts sit under their own Yours.
   const draftRows = sections.some((sec) => draftKeys.includes(sec.key)) ? null : draftList(drafts);
 
+  const pins = (items: LibraryItem[]) => items.length > 0 && <ul className="group">{items.map((i) => row(i, false))}</ul>;
+
+  if (allShut)
+    return always.length > 0 ? (
+      <div ref={list} className={`lib-list${compact ? " compact" : ""}`} data-keylist>
+        {pins(always)}
+      </div>
+    ) : null;
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
   if (state.error && !state.items.length)
     return (
@@ -80,45 +118,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         </button>
       </div>
     );
-  if (!rows.length && !drafts.length) {
-    const f = state.filters;
-    if (!isFiltered(f))
-      return seen.size > 0 ? (
-        <div className="lib-empty">
-          <b>Your CLI is paired.</b>
-          <span>
-            Run <span className="mono">cadenza setup</span> on that computer if you haven't, start a new agent session and try:
-          </span>
-          <span className="mono lib-try">{TRY_PROMPT}</span>
-        </div>
-      ) : (
-        <div className="lib-empty">
-          <b>Nothing here yet.</b>
-          <span>
-            Add a canvas or upload files with +. Or <Link to="/settings/clients?pair">pair a CLI</Link>: its agents add artifacts with{" "}
-            <span className="mono">cadenza post</span>.
-          </span>
-        </div>
-      );
-    const hint = f.q.trim()
-      ? S.library.searchLooksAt
-      : f.need
-        ? "Questions, approvals and access requests show up here."
-        : f.who === "yours"
-          ? "Add a canvas or upload files with +."
-          : S.library.emptyHint;
-    return (
-      <div className="lib-empty">
-        <b>{emptyText(f, machineName)}.</b>
-        <span>{hint}</span>
-        {f.q.trim() && (
-          <button type="button" className="linkbtn" onClick={() => library.setFilters((x) => ({ ...x, q: "" }))}>
-            {S.library.clearSearch}
-          </button>
-        )}
-      </div>
-    );
-  }
+  if (!rows.length && !drafts.length && !sections.some((sec) => sec.older)) return <LibraryEmpty state={state} paired={seen.size > 0} />;
 
   return (
     <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading} data-keylist>
@@ -136,57 +136,31 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
           {draftRows}
         </section>
       )}
-      {sections.map((sec) => (
-        <section key={sec.key} className="lsec" aria-label={sec.title || S.library.title}>
-          {sec.title && (
-            <h2 className={`mach${sec.kind === "starred" ? " star-h" : ""}`}>
-              {sec.kind === "starred" ? (
-                <>
-                  <Icon name="star" size={14} filled />
-                  {sec.title}
-                </>
-              ) : (
-                <button type="button" className="fold" aria-expanded={!folded(sec.key)} onClick={() => toggleFold(sec.key)}>
-                  {sec.kind.startsWith("m:") && seen.size > 0 && (
-                    <i className={`mdot${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`} aria-hidden="true" />
-                  )}
-                  <span className="fold-title">{sec.title}</span>
-                  {sec.kind.startsWith("m:") && seen.size > 0 && (
-                    <span className={`note mstate${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`}>
-                      {compact
-                        ? machineState(seen.get(sec.kind.slice(2))).online
-                          ? "online"
-                          : "offline"
-                        : machineState(seen.get(sec.kind.slice(2))).text}
-                    </span>
-                  )}
-                  {sec.note && <span className="note">{sec.note}</span>}
-                </button>
-              )}
-            </h2>
-          )}
-          {!folded(sec.key) && draftsIn(sec.key)}
-          {!folded(sec.key) &&
-            sec.blocks.map((b) => (
-              <div key={b.key} className="sess">
-                {b.head && <SessionHead head={b.head} now={now} />}
-                <ul className="group">
-                  {b.items.map((it) => (
-                    <LibraryRow
-                      key={it.id}
-                      item={it}
-                      agentInHeading={!!b.head}
-                      compact={compact}
-                      current={it.id === currentId}
-                      tabbable={it.id === tabbable}
-                      now={now}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
-        </section>
-      ))}
+      {/* Every row under Needs you is answered, and no new one waits: they stay, as Done. */}
+      {state.view.done.length > 0 && state.view.done.length === state.items.length && !state.view.waiting.length && (
+        <p className="lib-zero" role="status">
+          {S.library.nothingNeedsYou}
+        </p>
+      )}
+      {sections.map((sec) => {
+        const shut = limited && folded(sec.key);
+        return (
+          <section key={sec.key} className="lsec" aria-label={sec.title || S.library.title}>
+            {sec.title && (
+              <GroupHead
+                section={sec}
+                compact={compact}
+                machine={sec.kind.startsWith("m:") && seen.size > 0 ? machineState(seen.get(sec.kind.slice(2))) : undefined}
+                fold={limited ? { shut, toggle: () => fold(sec.key) } : undefined}
+              />
+            )}
+            {shut && pins(sec.pins ?? [])}
+            {!shut && draftsIn(sec.key)}
+            {!shut && sec.blocks.map((b) => <Block key={b.key} block={b} where={sec.title} row={row} currentId={currentId} now={now} />)}
+            {!shut && sec.older && <Older older={sec.older} where={sec.title} row={row} currentId={currentId} now={now} />}
+          </section>
+        );
+      })}
       {state.next && (
         <div ref={end} className="lib-more">
           <button type="button" className="btn" disabled={state.loadingMore} onClick={() => void library.loadMore()}>

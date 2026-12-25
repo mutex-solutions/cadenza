@@ -7,7 +7,11 @@ export interface PickedPhoto {
   width: number;
   height: number;
   fileName?: string | null;
+  mimeType?: string | null;
 }
+
+/** Whether the account the picture goes to keeps PNGs sharp (sharpChoice); asked only for a PNG. */
+export type KeepSharp = () => Promise<boolean>;
 
 interface SavedImage {
   uri: string;
@@ -19,6 +23,8 @@ interface SavedImage {
 export interface PhotoDeps {
   /** Resizes to exactly width x height and saves as WebP at the given quality (0-1). */
   toWebP(uri: string, width: number, height: number, quality: number): Promise<SavedImage>;
+  /** The PNG with every pixel and frame as it was, without its notes; null when it can't be kept (sharpPng). */
+  sharpPNG(uri: string): Promise<Blob | null>;
   /** Reads a local file as a Blob. */
   readBlob(uri: string): Promise<Blob>;
   /** The pixel size of an image file; needed for files shared in or picked in Files. */
@@ -37,9 +43,9 @@ export function photoSizes(width: number, height: number) {
  * A file name for the converted photo.
  * @internal Exported for its tests.
  */
-export function photoName(p: PickedPhoto, index: number, now: number = Date.now()): string {
+export function photoName(p: PickedPhoto, index: number, now: number = Date.now(), ext = "webp"): string {
   const base = p.fileName?.trim() || `photo-${now}-${index + 1}.jpg`;
-  return withExtension(base.replace(/[\\/:*?"<>|]/g, "_"), "webp");
+  return withExtension(base.replace(/[\\/:*?"<>|]/g, "_"), ext);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -64,13 +70,23 @@ export function isPhotoFile(mime: string | null | undefined, name: string): bool
   return IMAGE_EXT.test(name);
 }
 
+/** Whether a picture is a PNG: by its type, or by its name when the type says nothing. */
+export function isPng(p: { mimeType?: string | null; name?: string | null }): boolean {
+  const m = (p.mimeType ?? "").toLowerCase();
+  return m.startsWith("image/") ? m === "image/png" : /\.png$/i.test(p.name ?? "");
+}
+
 /**
  * Prepares a photo that arrived as a file (Share → Cadenza from Photos or
  * another app, or Upload files) the way the in-app picker does: re-encoded
- * to WebP, which drops its EXIF and location, and shown as an image. The
- * original bytes are never read, so nothing in them can reach the server.
+ * to WebP, or kept sharp as a PNG without its notes. Either way its EXIF and location stay
+ * on the phone, and it is shown as an image.
  */
-export async function preparePhotoFile(f: { uri: string; name: string }, deps: PhotoDeps): Promise<UploadItem> {
+export async function preparePhotoFile(
+  f: { uri: string; name: string; type?: string },
+  deps: PhotoDeps,
+  sharp: KeepSharp,
+): Promise<UploadItem> {
   if (!deps.measure) throw new Error("This phone can't read images.");
   let size: { width: number; height: number };
   try {
@@ -78,14 +94,21 @@ export async function preparePhotoFile(f: { uri: string; name: string }, deps: P
   } catch {
     throw new Error(`${f.name} couldn't be read as an image, so it wasn't uploaded.`);
   }
-  return preparePhoto({ uri: f.uri, width: size.width, height: size.height, fileName: f.name }, 0, deps);
+  return preparePhoto({ uri: f.uri, width: size.width, height: size.height, fileName: f.name, mimeType: f.type }, 0, deps, sharp);
 }
 
-/** Converts a picked photo to WebP (≤ 2560 px) plus a 640 px preview, ready for uploadFiles. */
-export async function preparePhoto(p: PickedPhoto, index: number, deps: PhotoDeps): Promise<UploadItem> {
+/** The picture as PNG, or null when it is no PNG, isn't to stay sharp or would be too big to store. */
+async function sharpData(p: PickedPhoto, deps: PhotoDeps, sharp: KeepSharp): Promise<Blob | null> {
+  if (!isPng({ mimeType: p.mimeType, name: p.fileName?.trim() || p.uri }) || !(await sharp())) return null;
+  return deps.sharpPNG(p.uri);
+}
+
+/** Converts a picked photo to WebP (≤ 2560 px), or a PNG kept sharp to PNG, plus a 640 px preview, ready for uploadFiles. */
+export async function preparePhoto(p: PickedPhoto, index: number, deps: PhotoDeps, sharp: KeepSharp): Promise<UploadItem> {
   const s = photoSizes(p.width, p.height);
-  const full = await deps.toWebP(p.uri, s.full.width, s.full.height, WEBP_QUALITY);
-  const preview = await deps.toWebP(p.uri, s.preview.width, s.preview.height, WEBP_QUALITY);
-  const [data, previewBlob] = await Promise.all([deps.readBlob(full.uri), deps.readBlob(preview.uri)]);
-  return { data, preview: previewBlob, name: photoName(p, index), type: "image/webp" };
+  const png = await sharpData(p, deps, sharp);
+  const full = png ?? (await deps.readBlob((await deps.toWebP(p.uri, s.full.width, s.full.height, WEBP_QUALITY)).uri));
+  const preview = await deps.readBlob((await deps.toWebP(p.uri, s.preview.width, s.preview.height, WEBP_QUALITY)).uri);
+  const name = photoName(p, index, Date.now(), png ? "png" : "webp");
+  return { data: full, preview, name, type: png ? "image/png" : "image/webp" };
 }

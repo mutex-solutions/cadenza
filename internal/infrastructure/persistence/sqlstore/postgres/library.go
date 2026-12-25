@@ -30,8 +30,7 @@ func toRow(r db.GetThreadRowRow) library.ThreadRow {
 	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount)}
 }
 
-// listOnMachine lists a machine's open threads with their holding sessions,
-// which say who may continue each (only the agents' list needs them).
+// listOnMachine lists a machine's open threads.
 func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineID string, limit int) ([]library.ThreadRow, error) {
 	rs, err := r.q.ListThreadsOpenOnMachine(ctx, db.ListThreadsOpenOnMachineParams{OwnerID: string(owner), MachineID: machineID, RowLimit: int64(limit)})
 	if err != nil {
@@ -39,11 +38,7 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 	}
 	out := make([]library.ThreadRow, 0, len(rs))
 	for _, x := range rs {
-		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
-			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
-			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
-		row.Holder = library.Holder{Found: x.HolderID != "", Agent: x.Agent, Revoked: x.HolderRevokedAt.Valid, LastUsed: tm(x.HolderLastUsed)}
-		out = append(out, row)
+		out = append(out, toRow(db.GetThreadRowRow(x)))
 	}
 	return out, nil
 }
@@ -147,7 +142,8 @@ func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID 
 
 func toPost(p db.Post) library.Post {
 	return library.Post{ID: p.ID, Owner: kernel.OwnerID(p.OwnerID), ThreadID: p.ThreadID, Seq: int(p.Seq), Title: p.Title,
-		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt), Question: p.Question}
+		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt), Question: p.Question,
+		BaseSeq: int(p.BaseSeq), ByGrant: p.ByGrant, ByAgent: p.ByAgent, ByMachine: p.ByMachine, RestoredFrom: int(p.RestoredFrom)}
 }
 
 func toAttachment(a db.Attachment) (library.Attachment, error) {
@@ -161,7 +157,8 @@ func toAttachment(a db.Attachment) (library.Attachment, error) {
 func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 	if err := r.q.CreatePost(ctx, db.CreatePostParams{ID: p.ID, OwnerID: string(p.Owner), ThreadID: p.ThreadID, Seq: int64(p.Seq),
 		Title: p.Title, Summary: p.Summary, SummaryHtml: p.SummaryHTML, SessionID: p.SessionID, RetryID: p.RetryID,
-		CreatedAt: ms(p.CreatedAt), Question: p.Question}); err != nil {
+		CreatedAt: ms(p.CreatedAt), Question: p.Question, BaseSeq: int64(p.BaseSeq), ByGrant: p.ByGrant, ByAgent: p.ByAgent,
+		ByMachine: p.ByMachine, RestoredFrom: int64(p.RestoredFrom)}); err != nil {
 		if sqlstore.IsUniqueViolation(err) {
 			return kernel.Conflict("a post with retry id %s exists", p.RetryID).WithFix("retry: the first post is returned")
 		}
@@ -253,7 +250,7 @@ func toReply(x db.Reply) (*library.Reply, error) {
 	return &library.Reply{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ThreadID: x.ThreadID, PostID: x.PostID, QuestionID: x.QuestionID,
 		SessionID: x.SessionID, Kind: x.Kind, Choice: x.Choice, Text: x.Text, Verdict: x.Verdict, Spot: spot, Files: fs,
 		Extra: raw(x.Extra), Artifacts: arts, Seq: x.Seq, CreatedAt: tm(x.CreatedAt), DeliveredAt: nullTime(x.DeliveredAt),
-		AgentReply: x.AgentReply, AgentReplyAt: nullTime(x.AgentReplyAt)}, nil
+		AgentReply: x.AgentReply, AgentReplyAt: nullTime(x.AgentReplyAt), Decision: x.Decision, Note: x.Note, Skipped: x.Skipped, SendID: x.SendID}, nil
 }
 
 func toReplies(xs []db.Reply) ([]library.Reply, error) {
@@ -273,7 +270,7 @@ func (r *repo) CreateReply(ctx context.Context, x *library.Reply) error {
 		QuestionID: x.QuestionID, SessionID: x.SessionID, Kind: x.Kind, Choice: x.Choice, Text: x.Text, Verdict: x.Verdict,
 		Spot: toJSON(x.Spot), Files: toJSON(x.Files), Extra: string(x.Extra), Seq: x.Seq, CreatedAt: ms(x.CreatedAt),
 		DeliveredAt: nullMS(x.DeliveredAt), AgentReply: x.AgentReply, AgentReplyAt: nullMS(x.AgentReplyAt),
-		Artifacts: toJSON(x.Artifacts)}); err != nil {
+		Artifacts: toJSON(x.Artifacts), Decision: x.Decision, Note: x.Note, Skipped: x.Skipped, SendID: x.SendID}); err != nil {
 		return wrap(err, "create reply")
 	}
 	var hashes []string
@@ -318,6 +315,37 @@ func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID s
 	return toReplies(xs)
 }
 
+// PickedUp lists the latest limit replies of an artifact their agent picked
+// up, oldest first.
+func (r *repo) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID string, limit int) ([]library.PickedUp, error) {
+	xs, err := r.q.PickedUpReplies(ctx, db.PickedUpRepliesParams{OwnerID: string(owner), ThreadID: threadID, RowLimit: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "list picked-up replies")
+	}
+	out := make([]library.PickedUp, len(xs))
+	for i, x := range xs {
+		rep, err := toReply(x.Reply)
+		if err != nil {
+			return nil, err
+		}
+		out[len(xs)-1-i] = library.PickedUp{Reply: *rep, Question: x.QuestionText, ForAgent: x.ForAgent, ForMachine: x.ForMachine}
+	}
+	return out, nil
+}
+
+func (r *repo) ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.SessionName, error) {
+	xs, err := r.q.ThreadSessions(ctx, db.ThreadSessionsParams{OwnerID: string(owner), ThreadID: threadID})
+	if err != nil {
+		return nil, wrap(err, "list the thread's sessions")
+	}
+	out := make([]library.SessionName, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, library.SessionName{ID: x.ID, Agent: x.Agent, Machine: x.MachineName,
+			LastUsedAt: tm(x.LastUsedAt), RevokedAt: nullTime(x.RevokedAt)})
+	}
+	return out, nil
+}
+
 func (r *repo) AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*library.Reply, error) {
 	x, err := r.q.AnswerFor(ctx, db.AnswerForParams{OwnerID: string(owner), QuestionID: questionID})
 	if err := notFound(err, "answer"); err != nil {
@@ -354,22 +382,11 @@ func (r *repo) StatusChangesBetween(ctx context.Context, earlier, later *library
 	return int(n), wrap(err, "count status changes")
 }
 
-// MoveUndelivered hands a thread's undelivered replies to toSessionID with
-// a fresh delivery sequence: the latest event of the thread (or the
-// destination cursor, when it is ahead), so a session already acknowledging
-// later events still receives them.
-func (r *repo) MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error {
-	eventSeq, err := r.q.LatestThreadEventSeq(ctx, db.LatestThreadEventSeqParams{OwnerID: string(owner), ThreadID: threadID})
-	if err != nil {
-		return wrap(err, "read the thread's latest event")
-	}
-	cursor, err := r.GetCursor(ctx, toSessionID)
-	if err != nil {
-		return err
-	}
-	seq := max(eventSeq, cursor+1)
-	return wrap(r.q.MoveUndelivered(ctx, db.MoveUndeliveredParams{OwnerID: string(owner), ThreadID: threadID, ToSessionID: toSessionID,
-		Seq: seq, Cursor: cursor}), "move replies")
+// VersionsSeen is the artifact's latest version, the latest the session made
+// itself and the latest somebody else made.
+func (r *repo) VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (library.VersionsSeen, error) {
+	x, err := r.q.VersionsSeen(ctx, db.VersionsSeenParams{OwnerID: string(owner), ThreadID: threadID, SessionID: sessionID})
+	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq), Others: int(x.OthersSeq)}, wrap(err, "read the artifact's versions")
 }
 
 func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {

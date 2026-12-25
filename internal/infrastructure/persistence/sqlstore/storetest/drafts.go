@@ -21,6 +21,9 @@ func draftTests() map[string]func(*testing.T, Store) {
 		"DraftDiscardUnseen":  testDraftDiscardUnseen,
 		"DraftImportedAgain":  testDraftImportedAgain,
 		"DraftBaseVersion":    testDraftBaseVersion,
+		"PutBack":             testPutBack,
+		"OldAppPublish":       testOldAppPublish,
+		"OldAppKnownBase":     testOldAppPublishKnownBase,
 	}
 }
 

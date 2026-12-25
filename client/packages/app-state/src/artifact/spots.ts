@@ -3,12 +3,26 @@
 import type { Client } from "@cadenza/app-transport";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { clock } from "../format.ts";
+import { pageOfPart, pagesOf } from "./pages.ts";
 
 type SpotPost = Pick<PostView, "attachments">;
 
 interface Slot {
   name: string;
   label?: string;
+  /** A part's own heading in a paged version, where label also carries the page for older apps. */
+  heading?: string;
+}
+
+/** How each part of an attachment is named: by its label, or in a paged version "Link rules, page Sharing". */
+function partNamer(data: unknown): (s: Slot) => string {
+  const pages = pagesOf(data);
+  if (!pages.length) return (s) => s.label || s.name;
+  return (s) => {
+    const page = pageOfPart(pages, s.name);
+    if (!page) return s.heading || s.label || s.name;
+    return s.heading ? `${s.heading}, page ${page.title}` : `Page ${page.title}`;
+  };
 }
 
 function slotsOf(data: unknown): Slot[] {
@@ -47,7 +61,8 @@ export function postParts(post?: SpotPost): PostPart[] {
   const parts = (post?.attachments ?? []).flatMap((a): PostPart[] => {
     const slots = slotsOf(a.data);
     if (slots.length) {
-      return slots.map((s) => ({ key: `${a.index}:${s.name}`, label: s.label || s.name, spot: { attachment: a.index, block: s.name } }));
+      const name = partNamer(a.data);
+      return slots.map((s) => ({ key: `${a.index}:${s.name}`, label: name(s), spot: { attachment: a.index, block: s.name } }));
     }
     return a.file ? [{ key: `${a.index}`, label: a.file.name, spot: { attachment: a.index } }] : [];
   });

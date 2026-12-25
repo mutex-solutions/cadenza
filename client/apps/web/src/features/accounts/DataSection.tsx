@@ -112,7 +112,8 @@ export function DataSection({
           onClose={() => setPicked(null)}
         >
           <p>
-            This sets this account's agent access levels and retention settings to the export's, or to the defaults if the export has none.
+            This sets this account's agent access level, what agents may edit and its retention settings to the export's, or to the defaults
+            if the export has none.
           </p>
           <p>To keep this account's settings, import into a new, empty account instead. Artifacts and files are added.</p>
         </Confirm>

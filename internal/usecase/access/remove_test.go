@@ -39,7 +39,7 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkMachineAccessEnded(t, f)
-	if _, err := f.e.Permission.Request(ctx, f.viewer, f.artifact, "again"); !kernel.Is(err, kernel.KindUnauthorized) {
+	if _, err := f.e.Permission.Request(ctx, f.viewer, f.artifact, "again", false); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("a removed machine's session asked: %v", err)
 	}
 	if err := f.e.Access.RemoveMachine(ctx, f.owner, f.reader.MachineID); !kernel.Is(err, kernel.KindNotFound) {
@@ -123,7 +123,7 @@ func setupRemoveMachine(t *testing.T) *removeFixture {
 		viewer: permissiondomain.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: reader.SessionID},
 		artifact: permissiondomain.Artifact{ID: two.ThreadID, Owner: owner, Author: permissiondomain.AuthorAgent,
 			MachineID: author.MachineID, SessionID: author.SessionID}}
-	if out, err := e.Permission.Request(ctx, f.viewer, f.artifact, "need it"); err != nil || out.Status != permissiondomain.OpenWaiting {
+	if out, err := e.Permission.Request(ctx, f.viewer, f.artifact, "need it", false); err != nil || out.Status != permissiondomain.OpenWaiting {
 		t.Fatalf("request: %+v %v", out, err)
 	}
 	setMachineRule(t, e, owner, one.ThreadID, reader.MachineID)

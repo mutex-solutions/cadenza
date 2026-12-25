@@ -48,6 +48,20 @@ describe("resolveLink", () => {
     const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("read_only", "public") });
     expect(await resolveLink(services, "c.example.com/p/t_1")).toEqual({ href: "https://c.example.com/a/t_1", title: "Checkout" });
   });
+  it("keeps the version and page a link names", async () => {
+    const { services, f } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
+    expect(await resolveLink(services, "c.example.com/a/t_1?x=1&post=p_1&page=plan&part=steps")).toEqual({
+      path: "/a/t_1?post=p_1&page=plan&part=steps",
+    });
+    expect(new URL(f.calls[0]!.url, "http://x").searchParams.get("url")).toBe("https://c.example.com/a/t_1");
+    const copy = makeServices({
+      "GET /api/v1/links/resolve": () => ({ body: { ...resolution("read_only", "public").body, url: "https://c.example.com/p/t_1" } }),
+    });
+    expect(await resolveLink(copy.services, "c.example.com/p/t_1#plan/steps")).toEqual({
+      href: "https://c.example.com/p/t_1#plan/steps",
+      title: "Checkout",
+    });
+  });
   it("asks the source a link is on, and opens its artifact on that source", async () => {
     const { services, f } = withWork({ "GET /api/v1/links/resolve": () => resolution("open", "artifact", "work.example") });
     expect(await resolveLink(services, "work.example/a/t_1")).toEqual({ path: "/sources/work.example/a/t_1" });
@@ -195,6 +209,14 @@ describe("Open in Cadenza", () => {
     expect(screen.getByRole("link", { name: "Open in Cadenza" }).getAttribute("href")).toBe(
       "cadenza://open?url=https%3A%2F%2Fc.example.com%2Fa%2Ft_1",
     );
+  });
+  it("hands over the page on screen when it is pressed", () => {
+    let page = "";
+    render(<OpenInCadenza path="/a/t_1" ua={iphone} origin="https://c.example.com" place={() => page} />);
+    page = "?post=p_1&page=plan";
+    const link = screen.getByRole("link", { name: "Open in Cadenza" });
+    fireEvent.click(link);
+    expect(new URL(link.getAttribute("href")!).searchParams.get("url")).toBe("https://c.example.com/a/t_1?post=p_1&page=plan");
   });
 });
 

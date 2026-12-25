@@ -28,7 +28,7 @@ func (s *sources) answer(c sharing.Conn) error {
 	return nil
 }
 
-func (s *sources) Upload(_ context.Context, c sharing.Conn, files []sharing.FileSource) error {
+func (s *sources) Upload(_ context.Context, c sharing.Conn, files []sharing.FileSource) (bool, error) {
 	err := s.answer(c)
 	if len(files) == 0 {
 		s.asked++
@@ -37,7 +37,7 @@ func (s *sources) Upload(_ context.Context, c sharing.Conn, files []sharing.File
 			err = kernel.Invalid("send 1 to 100 files, got 0")
 		}
 	}
-	return err
+	return false, err
 }
 
 func (s *sources) Create(_ context.Context, c sharing.Conn, _ sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
@@ -189,7 +189,7 @@ func TestAgentSendsFromALocalServer(t *testing.T) {
 	out, err := send()
 	must(t, err)
 	waiting(1)
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
 	must(t, err)
 	copies, err := svc.Copies(ctx, f.ana, f.artifact)
 	must(t, err)

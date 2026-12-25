@@ -19,9 +19,9 @@ type recordingRemote struct {
 	files   []sharing.FileSource
 }
 
-func (r *recordingRemote) Upload(_ context.Context, _ sharing.Conn, files []sharing.FileSource) error {
+func (r *recordingRemote) Upload(_ context.Context, _ sharing.Conn, files []sharing.FileSource) (bool, error) {
 	r.files = append(r.files, files...)
-	return nil
+	return false, nil
 }
 
 func (r *recordingRemote) Create(_ context.Context, _ sharing.Conn, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
@@ -137,7 +137,7 @@ func TestSendFreezesChosenVersion(t *testing.T) {
 	}
 	got, err := f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
 	must(t, err)
-	if got.Content.Version != 1 || got.Content.Summary != "**bold**" {
+	if got.Content.Version != 1 || got.Content.Post.SummaryHTML != "<p>**bold**</p>" {
 		t.Fatalf("chosen send content %+v", got.Content)
 	}
 	f.Clock.Advance(time.Second)
@@ -153,7 +153,7 @@ func TestSendFreezesChosenVersion(t *testing.T) {
 	}
 	got, err = f.Sharing.SharedCopy(ctx, f.chi, next[0].ID)
 	must(t, err)
-	if got.Content.Version != 2 || got.Content.Summary != "second" {
+	if got.Content.Version != 2 || got.Content.Post.SummaryHTML != "<p>second</p>" {
 		t.Fatalf("default send content %+v", got.Content)
 	}
 }
