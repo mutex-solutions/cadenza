@@ -2,7 +2,8 @@
 """The signing key of a release's daily update check (docs/update-check.md), for release.yml. Run it with python3 -I.
 
 Each release has its own key: HMAC-SHA256(UPDATE_CHECK_MASTER, the version without its v). The master key is a secret
-of the environment `release` that only this file reads; a build gets the key of its one release.
+of the environment `release` that only this file reads, and that no program it starts gets; a build gets the key of
+its one release. A wrong master key is not found here: the keys that are made with it and checked against it agree.
 
   derive FILE       writes the key of the tag GITHUB_REF_NAME to FILE, hides it in the log and names it in the step
                     output `secret`. Without UPDATE_CHECK_MASTER: a warning, also on the page of the run, and no file.
@@ -11,8 +12,8 @@ of the environment `release` that only this file reads; a build gets the key of 
                     tag's key, and neither key may be readable in it. Without, it must have no key.
   image IMAGE       checks a pushed image the same way: every layer, the history, the labels and the environment, and
                     its provenance in the registry. It searches the image of every platform, and runs the one of this
-                    machine; the others are built from the same source file with the key (Dockerfile). BuildKit does not put a secret in its cache key, so a cache could
-                    hand out a build with another key or none.
+                    machine; the others are built from the same source file with the key (Dockerfile). BuildKit does
+                    not put a secret in its cache key, so a cache could hand out a build with another key or none.
 """
 import base64
 import gzip
@@ -146,8 +147,8 @@ if __name__ == "__main__":
     commands = {"derive": derive, "program": check_program, "image": check_image}
     if len(sys.argv) != 3 or sys.argv[1] not in commands:
         raise SystemExit(__doc__)
-    problems = commands[sys.argv[1]](sys.argv[2], os.environ["GITHUB_REF_NAME"].removeprefix("v"),
-                                     os.environ.get("UPDATE_CHECK_MASTER", "").strip())
+    secret = os.environ.pop("UPDATE_CHECK_MASTER", "").strip()  # gone from what the programs below get
+    problems = commands[sys.argv[1]](sys.argv[2], os.environ["GITHUB_REF_NAME"].removeprefix("v"), secret)
     for problem in problems:
         print(f"::error::{problem}")
     raise SystemExit(1 if problems else 0)

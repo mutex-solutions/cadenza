@@ -164,8 +164,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Each release signs its daily update check with a key of its own
-      # (docs/update-check.md). Only the script reads the master key; the build
-      # gets this release's key as a secret, never as a build argument.
+      # (docs/update-check.md). Only the steps that run the script alone have
+      # the master key; the build gets this release's key as a secret, never as
+      # a build argument.
       - name: Derive this release's update check key
         id: update-check-key
         env:
@@ -289,17 +290,23 @@ jobs:
       # As for the image: the key goes into the source, masked, and only the
       # server links it. GoReleaser publishes what it builds, so a build like
       # its own is checked first.
-      - name: Give the server this release's update check key
+      - name: Derive this release's update check key
         env:
           UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}
+        run: python3 -I scripts/update-check-key.py derive "$RUNNER_TEMP/update-check-key"
+
+      - name: Give it to the server, and build one
         run: |
-          key="$RUNNER_TEMP/update-check-key" server="$RUNNER_TEMP/cadenza-server"
-          python3 -I scripts/update-check-key.py derive "$key"
+          key="$RUNNER_TEMP/update-check-key"
           go run ./internal/infrastructure/updatecheck/maskkey "$key" internal/infrastructure/updatecheck/key_release.go
           rm -f "$key"
           CGO_ENABLED=0 go build -trimpath -tags=nodynamic,nopgxregisterdefaulttypes \
-            -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME#v}" -o "$server" ./cmd/cadenza-server
-          python3 -I scripts/update-check-key.py program "$server"
+            -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME#v}" -o "$RUNNER_TEMP/cadenza-server" ./cmd/cadenza-server
+
+      - name: Check the update check key of that build
+        env:
+          UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}
+        run: python3 -I scripts/update-check-key.py program "$RUNNER_TEMP/cadenza-server"
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
@@ -509,8 +516,8 @@ jobs:
             docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image"
           done
 
-  # Servers hear of a version only once everything of it is out. The release is
-  # finished by then, so this job can fail without turning it red.
+  # Servers hear of a version only once its release is public and its images
+  # have their tags. That is done by then, so what goes wrong here is a warning.
   announce:
     name: Tell the update service the newest version
     needs: tag-images
@@ -527,5 +534,4 @@ jobs:
         run: |
           gh workflow run publish-update.yml --ref main --repo "$GITHUB_REPOSITORY" -f version="${GITHUB_REF_NAME#v}" || {
             echo "::warning::The release is out, but servers are not told of it. Start publish-update.yml by hand with version ${GITHUB_REF_NAME#v}."
-            exit 1
           }

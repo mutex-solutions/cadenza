@@ -110,7 +110,7 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 // build is checked before anything points at it, and the update service
 // hears of the newest stable release last, from main.
 func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
-	const name, script = "release.yml", "python3 -I scripts/update-check-key.py "
+	const name, script = "release.yml", updateCheckScript
 	text := readWorkflow(t, name)
 	_, rest, _ := strings.Cut(text, "\n  images:\n")
 	images, rest, _ := strings.Cut(rest, "\n  sign:\n")
@@ -133,11 +133,6 @@ func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
 	if n := strings.Count(images, "secret-files:"); n != 1 {
 		t.Errorf("%d builds get the key, want the server's alone", n)
 	}
-	for line := range strings.Lines(text) {
-		if strings.Contains(line, "secrets.UPDATE_CHECK_MASTER") && strings.TrimSpace(line) != "UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}" {
-			t.Errorf("the master key goes to the script alone: %s", line)
-		}
-	}
 	dockerfile, err := os.ReadFile("../../Dockerfile")
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +140,36 @@ func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
 	requireAll(t, "Dockerfile", string(dockerfile), "RUN --mount=type=secret,id=update_check_key go run")
 	requireAll(t, "publish-update.yml", readWorkflow(t, "publish-update.yml"), "SERVICE: https://updates.mutex.solutions/v1/cadenza\n",
 		"permissions: {}", "permissions: {contents: read, id-token: write}")
+}
+
+const updateCheckScript = "python3 -I scripts/update-check-key.py "
+
+// The master key is in the environment of four steps, each of which runs the
+// script and nothing else.
+func TestOnlyTheScriptGetsTheMasterKey(t *testing.T) {
+	const binding = "          UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}\n"
+	want := map[string]string{"images": "derive image", "goreleaser": "derive program"}
+	for name, job := range workflowJobs(t, "release.yml") {
+		var commands []string
+		for _, step := range strings.Split(job, "\n      - ")[1:] {
+			if !strings.Contains(step, "UPDATE_CHECK_MASTER") {
+				continue
+			}
+			_, run, _ := strings.Cut(step, "\n        run: ")
+			command, isScript := strings.CutPrefix(strings.TrimSpace(run), updateCheckScript)
+			if !isScript || strings.Contains(command, "\n") || strings.Count(step, "UPDATE_CHECK_MASTER") != 2 ||
+				!strings.Contains(step, "        env:\n"+binding) {
+				t.Errorf("%s: more than the script, or not the secret: %s", name, step)
+			}
+			commands = append(commands, strings.Fields(command + " ")[0])
+		}
+		if got := strings.Join(commands, " "); got != want[name] {
+			t.Errorf("%s: the script runs as %q with the master key, want %q", name, got, want[name])
+		}
+		if n := strings.Count(job, "UPDATE_CHECK_MASTER"); n != 2*len(commands) {
+			t.Errorf("%s: the master key is outside a step", name)
+		}
+	}
 }
 
 // Telling the update service comes after the finished release, with no right
@@ -160,9 +185,9 @@ func TestReleaseIsDoneBeforeServersHearOfIt(t *testing.T) {
 			requireNone(t, "release.yml "+name, job, "actions: write", "announce")
 		}
 	}
-	for answer, ok := range map[string]bool{`echo "$*" >> "$CALLS"`: true, "exit 1": false} {
-		calls, err := runStep(t, "release.yml", "announce", "Start publish-update.yml", map[string]string{"gh": answer}, "GITHUB_REF_NAME=v1.2.3")
-		if (err == nil) != ok || ok && calls != "workflow run publish-update.yml --ref main --repo o/r -f version=1.2.3\n" {
+	for _, answer := range []string{"", "; exit 1"} { // a refused start is a warning
+		calls, err := runStep(t, "release.yml", "announce", "Start publish-update.yml", map[string]string{"gh": `echo "$*" >> "$CALLS"` + answer}, "GITHUB_REF_NAME=v1.2.3")
+		if err != nil || calls != "workflow run publish-update.yml --ref main --repo o/r -f version=1.2.3\n" {
 			t.Errorf("gh %q: %v, %q", answer, err, calls)
 		}
 	}
@@ -177,6 +202,7 @@ func TestOnlyAStableReleaseIsPublishedToServers(t *testing.T) {
 	if !found || !strings.Contains(check, "- name: "+step+"\n") || strings.Contains(check, "$SERVICE") {
 		t.Error("the version must be checked before the update service hears of it")
 	}
+	requireAll(t, "publish-update.yml", job, "    if: github.ref == 'refs/heads/main'\n")
 	for _, c := range []struct {
 		version, gh string
 		ok          bool
@@ -189,9 +215,16 @@ func TestOnlyAStableReleaseIsPublishedToServers(t *testing.T) {
 		{"1.2.3-rc.1", "echo 'v1.2.3-rc.1 draft=false prerelease=false'", false},
 		{"v1.2.3", "echo 'vv1.2.3 draft=false prerelease=false'", false},
 		{"", "echo 'v draft=false prerelease=false'", false},
+		// Servers show no version like these (updatecheck/client.go).
+		{"1.02.3", "echo 'v1.02.3 draft=false prerelease=false'", false},
+		{"1.2.12345", "echo 'v1.2.12345 draft=false prerelease=false'", false},
 	} {
-		if _, err := runStep(t, "publish-update.yml", "publish", step, map[string]string{"gh": c.gh}, "VERSION="+c.version); (err == nil) != c.ok {
+		calls, err := runStep(t, "publish-update.yml", "publish", step, map[string]string{"gh": `echo "$1 $2 $3 $4 $5" >> "$CALLS"; ` + c.gh}, "VERSION="+c.version)
+		if (err == nil) != c.ok {
 			t.Errorf("%q with gh %q: %v", c.version, c.gh, err)
+		}
+		if want := "release view v" + c.version + " --repo o/r\n"; c.ok && calls != want {
+			t.Errorf("%q: asked for %q, want %q", c.version, calls, want)
 		}
 	}
 }
