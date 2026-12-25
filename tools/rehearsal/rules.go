@@ -118,9 +118,20 @@ var answerRules = []rule{
 		when: func(d difference) bool { return d.was == "1" && d.is == "0" }, why: "a question alone is no version (changelog)"},
 	{by: "v0.3.7", where: agentThreads, kind: changed, when: func(d difference) bool { return d.was == oneOrder && d.is == newestFirst },
 		why: "what an agent may continue is listed newest first; before, what it was let edit came last, in any order"},
+	{by: "v0.3.7", where: regexp.MustCompile(`^\S+ /templates templates$`), kind: changed, when: onlyWebPage, why: "the template web-page is new (changelog)"},
 	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page items\[\]$`), kind: gained, when: foundInside, why: looksInside},
 	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page counts (matching|(clients|authors)\[\] (matching|needs_you))$`), kind: changed,
 		when: func(d difference) bool { return number(d.is) > number(d.was) }, why: looksInside},
+}
+
+// onlyWebPage says that a list of templates is as before but for web-page.
+func onlyWebPage(d difference) bool {
+	var was, is []obj
+	if json.Unmarshal([]byte(d.was), &was) != nil || json.Unmarshal([]byte(d.is), &is) != nil {
+		return false
+	}
+	is = slices.DeleteFunc(is, func(t obj) bool { return t.str("name") == "web-page" })
+	return show(was) == show(is)
 }
 
 const looksInside = "search finds words inside artifacts, and Chinese, Japanese and Thai ones anywhere in a title (changelog)"
