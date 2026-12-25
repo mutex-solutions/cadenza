@@ -163,12 +163,11 @@ jobs:
         run: cosign sign --yes "$SERVER" "$WEB"
 
   goreleaser:
-    needs: [images, sign]
+    needs: sign
     environment: release  # holds the macOS signing and Homebrew tap secrets; v* tags only
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -232,29 +231,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
 
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Tag exactly the digests that were signed. A deployment that follows the
-      # version tags sees them only now, when the release is out.
-      - name: Tag the signed images
-        env:
-          SERVER: ${{ needs.images.outputs.server }}
-          WEB: ${{ needs.images.outputs.web }}
-          LATEST: ${{ steps.line.outputs.latest }}
-        run: |
-          for image in "$SERVER" "$WEB"; do
-            name="${image%@*}"
-            tags=(--tag "$name:$GITHUB_REF_NAME")
-            if [ "$LATEST" = true ]; then
-              tags+=(--tag "$name:latest")
-            fi
-            docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image"
-          done
-
       - name: Update Homebrew tap
         if: steps.line.outputs.latest == 'true'
         env:
@@ -291,3 +267,48 @@ jobs:
             git commit -m "cadenza ${ver}"
             git push
           fi
+
+  # Tag exactly the digests that were signed. A deployment that follows the
+  # version tags sees them only now, when the release is out. A job of its own,
+  # so that it can run again: GoReleaser can't publish the same release twice.
+  tag-images:
+    needs: [images, goreleaser]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Release line
+        id: line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          line=$(sh scripts/release-line.sh)
+          echo "$line" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the signed images
+        env:
+          SERVER: ${{ needs.images.outputs.server }}
+          WEB: ${{ needs.images.outputs.web }}
+          LATEST: ${{ steps.line.outputs.latest }}
+        run: |
+          for image in "$SERVER" "$WEB"; do
+            name="${image%@*}"
+            tags=(--tag "$name:$GITHUB_REF_NAME")
+            if [ "$LATEST" = true ]; then
+              tags+=(--tag "$name:latest")
+            fi
+            docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image"
+          done

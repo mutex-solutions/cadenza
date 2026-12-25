@@ -62,13 +62,13 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 	if strings.Contains(sign, "actions/checkout@") || strings.Contains(sign, "imagetools") {
 		t.Error("the signing job must only sign")
 	}
-	requireAll(t, name, publish, "needs: [images, sign]")
-	_, tags, released := strings.Cut(publish, "goreleaser/goreleaser-action@")
-	if !released {
-		t.Fatal("the release job must run GoReleaser")
+	publish, tags, _ := strings.Cut(publish, "\n  tag-images:\n")
+	requireAll(t, name, publish, "needs: sign", "goreleaser/goreleaser-action@", "--latest")
+	if strings.Contains(publish, "imagetools") {
+		t.Error("the images get their tags after the release is out, in a job that can run again")
 	}
-	requireAll(t, name, tags, `for image in "$SERVER" "$WEB"`, "LATEST: ${{ steps.line.outputs.latest }}",
-		`if [ "$LATEST" = true ]`, ":latest", "imagetools create --prefer-index=false", "--latest")
+	requireAll(t, name, tags, "needs: [images, goreleaser]", `for image in "$SERVER" "$WEB"`,
+		"LATEST: ${{ steps.line.outputs.latest }}", `if [ "$LATEST" = true ]`, ":latest", "imagetools create --prefer-index=false")
 }
 
 func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {
