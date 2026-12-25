@@ -181,9 +181,15 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
   it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
+    // The frames are held here: on a busy machine real ones pass while the screen is drawn.
+    const held: FrameRequestCallback[] = [];
+    const ask = jest.spyOn(globalThis, "requestAnimationFrame").mockImplementation((f) => held.push(f));
     await render(<PostWebView {...setup()} />);
     expect(screen.queryByTestId("webview")).toBeNull();
-    await frames();
+    await act(async () => held.shift()?.(0));
+    expect(screen.queryByTestId("webview")).toBeNull();
+    await act(async () => held.shift()?.(0));
+    ask.mockRestore();
     const web = screen.getByTestId("webview");
     expect(web.props.source).toEqual(expect.objectContaining({ baseUrl: "https://cadenza.test" }));
     expect(web.props.domStorageEnabled).toBe(false);
