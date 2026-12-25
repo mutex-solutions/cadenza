@@ -163,6 +163,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The link of a page that was taken down resolves as not found.
 - Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
 - Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
+- Web: text no longer jumps while the fonts load, and the main font starts loading with the page.
 
 ## v0.3.3
 

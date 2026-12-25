@@ -32,6 +32,7 @@ module.exports = {
           "^packages/ui-web/src/ui\\.css$",
           "^packages/app-transport/src/api\\.gen\\.ts$",
           "^packages/app-transport/src/test/fakes\\.ts$",
+          "^packages/tokens/src/look\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
         ],
       },

@@ -9,8 +9,10 @@ imports.
 - `src/schemes.ts`: each scheme's base colours. `src/mixes.ts` mixes the rest
   (lines, tints, surfaces) the same way for every scheme; `src/color.ts` does
   the colour maths.
-- `src/fonts.ts`: font pairs and the fallback stacks.
-- `src/look.ts`: the saved look (scheme, mode, font pair) and its defaults.
+- `src/fonts.ts`: font pairs and the fallback stacks. `src/fallbacks.ts`: the device font that stands in for each
+  web font while it loads, stretched to its size.
+- `src/ids.ts`: the names and defaults alone; startup code uses only these, so no colour table is in the first load.
+- `src/look.ts` (`@cadenza/tokens/look`): the saved look (scheme, mode, font pair) and its defaults.
 - `src/css.ts`: `themeCss`, the CSS variables for every scheme.
 - `src/test/readability.ts`: the contrast check the tests run on every scheme.
 

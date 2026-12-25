@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { contrast, mix, parseHex } from "./color.ts";
 import { themeCss } from "./css.ts";
-import { FONT_PAIRS, fontPairById } from "./fonts.ts";
+import { FONT_PAIRS } from "./fonts.ts";
+import { FONT_PAIR_IDS, SCHEME_IDS } from "./ids.ts";
 import { DEFAULT_LOOK, modeOf, readLook } from "./look.ts";
 import { resolve } from "./mixes.ts";
 import { contrastFailures } from "./test/readability.ts";
-import { SCHEMES, schemeById } from "./schemes.ts";
+import { SCHEMES } from "./schemes.ts";
 
 describe("colour arithmetic", () => {
   it("parses #RRGGBB and refuses anything else", () => {
@@ -41,8 +42,10 @@ describe("schemes", () => {
       "github",
       "rosepine",
     ]);
-    expect(schemeById("catppuccin").light.name).toBe("Catppuccin Latte");
-    expect(schemeById("catppuccin").dark.name).toBe("Catppuccin Mocha");
+    expect(SCHEMES.map((s) => s.id)).toEqual(SCHEME_IDS);
+    const catppuccin = SCHEMES.find((s) => s.id === "catppuccin");
+    expect(catppuccin?.light.name).toBe("Catppuccin Latte");
+    expect(catppuccin?.dark.name).toBe("Catppuccin Mocha");
   });
 
   it.each(SCHEMES.map((s) => [s.id, s] as const))("%s: every text passes 4.5:1 on what it sits on", (_id, scheme) => {
@@ -52,11 +55,6 @@ describe("schemes", () => {
   it("finds a failing pair", () => {
     const bad = { ...SCHEMES[0]!, light: { name: "x", colors: { ...SCHEMES[0]!.light.colors, muted: "#BBBBBB" } } };
     expect(contrastFailures(bad)).toContainEqual(expect.objectContaining({ mode: "light", text: "muted", on: "sheet" }));
-  });
-
-  it("falls back to the default for an unknown id", () => {
-    expect(schemeById("nope").id).toBe("cadenza");
-    expect(schemeById(null).id).toBe("cadenza");
   });
 
   it("resolves the mixed colours", () => {
@@ -69,7 +67,7 @@ describe("schemes", () => {
 describe("fonts", () => {
   it("has the four pairs, Geist first", () => {
     expect(FONT_PAIRS.map((f) => f.id)).toEqual(["geist", "plex", "jetbrains", "fira"]);
-    expect(fontPairById("x").id).toBe("geist");
+    expect(FONT_PAIRS.map((f) => f.id)).toEqual(FONT_PAIR_IDS);
     for (const f of FONT_PAIRS) expect(f.mono).toMatch(/monospace$/);
   });
 });

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { modeOf, readLook, THEME_ATTRS, type Look } from "@cadenza/tokens";
+// The package's index would bring every colour table into the first load.
+import { modeOf, readLook, THEME_ATTRS, type Look } from "@cadenza/tokens/look";
 import { loadStyleFonts } from "./styleFonts.ts";
 
 const KEY = "cadenza.look";

@@ -1,5 +1,6 @@
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig } from "vite";
+import { preloadFont } from "./scripts/preload-font.mjs";
 import { woff2Only } from "./scripts/woff2-only.mjs";
 
 // BUNDLE_MAP=1 also writes bundle-map.html (outside dist/, so it is never
@@ -13,7 +14,7 @@ const api = process.env.CADENZA_API ?? "http://localhost:8080";
 // for unknown paths. Modern browsers only (no legacy build or polyfills), as
 // CONTRIBUTING.md "Bundle size" asks.
 export default defineConfig({
-  plugins: bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [],
+  plugins: [preloadFont(), ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [])],
   css: { postcss: { plugins: [woff2Only()] } },
   server: {
     proxy: {
@@ -32,7 +33,11 @@ export default defineConfig({
     // Rolldown 1.3 (Vite 8.4) merges shared chunks into the lazy diagram
     // chunks, making two of them over 100 KB; keep shared code in its own
     // chunks so each later chunk stays within its budget.
-    rolldownOptions: { experimental: { chunkOptimization: { avoidRedundantChunkLoads: false } } },
+    rolldownOptions: {
+      experimental: { chunkOptimization: { avoidRedundantChunkLoads: false } },
+      // All startup code in one file: it is always loaded together, and one file compresses better than twenty.
+      output: { codeSplitting: { groups: [{ name: "app", tags: ["$initial"] }] } },
+    },
   },
   test: {
     environment: "happy-dom",

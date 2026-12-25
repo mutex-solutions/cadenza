@@ -1,3 +1,6 @@
+import { fallbackFamilies, type FaceName } from "./fallbacks.ts";
+import type { FontPairId } from "./ids.ts";
+
 /** The four font pairs: a monospace for the app and a sans for long text inside artifacts. */
 export interface FontPair {
   id: FontPairId;
@@ -11,45 +14,39 @@ export interface FontPair {
   prose: string;
 }
 
-export type FontPairId = "geist" | "plex" | "jetbrains" | "fira";
-
-export const DEFAULT_FONT_PAIR: FontPairId = "geist";
-
 const MONO_FALLBACK = "ui-monospace, SFMono-Regular, Consolas, monospace";
 const SANS_FALLBACK = "system-ui, -apple-system, Segoe UI, sans-serif";
+
+const mono = (family: string, face: FaceName) => `"${family}", ${fallbackFamilies(face)}, ${MONO_FALLBACK}`;
+const sans = (family: string, face: FaceName) => `"${family}", ${fallbackFamilies(face)}, ${SANS_FALLBACK}`;
 
 export const FONT_PAIRS: readonly FontPair[] = [
   {
     id: "geist",
     name: "Geist Mono + Geist",
     note: "Recommended. Made as a pair: mono for the app, sans for long reading.",
-    mono: `"Geist Mono Variable", ${MONO_FALLBACK}`,
-    prose: `"Geist Variable", ${SANS_FALLBACK}`,
+    mono: mono("Geist Mono Variable", "Geist Mono"),
+    prose: sans("Geist Variable", "Geist"),
   },
   {
     id: "plex",
     name: "IBM Plex Mono + Sans",
     note: "Also a true pair. A bit warmer and more technical.",
-    mono: `"IBM Plex Mono", ${MONO_FALLBACK}`,
-    prose: `"IBM Plex Sans Variable", ${SANS_FALLBACK}`,
+    mono: mono("IBM Plex Mono", "IBM Plex Mono"),
+    prose: sans("IBM Plex Sans Variable", "IBM Plex Sans"),
   },
   {
     id: "jetbrains",
     name: "JetBrains Mono only",
     note: "Mono everywhere, even long text. Most like a real terminal.",
-    mono: `"JetBrains Mono Variable", ${MONO_FALLBACK}`,
-    prose: `"JetBrains Mono Variable", ${MONO_FALLBACK}`,
+    mono: mono("JetBrains Mono Variable", "JetBrains Mono"),
+    prose: mono("JetBrains Mono Variable", "JetBrains Mono"),
   },
   {
     id: "fira",
     name: "Fira Code + Fira Sans",
     note: "Mozilla's pair. Narrow and friendly.",
-    mono: `"Fira Code Variable", ${MONO_FALLBACK}`,
-    prose: `"Fira Sans", ${SANS_FALLBACK}`,
+    mono: mono("Fira Code Variable", "Fira Code"),
+    prose: sans("Fira Sans", "Fira Sans"),
   },
 ];
-
-/** The pair with this id, or the default for an unknown one. */
-export function fontPairById(id: string | null | undefined): FontPair {
-  return FONT_PAIRS.find((f) => f.id === id) ?? (FONT_PAIRS[0] as FontPair);
-}
