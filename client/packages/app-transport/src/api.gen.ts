@@ -1130,6 +1130,10 @@ export interface PersonPage {
   blocked: boolean;
 }
 
+export interface Pictures {
+  keep_sharp: boolean;
+}
+
 export interface Place {
   attachment: number;
   page?: string;
@@ -2088,6 +2092,10 @@ export const endpoints = {
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner" },
   /** Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. */
   "retention-set": { method: "POST", path: "/api/v1/retention", auth: "owner" },
+  /** Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. */
+  "pictures": { method: "GET", path: "/api/v1/pictures", auth: "any" },
+  /** Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. */
+  "pictures-set": { method: "POST", path: "/api/v1/pictures", auth: "owner" },
   /** Report content on this server: a takedown notice or an abuse report. */
   "report": { method: "POST", path: "/api/v1/reports", auth: "none" },
   /** Send a counter-notice against content taken down by a report. */
@@ -2405,6 +2413,8 @@ export interface EndpointTypes {
   "artifact-restore": { input: void; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
+  "pictures": { input: void; output: Pictures };
+  "pictures-set": { input: Pictures; output: Pictures };
   "report": { input: ReportInput; output: ReportOutput };
   "report-counter": { input: CounterInput; output: CounterOutput };
   "reports": { input: void; output: ReportList };

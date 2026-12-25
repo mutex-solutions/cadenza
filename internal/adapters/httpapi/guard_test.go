@@ -150,6 +150,7 @@ var agentCases = map[string]guardCase{
 	"templates": allowed("GET", "/api/v1/templates", nil),
 	"template":  allowed("GET", "/api/v1/templates/progress", nil),
 	"upload":    allowed("POST", "/api/v1/uploads", spec.UploadRequest{Files: []media.FileRef{{SHA256: sha("new"), Size: 3, Type: media.TypePNG, Name: "a.png"}}}),
+	"pictures":  allowed("GET", "/api/v1/pictures", nil),
 	"add-template": func(t *testing.T, g *guarded) {
 		// The catalog holds templates, not artifacts; a bad definition is refused for its content.
 		if code, _ := g.call(t, "POST", "/api/v1/templates", g.intruder, spec.MakeTemplateInput{}, nil); code != http.StatusBadRequest {

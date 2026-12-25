@@ -8,6 +8,7 @@ import {
   unsavedWords,
   markdownBlocks,
   prefixLine,
+  sharpChoice,
   uploadProblem,
   watchReaders,
   wrapSelection,
@@ -262,7 +263,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           accessibilityLabel="Take a photo"
           accessibilityState={{ disabled: busy }}
           disabled={busy}
-          onPress={() => void attach(() => pickPhotos("camera"))}
+          onPress={() => void attach(() => pickPhotos("camera", sharpChoice(client)))}
           style={styles.tb}
         >
           <Icon name="camera" size={20} color={colors.text} />
@@ -273,7 +274,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           accessibilityLabel="Attach files"
           accessibilityState={{ disabled: busy }}
           disabled={busy}
-          onPress={() => void attach(async () => readFiles(await pickFiles()))}
+          onPress={() => void attach(async () => readFiles(await pickFiles(), sharpChoice(client)))}
           style={[styles.tb, styles.attach]}
         >
           <Icon name="clip" size={20} color={colors.text} />

@@ -1832,6 +1832,27 @@
       "output": "Retention"
     },
     {
+      "name": "pictures",
+      "method": "GET",
+      "path": "/api/v1/pictures",
+      "auth": "any",
+      "guard": "upload",
+      "agent": false,
+      "summary": "Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload.",
+      "output": "Pictures"
+    },
+    {
+      "name": "pictures-set",
+      "method": "POST",
+      "path": "/api/v1/pictures",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are.",
+      "input": "Pictures",
+      "output": "Pictures"
+    },
+    {
       "name": "report",
       "method": "POST",
       "path": "/api/v1/reports",

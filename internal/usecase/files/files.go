@@ -43,6 +43,7 @@ type Grant struct {
 
 // Repo stores file records.
 type Repo interface {
+	PictureSettings
 	GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*Record, error)
 	// SaveFile inserts a record; an existing record is left as it is.
 	SaveFile(ctx context.Context, r *Record) error

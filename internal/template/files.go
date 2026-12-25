@@ -16,7 +16,7 @@ import (
 // path: {"file": "./shots/after.png"}. In Remote mode it holds a stored
 // reference: {"file": {"sha256": "...", "size": 1234, "type": "image/webp", "name": "after.webp"}}.
 
-// wantType is the stored content type a file block needs, or "" for any.
+// wantType is the stored content type a file block asks for, or "" for any.
 func wantType(k media.Kind) string {
 	switch k {
 	case media.KindImage:
@@ -27,6 +27,13 @@ func wantType(k media.Kind) string {
 		return media.TypeHTML
 	}
 	return ""
+}
+
+// fits reports whether a stored file of this type can fill a block that wants
+// k. An image is WebP, or the PNG of an account that keeps pictures sharp.
+func fits(k media.Kind, contentType string) bool {
+	want := wantType(k)
+	return want == "" || contentType == want || (k == media.KindImage && contentType == media.TypePNG)
 }
 
 // target is the "file" part of a file value in the current mode.
@@ -136,8 +143,12 @@ func (c *checker) storedRef(where string, m map[string]any, b Block) any {
 		c.add(where+": "+msg, fix)
 		return nil
 	}
-	if typ := wantType(want); typ != "" && ref.Type != typ {
-		c.add(fmt.Sprintf("%s needs %s (%s), but file %q is %s", where, specs[b].noun, typ, ref.Name, ref.Type),
+	if !fits(want, ref.Type) {
+		types := wantType(want)
+		if want == media.KindImage {
+			types += " or " + media.TypePNG
+		}
+		c.add(fmt.Sprintf("%s needs %s (%s), but file %q is %s", where, specs[b].noun, types, ref.Name, ref.Type),
 			convertFix(want))
 		return nil
 	}
@@ -148,7 +159,7 @@ func (c *checker) storedRef(where string, m map[string]any, b Block) any {
 func convertFix(want media.Kind) string {
 	switch want {
 	case media.KindImage:
-		return "convert it to WebP (the cadenza CLI does this for PNG, JPEG and GIF) and upload again"
+		return "convert it to WebP or PNG and upload again"
 	case media.KindVideo:
 		return "convert it to MP4 (H.264) and upload again; the cadenza CLI does this when ffmpeg is installed"
 	default:

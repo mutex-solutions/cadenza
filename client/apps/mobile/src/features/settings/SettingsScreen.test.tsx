@@ -35,6 +35,7 @@ jest.mock("./AccountEmailSection", () => ({ AccountEmailSection: () => null }));
 jest.mock("./MachinesSection", () => ({ MachinesSection: () => null }));
 jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
 jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
+jest.mock("./PicturesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PicturesSection"));
 jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
 jest.mock("./PeopleSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PeopleSection"));
 jest.mock("./PublicCopiesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PublicCopiesSection"));

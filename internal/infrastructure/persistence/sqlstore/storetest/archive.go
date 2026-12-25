@@ -65,6 +65,7 @@ func fillAccount(t *testing.T, s Store) string {
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
 		CreatedAt: t0, UpdatedAt: t0}))
 	must(t, r.SetRetention(ctx, owner, 30, t0))
+	must(t, s.Files().SetKeepSharp(ctx, owner, true, t0))
 	return th.ID
 }
 
@@ -236,8 +237,9 @@ func archiveTests() map[string]func(*testing.T, Store) {
 func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, s.Permission().SetLevel(ctx, mover, permissiondomain.LevelEverything, t0))
 	must(t, s.Library().SetRetention(ctx, mover, 90, t0))
+	must(t, s.Files().SetKeepSharp(ctx, mover, true, t0))
 	rows := export(t, s, owner) // an account that never changed its settings
-	if len(rows["access_levels"]) != 0 || len(rows["retention_settings"]) != 0 {
+	if len(rows["access_levels"]) != 0 || len(rows["retention_settings"]) != 0 || len(rows["picture_settings"]) != 0 {
 		t.Fatalf("an untouched account exports settings rows: %v", rows)
 	}
 	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(rows)))
@@ -245,19 +247,24 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, err)
 	days, err := s.Library().GetRetention(ctx, mover)
 	must(t, err)
-	if level != permissiondomain.DefaultLevel || days != 0 {
-		t.Fatalf("after importing an export without settings: level %v, retention %d days; want the defaults", level, days)
+	sharp, err := s.Files().KeepSharp(ctx, mover)
+	must(t, err)
+	if level != permissiondomain.DefaultLevel || days != 0 || sharp {
+		t.Fatalf("after importing an export without settings: level %v, retention %d days, sharp %v; want the defaults", level, days, sharp)
 	}
 	// An export that carries them sets them.
 	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
 	must(t, s.Library().SetRetention(ctx, owner, 30, t0))
+	must(t, s.Files().SetKeepSharp(ctx, owner, true, t0))
 	settings := export(t, s, owner)
 	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(map[string][]account.Row{
-		"access_levels": settings["access_levels"], "retention_settings": settings["retention_settings"]})))
+		"access_levels": settings["access_levels"], "retention_settings": settings["retention_settings"],
+		"picture_settings": settings["picture_settings"]})))
 	level, _ = s.Permission().GetLevel(ctx, mover)
 	days, _ = s.Library().GetRetention(ctx, mover)
-	if level != permissiondomain.LevelOwnWork || days != 30 {
-		t.Fatalf("after importing an export with settings: level %v, retention %d days", level, days)
+	sharp, _ = s.Files().KeepSharp(ctx, mover)
+	if level != permissiondomain.LevelOwnWork || days != 30 || !sharp {
+		t.Fatalf("after importing an export with settings: level %v, retention %d days, sharp %v", level, days, sharp)
 	}
 }
 

@@ -63,7 +63,7 @@ export interface ServiceOptions {
 }
 
 /** Loaded once someone is signed in, so a picked file is sent at once. */
-export const sendingFiles = () => import("./sendFiles.ts");
+export const sendingFiles = () => import("./uploads.ts");
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };

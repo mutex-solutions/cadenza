@@ -111,7 +111,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 	if name == "" && len(filePaths) == 0 && len(refs) == 0 {
 		return in, nil, noop, kernel.Invalid("nothing to show").WithFix("pass --template with --data, pages (see cadenza post --help), or one or more files")
 	}
-	files, warnings, cleanup, err := a.prepareFiles(ctx, append(append([]string{}, paths...), filePaths...))
+	files, warnings, cleanup, err := a.prepareFiles(ctx, c, append(append([]string{}, paths...), filePaths...))
 	if err != nil {
 		return in, nil, noop, err
 	}

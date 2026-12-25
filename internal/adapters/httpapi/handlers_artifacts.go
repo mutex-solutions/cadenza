@@ -88,6 +88,7 @@ func (a *API) artifactHandlers() map[string]handler {
 			}
 			return respond(w)(specmap.Result(specmap.RetentionToSpec)(a.d.Library.SetRetention(r.Context(), p.Owner, in.ArchivedDays)))
 		},
+		"pictures-set": a.setPictures,
 	}
 }
 
@@ -98,6 +99,15 @@ func (a *API) putBack(w http.ResponseWriter, r *http.Request, p *accessdomain.Pr
 	}
 	out, err := a.d.Library.PutBack(r.Context(), p.Owner, r.PathValue("id"), library.PutBackInput(in))
 	return created(w)(specmap.PublishOutputToSpec(out), err)
+}
+
+// setPictures saves whether the account keeps new PNG pictures sharp.
+func (a *API) setPictures(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	var in spec.Pictures
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	return respond(w)(in, a.d.Files.SetKeepSharp(r.Context(), p.Owner, in.KeepSharp))
 }
 
 // publishDraftInput reads the draft and spec.PublishDraftQuery of a publish.

@@ -135,7 +135,7 @@ describe("UploadSheet", () => {
     publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
-    expect(read).toHaveBeenCalledWith([pending.files[2]!]);
+    expect(read).toHaveBeenCalledWith([pending.files[2]!], expect.any(Function));
     expect(screen.getByText("Upload 1 file")).toBeTruthy();
     expect(screen.getByText("Who can read it")).toBeTruthy();
   });
@@ -242,8 +242,27 @@ describe("UploadSheet", () => {
     publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
     await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
     await fireEvent.press(screen.getByTestId("upload-done"));
-    await waitFor(() => expect(read).toHaveBeenCalledWith([pending.files[0]!]));
+    await waitFor(() => expect(read).toHaveBeenCalledWith([pending.files[0]!], expect.any(Function)));
     expect(screen.queryByText(/Over 25 MB/)).toBeNull();
+  });
+
+  it("asks the account the files go to whether a PNG stays sharp", async () => {
+    const { shell, client } = shellWith([
+      { id: "a", name: "Home", signedIn: true },
+      { id: "b", name: "Work", signedIn: true },
+    ]);
+    read.mockImplementation(async (_files, sharp) => (await sharp(), []));
+    upload.mockResolvedValue(REFS);
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    const p = props();
+    await renderInApp(<UploadSheet pending={{ files: [{ uri: "file:///p", name: "a.png", type: "image/png", photo: true }] }} {...p} />, {
+      shell,
+    });
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalled());
+    expect(client("b").call).toHaveBeenCalledWith("pictures", expect.anything());
+    expect(client("a").call).not.toHaveBeenCalledWith("pictures", expect.anything());
   });
 
   it("offers only Close when nothing can be uploaded", async () => {

@@ -42,8 +42,8 @@ const (
 	GuardOwnSession Guard = "own-session"
 	// GuardCatalog: the template catalog, which holds no artifact content.
 	GuardCatalog Guard = "catalog"
-	// GuardUpload: stores file bytes by hash and returns no content; knowing a
-	// hash already means knowing the content.
+	// GuardUpload: stores file bytes by hash, or says how to prepare them, and
+	// returns no content; knowing a hash already means knowing the content.
 	GuardUpload Guard = "upload"
 	// GuardAdmin: a person whose account is an admin or the owner. It reaches
 	// the server's settings (mode, sign-in, devices waiting in Local mode),
@@ -196,11 +196,13 @@ const (
 	FeatureEditing = "editing"
 	// FeaturePutBack: artifact-put-back.
 	FeaturePutBack = "put-back"
+	// FeaturePictures: pictures and pictures-set.
+	FeaturePictures = "pictures"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
-	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack}
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures}
 }
 
 // Discovery is whether the server announces itself on the local network.

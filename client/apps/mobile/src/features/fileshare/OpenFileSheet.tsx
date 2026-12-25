@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFile, haveLine } from "@cadenza/app-state";
+import { cadenzaFile, haveLine, sharpChoice } from "@cadenza/app-state";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -58,7 +58,7 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
   async function choose() {
     const first = cadenzaFile(await pickFiles());
     if (!first) return;
-    const [ref] = await uploadFiles(client, await readFiles([first]));
+    const [ref] = await uploadFiles(client, await readFiles([first], sharpChoice(client)));
     if (ref) await open(ref, false, true);
   }
 

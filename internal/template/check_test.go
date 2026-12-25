@@ -133,7 +133,7 @@ func TestFileBlocksRemote(t *testing.T) {
 	runBlockCases(t, []blockCase{
 		{"image ok", BlockImage, Remote, `{"file": ` + webp + `}`, nil},
 		{"image path", BlockImage, Remote, `{"file": "./a.png"}`, []string{"is a local path", "upload the file first", `"type": "image/webp"`}},
-		{"image wrong type", BlockImage, Remote, `{"file": ` + pdf + `}`, []string{`needs an image (image/webp), but file "a.pdf" is application/pdf`, "convert it to WebP"}},
+		{"image wrong type", BlockImage, Remote, `{"file": ` + pdf + `}`, []string{`needs an image (image/webp or image/png), but file "a.pdf" is application/pdf`, "convert it to WebP or PNG and upload again"}},
 		{"image bad sha", BlockImage, Remote, `{"file": {"sha256": "x", "size": 1, "type": "image/webp", "name": "a.webp"}}`, []string{"bad sha256", "lowercase hex SHA-256"}},
 		{"image empty file", BlockImage, Remote, `{"file": {"sha256": "` + sha + `", "size": 0, "type": "image/webp", "name": "a.webp"}}`, []string{"is empty", "upload the file again"}},
 		{"image unknown ref field", BlockImage, Remote, `{"file": {"sha256": "` + sha + `", "size": 1, "type": "image/webp", "name": "a", "url": "x"}}`, []string{"bad file reference"}},

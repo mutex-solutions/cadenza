@@ -36,6 +36,7 @@ jest.mock("./AccountEmailSection", () => ({ AccountEmailSection: () => null }));
 
 jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
 jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
+jest.mock("./PicturesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PicturesSection"));
 jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
 jest.mock("./PeopleSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PeopleSection"));
 jest.mock("./PublicCopiesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PublicCopiesSection"));
@@ -89,6 +90,7 @@ describe("SourceSettings", () => {
     expect(screen.getByText("Signed-in phones and browsers")).toBeTruthy();
     expect(screen.getByText("CLIs of Work")).toBeTruthy();
     expect(screen.getByText("Sharing")).toBeTruthy();
+    expect(screen.getByText("Pictures")).toBeTruthy();
     expect(screen.queryByTestId("server-admin")).toBeNull();
     expect(screen.getByText("Muted requests")).toBeTruthy();
   });

@@ -224,6 +224,11 @@ var Endpoints = append([]Endpoint{
 	{Name: "retention-set", Method: "POST", Path: "/api/v1/retention", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving.",
 		Input:   RetentionInput{}, Output: Retention{}},
+	{Name: "pictures", Method: "GET", Path: "/api/v1/pictures", Auth: AuthAny, Guard: GuardUpload,
+		Summary: "Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload.", Output: Pictures{}},
+	{Name: "pictures-set", Method: "POST", Path: "/api/v1/pictures", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are.",
+		Input:   Pictures{}, Output: Pictures{}},
 	// Reports and takedowns: anyone may report or counter; the owner decides.
 	{Name: "report", Method: "POST", Path: "/api/v1/reports", Auth: AuthNone, Guard: GuardPublic,
 		Summary: "Report content on this server: a takedown notice or an abuse report.",

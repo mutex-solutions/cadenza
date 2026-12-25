@@ -1,7 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import type { UploadItem } from "@cadenza/app-transport";
 import { readPending } from "../lib/media";
-import { isPhotoFile } from "../lib/photo";
+import { isPhotoFile, type KeepSharp } from "../lib/photo";
 import { storedType, type PendingFile } from "../features/upload/uploads";
 import { photoDeps } from "./photos";
 
@@ -18,7 +18,7 @@ export async function pickFiles(): Promise<PendingFile[]> {
   }));
 }
 
-/** Reads picked or shared files into upload items; photos are re-encoded without their metadata. */
-export async function readFiles(files: PendingFile[]): Promise<UploadItem[]> {
-  return Promise.all(files.map((f) => readPending(f, photoDeps)));
+/** Reads picked or shared files into upload items; photos are re-encoded without their metadata, PNGs as sharp says. */
+export async function readFiles(files: PendingFile[], sharp: KeepSharp): Promise<UploadItem[]> {
+  return Promise.all(files.map((f) => readPending(f, photoDeps, sharp)));
 }

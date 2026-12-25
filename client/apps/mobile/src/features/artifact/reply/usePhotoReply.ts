@@ -14,7 +14,7 @@ export function usePhotoReply(onSent: () => void, key: string, field: "note" | "
   const text = words[field] ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const ph = usePhotos();
+  const ph = usePhotos(client);
 
   async function run(action: (client: Client, files: FileRef[], text: string) => Promise<void>) {
     setBusy(true);

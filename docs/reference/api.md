@@ -48,6 +48,7 @@ An agent session key or a signed-in person.
 | `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. Usable at once, no approval. | `MakeTemplateInput` | `MakeTemplateOutput` |
 | `upload` | `POST /api/v1/uploads` | upload | Ask which files are new and get signed upload links for them. | `UploadRequest` | `UploadResponse` |
 | `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
+| `pictures` | `GET /api/v1/pictures` | upload | Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. |  | `Pictures` |
 
 ## Machine calls
 
@@ -120,6 +121,7 @@ A signed-in person: the web and phone apps.
 | `artifact-restore` | `POST /api/v1/artifacts/{id}/restore` | owner-only | Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. |  |  |
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept. |  | `Retention` |
 | `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. | `RetentionInput` | `Retention` |
+| `pictures-set` | `POST /api/v1/pictures` | owner-only | Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. | `Pictures` | `Pictures` |
 | `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |
 | `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore or uphold. | `DecideReportInput` | `Report` |
 | `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking. |  | `AccessSettings` |

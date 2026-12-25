@@ -168,6 +168,8 @@ var Unmeasured = map[string]string{
 	"discover-pending":        "Settings screen read; one indexed read of pending pairings",
 	"retention":               "one primary-key read of a settings row",
 	"retention-set":           "one upsert of a settings row; changed rarely, from Settings",
+	"pictures":                "one primary-key read of a settings row, like retention",
+	"pictures-set":            "one upsert of a settings row; changed rarely, from Settings",
 	"artifact-export":         "packs and stores a whole artifact's files; bounded by the file limits, rare and owner-only",
 	"artifact-file-open":      "reads and unpacks an uploaded file; bounded by the file limits, rare and owner-only",
 }

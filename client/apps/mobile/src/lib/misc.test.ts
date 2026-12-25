@@ -67,7 +67,11 @@ describe("photo", () => {
   it("converts to WebP at quality 0.8 with a preview, ready for upload", async () => {
     const toWebP = vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}-${width}`, width, height }));
     const readBlob = vi.fn(async (uri: string) => new Blob([uri]));
-    const item = await preparePhoto({ uri: "file:///p.jpg", width: 3000, height: 3000, fileName: "p.jpg" }, 0, { toWebP, readBlob });
+    const sharpPNG = vi.fn();
+    const sharp = vi.fn(async () => true);
+    const photo = { uri: "file:///p.jpg", width: 3000, height: 3000, fileName: "p.jpg" };
+    const item = await preparePhoto(photo, 0, { toWebP, sharpPNG, readBlob }, sharp);
+    expect(sharp).not.toHaveBeenCalled();
     expect(toWebP.mock.calls).toEqual([
       ["file:///p.jpg", 2560, 2560, 0.8],
       ["file:///p.jpg", 640, 640, 0.8],

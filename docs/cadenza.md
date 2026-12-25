@@ -51,7 +51,7 @@ Pass file paths, never contents.
 `cadenza templates NAME` shows slots and example;
 fill them with `--data` (JSON or `@file.json`); file slots take `{"file": "<path>"}`. `options` also asks a
 question. None fits? `cadenza add-template`, pages (`post --help`), or files: `cadenza post --title "Perf" report.html demo.mp4`.
-Text files: 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
+Text files: 100,000 characters. Images become WebP or PNG; a webpage must be **one self-contained HTML file** (no
 network). Other video needs ffmpeg. Secrets in text and pages are hidden, in other files only warned about; secret files refused.
 
 ## Asking, reviews and waiting

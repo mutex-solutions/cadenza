@@ -40,16 +40,34 @@ func (a *App) abs(p string) string {
 	return filepath.Join(a.Cwd, p)
 }
 
-// prepareFiles converts each file. The caller must call
-// cleanup when done.
-func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
+// keepSharp asks the server, at most once, whether the account keeps PNG
+// pictures without loss. A server from before that choice makes them smaller.
+func (c *client) keepSharp() func(context.Context) (bool, error) {
+	var asked, sharp bool
+	return func(ctx context.Context) (bool, error) {
+		if asked {
+			return sharp, nil
+		}
+		var out spec.Pictures
+		if err := c.call(ctx, "pictures", nil, nil, nil, &out); err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return false, err
+		}
+		asked, sharp = true, out.KeepSharp
+		return sharp, nil
+	}
+}
+
+// prepareFiles converts each file as the client's account wants it. The
+// caller must call cleanup when done.
+func (a *App) prepareFiles(ctx context.Context, c *client, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
 	cleanup = func() {
 		for _, p := range out {
 			removeTemp(a.errText(), p)
 		}
 	}
+	opts := prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true, KeepSharp: c.keepSharp()}
 	for _, p := range paths {
-		pp, err := prepare.File(ctx, a.abs(p), prepare.Options{TempDir: os.TempDir(), AllowFFmpeg: true})
+		pp, err := prepare.File(ctx, a.abs(p), opts)
 		if err != nil {
 			cleanup()
 			return nil, nil, func() {}, err

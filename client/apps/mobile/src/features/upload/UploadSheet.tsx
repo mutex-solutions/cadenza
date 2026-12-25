@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { uploadProblem } from "@cadenza/app-state";
+import { sharpChoice, uploadProblem } from "@cadenza/app-state";
 import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -167,11 +167,12 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       setRows(next);
     };
     setRows(next);
+    const sharp = sharpChoice(c);
     for (const r of next) {
       if (r.problem || r.sent) continue;
       put(r.key, { state: "uploading" });
       try {
-        const items = r.photo ? [r.photo] : await readFiles([r.file]);
+        const items = r.photo ? [r.photo] : await readFiles([r.file], sharp);
         put(r.key, { state: "done", sent: { to: id, refs: await uploadFiles(c, items) } });
       } catch (err) {
         // The source refused this file itself (its name, type or size): say so on its row and go on with the rest.

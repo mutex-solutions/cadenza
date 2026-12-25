@@ -84,7 +84,7 @@ func TestAFilesWarningNamesItsPath(t *testing.T) {
 		must(t, os.Mkdir(filepath.Join(a.Cwd, dir), 0o700))
 		must(t, os.WriteFile(filepath.Join(a.Cwd, dir, "app.log"), []byte(text+"\n"), 0o600))
 	}
-	_, warnings, cleanup, err := a.prepareFiles(context.Background(), []string{"staging/app.log", "production/app.log"})
+	_, warnings, cleanup, err := a.prepareFiles(context.Background(), nil, []string{"staging/app.log", "production/app.log"})
 	must(t, err)
 	defer cleanup()
 	if len(warnings) != 1 || !strings.HasPrefix(warnings[0], "staging/app.log: found 1 secret") {

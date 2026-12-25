@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { createClient } from "@cadenza/app-transport";
 import { makeCanvas } from "../src/canvas.ts";
 import { bareTest, expect, guideCase, peopleTest } from "../src/fixtures.ts";
+import { greyPng } from "../src/png.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 
 // Test guide group "Settings".
@@ -221,4 +223,29 @@ guideCase("set-about", "About", ["settings", "library"], async ({ app, page }) =
   // The library has no footer: About in Settings is where the maker shows.
   await app.gotoLibrary();
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
+});
+
+guideCase("set-pictures", "Keep PNG pictures sharp", ["settings", "canvas"], async ({ app, page }) => {
+  // What the web app uploads for one PNG attached to a new canvas.
+  const attached = async (buffer: Buffer) => {
+    await app.gotoLibrary();
+    await app.add("New canvas");
+    const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/v1/uploads");
+    await page.getByLabel("Attach files").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer });
+    const { files } = (await sent).postDataJSON() as { files: { name: string; type: string; sha256: string }[] };
+    await expect(page.getByRole("button", { name: "Remove" })).toBeVisible();
+    return files.find((f) => !f.name.includes(".preview."))!;
+  };
+  const choose = async (name: string, said: string) => {
+    await app.settings("pictures");
+    await app.choose(page.getByRole("radiogroup", { name: "Pictures" }).getByRole("radio", { name }));
+    await expect(app.toast(said)).toBeVisible();
+  };
+  const shot = greyPng(3000, 40, "taken at home");
+  expect((await attached(shot)).type).toBe("image/webp");
+  await choose("Keep sharp", "New PNG pictures stay sharp");
+  // The same picture in its own size, without the note.
+  const sha256 = createHash("sha256").update(greyPng(3000, 40)).digest("hex");
+  expect(await attached(shot)).toMatchObject({ name: "shot.png", type: "image/png", sha256 });
+  await choose("Smaller files", "New pictures are made smaller");
 });

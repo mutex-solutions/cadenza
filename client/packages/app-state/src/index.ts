@@ -51,6 +51,8 @@ export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
 export { askServer, serverHas } from "./serverFeatures.ts";
+export { pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
+export { sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
 export { correctionArrived, keepWhileSending, sameWords, sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";

@@ -72,6 +72,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   an invite email failed.
 - Server: a test runs every PostgreSQL migration as a database user that only owns its database, so an upgrade
   never needs a superuser.
+- Settings → Pictures, on the web and the phone: Smaller files (as before) or Keep sharp, which stores new PNG pictures
+  without loss, so small text in a screenshot stays readable. Your agents follow it once their CLI is updated.
+- Web: a PNG that can't be read as an image is refused, as on the phone and in the CLI, instead of stored as it is.
+- CLI: a PNG that says it is to be shown turned is stored upright.
 
 ### Changed
 

@@ -165,7 +165,9 @@ describe("ReplyPanel", () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await fireEvent.press(btn("Add photo"));
-    expect(pick).toHaveBeenCalledWith("library");
+    expect(pick).toHaveBeenCalledWith("library", expect.any(Function));
+    await pick.mock.calls[0]![1]!();
+    expect(s.client.call).toHaveBeenCalledWith("pictures", expect.anything());
     expect(await screen.findByText("1 attached")).toBeTruthy();
     expect(btn("Send note").props.accessibilityState.disabled).toBe(false);
     await fireEvent.press(btn("Send note"));
@@ -177,7 +179,7 @@ describe("ReplyPanel", () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await fireEvent.press(btn("Take photo"));
-    expect(pick).toHaveBeenCalledWith("camera");
+    expect(pick).toHaveBeenCalledWith("camera", expect.any(Function));
     expect(await screen.findByText("Camera access is off.")).toBeTruthy();
   });
   it("answers an ordinary open question with a choice, or dismisses it", async () => {

@@ -37,7 +37,8 @@ export function DataSection({ say }: { say: Say }) {
         label="Keep archived artifacts"
         options={CHOICES.map(([d, label]) => ({ value: String(d), label }))}
         value={days === null ? "" : String(days)}
-        disabled={days === null || set.busy}
+        disabled={days === null}
+        busy={set.busy}
         onChange={(v) => void set.run(Number(v))}
       />
       <ErrorText error={set.error} />

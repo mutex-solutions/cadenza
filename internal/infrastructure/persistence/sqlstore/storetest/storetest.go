@@ -165,6 +165,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ReportList":             testReportList,
 		"Terms":                  testTerms,
 		"Retention":              testRetention,
+		"KeepSharp":              testKeepSharp,
 	}
 }
 

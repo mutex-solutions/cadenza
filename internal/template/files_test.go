@@ -66,15 +66,22 @@ func TestWantType(t *testing.T) {
 	}
 }
 
-// JPEG and PNG are accepted for the owner's photos, but template image slots
-// still require WebP: agents always convert, so posts load fast everywhere.
-func TestImageSlotsStillRequireWebP(t *testing.T) {
+// An image slot takes WebP, and the PNG of an account that keeps pictures
+// sharp. JPEG is only for the owner's own photos from older browsers.
+func TestImageSlotsTakeWebPAndPNG(t *testing.T) {
 	d, _ := Builtin("ui-change")
-	sha := "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-	for _, typ := range []string{media.TypeJPEG, media.TypePNG} {
-		data := []byte(`{"summary":"x","after":{"file":{"sha256":"` + sha + `","size":10,"type":"` + typ + `","name":"a"}}}`)
-		if _, err := d.Validate(data, Remote); err == nil || !strings.Contains(err.Error(), "image/webp") {
-			t.Errorf("%s accepted in an image slot: %v", typ, err)
+	data := func(typ string) json.RawMessage {
+		return raw(`{"summary":"x","after":{"file":` + ref(typ, "a") + `}}`)
+	}
+	for _, typ := range []string{media.TypeWebP, media.TypePNG} {
+		if res, err := d.Validate(data(typ), Remote); err != nil || len(res.Refs) != 1 {
+			t.Errorf("%s refused in an image slot: %v", typ, err)
 		}
+	}
+	if _, err := d.Validate(data(media.TypeJPEG), Remote); err == nil || !strings.Contains(err.Error(), "image/webp") {
+		t.Errorf("JPEG accepted in an image slot: %v", err)
+	}
+	if fits(media.KindVideo, media.TypePNG) || fits(media.KindWebpage, media.TypePNG) || !fits(media.KindDocument, media.TypePDF) {
+		t.Error("only image slots take PNG")
 	}
 }

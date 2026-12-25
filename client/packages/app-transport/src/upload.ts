@@ -60,7 +60,7 @@ export interface UploadItem {
   name: string;
   /** Content type; must be one the server stores (image/webp, image/jpeg, image/png, video/mp4, text/html, application/pdf, application/octet-stream). */
   type: string;
-  /** A small preview for images (same type as the image); uploaded too and linked as preview_sha256. */
+  /** A small preview for images (WebP, or JPEG); uploaded too and linked as preview_sha256. */
   preview?: Blob;
 }
 
@@ -89,7 +89,8 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
     const ref = await fileRef(it.data, it.name, it.type);
     if (it.preview) {
       const base = it.name.replace(/\.[^.]+$/, "");
-      const jpeg = it.type === "image/jpeg";
+      // A PNG kept sharp can have a JPEG preview, from a browser that can't make WebP.
+      const jpeg = it.type === "image/jpeg" || it.preview.type === "image/jpeg";
       const pref = await fileRef(it.preview, `${base}.preview.${jpeg ? "jpg" : "webp"}`, jpeg ? "image/jpeg" : "image/webp");
       ref.preview_sha256 = pref.sha256;
       all.push({ ref: pref, data: it.preview });

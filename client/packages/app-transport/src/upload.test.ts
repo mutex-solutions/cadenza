@@ -111,6 +111,24 @@ describe("uploadFiles", () => {
     ]);
   });
 
+  it("types a sharp PNG's preview by what the browser made", async () => {
+    const sent: string[][] = [];
+    const api = fakeFetch({
+      "POST /api/v1/uploads": (call) => {
+        sent.push((call.body as { files: { name: string; type: string }[] }).files.map((f) => `${f.name} ${f.type}`));
+        return { body: { uploads: [], existing: [] } };
+      },
+    });
+    for (const type of ["image/webp", "image/jpeg"])
+      await uploadFiles(createClient({ fetch: api.fetch }), [
+        { data: new Blob(["png"]), name: "a.png", type: "image/png", preview: new Blob(["small"], { type }) },
+      ]);
+    expect(sent).toEqual([
+      ["a.preview.webp image/webp", "a.png image/png"],
+      ["a.preview.jpg image/jpeg", "a.png image/png"],
+    ]);
+  });
+
   it("does nothing for an empty list", async () => {
     const api = fakeFetch({});
     expect(await uploadFiles(createClient({ fetch: api.fetch }), [])).toEqual([]);

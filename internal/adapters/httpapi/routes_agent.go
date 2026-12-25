@@ -81,5 +81,9 @@ func (a *API) agentRoutes() map[string]handler {
 		},
 		"upload":   a.upload,
 		"file-url": a.fileURL,
+		"pictures": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			sharp, err := a.d.Files.KeepSharp(r.Context(), p.Owner)
+			return respond(w)(spec.Pictures{KeepSharp: sharp}, err)
+		},
 	}
 }

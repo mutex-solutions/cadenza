@@ -88,7 +88,10 @@ type Options struct {
 	AllowFFmpeg bool
 	// FFmpeg runs ffmpeg. Nil means the ffmpeg found on PATH.
 	FFmpeg Runner
-	Limits Limits
+	// KeepSharp says whether PNG images are kept without loss. It is asked
+	// once per PNG, never for other files. Nil means no.
+	KeepSharp func(ctx context.Context) (bool, error)
+	Limits    Limits
 }
 
 // Preview is the small WebP shown in lists and timelines.
@@ -183,7 +186,7 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	var p *Prepared
 	switch src {
 	case media.SourceRaster, media.SourceWebP:
-		p, err = prepareImage(path, src, st.Size(), opts)
+		p, err = prepareImage(ctx, path, src, opts)
 	case media.SourceMP4, media.SourceVideo:
 		p, err = prepareVideo(ctx, path, src, st.Size(), opts)
 	case media.SourceHTML:

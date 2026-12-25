@@ -372,6 +372,12 @@ type PendingFileDeletion struct {
 	Sha256 string
 }
 
+type PictureSetting struct {
+	OwnerID   string
+	Sharp     int64
+	UpdatedAt int64
+}
+
 type Post struct {
 	ID           string
 	OwnerID      string

@@ -282,7 +282,7 @@ func TestFileWarningNamesTheFileOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &App{Cwd: dir, Stderr: os.Stderr}
-	_, warnings, cleanup, err := a.prepareFiles(t.Context(), []string{"r.html"})
+	_, warnings, cleanup, err := a.prepareFiles(t.Context(), nil, []string{"r.html"})
 	defer cleanup()
 	if err != nil || len(warnings) != 1 || strings.Count(warnings[0], "r.html") != 1 {
 		t.Fatalf("warnings %q, %v", warnings, err)
