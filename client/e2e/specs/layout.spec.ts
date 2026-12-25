@@ -217,7 +217,7 @@ test("a title of one long word wraps in Shared with you, and its empty box keeps
   await page.reload();
   const none = page.locator(".set-cells", { hasText: "Nothing shared with you yet." });
   const [section, box] = await Promise.all([page.locator(".set-section").boundingBox(), none.boundingBox()]);
-  expect(box!.y - (section!.y + section!.height)).toBeGreaterThanOrEqual(8);
+  expect(section!.y - (box!.y + box!.height)).toBeGreaterThanOrEqual(8);
 });
 
 test("a public page with a title of one long word fits at 390", async ({ cadenza, page }) => {

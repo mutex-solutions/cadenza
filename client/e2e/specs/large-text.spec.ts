@@ -146,14 +146,18 @@ peopleTest("Shared with you and a share request fit at 200 % text", async ({ app
 });
 
 test("both answers to an agent's publish request fit at 200 % text", async ({ page }) => {
-  await page.route("**/api/v1/publish-requests**", (route) =>
-    route.fulfill({
-      json: {
-        items: [
-          { id: "p1", artifact_id: "a1", title: "Checkout", agent: "codex", dest: "host", host: "Home", version: 1, status: "pending" },
-        ],
-      },
-    }),
+  const ask = {
+    id: "p1",
+    artifact_id: "a",
+    title: "Checkout",
+    session_id: "s",
+    machine_id: "m",
+    agent: "codex",
+    dest: "host",
+    host: "Home",
+  };
+  await page.route("**/api/v1/publish-requests", (route) =>
+    route.fulfill({ json: { requests: [{ ...ask, status: "open", created_at: Date.now() }] } }),
   );
   await page.goto("/shared");
   await expect(page.getByRole("button", { name: "Allow publishing" })).toBeVisible();
