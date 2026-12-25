@@ -10,6 +10,7 @@ import {
   questionWords,
   sendsLine,
   spotsOf,
+  stepFrom,
   stepOpen,
   togetherLine,
   tooMuchLine,
@@ -25,6 +26,7 @@ import { foldedCard, inPlace, questionCard } from "../../../lib/questionCard";
 import type { useEditors } from "../Recipient";
 import { ALL, useAnswering, type QuestionSheet } from "./useAnswering";
 import { useAsked } from "./useAsked";
+import { useInView } from "./useInView";
 
 /** How long the bar says "All answered" before it goes. */
 const DONE_MS = 4000;
@@ -87,6 +89,31 @@ function goesIn(
   };
 }
 
+/** The way to a question: the screen goes to one at the top itself, and asks the page where one in it is. */
+function useGoing(asked: readonly Asked[], pick: (id: string) => void, o: { toTop: () => void; seek: (id: string) => void }) {
+  // A new object looks again, also for the question looked for before.
+  const [find, setFind] = useState<{ id: string } | null>(null);
+  const go = (id: string) => {
+    pick(id);
+    if (!asked.find((a) => a.q.id === id)?.at) return o.toTop();
+    o.seek(id);
+    setFind({ id });
+  };
+  return { find, go };
+}
+
+/** The questions the page shows at their parts. The same list while nothing about them changed. */
+function usePlaced(spots: ReturnType<typeof spotsOf>, current: string | undefined, card: (a: Asked) => HostQuestion): HostQuestion[] {
+  const inPage = JSON.stringify(
+    spots.flatMap(({ key, at: place, items }) => {
+      if (!place) return [];
+      const { cards, folded } = inPlace(items, current);
+      return [...cards.map(card), ...(folded ? [foldedCard(key, place, folded)] : [])];
+    }),
+  );
+  return useMemo(() => JSON.parse(inPage) as HostQuestion[], [inPage]);
+}
+
 /** Everything the artifact screen shows and does about the questions of the version on screen. */
 export function useQuestions(o: {
   view?: ThreadView;
@@ -100,16 +127,25 @@ export function useQuestions(o: {
   /** toTop brings the question at the top into view; seek says that the page is about to be asked where one is. */
   toTop: () => void;
   seek: (id: string) => void;
+  /** Where the screen is, to name the question on it. */
+  screen: Parameters<typeof useInView>[2];
 }) {
   const { view, postId, agent, editors } = o;
-  const at = useAsked(view, postId, o.place);
+  const [was] = useState(o.place.question);
+  const { setCurrent, ...at } = useAsked(view, postId, o.place);
   const { asked, comments, current, store } = at;
+  const spots = spotsOf(asked);
+  const top = inPlace(spots.find((s) => !s.at)?.items ?? [], current);
+  const inView = useInView(asked, top.cards[0]?.q.id, o.screen, was);
+  const named = inView.named ?? current;
+  const pick = (id: string) => {
+    setCurrent(id);
+    inView.goTo(id);
+  };
   const { goesOf, commentGoes, agentOf } = goesIn(view, postId, agent, editors.access, store);
-  const answering = useAnswering(at, { ...o, goesOf, commentGoes, agentOf, reload: editors.reload });
-  const bar = barOf(asked, current, comments.length);
+  const answering = useAnswering({ ...at, setCurrent: pick }, { ...o, goesOf, commentGoes, agentOf, reload: editors.reload });
+  const bar = barOf(asked, named, comments.length);
   const barShown = useBar(bar, asked, postId);
-  // A new object looks again, also for the question looked for before.
-  const [find, setFind] = useState<{ id: string } | null>(null);
 
   const many = asked.filter((a) => a.state !== "withdrawn");
   const card = (a: Asked): HostQuestion =>
@@ -124,24 +160,11 @@ export function useQuestions(o: {
       error: answering.errors[a.q.id],
     });
 
-  const spots = spotsOf(asked);
-  const inPage = JSON.stringify(
-    spots.flatMap(({ key, at: place, items }) => {
-      if (!place) return [];
-      const { cards, folded } = inPlace(items, current);
-      return [...cards.map(card), ...(folded ? [foldedCard(key, place, folded)] : [])];
-    }),
-  );
-  const placed = useMemo(() => JSON.parse(inPage) as HostQuestion[], [inPage]);
+  const placed = usePlaced(spots, current, card);
 
-  const go = (id: string) => {
-    at.setCurrent(id);
-    if (!asked.find((a) => a.q.id === id)?.at) return o.toTop();
-    o.seek(id);
-    setFind({ id });
-  };
+  const { find, go } = useGoing(asked, pick, o);
   const step = (dir: 1 | -1) => {
-    const id = bar.steps && stepOpen(asked, current, dir);
+    const id = bar.steps && stepOpen(asked, stepFrom(asked, current, named), dir);
     return id ? () => go(id) : undefined;
   };
   const waits = asked.filter((a) => a.state === "waiting");
@@ -159,7 +182,8 @@ export function useQuestions(o: {
     /** What goes with your decision, or why it can't go yet. */
     sends: tooMuchLine(waits.length, comments.length) || sendsLine(waits.length, comments.length),
     card,
-    top: inPlace(spots.find((s) => !s.at)?.items ?? [], current),
+    top,
+    inView,
     placed,
     find,
     go,

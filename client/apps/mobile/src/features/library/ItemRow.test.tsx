@@ -107,4 +107,12 @@ describe("ItemRow", () => {
     expect(screen.getByText(/Published by Claude Code/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Plan, .*, published by Claude Code$/ })).toBeTruthy();
   });
+  it("never cuts what waits for you, who can read it or who published it: large text wraps", async () => {
+    await render(setup(libItem("a8", { needs_you: true, wants_read: "codex", updated_at: now })).ui);
+    expect(screen.getByText("Codex asks for access").props.numberOfLines).toBeUndefined();
+    await render(setup(Object.assign(libItem("a9", { updated_at: now }), { access: { mode: "machine", machine: "vm0", grants: 2 } })).ui);
+    expect(screen.getByText("Agents on vm0 + 2 more").props.numberOfLines).toBeUndefined();
+    await render(setup(Object.assign(libItem("a10"), { public: true, published_by: { agent: "codex", at: now } })).ui);
+    expect(screen.getByText(/^Published by Codex/).props.numberOfLines).toBeUndefined();
+  });
 });

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -22,7 +23,11 @@ const startWait = 30 * time.Second
 // version. Settings in this shell are for servers started by hand, so they
 // don't count.
 func serviceVersion(ctx context.Context) (string, error) {
-	f, err := openSettings()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	f, err := openServiceSettings(runtime.GOOS, home)
 	if err != nil {
 		return "", err
 	}
@@ -97,12 +102,30 @@ func (u upgrader) notRunning(old, want string, why error) error {
 	return errors.New(msg)
 }
 
-// restoreCommand restores a backup into the service's own data: it starts
-// with nothing of this shell or folder, which may be for another server, and
-// takes the settings the service has, in the folder the service runs in. It
-// is "" without those settings.
+// restoreCommand restores a backup into the service's own data. It is ""
+// without the service's settings.
 func (u upgrader) restoreCommand() string {
-	f, err := openSettings()
+	return u.withServiceSettings(`restore "$3" --force`, "<full path of the backup>")
+}
+
+// backupCommand backs up the data of the server that is upgraded: the
+// service's own, or without a service for this binary the data this shell's
+// settings name, as for the server started from it.
+func (u upgrader) backupCommand() string {
+	if name, _ := u.serviceRestart(); name != "" {
+		if c := u.withServiceSettings(`backup "$3"`, "<full path for the backup>"); c != "" {
+			return c
+		}
+	}
+	return "cadenza-server backup <file>"
+}
+
+// withServiceSettings runs this binary with args, whose "$3" is file, on the
+// service's own data: it starts with nothing of this shell or folder, which may
+// be for another server, and takes the settings the service has, in the folder
+// the service runs in. It is "" without those settings.
+func (u upgrader) withServiceSettings(args, file string) string {
+	f, err := openServiceSettings(u.goos, u.home)
 	if err != nil || f == nil {
 		return ""
 	}
@@ -115,8 +138,8 @@ func (u upgrader) restoreCommand() string {
 	if u.goos == "darwin" {
 		folder = "/"
 	}
-	return fmt.Sprintf(`env -i HOME="$HOME" PATH="$PATH" sh -c 'cd %s && set -a && . "$1" && exec "$2" restore "$3" --force' sh %s %s '<full path of the backup>'`,
-		folder, shellWord(settings), shellWord(u.exe))
+	return fmt.Sprintf(`env -i HOME="$HOME" PATH="$PATH" sh -c 'cd %s && set -a && . "$1" && exec "$2" %s' sh %s %s %s`,
+		folder, args, shellWord(settings), shellWord(u.exe), shellWord(file))
 }
 
 // shellWord quotes s as one word for sh.

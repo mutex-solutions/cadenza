@@ -2,6 +2,7 @@
 // account is deleted. How the browser looks and behaves (theme, text size, keys, grouping) is nobody's content: it stays.
 import { forgetPictures } from "@cadenza/app-state";
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
+import { forgetRequests } from "../features/sharing/requestsWait.ts";
 import { ACCOUNT_KEY, write } from "./kept.ts";
 import { everythingSeenPref } from "./notePrefs.ts";
 import { foldedPref, shareDestPref, syncNewCopiesPref } from "./prefs.ts";
@@ -16,6 +17,7 @@ export async function forgetAccount({ client, library, recent, sources, sync }: 
   everythingSeenPref.set(false);
   forgetSync();
   forgetPictures(client);
+  forgetRequests(client);
   foldedPref.set("");
   shareDestPref.set("");
   syncNewCopiesPref.set(false);

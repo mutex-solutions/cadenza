@@ -37,7 +37,8 @@ describe("SendSection", () => {
       type("@bao");
       press();
       expect((await screen.findByRole("alert")).textContent).toBe("Nobody is called @bao.");
-      expect(scroll).toHaveBeenCalledTimes(1);
+      // The server's answer shows first; the effect that brings it into view runs a moment later.
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
       type("@!");
       expect(screen.queryByRole("alert")).toBeNull();
       press();

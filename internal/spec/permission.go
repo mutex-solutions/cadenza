@@ -282,7 +282,7 @@ type ArtifactContent struct {
 	Posts   []PostView `json:"posts"`
 	// CanEdit: this session may add versions: it made the artifact, or the
 	// owner allowed it.
-	CanEdit bool `json:"can_edit,omitempty"`
+	CanEdit bool `json:"can_edit"`
 	// Decisions are what the owner answered and commented on this artifact,
 	// once the agent it was for picked it up: history for a session that can
 	// edit, not a task, and without the files.

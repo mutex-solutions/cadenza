@@ -113,11 +113,10 @@ jobs:
       # Here and not only with the Go tests: a change to a release workflow alone skips those.
       - name: Release workflows keep their keys apart, check their tag and sign
         run: go test ./internal/app/workflows_*test.go
-      # On a push it looks at everything since the branch was made or its first release came out,
-      # for what got there without this check on its pull request.
+      # It compares with the release whose build the phones have, so it needs the tags.
       - name: A patch release changes nothing native without a build of its own
         if: startsWith(github.base_ref || github.ref_name, 'release/v')
-        run: go run ./cmd/cadenza-check patch -against "origin/${GITHUB_BASE_REF:-main}"
+        run: go run ./cmd/cadenza-check patch
       # shellcheck and pwsh come with the ubuntu runner.
       - name: Installers and the phone check
         run: |
@@ -133,6 +132,8 @@ jobs:
           pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
           sh scripts/test-compose-up.sh
           sh scripts/test-modes-android.sh
+      - name: Phone speed script
+        run: python3 -m unittest scripts/phone_speed_test.py
       - name: Hosted alert rules
         run: >-
           docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool
@@ -603,7 +604,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-editor-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Chromium and its system libraries
-        run: pnpm exec playwright install --with-deps --only-shell chromium
+        run: ../../../scripts/ci-browsers.sh chromium
       - name: Browser tests
         run: pnpm e2e
       - name: Traces of failed tests
@@ -654,7 +655,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Chromium, WebKit and their system libraries
         working-directory: client/e2e
-        run: pnpm exec playwright install --with-deps --only-shell chromium webkit
+        run: ../../scripts/ci-browsers.sh chromium webkit
       - name: Test guide cases (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         working-directory: client/e2e
         env:

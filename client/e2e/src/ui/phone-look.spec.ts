@@ -1,4 +1,5 @@
-// The phone's viewer page loaded again when light and dark switch, driven as PostWebView does: the reader's place stays.
+// The phone's viewer page loaded again, as PostWebView does for a picture kept elsewhere: the reader's place stays. A switch
+// between light and dark doesn't load it again; phone-viewer.spec.ts has that, with pages, Contents and open parts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -13,7 +14,7 @@ for (const [from, to] of [
   ["light", "dark"],
   ["dark", "light"],
 ] as const)
-  test(`${from} to ${to} keeps the text and the reader's place`, async ({ page }) => {
+  test(`loaded again, ${from} to ${to}, keeps the text and the reader's place`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     let theme: "light" | "dark" = from;
     let height = 0;

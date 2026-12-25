@@ -53,10 +53,10 @@ describe("the host page's viewer parts", () => {
     const { cz, sent, loaders } = boot();
     const chart = loaders.chart?.();
     expect(sent.filter((m) => m.type === "part")).toEqual([{ type: "part", name: "chart", k: "k" }]);
-    cz.part("chart", "window.CadenzaViewerLazy={chart:{renderChart:1}}");
-    await expect(chart).resolves.toEqual({ renderChart: 1 });
+    cz.part("chart", "window.CadenzaViewerLazy={chart:{renderChart:function(){}}}");
+    await expect(chart).resolves.toEqual({ renderChart: expect.any(Function) as unknown });
     // Once here, the part isn't asked for again.
-    await expect(loaders.chart?.()).resolves.toEqual({ renderChart: 1 });
+    await expect(loaders.chart?.()).resolves.toEqual({ renderChart: expect.any(Function) as unknown });
     expect(sent.filter((m) => m.type === "part")).toHaveLength(1);
   });
 

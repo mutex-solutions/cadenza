@@ -1,4 +1,4 @@
-import { PLACE_EVENT, placeAt, placeMoved, readingLine } from "@cadenza/app-state/web";
+import { PLACE_EVENT, placeAt, placeMoved, readingLine } from "@cadenza/app-state";
 
 /** The pieces of an artifact that can hold your place. */
 const PIECES = "h1, .cz-ask, .post-head, .post-summary > *, .cz-attachment > *, .cz-slot > *, .cz-md > *, .reply";

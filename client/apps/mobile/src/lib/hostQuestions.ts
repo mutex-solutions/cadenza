@@ -181,7 +181,27 @@ export const QUESTIONS_SCRIPT = `
       if (placed.indexOf(c.getAttribute("data-q")) < 0) c.remove();
     });
     if (missing.length) send({ type: "unplaced", postId: postId, ids: missing });
+    tellPlaces();
   }
+  // Where the questions on the page shown are, for the app to know which one is on screen: it scrolls, not this view.
+  var toldPlaces = "[]";
+  function tellPlaces() {
+    var list = [];
+    root.querySelectorAll(".cz-q").forEach(function (c) {
+      var id = c.getAttribute("data-q");
+      var r = c.getBoundingClientRect();
+      var middle = (r.left + r.right) / 2;
+      // Not the line that counts finished ones, one on another page or in a folded part, or one in a file beside this one.
+      if (id.indexOf("done:") === 0 || r.height <= 0 || middle <= 0 || middle >= window.innerWidth) return;
+      var top = Math.max(0, Math.round(r.top + window.scrollY));
+      list.push({ id: id, top: top, bottom: top + Math.round(r.height) });
+    });
+    var now = JSON.stringify(list);
+    if (now === toldPlaces) return;
+    toldPlaces = now;
+    send({ type: "places", list: list });
+  }
+  root.addEventListener("scroll", tellPlaces, true);
   function questions(postId, list) {
     asked = {};
     asked[postId] = list;

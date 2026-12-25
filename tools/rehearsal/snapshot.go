@@ -72,8 +72,12 @@ func (r *run) look(ctx context.Context) map[string][]byte {
 		status, body := r.get(ctx, l.url)
 		a.keep("anyone", fmt.Sprintf("public page %d", i), 200, fmt.Appendf(nil, `{"status":%d,"shows its text":%t}`, status, strings.Contains(string(body), l.text)))
 	}
+	a.lookAtNotes(ctx, r)
 	a.get(ctx, r, "anyone", "", "/version")
 	a.get(ctx, r, "anyone", "", "/auth/methods")
+	for _, l := range leaks(a.seen, r.people) {
+		r.report.problem("words nobody but their writer had are read by %s", l)
+	}
 	return a.seen
 }
 
@@ -147,7 +151,8 @@ func (a *answers) agent(ctx context.Context, r *run, s *agent, other *person) {
 		status, body, err := r.call(ctx, s.key, "GET", path, nil)
 		if !r.report.failed(err, "GET "+namelessPath(path)) {
 			a.keep(who, key(path), status, body)
-			if mayEditOthersWork(body, s.id) {
+			id, _ := strings.CutPrefix(path, "/artifacts/")
+			if mayEditOthersWork(body, s.id) && !r.editing[s.id+" "+id] {
 				r.report.problem("%s may edit an artifact it did not make, though nobody allowed it", who)
 			}
 		}
@@ -168,8 +173,8 @@ func (a *answers) agent(ctx context.Context, r *run, s *agent, other *person) {
 	}
 }
 
-// mayEditOthersWork reads an artifact as an agent gets it. Nobody could let
-// an agent edit on the old release, so only its maker may after the upgrade.
+// mayEditOthersWork reads an artifact as an agent gets it. Only its maker
+// may edit it, and an agent the owner lets.
 func mayEditOthersWork(body []byte, session string) bool {
 	var out obj
 	if json.Unmarshal(body, &out) != nil || out["can_edit"] != true {

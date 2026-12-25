@@ -25,6 +25,8 @@ export type BridgeMessage =
   | { type: "unplaced"; postId: string; ids: string[] }
   /** How far down the page a question is, asked for to scroll there. */
   | { type: "where"; id: string; px: number }
+  /** Where the questions on the page shown are, from its top, again when that changes. */
+  | { type: "places"; list: { id: string; top: number; bottom: number }[] }
   /** The reader opened a web page in full screen, or left it. */
   | { type: "fullscreen"; on: boolean }
   /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
@@ -160,6 +162,15 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "where":
       if (typeof v.id !== "string" || !ID.test(v.id) || !isInt(v.px) || v.px > 2_000_000) return null;
       return { type: "where", id: v.id, px: v.px };
+    case "places": {
+      if (!Array.isArray(v.list) || v.list.length > 1000) return null;
+      const list = v.list.flatMap((c: unknown) =>
+        isObj(c) && typeof c.id === "string" && ID.test(c.id) && isInt(c.top) && isInt(c.bottom)
+          ? [{ id: c.id, top: c.top, bottom: c.bottom }]
+          : [],
+      );
+      return { type: "places", list };
+    }
     case "fullscreen":
       if (typeof v.on !== "boolean") return null;
       return { type: "fullscreen", on: v.on };
@@ -210,7 +221,8 @@ export function jsCall(
     | "pageBack"
     | "pressPage"
     | "questions"
-    | "where",
+    | "where"
+    | "look",
   ...args: unknown[]
 ): string {
   return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;

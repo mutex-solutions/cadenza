@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Upgrades a filled v0.3.5 server to a commit, on PostgreSQL 18 and on SQLite, and says what changed for the people and
+# Upgrades a filled server of the last release to a commit, on PostgreSQL 18 and on SQLite, and says what changed for the people and
 # agents on it: tools/rehearsal/README.md. Uses throwaway data on this computer only.
 #
 #   scripts/upgrade-rehearsal.sh [commit]              # default: HEAD
 #   REHEARSAL_ENGINES=postgres REHEARSAL_ARTIFACTS=500 scripts/upgrade-rehearsal.sh v034/join
 #
-# REHEARSAL_BROWSER=off leaves out the old web app in open tabs. The reports are in REHEARSAL_DIR (default
-# ~/.cache/cadenza-build/rehearsal/<commit>). Ends with 1 when a report has a problem. Needs Go, Node, pnpm and Docker.
+# REHEARSAL_FROM=v0.3.4 starts from an earlier release. REHEARSAL_BROWSER=off leaves out the old web app in open tabs. The reports
+# are in REHEARSAL_DIR (default ~/.cache/cadenza-build/rehearsal/<commit>). Ends with 1 when a report has a problem. Needs Go, Node,
+# pnpm and Docker.
 # shellcheck disable=SC2329 # functions run by the trap and in the background
 set -euo pipefail
 
-release=v0.3.5
+release=${REHEARSAL_FROM:-v0.3.6}
 root=$(cd "$(dirname "$0")/.." && pwd)
 commit=$(git -C "$root" rev-parse --verify "${1:-HEAD}^{commit}")
 short=${commit:0:12}
@@ -23,13 +24,22 @@ case "$(uname -s)-$(uname -m)" in
   Linux-aarch64) arch=linux_arm64 ;;
   *) echo "upgrade-rehearsal: runs on Linux only" >&2; exit 1 ;;
 esac
-# From checksums.txt of the release.
+# From checksums.txt of each release.
 sums="
-cadenza_linux_amd64.tar.gz fea2c7b8479df2ba72659c75c23563ba20475a70ff69a63ce2489cd7dc6402c5
-cadenza_linux_arm64.tar.gz cc6e22eedbf28d7cfad1ab894c694f1e497e150fd0e84a8eee9324198f733259
-cadenza-server_linux_amd64.tar.gz 5fcda7a681f2de2423531afc91cc760cf495bfb0c325fe52af09e4314c4b2360
-cadenza-server_linux_arm64.tar.gz 544870e59eff250ac483131c0570a7ce65b750a3feb8ab42c9639d7297570886
+v0.3.6 cadenza_linux_amd64.tar.gz ab92b42f2ce7d0895304e1b39b75e176d44234a5ef5d07644c3d3a1bcdff44bd
+v0.3.6 cadenza_linux_arm64.tar.gz 522783e6813cd247ee6a61884bfc5c29f7a1a0c27f606e6fc4f762d857a3b75d
+v0.3.6 cadenza-server_linux_amd64.tar.gz e759aa109bf2b1b909a79b3be95e51e46ea21b5e97290956e8627c3df25dccc5
+v0.3.6 cadenza-server_linux_arm64.tar.gz 7052f71b74492f076b2f694799bff94350bbf038e5f3d402aa536b9a82558f37
+v0.3.5 cadenza_linux_amd64.tar.gz fea2c7b8479df2ba72659c75c23563ba20475a70ff69a63ce2489cd7dc6402c5
+v0.3.5 cadenza_linux_arm64.tar.gz cc6e22eedbf28d7cfad1ab894c694f1e497e150fd0e84a8eee9324198f733259
+v0.3.5 cadenza-server_linux_amd64.tar.gz 5fcda7a681f2de2423531afc91cc760cf495bfb0c325fe52af09e4314c4b2360
+v0.3.5 cadenza-server_linux_arm64.tar.gz 544870e59eff250ac483131c0570a7ce65b750a3feb8ab42c9639d7297570886
+v0.3.4 cadenza_linux_amd64.tar.gz f7a4293cfe0c2bc3f0abeb081175f6c874baf0e2c121e1e527e46ca926e2ad74
+v0.3.4 cadenza_linux_arm64.tar.gz 39b0d5bd7fd9169a92f70005db27bf6d09753ee92a0f07f653cef40615754b4d
+v0.3.4 cadenza-server_linux_amd64.tar.gz 416ed62ac50fff4bd6db19e903a98419da1bdecb34a14e1786c1ce9b3d598dc0
+v0.3.4 cadenza-server_linux_arm64.tar.gz 7e1df83fce5875f7f6132c711db9259758066e41d01e727cf2a428f4f4cc0ac2
 "
+grep -q "^$release " <<<"$sums" || { echo "upgrade-rehearsal: no checksums of $release here" >&2; exit 1; }
 
 mkdir -p "$cache" "$out"
 work=$(mktemp -d "$cache/run.XXXXXX")
@@ -45,7 +55,7 @@ trap cleanup EXIT
 # The archive's sum is checked each time, before anything in it is used.
 fetch() {
   local program=$1 asset=$1_$arch.tar.gz want
-  want=$(awk -v a="$asset" '$1 == a { print $2 }' <<<"$sums")
+  want=$(awk -v r="$release" -v a="$asset" '$1 == r && $2 == a { print $3 }' <<<"$sums")
   mkdir -p "$cache/$release"
   if ! echo "$want  $cache/$release/$asset" | sha256sum -c --status 2>/dev/null; then
     curl -fsSL --retry 3 -o "$work/$asset" "https://github.com/mutex-solutions/cadenza/releases/download/$release/$asset"
@@ -77,11 +87,17 @@ prepare_browser() {
   (cd "$root/client" && { [ -e e2e/node_modules/@playwright/test ] || pnpm install --frozen-lockfile; } &&
     cd e2e && pnpm exec playwright install --only-shell chromium)
 }
+# The release's own canvas editor, without its screen. It needs no package but these two.
+fetch_editor() {
+  mkdir -p "$work/old/node_modules/@cadenza"
+  git -C "$root" archive "$release:client/packages" app-state app-transport | tar -x -C "$work/old"
+  ln -s ../../app-transport "$work/old/node_modules/@cadenza/app-transport"
+}
 build_rehearsal() { (cd "$root" && go build -tags nodynamic -o "$work/rehearsal" ./tools/rehearsal); }
 
 echo "upgrade-rehearsal: building $short" >&2
 jobs=()
-for part in build_new build_mockdata prepare_browser build_rehearsal; do
+for part in build_new build_mockdata fetch_editor prepare_browser build_rehearsal; do
   "$part" >"$out/$part.log" 2>&1 &
   jobs+=("$!:$part")
 done
@@ -105,8 +121,9 @@ rehearse() {
     args=(-postgres "postgres://postgres:cadenza@$(docker port "$pg" 5432/tcp | head -1)" -postgres-tools "docker exec -i $pg")
   fi
   mkdir "$work/$engine"
-  "$work/rehearsal" -old-server "$work/old/cadenza-server" -old-cli "$work/old/cadenza" -mockdata "$cache/$release/mockdata" \
+  "$work/rehearsal" -from "$release" -old-server "$work/old/cadenza-server" -old-cli "$work/old/cadenza" -mockdata "$cache/$release/mockdata" \
     -new-server "$new/cadenza-server" -new-cli "$new/cadenza" -tab "$tab" -dir "$work/$engine" \
+    -old-editor "$work/old/app-state/src/artifact/drafts.ts" -editors "$root/client/e2e/src/rehearsal/old-editor.ts" \
     -artifacts "${REHEARSAL_ARTIFACTS:-5000}" -title "From $release to $short on $engine" -report "$out/$engine.md" "${args[@]}" \
     2> >(sed -u "s/^/$engine /" >&2)
 }

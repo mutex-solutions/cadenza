@@ -47,7 +47,12 @@ func CLIVersionOf(userAgent string) (string, bool) {
 // releaseVersion is a release number as tags carry it, without the "v":
 // 0.2.1 or 0.2.1-rc.1. Nothing else may reach a download URL or a command
 // the CLI prints, since both come from outside (a flag, a server header).
-var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
+// No number starts with a zero: 0.2.01 is 0.2.1 to a comparison, but no tag.
+var releaseVersion = func() *regexp.Regexp {
+	const number = `(0|[1-9]\d*)`
+	const part = `(` + number + `|\d*[A-Za-z][0-9A-Za-z]*)`
+	return regexp.MustCompile(`^` + number + `\.` + number + `\.` + number + `(-` + part + `(\.` + part + `)*)?$`)
+}()
 
 // ValidVersion reports whether v ("0.2.1", "v0.2.1", "0.2.1-rc.1") is a
 // strict release number. Paths, slashes, escapes, queries and fragments

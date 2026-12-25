@@ -27,6 +27,7 @@ function ReplyPanel(props: Omit<ComponentProps<typeof Panel>, "questions">) {
     setSheet: () => undefined,
     toTop: () => undefined,
     seek: () => undefined,
+    screen: { topAt: { current: 0 }, pageAt: { current: 0 }, going: () => false },
   });
   return <Panel {...props} questions={questions} />;
 }

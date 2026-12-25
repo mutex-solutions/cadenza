@@ -2,6 +2,7 @@ import { S } from "@cadenza/strings";
 import { useLibrary, useShell } from "../../app/shell";
 import { useApp } from "../../context";
 import { SheetItem } from "../../ui/SheetItem";
+import { starSaid } from "../library/starSaid";
 
 /** Star or Unstar in the artifact's menu. Only the library row knows the star, so one not loaded there offers Star. */
 export function StarItem(props: { id: string; onPick: () => void }) {
@@ -16,7 +17,10 @@ export function StarItem(props: { id: string; onPick: () => void }) {
       hint={starred ? "Remove from Starred" : "Keep it at the top"}
       onPress={() => {
         props.onPick();
-        void sources.library.star(sourceId, props.id, !starred).then(() => toast(starred ? "Unstarred" : "Starred"));
+        void sources.library.star(sourceId, props.id, !starred).then((end) => {
+          const said = starSaid(!starred, end);
+          if (said) toast(said);
+        });
       }}
     />
   );

@@ -4,6 +4,8 @@ import { useRef, type RefObject } from "react";
 /** Where the library list was scrolled to, held by the screen that outlives it. */
 export interface ScrollKeep {
   current: number;
+  /** The row that was opened, for a screen reader to come back to. */
+  opened?: string;
 }
 
 interface Scrollable {

@@ -74,6 +74,20 @@ describe("a question at its part", () => {
     expect(card()?.textContent).toContain("Recommended");
   });
 
+  it("tells the app where each one is, once, and not the finished line or one that doesn't show", () => {
+    const real = Element.prototype.getBoundingClientRect;
+    const tops: Record<string, [number, number]> = { q1: [100, 200], q2: [400, 0], "done:0:risks": [700, 50] };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const box = tops[this.getAttribute("data-q") ?? ""];
+      return box ? new DOMRect(16, box[0], 300, box[1]) : real.call(this);
+    });
+    const list = [ask(), ask({ id: "q2" }), ask({ id: "done:0:risks", at: { attachment: 0, block: "risks" } })];
+    cz.questions("p1", list);
+    cz.questions("p1", list);
+    vi.restoreAllMocks();
+    expect(messages("places")).toEqual([{ type: "places", list: [{ id: "q1", top: 100, bottom: 300 }], k: "k" }]);
+  });
+
   it("tells the app each tap, and nothing a script clicks", () => {
     cz.questions("p1", [ask({ words: { text: "Your own words", empty: true, label: "Your own words" } })]);
     tap(card()?.querySelectorAll('[role="radio"]')[1]);

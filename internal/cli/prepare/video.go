@@ -82,7 +82,7 @@ func ffmpegArgs(in, out string) []string {
 // ffmpegFix is the exact command shown to the agent.
 func ffmpegFix(in, out string) string {
 	return fmt.Sprintf(`ffmpeg -i %s -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac %s`,
-		shellQuote(in), shellQuote(out))
+		ShellQuote(in), ShellQuote(out))
 }
 
 // convertedName is where the fix command writes: next to the input, with
@@ -96,8 +96,8 @@ func convertedName(in string) string {
 	return stem + ".mp4"
 }
 
-// shellQuote quotes s for a POSIX shell when it has special characters.
-func shellQuote(s string) string {
+// ShellQuote quotes s for a POSIX shell when it has special characters.
+func ShellQuote(s string) string {
 	if s != "" && strings.IndexFunc(s, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("-_./+=:,@%", r)
 	}) < 0 {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { shortAgo, sourceHint } from "@cadenza/app-state";
@@ -35,7 +35,12 @@ function useNoteSources(ids: string): ReadonlySet<string> {
  * The rows at the top of the library for writing that is no canvas yet and whose name has the query: the notes only
  * this phone has, and each source's drafts of new canvases. Tap goes on writing.
  */
-export function DraftRows(props: { now: number; again?: number; query?: string }) {
+export function DraftRows(props: {
+  now: number;
+  again?: number;
+  query?: string;
+  /** Told whether there are rows. */ onShown?: (any: boolean) => void;
+}) {
   const { colors } = useTheme();
   const { nav, sources } = useShell();
   const query = (props.query ?? "").trim().toLowerCase();
@@ -73,7 +78,13 @@ export function DraftRows(props: { now: number; again?: number; query?: string }
       };
     }),
   ].filter((row) => row.title.toLowerCase().includes(query));
-  if (!rows.length) return null;
+  const { onShown } = props;
+  const any = rows.length > 0;
+  useLayoutEffect(() => {
+    onShown?.(any);
+    return () => onShown?.(false);
+  }, [any, onShown]);
+  if (!any) return null;
   return (
     <View style={[styles.group, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
       {rows.map((row, i) => (

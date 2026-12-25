@@ -108,6 +108,9 @@ Updated cadenza-server v0.2.11 → v0.3.0
 Restarted the cadenza-server service: v0.3.0 is running.
 ```
 
+When `install-server.sh` set the server up, the backup command it names is longer: it backs up that server's data, whatever
+settings your shell has for another server.
+
 It says that the new version is running only once that version answers. If it does not answer within 30 seconds, the
 command exits 1 and names the log and the way back to the version before.
 

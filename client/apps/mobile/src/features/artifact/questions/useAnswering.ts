@@ -134,7 +134,7 @@ function useTakeBack(threadId: string) {
 }
 
 /** What you can do with the questions of a version, and which of it is under way or went wrong. */
-export function useAnswering(at: ReturnType<typeof useAsked>, o: Answering) {
+export function useAnswering(at: Omit<ReturnType<typeof useAsked>, "setCurrent"> & { setCurrent: (id: string) => void }, o: Answering) {
   const { client } = useApp();
   const { toast } = useShell();
   const { store, asked } = at;

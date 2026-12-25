@@ -5,6 +5,7 @@ import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
 import { made, type FakeEditor } from "../features/artifact/note/test/fakeEditor.ts";
+import { shared } from "../features/sharing/fixtures.ts";
 import { App } from "./App.tsx";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
 import { shareDestPref } from "./prefs.ts";
@@ -114,6 +115,19 @@ describe("someone else signs in on this browser", () => {
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
     expect(services.recent.getState().entries).toEqual([]);
     expect(localStorage.getItem(RECENT_KEY) ?? "").not.toContain("salary");
+  });
+
+  it("does not show them the last person's share requests, not even until their own are read", async () => {
+    let reads = 0;
+    const { at, expire, f } = start({
+      "GET /api/v1/shared": () => (++reads === 1 ? { body: { items: [shared()] } } : new Promise<never>(() => undefined)),
+    });
+    expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
+    await expire();
+    at.next = "ben";
+    await signIn();
+    await waitFor(() => expect(f.of("GET", "/api/v1/shared")).toHaveLength(2));
+    expect(screen.queryByText(/Mai wants to share a post/)).toBeNull();
   });
 
   it("does not open the last person's unsaved canvas or half-written answers", async () => {

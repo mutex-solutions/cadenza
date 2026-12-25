@@ -63,6 +63,41 @@ func openSettings() (*os.File, error) {
 	return nil, nil
 }
 
+// openServiceSettings opens the settings file the installed service reads. This
+// shell may name another server's, so it only counts when the service's file
+// names none.
+func openServiceSettings(goos, home string) (*os.File, error) {
+	if path := serviceSettings(goos, home); path != "" {
+		return os.Open(path)
+	}
+	return openSettings()
+}
+
+// serviceSettings is the settings file named in the service file
+// install-server.sh wrote, "" without a full path there.
+func serviceSettings(goos, home string) string {
+	b, err := os.ReadFile(serviceFile(goos, home))
+	if err != nil {
+		return ""
+	}
+	from, to := "\nEnvironmentFile=", "\n"
+	if goos == "darwin" {
+		// sh gets it as the argument after the command it runs.
+		from, to = `exec "$1" serve</string>`, "</string>\n"
+	}
+	_, rest, _ := strings.Cut(string(b), from)
+	path, _, ok := strings.Cut(rest, to)
+	if goos == "darwin" {
+		path = strings.TrimPrefix(strings.TrimSpace(path), "<string>")
+	} else {
+		path = strings.ReplaceAll(strings.TrimSpace(path), "%%", "%")
+	}
+	if !ok || !filepath.IsAbs(path) {
+		return ""
+	}
+	return path
+}
+
 func readSettings(f *os.File) (map[string]string, error) {
 	settings := make(map[string]string)
 	s := bufio.NewScanner(f)

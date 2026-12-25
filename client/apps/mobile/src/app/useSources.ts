@@ -4,7 +4,6 @@ import { useOfflineRetry } from "./useOfflineRetry";
 import {
   addSource,
   EMPTY_FILTER,
-  HOSTED_URL,
   SourcesLibraryStore,
   orderSources,
   removeSource,
@@ -18,23 +17,16 @@ import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import { oweSignOut, unreached } from "../lib/owedSignOuts";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
-import { versionOlder } from "../lib/versionOlder";
-import { runningVersion } from "../native/appVersion";
 import { connect, type SourceConn } from "./connections";
 import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
+import { useSourceModes, type SourceAbout } from "./useSourceModes";
 
 /** The sources, their connections and the merged library, and what changes them. */
-export interface Sources {
+export interface Sources extends SourceAbout {
   /** undefined while loading from secure storage. */
   list: Source[] | undefined;
   conns: Record<string, SourceConn>;
-  /** Each source's mode as the band and Settings name it ("Local", "Public", "Hosted"), once known. */
-  modes: Record<string, string>;
-  /** The first source whose server has Cadenza Hosted turned off, so the app doesn't offer it; undefined when none does. */
-  hostedOffBy: Source | undefined;
-  /** The first source whose server needs a newer app than this one; undefined when none does. */
-  updateFor: Source | undefined;
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
@@ -64,8 +56,8 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
   const conns = useConnections(store, savedSources, { libraryRef, changes, diskOf });
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
-  const about = useSourceModes(list, conns);
-  const library = useLibraryStore(list, conns, about.modes, { libraryRef, filterRef, diskOf });
+  const library = useLibraryStore(list, conns, { libraryRef, filterRef, diskOf });
+  const about = useSourceModes(list, conns, library);
 
   useFollowChanges(conns, library, filterRef.current);
   useOfflineRetry(library);
@@ -197,7 +189,6 @@ function useConnections(
 function useLibraryStore(
   list: Source[] | undefined,
   conns: Record<string, SourceConn>,
-  modes: Record<string, string>,
   o: { libraryRef: { current: SourcesLibraryStore | null }; filterRef: { current: LibraryFilter }; diskOf: (id: string) => Disk },
 ): SourcesLibraryStore {
   const { libraryRef, filterRef, diskOf } = o;
@@ -211,13 +202,12 @@ function useLibraryStore(
       connections: (list ?? []).map((s) => ({
         source: s,
         client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null,
-        ...(modes[s.id] ? { mode: modes[s.id] } : {}),
       })),
     });
     libraryRef.current = l;
     return l;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; rebuild only for new sources, connections or modes
-  }, [list, conns, modes, diskOf]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; rebuild only for new sources or connections
+  }, [list, conns, diskOf]);
 }
 
 function useChangeListeners() {
@@ -264,48 +254,6 @@ function useSavedSources(store: SourceStore) {
   );
 
   return { saved, setSaved, tokens, signedOut };
-}
-
-/**
- * Asks each source's server once what it is: its mode, so a Public server shows as "Public" rather than a guessed
- * "Local", whether it has Cadenza Hosted turned off, and the oldest app it serves.
- */
-function useSourceModes(
-  list: Source[] | undefined,
-  conns: Record<string, SourceConn>,
-): Pick<Sources, "modes" | "hostedOffBy" | "updateFor"> {
-  const [modes, setModes] = useState<Record<string, string>>({});
-  const [hostedOff, setHostedOff] = useState<Record<string, boolean>>({});
-  const [minApp, setMinApp] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let live = true;
-    for (const c of Object.values(conns)) {
-      const id = c.source.id;
-      void c.client.call("version").then(
-        (v) => {
-          if (!live) return;
-          setMinApp((m) => (m[id] === v.min_app_version ? m : { ...m, [id]: v.min_app_version }));
-          // The hosted service is known by name; it has no mode to show.
-          if (id === sourceId(HOSTED_URL)) return;
-          setModes((m) => (m[id] === modeLabel(v.mode) ? m : { ...m, [id]: modeLabel(v.mode) }));
-          setHostedOff((m) => (!!m[id] === (v.hosted_off === true) ? m : { ...m, [id]: v.hosted_off === true }));
-        },
-        () => undefined,
-      );
-    }
-    return () => {
-      live = false;
-    };
-  }, [conns]);
-  return {
-    modes,
-    hostedOffBy: list?.find((s) => hostedOff[s.id]),
-    updateFor: list?.find((s) => versionOlder(runningVersion(), minApp[s.id])),
-  };
-}
-
-function modeLabel(mode: string): string {
-  return mode ? mode.charAt(0).toUpperCase() + mode.slice(1) : "Local";
 }
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */

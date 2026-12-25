@@ -58,6 +58,7 @@ export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
 export { isGone, sameText } from "./artifact/draftTexts.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
+export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { NoteHold, NoteWaits } from "./artifact/noteHold.ts";
 export type { NoteHoldState, OldDraft } from "./artifact/noteHold.ts";
 export { accessLine, copyWaitLine, mergeStrip, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
@@ -105,6 +106,7 @@ export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
+export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
 export {
   answerBody,
   arrivedSpots,
@@ -254,6 +256,8 @@ export { libraryRows } from "./library/rows.ts";
 export type { LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
+export { noAnswerText } from "./library/starTaps.ts";
+export type { StarEnd } from "./library/starTaps.ts";
 export type { SourcesLibraryState } from "./library/sourcesStore.ts";
 export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
 export {

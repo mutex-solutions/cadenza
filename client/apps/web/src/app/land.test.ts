@@ -1,11 +1,12 @@
 import { act, fireEvent, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { land } from "./land.ts";
 
 describe("where focus lands after a jump", () => {
   const add = (html: string) => act(() => void document.body.insertAdjacentHTML("beforeend", html));
   afterEach(() => {
     document.body.innerHTML = "";
+    vi.useRealTimers();
   });
 
   it("takes the first of the selectors that is on the page", async () => {
@@ -51,5 +52,20 @@ describe("where focus lands after a jump", () => {
     add(`<a id="row" href="/x">Row</a>`);
     await act(async () => undefined);
     expect(document.activeElement?.id).toBe("other");
+  });
+
+  it.each([
+    ["still waits while the library says Loading…", `<p class="lib-msg">Loading…</p>`, "row"],
+    ["gives up on a screen that has loaded", "", ""],
+  ])("%s", async (_, main, focused) => {
+    vi.useFakeTimers();
+    add(`<main class="lib-main">${main}</main>`);
+    land("#row");
+    await act(() => vi.advanceTimersByTimeAsync(4_000));
+    act(() => {
+      (document.querySelector(".lib-main") as HTMLElement).innerHTML = `<a id="row" href="/x">Row</a>`;
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(document.activeElement?.id).toBe(focused);
   });
 });

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 var (
@@ -76,6 +78,47 @@ func TestOpenReadablePrintsAndSavesFiles(t *testing.T) {
 	if len(ack.Versions) != 1 || ack.Versions[0] != (spec.ArtifactVersion{ArtifactID: openID, Version: 2}) {
 		t.Fatalf("the version read is acknowledged once files are saved: %+v", ack)
 	}
+}
+
+// An agent reads that it can't edit, rather than nothing. A server from before
+// agents could edit together says nothing about it, so neither does the CLI:
+// the agent may well have made the artifact.
+func TestOpenSaysWhetherYouCanEdit(t *testing.T) {
+	const post = `{"id":"p_1","seq":1,"title":"Plan","attachments":[],"created_at":1`
+	for name, c := range map[string]struct{ said, want string }{
+		"no":                 {`"can_edit":false,"posts":[` + post + `,"made_by":{"kind":"agent"}}]`, `"can_edit":false`},
+		"yes":                {`"can_edit":true,"posts":[` + post + `,"made_by":{"kind":"agent"}}]`, `"can_edit":true`},
+		"a server of 0.3.5":  {`"posts":[` + post + `,"made_by":{"kind":"agent"}}]`, `"can_edit":false`},
+		"a server before it": {`"posts":[` + post + `}]`, ""},
+		"no, without a post": {`"can_edit":false,"posts":[]`, `"can_edit":false`},
+		"nothing at all":     {`"posts":[]`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeAPI(t)
+			f.handle("GET "+openPath, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, `{"artifact":{"id":"`+openID+`","title":"Plan"},"version":1,`+c.said+`}`)
+			})
+			f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
+			r := f.run("", "open", openID)
+			if r.code != 0 || !strings.Contains(r.out.String(), c.want) || (c.want == "" && strings.Contains(r.out.String(), "can_edit")) {
+				t.Fatalf("exit %d, want %q: %s %s", r.code, c.want, &r.out, &r.errOut)
+			}
+		})
+	}
+}
+
+// A question kept without a post of its own has nothing that names its maker:
+// a reader still reads that it can't edit.
+func TestOpenSaysYouCannotEditAnArtifactWithoutPosts(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	_, maker := w.Session(t, w.Machine(t, "maker"), "author")
+	q, err := w.Library.Ask(context.Background(), maker, library.AskInput{Title: "Plan", Text: "Which?", RetryID: "r1", NewThread: true})
+	must(t, err)
+	_, err = w.Permission.SetLevel(context.Background(), w.owner, spec.LevelAllAgents)
+	must(t, err)
+	got, code := w.as("reader", "open", q.ThreadID)
+	eq(t, "exit, status, version, can_edit", []any{code, got["status"], got["version"], got["can_edit"]}, []any{0, "readable", float64(0), false})
 }
 
 func TestLocalMCPOpenHTML(t *testing.T) {

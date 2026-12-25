@@ -13,7 +13,7 @@ import (
 // version it opened (responses-ack with versions, which `cadenza open` sends
 // once its files are saved, so reading stays a read); `cadenza inbox` reports
 // newer versions of those it can still read, once each (acknowledging them
-// records them too).
+// records them too). A version the agent adds itself is recorded with the post.
 
 // maxUpdates bounds how many new versions one inbox reports, and how many
 // one acknowledgement records.

@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -115,6 +116,28 @@ func TestInstallersAreTriedWhereTheyRun(t *testing.T) {
 	for name, job := range map[string]string{"macos.yml": mac, "windows-installer.yml": win} {
 		if strings.Contains(job, "CADENZA_SKIP") {
 			t.Errorf("%s installs with a check switched off", name)
+		}
+	}
+}
+
+// apt was slow enough to use up a browser job's ten minutes: the system packages have a limit of their own and a
+// second try, in one script, and every job that needs a browser installs it through that script.
+func TestBrowserJobsInstallWithALimitAndASecondTry(t *testing.T) {
+	out, err := exec.Command("sh", "../../scripts/test-ci-browsers.sh").CombinedOutput()
+	if err != nil {
+		t.Fatalf("scripts/test-ci-browsers.sh: %v\n%s", err, out)
+	}
+	for workflow, steps := range map[string][]string{
+		"ci.yml": {
+			"        run: ../../../scripts/ci-browsers.sh chromium\n",
+			"        working-directory: client/e2e\n        run: ../../scripts/ci-browsers.sh chromium webkit\n",
+		},
+		"e2e-together.yml": {"        working-directory: client/e2e\n        run: ../../scripts/ci-browsers.sh chromium\n"},
+	} {
+		text := readWorkflow(t, workflow)
+		requireAll(t, workflow, text, steps...)
+		if strings.Contains(text, "playwright install") {
+			t.Errorf("%s installs a browser without scripts/ci-browsers.sh", workflow)
 		}
 	}
 }

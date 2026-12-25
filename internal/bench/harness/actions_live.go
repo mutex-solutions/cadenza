@@ -25,9 +25,10 @@ func liveActions() []Action {
 // the time from the owner sending the answer to the agent having it.
 func answerToWait(ctx context.Context, w *World, i int) (time.Duration, error) {
 	var q spec.AskOutput
-	if _, err := w.c.Do(ctx, w.ask(w.probe.key, w.askAbout(w.fixtureFor(i), i)), &q); err != nil {
+	if _, err := w.c.Do(ctx, w.askKept(w.probe.key, w.askAbout(w.fixtureFor(i), i)), &q); err != nil {
 		return 0, err
 	}
+	defer w.asked.release(w.probe.key, q.QuestionID)
 	done := make(chan error, 1)
 	go func() {
 		var out spec.WaitOutput

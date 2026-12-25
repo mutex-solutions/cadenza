@@ -33,4 +33,3 @@ export {
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";
 export { updateCheckFixed, updateCheckHint, updateCheckStaleIn, updateCheckText } from "./accounts/updateCheck.ts";
 export { appRequest } from "./signin/appRequest.ts";
-export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
