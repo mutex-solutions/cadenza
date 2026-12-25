@@ -1,6 +1,7 @@
 // The other servers this web app shows next to its own, each with its own PKCE tokens, library store and live
 // updates. One failing never touches another.
 import {
+  ownWork,
   addSource,
   createPkce,
   parseSources,
@@ -408,7 +409,7 @@ export class SourceRegistry {
   private connect(s: Source): void {
     if (!this.enabled || !this.started || this.scopes.has(s.id)) return;
     const api = s.url;
-    const client = createClient({
+    const direct = createClient({
       baseUrl: api,
       token: () => this.tokens.token(s.id),
       fetch: this.tokens.fetchFor(s.id, api),
@@ -416,6 +417,7 @@ export class SourceRegistry {
         if (this.scope(s.id)?.client === client) this.tokens.clear(s.id);
       },
     });
+    const { client, own } = ownWork(direct, (id) => library.changed(id));
     const library = new LibraryStore({ client, groupBy: this.groupBy });
     const sync = new SyncEngine({
       client,
@@ -423,7 +425,7 @@ export class SourceRegistry {
       eventSource: null, // an EventSource can't carry a token: poll this source's changes
       pollMs: this.d.pollMs,
       onEvent: (e) => {
-        library.changed();
+        library.changed(own(e));
         this.d.onEvent?.(client, e, s.id);
       },
       onResync: () => library.changed(),

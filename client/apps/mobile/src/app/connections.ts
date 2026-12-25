@@ -1,4 +1,4 @@
-import { type Source } from "@cadenza/app-state";
+import { ownWork, type Source } from "@cadenza/app-state";
 import { createClient, SyncEngine, withTimeLimit, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
@@ -42,8 +42,10 @@ export interface ConnectDeps {
   saveToken: (id: string, t: SourceToken) => Promise<void>;
   /** A 401: the source shows as signed out. */
   onSignedOut: (id: string) => void;
-  /** A change on the source, with the event and its kind: the library reloads it. */
-  onChange: (id: string, kind: string, e: ChangeEvent) => void;
+  /** An artifact was written on this phone, and the source has it: its row joins the library at once. */
+  onOwn: (id: string, artifactId: string) => void;
+  /** A change on the source, with the event and its kind: the library reloads it. own: the artifact, when it was written here. */
+  onChange: (id: string, kind: string, e: ChangeEvent, own?: string) => void;
   /** The source was away, or too far behind, and changes were missed: the library reloads it. */
   onResync: (id: string) => void;
   /** Where what a source showed is kept, to read it when the source can't be reached. */
@@ -61,19 +63,20 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     fetch: (input, init) => globalThis.fetch(input, init),
     now: Date.now,
   });
-  const client = createClient({
+  const direct = createClient({
     baseUrl: api,
     token: auth.token,
     fetch: auth.fetch,
     onUnauthorized: () => d.onSignedOut(source.id),
   });
+  const { client, own } = ownWork(direct, (id) => d.onOwn(source.id, id));
   const disk = d.disk(source.id);
   const sync = new SyncEngine({
     client,
     storage: diskKV(disk),
     eventSource: null,
     pollMs: POLL_MS,
-    onEvent: (e) => d.onChange(source.id, e.kind, e),
+    onEvent: (e) => d.onChange(source.id, e.kind, e, own(e)),
     onResync: () => d.onResync(source.id),
   });
   const saw = (url: string) => sawFileLink(api, url);

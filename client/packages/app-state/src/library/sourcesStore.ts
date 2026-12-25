@@ -9,7 +9,7 @@ import type { GroupBy } from "./filters.ts";
 import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import { OwnChanges } from "./ownChanges.ts";
 import type { SourceLibrary } from "./rows.ts";
-import { sourceLibrary, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
+import { errorText, sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { diskRows, savedRows } from "./savedRows.ts";
 import { StarTaps, type StarEnd } from "./starTaps.ts";
 import {
@@ -55,10 +55,6 @@ export interface SourcesLibraryStoreOptions {
 
 /** The query of the library with no filter: the one view that is kept. */
 const PLAIN = JSON.stringify(toLibraryQuery(EMPTY_FILTER, ""));
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export class SourcesLibraryStore {
   private readonly conns: SourceConnection[];
@@ -341,9 +337,13 @@ export class SourcesLibraryStore {
     this.own.read(id, artifactId);
   }
 
-  /** Quietly brings one source (or every source) up to date: rows keep their place, new ones wait for the New button. */
-  async reload(id?: string): Promise<void> {
+  /**
+   * Quietly brings one source (or every source) up to date: rows keep their place, new ones wait for the New button.
+   * mine: an artifact written on this phone, which doesn't wait. One you removed since stays gone.
+   */
+  async reload(id?: string, mine?: string): Promise<void> {
     if (id === undefined) return void (await this.reloadAll());
+    if (mine && !this.gone.has(`${id}/${mine}`)) this.back.add(`${id}/${mine}`);
     const conn = this.conns.find((c) => c.source.id === id);
     if (conn) await this.loadFirst(conn, this.gen);
   }
@@ -404,6 +404,7 @@ export class SourcesLibraryStore {
       }
       if (current) keepBrought(fresh, same?.view, current.view);
       const at = this.now();
+      const by = isFiltering(this.state.filter) ? "none" : this.groupBy;
       const hold = !!current && !current.fromKept && !sort;
       const mine = (set: Set<string>) => new Set([...set].filter((k) => k.startsWith(`${id}/`)).map((k) => k.slice(id.length + 1)));
       const gone = new Set([...mine(this.gone), ...left]);
@@ -411,7 +412,7 @@ export class SourcesLibraryStore {
       const view = this.own.on(
         id,
         hold
-          ? holdView(current.view, fresh, { now: at, need, gone, back: mine(this.back) })
+          ? holdView(current.view, fresh, { now: at, need, gone, back: mine(this.back), by })
           : sortView({ ...EMPTY_VIEW, ...fresh, open, turn: now?.view.turn ?? 0 }, at),
       );
       // What was removed while this was asked for can still be in the answer: only the next one forgets it.
@@ -463,17 +464,10 @@ export class SourcesLibraryStore {
   }
 
   private failed(id: string, had: Loaded | undefined, err: unknown): void {
-    const base: Loaded = had ?? { view: EMPTY_VIEW, machines: [], signedIn: true, reachable: true, query: "" };
-    if (err instanceof ApiError && err.unauthorized) {
-      this.whole.delete(id);
-      this.loaded.set(id, { view: EMPTY_VIEW, machines: [], signedIn: false, reachable: base.reachable, query: base.query });
-    } else if (err instanceof ApiError && err.offline) {
-      this.loaded.set(id, { ...base, reachable: false });
-    } else {
-      // Rows kept from an earlier run are not today's: they show as saved until the server gives the library.
-      if (base.fromKept) this.loaded.set(id, { ...base, reachable: false });
-      this.state = { ...this.state, error: errorText(err) };
-    }
+    if (err instanceof ApiError && err.unauthorized) this.whole.delete(id);
+    const { loaded, error } = whenFailed(had, err);
+    if (loaded) this.loaded.set(id, loaded);
+    if (error !== undefined) this.state = { ...this.state, error };
     this.publish();
   }
 

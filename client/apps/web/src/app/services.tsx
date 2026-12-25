@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { goneLine } from "./gone.ts";
-import { RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
+import { ownWork, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import { LibraryStore } from "@cadenza/app-state/web";
 import { createClient, csrfFromCookies, indexedDBStorage, SyncEngine, type Client, type KV, type SyncState } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
@@ -58,14 +58,21 @@ export interface ServiceOptions {
 /** Loaded once someone is signed in, so a picked file is sent at once. */
 export const sendingFiles = () => import("./uploads.ts");
 
+/** How changes on the server arrive: what a test gives, or the browser's own stream; null where there is none. */
+function liveStream(given: ServiceOptions["eventSource"]): ServiceOptions["eventSource"] {
+  if (given !== undefined) return given;
+  return typeof EventSource === "function" ? (url: string) => new EventSource(url, { withCredentials: true }) : null;
+}
+
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
-  const client = createClient({
+  const direct = createClient({
     baseUrl: o.baseUrl ?? apiUrl(),
     fetch: o.fetch,
     onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),
   });
+  const { client, own } = ownWork(direct, (id) => library.changed(id));
   const changeListeners = new Set<(e?: ChangeEvent) => void>();
   const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
   const arrived = (from: Client, e: ChangeEvent, id?: string) => {
@@ -75,19 +82,13 @@ export function createServices(o: ServiceOptions = {}): Services {
       () => undefined,
     );
   };
-  const es =
-    o.eventSource !== undefined
-      ? o.eventSource
-      : typeof EventSource === "function"
-        ? (url: string) => new EventSource(url, { withCredentials: true })
-        : null;
   const sync = new SyncEngine({
     client,
     storage: o.storage ?? indexedDBStorage("cadenza"),
-    eventSource: es,
+    eventSource: liveStream(o.eventSource),
     pollMs: o.pollMs,
     onEvent: (e) => {
-      library.changed();
+      library.changed(own(e));
       const gone = goneLine(e.kind);
       if (gone) toaster.show(gone);
       arrived(client, e);

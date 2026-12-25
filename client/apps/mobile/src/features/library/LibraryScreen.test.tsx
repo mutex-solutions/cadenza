@@ -489,6 +489,20 @@ describe("LibraryScreen scrolling", () => {
     expect(to).toHaveBeenCalledTimes(2);
     to.mockRestore();
   });
+  it("holds the rows you read when one comes in above, but not while the head is on screen", async () => {
+    await setup();
+    const list = screen.getByTestId("library");
+    const held = () => list.props.maintainVisibleContentPosition;
+    await fireEvent(screen.getByTestId("library-head"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 300 } } });
+    expect(held()).toBeUndefined();
+    await fireEvent.scroll(list, scrolled(200));
+    expect(held()).toBeUndefined();
+    await fireEvent.scroll(list, scrolled(900));
+    // The list's own head is its first child.
+    expect(held()).toEqual({ minIndexForVisible: 1 });
+    await fireEvent.scroll(list, scrolled(0));
+    expect(held()).toBeUndefined();
+  });
   it("stops going back once you scroll yourself", async () => {
     const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
     await setup(undefined, { scroll: { current: 1500 } });
