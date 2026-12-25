@@ -16,7 +16,9 @@
 {{- end}}
 {{- if .Copy}}
 <header>
+{{- if .By}}
 <p class="by">{{.By}}</p>
+{{- end}}
 <h1>{{.Copy.Content.Title}}</h1>
 <p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
 </header>
