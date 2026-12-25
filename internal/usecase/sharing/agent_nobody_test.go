@@ -79,3 +79,24 @@ func TestAllowedSendThroughASourceClosesOnlyForNobody(t *testing.T) {
 		})
 	}
 }
+
+// An allow that names its version closes a send to nobody too, and only that
+// request: the one for a copy that keeps up to date was not answered and
+// still waits for the owner.
+func TestAllowedSendToNobodyClosesOnlyTheRequestAnswered(t *testing.T) {
+	f := setup(t)
+	once, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@nobody"})
+	must(t, err)
+	kept, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@nobody", Sync: true})
+	must(t, err)
+	wantKind(t, f.allow(t, once.RequestID, 1), kernel.KindNotFound, "allowing version 1 for nobody")
+	if got := f.status(t, once.RequestID); got != sharingdomain.RequestUnsendable {
+		t.Fatalf("the allowed request is %s, want unsendable", got)
+	}
+	if got := f.status(t, kept.RequestID); got != sharingdomain.RequestOpen {
+		t.Fatalf("the request nobody answered is %s, want open", got)
+	}
+	if sent := f.sentVersions(t); len(sent) != 0 {
+		t.Fatalf("copies went out: %v", sent)
+	}
+}
