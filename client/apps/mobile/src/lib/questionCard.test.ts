@@ -115,7 +115,10 @@ describe("a card whose answer has files", () => {
   const files = JSON.stringify([1, 2].map((n) => ({ id: `${n}`, name: `${n}.png`, size: 1, type: "image/png" })));
   it("counts them, open and waiting", () => {
     expect(card({}, { note: "Here", files }).words?.text).toBe("Here\n2 files");
-    expect(card({ state: "waiting" }, { choice: "A", files, queued: "1" }).said).toBe("2 files");
+    const up = JSON.stringify(
+      (JSON.parse(files) as { name: string }[]).map((f) => ({ ...f, ref: { sha256: f.name, name: f.name, size: 1, type: "image/png" } })),
+    );
+    expect(card({ state: "waiting" }, { choice: "A", files: up, queued: "1" }).said).toBe("A · 2 files");
   });
   it("sends and queues nothing while one goes up, but can be skipped", () => {
     const c = card({}, { choice: "A", files }, { goingUp: true });
