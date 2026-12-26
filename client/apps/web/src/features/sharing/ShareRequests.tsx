@@ -1,6 +1,6 @@
 /** Share requests at the top of the library: nothing shows until you accept, and requests never notify. */
 import { useCallback, useEffect, useState } from "react";
-import { newestOnly, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { newestOnly, receivedItems, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
@@ -19,8 +19,9 @@ export function ShareRequests({ onAnswer }: { onAnswer?: () => void }) {
   const load = useCallback(
     (quiet = false) => {
       const newest = ask();
-      client.call("shared", { query: {} }).then(
-        (r) => newest() && setNow({ items: shareRequests(r.items), error: null }),
+      // Public pages too, where the server tells of them: they wait for an answer like copies.
+      receivedItems(client).then(
+        (items) => newest() && setNow({ items: shareRequests(items), error: null }),
         (e: unknown) => newest() && (quiet ? setNow((was) => was ?? { items: [], error: e }) : failed(e)),
       );
     },
