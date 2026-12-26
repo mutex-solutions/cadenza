@@ -70,8 +70,9 @@ update check off. The official phone apps check the update service each time the
     `CADENZA_PUSH_RELAY=off`**. The app prefers the relay whenever the server offers it, even when it also has its
     own Firebase/Expo configuration; with the relay on, notifications use the relay route above.
 
-  Private titles are on by default: lock screens show the agent and machine (for example "Claude Code asks a
-  question") and never what the agent wrote. Turning private titles off lets the agent's short title and message
+  Private titles are on by default, and the alert never shows what the agent wrote. With them on, the phone alert can
+  just say "An agent asks a question". Direct alerts, which don't go through the relay, may name the agent and
+  computer. Turning private titles off lets the agent's short title and message
   go through the push route above.
 
 - **App updates.** Each time they start, the official Android and iOS apps ask

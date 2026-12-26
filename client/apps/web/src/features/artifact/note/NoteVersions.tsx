@@ -1,7 +1,7 @@
 // A note's versions: the line that names the one the text was made from, and the list behind it, where an earlier
 // version can be read and put back.
-import { useCallback, useEffect, useState } from "react";
-import { olderVersion, putBackWords, putVersionBack, versionLine, type DraftText } from "@cadenza/app-state";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { agoText, olderVersion, putBackWords, putVersionBack, versionLine, type DraftText } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -57,6 +57,13 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
   const { view, error, again } = useVersions(artifactId, 0);
   const posts = [...(view?.posts ?? [])].sort((a, b) => b.seq - a.seq);
   const post = posts.find((p) => p.seq === at);
+  const top = useRef<HTMLElement>(null);
+  // Another version starts at its first line and its buttons, not as far down as the page before it was read.
+  useLayoutEffect(() => {
+    const el = top.current;
+    el?.focus({ preventScroll: true });
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView();
+  }, [at]);
   const put = useAction(async (postId: string) => {
     const seen = posts[0]?.seq ?? 0;
     const mine = await before();
@@ -77,7 +84,7 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
     onClose();
   });
   return (
-    <section className="cz-note-versions" aria-label="Versions">
+    <section className="cz-note-versions" aria-label="Versions" tabIndex={-1} ref={top}>
       <p className="cz-older">
         <button type="button" className="cz-link" onClick={onClose}>
           ‹ Back to writing
@@ -95,7 +102,7 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
           {posts.map((p) => (
             <li key={p.id}>
               <button type="button" className="cz-link" onClick={() => setAt(p.seq)}>
-                {versionLine(p.seq, p.made_by)}
+                <span>{versionLine(p.seq, p.made_by)}</span> <time>{agoText(p.created_at)}</time>
               </button>
             </li>
           ))}
@@ -104,7 +111,9 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
       {post && (
         <>
           <p className="cz-older">
-            <span>{versionLine(post.seq, post.made_by)}</span>
+            <span>
+              {versionLine(post.seq, post.made_by)} · {agoText(post.created_at)}
+            </span>
             <button type="button" className="cz-link" disabled={put.busy} onClick={() => void put.run(post.id)}>
               {putBackWords.action}
             </button>

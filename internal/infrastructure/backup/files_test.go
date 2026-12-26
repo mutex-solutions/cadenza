@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -48,7 +47,7 @@ const helloSum = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b98
 // manifest was rewritten to match.
 func TestRestoreChecksFileNames(t *testing.T) {
 	good := writeTestArchive(t, map[string]string{helloSum[:2] + "/" + helloSum[2:]: "hello"})
-	if _, err := extract(good, t.TempDir()); err != nil {
+	if _, err := extract(good, t.TempDir(), defaultLimits); err != nil {
 		t.Fatal(err)
 	}
 	for name, files := range map[string]map[string]string{
@@ -56,31 +55,34 @@ func TestRestoreChecksFileNames(t *testing.T) {
 		"wrong folder":  {"ff/" + helloSum[2:]: "hello"},
 		"flat name":     {helloSum: "hello"},
 	} {
-		_, err := extract(writeTestArchive(t, files), t.TempDir())
+		_, err := extract(writeTestArchive(t, files), t.TempDir(), defaultLimits)
 		if err == nil || !strings.Contains(err.Error(), "does not hold the file its name says") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
 
-// A restore is bounded and checks the free space first.
+// A restore checks the free space first; however large the backup is, it is
+// refused only when it does not fit.
 func TestRestoreSpace(t *testing.T) {
 	out := writeTestArchive(t, map[string]string{helloSum[:2] + "/" + helloSum[2:]: "hello"})
 	total, db, err := measure(out)
 	if err != nil || db != 2 || total <= db {
 		t.Fatalf("measure: %d %d %v", total, db, err)
 	}
-	_, err = Restore(context.Background(), Target{Database: "sqlite:" + filepath.Join(t.TempDir(), "x.db"), WorkDir: t.TempDir(), MaxBytes: 3}, out, false)
-	if err == nil || !strings.Contains(err.Error(), "more than the 3") {
-		t.Fatalf("over the cap: %v", err)
-	}
-	if err := checkSpace(100, 10, 0, 109, nil); err == nil {
+	if err := checkSpace(100, 10, 109, nil); err == nil {
 		t.Fatal("too little free space must fail")
 	}
-	if err := checkSpace(100, 10, 0, 110, nil); err != nil {
+	if err := checkSpace(100, 10, 110, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkSpace(100, 10, 0, 0, errSpaceUnknown); err != nil {
+	if err := checkSpace(3<<40, 1<<40, 4<<40, nil); err != nil {
+		t.Fatalf("a backup over 1 TiB that fits: %v", err)
+	}
+	if err := checkSpace(3<<40, 1<<40, 4<<40-1, nil); err == nil {
+		t.Fatal("a backup over 1 TiB, one byte short, must fail")
+	}
+	if err := checkSpace(100, 10, 0, errSpaceUnknown); err != nil {
 		t.Fatalf("unknown free space skips the check: %v", err)
 	}
 	if free, err := freeBytes(t.TempDir()); err != nil && !errors.Is(err, errSpaceUnknown) || err == nil && free == 0 {

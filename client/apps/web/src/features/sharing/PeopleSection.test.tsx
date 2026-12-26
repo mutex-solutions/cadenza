@@ -30,12 +30,12 @@ describe("PeopleSection", () => {
     const { services, f } = makeServices({ "GET /api/v1/people": () => ({ body: people }) });
     renderWith(<PeopleSection />, services);
     const input = await screen.findByLabelText(/Your name here\. People send to you as @handle\./);
-    expect(screen.getByText("To send an artifact to someone, open it and choose Share → Send to a person.")).toBeTruthy();
+    expect(screen.getByText("To send an artifact to someone, open it and choose Share → Send a copy.")).toBeTruthy();
     input.focus();
     fireEvent.change(input, { target: { value: "mai@example.com" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toBe(
-      "This is your own name here, not someone to add. To send an artifact to someone, open it and choose Share → Send to a person.",
+      "This is your own name here, not someone to add. To send an artifact to someone, open it and choose Share → Send a copy.",
     );
     expect(f.of("POST", "/api/v1/people")).toHaveLength(0);
   });

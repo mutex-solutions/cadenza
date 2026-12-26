@@ -187,7 +187,7 @@ guideCase(
 
 guideCase(
   "pl-send",
-  "Send to a person",
+  "Send a copy",
   ["artifact", "canvas", "people"],
   async ({ app }) => {
     await app.open("u1");

@@ -77,7 +77,7 @@ describe("an agent that can't get your words", () => {
       { "POST /api/v1/replies": () => ({ body: { reply: "r_1" } }) },
       { access: access({ maker: gone, editors: [{ ...gone, by: "maker" }] }) },
     );
-    await screen.findByText("v1 · you");
+    await screen.findByRole("heading", { level: 1 });
     key("c");
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });

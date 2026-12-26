@@ -55,10 +55,11 @@ The profiles in `eas.json` set `CADENZA_UPDATES=off`. Keep it, and set it for a 
 your app takes the official app's over-the-air updates, which replace its JavaScript and its Expo project id.
 
 Then open the app, enter your server address and password, and turn on
-notifications in Settings. "Send a test" checks the whole chain; the log
-below it shows every notification and any error. On a server that cannot send
-to phones, Settings says to ask its owner instead, and quiet hours, private
-titles and which kinds notify can still be changed.
+notifications in Settings. "Send a test" goes to every device that has
+notifications on, so look for the alert on this phone; the delivery log below
+it shows every attempt and any error. On a server that cannot send to phones,
+Settings says to ask its owner instead, and quiet hours, private titles and
+which kinds notify can still be changed.
 
 The official Android builds (the APK attached to releases, Firebase App
 Distribution and Google Play) are built with the official app's
@@ -117,6 +118,18 @@ you own.
 - The thread view needs the server to serve `/viewer/viewer.js` (the web
   app build does this). If the phone has never loaded it and is offline, posts
   show their titles only.
+
+## Read an error of a released app
+
+An error in the phone's log names no function (`function-name-stripped`): the names would take about 0.4 MB of the
+app's code (`metro/functionNames.js`). It still says where in the code it happened (`address at index.android.bundle:1:N`).
+To get the files and lines, make the source map from the release's own commit, then give it the error:
+
+```sh
+git checkout v0.3.8 && pnpm -C client install --frozen-lockfile && cd client/apps/mobile
+npx expo export --platform android --source-maps --output-dir /tmp/app
+npx metro-symbolicate /tmp/app/_expo/static/js/android/*.hbc.map < error.txt
+```
 
 ## Checked on an emulator
 

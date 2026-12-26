@@ -13,5 +13,5 @@ export function readRecipient(typed: string): { name: string; wrong?: string } {
   const handle = to.replace(/^@/, "");
   if (validHandle(handle.toLowerCase())) return { name: `@${handle}` };
   if (validEmail(to)) return { name: to };
-  return { name: to, wrong: "Enter an @handle or an email address, like mai@example.com." };
+  return { name: to, wrong: "Not an @handle or email." };
 }

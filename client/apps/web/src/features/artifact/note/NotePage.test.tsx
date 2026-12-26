@@ -109,6 +109,14 @@ describe("a new note", () => {
     expect(server.saves()[0]?.only_you).toBeUndefined();
   });
 
+  it("does not say Saved before anything was written", async () => {
+    const { editor } = await open();
+    expect(screen.queryByText("Saved")).toBeNull();
+    await type(editor, "First");
+    await pause();
+    expect(await screen.findByText("Saved")).toBeTruthy();
+  });
+
   it("moves the address to the note once the server has it, so a reload opens it", async () => {
     const { editor } = await open();
     expect(location.pathname).toBe("/new");
@@ -179,6 +187,11 @@ describe("a note with versions", () => {
     expect(server.saves()).toEqual([]);
   });
 
+  it("has no class of the viewer's captions, which would shrink everything on it once a version was opened", async () => {
+    const { view } = await open({ id: "t_1" });
+    expect(view.container.querySelector(".cz-note")).toBeNull();
+  });
+
   it("opens Who can read this from the line under the title", async () => {
     await open({ id: "t_1" });
     fireEvent.click(await screen.findByRole("button", { name: /Agents see the title/ }));
@@ -238,8 +251,10 @@ describe("a note with versions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show version 3" }));
     expect(await screen.findByText("two by codex")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Put this version back" })).toBeTruthy();
+    // The version is open: the strip that offers it waits until writing goes on.
+    expect(screen.queryByText(/changed lines you were writing/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to writing" }));
-    fireEvent.click(screen.getByRole("button", { name: "Hide this message" }));
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(screen.queryByText(/changed lines you were writing/)).toBeNull();
   });
 
@@ -247,8 +262,8 @@ describe("a note with versions", () => {
     const { editor } = await open({ id: "t_1" });
     await type(editor, "T\ntwo and mine");
     fireEvent.click(await screen.findByRole("button", { name: /Versions, now/ }));
-    expect(await screen.findByRole("button", { name: "v2 · Codex on vm-03" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "v1 · you" }));
+    expect(await screen.findByRole("button", { name: /^v2 · Codex on vm-03 (just now|\d)/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^v1 · you (just now|\d)/ }));
     expect(await screen.findByText("one")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
     await waitFor(() => expect(world.put.length).toBe(1));
@@ -538,7 +553,7 @@ describe("the page over time", () => {
     server.note("t_1", "one", "two");
     await open({ id: "t_1" });
     fireEvent.click(await screen.findByRole("button", { name: /Versions, now/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "v1 · you" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^v1 · you / }));
     await screen.findByText("one");
     server.agentPost("t_1", "unseen");
     fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
@@ -643,7 +658,7 @@ describe("the page over time", () => {
     const again = await screen.findByRole("button", { name: "Try again" });
     server.state.down = false;
     fireEvent.click(again);
-    expect(await screen.findByRole("button", { name: "v1 · you" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^v1 · you / })).toBeTruthy();
   });
 
   it("stores and sends nothing after signing out, also when the page closes later", async () => {

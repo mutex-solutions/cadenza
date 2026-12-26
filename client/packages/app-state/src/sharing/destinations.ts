@@ -229,7 +229,7 @@ export function newCopySync(wanted: boolean, version?: number, latest?: number):
 }
 
 /**
- * Where Send to a person can go: this source, then each one still connected. A Local source has no handles to send
+ * Where Send a copy can go: this source, then each one still connected. A Local source has no handles to send
  * by, so with a connected source it is left out.
  */
 export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value: string; label: string }[] {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/weborigin"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 const maxForm = 4 << 10
@@ -19,12 +20,18 @@ func (p *Pages) stopForm(w http.ResponseWriter, r *http.Request) {
 		"invite this email address again.", Form: &form{Action: "/invites/stop", Token: token, CSRF: p.formToken(w, r), Button: "Stop all invites"}})
 }
 
+// stop ends all invites to the address an invite of either kind was sent to:
+// to make an account, or to collect something shared.
 func (p *Pages) stop(w http.ResponseWriter, r *http.Request) {
 	token, ok := p.token(w, r)
 	if !ok {
 		return
 	}
-	if err := p.d.Sharing.StopInvites(r.Context(), token); err != nil {
+	stop := p.d.Sharing.StopInvites
+	if strings.HasPrefix(token, account.PrefixInvite) {
+		stop = p.d.Accounts.StopInvites
+	}
+	if err := stop(r.Context(), token); err != nil {
 		p.fail(w, err)
 		return
 	}

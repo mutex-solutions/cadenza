@@ -68,6 +68,12 @@ describe("markdown preview", () => {
     expect(markdownBlocks("```\nx\ny")).toEqual([{ kind: "code", text: "x\ny" }]);
   });
 
+  it("reads the boxes of a checklist, and leaves an item without one alone", () => {
+    expect(markdownBlocks("- [ ] a\n- [x] b\n- c")).toEqual([
+      { kind: "list", ordered: false, items: [[{ text: "a" }], [{ text: "b" }], [{ text: "c" }]], done: [false, true, undefined] },
+    ]);
+  });
+
   it("reads Windows line ends and ordered lists", () => {
     expect(markdownBlocks("1. a\r\n2) b")).toEqual([{ kind: "list", ordered: true, items: [[{ text: "a" }], [{ text: "b" }]] }]);
   });

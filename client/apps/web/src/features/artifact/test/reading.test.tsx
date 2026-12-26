@@ -63,9 +63,9 @@ describe("reading an artifact", () => {
     ];
     openArtifact({ ...view, thread: { ...view.thread, posts: 3 }, posts });
     await screen.findByRole("tab", { name: /^Version 2/, selected: true });
-    expect(document.querySelector(".cz-tempo")?.textContent).toMatch(/^Version 2 · /);
+    expect(document.querySelector(".cz-tempo")?.textContent).not.toMatch(/version/i);
     fireEvent.click(screen.getByRole("tab", { name: /^Version 1/ }));
-    expect(document.querySelector(".cz-tempo")?.textContent).toMatch(/^Version 1 of 2 · /);
+    expect(document.querySelector(".cz-tempo")?.textContent).toMatch(/^version 1 of 2 · /);
   });
 
   it("shows the done summary on a finished thread", async () => {
@@ -88,11 +88,11 @@ describe("reading an artifact", () => {
     expect(within(tabs).getByRole("tab", { name: "Version 2 · Second" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("viewer with 0 attachment(s)")).toBeTruthy();
     const line = () => document.querySelector(".cz-tempo")?.textContent ?? "";
-    expect(line()).toMatch(/^Version 2 · /);
+    expect(line()).not.toMatch(/version/i);
     key("h");
     expect(within(tabs).getByRole("tab", { name: "Version 1 · Checkout redesign" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Version 1 of 2")).toBeTruthy();
-    expect(line()).toMatch(/^Version 1 of 2 · /);
+    expect(line()).toMatch(/^version 1 of 2 · /);
     key("h");
     expect(within(tabs).getByRole("tab", { name: "Version 1 · Checkout redesign" }).getAttribute("aria-selected")).toBe("true");
     key("l");
@@ -117,10 +117,6 @@ describe("reading an artifact", () => {
         .getAllByRole("tab")
         .map((t) => t.textContent),
     ).toEqual(["Version 1 · Checkout redesign", "? Purple sign?", "Version 2 · Third"]);
-    // The work after the decision is version 2 above its body too; the decision has no number.
-    expect(document.querySelector(".post .round")?.textContent).toMatch(/^Version 2 · /);
-    key("h");
-    expect(document.querySelector(".post .round")?.textContent).not.toMatch(/Version/);
   });
 
   it("titles a version tab by the agent's summary, the post's or its template's, when its title is the artifact's own", async () => {
@@ -141,8 +137,23 @@ describe("reading an artifact", () => {
     vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
       return place(this);
     });
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    const wide = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    const watched = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly run: () => void;
+        constructor(run: () => void) {
+          this.run = run;
+        }
+        observe(el: Element) {
+          watched.set(el, this.run);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const page = vi.fn();
     const had = HTMLElement.prototype.scrollIntoView;
     HTMLElement.prototype.scrollIntoView = page;
@@ -153,6 +164,10 @@ describe("reading an artifact", () => {
       openArtifact({ ...v, posts });
       const strip = await screen.findByRole("tablist", { name: "Versions" });
       expect(strip.scrollLeft).toBe(900);
+      wide.mockReturnValue(140); // its font arrived
+      watched.get(within(strip).getAllByRole("tab")[0]!)!();
+      expect(strip.scrollLeft).toBe(940);
+      wide.mockReturnValue(100);
       strip.scrollLeft = 1100;
       key("h");
       expect(strip.scrollLeft).toBe(1000);
@@ -160,6 +175,7 @@ describe("reading an artifact", () => {
     } finally {
       HTMLElement.prototype.scrollIntoView = had;
       vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     }
   });
 

@@ -33,7 +33,8 @@ for (const keep_sharp of [false, true]) {
       await app.add("New canvas");
       await writeCanvas(page, "Turned picture\n");
       await page.getByLabel("Choose pictures").setInputFiles({ name: "turned.png", mimeType: "image/png", buffer: turnedPng() });
-      const picture = canvasText(page).locator("img");
+      // The editor puts empty images of its own beside a picture, for the caret.
+      const picture = canvasText(page).locator("img:not(.cm-widgetBuffer)");
       await expect(picture).toHaveCount(1);
       await expect.poll(() => picture.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight])).toEqual([20, 60]);
     } finally {

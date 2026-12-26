@@ -17,7 +17,7 @@ const KEEP = [
   { value: "30", label: "30 days" },
 ] as const;
 
-/** Settings → Data: archive retention, whose work agents may archive, Export everything and Delete account (never for the server's owner). */
+/** Settings → Data: archive retention, whose work agents may archive, the way to the export and Delete account (never for the server's owner). */
 export function DataSection(props: { title: string; webUrl: string; role?: string }) {
   const { client } = useApp();
   const [days, setDays] = useState<string | null>(null);
@@ -101,8 +101,8 @@ export function DataSection(props: { title: string; webUrl: string; role?: strin
       )}
       <CellGroup style={{ marginTop: 10 }}>
         <Cell
-          title="Export everything"
-          sub="Artifacts, files, versions, permissions and settings in one file. Opens in your browser."
+          title="Open export in browser"
+          sub="Export this source there: artifacts, files, versions, permissions and settings in one file. Notes on this phone only aren't included."
           chevron
           onPress={exportAll}
         />

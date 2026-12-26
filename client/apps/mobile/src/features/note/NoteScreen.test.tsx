@@ -100,6 +100,8 @@ describe("NoteScreen", () => {
     const view = await show({ place: HOME.id }, s.place);
     await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
     expect(screen.getByText("In Home")).toBeTruthy();
+    // Nothing was written yet, so it does not say Saved.
+    expect(status()).toBe("");
     await type("Shopping\nmilk");
     await waitFor(() => expect(status()).toBe("Saved"));
     expect(s.server.saves()[0]).toMatchObject({ title: "Shopping", body: "milk", live: true });

@@ -61,7 +61,7 @@ func blobTarget(t *testing.T) (Target, string, string, string, string) {
 func TestBackupFailsIfAReferencedFileDisappearsDuringBackup(t *testing.T) {
 	target, sha, blob, _, _ := blobTarget(t)
 	out := filepath.Join(t.TempDir(), "b.tar.gz")
-	_, err := create(context.Background(), target, out, "0.9.0", func() {
+	_, err := create(context.Background(), target, out, "0.9.0", defaultLimits, func() {
 		if err := os.Remove(blob); err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +116,7 @@ func TestBackupFailsWhenRetentionDeletesAReferencedFileDuringBackup(t *testing.T
 	}
 	target := Target{Database: "sqlite:" + db, BlobDir: blobDir, WorkDir: dir}
 	backupPath := filepath.Join(t.TempDir(), "b.tar.gz")
-	_, err = create(ctx, target, backupPath, "0.9.0", func() {
+	_, err = create(ctx, target, backupPath, "0.9.0", defaultLimits, func() {
 		clock.Advance(library.DeleteGrace + time.Hour)
 		if _, err := lib.Sweep(ctx); err != nil {
 			t.Fatal(err)
@@ -161,7 +161,7 @@ func TestBackupMissingErrorListsHashesAndBothCases(t *testing.T) {
 func TestBackupIgnoresAnUnreferencedFileDisappearing(t *testing.T) {
 	target, sha, _, _, other := blobTarget(t)
 	out := filepath.Join(t.TempDir(), "b.tar.gz")
-	m, err := create(context.Background(), target, out, "0.9.0", func() {
+	m, err := create(context.Background(), target, out, "0.9.0", defaultLimits, func() {
 		if err := os.Remove(other); err != nil {
 			t.Fatal(err)
 		}

@@ -1,4 +1,4 @@
-// A CSV or TSV file's first rows as a table above its card, so an upload reads at a glance. Reading the text
+// A CSV or TSV file's first rows as a table under its card, so an upload reads at a glance. Reading the text
 // never evaluates it, and the cells are set as text.
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
@@ -80,7 +80,7 @@ function table(ctx: Ctx, rows: string[][], more: boolean, name: string): HTMLEle
   );
 }
 
-/** The file's card with its first rows above it, read once it is near the screen. */
+/** The file's card with its first rows under it, read once it is near the screen. */
 export function tableFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
   const delim = tableDelimiter(f.name);
   if (!delim || f.size > MAX_BYTES) return card;
@@ -95,7 +95,7 @@ export function tableFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement 
       .then((text) => {
         if (!active) return;
         const rows = parseDelimited(text, delim, MAX_ROWS + 2);
-        if (rows.length > 1) box.prepend(table(ctx, rows.slice(0, MAX_ROWS + 1), rows.length > MAX_ROWS + 1, f.name));
+        if (rows.length > 1) box.append(table(ctx, rows.slice(0, MAX_ROWS + 1), rows.length > MAX_ROWS + 1, f.name));
       })
       .catch(() => undefined);
   });

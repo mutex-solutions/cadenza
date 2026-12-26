@@ -64,7 +64,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_PEOPLE_FIELD` | `everybody`, or `known` with `CADENZA_SIGNUP=open` | Public | Whom the field for a person offers when somebody shares: `everybody` with an @name on this server, or `known`, only people they already dealt with. It shows names and @names, never email addresses, and agents never get this list. A whole @name or email typed by hand always works. |
 | `CADENZA_RESERVED_NAMES` |  | Public | @names nobody can choose on this server, comma-separated, such as `hr,it,acme`, with everything that looks like one of them. Names like `admin`, `support` and `cadenza` are reserved already. Somebody who has one keeps it. |
 | `CADENZA_INVITES_PER_DAY` | `0`: 20 | Public | How many account invites each admin may send a day. |
-| `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it. |
+| `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Send a copy**, `cadenza share --to-person`). Account invites are not limited by it. |
 
 ## Sign-in and sharing
 

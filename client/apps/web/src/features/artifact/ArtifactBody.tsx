@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { pinnedReplies, versionTabs, workVersion } from "@cadenza/app-state";
+import { pinnedReplies, versionTabs } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
 import type { PostViewer } from "@cadenza/viewer";
 import { S } from "@cadenza/strings";
@@ -50,7 +50,6 @@ export function ArtifactBody({
       <PostCard
         key={`${post.id}:${attempt}`}
         post={post}
-        version={workVersion(posts, post.id)}
         latest={round === posts.length - 1}
         replies={replies.filter((r) => r.post === post.id && (!r.question || pinned.has(r.id)))}
         onViewer={onViewer}
@@ -84,9 +83,17 @@ export function RoundTabs({
     const strip = tabs.current;
     const tab = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!strip || !tab) return;
-    const left = tab.offsetLeft - strip.offsetLeft;
-    if (left < strip.scrollLeft) strip.scrollLeft = left;
-    else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth;
+    const show = () => {
+      const left = tab.offsetLeft - strip.offsetLeft;
+      if (left < strip.scrollLeft) strip.scrollLeft = left;
+      else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth;
+    };
+    show();
+    // The tabs grow when their font arrives, and one that grows moves those after it.
+    if (typeof ResizeObserver !== "function") return;
+    const grown = new ResizeObserver(show);
+    for (const t of strip.children) grown.observe(t);
+    return () => grown.disconnect();
   }, [round, posts.length]);
   if (posts.length < 2) return null;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {

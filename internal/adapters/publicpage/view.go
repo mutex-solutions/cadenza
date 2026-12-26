@@ -35,6 +35,9 @@ type view struct {
 	Message string
 	Form    *form
 	Link    *link
+	// Stop is the address of the question before all invites to the reader's
+	// address stop; empty hides the choice.
+	Stop string
 	// Report links to the report form about this page; empty hides it.
 	Report string
 	// Leave asks in the web app whether the reader takes this copy, sent to

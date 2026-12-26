@@ -188,6 +188,15 @@ for (const kind of ["web", "public"] as const) {
       ).toBe(true);
     });
 
+    test("the words of Full screen grow with the reader's text size", async ({ page }) => {
+      await new Host(page, kind).open(["mock-100vh"], LIGHT);
+      const size = () =>
+        page.getByRole("button", { name: "Full screen", exact: true }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      const before = await size();
+      await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+      expect(await size()).toBe(2 * before);
+    });
+
     for (const name of ["taller-than-frame", "half-height"])
       test(`a page sized by its frame (${name}) neither grows nor shrinks for ever`, async ({ page }) => {
         const host = new Host(page, kind);

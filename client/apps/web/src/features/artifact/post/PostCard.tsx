@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { pinnedReplies, postPages, timeAgo } from "@cadenza/app-state";
+import { pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
@@ -22,15 +22,12 @@ export function markersFor(replies: ReplyView[]): Marker[] {
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
 export function PostCard({
   post,
-  version,
   replies,
   latest = true,
   onViewer,
   threadTitle,
 }: {
   post: PostView;
-  /** Which version of the work this is; a question has no number. */
-  version?: number;
   /** Whether it is the newest version, the one an address without a version is about. */
   latest?: boolean;
   /** The artifact's title above: a post with the same title doesn't repeat it. */
@@ -98,11 +95,6 @@ export function PostCard({
   return (
     <article className="post" id={`post-${post.id}`} aria-labelledby={`post-title-${post.id}`}>
       <div className={post.title.trim() === threadTitle?.trim() ? "post-head sr-only" : "post-head"}>
-        <div className="round">
-          {!version || /^(round|version)\b/i.test(post.title.trim())
-            ? timeAgo(post.created_at)
-            : `Version ${version} · ${timeAgo(post.created_at)}`}
-        </div>
         <h2 id={`post-title-${post.id}`}>{post.title}</h2>
       </div>
       {post.summary_html && (

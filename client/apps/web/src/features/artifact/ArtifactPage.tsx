@@ -289,6 +289,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   // Questions between are not versions, here as in the tabs.
   const newest = Math.max(1, versionOnScreen(view.posts));
   const shownVersion = Math.max(1, versionOnScreen(view.posts, view.posts[round]?.id));
+  const shownAt = (shownVersion < newest && view.posts[round]?.created_at) || t.updated_at;
   return (
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} width={widen && <WidthButton width={width} said={said} onNext={widen} />} />
@@ -298,7 +299,11 @@ export default function ArtifactPage({ id }: { id: string }) {
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta({ ...t, posts: newest, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
+          {artifactMeta(
+            { ...t, updated_at: shownAt, posts: newest, template: listed?.template, files: listed?.files },
+            undefined,
+            shownVersion,
+          )}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit

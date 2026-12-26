@@ -3,6 +3,7 @@ package publicpage
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,7 +15,14 @@ import (
 // that emails a sign-in link to the invited address.
 func (p *Pages) accountInviteForm(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.PathValue("token"))
+	stop := "/invites/stop?token=" + url.QueryEscape(token)
 	inv, err := p.d.Accounts.CheckInvite(r.Context(), token)
+	if kernel.Is(err, kernel.KindNotFound) {
+		// The email said this link stops invites, and an invite that ran out can still.
+		p.render(w, http.StatusNotFound, view{Title: "This invite doesn't work any more",
+			Message: "It was used or cancelled, or it ran out. Ask whoever invited you for a new one.", Stop: stop})
+		return
+	}
 	if err != nil {
 		p.fail(w, err)
 		return
@@ -33,7 +41,7 @@ func (p *Pages) accountInviteForm(w http.ResponseWriter, r *http.Request) {
 		Title: "Join Cadenza",
 		Message: fmt.Sprintf("%s invited you to Cadenza on this server as %s. This invite is for %s and expires on %s. "+
 			"We'll email a sign-in link to that address; open it in this browser to make your account.", inv.InvitedBy, role, inv.Email, expires),
-		Form: f,
+		Form: f, Stop: stop,
 	})
 }
 

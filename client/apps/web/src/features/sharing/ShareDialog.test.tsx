@@ -27,7 +27,7 @@ describe("ShareDialog", () => {
     expect(await screen.findByRole("button", { name: "Make public links: Connect Cadenza Hosted" })).toBeTruthy();
     expect(screen.getByText("cadenza.mutex.solutions")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Connect another source" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Send to a person" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Send a copy" })).toBeTruthy();
     expect(screen.queryByText(/This server/)).toBeNull();
     expect(screen.queryByText(/Sharing version/)).toBeNull();
   });

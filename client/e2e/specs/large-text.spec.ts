@@ -66,7 +66,7 @@ test("the library fits at 200 % text", async ({ app, page }) => {
 test("Share fits at 200 % text", async ({ app, page }) => {
   await app.open("u1");
   await app.moreMenu("Share");
-  await expect(app.dialog(/^Share/).getByText("Send to a person")).toBeVisible();
+  await expect(app.dialog(/^Share/).getByText("Send a copy")).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });

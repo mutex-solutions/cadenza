@@ -3,7 +3,8 @@
 Cadenza is a self-hosted server, an agent CLI and web and phone apps. One Go module, one pnpm workspace.
 Humans start at [README.md](README.md); the layout and its rules are in [ARCHITECTURE.md](ARCHITECTURE.md),
 the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full guidelines and CI in
-[CONTRIBUTING.md](CONTRIBUTING.md). Folders with their own `AGENTS.md` add to this one.
+[CONTRIBUTING.md](CONTRIBUTING.md), the words for names, screens and emails in
+[internal/kernel/words.md](internal/kernel/words.md). Folders with their own `AGENTS.md` add to this one.
 
 ## Map
 

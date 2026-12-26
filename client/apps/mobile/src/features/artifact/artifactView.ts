@@ -2,6 +2,7 @@ import {
   agentLabel,
   isOwnArtifact,
   madeByAgent,
+  olderPlace,
   pinnedReplies,
   repoName,
   rowWhat,
@@ -36,16 +37,14 @@ export function roundTabs(
   return versionTabs(posts, questions, artifactTitle).map((t) => ({ value: t.id, label: t.label }));
 }
 
-/** The line under the title: "Canvas · version 3 · 4m ago", "Canvas · version 1 of 3 · 2h ago", "version 2 of 2 · 4m ago". */
+/** The line under the title: "Canvas · 4m ago", and on an older version "Canvas · version 1 of 3 · 2h ago". */
 export function metaLine(t: ThreadSummary, posts: readonly TabPost[], shownId: string | undefined, ago: string, row?: RowItem): string {
   const when = ago === "now" ? "just now" : `${ago} ago`;
   // Decisions are not versions of the work: count only the work.
   const n = Math.max(1, versionOnScreen(posts));
   const at = Math.max(1, versionOnScreen(posts, shownId ?? posts[0]?.id));
-  if (t.kind === "canvas") return `Canvas · version ${at === n ? n : `${at} of ${n}`} · ${when}`;
-  if (t.kind === "upload") return n > 1 ? `File · version ${at} of ${n} · ${when}` : `File · ${when}`;
-  const what = row?.template ? `${rowWhat({ ...row, posts: 1 })} · ` : "";
-  return n > 1 ? `${what}version ${at} of ${n} · ${when}` : `${what}1 version · ${when}`;
+  const what = t.kind === "canvas" ? "Canvas" : t.kind === "upload" ? "File" : row?.template ? rowWhat({ ...row, posts: 1 }) : "";
+  return [what, olderPlace(at, n), when].filter(Boolean).join(" · ");
 }
 
 /** Replies that point at a part, as numbered markers on their posts. */

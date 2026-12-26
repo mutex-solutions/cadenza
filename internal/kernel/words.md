@@ -30,7 +30,8 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **library** | All the artifacts of a source, and the bounded context that owns them. | — (`review` until v0.2) |
 | **post** | What an agent publishes with `cadenza post`; one post is one version of its artifact. | — |
 | **upload** | One or more files you add in one go; one upload is one artifact. | — |
-| **canvas** | A Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. | — |
+| **note** | What you write yourself: the word for the thing, and **Notes** in Settings for how new ones start. **This phone only** marks a note no source and no agent gets, and no export holds. | — |
+| **canvas** | The page a note is written on: a Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. | — |
 | **draft** | A canvas you are writing, saved as you type. Private to you: never read by an agent, never copied. Publishing it makes the canvas's next version. | — |
 | **version** | One published state of an artifact. Agents only ever see published versions. | — |
 | **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again. | — |
@@ -47,11 +48,30 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **level** | What agents can read without asking, one setting per source: 1 own work, 2 same computer (the default), 3 all agents' work, 4 everything. Called "access level" on screen. | — |
 | **grant** | An explicit permission: your yes to a request, or access you gave directly. Stored on the server; changing the level never removes one. Called "access" in the app, never "token". | — |
 | **request** | An agent asking to read an artifact it can't read yet (`cadenza open … --reason`). Called "access request" on screen. | — |
+| **Allow on [computer]**, **Only this session** | The two ways to say yes to a request to read: every agent on that computer, or the one session that asked. Never a bare "Allow": it hides which of the two it is. | — |
+| **Can view**, **Can edit** | What a permission lets do. View: read only. Edit: also change it, answer and approve. | — |
 
 ## Copies and sharing
 
 | Word | Meaning | Older word in the code |
 |---|---|---|
 | **copy** | A frozen version of an artifact saved somewhere else: a public link, sent to a person, saved to another source, or exported as a `.cadenza` file. Copying is one operation with different destinations. | — |
+| **Share** | Let people into the same artifact, its history included. Until servers can do that, the Share screen gives copies: **Send a copy** and public links. | — |
+| **Send a copy** | Give one or more people a separate copy; it waits in their **Shared with you** until they **Accept** it. | — |
+| **Publish** (to the web) | Make a public page that anyone with the link can read. Publishing a canvas is something else: it makes its next version. | — |
+| **@name** | A person's address in Cadenza, like @mai. | `handle` |
+| **invite** | Ask somebody by email to join the server. **Stop all invites to this address** ends them for good on that server. | — |
 | **origin** | Where a copy came from: source, artifact id, version, author and when. A copy keeps its origin and can open the original. | — |
 | **share host** | A server that holds copies for people without the app. | — |
+
+## What the screens call an action
+
+The web app, the phone app and the server's own pages and emails use the same words for the same action.
+
+| Word | Meaning | Not |
+|---|---|---|
+| **Pair a CLI** | Connect a computer, so that its agents can post and ask. | "connect a machine" |
+| **Sign out** | End a sign-in, here or on another device. | "disconnect" |
+| **Send a test** | Send a notification to every device that has notifications on. That it was sent says nothing about one device: tell people where to look for the alert. | "check the connection" |
+| **Delivery log** | Every notification the server tried to send, with what failed. Count **entries**, never "sent". Only the phone app shows it. | "notification log" |
+| **Open export in browser** | What a phone offers: it opens a page and downloads nothing itself. **Export everything** is the web app's button that starts the download. | "Export everything" on a phone |

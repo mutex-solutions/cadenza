@@ -85,7 +85,7 @@ func writeCopy(b *strings.Builder, v view) {
 }
 
 // writeMessage writes a page that is not a copy: a title, a sentence, and
-// an optional link and one-button form.
+// an optional link, one-button form and way to stop invites.
 func writeMessage(b *strings.Builder, v view) {
 	b.WriteString("\n<h1>" + escText(v.Title) + "</h1>\n<p>" + escText(v.Message) + "</p>")
 	if v.Link != nil {
@@ -102,5 +102,9 @@ func writeMessage(b *strings.Builder, v view) {
 				"\n<script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>")
 		}
 		b.WriteString("\n<button type=\"submit\">" + escText(f.Button) + "</button>\n</form>")
+	}
+	if v.Stop != "" {
+		// The invite email names this choice (inviteMail in usecase/account).
+		b.WriteString("\n<p class=\"stop\"><a href=\"" + escLink(v.Stop) + `">Stop all invites to this address</a></p>`)
 	}
 }
