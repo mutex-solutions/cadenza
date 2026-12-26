@@ -185,6 +185,9 @@ file two accounts hold counts twice). Files deleted before the rise don't hide i
    their own.
 4. Many new accounts that each store a little: [close sign-up](#close-sign-up).
 
+Uploads that were started and never finished are not in this number: compare it with the bucket's own size now and then.
+One account can leave at most its storage limit and 1 GB of them a day, and without a storage limit any amount.
+
 `cadenza_stored_bytes` and `cadenza_accounts` are read once a minute. If the database can't answer in 2 seconds, both
 are missing from `/metrics` until it can, and the log says so once.
 

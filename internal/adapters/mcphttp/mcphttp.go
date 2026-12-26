@@ -38,6 +38,9 @@ type Deps struct {
 	// HoldOpen counts a wait against its account's open calls until leave
 	// runs, or refuses it; nil doesn't count.
 	HoldOpen func(kernel.OwnerID) (leave func(), err error)
+	// AllowWrite counts a write of an agent session against its minute, or
+	// refuses it; nil doesn't count.
+	AllowWrite func(sessionID string) error
 	// StreamContext ends a wait's context when the server stops, too; nil
 	// leaves it.
 	StreamContext func(context.Context) (ctx context.Context, stop func())
@@ -58,7 +61,7 @@ func New(d Deps) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
 		s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: d.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
-		mcptools.Register(s, &backend{d: d, p: c.Principal, key: c.key, client: r.Context(), decoding: decoding}, true)
+		mcptools.Register(s, counted{&backend{d: d, p: c.Principal, key: c.key, client: r.Context(), decoding: decoding}}, true)
 		return s
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true,
 		// A proxy on this computer passes on the public host name, which the
@@ -219,6 +222,9 @@ func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, erro
 }
 
 func (o opener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
+	if err := o.b.countWrite(); err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
 	return specmap.Result(specmap.OpenRequestOutputToSpec)(o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason, edit))
 }
 

@@ -1019,3 +1019,25 @@ func (q *Queries) UnclaimHeldNotifications(ctx context.Context, ownerID string) 
 	_, err := q.db.ExecContext(ctx, unclaimHeldNotifications, ownerID)
 	return err
 }
+
+const unfinishedBytes = `-- name: UnfinishedBytes :one
+SELECT CAST(COALESCE(SUM(u.size), 0) AS BIGINT) AS bytes FROM (
+  SELECT g.sha256, MAX(g.size) AS size FROM upload_grants g
+  WHERE g.owner_id = $1 AND g.created_at >= $2
+    AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_id = g.owner_id AND f.sha256 = g.sha256)
+  GROUP BY g.sha256
+) u
+`
+
+type UnfinishedBytesParams struct {
+	OwnerID string
+	Since   int64
+}
+
+// The size of the files handed out since and not on record, each file once.
+func (q *Queries) UnfinishedBytes(ctx context.Context, arg UnfinishedBytesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, unfinishedBytes, arg.OwnerID, arg.Since)
+	var bytes int64
+	err := row.Scan(&bytes)
+	return bytes, err
+}

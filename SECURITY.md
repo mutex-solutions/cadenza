@@ -126,8 +126,10 @@ What protects people on it:
   Everyone can see and end their signed-in devices; a new device is notified. A device handed to an app ends with
   the sign-in it came from.
 - **Limits:** sign-in attempts are rate limited per account and per address, and replies never reveal whether an
-  account exists. Quotas per account, and at most 200 live streams and waits open at once. Invites are limited per
-  account per day, and every invite email has a link to stop all invites to that address.
+  account exists. Quotas per account hold for what people make and for what agents make, and uploads that are never
+  finished have a limit of their own. At most 200 live streams and waits are open at once, and one agent session makes
+  at most 600 writes a minute. Invites are limited per account per day, and every invite email has a link to stop all
+  invites to that address.
 - **Sending to people needs consent.** A first share from someone new arrives as a request with no content; the
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.

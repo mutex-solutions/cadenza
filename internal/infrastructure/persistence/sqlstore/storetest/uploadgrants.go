@@ -30,6 +30,18 @@ func testUploadGrants(t *testing.T, s Store) {
 	if got, err := f.UploadGrants(ctx, "o_other", sha, t0); err != nil || len(got) != 0 {
 		t.Fatalf("another owner's grants: %+v %v", got, err)
 	}
+	unfinished := func(why string, since time.Time, bytes int64) {
+		t.Helper()
+		if got, err := f.UnfinishedBytes(ctx, owner, since); err != nil || got != bytes {
+			t.Fatalf("%s: %d unfinished bytes %v, want %d", why, got, err, bytes)
+		}
+	}
+	stored := "2222222222222222222222222222222222222222222222222222222222222222"
+	must(t, f.GrantUpload(ctx, owner, stored, files.Grant{Size: 7, UploadID: "u_4"}, t0, t0.Add(-time.Hour)))
+	unfinished("one file twice, and another", t0, 19)
+	unfinished("all are too old", t0.Add(2*time.Minute), 0)
+	must(t, f.SaveFile(ctx, &files.Record{Owner: owner, SHA256: stored, Size: 7, Type: "text/plain", Name: "a", CreatedAt: t0}))
+	unfinished("a stored file is finished", t0, 12)
 	must(t, f.ConsumeUploadGrant(ctx, owner, sha, "u_2"))
 	want("one consumed", time.Time{}, first)
 	other := "1111111111111111111111111111111111111111111111111111111111111111"

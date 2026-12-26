@@ -62,6 +62,15 @@ SELECT size, upload_id, session_id FROM upload_grants
 WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND created_at >= sqlc.arg(since)
 ORDER BY created_at DESC, upload_id;
 
+-- name: UnfinishedBytes :one
+-- The size of the files handed out since and not on record, each file once.
+SELECT CAST(COALESCE(SUM(u.size), 0) AS BIGINT) AS bytes FROM (
+  SELECT g.sha256, MAX(g.size) AS size FROM upload_grants g
+  WHERE g.owner_id = sqlc.arg(owner_id) AND g.created_at >= sqlc.arg(since)
+    AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_id = g.owner_id AND f.sha256 = g.sha256)
+  GROUP BY g.sha256
+) u;
+
 -- name: ConsumeUploadGrant :exec
 DELETE FROM upload_grants
 WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND upload_id = sqlc.arg(upload_id);

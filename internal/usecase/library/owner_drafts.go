@@ -217,6 +217,13 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 
 // startDraft is a save that begins a draft, of canvas artifactID or of none.
 func (s *Service) startDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, artifactID string, now time.Time) (draftSave, error) {
+	if artifactID == "" {
+		// Refused here, before there is text to lose: a note that was begun is
+		// always kept, by its owner or by the server.
+		if err := s.checkNoteQuota(ctx, r, owner); err != nil {
+			return draftSave{}, err
+		}
+	}
 	d, err := newDraft(ctx, r, owner, artifactID, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}, now)
 	if err != nil {
 		return draftSave{}, err

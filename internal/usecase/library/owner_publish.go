@@ -103,6 +103,9 @@ func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutpu
 			}
 			return checkReplayAudience(ctx, r, a.owner, prev.ArtifactID, a.retryID, a.aud)
 		}
+		if err := s.roomForUpload(ctx, r, a.owner); err != nil {
+			return err
+		}
 		attemptedInsert = true
 		if out, err = s.publishIn(ctx, r, rec, a.t, true, a.v); err != nil {
 			return err
@@ -110,6 +113,15 @@ func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutpu
 		return s.applyUploadAudience(ctx, r, rec, a.t, a.aud)
 	})
 	return out, attemptedInsert, err
+}
+
+// roomForUpload refuses an upload over the account's artifact limit. It takes
+// the account's lock, so it comes before every other lock of the transaction.
+func (s *Service) roomForUpload(ctx context.Context, r Repo, owner kernel.OwnerID) error {
+	if err := r.LockOwner(ctx, owner); err != nil {
+		return err
+	}
+	return s.checkQuota(ctx, r, owner)
 }
 
 // checkReplayAudience refuses a retry that asks for a different audience

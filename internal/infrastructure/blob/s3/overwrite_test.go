@@ -75,6 +75,10 @@ func (m *memRecords) UploadGrants(_ context.Context, owner kernel.OwnerID, sha s
 	return m.grants[ownerKey(owner, sha)], nil
 }
 
+func (m *memRecords) UnfinishedBytes(context.Context, kernel.OwnerID, time.Time) (int64, error) {
+	return 0, nil
+}
+
 func (m *memRecords) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
 	key := ownerKey(owner, sha)
 	m.grants[key] = slices.DeleteFunc(m.grants[key], func(g files.Grant) bool { return g.UploadID == uploadID })

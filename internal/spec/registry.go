@@ -326,7 +326,7 @@ var accountEndpoints = []Endpoint{
 	{Name: "account-remove", Method: "POST", Path: "/api/v1/accounts/{id}/remove", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Delete an account and everything it keeps; admins delete members, the owner deletes admins too.", Input: AccountDeleteInput{}},
 	{Name: "account-quota", Method: "POST", Path: "/api/v1/accounts/{id}/quota", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "Set one account's limits; 0 uses the server's default.", Input: AccountQuotaInput{}},
+		Summary: "Set one account's limits. Both 0 use the server's defaults; a single 0 is no limit for that one.", Input: AccountQuotaInput{}},
 	{Name: "account-handle-remove", Method: "POST", Path: "/api/v1/accounts/{id}/handle/remove", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Take an account's handle away: nobody can have it here again, and the person gets another.", Input: AccountHandleInput{}},
 	{Name: "invites", Method: "GET", Path: "/api/v1/invites", Auth: AuthOwner, Guard: GuardAdmin,

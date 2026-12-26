@@ -173,7 +173,7 @@ A signed-in person: the web and phone apps.
 | `account-role` | `POST /api/v1/accounts/{id}/role` | admin | Make an account an admin or a member. | `AccountRoleInput` |  |
 | `account-suspend` | `POST /api/v1/accounts/{id}/suspend` | admin | Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again. | `AccountSuspendInput` |  |
 | `account-remove` | `POST /api/v1/accounts/{id}/remove` | admin | Delete an account and everything it keeps; admins delete members, the owner deletes admins too. | `AccountDeleteInput` |  |
-| `account-quota` | `POST /api/v1/accounts/{id}/quota` | admin | Set one account's limits; 0 uses the server's default. | `AccountQuotaInput` |  |
+| `account-quota` | `POST /api/v1/accounts/{id}/quota` | admin | Set one account's limits. Both 0 use the server's defaults; a single 0 is no limit for that one. | `AccountQuotaInput` |  |
 | `account-handle-remove` | `POST /api/v1/accounts/{id}/handle/remove` | admin | Take an account's handle away: nobody can have it here again, and the person gets another. | `AccountHandleInput` |  |
 | `invites` | `GET /api/v1/invites` | admin | Invites not yet used. |  | `InviteList` |
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |

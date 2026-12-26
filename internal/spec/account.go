@@ -121,7 +121,8 @@ type AccountSuspendInput struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// AccountQuotaInput sets one account's limits; 0 means the server's default.
+// AccountQuotaInput sets one account's limits. Both 0 go back to the server's
+// defaults; a single 0 is no limit for that one.
 type AccountQuotaInput struct {
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`

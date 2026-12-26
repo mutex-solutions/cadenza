@@ -262,6 +262,12 @@ func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Princ
 	if !e.Agent || r.Method != http.MethodPost || p.Role != accessdomain.RoleSession {
 		return nil
 	}
+	return a.AllowAgentWrite(p.SessionID)
+}
+
+// AllowAgentWrite counts one write of an agent session, on this API or the
+// MCP endpoint, or refuses it when the session made too many this minute.
+func (a *API) AllowAgentWrite(sessionID string) error {
 	limit := a.d.AgentWritesPerMinute
 	switch {
 	case limit < 0:
@@ -269,7 +275,7 @@ func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Princ
 	case limit == 0:
 		limit = agentWritesPerMinute
 	}
-	return a.limiter.check("agent-writes#"+p.SessionID, limit)
+	return a.limiter.check("agent-writes#"+sessionID, limit)
 }
 
 // accountLimit counts a signed-in account's call to a costly endpoint

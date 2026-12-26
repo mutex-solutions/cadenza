@@ -83,6 +83,22 @@ func (m *memRepo) UploadGrants(_ context.Context, owner kernel.OwnerID, sha stri
 	return out, nil
 }
 
+func (m *memRepo) UnfinishedBytes(_ context.Context, owner kernel.OwnerID, since time.Time) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sizes := map[string]int64{}
+	for _, g := range m.grants {
+		if _, stored := m.recs[g.key]; !stored && strings.HasPrefix(g.key, string(owner)) && !g.at.Before(since) {
+			sizes[g.key] = max(sizes[g.key], g.Size)
+		}
+	}
+	var n int64
+	for _, size := range sizes {
+		n += size
+	}
+	return n, nil
+}
+
 func (m *memRepo) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -450,6 +466,8 @@ func (q *quotaRepo) AllowBytes(_ context.Context, owner kernel.OwnerID, add int6
 	return nil
 }
 
+func (q *quotaRepo) StorageLimit(kernel.OwnerID) int64 { return q.max }
+
 // Preparing several uploads that each fit the quota must not let all of
 // them confirm: bytes are charged when a file is first recorded.
 func TestQuotaIsCheckedAgainWhenConfirming(t *testing.T) {
@@ -749,5 +767,43 @@ func TestReadGivesOnlyTheOwnersFileUpToTheLimit(t *testing.T) {
 		if raw, err := s.Read(ctx, c.owner, c.sha, c.limit); !kernel.Is(err, c.kind) || raw != nil {
 			t.Errorf("%s: %q, %v", name, raw, err)
 		}
+	}
+}
+
+// Uploads that are started and never finished fill the storage without
+// counting to the account's limit, so they have a limit of their own. Asking
+// for the same file again costs nothing, and neither does a finished upload.
+func TestUploadsNeverFinishedAreLimited(t *testing.T) {
+	clock := kernel.NewFakeClock(time.Now())
+	repo, blobs := &memRepo{recs: map[string]Record{}}, &fakeBlobs{objects: map[string]int64{}}
+	s := NewService(repo, blobs, clock)
+	ctx := context.Background()
+	const mb = 1 << 20
+	s.UseQuota(&quotaRepo{repo: repo, max: 500 * mb})
+	video := func(i int) media.FileRef {
+		return media.FileRef{SHA256: strings.Repeat(string(rune('a'+i)), 64), Size: 500 * mb, Type: "video/mp4", Name: "v.mp4"}
+	}
+	ask := func(i int) error {
+		_, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{video(i)})
+		return err
+	}
+	for i := range 3 { // 1500 of the 500 MB and the gigabyte beside it
+		if err := ask(i); err != nil {
+			t.Fatalf("upload %d: %v", i, err)
+		}
+	}
+	err := ask(3)
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "never finished") {
+		t.Fatalf("a fourth unfinished upload: %v", err)
+	}
+	if err := ask(0); err != nil {
+		t.Fatalf("the same file again: %v", err)
+	}
+	if _, err := s.PrepareUpload(ctx, "o_2", []media.FileRef{video(3)}); err != nil {
+		t.Fatalf("another account: %v", err)
+	}
+	clock.Advance(UploadGrantTTL + time.Second)
+	if err := ask(3); err != nil {
+		t.Fatalf("a day later: %v", err)
 	}
 }

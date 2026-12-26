@@ -190,6 +190,9 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 		blockFiles: blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := s.roomForUpload(ctx, r, owner); err != nil {
+			return err
+		}
 		out, err = s.publishIn(ctx, r, rec, t, true, v)
 		return err
 	})
