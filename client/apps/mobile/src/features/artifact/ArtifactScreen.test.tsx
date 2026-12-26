@@ -328,6 +328,7 @@ describe("ArtifactScreen", () => {
       nativeEvent: { data: JSON.stringify({ type: "spot", postId: aView().posts[0]!.id, spot, k: "test-key" }) },
     });
     expect(screen.getByTestId("comment-text")).toBeTruthy();
+    expect(screen.getByTestId("sheet-scrim", hidden)).toHaveStyle({ backgroundColor: "transparent" });
     expect(screen.getByTestId("artifact-scroll", hidden).props.scrollEnabled).toBe(false);
   });
   it("allows a long filename to break at a separator without changing its spoken name", async () => {

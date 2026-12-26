@@ -24,7 +24,7 @@ export function stageKey(stage: Stage, key: string, onButton: boolean): boolean 
 /** Tab goes round inside the window. */
 export function keepFocus(e: KeyboardEvent, box: HTMLElement): void {
   const stops = [...box.querySelectorAll<HTMLElement>("button, video, [tabindex='0']")].filter(
-    (el) => !(el as HTMLButtonElement).disabled && !el.closest("[hidden]"),
+    (el) => !(el as HTMLButtonElement).disabled && !el.closest("[hidden], [inert]"),
   );
   const on = box.ownerDocument.activeElement;
   const [first, last] = [stops[0], stops[stops.length - 1]];

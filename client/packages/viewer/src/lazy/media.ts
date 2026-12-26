@@ -340,7 +340,7 @@ class MediaWindow implements MediaView {
     const shown = !!this.plate?.isConnected;
     p.zoom.hidden = !shown;
     p.fit.textContent = percent ? `${percent}%` : PICTURES.fit;
-    p.fit.setAttribute("aria-label", percent ? `${PICTURES.wholePicture}, ${percent}%` : PICTURES.fit);
+    p.fit.setAttribute("aria-label", percent ? `${PICTURES.fit}, ${percent}%` : PICTURES.fit);
     p.smaller.disabled = !percent;
     p.larger.disabled = !stage.canGrow;
     p.chip.hidden = !shown || !stage.tall || !percent || stage.marking;
@@ -398,6 +398,7 @@ class MediaWindow implements MediaView {
   private setMarking(on: boolean): void {
     this.stage.marking = on;
     this.p.bar.hidden = !on;
+    this.p.head.toggleAttribute("inert", on);
     this.p.stage.classList.toggle("cz-marking", on);
     this.drawPins();
     this.drawZoom();

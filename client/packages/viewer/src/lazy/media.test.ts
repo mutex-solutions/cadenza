@@ -29,7 +29,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const heading = () => shown().querySelector(".cz-over-head")?.textContent;
+const heading = () => {
+  const [count, title] = shown().querySelector(".cz-over-head")!.children;
+  return `${count!.textContent}${title!.textContent}`;
+};
 const spoken = () => shown().querySelector(".cz-visually-hidden")?.textContent;
 const said = () => shown().querySelector(".cz-over-say")?.textContent;
 
@@ -228,8 +231,8 @@ describe("larger and smaller", () => {
     await key("0");
     expect(width()).toBe(400);
     await press(named("Larger"));
-    expect(named(/^Whole picture/).textContent).toBe("75%");
-    await press(named(/^Whole picture/));
+    expect(named(/^Fit/).textContent).toBe("75%");
+    await press(named(/^Fit/));
     expect(width()).toBe(400);
     const wheel = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
     // happy-dom's own never has a key held.
@@ -322,7 +325,7 @@ describe("a tall screenshot", () => {
     await open();
   });
 
-  it("opens as wide as the screen and scrolls; Whole picture shows all", async () => {
+  it("opens as wide as the screen and scrolls; Fit shows all", async () => {
     expect(heading()).toBe("Picturelong.png · 1000 × 9000");
     expect(plate().style.width).toBe("400px");
     expect(plate().style.transform).toBe("translate(0px,0px)");
@@ -361,7 +364,7 @@ describe("a picture that can't be loaded", () => {
     await key("ArrowRight");
     const note = shown().querySelector('[role="alert"]');
     expect(note?.textContent).toBe(
-      "This picture can't be loadedThe file store can't be reached right now. The others still open.Try again",
+      "This picture can't be loadedCheck your connection and try again. You can still open the others.Try again",
     );
     expect([named("Download picture").disabled, named("Comment").disabled]).toEqual([true, false]);
     await key("ArrowRight");
@@ -380,7 +383,7 @@ describe("a picture that can't be loaded", () => {
     opts.resolveFile.mockRejectedValue(new Error("offline"));
     await open();
     expect(shown().querySelector('[role="alert"]')?.textContent).toBe(
-      "This picture can't be loadedThe file store can't be reached right now.Try again",
+      "This picture can't be loadedCheck your connection and try again.Try again",
     );
   });
 
@@ -424,9 +427,7 @@ describe("Background", () => {
     expect(named("Background").getAttribute("aria-checked")).toBe("true");
     await key("Escape");
     await key("ArrowRight");
-    await press(named("More"));
-    expect([has("Copy picture"), has("Background")]).toEqual([true, false]);
-    await key("Escape");
+    expect([has("Copy picture"), has("Background"), has("More")]).toEqual([true, false, false]);
     await key("ArrowLeft");
     expect(plate().classList.contains("cz-dark")).toBe(false);
   });
@@ -523,13 +524,20 @@ describe("a comment on a spot", () => {
     post.setMarkers([{ id: "r1", label: "1", spot: { attachment: 0 } }]);
     await open(1);
     await press(named("Comment"));
-    expect(shown().querySelector(".cz-over-bar")!.textContent).toBe("Tap the spot you meanWhole pictureCancel");
+    expect(shown().querySelector(".cz-over-bar")!.textContent).toBe("Point at the spotWhole pictureCancel");
     expect(named("Comment").getAttribute("aria-pressed")).toBe("true");
+    // The title and its buttons are under that line: the keyboard passes them by.
+    const head = shown().querySelector(".cz-over-head")!;
+    expect(head.hasAttribute("inert")).toBe(true);
+    named("More").focus();
+    await key("Tab");
+    expect(document.activeElement).toBe(named("Whole picture"));
     // The picture is 400 by 300 in the middle of a stage of 400 by 600.
     swipe(plate(), [100, 300], [102, 301], 50, 1);
     expect(h.comment).toHaveBeenCalledWith({ attachment: 0, block: "shots", quote: "Image 2: Shot 2", x: 0.255, y: 0.5033 });
     expect(plate().querySelector(".cz-new")!.textContent).toBe("2");
     expect(has("Cancel")).toBe(false);
+    expect(head.hasAttribute("inert")).toBe(false);
     // Nothing turns under the words.
     await key("ArrowLeft");
     expect(heading()).toContain("2 of 2");
@@ -537,6 +545,15 @@ describe("a comment on a spot", () => {
     await flush();
     expect(plate().querySelector(".cz-new")).toBeNull();
     expect(document.activeElement).toBe(named("Comment"));
+  });
+
+  it("takes a spot at the very edge as it was pointed at", async () => {
+    const h = host();
+    await draw([gallery(1)], h.media);
+    await open();
+    await press(named("Comment"));
+    swipe(plate(), [400, 450], [400, 450], 50, 1);
+    expect(h.comment.mock.calls[0]![0]).toMatchObject({ x: 1, y: 1 });
   });
 
   it("takes a drag as an area, also from right to left, and shows it as it grows", async () => {
@@ -617,7 +634,7 @@ describe("a comment on a spot", () => {
     post.setMarkers([pin("1", "Image 1: Shot 1"), pin("2", "Image 2: Shot 2", { w: 0.1, h: 0.2 })]);
     await open(1);
     const pins = () => [...plate().querySelectorAll<HTMLElement>(".cz-pin")];
-    expect(pins().map((p) => [p.textContent, p.style.left])).toEqual([["2", "25%"]]);
+    expect(pins().map((p) => [p.textContent, p.style.getPropertyValue("--x")])).toEqual([["2", "25%"]]);
     expect(plate().querySelector<HTMLElement>(".cz-pin-rect")!.style.height).toBe("20%");
     // One that is sent while the picture is open is there at once.
     post.setMarkers([pin("2", "Image 2"), pin("3", "Image 2")]);
@@ -650,7 +667,7 @@ describe("a comment on a spot", () => {
     box(el.querySelector(".cz-compare-before img")!, 0, 0, 200, 100);
     post.setMarkers([{ id: "r", label: "1", spot: { attachment: 0, block: "s", quote: "Before", x: 0.5, y: 0.25 } }]);
     await open(0);
-    expect(plate().querySelector<HTMLElement>(".cz-pin")!.style.top).toBe("50%");
+    expect(plate().querySelector<HTMLElement>(".cz-pin")!.style.getPropertyValue("--y")).toBe("50%");
     await press(named("Comment"));
     swipe(plate(), [200, 300], [200, 300], 50, 0);
     expect(h.comment).toHaveBeenCalledWith({ attachment: 0, block: "s", quote: "Before", x: 0.5, y: 0.25 });
@@ -686,7 +703,7 @@ describe("the keyboard and a screen reader", () => {
     vi.stubGlobal("ClipboardItem", undefined);
     await draw([gallery(2)]);
     await open(0);
-    const [first, last] = [named("Close"), named("More")];
+    const [first, last] = [named("Fit"), named("More")];
     last.focus();
     expect((await key("Tab")).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(first);
@@ -832,11 +849,9 @@ describe("Download and Share", () => {
     vi.stubGlobal("ClipboardItem", class {});
     const write = vi.spyOn(navigator.clipboard, "write").mockResolvedValueOnce(undefined).mockRejectedValue(new Error("no"));
     await open();
-    await press(named("More"));
     await press(named("Copy picture"));
     expect(write).toHaveBeenCalled();
     expect(said()).toBe("Picture copied");
-    await press(named("More"));
     await press(named("Copy picture"));
     expect(said()).toBe("Your browser didn't let Cadenza copy it. Download it instead.");
   });

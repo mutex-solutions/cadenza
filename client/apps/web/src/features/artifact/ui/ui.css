@@ -95,6 +95,21 @@
   padding: 1rem;
   background: rgb(10 10 10 / 32%);
 }
+/* Words about a picture under it: at the end away from the spot, and the picture keeps its colors. */
+.cz-scrim.clear {
+  background: none;
+}
+.cz-scrim.top {
+  place-items: start center;
+}
+.cz-scrim.bottom {
+  place-items: end center;
+}
+.cz-scrim.clear .cz-dialog {
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow-lift);
+}
 .cz-scrim-close {
   position: absolute;
   inset: 0;

@@ -118,14 +118,13 @@ export function ArtifactScreen(props: {
   }, [sync, props.id, unreached, offline]);
 
   const all = useMemo(() => view?.posts ?? [], [view?.posts]);
-  const latest = all[all.length - 1];
   // A new round moves the tabs to it unless another was picked, something is written here, or a picture or page fills the screen.
   const { shown, pick: setRound, newer, showNewer } = useShownPost(view, full.on || !!panel || !!picking || !!comment || !!sheet, place);
   // Where the questions at the top and the page start, to scroll to a question.
   const topAt = useRef(0);
   const pageAt = useRef(0);
   const agent = view ? agentLabel(view.thread.agent) : "the agent";
-  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
+  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === all.at(-1) }, place);
   const toQuestion = useQuestionScroll({ scrollTo: full.scrollTo, topAt, pageAt, giveUp: [pages.giveUp, back.onDrag], jumps: !!pages.nav });
   const guarded = aroundQuestionScroll(toQuestion, { viewer: pages.viewer, onDrag: back.onDrag, onFull: full.set });
   const qs = useQuestions({
@@ -298,6 +297,7 @@ export function ArtifactScreen(props: {
             target={comment}
             post={all.find((p) => p.id === comment?.postId)}
             agent={agent}
+            overPicture={full.on}
             onClose={() => setComment(null)}
             onSent={() => void refresh()}
             onQueue={canCollect ? (at, text, to, files) => keepComment(qs.store, at.postId, { text, spot: at.spot, to, files }) : undefined}

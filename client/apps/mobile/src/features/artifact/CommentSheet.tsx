@@ -48,6 +48,8 @@ export function CommentSheet(props: {
   agent: string;
   /** The version the target is on: it names its parts, and a comment goes to the agent that made it, on your own version to the artifact's. */
   post?: PostView;
+  /** The spot is on a picture that is open under the sheet. */
+  overPicture?: boolean;
   onClose: () => void;
   onSent: () => void;
   /** Keeps it with what waits to be sent, where there is something to send it with; to is the agent you picked. */
@@ -137,6 +139,7 @@ export function CommentSheet(props: {
     <Sheet
       visible={props.target !== null}
       title="Comment"
+      clear={props.overPicture}
       onClose={props.onClose}
       testID="comment-sheet"
       footer={

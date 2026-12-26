@@ -38,6 +38,7 @@ export function CommentDialog({
   agent,
   notify,
   spot,
+  edge,
   onClose,
 }: {
   post: PostView;
@@ -47,6 +48,8 @@ export function CommentDialog({
   notify: Notify;
   /** What it is about, when that was pointed at already; else the dialog lists the parts. */
   spot?: Spot;
+  /** The end of the screen away from that spot, when it is on screen. */
+  edge?: "top" | "bottom";
   onClose: () => void;
 }) {
   const { client } = useServices();
@@ -67,6 +70,7 @@ export function CommentDialog({
     <WriteDialog
       keepAs={keepAs}
       title="Comment"
+      edge={edge}
       about={
         spot ? (
           <p className="cz-hint">On {describeSpot(spot, post)}</p>

@@ -13,11 +13,9 @@ interface Shown {
   on?: boolean;
 }
 
-/** As they stand in the row. */
-const ROW: Act[] = ["download", "send", "comment"];
-/** What goes into the menu first when the row is too narrow. */
-const LEAVES: Act[] = ["download", "send", "comment"];
-const MENU: Act[] = [...ROW, "copy", "background"];
+/** As they stand in the row. The first go into the menu first when it is too narrow. */
+const ROW: Act[] = ["download", "send", "copy", "comment"];
+const MENU: Act[] = [...ROW, "background"];
 
 export class ActionBar {
   readonly el: HTMLElement;
@@ -48,11 +46,15 @@ export class ActionBar {
     this.el = h(doc, "div", { class: "cz-over-acts" }, ...this.buttons.values(), this.more, this.menu);
   }
 
-  /** A button that shows its name beside it on hover and focus. */
+  /** A button that shows its name above it on hover, until it is pressed: what the press did is said there. */
   private sign(what: Act | "more", press: () => void): HTMLButtonElement {
     const hint = h(this.doc, "span", { class: "cz-over-hint", attrs: { "aria-hidden": "true" } });
     const b = h(this.doc, "button", { attrs: { type: "button" } }, icon(this.doc, what), hint);
-    b.addEventListener("click", press);
+    b.addEventListener("click", () => {
+      b.classList.add("cz-used");
+      press();
+    });
+    b.addEventListener("pointerleave", () => b.classList.remove("cz-used"));
     return b;
   }
 
@@ -83,7 +85,7 @@ export class ActionBar {
     const room = wide ? Math.floor((this.el.clientWidth - 16) / wide) : Infinity;
     const extra = [...this.shown].some((act) => !ROW.includes(act));
     const over = row.length + (extra ? 1 : 0) > room ? row.length + 1 - room : 0;
-    const left = LEAVES.filter((act) => row.includes(act)).slice(0, over);
+    const left = row.slice(0, over);
     for (const [act, b] of this.buttons) b.hidden = !row.includes(act) || left.includes(act);
     for (const [act, item] of this.items) item.hidden = !this.shown.has(act) || (row.includes(act) && !left.includes(act));
     this.more.hidden = !extra && !left.length;

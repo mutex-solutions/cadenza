@@ -66,6 +66,8 @@ export class Stage {
   /** Whether the press began on the picture. Later events don't tell: the stage holds the pointer, so they are its own. */
   private onPicture = false;
   private rolling = 0;
+  /** The finger that just left has said a spot. */
+  private said = false;
 
   constructor(el: HTMLElement, on: StageEvents, calm: boolean) {
     this.el = el;
@@ -78,6 +80,8 @@ export class Stage {
     el.addEventListener("click", (e) => this.click(e));
     // Else the browser takes a swipe for a throw of its own, and the next tap only stops that. A video's bar is dragged.
     el.addEventListener("touchmove", (e) => e.cancelable && !this.video && e.preventDefault(), { passive: false });
+    // The window for the words is there already: this tap's click would land beside it, and close it.
+    el.addEventListener("touchend", (e) => this.said && e.preventDefault());
   }
 
   /** Lays a picture of w by h, or a video, on the stage. */
@@ -217,7 +221,7 @@ export class Stage {
 
   private down(e: PointerEvent): void {
     const target = e.target as Element;
-    this.dragged = false;
+    this.dragged = this.said = false;
     this.onPicture = !!this.plate?.contains(target);
     if (e.button > 0 || target.closest("button")) return;
     const p = this.point(e);
@@ -306,8 +310,10 @@ export class Stage {
     const first = way.last[0] ?? { ...p, t: e.timeStamp };
     const ms = Math.max(1, e.timeStamp - first.t);
     const speed = { x: (p.x - first.x) / ms, y: (p.y - first.y) / ms };
-    if (way.how === "mark") this.on.mark(this.area(way.start, p), true);
-    else if (!this.dragged) this.tap(p, e);
+    if (way.how === "mark") {
+      this.said = true;
+      this.on.mark(this.area(way.start, p), true);
+    } else if (!this.dragged) this.tap(p, e);
     else if (way.how === "pan") this.roll(speed.x, speed.y);
     else {
       this.slide(0, 0);

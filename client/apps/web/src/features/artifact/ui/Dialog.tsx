@@ -2,8 +2,21 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { focusables, trapTab, useOpeningClick } from "@cadenza/ui-web";
 import "./ui.css";
 
-/** A centred dialog that scrolls inside itself; Tab stays inside, and focus goes back to where it was on close. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * A centred dialog that scrolls inside itself; Tab stays inside, and focus goes back to where it was on close. At an
+ * edge it leaves what is under it in sight.
+ */
+export function Dialog({
+  title,
+  edge,
+  onClose,
+  children,
+}: {
+  title: string;
+  edge?: "top" | "bottom";
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   const titleId = useId();
@@ -32,7 +45,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   }, []);
 
   return (
-    <div className="cz-scrim">
+    <div className={edge ? `cz-scrim clear ${edge}` : "cz-scrim"}>
       <button type="button" className="cz-scrim-close" tabIndex={-1} aria-hidden="true" onClick={onClose} />
       <div className="cz-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box}>
         <div className="cz-dialog-head">

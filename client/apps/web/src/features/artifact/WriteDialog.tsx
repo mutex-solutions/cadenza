@@ -31,6 +31,7 @@ export function WriteDialog({
   warning,
   disabled = false,
   optional = false,
+  edge,
   parts = [],
   onClose,
   onPress,
@@ -49,6 +50,8 @@ export function WriteDialog({
   disabled?: boolean;
   /** Sends without words too: something else goes with it. */
   optional?: boolean;
+  /** Where it stands when what it is about should stay in sight; else in the middle. */
+  edge?: "top" | "bottom";
   /** The parts of the version the text can point at; a second press on the picked one lets go of it. */
   parts?: PostPart[];
   onClose: () => void;
@@ -103,7 +106,7 @@ export function WriteDialog({
     if (ok) void send.run();
   };
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} edge={edge} onClose={onClose}>
       <form onSubmit={submit} {...attached.takes(send.busy)}>
         {about}
         {parts.length > 0 && (
