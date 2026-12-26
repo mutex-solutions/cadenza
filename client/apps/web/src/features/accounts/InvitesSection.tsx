@@ -30,10 +30,11 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
     );
   }, [client, begin]);
   useEffect(load, [load]);
-  // When they can't be read, the form is there and the server says what is missing.
-  const [signin, setSignin] = useState<SigninSettings | null>(null);
-  useEffect(() => void client.call("signin-settings").then(setSignin, () => undefined), [client]);
-  const noCode = !!signin && (!signin.email_link || (!!signin.sso?.on && !!signin.sso.only));
+  // undefined until they are read; null when they can't be: the form is there then, and the server says what is missing.
+  const [signin, setSignin] = useState<SigninSettings | null>();
+  useEffect(() => void client.call("signin-settings").then(setSignin, () => setSignin(null)), [client]);
+  const ssoOnly = !!signin?.sso?.on && !!signin.sso.only;
+  const canInvite = signin === null || (!!signin?.mail_ready && signin.email_link && !ssoOnly);
   const update = useAction(async (i: Invite, resend: boolean) => {
     setDone("");
     try {
@@ -65,11 +66,19 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
         </h2>
         <div className="set-cells">
           <div className="set-form">
-            {signin && !signin.mail_ready ? (
+            {signin === undefined ? (
+              <p>Loading…</p>
+            ) : signin && !signin.mail_ready ? (
               <EmailSetup />
-            ) : noCode ? (
+            ) : ssoOnly ? (
               <p>
-                Invites need the sign-in method Email code, which is off. Turn it on under{" "}
+                An invite is accepted by email, but everybody signs in with company SSO only. Under{" "}
+                <Link to="/admin/signin">Sign-up and sign-in</Link>, open Company SSO and turn SSO only off
+                {signin?.email_link ? "" : ", then turn Email code on"}. Then invite people here.
+              </p>
+            ) : !canInvite ? (
+              <p>
+                An invite is accepted by email, but the sign-in method Email code is off. Turn it on under{" "}
                 <Link to="/admin/signin">Sign-up and sign-in</Link>, then invite people here.
               </p>
             ) : (
@@ -111,14 +120,17 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
                 {/* An admin's invite is the owner's to resend or cancel (as an admin's account is). */}
                 {(owner || i.role !== "admin") && (
                   <span className="set-actions">
-                    <Button
-                      variant="link"
-                      disabled={update.busy}
-                      onClick={() => void update.run(i, true)}
-                      aria-label={`Resend the invite to ${i.email}`}
-                    >
-                      Resend
-                    </Button>
+                    {/* Resending ends the old invite first, so it is offered only when a new one can be made. */}
+                    {canInvite && (
+                      <Button
+                        variant="link"
+                        disabled={update.busy}
+                        onClick={() => void update.run(i, true)}
+                        aria-label={`Resend the invite to ${i.email}`}
+                      >
+                        Resend
+                      </Button>
+                    )}
                     <Button
                       variant="link-danger"
                       disabled={update.busy}
