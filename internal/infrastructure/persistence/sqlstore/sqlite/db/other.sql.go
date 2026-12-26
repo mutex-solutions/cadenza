@@ -483,6 +483,24 @@ func (q *Queries) GrantUpload(ctx context.Context, arg GrantUploadParams) error 
 	return err
 }
 
+const grantedBytes = `-- name: GrantedBytes :one
+SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) AS bytes FROM upload_grants
+WHERE owner_id = ?1 AND created_at >= ?2
+`
+
+type GrantedBytesParams struct {
+	OwnerID string
+	Since   int64
+}
+
+// The size of every upload handed out since and not used up.
+func (q *Queries) GrantedBytes(ctx context.Context, arg GrantedBytesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, grantedBytes, arg.OwnerID, arg.Since)
+	var bytes int64
+	err := row.Scan(&bytes)
+	return bytes, err
+}
+
 const lastFailedNotificationForDevice = `-- name: LastFailedNotificationForDevice :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = ?1 AND device_id = ?2 AND kind = ?3 AND status = 'failed'

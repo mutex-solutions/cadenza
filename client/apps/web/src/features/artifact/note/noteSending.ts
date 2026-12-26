@@ -86,7 +86,7 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
       if (say && isRefused(e) && !named.has(editorOf(editor))) {
         named.add(editorOf(editor));
         const { kept } = unsentNote<KeptNote>(scope, editor)?.entry ?? entry;
-        say(unsavedWords.refused(kept.text.title, isNew(kept)));
+        say(unsavedWords.refused(kept.text.title, isNew(kept), e));
       }
     } finally {
       release();

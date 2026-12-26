@@ -151,6 +151,10 @@ func sourceAddress(raw string) (string, error) {
 }
 
 func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, source string) (string, error) {
+	// Both before any of its files is stored, which would use up storage.
+	if err := s.d.Library.RoomForArtifact(ctx, owner); err != nil {
+		return "", err
+	}
 	if err := s.charge(ctx, owner, f); err != nil {
 		return "", err
 	}

@@ -227,7 +227,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			err = checkPersonGuard(e.Guard, p)
 		}
 		if err == nil {
-			err = a.agentLimit(e, r, p)
+			err = a.agentLimit(r, p)
 		}
 		if err == nil {
 			err = a.accountLimit(e, p)
@@ -258,8 +258,8 @@ func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
 
 // agentLimit counts an agent session's write against its minute: an agent
 // stuck in a loop must not fill the library.
-func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Principal) error {
-	if !e.Agent || r.Method != http.MethodPost || p.Role != accessdomain.RoleSession {
+func (a *API) agentLimit(r *http.Request, p *accessdomain.Principal) error {
+	if r.Method != http.MethodPost || p == nil || p.Role != accessdomain.RoleSession {
 		return nil
 	}
 	return a.AllowAgentWrite(p.SessionID)

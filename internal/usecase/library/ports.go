@@ -31,6 +31,9 @@ type Repo interface {
 	UpdateThread(ctx context.Context, t *Thread) error
 	// CountThreads is how many artifacts the owner has, for the quota.
 	CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error)
+	// CountThreadsAndDrafts adds the drafts that have no canvas yet, both
+	// counted at one moment.
+	CountThreadsAndDrafts(ctx context.Context, owner kernel.OwnerID) (int64, error)
 	// LatestOpenThread is the session's most recently updated open thread.
 	LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*Thread, error)
 	GetThreadRow(ctx context.Context, owner kernel.OwnerID, id string) (*ThreadRow, error)

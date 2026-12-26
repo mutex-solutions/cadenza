@@ -24,6 +24,11 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	if err := in.check(); err != nil {
 		return DraftOutput{}, err
 	}
+	if in.begins() && len(in.Files) > 0 {
+		if err := s.roomUnlessMade(ctx, owner, func() error { return begunBefore(ctx, s.store, owner, in.NewID) }); err != nil {
+			return DraftOutput{}, err
+		}
+	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return DraftOutput{}, err
 	}
@@ -122,16 +127,21 @@ func draftBefore(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInpu
 // goLive checks a save that makes d a draft the server keeps. On a canvas
 // its text must have been made from the latest version, or keeping it would
 // cover one its writer has not seen. A draft from before, of no canvas yet,
-// stays for the owner only once it becomes one.
-func goLive(t *Thread, d *Draft, in DraftInput) error {
+// stays for the owner only once it becomes one; without a place for that
+// canvas it stays a private draft, whose words are saved all the same.
+func (s *Service) goLive(ctx context.Context, r Repo, t *Thread, d *Draft, in DraftInput) (bool, error) {
 	if t == nil {
+		err := s.checkPlace(ctx, r, d.Owner)
+		if kernel.Is(err, kernel.KindForbidden) {
+			return false, nil
+		}
 		d.OnlyOwner = true
-		return nil
+		return true, err
 	}
 	if in.BaseVersion != t.Version() {
-		return notFromLatest(t, in.BaseVersion)
+		return false, notFromLatest(t, in.BaseVersion)
 	}
-	return nil
+	return true, nil
 }
 
 func notFromLatest(t *Thread, base int) error {
@@ -217,10 +227,20 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 
 // startDraft is a save that begins a draft, of canvas artifactID or of none.
 func (s *Service) startDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, artifactID string, now time.Time) (draftSave, error) {
-	if artifactID == "" {
-		// Refused here, before there is text to lose: a note that was begun is
-		// always kept, by its owner or by the server.
-		if err := s.checkNoteQuota(ctx, r, owner); err != nil {
+	if in.NewID != "" {
+		// Before the limits, which an earlier try of the same save may have filled.
+		switch err := begunBefore(ctx, r, owner, in.NewID); {
+		case err == nil:
+			return draftSave{}, draftMovedOn()
+		case !kernel.Is(err, kernel.KindNotFound):
+			return draftSave{}, err
+		}
+	}
+	// Refused only as it begins, before there is text to lose. The save of an
+	// older app whose draft or canvas is gone keeps its words as a private
+	// draft, also over the limit: publishing that needs a place (checkPlace).
+	if artifactID == "" && (in.begins() || in.Live) {
+		if err := s.checkQuota(ctx, r, owner); err != nil {
 			return draftSave{}, err
 		}
 	}
@@ -229,29 +249,25 @@ func (s *Service) startDraft(ctx context.Context, r Repo, owner kernel.OwnerID, 
 		return draftSave{}, err
 	}
 	if in.NewID != "" {
-		if err := d.nameAs(ctx, r, in.NewID); err != nil {
-			return draftSave{}, err
-		}
+		// Random, not 1: should the id come again after its draft was
+		// discarded, an editor of the first one must not match the second.
+		d.ID, d.Revision = in.NewID, kernel.RandomStart()
 	}
 	d.ClientID, d.ClientName, d.BaseVersion = in.ClientID, in.ClientName, in.BaseVersion
 	d.Live, d.OnlyOwner = in.Live, in.Live && in.OnlyYou && artifactID == ""
 	return draftSave{draft: d, created: true}, nil
 }
 
-// nameAs gives a new draft the id its editor made up. The id is taken when an
-// earlier try of the same save arrived: that draft is left as it is, and the
-// editor reads it before it goes on.
-func (d *Draft) nameAs(ctx context.Context, r Repo, id string) error {
-	switch _, err := r.GetDraft(ctx, d.Owner, id); {
-	case err == nil:
-		return draftMovedOn()
-	case !kernel.Is(err, kernel.KindNotFound):
-		return err
-	}
-	// Random, not 1: should the id come again after its draft was
-	// discarded, an editor of the first one must not match the second.
-	d.ID, d.Revision = id, kernel.RandomStart()
-	return nil
+// begins reports whether the save starts a new note: it names no draft and no
+// canvas to go on from.
+func (in DraftInput) begins() bool { return in.ID == "" && in.ArtifactID == "" }
+
+// begunBefore is NotFound unless an earlier try of the same save arrived: then
+// the draft has the id its editor made up. It is left as it is, and the editor
+// reads it before it goes on.
+func begunBefore(ctx context.Context, r Repo, owner kernel.OwnerID, id string) error {
+	_, err := r.GetDraft(ctx, owner, id)
+	return err
 }
 
 // canvasDraft finds the existing draft or takes the title for a new one
@@ -337,7 +353,7 @@ func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID
 		return draftSave{}, movedOn(d)
 	}
 	if in.Live && !d.Live {
-		if err := goLive(t, d, in); err != nil {
+		if in.Live, err = s.goLive(ctx, r, t, d, in); err != nil {
 			return draftSave{}, err
 		}
 	}

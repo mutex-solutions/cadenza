@@ -124,6 +124,19 @@ func (q *Queries) CloseArtifactRequests(ctx context.Context, arg CloseArtifactRe
 	return err
 }
 
+const countArtifactsAndDrafts = `-- name: CountArtifactsAndDrafts :one
+SELECT CAST((SELECT COUNT(*) FROM threads t WHERE t.owner_id = ?1)
+  + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = ?1 AND d.artifact_id = '') AS BIGINT) AS n
+`
+
+// The artifacts and the drafts that will become one, counted at one moment.
+func (q *Queries) CountArtifactsAndDrafts(ctx context.Context, ownerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countArtifactsAndDrafts, ownerID)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
 const countDeletedArtifact = `-- name: CountDeletedArtifact :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM deleted_artifacts WHERE owner_id = ?1 AND artifact_id = ?2
 `

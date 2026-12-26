@@ -99,6 +99,18 @@ func (m *memRepo) UnfinishedBytes(_ context.Context, owner kernel.OwnerID, since
 	return n, nil
 }
 
+func (m *memRepo) GrantedBytes(_ context.Context, owner kernel.OwnerID, since time.Time) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, g := range m.grants {
+		if strings.HasPrefix(g.key, string(owner)) && !g.at.Before(since) {
+			n += g.Size
+		}
+	}
+	return n, nil
+}
+
 func (m *memRepo) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -477,7 +489,7 @@ func TestQuotaIsCheckedAgainWhenConfirming(t *testing.T) {
 	s.UseQuota(q)
 	refs := make([]media.FileRef, 5)
 	for i := range refs {
-		refs[i] = ref(strings.Repeat(string(rune('a'+i)), 64), 1<<20)
+		refs[i] = ref(strings.Repeat("abcdef"[i:i+1], 64), 1<<20)
 		if _, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{refs[i]}); err != nil {
 			t.Fatalf("prepare %d: %v", i, err)
 		}
@@ -781,7 +793,7 @@ func TestUploadsNeverFinishedAreLimited(t *testing.T) {
 	const mb = 1 << 20
 	s.UseQuota(&quotaRepo{repo: repo, max: 500 * mb})
 	video := func(i int) media.FileRef {
-		return media.FileRef{SHA256: strings.Repeat(string(rune('a'+i)), 64), Size: 500 * mb, Type: "video/mp4", Name: "v.mp4"}
+		return media.FileRef{SHA256: strings.Repeat("abcdef"[i:i+1], 64), Size: 500 * mb, Type: "video/mp4", Name: "v.mp4"}
 	}
 	ask := func(i int) error {
 		_, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{video(i)})

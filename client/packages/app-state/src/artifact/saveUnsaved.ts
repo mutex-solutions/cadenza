@@ -1,6 +1,6 @@
 // Saves canvas text whose editor is closed: when the app starts, when the connection is back, and after pauses. It
 // only ever saves a private draft. Text that met another one waits for the person, who chooses in the editor.
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import { canSaveLater } from "./drafts.ts";
 import { DraftConflict } from "./draftTexts.ts";
 import { SaveAgain, type Connection } from "./saveAgain.ts";
@@ -27,8 +27,11 @@ export const unsavedWords = {
       ? "Draft not saved yet. It's kept here and saves itself when the connection is back."
       : "Draft not saved — open the canvas again to retry.",
   saved: (title: string, moved: boolean) => `${named(title)} is saved now${moved ? ", as a new draft" : ""}.`,
-  refused: (title: string, isNew: boolean) =>
-    `${named(title)} is not saved: the server refused it. Open ${isNew ? "New canvas" : "it"} to change it.`,
+  /** A limit of the account, or of the server, doesn't go away by changing the text: the server's own words say more. */
+  refused: (title: string, isNew: boolean, e: unknown) =>
+    e instanceof ApiError && e.status === 403
+      ? `${named(title)} is not saved. ${e.message}`
+      : `${named(title)} is not saved: the server refused it. Open ${isNew ? "New canvas" : "it"} to change it.`,
   choose: (title: string) => `${named(title)} was also changed somewhere else. Open it to choose which text to keep.`,
 } as const;
 
@@ -71,7 +74,7 @@ export function saveUnsaved(o: Options): () => void {
       } else if (isRefused(e) && !k.draft.error && !asked.has(k.slot)) {
         // With an error, the editor said it as it closed.
         asked.add(k.slot);
-        o.say(unsavedWords.refused(content.title, k.key === "new"));
+        o.say(unsavedWords.refused(content.title, k.key === "new", e));
       }
       return e;
     } finally {

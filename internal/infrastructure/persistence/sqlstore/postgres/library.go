@@ -81,6 +81,11 @@ func (r *repo) CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, e
 	return n, wrap(err, "count threads")
 }
 
+func (r *repo) CountThreadsAndDrafts(ctx context.Context, owner kernel.OwnerID) (int64, error) {
+	n, err := r.q.CountArtifactsAndDrafts(ctx, string(owner))
+	return n, wrap(err, "count threads and drafts")
+}
+
 func (r *repo) LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*library.Thread, error) {
 	t, err := r.q.LatestOpenThread(ctx, db.LatestOpenThreadParams{OwnerID: string(owner), SessionID: sessionID})
 	if err := notFound(err, "artifact"); err != nil {

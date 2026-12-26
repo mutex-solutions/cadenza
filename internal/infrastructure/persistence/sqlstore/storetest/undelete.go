@@ -38,6 +38,8 @@ func undeleteTests() map[string]func(*testing.T, Store) {
 		"UndeleteDismissRace":  testUndeleteDismissRace,
 		"UndeleteTwiceRace":    testUndeleteTwiceRace,
 		"UndeleteQuotaRace":    testUndeleteQuotaRace,
+		"UploadRetryQuotaRace": testUploadRetryQuotaRace,
+		"NoteQuotaRace":        testNoteQuotaRace,
 		"UndeleteSharedRace":   testUndeleteSharedRace,
 		"UndeleteSaveRace":     testUndeleteSaveRace,
 	}
@@ -386,8 +388,9 @@ func testUndeleteLimits(t *testing.T, s Store) {
 	for i := range library.MaxDrafts {
 		must(t, s.Library().CreateDraft(ctx, &library.Draft{ID: fmt.Sprintf("d_%d", i), Owner: owner, CreatedAt: t0, UpdatedAt: t0}))
 	}
-	// The canvas's draft doesn't count to the limit on drafts.
-	must(t, lib.Restore(ctx, owner, c.ID))
+	// The canvas's draft doesn't count to the limit on drafts. The other
+	// drafts will be artifacts, so the limit on those needs room for them.
+	must(t, limited(s, library.MaxDrafts+1).Restore(ctx, owner, c.ID))
 	_, err = s.Library().ArtifactDraft(ctx, owner, c.ID)
 	must(t, err)
 }

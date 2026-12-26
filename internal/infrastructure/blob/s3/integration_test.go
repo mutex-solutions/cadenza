@@ -65,6 +65,9 @@ func TestRealStore(t *testing.T) {
 			t.Fatalf("store accepted bytes with the wrong hash (status %d)", code)
 		}
 	}
+	if code := do(append(bytes.Clone(data), 'x')); code != http.StatusForbidden {
+		t.Fatalf("store took more bytes than the upload was signed for (status %d)", code)
+	}
 	if code := do(data); code != http.StatusOK {
 		t.Fatalf("PUT = %d", code)
 	}

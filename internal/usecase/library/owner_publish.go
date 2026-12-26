@@ -43,6 +43,9 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	if err != nil {
 		return PublishOutput{}, err
 	}
+	if err := s.roomUnlessMade(ctx, owner, func() error { return uploadedBefore(ctx, s.store, owner, in.RetryID) }); err != nil {
+		return PublishOutput{}, err
+	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return PublishOutput{}, err
 	}
@@ -95,6 +98,11 @@ func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutpu
 	var out PublishOutput
 	attemptedInsert := false
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		// Before the look for an earlier try: one at the same moment may take
+		// the last place, and this one then returns its result.
+		if err := r.LockOwner(ctx, a.owner); err != nil {
+			return err
+		}
 		prev, found, err := replay(ctx, r, a.owner, a.retryID)
 		if found || err != nil {
 			out = prev
@@ -103,7 +111,7 @@ func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutpu
 			}
 			return checkReplayAudience(ctx, r, a.owner, prev.ArtifactID, a.retryID, a.aud)
 		}
-		if err := s.roomForUpload(ctx, r, a.owner); err != nil {
+		if err := s.checkQuota(ctx, r, a.owner); err != nil {
 			return err
 		}
 		attemptedInsert = true
@@ -113,15 +121,6 @@ func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutpu
 		return s.applyUploadAudience(ctx, r, rec, a.t, a.aud)
 	})
 	return out, attemptedInsert, err
-}
-
-// roomForUpload refuses an upload over the account's artifact limit. It takes
-// the account's lock, so it comes before every other lock of the transaction.
-func (s *Service) roomForUpload(ctx context.Context, r Repo, owner kernel.OwnerID) error {
-	if err := r.LockOwner(ctx, owner); err != nil {
-		return err
-	}
-	return s.checkQuota(ctx, r, owner)
 }
 
 // checkReplayAudience refuses a retry that asks for a different audience
@@ -238,6 +237,12 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 // caller saw it, base the version the app made it from, 0 when it doesn't say.
 func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOutput, error) {
 	if !read.Live {
+		if read.ArtifactID == "" {
+			// It isn't kept because there is no place for it (updatedDraft).
+			if err := s.checkPlace(ctx, s.store, read.Owner); err != nil {
+				return PublishOutput{}, err
+			}
+		}
 		return PublishOutput{}, kernel.Invalid("draft %s is not kept by the server", read.ID).
 			WithFix("save it with live first, or publish without keep")
 	}
@@ -278,12 +283,17 @@ func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOu
 // transaction that the draft is still the one that was read and rendered
 // before it: a save in between fails the publish rather than publishing
 // text that differs from the draft. So does a version the text was not made
-// from; base is what the app says about that (unseen).
+// from; base is what the app says about that (unseen). A new canvas needs a
+// place under the artifact limit.
 func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int, now time.Time) (*Thread, bool, error) {
 	// Take the thread lock before the draft lock, as save and delete do, so
 	// publishing a canvas draft cannot deadlock with either.
 	var t *Thread
-	if read.ArtifactID != "" {
+	if read.ArtifactID == "" {
+		if err := r.LockOwner(ctx, read.Owner); err != nil {
+			return nil, false, err
+		}
+	} else {
 		var err error
 		if t, err = r.GetThreadForUpdate(ctx, read.Owner, read.ArtifactID); err != nil {
 			return nil, false, err
@@ -299,6 +309,9 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int
 	}
 	if t != nil {
 		return t, false, unseen(ctx, r, t, d, base)
+	}
+	if err := s.checkPlace(ctx, r, d.Owner); err != nil {
+		return nil, false, err
 	}
 	if t, err = NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now); err != nil {
 		return nil, false, err

@@ -37,8 +37,9 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 			return err
 		})
 	})
-	if kernel.Is(err, kernel.KindConflict) {
-		// A concurrent retry with the same retry id won the unique index.
+	if kernel.Is(err, kernel.KindConflict) || kernel.Is(err, kernel.KindForbidden) {
+		// A concurrent retry with the same retry id won the unique index, or
+		// took the account's last place.
 		if prev, gerr := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
 			return s.showOutput(ctx, a, prev, in.Title)
 		}
@@ -63,6 +64,15 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	}
 	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
 		return nil, err
+	}
+	if in.ThreadID == "" && len(c.refs) > 0 {
+		made := func() error {
+			_, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID)
+			return err
+		}
+		if err := s.roomUnlessMade(ctx, a.Owner, made); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
 		return nil, err

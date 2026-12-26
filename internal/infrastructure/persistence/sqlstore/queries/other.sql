@@ -71,6 +71,11 @@ SELECT CAST(COALESCE(SUM(u.size), 0) AS BIGINT) AS bytes FROM (
   GROUP BY g.sha256
 ) u;
 
+-- name: GrantedBytes :one
+-- The size of every upload handed out since and not used up.
+SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) AS bytes FROM upload_grants
+WHERE owner_id = sqlc.arg(owner_id) AND created_at >= sqlc.arg(since);
+
 -- name: ConsumeUploadGrant :exec
 DELETE FROM upload_grants
 WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND upload_id = sqlc.arg(upload_id);

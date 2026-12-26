@@ -39,28 +39,15 @@ func newAttempts(clock kernel.Clock) *attempts {
 	return &attempts{clock: clock, seen: map[string]window{}, failed: map[string]failure{}, known: map[string]time.Time{}}
 }
 
-// over reports whether key has reached limit in the current window.
-func (a *attempts) over(key string, limit int) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	w := a.current(key)
-	return w.n >= limit
-}
-
-// add counts one event for key. Windows are kept in the order they started,
+// countIn counts one event for key and returns its window. Windows are kept in the order they started,
 // so expired ones are dropped from the front and, when the table is full of
 // live ones, the oldest window that counted a single event goes (then the
 // oldest of all): a flood of made-up keys, one event each, churns among
-// itself and leaves the counts of keys that are really being tried. Each add
+// itself and leaves the counts of keys that are really being tried. Each call
 // costs O(1) on average, never a scan of the whole table, and new keys are
 // always counted, so a flood cannot make new limits fail open.
-func (a *attempts) add(key string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.addLocked(key)
-}
-
-func (a *attempts) addLocked(key string) {
+// Callers hold mu.
+func (a *attempts) countIn(key string) window {
 	now := a.clock.Now()
 	a.dropExpired(now)
 	if _, exists := a.seen[key]; !exists && len(a.seen) >= maxTracked {
@@ -82,29 +69,31 @@ func (a *attempts) addLocked(key string) {
 	if len(a.single) > 2*maxTracked {
 		a.single = slices.DeleteFunc(a.single, a.notSingle)
 	}
+	return w
 }
 
-// take counts one event for key and reports whether it is within limit;
-// one past the limit is counted too, and refused. Checking and counting at
-// once is what stops a burst of requests from all passing the check.
-func (a *attempts) take(key string, limit int) bool {
+// take counts one event for key and reports whether it is within limit; one
+// past the limit is refused and not counted. Checking and counting at once is
+// what stops a burst of requests from all passing the check. refund gives the
+// event back, for a try that turned out right.
+func (a *attempts) take(key string, limit int) (refund func(), ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.current(key).n >= limit {
-		return false
+		return nil, false
 	}
-	a.addLocked(key)
-	return true
+	start := a.countIn(key).start
+	return func() { a.giveBack(stamp{key: key, start: start}) }, true
 }
 
-// refund gives back one event taken in key's current window, for a try that
-// turned out right.
-func (a *attempts) refund(key string) {
+// giveBack takes one event off the window it was counted in. Once that window
+// is over there is nothing to give back: a newer one counts other events.
+func (a *attempts) giveBack(s stamp) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if w, ok := a.seen[key]; ok && w.n > 0 && a.clock.Now().Sub(w.start) < attemptWindow {
+	if w := a.seen[s.key]; !a.stale(s) && w.n > 0 {
 		w.n--
-		a.seen[key] = w
+		a.seen[s.key] = w
 	}
 }
 

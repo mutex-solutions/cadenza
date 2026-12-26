@@ -1,13 +1,16 @@
 package mcphttp_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // An agent that writes in a loop is stopped over MCP as over the HTTP API: each
@@ -49,5 +52,22 @@ func TestWritesOverMCPAreCounted(t *testing.T) {
 	}
 	if out, failed := call(t, cs, "list", map[string]any{}); failed {
 		t.Fatalf("reading was limited: %s", out)
+	}
+}
+
+// Opening what the agent can't read asks for access, which is a write.
+func TestAskingForAccessOverMCPIsCounted(t *testing.T) {
+	e, srv, key := setupDeps(t, func(_ *testkit.Env, d *mcphttp.Deps) {
+		d.AllowWrite = func(string) error { return kernel.RateLimited(40 * time.Second) }
+	})
+	_, author := e.Session(t, e.Machine(t, "vm0"), "author")
+	ref := e.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
+	show, err := e.Library.Show(context.Background(), author, library.ShowInput{Title: "Checkout", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, failed := call(t, connect(t, srv.URL, key), "open", map[string]any{"artifact": show.ThreadID, "reason": "style"})
+	if !failed || !strings.Contains(out, "try again in 40 s") {
+		t.Fatalf("asking for access over the limit: %s", out)
 	}
 }

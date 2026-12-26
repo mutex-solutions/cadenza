@@ -317,12 +317,13 @@ func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, erro
 // PairApprove is the owner accepting a code typed into the app.
 func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (PairApproveOutput, error) {
 	code = accessdomain.NormalizeCode(code)
-	if err := s.takeGuess(owner); err != nil {
+	guessed, err := s.takeGuess(owner)
+	if err != nil {
 		return PairApproveOutput{}, err
 	}
 	var out PairApproveOutput
 	batch := s.pub.Batch()
-	err := eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
+	err = eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		p, err := r.GetPendingPairingByCode(ctx, code)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.NotFound("no pending pairing with code %s", code).WithFix("check the code shown by `cadenza login`; codes last 10 minutes")
@@ -357,7 +358,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		out = PairApproveOutput{MachineID: m.ID, Name: m.Name}
 		return nil
 	})
-	return out, s.guessed(owner, err)
+	return out, guessed(err)
 }
 
 // PairPoll is the CLI checking on its pairing. The machine key is returned on

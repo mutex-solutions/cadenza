@@ -33,16 +33,27 @@ func TestAVersionIsRefusedOverTextThatArrivedMeanwhile(t *testing.T) {
 // attachedRepo has a draft that got its canvas since it was read.
 type attachedRepo struct{ Repo }
 
+func (attachedRepo) LockOwner(context.Context, kernel.OwnerID) error { return nil }
+
+// CountThreads is the limit's: the account is full.
+func (attachedRepo) CountThreads(context.Context, kernel.OwnerID) (int64, error) { return 1, nil }
+
 func (attachedRepo) GetDraftForUpdate(_ context.Context, owner kernel.OwnerID, id string) (*Draft, error) {
 	return &Draft{ID: id, Owner: owner, ArtifactID: "t_first", Title: "Plan", Live: true, Revision: 1, KeptRevision: 1}, nil
 }
 
 // The server keeps a new canvas between an older app's Publish reading the
-// draft and storing it: that would make a second canvas of the same text.
+// draft and storing it: that would make a second canvas of the same text. It
+// reads so also when that canvas took the account's last place.
 func TestPublishRefusesADraftThatGotItsCanvasMeanwhile(t *testing.T) {
 	read := &Draft{ID: "d_1", Owner: "o", Title: "Plan", Live: true, Revision: 1}
-	_, created, err := (&Service{}).draftCanvas(context.Background(), attachedRepo{}, read, 0, time.Unix(1, 0))
+	_, created, err := (&Service{quota: oneArtifact{}}).draftCanvas(context.Background(), attachedRepo{}, read, 0, time.Unix(1, 0))
 	if created || !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a second canvas: %v, error %v", created, err)
 	}
 }
+
+// oneArtifact is a limit of one artifact.
+type oneArtifact struct{}
+
+func (oneArtifact) ArtifactLimit(kernel.OwnerID) int64 { return 1 }

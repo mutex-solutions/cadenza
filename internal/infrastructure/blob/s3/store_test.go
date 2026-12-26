@@ -16,6 +16,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 func shaHex(b []byte) string {
@@ -85,7 +86,7 @@ func TestPresignPutSignsChecksumAndType(t *testing.T) {
 	}
 	q := u.Query()
 	signed := q.Get("X-Amz-SignedHeaders")
-	for _, h := range []string{"content-type", "host", "x-amz-checksum-sha256", "x-amz-meta-upload-id"} {
+	for _, h := range []string{"content-length", "content-type", "host", "x-amz-checksum-sha256", "x-amz-meta-upload-id"} {
 		if !strings.Contains(signed, h) {
 			t.Errorf("signed headers %q missing %s", signed, h)
 		}
@@ -296,7 +297,7 @@ func TestEndToEnd(t *testing.T) {
 	if code, msg := put(data, wrongType); code != http.StatusForbidden || !strings.Contains(msg, "SignatureDoesNotMatch") {
 		t.Errorf("PUT with changed type = %d %s, want signature mismatch", code, msg)
 	}
-	if code, msg := put([]byte("other bytes"), up.Headers); code != http.StatusBadRequest {
+	if code, msg := put(bytes.Repeat([]byte("x"), len(data)), up.Headers); code != http.StatusBadRequest {
 		t.Errorf("PUT wrong bytes = %d %s, want 400", code, msg)
 	}
 	changedMeta := map[string]string{}
@@ -350,5 +351,39 @@ func TestCheck(t *testing.T) {
 	fake.heads["/"+testBucket] = http.StatusForbidden
 	if err := s.Check(context.Background()); !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("a bucket that refuses must fail: %v", err)
+	}
+}
+
+// Without a signed checksum nothing but the signed length says how large an
+// upload is; the account's limits were checked for that size.
+func TestAnUploadHasTheSizeItWasSignedFor(t *testing.T) {
+	srv := httptest.NewServer(newFakeS3(t))
+	defer srv.Close()
+	cfg := testConfig(srv.URL)
+	cfg.ChecksumMode = ChecksumNone
+	s := newStore(t, cfg)
+	data := []byte("seven b")
+	ref := media.FileRef{SHA256: shaHex(data), Size: int64(len(data)), Type: media.TypeWebP, Name: "a.webp"}
+	for name, sign := range map[string]func(context.Context, string, media.FileRef, time.Duration) (files.Upload, error){
+		"the file's key": s.PresignPut, "a spare key": s.PresignStagedPut,
+	} {
+		up, err := sign(context.Background(), "u_1", ref, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for body, want := range map[string]int{"seven b": http.StatusOK, "seven bytes and more": http.StatusForbidden} {
+			req, _ := http.NewRequest(up.Method, up.URL, strings.NewReader(body))
+			for k, v := range up.Headers {
+				req.Header.Set(k, v)
+			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != want {
+				t.Errorf("%s: %d bytes signed for %d: %d, want %d", name, len(body), ref.Size, res.StatusCode, want)
+			}
+		}
 	}
 }
