@@ -32,7 +32,8 @@ function Card({ item, questions, agent, access, posts, notify, viewsOnly }: Omit
   if (viewsOnly && (state === "open" || state === "waiting")) return <ReadCard q={q} posts={posts} />;
   if (state === "open") {
     const first = questions.asked.find((a) => a.state === "open");
-    return <AskCard q={q} {...asker} notify={notify} canQueue={questions.canQueue} explain={first?.q.id === q.id} />;
+    const singleFile = questions.asked.length === 1 && item.at && !item.at.block;
+    return <AskCard q={q} {...asker} notify={notify} canQueue={questions.canQueue} explain={!singleFile && first?.q.id === q.id} />;
   }
   if (state === "waiting") return <WaitingCard q={q} />;
   if (state === "withdrawn") return <WithdrawnCard q={q} agent={asker.agent} />;

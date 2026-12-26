@@ -17,7 +17,7 @@ function lazyBlock(ctx: Ctx, cls: string, source: string, what: string, draw: (c
   const d = ctx.doc;
   const pre = h(d, "pre", { class: "cz-source", text: source });
   const canvas = h(d, "div", { class: `${cls}-canvas` });
-  const note = h(d, "p", { class: "cz-note", text: `Drawing ${what}…`, attrs: { role: "status" } });
+  const note = h(d, "p", { class: "cz-note", text: `Drawing ${what}…`, attrs: { lang: "en", role: "status" } });
   const el = h(d, "div", { class: cls }, canvas, note, pre);
   whenVisible(ctx, el, () => {
     draw(canvas).then(

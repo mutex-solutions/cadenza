@@ -12,11 +12,13 @@ const opened: HTMLElement[] = [];
  */
 export function Dialog({
   title,
+  shortTitle,
   edge,
   onClose,
   children,
 }: {
   title: string;
+  shortTitle?: string;
   edge?: "top" | "bottom";
   onClose: () => void;
   children: ReactNode;
@@ -24,6 +26,19 @@ export function Dialog({
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   const titleId = useId();
+  // Keep the full accessible name when the two-line limit would cut the page name off.
+  const fitTitle = (heading: HTMLHeadingElement | null) => {
+    if (!heading || !shortTitle || shortTitle === title) return;
+    const fit = () => {
+      heading.textContent = title;
+      if (heading.scrollHeight > heading.clientHeight) heading.textContent = shortTitle;
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined" || !heading.parentElement) return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(heading.parentElement);
+    return () => observer.disconnect();
+  };
   useOpeningClick();
 
   useEffect(() => {
@@ -56,7 +71,9 @@ export function Dialog({
       <button type="button" className="cz-scrim-close" tabIndex={-1} aria-hidden="true" onClick={onClose} />
       <div className="cz-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box}>
         <div className="cz-dialog-head">
-          <h2 id={titleId}>{title}</h2>
+          <h2 id={titleId} ref={fitTitle} aria-label={shortTitle ? title : undefined}>
+            {title}
+          </h2>
           <button type="button" className="cz-icon-btn" aria-label="Close" onClick={onClose}>
             ×
           </button>

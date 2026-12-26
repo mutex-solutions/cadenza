@@ -635,7 +635,8 @@ func (q *Queries) LastNotificationForThread(ctx context.Context, arg LastNotific
 }
 
 const latestEventSeq = `-- name: LatestEventSeq :one
-SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events WHERE owner_id = ?1
+SELECT CAST(COALESCE(MAX(seq), (SELECT CAST(value AS BIGINT) FROM settings WHERE key = 'pruned:' || CAST(?1 AS TEXT)),
+  0) AS BIGINT) AS latest FROM events WHERE owner_id = ?1
 `
 
 func (q *Queries) LatestEventSeq(ctx context.Context, ownerID string) (int64, error) {
@@ -953,7 +954,10 @@ func (q *Queries) MarkDeviceReached(ctx context.Context, arg MarkDeviceReachedPa
 }
 
 const maxEventSeq = `-- name: MaxEventSeq :one
-SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events
+SELECT CAST(COALESCE(MAX(n), 0) AS BIGINT) AS latest FROM (
+  SELECT MAX(seq) AS n FROM events
+  UNION ALL SELECT MAX(CAST(value AS BIGINT)) AS n FROM settings WHERE key LIKE 'pruned:%'
+) AS cursors
 `
 
 func (q *Queries) MaxEventSeq(ctx context.Context) (int64, error) {
@@ -964,9 +968,12 @@ func (q *Queries) MaxEventSeq(ctx context.Context) (int64, error) {
 }
 
 const oldestEventSeq = `-- name: OldestEventSeq :one
-SELECT CAST(COALESCE(MIN(seq), 0) AS BIGINT) AS oldest FROM events WHERE owner_id = ?1
+SELECT CAST(COALESCE((SELECT CAST(value AS BIGINT) + 1 FROM settings WHERE key = 'pruned:' || CAST(?1 AS TEXT)),
+  MIN(seq), 0) AS BIGINT) AS oldest FROM events WHERE owner_id = ?1
 `
 
+// After expiry, the first number we can replay is just past the last
+// expired change, even when the account has no events left.
 func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, oldestEventSeq, ownerID)
 	var oldest int64
@@ -1003,6 +1010,17 @@ func (q *Queries) RecordUpload(ctx context.Context, arg RecordUploadParams) erro
 		arg.SessionID,
 		arg.CreatedAt,
 	)
+	return err
+}
+
+const rememberExpiredEvents = `-- name: RememberExpiredEvents :exec
+INSERT INTO settings (key, value)
+SELECT 'pruned:' || owner_id, CAST(MAX(seq) AS TEXT) FROM events WHERE at < ?1 GROUP BY owner_id
+ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(settings.value AS BIGINT) < CAST(excluded.value AS BIGINT)
+`
+
+func (q *Queries) RememberExpiredEvents(ctx context.Context, before int64) error {
+	_, err := q.db.ExecContext(ctx, rememberExpiredEvents, before)
 	return err
 }
 

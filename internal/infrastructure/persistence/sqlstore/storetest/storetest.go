@@ -46,7 +46,7 @@ type Store interface {
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	groups := []func() map[string]func(*testing.T, Store){
-		storeTests, jointEditTests, filePurgeTests, copyPurgeTests,
+		storeTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
 		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, sharingTests, clientTests,
@@ -125,11 +125,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"PickUpTakeBack":         testPickUpAndTakeBack,
 		"ReviewsAndReads":        testReviewsAndReads,
 		"QuestionsAreNoVersions": testQuestionsAreNoVersions,
-		"Accounts":               testAccounts,
-		"Invites":                testInvites,
-		"ReportsAndLog":          testReportsAndLog,
-		"ReportReason":           testReportReason,
-		"OwnersWithout":          testOwnersWithoutAccount,
 		"Devices":                testDevices,
 		"NotifySettings":         testNotifySettings,
 		"Reports":                testReports,
@@ -138,6 +133,17 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Terms":                  testTerms,
 		"Retention":              testRetention,
 		"KeepSharp":              testKeepSharp,
+	}
+}
+
+func accountTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"Accounts":      testAccounts,
+		"InviteLinks":   testInviteLinks,
+		"Invites":       testInvites,
+		"ReportsAndLog": testReportsAndLog,
+		"ReportReason":  testReportReason,
+		"OwnersWithout": testOwnersWithoutAccount,
 	}
 }
 
@@ -257,14 +263,11 @@ func testPosts(t *testing.T, s Store) {
 			{Index: 0, Template: "ui-change", Version: 1, Data: json.RawMessage(`{"a":1}`), View: json.RawMessage(`{"v":1}`)},
 			{Index: 1, File: ref},
 		}}
+	p.Lang = "vi"
 	must(t, r.CreatePost(ctx, p))
 	got, err := r.GetPostByRetry(ctx, owner, sID, "r1")
 	must(t, err)
-	if got.ID != "p_1" || len(got.Attachments) != 2 || got.Attachments[0].Template != "ui-change" ||
-		string(got.Attachments[0].View) != `{"v":1}` || got.Attachments[1].File == nil || *got.Attachments[1].File != *ref ||
-		got.Attachments[0].File != nil || got.SummaryHTML != "<p>s</p>" {
-		t.Fatalf("post round trip: %+v", got)
-	}
+	checkPostRoundTrip(t, got, ref)
 	p2 := &library.Post{ID: "p_2", Owner: owner, ThreadID: th.ID, Seq: 2, Title: "t2", SessionID: sID, RetryID: "r2", CreatedAt: t0,
 		Attachments: []library.Attachment{{Index: 0, File: ref}}}
 	must(t, r.CreatePost(ctx, p2))
@@ -275,7 +278,7 @@ func testPosts(t *testing.T, s Store) {
 	}
 	posts, err := r.ListPosts(ctx, owner, th.ID)
 	must(t, err)
-	if len(posts) != 2 || posts[0].Seq != 1 || len(posts[0].Attachments) != 2 || len(posts[1].Attachments) != 1 {
+	if len(posts) != 2 || posts[1].Lang != "vi" || posts[0].Seq != 1 || len(posts[0].Attachments) != 2 || len(posts[1].Attachments) != 1 {
 		t.Fatalf("ListPosts: %+v", posts)
 	}
 	row, _ := r.GetThreadRow(ctx, owner, th.ID)
@@ -284,6 +287,18 @@ func testPosts(t *testing.T, s Store) {
 	}
 	_, err = r.GetPost(ctx, owner, "p_missing")
 	wantNotFound(t, err)
+}
+
+func checkPostRoundTrip(t *testing.T, got *library.Post, ref *media.FileRef) {
+	t.Helper()
+	if got.Lang != "vi" {
+		t.Fatal("post lost its language")
+	}
+	if got.ID != "p_1" || len(got.Attachments) != 2 || got.Attachments[0].Template != "ui-change" ||
+		string(got.Attachments[0].View) != `{"v":1}` || got.Attachments[1].File == nil || *got.Attachments[1].File != *ref ||
+		got.Attachments[0].File != nil || got.SummaryHTML != "<p>s</p>" {
+		t.Fatalf("post round trip: %+v", got)
+	}
 }
 
 func testQuestions(t *testing.T, s Store) {

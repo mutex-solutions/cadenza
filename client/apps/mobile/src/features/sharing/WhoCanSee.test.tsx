@@ -25,8 +25,8 @@ describe("Who can see it", () => {
     await who({ ...full, copies: [SENT] });
     expect(screen.getByRole("header", { name: "Who can see it" })).toBeTruthy();
     expect(screen.getByText("You")).toBeTruthy();
-    expect(screen.getByText(/^@hoa · link “Customer” · /)).toBeTruthy();
-    expect(screen.getByText(/^invited, not accepted yet · /)).toBeTruthy();
+    expect(screen.getByText(/^@hoa · joined via “Customer” · /)).toBeTruthy();
+    expect(screen.getByText(/^Invited · /)).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await press("who-copies");
     expect(screen.getByRole("header", { name: "Copies sent" })).toBeTruthy();
@@ -91,7 +91,7 @@ describe("Who can see it", () => {
     await press("who-p2");
     await press("person-remove");
     expect(screen.getByRole("header", { name: "Remove Hoa?" })).toBeTruthy();
-    expect(screen.getByText(/^They are out at once .* What they already saw can't be taken back\.$/)).toBeTruthy();
+    expect(screen.getByText(/^They'll lose access and can't rejoin by link\. They may have kept what they saw\.$/)).toBeTruthy();
     expect(screen.getByTestId("person-renew").props.accessibilityState.checked).toBe(false);
     expect(s.calls("share-person-set")).toEqual([]);
     await press("person-yes");
@@ -100,12 +100,12 @@ describe("Who can see it", () => {
     await waitFor(() => expect(screen.queryByTestId("who-p2")).toBeNull());
   });
 
-  it("gives the link for one person a new address in the same step, and copies it", async () => {
+  it("resets a one-person link in the same step, and copies it", async () => {
     const used = { ...LINK, one_person: true, state: "used" };
     const s = await who({ mode: "public", sharing: { ...SHARING, links: [used] } });
     await press("who-p2");
     await press("person-remove");
-    expect(screen.getByText("The link works again, for one person.")).toBeTruthy();
+    expect(screen.getByText("The old link stops working. The new one is for one person.")).toBeTruthy();
     expect(screen.getByTestId("person-renew").props.accessibilityState.checked).toBe(true);
     await press("person-yes");
     await waitFor(() => expect(bodies(s.calls("share-person-set"))).toEqual([{ removed: true, renew_link: true }]));
@@ -117,9 +117,9 @@ describe("Who can see it", () => {
     await press("who-sl9");
     // A title has no room for an address: the page says it.
     expect(screen.getByRole("header", { name: "Invite" })).toBeTruthy();
-    expect(screen.getByText(/^thu@example\.com · invited, not accepted yet · /)).toBeTruthy();
+    expect(screen.getByText(/^thu@example\.com · Invited · /)).toBeTruthy();
     await press("person-remove");
-    expect(screen.getByRole("header", { name: "Take it back?" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Revoke invitation?" })).toBeTruthy();
     expect(screen.getByText("thu@example.com")).toBeTruthy();
     expect(screen.queryByTestId("person-renew")).toBeNull();
     await press("person-yes");
@@ -144,7 +144,7 @@ describe("the links", () => {
 
   it("lists those that let people in first, and copies one from its row", async () => {
     await links({ mode: "public", sharing: { ...SHARING, links: [{ ...LINK, id: "sl2", name: "Partners", state: "off" }, LINK] } });
-    expect(screen.getByText("can view · Hoa came · ends in 6 days")).toBeTruthy();
+    expect(screen.getByText("can view · Hoa joined · expires in 6 days")).toBeTruthy();
     expect(screen.getByText("Off")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: "Copy: Customer" }));
@@ -152,16 +152,16 @@ describe("the links", () => {
     expect(screen.queryByRole("button", { name: "Copy: Partners" })).toBeNull();
   });
 
-  it("switches a link off, and says who stays", async () => {
+  it("switches a link off without showing the reset warning in the row", async () => {
     const s = await links();
     await press("link-sl1");
     expect(screen.getByRole("header", { name: "Link “Customer”" })).toBeTruthy();
     expect(await screen.findByText("cadenza.test/l/sl1-now")).toBeTruthy();
-    expect(screen.getByText("The old one stops. Hoa stays in.")).toBeTruthy();
+    expect(screen.queryByText(/won't be removed/)).toBeNull();
     expect(within(screen.getByTestId("came-p2")).getByText("Can view")).toHaveProp("numberOfLines", 1);
     await press("link-switch");
     await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ on: false }]));
-    expect(await screen.findByText("Nobody new can come. The address stays.")).toBeTruthy();
+    expect(await screen.findByText("The same link works again when you turn it on.")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
 
@@ -176,7 +176,7 @@ describe("the links", () => {
     await tab("Never");
     await press("link-save");
     await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ ends_at: 0 }]));
-    expect(await screen.findByText("never ends · several people")).toBeTruthy();
+    expect(await screen.findByText("never expires · anyone with the link")).toBeTruthy();
   });
 
   it("keeps a name given on another device when only the end is changed here", async () => {
@@ -190,7 +190,7 @@ describe("the links", () => {
     await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ ends_at: 0 }]));
   });
 
-  it("copies the address a link has now, never the one it had before another device renewed it", async () => {
+  it("copies the current link, never the one it had before another device renewed it", async () => {
     let answer: unknown = { ...LINK, address: "https://cadenza.test/l/first" };
     const s = await links({ ...full, over: { "share-link-address": () => answer } } as typeof full);
     await press("link-sl1");
@@ -205,11 +205,11 @@ describe("the links", () => {
     await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith("https://cadenza.test/l/second"));
   });
 
-  it("gives a link a new address only after asking, and copies it", async () => {
+  it("resets a link only after asking, and copies it", async () => {
     const s = await links();
     await press("link-sl1");
     await press("link-renew");
-    expect(screen.getByText(/ Hoa stays in\. Remove them if they should be out\.$/)).toBeTruthy();
+    expect(screen.getByText(/^The old link stops working\. Hoa won't be removed\.$/)).toBeTruthy();
     expect(s.calls("share-link-renew")).toEqual([]);
     await press("link-yes");
     await waitFor(() => expect(bodies(s.calls("share-link-renew"))).toEqual([{ address: "https://cadenza.test/l/sl1-now" }]));
@@ -221,6 +221,7 @@ describe("the links", () => {
     const s = await links();
     await press("link-sl1");
     await press("link-delete");
+    expect(screen.getByText("The link stops working for good. Hoa won't be removed.")).toBeTruthy();
     // The name may be too long for a title, and nobody should delete the wrong one.
     expect(screen.getByRole("header", { name: "Delete this link?" })).toBeTruthy();
     expect(screen.getByText("Customer").props.numberOfLines).toBeUndefined();
@@ -246,17 +247,17 @@ describe("the links", () => {
     expect(screen.getByRole("header", { name: "Links" })).toBeTruthy();
   });
 
-  it("shows no address and no switch on a used link", async () => {
+  it("shows no URL and no switch on a used link", async () => {
     const s = await links({ mode: "public", sharing: { ...SHARING, links: [{ ...LINK, one_person: true, state: "used" }] } });
     await press("link-sl1");
     expect(screen.getByText("one person")).toBeTruthy();
-    expect(screen.getByText("Somebody accepted it. A new address lets one more person in.")).toBeTruthy();
+    expect(screen.getByText("Reset the link to let one more person join.")).toBeTruthy();
     expect(screen.queryByTestId("link-copy")).toBeNull();
     expect(screen.queryByTestId("link-switch")).toBeNull();
     expect(s.calls("share-link-address")).toEqual([]);
   });
 
-  it("can't be copied before its address is known", async () => {
+  it("can't be copied before the link loads", async () => {
     const answer = held<unknown>();
     await links({ ...full, over: { "share-link-address": () => answer.promise } } as typeof full);
     await press("link-sl1");

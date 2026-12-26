@@ -20,7 +20,7 @@ describe("reasonProblem", () => {
   it("counts characters as the server does, without the spaces around them", () => {
     for (const letter of ["a", "ế", "𠀀"]) {
       expect(reasonProblem(`  ${letter.repeat(1000)}\n`), letter).toBe("");
-      expect(reasonProblem(letter.repeat(1001)), letter).toContain("this is 1,001");
+      expect(reasonProblem(letter.repeat(1001)), letter).toContain("1,001 of 1,000");
     }
   });
 });
@@ -36,7 +36,7 @@ describe("reportCopy", () => {
 
   it("says when the server is too old, and keeps every other error", async () => {
     const old = clientOf(() => Promise.reject(new ApiError("not_found", "no such API call: POST /api/v1/shared/c1/report", 404)));
-    await expect(reportCopy(old.client, { id: "c1" }, "")).rejects.toThrow("too old to take reports");
+    await expect(reportCopy(old.client, { id: "c1" }, "")).rejects.toThrow("Reporting requires a server update");
     const gone = new ApiError("not_found", "nothing shared with you has this id", 404);
     await expect(reportCopy(clientOf(() => Promise.reject(gone)).client, { id: "c1" }, "")).rejects.toBe(gone);
   });

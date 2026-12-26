@@ -35,12 +35,12 @@ func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest strin
 // inviteMail is the email to an address without an account. A public page
 // opens at once; the invite only keeps it in their Cadenza.
 func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c *Copy, to, token string) *account.Mail {
-	rest := "Sign up with this address to see it: "
+	rest := "Sign up with this email to see it: "
 	if c.Audience == sharingdomain.AudiencePublic {
-		rest = "Open it: " + s.link(ctx, c) + "\n\nSign up with this address to keep it in your Cadenza: "
+		rest = "Open it: " + s.link(ctx, c) + "\n\nSign up with this email to keep it in your Cadenza: "
 	}
 	return s.sharedMail(from, c, to, rest+fmt.Sprintf("%s/invites/%s\n\n"+
-		"The invite expires in %d days.\n\nDon't want invites? Stop all invites to this address: %s/invites/stop?token=%s\n",
+		"The invitation expires in %d days.\n\nStop all invites to this address: %s/invites/stop?token=%s\n",
 		s.d.BaseURL, token, sharingdomain.InviteDays, s.d.BaseURL, token))
 }
 
@@ -56,7 +56,7 @@ func (s *Service) notice(ctx context.Context, r Repo, from sharingdomain.Profile
 		return nil, err
 	}
 	return s.sharedMail(from, c, to.email, "Open it: "+s.link(ctx, c)+"\n\nIt is also in your Cadenza, under Shared with you.\n\n"+
-		"You choose who can send to you in Settings → People.\n\nDon't want these emails? Stop them and all invites to this address: "+
+		"You choose who can send to you in Settings → People.\n\nDon't want these emails? Stop them and all invitations to this email: "+
 		s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
 }
 
@@ -83,7 +83,16 @@ func (s *Service) noMail() bool { return s.d.Mailer == nil || !s.d.Mailer.Enable
 // goes out behind the answer, which takes as long for everybody.
 func (s *Service) mailTo(ctx context.Context, d delivered) {
 	if d.mail != nil {
-		s.mails.Go(func() { s.sendMail(context.WithoutCancel(ctx), d.mail) })
+		s.mails.Go(func() {
+			// The reply is already on its way. As with a send error, log the
+			// failure without including anything the mailer may have seen.
+			defer func() {
+				if recover() != nil {
+					s.log.Error("sending an email about something shared panicked")
+				}
+			}()
+			s.sendMail(context.WithoutCancel(ctx), d.mail)
+		})
 	}
 }
 
@@ -96,6 +105,6 @@ func (s *Service) sendMail(ctx context.Context, m *account.Mail) {
 		return
 	}
 	if err := s.d.Mailer.Send(ctx, *m); err != nil {
-		s.log.Warn("sending an email about something shared failed", "error", err)
+		s.log.WarnContext(ctx, "sending an email about something shared failed", "error", err)
 	}
 }

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { read, write } from "./kept.ts";
+import { followSetting } from "./otherTabs.ts";
 
 /** Small settings kept on this device; each re-renders its readers when it changes. */
 export interface Pref<T> {
@@ -12,16 +14,13 @@ export interface Pref<T> {
   subscribe(f: () => void): () => void;
 }
 
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null; // storage blocked: the default it is
-  }
-}
-
 /** One setting. Those used here load with the app; one only a lazy screen uses belongs beside that screen. */
-export function makePref<T extends string | boolean>(key: string, fallback: T, valid: (raw: string) => boolean): Pref<T> {
+export function makePref<T extends string | boolean>(
+  key: string,
+  fallback: T,
+  valid: (raw: string) => boolean,
+  tabs: "auto" | "manual" = "auto",
+): Pref<T> {
   const parse = (raw: string | null): T => {
     if (raw === null || !valid(raw)) return fallback;
     return (typeof fallback === "boolean" ? raw === "1" : raw) as T;
@@ -34,22 +33,20 @@ export function makePref<T extends string | boolean>(key: string, fallback: T, v
       listeners.delete(f);
     };
   };
+  const reload = () => {
+    const next = parse(read(key));
+    if (next === value) return;
+    value = next;
+    for (const f of listeners) f();
+  };
+  if (tabs === "auto") followSetting(key, reload);
   return {
     key,
     get: () => value,
-    reload() {
-      const raw = read(key);
-      if (raw === null || parse(raw) === value) return;
-      value = parse(raw);
-      for (const f of listeners) f();
-    },
+    reload,
     set(v) {
       value = v;
-      try {
-        localStorage.setItem(key, typeof v === "boolean" ? (v ? "1" : "0") : v);
-      } catch {
-        // Not saved (storage blocked); it holds until the page reloads.
-      }
+      write(key, typeof v === "boolean" ? (v ? "1" : "0") : v);
       for (const f of listeners) f();
     },
     use: () => useSyncExternalStore(subscribe, () => value),
@@ -102,6 +99,8 @@ export function applyTextSize(size = textSizePref.get(), root: HTMLElement = doc
   if (size === "m") delete root.dataset.textSize;
   else root.dataset.textSize = size;
 }
+
+textSizePref.subscribe(() => applyTextSize());
 
 export const groupByPref = makePref<"client" | "author" | "none">("cadenza.groupBy", "client", (r) =>
   ["client", "author", "none"].includes(r),

@@ -62,12 +62,13 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **trace** | The owner's record of who did what and when on one artifact. It records that someone answered, not the words of the answer. | — |
 | **send a copy** | Give one version to one or more people. Someone new to you accepts it in their **Shared with you** first. On screen a sent copy is **taken back**, never "removed". | "Send to a person", "Remove copy" |
 | **publish** | Put a copy on a **public page**. On screen it is **unpublished**, never "removed". For who may read your own artifact, "published" is the older meaning above, and publishing a canvas makes its next version: a text that could mean either says "public page". | "Create link", "Remove link" |
-| **public page** | A copy at `/p/`, which anybody with its **address** reads without an account. It is **active**, **off** (its owner switched it off) or **ended** (its end has passed). An artifact can have several. The API still says `public` and `link`. | "public link", "public copy" |
-| **new address** | Another address for a share link or a public page; the old one stops for good. | — |
+| **public page** | A copy at `/p/`, which anyone with its **link** can view without signing in. It is **active**, **off** (its owner switched it off) or **expired** (its end has passed). An artifact can have several. The API still says `public` and `link`. | "public link", "public copy" |
+| **Reset link** | Another link for a share link or a public page; the old one stops for good. Nobody who joined is removed. On screen a link is never an "address": that word is for an email or a server. | "new address" |
 | **tell** | Let a person know about a public page: an email, and the page in their Shared with you. The page is as public as before. | — |
 | **@name** | A person's address in Cadenza, like @mai. | `handle` |
 | **invite** | Ask somebody by email to join the server. **Stop all invites to this address** ends them for good on that server. | — |
 | **origin** | Where a copy came from: source, artifact id, version, author and when. A copy keeps its origin and can open the original. | — |
+| **mention** | An `@name` in running text, found by `internal/kernel/mention`. Never one in code, a link, an address or HTML. | — |
 | **share host** | A server that holds public pages, and copies for the people who have an account there. Screens show its name. | — |
 
 ## What the screens call an action

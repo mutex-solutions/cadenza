@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import {
   endLine,
   giveOriginal,
-  kindWord,
+  firstShareWords,
   limitLine,
   linkAddress,
   oneGiven,
@@ -54,7 +54,6 @@ export interface Went {
 export function ShareTab(
   props: GiveProps & {
     closed: string;
-    kind?: string;
     of: Sharing;
     people: PeopleList;
     maker: LinkMaker;
@@ -72,7 +71,7 @@ export function ShareTab(
   const { client } = useApp();
   const large = useLargeText();
   const beginCopy = useBeginCopy();
-  const { id, here, data, people, choices, of, kind, onStep, before, went, copying: act } = props;
+  const { id, here, data, people, choices, of, onStep, before, went, copying: act } = props;
   const { sharing } = of;
   const local = here.mode === "local";
   const line = useNameLine(client, "", local);
@@ -131,9 +130,9 @@ export function ShareTab(
   return (
     <>
       {before.isFirst ? (
-        <FirstShareCard first={before.first} kind={kind} onLook={props.onLook} />
+        <FirstShareCard first={before.first} onLook={props.onLook} />
       ) : (
-        <Text style={[styles.line, { color: colors.text2 }]}>{`The same ${kindWord(kind)}, for them too. ${words.sameLine}`}</Text>
+        <Text style={[styles.line, { color: colors.text2 }]}>{firstShareWords(undefined).all}</Text>
       )}
       <PeopleToReach
         people={people}

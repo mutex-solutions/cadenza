@@ -119,12 +119,23 @@ describe("fcm", () => {
     expect(message.data.body).toBe("Has a question for you.");
   });
 
+  it("keeps the phone registered when FCM rejects the message rather than the token", async () => {
+    const key = await pem("RSA");
+    const account = JSON.stringify({ project_id: "p", client_email: "e", private_key: key.pem });
+    const error = { code: 400, status: "INVALID_ARGUMENT", message: "Message too big" };
+    const { f } = fakeFetch([Response.json({ access_token: "at", expires_in: 3600 }), Response.json({ error }, { status: 400 })]);
+    expect(await fcm(account, f, () => 1_800_000_000_000)(delivery)).toBe("failed");
+  });
+
   it("maps an unregistered token to gone and other errors to failed", async () => {
     const key = await pem("RSA");
     const account = JSON.stringify({ project_id: "p", client_email: "e", private_key: key.pem });
     const token = () => Response.json({ access_token: "at", expires_in: 3600 });
     const gone = fakeFetch([token(), new Response("{}", { status: 404 })]);
     expect(await fcm(account, gone.f, Date.now)(delivery)).toBe("gone");
+    const error = { details: [{ errorCode: "UNREGISTERED" }] };
+    const lost = fakeFetch([token(), Response.json({ error }, { status: 400 })]);
+    expect(await fcm(account, lost.f, Date.now)(delivery)).toBe("gone");
     const down = fakeFetch([token(), new Response("{}", { status: 503 })]);
     expect(await fcm(account, down.f, Date.now)(delivery)).toBe("failed");
   });

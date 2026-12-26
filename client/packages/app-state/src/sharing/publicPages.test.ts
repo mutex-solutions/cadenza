@@ -65,9 +65,9 @@ describe("a public page's state", () => {
     expect(active.map((c) => c.id)).toEqual(["b", "a"]);
     expect(shut.map((c) => c.id)).toEqual(["off"]);
     expect([pagesCount({ active, shut }), pagesCount({ active, shut: [] }), pagesCount({ active: [], shut })]).toEqual([
-      "2 active · 1 not active",
+      "2 active · 1 inactive",
       "2 active",
-      "None active · 1 not active",
+      "None active · 1 inactive",
     ]);
   });
 });
@@ -75,16 +75,16 @@ describe("a public page's state", () => {
 describe("a public page's words", () => {
   it("says when a page ends", () => {
     const at = (left: number) => endLine(NOW + left, NOW);
-    expect(endLine(0, NOW)).toBe("Never ends");
-    expect(endLine(undefined, NOW)).toBe("Never ends");
+    expect(endLine(0, NOW)).toBe("Never expires");
+    expect(endLine(undefined, NOW)).toBe("Never expires");
     expect([at(7 * DAY), at(5.2 * DAY), at(DAY), at(23 * HOUR), at(1.5 * HOUR), at(1), at(-1)]).toEqual([
-      "Ends in 7 days",
-      "Ends in 6 days",
-      "Ends in 1 day",
-      "Ends in 23 hours",
-      "Ends in 2 hours",
-      "Ends within an hour",
-      "Ended 25 Dec",
+      "Expires in 7 days",
+      "Expires in 6 days",
+      "Expires in 1 day",
+      "Expires in 23 hours",
+      "Expires in 2 hours",
+      "Expires within an hour",
+      "Expired 25 Dec",
     ]);
   });
 
@@ -92,32 +92,34 @@ describe("a public page's words", () => {
     expect(pageTitle(page({ name: "Customer" }), { name: "Acme" })).toBe("Customer");
     expect(pageTitle(page(), { name: "Acme" })).toBe("Page on Acme");
     expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe(
-      "version 3 of 4 · made 1 Jan 1970 · ends in 6 days · by Codex",
+      "version 3 of 4 · created 1 Jan 1970 · expires in 6 days · by Codex",
     );
-    expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3 · made 1 Jan 1970");
+    expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3 · created 1 Jan 1970");
     // A name tells it from the others by itself.
     expect(pageLine(page({ name: "Customer" }), NOW)).toBe("version 3");
   });
 
   it("says that nobody opens a page that is off or ended", () => {
-    expect(pageStateLine(page(), NOW)).toBe("Anybody with the address reads\u00a0it.");
-    expect(pageStateLine(page({ off: true }), NOW)).toMatch(/^Nobody can open it\./);
-    expect(pageStateLine(page({ ended: true }), NOW)).toMatch(/^Nobody can open it\. A later end/);
+    expect(pageStateLine(page(), NOW)).toBe("Anyone with the link can view\u00a0it.");
+    expect(pageStateLine(page({ off: true, ended: true }), NOW)).toBe("Turn it on and set a later expiry.");
+    expect(pageStateLine(page({ off: true, ends_at: NOW - 1 }), NOW)).toBe("Turn it on and set a later expiry.");
+    expect(pageStateLine(page({ off: true }), NOW)).toBe("The same link works again when you turn it on.");
+    expect(pageStateLine(page({ ended: true }), NOW)).toBe("Set a later date and the same link works again.");
   });
 
   it("promises no Unpublish for a page whose server is not connected any more, unless it is this one", () => {
     const here = { name: "Home", url: "https://home.test" };
     const gone = { name: "Acme", url: "https://acme.test/p/x", disconnected: true };
     const only = unpublishWords(gone, here);
-    expect(only).toMatchObject({ onlyHere: true, action: "Remove from this list", line: "The page on Acme stays as it is." });
-    expect(only.ask).toContain("this doesn't change the page there. To take it down, open its address signed in to Acme");
+    expect(only).toMatchObject({ onlyHere: true, action: "Remove from this list", line: "This won't unpublish the page on Acme." });
+    expect(only.ask).toBe("Acme is disconnected, so this won't unpublish the page. To unpublish it, open its link signed in to Acme.");
     for (const place of [
       { ...gone, disconnected: false },
       { ...gone, url: "https://home.test/p/x" },
     ])
       expect(unpublishWords(place, here)).toMatchObject({
         action: "Unpublish",
-        ask: expect.stringMatching(/^The address stops working for good\./),
+        ask: expect.stringMatching(/^The link stops working for good\./),
       });
   });
 });
@@ -142,7 +144,7 @@ describe("changing a public page", () => {
     expect(call).toHaveBeenCalledOnce();
   });
 
-  it("asks once more with the same old address, so a lost answer makes one new address", async () => {
+  it("repeats the reset with the old link so a lost answer creates only one new link", async () => {
     const call = vi
       .fn()
       .mockRejectedValueOnce(lost)
@@ -160,8 +162,8 @@ describe("changing a public page", () => {
 });
 
 it("says the name of the page in force, or who reads it when it has none, and your version when it is behind", () => {
-  expect(inForceLine(page())).toBe("Anybody with the address reads\u00a0it.");
-  expect(inForceLine(page({ version: 3, behind: 1 }))).toBe("Anybody with the address reads\u00a0it. You are at version\u00a04.");
+  expect(inForceLine(page())).toBe("Anyone with the link can view\u00a0it.");
+  expect(inForceLine(page({ version: 3, behind: 1 }))).toBe("Anyone with the link can view\u00a0it. You are at version\u00a04.");
   expect(inForceLine(page({ name: "Customer" }))).toBe("“Customer”");
   expect(inForceLine(page({ name: "Customer", version: 3, behind: 1 }))).toBe("“Customer” · You are at version\u00a04.");
 });

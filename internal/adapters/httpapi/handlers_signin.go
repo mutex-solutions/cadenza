@@ -62,6 +62,7 @@ func (a *API) signinHandlers() map[string]handler {
 				return a.signedIn(w)(a.newOwnerTerms(ctx)(sg().EmailCodeSignin(ctx, a.client(w, r, false), in.Attempt, in.Code)))
 			})
 		},
+		"invite-link-join": a.joinByLink,
 		"email-link-finish": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.EmailLinkFinishInput
 			if err := decode(r, &in); err != nil {
@@ -175,6 +176,12 @@ func (a *API) changeSigninSettings(w http.ResponseWriter, r *http.Request, p *ac
 	if err := decode(r, &in); err != nil {
 		return err
 	}
+	if in.HomePassword != nil {
+		if in.Passkey != nil || in.Password != nil || in.EmailLink != nil || in.SSO != nil {
+			return kernel.Invalid("change home network sign-in separately").WithFix("send only home_password and current_password")
+		}
+		return respond(w)(specmap.Result(specmap.SigninSettingsToSpec)(a.d.Signin.SetHomePassword(r.Context(), p, a.client(w, r, false), *in.HomePassword, in.CurrentPassword)))
+	}
 	return respond(w)(specmap.Result(specmap.SigninSettingsToSpec)(a.d.Signin.ChangeSettings(r.Context(), p, specmap.SigninSettingsChangeFromSpec(in))))
 }
 
@@ -271,4 +278,31 @@ func (a *API) appToken(w http.ResponseWriter, r *http.Request, _ *accessdomain.P
 		return a.withCodeLimit(r, appCodesPerMinute, exchange)
 	}
 	return exchange(r.Context())
+}
+
+func (a *API) joinByLink(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+	var in spec.InviteJoinInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	return a.withCodeLimit(r, codesPerMinute, func(ctx context.Context) error {
+		if err := a.checkHuman(r, "invite-link-join", in.Turnstile); err != nil {
+			return err
+		}
+		var terms string
+		if a.d.Legal != nil {
+			if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {
+				return err
+			}
+			terms = a.d.Legal.TermsVersion()
+		}
+		g, codes, err := a.d.Signin.JoinByLink(ctx, a.client(w, r, false), access.LinkSignup{
+			Token: in.Token, Name: in.Name, Terms: terms, NoPasskey: in.NoPasskey,
+		})
+		if err != nil {
+			return err
+		}
+		a.setSession(w, g.Token, g.Device.CookieUntil())
+		return ok(w, spec.InviteJoinOutput{SigninOutput: specmap.SigninOutputToSpec(g.Output()), RecoveryCodes: codes})
+	})
 }

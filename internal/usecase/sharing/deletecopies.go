@@ -87,7 +87,7 @@ func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source
 		return err
 	}
 	if err := s.remove(ctx, sent, madeOf(sent).by); err != nil {
-		s.log.Warn("removing a copy whose original was deleted or taken down meanwhile", "copy", sent.ID, "error", err)
+		s.log.WarnContext(ctx, "removing a copy whose original was deleted or taken down meanwhile", "copy", sent.ID, "error", err)
 		return kernel.Conflict("%s while its copy was made, and the copy on %s could not be removed", why, source).
 			WithFix("remove the copy in Settings → Sharing")
 	}

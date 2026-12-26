@@ -121,7 +121,7 @@ describe("SendToPerson", () => {
     const s = setup([], [], false, HERE, { copies: 1, invites: 20 });
     await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai, @bao");
-    expect(screen.getByText("Only 1 can go out this hour. The rest stay here.")).toBeTruthy();
+    expect(screen.getByText("You can send 1 more this hour. The rest stay here.")).toBeTruthy();
   });
 
   it("goes on when Share is closed, and then says who didn't get it", async () => {

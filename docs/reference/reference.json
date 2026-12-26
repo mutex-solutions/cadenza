@@ -3,7 +3,7 @@
   "commands": [
     {
       "name": "post",
-      "usage": "post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID]",
+      "usage": "post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID] [--lang BCP47]",
       "summary": "Post a filled template or files: a new artifact, or a new version with --artifact.",
       "agent": true,
       "flags": [
@@ -46,6 +46,10 @@
         {
           "name": "review",
           "value": false
+        },
+        {
+          "name": "lang",
+          "value": true
         },
         {
           "name": "thread",
@@ -237,6 +241,27 @@
           "name": "thread",
           "value": true,
           "renamed_to": "artifact"
+        }
+      ],
+      "exits": []
+    },
+    {
+      "name": "people",
+      "usage": "people ID",
+      "summary": "Handles and roles on this artifact.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "trace",
+      "usage": "trace ID",
+      "summary": "Who did what. Pass next as --before.",
+      "agent": true,
+      "flags": [
+        {
+          "name": "before",
+          "value": true
         }
       ],
       "exits": []
@@ -577,80 +602,86 @@
   "mcp_tools": [
     {
       "name": "post",
-      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to repeat: the same call twice posts once. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters. For long work pass pages as data, with no template: each page has an id, a title and blocks (the blocks of templates, each with block and value, and optionally name, label and folded). Markdown links go to a page (#id) or a named block on it (#id/name), as in the example. At most 64 pages, 30 blocks on a page, 96 in all. Example: {\"$pages\": [\n  {\"id\": \"start\", \"title\": \"Review\", \"blocks\": [\n    {\"block\": \"text\", \"value\": \"Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks).\"}]},\n  {\"id\": \"plan\", \"title\": \"Plan\", \"blocks\": [\n    {\"name\": \"steps\", \"block\": \"list\", \"label\": \"Steps\", \"value\": [\"Move the promo field\", \"Check both apps\"]},\n    {\"name\": \"risks\", \"block\": \"text\", \"label\": \"Risks\", \"folded\": true, \"value\": \"Old links may break. Back to the [start](#start).\"}]}\n]}",
+      "description": "Post work, or add a version to an artifact named with thread_id. Safe to repeat: the same call twice posts once. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. Pages: data without template. Link to #id or #id/name. Max 64 pages, 30 blocks each, 96 total. Example: {\"$pages\": [\n  {\"id\": \"start\", \"title\": \"Review\", \"blocks\": [\n    {\"block\": \"text\", \"value\": \"Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks).\"}]},\n  {\"id\": \"plan\", \"title\": \"Plan\", \"blocks\": [\n    {\"name\": \"steps\", \"block\": \"list\", \"label\": \"Steps\", \"value\": [\"Move the promo field\", \"Check both apps\"]},\n    {\"name\": \"risks\", \"block\": \"text\", \"label\": \"Risks\", \"folded\": true, \"value\": \"Old links may break. Back to the [start](#start).\"}]}\n]}",
       "remote_only": false,
       "arguments": [
         {
           "name": "title",
           "type": "string",
           "required": true,
-          "description": "the artifact's title when starting one; also the version's title"
+          "description": ""
         },
         {
           "name": "base_version",
           "type": "integer",
           "required": false,
-          "description": "with thread_id: the version open returned, which yours builds on"
+          "description": "version from open when updating"
         },
         {
           "name": "data",
           "type": "object",
           "required": false,
-          "description": "the template's slots as a JSON object; or, with no template, pages: {\"$pages\": [...]}"
+          "description": "template slots or standalone pages"
         },
         {
           "name": "file_refs",
           "type": "array of object",
           "required": false,
-          "description": "refs of files already uploaded, to show"
+          "description": ""
         },
         {
           "name": "files",
           "type": "array of string",
           "required": false,
-          "description": "local file paths to show as attachments (local server only)"
+          "description": "attachment paths (local only)"
+        },
+        {
+          "name": "lang",
+          "type": "string",
+          "required": false,
+          "description": "BCP 47 language; omit to keep"
         },
         {
           "name": "new_thread",
           "type": "boolean",
           "required": false,
-          "description": "start a new artifact"
+          "description": ""
         },
         {
           "name": "notify_title",
           "type": "string",
           "required": false,
-          "description": "short title for the notification"
+          "description": ""
         },
         {
           "name": "questions",
           "type": "array of object",
           "required": false,
-          "description": "questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers"
+          "description": "Up to 100 questions with choices or a proposal. Wait on the post id. Use at to place after part, 2:part or file:2; default: top."
         },
         {
           "name": "review",
           "type": "boolean",
           "required": false,
-          "description": "ask your human to approve this post; wait on the returned question"
+          "description": "request approval; wait for the answer"
         },
         {
           "name": "summary",
           "type": "string",
           "required": false,
-          "description": "one or two sentences, markdown"
+          "description": "1–2 Markdown sentences"
         },
         {
           "name": "template",
           "type": "string",
           "required": false,
-          "description": "built-in or custom template name, e.g. ui-change; see the templates tool"
+          "description": ""
         },
         {
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "add a version to this artifact"
+          "description": "artifact to update"
         }
       ]
     },
@@ -663,37 +694,37 @@
           "name": "text",
           "type": "string",
           "required": true,
-          "description": "the question, markdown"
+          "description": "Markdown"
         },
         {
           "name": "at",
           "type": "string",
           "required": false,
-          "description": "the part of the post the question shows after; needs post_id"
+          "description": "place after this part (needs post_id)"
         },
         {
           "name": "choices",
           "type": "array of string",
           "required": false,
-          "description": "optional answers to pick from"
+          "description": ""
         },
         {
           "name": "if_no",
           "type": "string",
           "required": false,
-          "description": "required for a yes/no or review question without post_id: what you do on no"
+          "description": "required with if_yes"
         },
         {
           "name": "if_yes",
           "type": "string",
           "required": false,
-          "description": "required for a yes/no or review question without post_id: what you do on yes"
+          "description": "required for standalone yes/no or review"
         },
         {
           "name": "key",
           "type": "string",
           "required": false,
-          "description": "your own id for this item; it comes back with the answer"
+          "description": "returned with the answer"
         },
         {
           "name": "new_thread",
@@ -711,61 +742,61 @@
           "name": "post_id",
           "type": "string",
           "required": false,
-          "description": "the post (version) the question is about"
+          "description": "version to ask about"
         },
         {
           "name": "proposal",
           "type": "string",
           "required": false,
-          "description": "what you propose, markdown; your human approves, changes or rejects it"
+          "description": "Markdown for approval, changes or rejection"
         },
         {
           "name": "reason",
           "type": "string",
           "required": false,
-          "description": "one line on why you recommend it"
+          "description": "why you recommend it"
         },
         {
           "name": "recommend",
           "type": "string",
           "required": false,
-          "description": "the choice you recommend; it is marked, never picked for your human"
+          "description": "highlight, never preselect"
         },
         {
           "name": "replaces",
           "type": "string",
           "required": false,
-          "description": "id of an older open question this one replaces"
+          "description": "open question id to replace"
         },
         {
           "name": "review",
           "type": "boolean",
           "required": false,
-          "description": "ask your human to approve; they answer approve or request changes"
+          "description": "approve or request changes"
         },
         {
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact"
+          "description": "without post_id: update this artifact"
         },
         {
           "name": "title",
           "type": "string",
           "required": false,
-          "description": "the artifact's title if a new one is started"
+          "description": ""
         },
         {
           "name": "waiting",
           "type": "boolean",
           "required": false,
-          "description": "you are blocked on this answer"
+          "description": "blocked on the answer"
         },
         {
           "name": "why",
           "type": "string",
           "required": false,
-          "description": "required without post_id: why you ask, the reason and the facts that matter"
+          "description": "context; required without post_id"
         }
       ]
     },
@@ -778,32 +809,32 @@
           "name": "ids",
           "type": "array of string",
           "required": true,
-          "description": "your own open questions to take back: question ids, or a post id for every open question you asked on that post"
+          "description": "question ids or post id"
         }
       ]
     },
     {
       "name": "wait",
-      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Pictures your human sent come with the result, at most 4; other files as links or paths.",
+      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Marks answers as picked up. Includes up to four pictures; other files by link or path.",
       "remote_only": false,
       "arguments": [
         {
           "name": "question_id",
           "type": "string",
           "required": true,
-          "description": "the question id returned by ask, the post id of a post sent with questions (all its answers), or the request id returned by share"
+          "description": "question, post (all answers) or share request id"
         },
         {
           "name": "seconds",
           "type": "integer",
           "required": false,
-          "description": "how long to wait in this call, at most 45; call again to keep waiting"
+          "description": ""
         }
       ]
     },
     {
       "name": "inbox",
-      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply. Pictures your human sent come with the result, at most 4; other files as links or paths.",
+      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply. Marks replies as picked up and versions as read. No preview. Includes up to four pictures; other files by link or path.",
       "remote_only": false,
       "arguments": []
     },
@@ -822,20 +853,20 @@
           "name": "text",
           "type": "string",
           "required": true,
-          "description": "your answer, e.g. fixed in round 2"
+          "description": ""
         }
       ]
     },
     {
       "name": "files",
-      "description": "Get the files of a reply sent to this session again: links stop working after a few minutes. Pictures your human sent come with the result, at most 4; other files as links or paths.",
+      "description": "Get the files of a reply sent to this session again: links stop working after a few minutes. Includes up to four pictures; other files by link or path.",
       "remote_only": false,
       "arguments": [
         {
           "name": "reply_id",
           "type": "string",
           "required": true,
-          "description": "the id of the answer, comment or note, from wait or inbox"
+          "description": ""
         }
       ]
     },
@@ -854,7 +885,7 @@
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "the artifact; defaults to your latest open one"
+          "description": "defaults to latest open artifact"
         }
       ]
     },
@@ -867,7 +898,39 @@
           "name": "artifact",
           "type": "string",
           "required": true,
-          "description": "the artifact's id"
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "people",
+      "description": "Handles and roles on one artifact you can open. Not a directory.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "trace",
+      "description": "Who did what on an artifact you can open, newest first. Pass next as before for older lines.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "before",
+          "type": "integer",
+          "required": false,
+          "description": ""
         }
       ]
     },
@@ -929,44 +992,44 @@
     },
     {
       "name": "open",
-      "description": "Read published content if allowed. For shared artifacts, read the notice first. If you can't yet: Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. Status waiting: call open again later.",
+      "description": "Read published content if allowed. For shared artifacts, read the notice first. Opening your work marks the version as read. Set edit to ask your human for permission to add versions. If you can't read it yet: Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. Status waiting: call open again later.",
       "remote_only": false,
       "arguments": [
         {
           "name": "artifact",
           "type": "string",
           "required": true,
-          "description": "the artifact's id from list, or its title"
+          "description": "id from list or title"
         },
         {
           "name": "decisions_before",
           "type": "string",
           "required": false,
-          "description": "the decisions_before of an earlier answer: gives the decisions before those"
+          "description": "cursor for older decisions"
         },
         {
           "name": "edit",
           "type": "boolean",
           "required": false,
-          "description": "ask your human to let you add versions to it, not only read it"
+          "description": ""
         },
         {
           "name": "html",
           "type": "boolean",
           "required": false,
-          "description": "include rendered HTML alongside Markdown"
+          "description": ""
         },
         {
           "name": "reason",
           "type": "string",
           "required": false,
-          "description": "why you need it, shown to your human if you must ask"
+          "description": "shown when requesting access"
         },
         {
           "name": "seconds",
           "type": "integer",
           "required": false,
-          "description": "if you must ask, wait this long for the answer in this call, at most 45"
+          "description": "wait for permission (max 45)"
         }
       ]
     },
@@ -978,44 +1041,44 @@
     },
     {
       "name": "share",
-      "description": "Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.",
+      "description": "Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. If waiting, call wait with the request id.",
       "remote_only": false,
       "arguments": [
         {
           "name": "artifact",
           "type": "string",
           "required": true,
-          "description": "the artifact's id"
+          "description": ""
         },
         {
           "name": "host",
           "type": "string",
           "required": false,
-          "description": "send the copy through this share host"
+          "description": "host for the copy"
         },
         {
           "name": "reason",
           "type": "string",
           "required": false,
-          "description": "why, shown to your human if they must OK it"
+          "description": "shown for approval"
         },
         {
           "name": "sync",
           "type": "boolean",
           "required": false,
-          "description": "keep the page or the copy up to date with new versions"
+          "description": ""
         },
         {
           "name": "to",
           "type": "string",
           "required": false,
-          "description": "publish a public page on this share host (its name from hosts)"
+          "description": "publish on this host from hosts"
         },
         {
           "name": "to_person",
           "type": "string",
           "required": false,
-          "description": "send a copy to this person: email or @handle; always waits for your human's OK"
+          "description": "email or @handle"
         }
       ]
     },
@@ -1028,7 +1091,7 @@
           "name": "name",
           "type": "string",
           "required": false,
-          "description": "show one template's slots, guide and example; leave out to list all"
+          "description": "omit to list all"
         }
       ]
     },
@@ -1041,13 +1104,13 @@
           "name": "definition",
           "type": "object",
           "required": true,
-          "description": "template definition: name, use_for, guide, slots built from blocks, example"
+          "description": "name, use_for, guide, slots of blocks, example"
         }
       ]
     },
     {
       "name": "upload",
-      "description": "Ask which files are new and get signed upload links for them. PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": \u003cref\u003e}.",
+      "description": "Ask which files are new and get signed upload links for them. PUT bytes with the exact headers. Use file_refs or {\"file\": \u003cref\u003e} in template data.",
       "remote_only": true,
       "arguments": [
         {
@@ -1067,7 +1130,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to retry with the same retry_id.",
+      "summary": "Post work, or add a version to an artifact named with thread_id. Safe to retry with the same retry_id. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed.",
       "input": "ShowInput",
       "output": "ShowOutput"
     },
@@ -1181,6 +1244,7 @@
       "guard": "listed",
       "agent": true,
       "summary": "List artifacts. For an agent: the open ones it may continue.",
+      "query": "ThreadListQuery",
       "output": "ThreadList"
     },
     {
@@ -1548,6 +1612,7 @@
       "role": "view",
       "agent": false,
       "summary": "One artifact with its versions, questions and replies.",
+      "query": "ThreadViewQuery",
       "output": "ThreadView"
     },
     {
@@ -1663,7 +1728,8 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Numbered changes after ?after=N, for catching up.",
+      "summary": "Numbered changes after ?after=N, or just the latest released cursor with ?latest=true.",
+      "query": "EventQuery",
       "output": "EventList"
     },
     {
@@ -2525,6 +2591,16 @@
       "output": "ServerMode"
     },
     {
+      "name": "session-usage",
+      "method": "GET",
+      "path": "/api/v1/session/usage",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": false,
+      "summary": "The session account's artifact and file totals and limits.",
+      "output": "SessionUsage"
+    },
+    {
       "name": "usage",
       "method": "GET",
       "path": "/api/v1/account/usage",
@@ -2637,13 +2713,44 @@
       "input": "AccountHandleInput"
     },
     {
+      "name": "invite-link-create",
+      "method": "POST",
+      "path": "/api/v1/invite-links",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Make a member invite link, shown once. One person and seven days by default.",
+      "input": "InviteLinkInput",
+      "output": "InviteLinkOutput"
+    },
+    {
+      "name": "invite-link-end",
+      "method": "DELETE",
+      "path": "/api/v1/invite-links/{id}",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "End a member invite link immediately."
+    },
+    {
+      "name": "invite-link-join",
+      "method": "POST",
+      "path": "/api/v1/invite-links/join",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Make a new member account and sign in with an invite link.",
+      "input": "InviteJoinInput",
+      "output": "InviteJoinOutput"
+    },
+    {
       "name": "invites",
       "method": "GET",
       "path": "/api/v1/invites",
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Invites not yet used.",
+      "summary": "Pending email invites and member links with who joined.",
       "output": "InviteList"
     },
     {
@@ -2974,7 +3081,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people.",
+      "summary": "What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people.",
       "output": "ShareHostCan"
     },
     {
@@ -3085,7 +3192,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its address stays.",
+      "summary": "Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its link stays the same.",
       "input": "CopySetInput",
       "output": "SentCopy"
     },
@@ -3096,7 +3203,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Give a public page a new address. The old one stops for good.",
+      "summary": "Reset a public page's link. The old link stops working.",
       "input": "CopyRenewInput",
       "output": "SentCopy"
     },
@@ -3107,7 +3214,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Tell one person about a public page: an email with its address, and a row in their Shared with you. Tell several with one call each.",
+      "summary": "Tell one person about a public page: an email with its link, and a row in their Shared with you. Tell several with one call each.",
       "input": "PageTellInput",
       "output": "PageTold"
     },
@@ -3220,7 +3327,7 @@
       "auth": "host-key",
       "guard": "host-key",
       "agent": false,
-      "summary": "End a public page this key made, switch it off or on, or give it a new address.",
+      "summary": "End a public page this key made, switch it off or on, or reset its link.",
       "input": "IncomingCopySet",
       "output": "IncomingCopyOutput"
     },
@@ -3483,7 +3590,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Change a link's name or end, or switch it off or on. Who came by it stays.",
+      "summary": "Change a link's name or end, or switch it off or on. People who joined keep access.",
       "input": "ShareLinkSetInput",
       "output": "ShareLink"
     },
@@ -3494,7 +3601,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Give a link a new address. The old one stops for good; who came by it stays. A link for one person can be used once more.",
+      "summary": "Reset a link. The old link stops working. No one loses access. A one-person link can be used again if active.",
       "input": "ShareLinkRenewInput",
       "output": "ShareLink"
     },
@@ -3505,7 +3612,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "The address of one of your links, to copy it again.",
+      "summary": "Get a share link to copy it again.",
       "output": "ShareLink"
     },
     {
@@ -3515,7 +3622,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Delete a link: its address leads nowhere. Who came by it stays."
+      "summary": "Delete a link. People who joined keep access."
     },
     {
       "name": "share-link-look",
@@ -3538,6 +3645,46 @@
       "summary": "Accept a link: the artifact is in your library and in Shared with you. Accepted again, the answer is the same.",
       "input": "ShareLinkTokenInput",
       "output": "SharedItem"
+    },
+    {
+      "name": "settings-mentions",
+      "method": "GET",
+      "path": "/api/v1/settings/mentions",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Read what your agents may share by mentioning somebody you know.",
+      "output": "MentionSettings"
+    },
+    {
+      "name": "settings-mentions-set",
+      "method": "POST",
+      "path": "/api/v1/settings/mentions",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Set what your agents may share by mention: off, view or edit.",
+      "input": "MentionSettings"
+    },
+    {
+      "name": "mention-questions",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{id}/mentions",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "List mentions waiting for your decision on this artifact.",
+      "output": "MentionQuestions"
+    },
+    {
+      "name": "mention-decide",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/mentions/{person}/decide",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Allow or refuse one invitation to view this artifact by mention.",
+      "input": "MentionDecision"
     },
     {
       "name": "sharing",
@@ -3621,13 +3768,23 @@
       "output": "NoteSaved"
     },
     {
+      "name": "artifact-people",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{id}/people",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Handles and roles on one artifact you can open. Not a directory.",
+      "output": "ArtifactPeople"
+    },
+    {
       "name": "trace",
       "method": "GET",
       "path": "/api/v1/artifacts/{id}/trace",
-      "auth": "owner",
-      "guard": "owner-only",
-      "agent": false,
-      "summary": "Who did what on one of your artifacts, newest first.",
+      "auth": "any",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Who did what on an artifact you can open, newest first. Pass next as before for older lines.",
       "query": "TraceQuery",
       "output": "Trace"
     },
@@ -3648,7 +3805,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Give somebody on one of your artifacts another role, or remove them. {person} is person.id in sharing, or link_id for an address that has not accepted. Removing somebody who is not there is no error.",
+      "summary": "Change a person's role or remove them. Use person.id from sharing for {person}, or link_id for an unaccepted email invitation. Removing someone already absent succeeds.",
       "input": "SharePersonInput",
       "output": "SharePersonChanged"
     },
@@ -3691,6 +3848,14 @@
         "description": "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
       },
       {
+        "name": "CADENZA_HOME_PASSWORD",
+        "default": "",
+        "shown_default": "stored setting, otherwise `off`",
+        "mode": "Local",
+        "group": "Server and mode",
+        "description": "`on` or `off` overrides Settings → Server → Security. Allow the owner password from private addresses, including Docker. Only turn this on if the internet cannot reach the server, even through a tunnel or proxy. Without HTTPS others on the network could read the password. Both server and web URLs must use a private IP, localhost or a `.local` name."
+      },
+      {
         "name": "CADENZA_WEB_SOURCES",
         "default": "",
         "shown_default": "`on` in Local mode, `off` in Public mode",
@@ -3712,6 +3877,27 @@
         "mode": "Both",
         "group": "Database and files",
         "description": "Local files: the SQLite database, the console key and, without S3, uploaded files."
+      },
+      {
+        "name": "CADENZA_SECRET_KEY",
+        "default": "",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "Wrap stored server secrets with 32 random bytes or 64 hexadecimal digits. Keep the key separately from backups."
+      },
+      {
+        "name": "CADENZA_SECRET_KEY_FILE",
+        "default": "",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "Read the wrapping key from this file instead of `CADENZA_SECRET_KEY`."
+      },
+      {
+        "name": "CADENZA_AUTO_SECRET_KEY",
+        "default": "",
+        "mode": "Both",
+        "group": "Database and files",
+        "description": "With `1`, create and use `secret.key` in the data folder unless a key is supplied. Creates it only when the SQLite database is in that folder too; with Postgres, supply a key. Docker and new installations with `install-server.sh` set this."
       },
       {
         "name": "CADENZA_DATABASE",
@@ -3868,6 +4054,14 @@
         "mode": "Public",
         "group": "Accounts and email",
         "description": "Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`. Cloudflare's test keys (secret `1x0000000000000000000000000000000AA`) work for staging: their answers carry no hostname or action, so only success is checked, and the server logs a warning that the check proves nothing."
+      },
+      {
+        "name": "CADENZA_FAIR_USE",
+        "default": "on",
+        "shown_default": "`on`",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "Set to `off` only on a trusted internal server to remove invitation and copy limits, repeat send limits and the per-minute limits on comments and versions by invited people. This never disables limits on sign-in, codes, passwords, links or calls without sign-in. Storage, artifacts, streams and daily shared bytes are separate."
       },
       {
         "name": "CADENZA_QUOTA_ARTIFACTS",
@@ -4074,6 +4268,42 @@
         "mode": "Both",
         "group": "Proxies, logs and metrics",
         "description": "Comma-separated addresses or CIDR ranges of your reverse proxies. Only their `X-Forwarded-For` is believed, so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server."
+      },
+      {
+        "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "default": "",
+        "shown_default": "empty: tracing off",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "Base URL of your OTLP HTTP collector. The server appends `/v1/traces`."
+      },
+      {
+        "name": "OTEL_EXPORTER_OTLP_HEADERS",
+        "default": "",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "Comma-separated collector headers, with percent-encoded values."
+      },
+      {
+        "name": "OTEL_SERVICE_NAME",
+        "default": "cadenza-server",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "Service name in exported traces."
+      },
+      {
+        "name": "OTEL_TRACES_SAMPLER",
+        "default": "parentbased_always_on",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "Trace sampling: `always_on`, `always_off` or `traceidratio`, optionally prefixed with `parentbased_`."
+      },
+      {
+        "name": "OTEL_TRACES_SAMPLER_ARG",
+        "default": "1",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "Fraction of traces to keep with ratio sampling (0 to 1)."
       },
       {
         "name": "CADENZA_METRICS_TOKEN",

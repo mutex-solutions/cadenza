@@ -136,7 +136,7 @@ What protects people on it:
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.
 - **Public pages** (`/p/`) are frozen read-only copies with a strict content policy, `noindex` by default,
-  and **Report this page**. Their owner can end them, switch them off or give them a new address; anybody with the address
+  and **Report this page**. Their owner can end them, switch them off or reset their links; anyone with the link
   can read them until then. See [Sharing](https://mutex.solutions/docs/cadenza/use/share-an-artifact/).
 - **Email verification**: an email address identifies an account only after the person opens its verification
   link; shares, invites and email-link sign-in never route to a pending address. An email invitation to an artifact,

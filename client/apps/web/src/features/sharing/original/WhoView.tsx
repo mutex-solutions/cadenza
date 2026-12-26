@@ -39,7 +39,7 @@ export function WhoView({
           {pages.active.length + pages.shut.length > 0 && <Cell line="Public pages" more={pagesCount(pages)} onOpen={opens.pages} />}
           {sent.length > 0 && <Cell line="Copies sent" more={copiesSentCount(sent)} onOpen={opens.copies} />}
           {onDialog && what.agents && (
-            <Cell line="Agents" more={what.agents === S.library.onlyYou ? W.noAgent : what.agents} onOpen={() => onDialog("who")} />
+            <Cell line={W.agents} more={what.agents === S.library.onlyYou ? W.noAgent : what.agents} onOpen={() => onDialog("who")} />
           )}
           {onDialog && <Cell line="Trace" more="Who did what, and when" onOpen={() => onDialog("trace")} />}
         </div>

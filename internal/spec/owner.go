@@ -6,6 +6,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
+// ThreadViewQuery asks for less than the whole artifact.
+type ThreadViewQuery struct {
+	// "summary" returns the thread heading, "latest" also its newest post.
+	// Both leave questions and replies empty. Omit for the full view.
+	View string `json:"view,omitempty"`
+}
+
 // ThreadView is everything the apps need to show one thread.
 type ThreadView struct {
 	Thread    ThreadSummary  `json:"thread"`
@@ -35,6 +42,7 @@ type NoteDraft struct {
 type PostView struct {
 	// SaveID identifies an invited writer’s save, visible only to that writer.
 	SaveID       string `json:"save_id,omitempty"`
+	Lang         string `json:"lang,omitempty"`
 	QuestionOnly bool   `json:"question_only,omitempty"`
 	ID           string `json:"id"`
 	Seq          int    `json:"seq"`
@@ -125,12 +133,21 @@ type QuestionView struct {
 	AskedBy *AgentRef `json:"asked_by,omitempty"`
 }
 
+// ReplyMention marks an @name in text, note or agent_reply. Offsets are
+// UTF-16 code units, end exclusive. No account lookup is implied.
+type ReplyMention struct {
+	Field string `json:"field"`
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+}
+
 // ReplyView is one owner reply with the agent's answer and delivery state.
 type ReplyView struct {
 	Response
-	AgentReply   string `json:"agent_reply,omitempty"`
-	AgentReplyAt int64  `json:"agent_reply_at,omitempty"`
-	Delivered    bool   `json:"delivered"`
+	Mentions     []ReplyMention `json:"mentions,omitempty"`
+	AgentReply   string         `json:"agent_reply,omitempty"`
+	AgentReplyAt int64          `json:"agent_reply_at,omitempty"`
+	Delivered    bool           `json:"delivered"`
 	// SessionEnded, on an answer: the agent session it is for has ended, so
 	// it can't be corrected. A correction that waits already still reaches an
 	// expired session if the agent resumes it.
@@ -214,6 +231,13 @@ type Event struct {
 	ThreadID string `json:"thread,omitempty"`
 	RefID    string `json:"ref,omitempty"`
 	At       int64  `json:"at"`
+}
+
+// EventQuery selects the changes to return.
+type EventQuery struct {
+	After int64 `json:"after,omitempty"`
+	// Latest asks only for the initial cursor, not the history before it.
+	Latest bool `json:"latest,omitempty"`
 }
 
 // EventList is a page of the change log.

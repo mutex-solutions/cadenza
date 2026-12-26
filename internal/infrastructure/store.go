@@ -29,6 +29,7 @@ import (
 
 // Store is what both database engines provide.
 type Store interface {
+	ConfigureSecrets(context.Context, []byte, []byte, map[string]string) error
 	Access() access.Store
 	Account() account.Store
 	Archive() account.Archive
@@ -86,6 +87,10 @@ func OpenDatabase(ctx context.Context, s Settings, wrap sqlstore.DriverWrapper, 
 		return nil, nil, err
 	}
 	db := &Database{Store: st, Release: release, Lost: st.WriterLost()}
+	if err := configureKeys(ctx, s, st, log); err != nil {
+		_ = db.Close()
+		return nil, nil, err
+	}
 	return db, func() { _ = db.Close() }, nil
 }
 

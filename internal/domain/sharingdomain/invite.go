@@ -70,9 +70,9 @@ type InviteRules struct {
 // Check refuses an invite the rules don't allow; sentToday counts the
 // sender's invites in the last day. Every email address is checked, with an
 // account or without.
-func (r InviteRules) Check(email string, sentToday int) error {
-	if sentToday >= InvitesPerDay {
-		return kernel.Forbidden("you sent %d invites today, the most for one day", InvitesPerDay).
+func (r InviteRules) Check(email string, sentToday, limit int) error {
+	if limit > 0 && sentToday >= limit {
+		return kernel.Forbidden("you sent %d invites today, the most for one day", limit).
 			WithFix("send to their @name, or wait until tomorrow")
 	}
 	if len(r.Domains) == 0 {

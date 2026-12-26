@@ -1,6 +1,6 @@
 import { dropPictureSpace, fileKind, fileSize, pictureSpace } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { h, openLink, whenVisible } from "./dom.ts";
+import { h, openLink, viewerNote, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
 import { loadInPage } from "./lazy.ts";
 import { opensPicture, opensVideo } from "./opener.ts";
@@ -21,7 +21,7 @@ function resolveWhenVisible(ctx: Ctx, el: HTMLElement, f: FileRef, what: string,
 }
 
 function unavailable(ctx: Ctx, el: HTMLElement, what: string): void {
-  el.replaceChildren(h(ctx.doc, "p", { class: "cz-unavailable", text: `${what} unavailable. The file store can't be reached right now.` }));
+  el.replaceChildren(viewerNote(ctx.doc, `${what} unavailable. The file store can't be reached right now.`, "cz-unavailable"));
 }
 
 export function isFileRef(v: unknown): v is FileRef {
@@ -35,10 +35,7 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   area.appendChild(img);
   let full = "";
   const broken = () => {
-    const note = h(ctx.doc, "p", {
-      class: "cz-unavailable",
-      text: "This picture can't be shown. Its file may be damaged or not a picture.",
-    });
+    const note = viewerNote(ctx.doc, "This picture can't be shown. Its file may be damaged or not a picture.", "cz-unavailable");
     area.replaceChildren(note, fileCard(ctx, f));
   };
   // Only the full picture counts: it replaces a preview that fails.
@@ -135,8 +132,8 @@ export function downloadFile(doc: Document, url: string, name: string): void {
 
 /** A button that opens or downloads the file, and the place where it says that it couldn't. */
 function fileButton(ctx: Ctx, f: FileRef, text: string): { btn: HTMLButtonElement; status: HTMLElement } {
-  const btn = h(ctx.doc, "button", { class: "cz-button", text, attrs: { type: "button" } });
-  const status = h(ctx.doc, "span", { class: "cz-file-status", attrs: { role: "status" } });
+  const btn = h(ctx.doc, "button", { class: "cz-button", text, attrs: { lang: "en", type: "button" } });
+  const status = h(ctx.doc, "span", { class: "cz-file-status", attrs: { lang: "en", role: "status" } });
   btn.addEventListener("click", () => {
     status.textContent = "";
     ctx.opts.resolveFile(f.sha256, f.name).then(
@@ -192,13 +189,13 @@ function fillScreen(box: HTMLElement, on: boolean) {
  */
 export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   const wrap = h(ctx.doc, "div", { class: "cz-page cz-pick-area cz-measuring" });
-  const loading = h(ctx.doc, "p", { class: "cz-loading", text: "Loading page…" });
+  const loading = viewerNote(ctx.doc, "Loading page…", "cz-loading");
   const overlay = h(ctx.doc, "div", { class: "cz-overlay", attrs: { "aria-hidden": "true" } });
   wrap.append(loading, overlay);
   const full = h(ctx.doc, "button", {
     class: "cz-button cz-fullscreen-btn",
     text: "Full screen",
-    attrs: { type: "button", "aria-pressed": "false" },
+    attrs: { lang: "en", type: "button", "aria-pressed": "false" },
   });
   let page: InPage | undefined;
   const setFull = (on: boolean) => {
@@ -259,7 +256,7 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
           wrap.classList.remove("cz-measuring");
         }
         const note = ctx.opts.pageNote?.(html);
-        if (note) box.append(h(ctx.doc, "p", { class: "cz-note", text: note }));
+        if (note) box.append(viewerNote(ctx.doc, note));
       })
       .catch(() => {
         loading.className = "cz-unavailable";

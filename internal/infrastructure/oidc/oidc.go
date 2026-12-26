@@ -11,6 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/safedial"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
@@ -82,6 +83,8 @@ func (s *SSO) AuthURL(ctx context.Context, c access.SSOConfig, r access.SSOReque
 
 // Exchange redeems the code and returns the checked ID token's claims.
 func (s *SSO) Exchange(ctx context.Context, c access.SSOConfig, code, verifier, redirectURI string) (*access.SSOClaims, error) {
+	ctx, end := tracework.Start(ctx, "server.oidc")
+	defer end()
 	p, err := s.provider(ctx, c)
 	if err != nil {
 		return nil, err

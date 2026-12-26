@@ -109,7 +109,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
-		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), toldAgain: newHourly(d.Clock, sharingdomain.TellAgainPerHour)}
+		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
 }
 
 // server is this server's host name, shown with every handle.

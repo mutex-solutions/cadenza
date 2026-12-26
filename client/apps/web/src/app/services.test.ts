@@ -104,10 +104,12 @@ describe("the library after the server restarts", () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(services.sync.getState().connection).toBe("offline");
 
-    // It is back and an agent asks a new question before the next poll, 2 s after the failed one.
+    // The next poll waits 2 s plus up to 20% to spread retries across sources.
     down = false;
     items = [libItem("t2"), libItem("t1")];
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1990);
+    expect(services.sync.getState().connection).toBe("offline");
+    await vi.advanceTimersByTimeAsync(400);
     // It waits behind the New button; the counts are up to date at once.
     expect(services.library.getState().view.waiting.map((i) => i.id)).toEqual(["t2"]);
     expect(services.library.getState().items.map((i) => i.id)).toEqual(["t1"]);
@@ -181,4 +183,31 @@ describe("the library when this device opens", () => {
     expect(told).toEqual([undefined]);
     services.sync.stop();
   });
+});
+
+it("notifies device listeners without reloading the library or inbox", async () => {
+  const stream = new Stream();
+  const { services, f } = makeServices(
+    {
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+    },
+    { eventSource: () => stream as unknown as EventSource },
+  );
+  const seen: string[] = [];
+  services.onChange((e) => e && seen.push(e.kind));
+  await services.sync.start();
+  await services.library.reload();
+  stream.emit("ready");
+  await vi.advanceTimersByTimeAsync(500);
+  f.calls.length = 0;
+  seen.length = 0;
+  stream.emit("change", { seq: 1, kind: "device.signed_in", at: 1 });
+  stream.emit("change", { seq: 2, kind: "device.changed", at: 2 });
+  await vi.advanceTimersByTimeAsync(500);
+  services.sync.stop();
+  services.library.stop();
+  expect(seen).toEqual(["device.signed_in", "device.changed"]);
+  expect(services.sync.getState().cursor).toBe(2);
+  expect(f.calls.map((c) => c.url)).toEqual([]);
 });

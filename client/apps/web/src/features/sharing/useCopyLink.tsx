@@ -60,7 +60,7 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
     fields: (
       <>
         <Select
-          label="Copy link expires after"
+          label="Link expires after"
           options={ends}
           value={String(days)}
           disabled={copy.busy}
@@ -69,7 +69,7 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
         <div className="cell-g">
           <SwitchRow
             label={S.shareOriginal.onePerson}
-            hint="The link stops when the first person accepts. This doesn't affect Send."
+            hint={S.shareOriginal.onePersonHint}
             on={one}
             disabled={copy.busy}
             onToggle={() => setOne(!one)}

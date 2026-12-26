@@ -21,8 +21,6 @@ const titleOf = (a: KeptArtifact): string => a.title || "Untitled";
 
 export const attachArtifactWords = {
   action: "Attach an artifact",
-  or: "or",
-  artifact: "an artifact",
   /** Over the list to pick from. */
   from: (owner?: Owner): string => (owner ? `Notes and uploads of ${nameOf(owner)} that you can open` : "Your notes and uploads"),
   none: (owner?: Owner): string =>

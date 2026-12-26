@@ -95,7 +95,9 @@ const (
 	TraceCopyChanged = "copy_changed" // the name, end, switch or address of its link
 	TraceCopyReader  = "copy_reader_removed"
 	// About a person, or with the link for an address.
-	TracePersonInvited = "person_invited"
+	TraceMentionShared  = "mention_shared"
+	TraceMentionDropped = "mention_dropped"
+	TracePersonInvited  = "person_invited"
 	// They are in, by LinkID if it was a link, or a link gave them a higher role.
 	TracePersonJoined = "person_joined"
 	TracePersonOut    = "person_removed"
@@ -114,7 +116,7 @@ var traceActions = []string{TraceOpened, TraceVersion, TracePutBack, TraceAsked,
 	TraceChanges, TraceCommented, TraceReplied, TraceTookBack, TraceDismissed, TraceReady, TraceArchived, TraceReopened, TraceRenamed,
 	TraceUnpublished, TracePublished, TraceDeleted, TraceRestored, TracePageMade, TracePageChanged, TracePageRemoved, TraceCopySent,
 	TraceCopyRemoved, TracePageUpdated, TraceCopyUpdated, TraceSyncOn, TraceSyncOff, TraceAccessGiven, TraceAccess, TraceAccessEnded,
-	TracePersonInvited, TracePersonJoined, TracePersonOut, TracePersonLeft, TraceCopyChanged, TraceCopyReader, TraceLinkMade, TraceLinkChanged,
+	TraceMentionShared, TraceMentionDropped, TracePersonInvited, TracePersonJoined, TracePersonOut, TracePersonLeft, TraceCopyChanged, TraceCopyReader, TraceLinkMade, TraceLinkChanged,
 	TraceLinkDeleted, TraceRoleChanged, TraceTakenDown, TraceTakedownEnded}
 
 // TraceActor is who did something: a person, an agent session for its person,

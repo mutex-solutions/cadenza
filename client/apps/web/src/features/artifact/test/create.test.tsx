@@ -104,7 +104,7 @@ describe("uploads", () => {
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     await waitFor(() => expect(done.disabled).toBe(false));
     fireEvent.click(done);
-    expect(await within(dialog).findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    expect(await within(dialog).findByText(/may have gone through/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("radio", { name: "All my agents" }));
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_7"));
@@ -140,7 +140,7 @@ describe("uploads", () => {
     const dialog = await screen.findByRole("dialog", { name: "Upload 1 file" });
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     fireEvent.click(done);
-    expect(await within(dialog).findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    expect(await within(dialog).findByText(/may have gone through/)).toBeTruthy();
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_11"));
     expect(f.of("POST", "/api/v1/uploads")).toHaveLength(1);

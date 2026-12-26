@@ -159,5 +159,5 @@ describe("CopyActions", () => {
 it("warns before resuming a paused copy", async () => {
   const s = setup(copy({ sync_paused: true }));
   await renderInApp(s.ui, s);
-  expect(screen.getByText(/what they write appears there/i)).toBeTruthy();
+  expect(screen.getByText(/their edits go there too/i)).toBeTruthy();
 });

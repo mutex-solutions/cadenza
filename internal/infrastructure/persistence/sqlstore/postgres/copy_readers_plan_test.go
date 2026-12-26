@@ -31,3 +31,5 @@ func TestCopyReadersPageUsesIndexOrder(t *testing.T) {
 		t.Errorf("reader page does not use index order:\n%s", plan)
 	}
 }
+
+func TestCopySearch(t *testing.T) { storetest.CopySearch(t, openTest(t).p.Write, dialect) }

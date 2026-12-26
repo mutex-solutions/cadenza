@@ -199,6 +199,11 @@ func testPasskeys(t *testing.T, a access.Store) {
 	if pks, _ := a.ListPasskeys(ctx, owner); len(pks) != 1 {
 		t.Fatalf("passkeys = %+v", pks)
 	}
+	keys, old, err := a.PasskeySettings(ctx, owner)
+	must(t, err)
+	if old || len(keys) != 1 || keys[0].Name != pk.Name || !keys[0].RequireVerification || !keys[0].BackupState {
+		t.Fatalf("passkey settings = %+v, reminder = %v", keys, old)
+	}
 	if ok, _ := a.DeletePasskey(ctx, owner, pk.ID); !ok {
 		t.Fatal("delete passkey")
 	}
@@ -210,9 +215,9 @@ func testRecoveryCodes(t *testing.T, a access.Store) {
 	t.Helper()
 	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c1", "c2"}, t0))
 	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c3"}, t0))
-	old, err := a.HasOldRecoveryCodes(ctx, owner)
+	keys, old, err := a.PasskeySettings(ctx, owner)
 	must(t, err)
-	if !old {
+	if !old || len(keys) != 0 {
 		t.Fatal("missing reminder")
 	}
 	_, err = a.UseRecoveryCode(ctx, "c1", t0)
@@ -221,7 +226,7 @@ func testRecoveryCodes(t *testing.T, a access.Store) {
 	if err != nil || who != owner {
 		t.Fatalf("use code: %q %v", who, err)
 	}
-	old, err = a.HasOldRecoveryCodes(ctx, owner)
+	_, old, err = a.PasskeySettings(ctx, owner)
 	must(t, err)
 	if old {
 		t.Fatal("no unused codes left")

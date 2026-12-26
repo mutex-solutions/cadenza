@@ -168,6 +168,7 @@ export function opensPicture(img: HTMLElement, name: string, open: () => void): 
   for (const [k, v] of Object.entries({
     "data-opens": "",
     tabindex: "0",
+    lang: "en",
     role: "button",
     "aria-haspopup": "dialog",
     "aria-label": PICTURES.open(name),
@@ -209,7 +210,7 @@ export function opensVideo(v: HTMLVideoElement, name: string, open: (without: ()
 function playButton(doc: Document, name: string, open: () => void): HTMLButtonElement {
   const b = h(doc, "button", {
     class: "cz-play",
-    attrs: { type: "button", "data-opens": "", "aria-haspopup": "dialog", "aria-label": PICTURES.play(name) },
+    attrs: { lang: "en", type: "button", "data-opens": "", "aria-haspopup": "dialog", "aria-label": PICTURES.play(name) },
   });
   b.addEventListener("click", open);
   return b;

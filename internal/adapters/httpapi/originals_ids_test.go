@@ -586,6 +586,7 @@ var notReached = map[string]string{
 	"person {id}":                    aPerson,
 	"copy-reader-remove {person}":    aPerson,
 	"share-person-set {person}":      aPerson,
+	"mention-decide {person}":        aPerson,
 	"copy-recipient-remove {person}": aPerson,
 	"person-always {id}":             aPerson,
 	"person-block {id}":              aPerson,

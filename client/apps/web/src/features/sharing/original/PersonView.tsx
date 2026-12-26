@@ -35,7 +35,7 @@ export function PersonView({
   /** The person as a change of them answered. */
   onPut: (now: SharedWith) => void;
   onChanged: () => void;
-  /** They are out; with the link that got a new address, if one did. */
+  /** They lost access. Includes the new link after a reset. */
   onGone: (link?: ShareLink) => void;
 }) {
   const { client } = useServices();

@@ -216,12 +216,12 @@ peopleTest("somebody who signs up from a share's invitation goes past the screen
   const link = await mail.linkFor("vananh@acme.dev", "/invites/", before);
   await page.context().clearCookies();
   await page.goto(link);
-  await expect(page.getByRole("button", { name: "Collect it" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get it" })).toBeVisible();
   await signUp(page, mail, "vananh@acme.dev");
   await expect(library(page)).toBeVisible();
   await expect(title(page)).toHaveCount(0);
   await page.goto(link);
-  await page.getByRole("button", { name: "Collect it" }).click();
+  await page.getByRole("button", { name: "Get it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
   await expect(card).toContainText("The others there will see you as @vananh");
 });
@@ -233,11 +233,11 @@ peopleTest("somebody invited by a share sees their @name on the card, and Accept
   const link = await people!.sink.linkFor("nga@acme.dev", "/invites/", before);
   await app.become((await people!.arrive("nga@acme.dev")).token);
   await page.goto(link);
-  await page.getByRole("button", { name: "Collect it" }).click();
+  await page.getByRole("button", { name: "Get it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
   await expect(card).toContainText("The others there will see you as @nga");
   await expect(title(page)).toHaveCount(0);
-  await card.getByRole("button", { name: "Accept this time" }).click();
+  await card.getByRole("button", { name: "Accept once" }).click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => me(page)).toMatchObject({ live: "nga" });
 });

@@ -1,9 +1,9 @@
-/** One public page: its state with the switch, its address, its choices, a new address, and Unpublish. */
+/** One public page: its state with the switch, its link, its choices, Reset link, and Unpublish. */
 import { useState } from "react";
 import {
   endLine,
   FINISH_FIRST,
-  newAddressAsk,
+  resetPageAsk,
   OLD_HOST,
   pageState,
   pageStateLabels,
@@ -40,7 +40,7 @@ export function PageView({
   waits: boolean;
   /** Why the list can't be read. */
   error: unknown;
-  /** It has a new address. */
+  /** Its link was reset. */
   onMoved: (page: SentCopy) => void;
   onChanged: () => void;
   /** It is unpublished: there is nothing left to show. */
@@ -78,7 +78,7 @@ export function PageView({
           {can?.setPages && state !== "ended" && (
             <Switch
               on={state === "active"}
-              label="Anybody can open it"
+              label="Anyone with the link"
               disabled={act.busy}
               onToggle={() => void act.run(() => setPage(client, page.id, { on: state !== "active" }))}
             />
@@ -91,7 +91,7 @@ export function PageView({
         </Cell>
       </div>
       {waits && <p className="note">{FINISH_FIRST}</p>}
-      {page.link && <LinkRow key={page.link} link={page.link} label="Address" />}
+      {page.link && <LinkRow key={page.link} link={page.link} label="Link" />}
       {open && (
         <div className="cell-g">
           <Cell line={endLine(page.ends_at)} more={`version ${page.version} · Keep up to date is ${page.sync === "auto" ? "on" : "off"}`}>
@@ -104,7 +104,7 @@ export function PageView({
       )}
       {can && !can.setPages && <p className="note">{OLD_HOST}</p>}
       <div className="cell-g">
-        {can?.setPages && <Cell line="New address" more="The old one stops." onOpen={() => setAsking("address")} />}
+        {can?.setPages && <Cell line="Reset link" onOpen={() => setAsking("address")} />}
         <Cell danger={!last.onlyHere} line={last.action} more={last.line} onOpen={() => setAsking("unpublish")} />
       </div>
       <ErrorText error={act.error ?? unread} />
@@ -112,15 +112,15 @@ export function PageView({
       {asking === "change" && <ChangePage page={page} onChanged={onChanged} onClose={() => setAsking(null)} />}
       {asking === "address" && (
         <Confirm
-          title="Make a new address?"
-          confirmLabel="Make a new address"
+          title="Reset this link?"
+          confirmLabel="Reset link"
           onConfirm={async () => {
             await renewPage(client, page).then(onMoved).finally(onChanged);
           }}
           onClose={() => setAsking(null)}
         >
           {named}
-          {newAddressAsk}
+          {resetPageAsk}
         </Confirm>
       )}
       {asking === "unpublish" && (

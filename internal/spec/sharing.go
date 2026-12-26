@@ -43,7 +43,7 @@ const (
 
 // Answers to a share request.
 const (
-	ShareAcceptOnce   = "once"    // Accept this time
+	ShareAcceptOnce   = "once"    // Accept once
 	ShareAcceptAlways = "always"  // Always accept from this person: they become a contact
 	ShareDecline      = "decline" // Decline
 	ShareBlock        = "block"   // Block and report
@@ -103,7 +103,7 @@ const (
 	EventPublishChanged   = "publish.changed"   // you took back a no, or the agent gave another reason
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
 	EventSharedChanged    = "shared.changed"    // something in your Shared with you came, went or was hidden: read it again
-	EventSharingChanged   = "sharing.changed"   // somebody was given one of your artifacts, came in or left, or a link of it changed: read its sharing again
+	EventSharingChanged   = "sharing.changed"   // somebody was invited, joined or left, or a link changed: read its sharing again
 	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 

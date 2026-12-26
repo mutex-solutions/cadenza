@@ -3,6 +3,7 @@ package sharing_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -112,4 +113,23 @@ func kernelFix(err error) string {
 		return e.Fix
 	}
 	return ""
+}
+
+func TestFairUseOffAllowsMoreCopiesAndInvites(t *testing.T) {
+	f := setupOn(t, testkit.Internal(t))
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	p := published{fixture: f, svc: f.Sharing, host: h.ID}
+	page := p.make(t, sharing.PublishInput{})
+	for range 62 {
+		p.tell(t, page.ID, "@bao")
+	}
+	for i := range 61 {
+		f.send(t, fmt.Sprintf("p%d@else.example", i))
+	}
+	list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+	must(t, err)
+	if list.Left != nil {
+		t.Errorf("still limited: %+v", list.Left)
+	}
 }

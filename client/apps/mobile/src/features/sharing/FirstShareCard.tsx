@@ -37,14 +37,12 @@ export function useFirstShare(id: string, sharing: ArtifactSharing | undefined):
   return { isFirst, first };
 }
 
-export function FirstShareCard({ first, kind, onLook }: { first: First; kind?: string; onLook: () => void }) {
+export function FirstShareCard({ first, onLook }: { first: First; onLook: () => void }) {
   const { colors } = useTheme();
-  const words = firstShareWords(first, kind);
+  const words = firstShareWords(first);
   return (
     <View testID="first-share" style={[styles.card, { backgroundColor: colors.warnSoft }]}>
-      <Text style={[styles.line, { color: colors.text }]}>
-        <Text style={[styles.lead, { color: colors.warn }]}>{words.lead}</Text> {words.all}
-      </Text>
+      <Text style={[styles.line, { color: colors.text }]}>{words.all}</Text>
       <LiveText
         testID="first-share-check"
         style={[styles.line, words.warn && styles.lead, { color: words.warn ? colors.text : colors.text2 }]}

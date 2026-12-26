@@ -165,6 +165,8 @@ env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADEN
 run --yes --no-service || { cat "$t/out"; fail "default install"; }
 [ -x "$t/bin/cadenza-server" ] || fail "binary not installed"
 has "$envf" "CADENZA_DATA_DIR='$home/.local/share/cadenza-server'"
+has "$envf" "CADENZA_AUTO_SECRET_KEY='1'"
+has "$root/Dockerfile" "CADENZA_AUTO_SECRET_KEY=1"
 lacks "$envf" "CADENZA_DATABASE="
 lacks "$envf" "CADENZA_S3_BUCKET="
 lacks "$envf" "CADENZA_ADDR="

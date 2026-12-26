@@ -262,7 +262,7 @@ func ContentAfterImport(t *testing.T, from, to Store) {
 	c.version("harbour", `{"body": "Đà Nẵng lighthouse"}`)
 	c.question("which quay?")
 	c.reply(librarydomain.ReplyNote, "", "the pilot knows")
-	must(t, to.Archive().ImportRows(ctx, mover, tablesOf(export(t, from, owner))))
+	must(t, to.Archive().ImportRows(ctx, mover, nil, tablesOf(export(t, from, owner))))
 	catchUp(t, to)
 	for q, want := range map[string]map[string][]string{
 		"da nang": {"Moved": {librarydomain.FoundText}}, "quay": {"Moved": {librarydomain.FoundQuestion}}, "pilot": {"Moved": {librarydomain.FoundAnswer}},

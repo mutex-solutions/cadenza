@@ -1,6 +1,7 @@
 package specmap
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
@@ -82,10 +83,21 @@ func InviteInputFromSpec(v spec.InviteInput) account.InviteInput {
 	return account.InviteInput(v)
 }
 
+// InviteLinkInputFromSpec reads the number of places and lifetime.
+func InviteLinkInputFromSpec(v spec.InviteLinkInput) account.InviteLinkInput {
+	return account.InviteLinkInput(v)
+}
+
+// InviteLinkOutputToSpec returns the one-time receipt.
+func InviteLinkOutputToSpec(v account.InviteLinkOutput) spec.InviteLinkOutput {
+	return spec.InviteLinkOutput(v)
+}
+
 // InviteListToSpec converts the use case's InviteList to the contract's.
 func InviteListToSpec(v account.InviteList) spec.InviteList {
 	return spec.InviteList{
 		Invites: mapSlice(v.Invites, InviteToSpec),
+		Links:   mapSlice(v.Links, func(l account.InviteLink) spec.InviteLink { return spec.InviteLink(l) }),
 	}
 }
 
@@ -132,9 +144,19 @@ func ServerModeToSpec(v account.ServerMode) spec.ServerMode {
 	return spec.ServerMode(v)
 }
 
+// LimitsToSpec gives the signed-in person the rates for their own account.
+func LimitsToSpec(l kernel.AccountLimits) *spec.UsageLimits {
+	return &spec.UsageLimits{
+		InvitesPerDay: l.InvitesPerDay, ShareInvitesPerDay: l.ShareInvitesPerDay,
+		CopiesPerHour: l.CopiesPerHour, RepeatPerHour: l.RepeatPerHour,
+		CommentsPerMinute: l.CommentsPerMinute, VersionsPerMinute: l.VersionsPerMinute,
+		Streams: l.Streams,
+	}
+}
+
 // UsageToSpec converts the use case's Usage to the contract's.
 func UsageToSpec(v account.Usage) spec.Usage {
-	return spec.Usage(v)
+	return spec.Usage{Artifacts: v.Artifacts, Bytes: v.Bytes, MaxArtifacts: v.MaxArtifacts, MaxBytes: v.MaxBytes, Machines: v.Machines}
 }
 
 // releaseURL is a release's page; only this address is ever linked.

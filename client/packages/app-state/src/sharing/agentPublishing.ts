@@ -8,15 +8,18 @@ import { removeCopyAsk } from "./wording.ts";
 
 type Caller = Pick<Client, "call">;
 
-const last = new WeakMap<object, boolean>();
+const last = new WeakMap<object, { on?: boolean }>();
 const listeners = new WeakMap<object, Set<(on: boolean) => void>>();
 
 /** What agents may publish without asking, or undefined on a server where they can't or that didn't answer. */
 export async function agentPublishing(client: Caller): Promise<AgentPublishing | undefined> {
-  if (!(await serverHas(client, "agent-publishing"))) return undefined;
+  const answer = last.get(client) ?? {};
+  last.set(client, answer);
+  if (!(await serverHas(client, "agent-publishing")) || last.get(client) !== answer) return undefined;
   try {
     const now = await client.call("agent-publishing");
-    last.set(client, now.on);
+    if (last.get(client) !== answer) return undefined;
+    answer.on = now.on;
     for (const tell of listeners.get(client) ?? []) tell(now.on);
     return now;
   } catch {
@@ -33,7 +36,13 @@ export function onAgentsPublish(client: Caller, tell: (on: boolean) => void): ()
 
 /** The last answer from this server, so the line about links is there at once and nothing moves under your finger. */
 export function agentsPublished(client: Caller): boolean {
-  return last.get(client) ?? false;
+  return last.get(client)?.on ?? false;
+}
+
+/** A different account will use this client. Discard pending answers as well as the last one. */
+export function forgetAgentPublishing(client: Caller): void {
+  last.delete(client);
+  listeners.delete(client);
 }
 
 /** The links agents made that are still there; none on a server without the list. Fails when it can't be asked. */
@@ -66,7 +75,7 @@ export function removeAgentLinkAsk(c: SentCopy, hosts: readonly ShareHost[] | un
 export const agentPublishWords = {
   /** Beside every Allow for reading: on one agent's request, for one artifact, and for many. */
   alsoLinks: {
-    request: "It can also publish pages anybody can open.",
+    request: "It can also publish pages anyone can open.",
     artifact: "Agents that can read it can also publish it.",
     many: "Agents that can read something can also publish it.",
   },
@@ -75,7 +84,7 @@ export const agentPublishWords = {
   switchHintOwn: "Agents can publish what they made. Publishing yours always needs your OK first.",
   noticeTitle: "Agents can now publish",
   noticeBody:
-    "An agent that can open something can also publish it for anybody with the address, without asking you. That includes what you let agents read before this update. Their pages are listed in Settings → Sharing.",
+    "An agent that can open something can also publish it for anyone with the link, without asking you. That includes what you let agents read before this update. Their pages are listed in Settings → Sharing.",
   noticeOk: "OK",
   linksTitle: "Pages agents published",
   linksNone: "No agent has published anything.",

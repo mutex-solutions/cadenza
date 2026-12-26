@@ -76,11 +76,11 @@ guideCase("ask-pub", "Publish request", ["artifact", "sharing", "canvas"], async
   await app.asksToShare("u2", "s1", ["--to", "Mutex share"], "The finance team wants the Q4 refunds as a link.");
   await app.open("u2");
   const card = app.card(/Claude Code wants to publish/);
-  await expect(card).toContainText("A public page on Mutex share. Anybody with the address can read it.");
+  await expect(card).toContainText("A public page on Mutex share. Anyone with the link can view it.");
   await expect(card).toContainText("The finance team wants the Q4 refunds as a link.");
-  await expect(card).toContainText("The agent's own words, not checked.");
+  await expect(card).toContainText("Written by the agent, not verified.");
   await card.getByRole("button", { name: "Don't allow" }).click();
-  await expect(app.toast("Not published. Claude Code is told no")).toBeVisible();
+  await expect(app.toast("Not published.")).toBeVisible();
   await expect(card).toBeHidden();
   await app.undo();
   await expect(card.getByRole("button", { name: "Allow publishing" })).toBeVisible();

@@ -273,7 +273,7 @@ func (w *world) shared(t *testing.T, token string) []spec.SharedItem {
 }
 
 // The first share from someone new is a request with no title or content;
-// Accept this time opens it once, Always accept makes Ana a contact whose
+// Accept once opens it once, Always accept makes Ana a contact whose
 // later shares arrive accepted, and the sender only ever sees "Sent".
 // Requests never push.
 func TestConsentRequestsAndAccepting(t *testing.T) {

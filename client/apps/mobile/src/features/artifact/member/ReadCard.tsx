@@ -1,3 +1,4 @@
+import { useLitText } from "../../sharing/useLitText";
 import { useContext } from "react";
 import { WritersContext } from "../writers";
 import { StyleSheet, View } from "react-native";
@@ -14,6 +15,7 @@ import { SentFiles } from "./SentFiles";
 /** A question on somebody else's artifact with nothing to press: what was asked, its choices, and the answer it got. */
 export function ReadCard({ q, reply, posts }: { q: QuestionView; reply?: ReplyView; posts: PostView[] }) {
   const { colors } = useTheme();
+  const light = useLitText();
   const { who, owner } = useContext(WritersContext);
   const asked = htmlToText(askedText(q)) || reply?.question_text || "";
   const choices = q.review || reply ? [] : (q.choices ?? []);
@@ -39,9 +41,12 @@ export function ReadCard({ q, reply, posts }: { q: QuestionView; reply?: ReplyVi
       ))}
       {reply ? (
         <Text style={[styles.line, { color: colors.text }]}>
-          {owner || reply.author
-            ? answerSummary({ ...reply, files: undefined }, posts, who(reply))
-            : answeredLine({ ...reply, files: undefined }, posts)}
+          {light(
+            owner || reply.author
+              ? answerSummary({ ...reply, files: undefined }, posts, who(reply))
+              : answeredLine({ ...reply, files: undefined }, posts),
+            reply,
+          )}
         </Text>
       ) : null}
       <SentFiles files={reply?.files} />

@@ -80,6 +80,7 @@ export function usePostPages(under: Under, { id: postId, pages, latest = true }:
     back,
     /** The bar over the pages; none until the viewer shows them. */
     nav,
+    current: here?.page ?? pages[0]?.id,
     /** Opens a page of a post once it is on screen. */
     goTo,
     /** Drops the jump that waits for a longer page. */

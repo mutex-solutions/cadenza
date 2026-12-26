@@ -31,6 +31,9 @@ type Draft struct {
 	// refused, and publish compares it to detect a save that landed in the
 	// same millisecond as its own read.
 	Revision int64
+	// MentionSeq bounds name assignments at the last body save. A negative
+	// value means this revision cannot invite anyone.
+	MentionSeq int64
 	// BaseVersion is the published version of the canvas the text was made
 	// from; 0 when the app that saved it didn't say.
 	BaseVersion int
@@ -50,7 +53,7 @@ func NewDraft(owner kernel.OwnerID, artifactID string, c DraftContent, now time.
 	if err := c.check(); err != nil {
 		return nil, err
 	}
-	return &Draft{ID: kernel.NewID("d"), Owner: owner, ArtifactID: artifactID, Title: c.Title, Body: c.Body, Files: c.Files,
+	return &Draft{ID: kernel.NewID("d"), Owner: owner, ArtifactID: artifactID, Title: kernel.CleanTitle(c.Title), Body: c.Body, Files: c.Files,
 		CreatedAt: now, UpdatedAt: now, Revision: 1}, nil
 }
 
@@ -78,14 +81,14 @@ func (d *Draft) Update(c DraftContent, now time.Time) error {
 	if err := c.check(); err != nil {
 		return err
 	}
-	d.Title, d.Body, d.Files, d.UpdatedAt = c.Title, c.Body, c.Files, now
+	d.Title, d.Body, d.Files, d.UpdatedAt = kernel.CleanTitle(c.Title), c.Body, c.Files, now
 	d.Revision++
 	return nil
 }
 
 // holds reports whether the draft already has this content.
 func (d *Draft) holds(c DraftContent) bool {
-	return d.Title == c.Title && d.Body == c.Body && slices.Equal(d.Files, c.Files)
+	return d.Title == kernel.CleanTitle(c.Title) && d.Body == c.Body && slices.Equal(d.Files, c.Files)
 }
 
 // publishable checks that the draft can become a version: a title, and a

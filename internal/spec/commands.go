@@ -116,11 +116,11 @@ func flags(groups ...[]Flag) []Flag {
 // the guide lists them.
 var Commands = []Command{
 	{Name: "post", Agent: true,
-		Usage:   "post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID]",
+		Usage:   "post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID] [--lang BCP47]",
 		Help:    "Post a filled template or files: a new artifact, or a new version with --artifact.",
 		Example: `post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`,
 		Flags: flags(valued("title", "summary", "template", "data", "artifact", "notify-title", "retry-id", "ask"), switches("new", "review"),
-			[]Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
+			[]Flag{{Name: "lang", Value: true}, {Name: "thread", Value: true, RenamedTo: "artifact"}})},
 	{Name: "ask", Agent: true,
 		Usage:   `ask "question" (--about POST | --why W --if-yes Y --if-no N [--artifact ID]) [--choice A]… [--review]`,
 		Help:    "Ask; wait for the returned id.",
@@ -145,6 +145,8 @@ var Commands = []Command{
 	{Name: "files", Agent: true, Usage: "files <reply-id>", Example: "files r_123", Help: "Get a reply's files again."},
 	{Name: "done", Agent: true, Usage: "done [artifact-id] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: flags(valued("artifact", "summary"), []Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
+	{Name: "people", Agent: true, Usage: "people ID", Help: "Handles and roles on this artifact."},
+	{Name: "trace", Agent: true, Usage: "trace ID", Help: "Who did what. Pass next as --before.", Flags: valued("before")},
 	{Name: "comment", Agent: true, Usage: `comment ID "text"`, Help: "Comment on work shared with Can edit. @names share nothing."},
 	{Name: "note-save", Agent: true, Usage: `note-save ID VERSION "text"`, Help: "Shared note: replace the text, keep pictures. Use the version from open."},
 	{Name: "archive", Agent: true, Usage: "archive <artifact-id>", Example: "archive t_123"},

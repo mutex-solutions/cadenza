@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 )
 
 // Show saves a post. Files must already be uploaded. Repeating a call with
@@ -77,7 +78,8 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
 		return nil, err
 	}
-	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Summary: in.Summary, SessionID: a.SessionID,
+	in.Title = kernel.CleanTitle(in.Title)
+	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Lang: in.Lang, Summary: in.Summary, SessionID: a.SessionID,
 		RetryID: in.RetryID, CreatedAt: s.clock.Now(), Attachments: c.atts, Files: hashes(c.refs),
 		BaseSeq: in.BaseVersion, ByAgent: a.Agent, ByMachine: a.MachineName}
 	if in.Summary != "" {
@@ -251,6 +253,9 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 
 // checkShow checks a post's fields before anything is looked up.
 func checkShow(in ShowInput) error {
+	if err := artifactlang.Check(in.Lang); err != nil {
+		return err
+	}
 	if err := checkText("title", in.Title, true, MaxTitle); err != nil {
 		return err
 	}

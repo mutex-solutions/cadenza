@@ -9,35 +9,36 @@ import { useServices, useSync } from "../../app/services.tsx";
  */
 export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void; saved: boolean } {
   const { sync, library } = useServices();
-  const state = useSync();
-  const view: ThreadView | undefined = state.threads[id];
-  const gone: unknown = state.unavailable[id];
+  const view = useSync((s) => s.threads[id]);
+  const gone = useSync((s) => s.unavailable[id]);
   const [error, setError] = useState<unknown>(null);
 
   // Marking it read makes a new view with the same posts; an answer of the server has posts of its own.
   const [savedPosts] = useState(() => view?.posts);
 
   useEffect(() => {
-    setError(null);
     sync.openThread(id).catch((e: unknown) => setError(e));
   }, [id, sync]);
 
   useEffect(() => followSessions(sync, id), [id, sync]);
 
-  const loaded = view !== undefined;
+  const posts = view?.posts;
   const unread = view?.thread.unread === true;
-  const markedOnce = useRef<string | null>(null);
+  // A refused mark makes the same posts unread again. Only a new answer should trigger another call.
+  const marked = useRef<ThreadView["posts"]>(undefined);
   useEffect(() => {
-    if (!loaded || document.visibilityState === "hidden") return;
-    if (unread || markedOnce.current !== id) {
-      markedOnce.current = id;
+    if (!posts || document.visibilityState === "hidden") return;
+    if (!marked.current || (unread && marked.current !== posts)) {
+      marked.current = posts;
       void sync.markRead(id);
       library.markSeen(id);
     }
-  }, [id, loaded, unread, sync, library]);
+  }, [id, posts, unread, sync, library]);
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && sync.getState().threads[id]?.thread.unread) {
+      const current = sync.getState().threads[id];
+      if (document.visibilityState === "visible" && current?.thread.unread) {
+        marked.current = current.posts;
         void sync.markRead(id);
         library.markSeen(id);
       }

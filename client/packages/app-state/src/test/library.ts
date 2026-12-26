@@ -1,9 +1,27 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
-import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
+import type { LibraryItem, LibraryPage, LibraryQuery, Usage } from "@cadenza/app-transport/api";
 
 import { heardFeatures } from "../serverFeatures.ts";
 
 export { EMPTY_VIEW } from "../library/view.ts";
+
+/** A source at the warning threshold with a rate for every action. */
+export const usageAtWarning: Usage = {
+  artifacts: 8000,
+  max_artifacts: 10000,
+  bytes: 0,
+  max_bytes: 0,
+  machines: 1,
+  limits: {
+    streams: 77,
+    invites_per_day: 20,
+    share_invites_per_day: 20,
+    copies_per_hour: 60,
+    repeat_per_hour: 60,
+    comments_per_minute: 30,
+    versions_per_minute: 30,
+  },
+};
 
 /** A library item for tests: by default from an agent session on machine m1. */
 export function libItem(id: string, extra: Partial<LibraryItem> = {}): LibraryItem {

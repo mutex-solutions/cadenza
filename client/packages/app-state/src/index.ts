@@ -1,7 +1,4 @@
-/**
- * @packageDocumentation
- * What the web and phone apps share beyond transport: cross-feature stores and the plain rules both apps follow.
- */
+/** @packageDocumentation Stores and rules shared by the web and phone apps. */
 export {
   MAX_IMAGE_SIDE,
   PREVIEW_SIDE,
@@ -75,12 +72,10 @@ export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, ver
 export type { NoteStrip } from "./artifact/noteWords.ts";
 export { MEMBER_SAVE_AFTER_MS, NoteClosed, noteOwner, noteWaiting, type NoteOwner } from "./artifact/memberNote.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
-export { answerSummary, artifactCards } from "./artifact/cards.ts";
+export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./artifact/cards.ts";
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
-export type { AnsweredCard } from "./artifact/cards.ts";
-export { watchReaders } from "./artifact/readers.ts";
-export type { ReadersWatch } from "./artifact/readers.ts";
+export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
 export { askServer, askServerHas, askVersion, heardFeatures, heardHas, serverHas, whenServerSays } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
@@ -213,10 +208,10 @@ export {
   shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
+export { homePasswordControl } from "./settings/homePassword.ts";
 export { newestOnly } from "./newestOnly.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
-export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
-export type { VisibleSettings } from "./settings/visible.ts";
+export { serverAdminUrl, visibleSettings, type VisibleSettings } from "./settings/visible.ts";
 export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
 export type { Capabilities } from "./sources/capabilities.ts";
 export {
@@ -343,9 +338,11 @@ export {
   invitationWords,
   leaveOriginal,
   leaveWords,
+  membershipOf,
   needsUpdate,
   sharedOut,
   topLine,
+  type WhoIsIn,
   watchCount,
   watchMembership,
   type Membership,
@@ -370,7 +367,7 @@ export {
   endLine,
   hostCan,
   type HostCan,
-  newAddressAsk,
+  resetPageAsk,
   OLD_HOST,
   pageLine,
   pagePlace,
@@ -389,7 +386,6 @@ export {
 } from "./sharing/publicPages.ts";
 export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
-export { kindWord } from "./sharing/wording.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {
   beginLinkCopy,
@@ -489,8 +485,9 @@ export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, se
 export { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/listWords.ts";
 export { recentItem, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
-export { RecentStore } from "./recent/store.ts";
+export { RecentStore, type RecentState } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
-export type { RecentState } from "./recent/store.ts";
 export { retryDelay } from "./retry.ts";
 export { ofSignedIn } from "./sources/signedIn.ts";
+export { mentionPattern, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
+export { pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

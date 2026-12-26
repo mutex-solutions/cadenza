@@ -198,10 +198,14 @@ type SecurityLog struct {
 
 // SigninSettings are the server's sign-in choices.
 type SigninSettings struct {
-	Passkey   bool         `json:"passkey"`
-	EmailLink bool         `json:"email_link"`
-	Password  bool         `json:"password"`
-	SSO       *SSOSettings `json:"sso,omitempty"`
+	// HomePassword is present only in Local mode. Only the change endpoint can write it.
+	HomePassword        *bool        `json:"home_password,omitempty"`
+	HomePasswordLocked  bool         `json:"home_password_locked,omitempty"`
+	HomePasswordBlocked bool         `json:"home_password_blocked,omitempty"`
+	Passkey             bool         `json:"passkey"`
+	EmailLink           bool         `json:"email_link"`
+	Password            bool         `json:"password"`
+	SSO                 *SSOSettings `json:"sso,omitempty"`
 	// MailReady is false when the server has no way to send email.
 	MailReady bool `json:"mail_ready"`
 	// RedirectURI is what to register with the SSO provider.
@@ -219,10 +223,13 @@ type SigninSettings struct {
 // SigninSettingsChange changes only the sign-in choices it names; the ones
 // left out stay as they are on the server.
 type SigninSettingsChange struct {
-	Passkey   *bool        `json:"passkey,omitempty"`
-	EmailLink *bool        `json:"email_link,omitempty"`
-	Password  *bool        `json:"password,omitempty"`
-	SSO       *SSOSettings `json:"sso,omitempty"`
+	// Change HomePassword separately, confirming with the owner's current password.
+	HomePassword    *bool        `json:"home_password,omitempty"`
+	CurrentPassword string       `json:"current_password,omitempty"`
+	Passkey         *bool        `json:"passkey,omitempty"`
+	EmailLink       *bool        `json:"email_link,omitempty"`
+	Password        *bool        `json:"password,omitempty"`
+	SSO             *SSOSettings `json:"sso,omitempty"`
 }
 
 // SSOSettings configure company SSO. ClientSecret is write-only: it is never

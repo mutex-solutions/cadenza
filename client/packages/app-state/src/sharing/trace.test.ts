@@ -25,12 +25,17 @@ function say(l: TraceLine, { copies = [] as SentCopy[], posts = [post(1), post(2
 describe("the words of the trace", () => {
   it.each<[string, TraceLine]>([
     ["Codex, agent of Mai, opened it", line("opened", { by_kind: "agent", agent: "codex" })],
-    ["You shared with Mai · can edit", line("person_invited", { person: long, subject_kind: "person", about: mai, role_to: "edit" })],
-    ["You invited somebody by email · can view", line("person_invited", { person: long, link_id: "l1", role_to: "view" })],
-    ["Mai accepted · can edit", line("person_joined", { about: mai, role_to: "edit" })],
-    ["Mai accepted a link · can view", line("person_joined", { about: mai, link_id: "l1", role_to: "view" })],
+    [
+      "Codex, your agent, invited Mai by mention · can view",
+      line("mention_shared", { by_kind: "agent", agent: "codex", person: long, about: mai, role_to: "view" }),
+    ],
+    ["Your agent mentioned someone without sharing", line("mention_dropped", { by_kind: "agent", person: long })],
+    ["You invited Mai · can edit", line("person_invited", { person: long, subject_kind: "person", about: mai, role_to: "edit" })],
+    ["You invited someone by email · can view", line("person_invited", { person: long, link_id: "l1", role_to: "view" })],
+    ["Mai joined · can edit", line("person_joined", { about: mai, role_to: "edit" })],
+    ["Mai joined via a link · can view", line("person_joined", { about: mai, link_id: "l1", role_to: "view" })],
     ["You removed Mai", line("person_removed", { person: long, about: mai, role_from: "edit" })],
-    ["You took back an invitation by email", line("person_removed", { person: long, link_id: "l1", role_from: "edit" })],
+    ["You revoked an invitation by email", line("person_removed", { person: long, link_id: "l1", role_from: "edit" })],
     ["You changed what Mai can do · can edit", line("role_changed", { person: long, about: mai, role_from: "view", role_to: "edit" })],
     ["You changed an invitation by email · can view", line("role_changed", { person: long, link_id: "l1", role_to: "view" })],
     ["The server took this artifact down after a report", line("taken_down", { by_kind: "server", person: undefined })],
@@ -55,7 +60,7 @@ describe("the words of the trace", () => {
     expect(by("codex", long)).toBe("Codex, your agent, added version 2");
     expect(by("You", mai)).toBe("You, agent of Mai, added version 2");
     expect(by(undefined, long)).toBe("Your agent added version 2");
-    expect(by("", mai)).toBe("An agent of Mai added version 2");
+    expect(by("", mai)).toBe("Mai's agent added version 2");
   });
 
   it("tells people of one name apart, and somebody who took the name You from you", () => {
@@ -64,7 +69,7 @@ describe("the words of the trace", () => {
     expect(lines.map((l) => say(l, { lines }))).toEqual(["Mai (@mai) commented", "mai (@mai_2) commented"]);
     expect(say(line("commented", { person: person("x", "You", "eve") }))).toBe("You (@eve) commented");
     expect(say(line("commented", { person: person("x", "", "eve") }))).toBe("@eve commented");
-    expect(say(line("commented", { person: undefined }))).toBe("Somebody commented");
+    expect(say(line("commented", { person: undefined }))).toBe("Someone commented");
   });
 
   it("names the page or copy while it is there, and never an email address", () => {
@@ -74,22 +79,23 @@ describe("the words of the trace", () => {
     const at = [copy({ audience: "person", to: "@thu" })];
     const mail = [copy({ audience: "person", to: "thu@acme.dev" })];
     expect(say(about("page_made"), { copies: page })).toBe("You published version 2 as “For the team”");
-    expect(say(about("page_removed"))).toBe("You removed the public page");
+    // The same event covers changing a name or link and switching a page off.
+    expect(say(about("page_changed"), { copies: page })).toBe("You changed the settings for the public page “For the team”");
+    expect(say(about("copy_changed"), { copies: mail })).toBe("You changed the copy settings");
+    expect(say(about("page_removed"))).toBe("You unpublished the public page");
     expect(say(about("copy_sent"), { copies: at })).toBe("You sent a copy of version 2 to @thu");
     expect(say(about("copy_sent"), { copies: mail })).toBe("You sent a copy of version 2");
     expect(say(about("page_updated", "server"))).toBe("Keep up to date updated the public page · version 2");
     expect(say(about("sync_off", "server"), { copies: page })).toBe("Keep up to date stopped on the public page “For the team”");
     expect(say(about("sync_off", "server"), { copies: at })).toBe("Keep up to date stopped on the copy sent to @thu");
     expect(say(about("taken_down", "server"), { copies: page })).toBe("The server took the public page “For the team” down after a report");
-    expect(say(about("takedown_ended", "server"), { copies: mail })).toBe(
-      "The server opened the copy sent to somebody again after a takedown",
-    );
+    expect(say(about("takedown_ended", "server"), { copies: mail })).toBe("The server restored the copy after a takedown");
     expect(say(about("sync_off"))).toBe("You turned off Keep up to date for a public page or copy");
   });
 
   it("still shows who and when for a word it doesn't know", () => {
-    expect(say(line("teleported"))).toBe("Mai did something this version of the app has no words for");
-    expect(say(line("constructor"))).toBe("Mai did something this version of the app has no words for");
+    expect(say(line("teleported"))).toBe("Mai did something this app version can't show");
+    expect(say(line("constructor"))).toBe("Mai did something this app version can't show");
   });
 });
 
@@ -112,5 +118,5 @@ it("names a link when made and accepted", () => {
   const sharing = { owner: long, copies: [], links: [{ id: "l1", name: "Team" } as ShareLink] };
   const say = traceWords({ sharing, posts: [], lines: [] });
   expect(say(line("link_made", { subject_kind: "link", subject_id: "l1" })).what).toBe("made link “Team”");
-  expect(say(line("person_joined", { link_id: "l1" })).what).toBe("accepted link “Team”");
+  expect(say(line("person_joined", { link_id: "l1" })).what).toBe("joined via link “Team”");
 });

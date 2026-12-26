@@ -1,4 +1,6 @@
 // Drawing rows again is the library's largest cost with many rows: only a row that changed may be drawn.
+import { renderTrace } from "../../test/renderTrace";
+import { EMPTY_FILTER } from "@cadenza/app-state";
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { LibraryItem } from "@cadenza/app-transport/api";
@@ -38,6 +40,39 @@ async function setup() {
 beforeEach(() => void (mockDrawn.length = 0));
 
 describe("LibraryScreen drawing", () => {
+  it("limits work while scrolling, searching and changing sources with 500 results", async () => {
+    jest.useFakeTimers({ doNotFake: ["performance"] });
+    try {
+      const items = Array.from({ length: 500 }, (_, i) => libItem(`a${i}`));
+      const library = fakeLibrary({ libs: [sourceLib("home", items), sourceLib("work", [])], filter: { ...EMPTY_FILTER, q: "Artifact" } });
+      const { Wrapper } = shellWith(library);
+      const trace = renderTrace("LibraryScreen", () => [
+        ...library.refresh.mock.calls.map(() => "refresh"),
+        ...library.setFilter.mock.calls.map(([f]) => f.where?.source ?? f.q),
+        ...library.loadMore.mock.calls.map(() => "more"),
+      ]);
+      const view = await render(trace.wrap(<LibraryScreen {...props()} />), { wrapper: Wrapper });
+      trace.step("500 results", 3);
+      expect(mockDrawn).toHaveLength(7);
+      mockDrawn.length = 0;
+      for (const y of [60, 600, 1200, 1800]) await fireEvent.scroll(screen.getByTestId("library"), scrolled(y));
+      trace.step("scroll library", 2);
+      await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
+      trace.step("pull", 1, ["refresh"]);
+      await fireEvent.changeText(screen.getByTestId("search"), "Artifact a");
+      trace.step("search key", 1);
+      await act(async () => jest.advanceTimersByTimeAsync(250));
+      trace.step("search pause", 1, ["Artifact a"]);
+      await fireEvent.press(screen.getByRole("button", { name: /^Filter/ }));
+      trace.step("filters", 1);
+      await fireEvent.press(screen.getByRole("radio", { name: "work" }));
+      trace.step("switch source", 2, ["work"]);
+      await view.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("draws no row again while you scroll", async () => {
     await setup();
     for (const y of [60, 600, 1200, 1800, 0]) await fireEvent.scroll(screen.getByTestId("library"), scrolled(y));

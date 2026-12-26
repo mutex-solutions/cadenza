@@ -168,7 +168,7 @@ export function ShareSheet({
         what.title,
         <>
           <Segmented
-            label="How to give it"
+            label="Sharing options"
             options={can ? WITH_SHARE : TABS}
             value={tab}
             onChange={(next) => {

@@ -44,7 +44,7 @@ COPY --from=server /cadenza-server /cadenza-server
 COPY --from=server /cadenza-updates /cadenza-updates
 COPY --from=server --chown=65532:65532 /data /data
 COPY LICENSE NOTICE THIRD_PARTY_LICENSES /licenses/
-ENV CADENZA_ADDR=:8080 CADENZA_DATA_DIR=/data
+ENV CADENZA_ADDR=:8080 CADENZA_DATA_DIR=/data CADENZA_AUTO_SECRET_KEY=1
 VOLUME /data
 EXPOSE 8080
 USER nonroot

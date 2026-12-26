@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/httpencoding"
 )
 
 // precompressedApp is a build with Brotli and gzip copies of one script, only
@@ -98,8 +100,8 @@ func TestAccepts(t *testing.T) {
 		{"x-gzip", "gzip", false},
 	}
 	for _, c := range cases {
-		if got := accepts(c.header, c.coding); got != c.want {
-			t.Errorf("accepts(%q, %q) = %v, want %v", c.header, c.coding, got, c.want)
+		if got := httpencoding.Accepts(c.header, c.coding); got != c.want {
+			t.Errorf("httpencoding.Accepts(%q, %q) = %v, want %v", c.header, c.coding, got, c.want)
 		}
 	}
 }

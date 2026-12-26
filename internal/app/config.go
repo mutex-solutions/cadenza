@@ -29,8 +29,11 @@ const (
 // DefaultAndroidAppURL is where the Android app is published until it is on Google Play.
 const DefaultAndroidAppURL = "https://github.com/mutex-solutions/cadenza/releases/latest"
 
-// Config is read from CADENZA_* environment variables (EnvVars; docs/reference/configuration.md).
+// Config is read from CADENZA_* and OTEL_* environment variables (EnvVars; docs/reference/configuration.md).
 type Config struct {
+	secretKey []byte
+	autoKey   string
+	traces    traceConfig
 	Addr      string // listen address, e.g. ":24411"; empty until ResolveListen when CADENZA_ADDR is unset
 	autoAddr  bool   // CADENZA_ADDR unset: the port comes from the data folder
 	autoURL   bool   // CADENZA_PUBLIC_URL unset: http://localhost and the picked port
@@ -52,7 +55,8 @@ type Config struct {
 	// WebSources lets this server's own web app add other servers as sources
 	// (CADENZA_WEB_SOURCES); on by default in Local mode, off in Public mode.
 	// Other apps can always add this server.
-	WebSources bool
+	WebSources   bool
+	HomePassword *bool // nil leaves the choice to the owner
 
 	S3 S3Config // object storage; when Bucket is empty, files are kept on local disk (trial mode)
 
@@ -140,6 +144,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return envDefault(k)
 	}
 	c := Config{
+		traces:    traceSettings(get),
 		Apps:      phoneApps(get),
 		GetApp:    publicpage.GetApp{IOS: get("CADENZA_APP_IOS_URL"), Android: get("CADENZA_APP_ANDROID_URL")},
 		Addr:      get("CADENZA_ADDR"),
@@ -174,6 +179,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if c.Database = get("CADENZA_DATABASE"); c.Database == "" {
 		c.Database = "sqlite:" + strings.TrimRight(c.DataDir, "/") + "/cadenza.db"
 	}
+	if err = c.loadKey(getenv); err != nil {
+		return c, err
+	}
 	if c.DatabaseLockWait, err = parseLockWait(get("CADENZA_DATABASE_LOCK_WAIT")); err != nil {
 		return c, err
 	}
@@ -197,6 +205,14 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err := c.resolveMode(); err != nil {
 		return c, err
 	}
+	if err := c.loadHomePassword(getenv("CADENZA_HOME_PASSWORD")); err != nil {
+		return c, err
+	}
+	c.applyNetworkDefaults(discoverySet, discoveryOn, sourcesSet, sourcesOn)
+	return c, nil
+}
+
+func (c *Config) applyNetworkDefaults(discoverySet, discoveryOn, sourcesSet, sourcesOn bool) {
 	c.discoverySet = discoverySet
 	if discoverySet {
 		c.Discovery = discoveryOn
@@ -207,7 +223,6 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if sourcesSet {
 		c.WebSources = sourcesOn
 	}
-	return c, nil
 }
 
 func (c Config) validate() error {

@@ -56,14 +56,20 @@ func (r *repo) RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id
 	return wrap(r.q.DeleteDeviceSessions(ctx, id), "sign the device out")
 }
 
-func toDeviceRequest(d db.DeviceRequest) *access.DeviceRequest {
+func (r *repo) openDeviceRequest(d db.DeviceRequest) (*access.DeviceRequest, error) {
+	var err error
+	d.Code, d.SecretHash, err = r.vault.OpenCode("device_requests", d.ID, d.Code, d.SecretHash)
+	if err != nil {
+		return nil, err
+	}
 	return &access.DeviceRequest{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash, Name: d.Name, Status: d.Status,
 		Owner: kernel.OwnerID(d.OwnerID), DeviceID: d.DeviceID, CreatedAt: tm(d.CreatedAt), ExpiresAt: tm(d.ExpiresAt),
-		InstallHash: d.InstallHash, Kind: d.Kind, Where: d.Location, ApprovedBy: d.ApprovedBy}
+		InstallHash: d.InstallHash, Kind: d.Kind, Where: d.Location, ApprovedBy: d.ApprovedBy}, nil
 }
 
 func (r *repo) CreateDeviceRequest(ctx context.Context, d *access.DeviceRequest) error {
-	err := r.q.CreateDeviceRequest(ctx, db.CreateDeviceRequestParams{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash,
+	code, hash := r.vault.SealCode("device_requests", d.ID, d.Code, d.SecretHash)
+	err := r.q.CreateDeviceRequest(ctx, db.CreateDeviceRequestParams{ID: d.ID, Code: code, SecretHash: hash,
 		Name: d.Name, Status: d.Status, OwnerID: string(d.Owner), DeviceID: d.DeviceID,
 		CreatedAt: ms(d.CreatedAt), ExpiresAt: ms(d.ExpiresAt), InstallHash: d.InstallHash, Kind: d.Kind, Location: d.Where,
 		ApprovedBy: d.ApprovedBy})
@@ -74,7 +80,7 @@ func (r *repo) CreateDeviceRequest(ctx context.Context, d *access.DeviceRequest)
 }
 
 func (r *repo) DeviceRequestCodeTaken(ctx context.Context, code string) (bool, error) {
-	n, err := r.q.DeviceRequestCodeTaken(ctx, code)
+	n, err := r.q.DeviceRequestCodeTaken(ctx, r.vault.CodeTag("device_requests", code))
 	return n > 0, wrap(err, "check device code")
 }
 
@@ -88,15 +94,15 @@ func (r *repo) GetDeviceRequest(ctx context.Context, id string) (*access.DeviceR
 	if err := notFound(err, "device request"); err != nil {
 		return nil, err
 	}
-	return toDeviceRequest(d), nil
+	return r.openDeviceRequest(d)
 }
 
 func (r *repo) GetPendingDeviceRequestByCode(ctx context.Context, code string) (*access.DeviceRequest, error) {
-	d, err := r.q.GetPendingDeviceRequestByCode(ctx, code)
+	d, err := r.q.GetPendingDeviceRequestByCode(ctx, r.vault.CodeTag("device_requests", code))
 	if err := notFound(err, "device request"); err != nil {
 		return nil, err
 	}
-	return toDeviceRequest(d), nil
+	return r.openDeviceRequest(d)
 }
 
 func (r *repo) ListPendingDeviceRequests(ctx context.Context, now time.Time) ([]access.DeviceRequest, error) {
@@ -104,11 +110,7 @@ func (r *repo) ListPendingDeviceRequests(ctx context.Context, now time.Time) ([]
 	if err != nil {
 		return nil, wrap(err, "list device requests")
 	}
-	out := make([]access.DeviceRequest, 0, len(rows))
-	for _, d := range rows {
-		out = append(out, *toDeviceRequest(d))
-	}
-	return out, nil
+	return openRows(rows, r.openDeviceRequest)
 }
 
 func (r *repo) UpdateDeviceRequest(ctx context.Context, d *access.DeviceRequest, from string) error {

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // durationBuckets are the histogram's upper bounds in seconds: fine below
@@ -21,6 +23,7 @@ var durationBuckets = [...]float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1,
 // next to nothing on the hot path; a new route or status takes the write
 // lock once.
 type Requests struct {
+	Work   *tracework.Monitor
 	mu     sync.RWMutex
 	counts map[routeStatus]*atomic.Uint64
 	times  map[string]*histogram
@@ -33,9 +36,10 @@ type routeStatus struct {
 }
 
 type histogram struct {
-	buckets [len(durationBuckets)]atomic.Uint64 // per bucket; summed into cumulative counts when written
-	count   atomic.Uint64
-	nanos   atomic.Uint64
+	statements, queued atomic.Uint64
+	buckets            [len(durationBuckets)]atomic.Uint64 // per bucket; summed into cumulative counts when written
+	count              atomic.Uint64
+	nanos              atomic.Uint64
 }
 
 // NewRequests returns empty request metrics.
@@ -43,8 +47,8 @@ func NewRequests() *Requests {
 	return &Requests{counts: map[routeStatus]*atomic.Uint64{}, times: map[string]*histogram{}}
 }
 
-// Observe records one finished request.
-func (m *Requests) Observe(route string, status int, d time.Duration) {
+// observe records one finished request and returns its route counters.
+func (m *Requests) observe(route string, status int, d time.Duration) *histogram {
 	c, h := m.series(route, status)
 	c.Add(1)
 	h.count.Add(1)
@@ -56,6 +60,7 @@ func (m *Requests) Observe(route string, status int, d time.Duration) {
 			break
 		}
 	}
+	return h
 }
 
 func (m *Requests) series(route string, status int) (*atomic.Uint64, *histogram) {
@@ -103,6 +108,7 @@ func (m *Requests) WriteTo(w io.Writer) (int64, error) {
 	for _, r := range routes {
 		m.times[r].write(cw, quote(r))
 	}
+	m.writeWork(cw, routes)
 	header(cw, "cadenza_http_panics_total", "counter", "Requests whose handler panicked (each is in the log with its request id).")
 	fmt.Fprintf(cw, "cadenza_http_panics_total %d\n", m.panics.Load())
 	return cw.n, cw.err

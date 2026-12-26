@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -48,22 +49,19 @@ type Deps struct {
 
 type callerKey struct{}
 
-// caller is who a request comes from, and the key it came with.
-type caller struct {
-	*accessdomain.Principal
-	key string
-}
-
 // New returns the /api/mcp handler.
 func New(d Deps) http.Handler {
 	var calls runningCalls
 	decoding := newDecoding()
-	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		c, _ := r.Context().Value(callerKey{}).(caller)
-		s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: d.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
-		mcptools.Register(s, counted{&backend{d: d, p: c.Principal, key: c.key, client: r.Context(), decoding: decoding}}, true)
-		return s
-	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true,
+	s := mcptools.NewServer(d.Version)
+	// Stateless gives each request its own SDK session and context. Only
+	// the tool definitions are shared, never the authenticated backend.
+	mcptools.RegisterFor(s, func(ctx context.Context) mcptools.Backend {
+		b, _ := ctx.Value(callerKey{}).(mcptools.Backend)
+		return b
+	}, true)
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true,
 		// A proxy on this computer passes on the public host name, which the
 		// library would refuse. The app checks host names, and every call needs
 		// a session key, which no web page has.
@@ -74,10 +72,10 @@ func New(d Deps) http.Handler {
 		p, err := d.Access.Authenticate(r.Context(), token)
 		if err != nil || p.Role != accessdomain.RoleSession {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="cadenza"`)
-			http.Error(w, "a Cadenza session key is required as a Bearer token", http.StatusUnauthorized)
+			http.Error(w, sessionAdvice(token, err), http.StatusUnauthorized)
 			return
 		}
-		ctx := context.WithValue(r.Context(), callerKey{}, caller{Principal: p, key: token})
+		ctx := r.Context()
 		if r.Method == http.MethodPost {
 			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 			if err != nil {
@@ -90,13 +88,26 @@ func New(d Deps) http.Handler {
 				http.Error(w, "the request contains a NUL character (\\u0000); remove it from the text", http.StatusBadRequest)
 				return
 			}
+			if !batchFits(raw) {
+				http.Error(w, "invalid or oversized batch; send one call per request", http.StatusBadRequest)
+				return
+			}
 			r.Body = io.NopCloser(bytes.NewReader(raw))
 			var end func()
 			ctx, end = calls.track(ctx, p.SessionID, raw)
 			defer end()
 		}
-		h.ServeHTTP(w, r.WithContext(ctx))
+		b := counted{&backend{d: d, p: p, key: token, client: ctx, decoding: decoding}}
+		h.ServeHTTP(w, r.WithContext(context.WithValue(ctx, callerKey{}, b)))
 	})
+}
+
+func sessionAdvice(token string, err error) string {
+	var e *kernel.Error
+	if strings.HasPrefix(token, accessdomain.PrefixSession) && errors.As(err, &e) && e.Kind == kernel.KindUnauthorized {
+		return e.Msg + ". To reconnect, ask your person to run `cadenza mcp --remote` in a new session on a paired machine."
+	}
+	return "a Cadenza session key is required as a Bearer token"
 }
 
 // maxRequest is the largest MCP request read: a show's data stays far below.
@@ -122,7 +133,7 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 		return nil, kernel.Invalid("this server cannot read files on your machine").
 			WithFix("upload them with the upload tool and pass file_refs, or run `cadenza mcp` locally")
 	}
-	show := spec.ShowInput{ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
+	show := spec.ShowInput{Lang: in.Lang, ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
 		Review: in.Review, Questions: in.Questions, BaseVersion: in.BaseVersion}
 	name := in.Template
 	if in.Pages() {
@@ -136,7 +147,11 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 		show.Attachments = append(show.Attachments, spec.Attachment{File: &f})
 	}
 	show.RetryID = mcptools.RetryID(in)
-	return specmap.Result(specmap.ShowOutputToSpec)(b.d.Library.Show(ctx, b.actor(), specmap.ShowInputFromSpec(show)))
+	out, err := b.d.Library.Show(ctx, b.actor(), specmap.ShowInputFromSpec(show))
+	if err != nil {
+		return nil, err
+	}
+	return specmap.ShowOutputToSpec(out, b.d.Sharing.PostMentions(ctx, b.actor(), out)), nil
 }
 
 func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
@@ -158,7 +173,7 @@ func (b *backend) Responses(ctx context.Context, ready mcptools.Ready) (any, err
 		}
 		ready(ctx, wire)
 		// With the client's context: what nobody listens for any more stays new.
-		err = b.d.Library.Acknowledge(b.client, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))) //nolint:contextcheck // see client
+		err = b.acknowledge(b.client, mcptools.Acknowledgement(wire)) //nolint:contextcheck // see client
 		if err == nil {
 			return wire, nil
 		}
@@ -203,7 +218,7 @@ func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
 	if len(out.Content.Posts) == 0 || out.Content.Artifact.SharedBy != "" {
 		return out, nil
 	}
-	return out, b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(mcptools.OpenedVersion(out.Content)))
+	return out, b.acknowledge(ctx, mcptools.OpenedVersion(out.Content))
 }
 
 // opener reaches artifacts through the library as the backend's session.
@@ -262,7 +277,7 @@ func (b *backend) Comment(ctx context.Context, id string, in spec.SharedCommentI
 		return nil, err
 	}
 	reply, err := b.d.Library.SharedComment(ctx, x, in.Text)
-	return spec.SharedCommentOutput{ReplyID: reply}, err
+	return spec.SharedCommentOutput{Mentions: &[]spec.MentionResult{}, ReplyID: reply}, err
 }
 
 func (b *backend) SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error) {
@@ -271,4 +286,12 @@ func (b *backend) SaveNote(ctx context.Context, id string, in spec.SharedNoteInp
 		return nil, err
 	}
 	return specmap.Result(specmap.NoteSavedToSpec)(b.d.Library.SharedNoteSave(ctx, x, in.BaseVersion, *in.Body))
+}
+
+func (b *backend) People(ctx context.Context, id string) (any, error) {
+	return specmap.Result(specmap.ArtifactPeopleToSpec)(b.d.Sharing.AgentPeople(ctx, b.actor(), id))
+}
+
+func (b *backend) Trace(ctx context.Context, id string, before int64) (any, error) {
+	return specmap.Result(specmap.TraceToSpec)(b.d.Sharing.AgentTrace(ctx, b.actor(), id, before, 0))
 }

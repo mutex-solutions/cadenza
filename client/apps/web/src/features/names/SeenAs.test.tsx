@@ -131,7 +131,7 @@ it("accepts under the name the card shows; declining makes nothing live", async 
   });
   renderWith(<RequestRow item={shared()} onAnswered={answered} />, services);
   await waitFor(() => expect(line()).toBe("The others there will see you as @mai.tran Change"));
-  const accept = screen.getByRole("button", { name: "Accept this time" });
+  const accept = screen.getByRole("button", { name: "Accept once" });
   // Read before the button that acts on it.
   expect(document.querySelector(".seen-as")!.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Decline" }));

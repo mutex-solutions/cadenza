@@ -14,7 +14,7 @@ type CopySetInput struct {
 
 // CopyRenewInput names the link to replace. When the page has another by now,
 // the answer is the page as it is, so the call can be repeated. Without a link
-// the page gets a new address every time.
+// the link resets every time.
 type CopyRenewInput struct {
 	Link string `json:"link,omitempty"`
 }
@@ -40,9 +40,7 @@ type PageTold struct {
 type IncomingCopySet struct {
 	On     *bool  `json:"on,omitempty"`
 	EndsAt *int64 `json:"ends_at,omitempty"`
-	// Renew is the link to replace: the copy gets a new address, which the
-	// answer has, and this one stops for good. When the copy has another
-	// address by now, nothing changes and the answer has that one, so the call
-	// can be repeated.
+	// Renew is the link to reset. The old link stops working. Repeating the
+	// call with the old link returns the current one without resetting it.
 	Renew string `json:"renew,omitempty"`
 }

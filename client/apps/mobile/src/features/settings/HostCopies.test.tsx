@@ -46,7 +46,7 @@ describe("HostCopies", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Copies on Mutex" }));
     expect(screen.getByText("https://mutex.test/p/x")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Unpublish: Plan" }));
-    expect(screen.getByText(/Unpublish “Plan” from Mutex\? The address stops working\./)).toBeTruthy();
+    expect(screen.getByText(/Unpublish “Plan” from Mutex\? The link stops working\./)).toBeTruthy();
     expect(call).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("host-copy-remove"));
     await waitFor(() => expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } }));

@@ -57,7 +57,7 @@ export function PagesView({
       {shut.length > 0 && (
         <section aria-labelledby="share-shut">
           <h3 id="share-shut" className="share-lbl">
-            Not active
+            Inactive
           </h3>
           <ul className="cell-g">{shut.map(row)}</ul>
         </section>

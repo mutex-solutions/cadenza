@@ -25,7 +25,7 @@ export function compare(ctx: Ctx, slot: ViewSlot): HTMLElement {
   afterEl.classList.add("cz-compare-after");
   const range = h(d, "input", {
     class: "cz-compare-range",
-    attrs: { type: "range", min: "0", max: "100", value: "50", "aria-label": "Before and after: slide to compare" },
+    attrs: { lang: "en", type: "range", min: "0", max: "100", value: "50", "aria-label": "Before and after: slide to compare" },
   });
   const set = (n: number) => {
     afterEl.style.clipPath = `inset(0 0 0 ${n}%)`;
@@ -36,8 +36,8 @@ export function compare(ctx: Ctx, slot: ViewSlot): HTMLElement {
   area.append(
     beforeEl,
     afterEl,
-    h(d, "span", { class: "cz-tag cz-tag-before", text: "Before" }),
-    h(d, "span", { class: "cz-tag cz-tag-after", text: "After" }),
+    h(d, "span", { class: "cz-tag cz-tag-before", text: "Before", attrs: { lang: "en" } }),
+    h(d, "span", { class: "cz-tag cz-tag-after", text: "After", attrs: { lang: "en" } }),
     h(d, "div", { class: "cz-compare-line", attrs: { "aria-hidden": "true" } }),
   );
   const caption = str(o.caption);

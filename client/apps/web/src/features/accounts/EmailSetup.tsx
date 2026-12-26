@@ -1,12 +1,12 @@
 import { Command } from "../../app/Command.tsx";
 
-/** What a server without email needs before anybody can be invited: the two settings, and where they go. */
+/** What a server without email needs to send invitations by email: the two settings, and where they go. */
 export function EmailSetup() {
   return (
     <div className="adm-email">
       <p>
-        Invites need email, because people sign in with a code sent to their address. This server can&apos;t send email yet. Put these two
-        lines, with your mail server&apos;s values, in its settings and restart it:
+        This server can&apos;t send email yet. To invite people by email, put these two lines, with your mail server&apos;s values, in its
+        settings and restart it:
       </p>
       <div className="mono">
         <span>

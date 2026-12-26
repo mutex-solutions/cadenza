@@ -43,8 +43,10 @@ func (r *repo) AppendEventForAll(ctx context.Context, e, member eventlogdomain.E
 	return out, nil
 }
 
-func (r *repo) ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlogdomain.Event, error) {
-	rows, err := r.q.ListEvents(ctx, db.ListEventsParams{OwnerID: string(owner), AfterSeq: after, RowLimit: int64(limit)})
+type eventReader struct{ s *Store }
+
+func (r eventReader) ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlogdomain.Event, error) {
+	rows, err := r.s.q.ListEvents(ctx, db.ListEventsParams{OwnerID: string(owner), AfterSeq: after, RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list events")
 	}
@@ -57,8 +59,8 @@ func (r *repo) ListEvents(ctx context.Context, owner kernel.OwnerID, after int64
 }
 
 // ListEventsAfter lists every owner's events after a sequence number.
-func (r *repo) ListEventsAfter(ctx context.Context, after int64, limit int) ([]eventlogdomain.Event, error) {
-	rows, err := r.q.ListEventsAfter(ctx, db.ListEventsAfterParams{AfterSeq: after, RowLimit: int64(limit)})
+func (r eventReader) ListEventsAfter(ctx context.Context, after int64, limit int) ([]eventlogdomain.Event, error) {
+	rows, err := r.s.q.ListEventsAfter(ctx, db.ListEventsAfterParams{AfterSeq: after, RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list events")
 	}
@@ -70,22 +72,30 @@ func (r *repo) ListEventsAfter(ctx context.Context, after int64, limit int) ([]e
 	return out, nil
 }
 
-func (r *repo) OldestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error) {
-	v, err := r.q.OldestEventSeq(ctx, string(owner))
+func (r eventReader) OldestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error) {
+	v, err := r.s.q.OldestEventSeq(ctx, string(owner))
 	return v, wrap(err, "oldest event")
 }
 
-func (r *repo) LatestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error) {
-	v, err := r.q.LatestEventSeq(ctx, string(owner))
+func (r eventReader) LatestSeq(ctx context.Context, owner kernel.OwnerID) (int64, error) {
+	v, err := r.s.q.LatestEventSeq(ctx, string(owner))
 	return v, wrap(err, "latest event")
 }
 
-func (r *repo) MaxSeq(ctx context.Context) (int64, error) {
-	v, err := r.q.MaxEventSeq(ctx)
+func (r eventReader) MaxSeq(ctx context.Context) (int64, error) {
+	v, err := r.s.q.MaxEventSeq(ctx)
 	return v, wrap(err, "max event")
 }
 
-func (r *repo) DeleteEventsBefore(ctx context.Context, before time.Time) (int64, error) {
-	n, err := r.q.DeleteEventsBefore(ctx, ms(before))
-	return n, wrap(err, "prune events")
+func (r eventReader) DeleteEventsBefore(ctx context.Context, before time.Time) (int64, error) {
+	var n int64
+	err := r.s.runTx(ctx, func(tx *repo) error {
+		if err := tx.q.RememberExpiredEvents(ctx, ms(before)); err != nil {
+			return wrap(err, "remember expired events")
+		}
+		var err error
+		n, err = tx.q.DeleteEventsBefore(ctx, ms(before))
+		return wrap(err, "prune events")
+	})
+	return n, err
 }

@@ -37,8 +37,12 @@ export async function flush(ms = 200) {
 export function installSyncTestClock() {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
     FakeES.last = null;
     FakeES.urls = [];
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.mocked(Math.random).mockRestore();
+    vi.useRealTimers();
+  });
 }

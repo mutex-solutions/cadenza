@@ -61,7 +61,7 @@ func (p published) opens(t *testing.T, link string, want bool) {
 	}
 }
 
-func TestAPageIsSwitchedOffAndOnAtTheSameAddress(t *testing.T) {
+func TestAPageKeepsItsLinkWhenSwitchedOffAndOn(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{})
 		if c.Off || c.Ended || c.EndsAt != 0 || c.Name != "" {
@@ -107,7 +107,7 @@ func TestAPageEndsByTheClockAndALaterEndOpensIt(t *testing.T) {
 	})
 }
 
-func TestANewAddressStopsTheOldOne(t *testing.T) {
+func TestResetStopsTheOldLink(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{Name: "Customer"})
 		n, err := p.svc.RenewPage(ctx, p.ana, c.ID, "")
@@ -116,7 +116,7 @@ func TestANewAddressStopsTheOldOne(t *testing.T) {
 			t.Fatalf("renewed %+v from %+v", n, c)
 		}
 		if _, err := p.Sharing.PublicCopy(ctx, slugOf(c.Link)); !kernel.Is(err, kernel.KindNotFound) || kernel.HasReason(err, kernel.ReasonOff) {
-			t.Errorf("the old address: %v, want nothing there", err)
+			t.Errorf("the old link: %v, want nothing there", err)
 		}
 		p.opens(t, n.Link, true)
 		if l := copiesOf(t, p.svc, p.fixture); len(l) != 1 || l[0].Link != n.Link {
@@ -129,9 +129,8 @@ func TestANewAddressStopsTheOldOne(t *testing.T) {
 	})
 }
 
-// A lost answer to New address: asked again, the owner gets the address the
-// page moved to, and it doesn't move once more.
-func TestANewAddressAskedForAgainIsTheSameOne(t *testing.T) {
+// Repeating Reset link after a lost answer returns the same new link.
+func TestRepeatingResetReturnsTheSameLink(t *testing.T) {
 	f, home, w, h := twoServers(t)
 	p := published{fixture: f, svc: home, host: h.ID, w: w}
 	c := p.make(t, sharing.PublishInput{})
@@ -171,12 +170,12 @@ func TestAPagesSettingsAreReadBackFromItsHost(t *testing.T) {
 }
 
 // A takedown is of an address, so a page that is down gets no other one.
-func TestAPageThatWasTakenDownGetsNoNewAddress(t *testing.T) {
+func TestAPageThatWasTakenDownCannotResetItsLink(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{})
 		p.Sharing.UseTakedowns(func(link string) bool { return strings.HasSuffix(link, "/p/"+slugOf(c.Link)) })
 		_, err := p.svc.RenewPage(ctx, p.ana, c.ID, "")
-		wantKind(t, err, kernel.KindConflict, "a new address for a page that is down")
+		wantKind(t, err, kernel.KindConflict, "a link reset for a page that is down")
 		if l := copiesOf(t, p.svc, p.fixture); l[0].Link != c.Link {
 			t.Errorf("listed: %+v", l)
 		}
@@ -304,7 +303,7 @@ func TestOnlyTheOwnerSetsAPublicPage(t *testing.T) {
 		_, err := p.svc.SetPage(ctx, p.bao, c.ID, off)
 		wantKind(t, err, kernel.KindNotFound, "somebody else's page")
 		_, err = p.svc.RenewPage(ctx, p.bao, c.ID, "")
-		wantKind(t, err, kernel.KindNotFound, "a new address for somebody else's page")
+		wantKind(t, err, kernel.KindNotFound, "a link reset for somebody else's page")
 		_, err = p.svc.SetPage(ctx, p.ana, c.ID, sharing.CopySetInput{Name: new(strings.Repeat("x", 81))})
 		wantKind(t, err, kernel.KindInvalid, "a long name")
 		p.opens(t, c.Link, true)

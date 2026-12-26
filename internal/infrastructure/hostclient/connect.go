@@ -13,6 +13,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/safedial"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -88,6 +89,8 @@ func (c *Client) version(ctx context.Context, base string) (string, bool, error)
 }
 
 func (c *Client) get(ctx context.Context, url string) ([]byte, error) {
+	ctx, endSpan := tracework.Start(ctx, "server.get")
+	defer endSpan()
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

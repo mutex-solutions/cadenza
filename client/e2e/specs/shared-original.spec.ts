@@ -20,7 +20,7 @@ test("you accept a note, read it as it is now, and leave it", async ({ app, page
 
   await page.goto("/shared");
   const request = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note with you" });
-  await expect(request).toContainText("You can edit it. You will see everything in it, also older versions.");
+  await expect(request).toContainText("You can edit it and view older versions.");
   await expect(request).not.toContainText("Trip");
   await request.getByRole("button", { name: "Always accept" }).click();
   const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Trip" });
@@ -55,7 +55,7 @@ test("you accept a note, read it as it is now, and leave it", async ({ app, page
   await expect(page.getByText("You left “Trip”")).toBeVisible();
   await expect(app.row("Trip")).toHaveCount(0);
   await page.goto(`/a/${trip}`);
-  await expect(page.getByRole("alert")).toContainText("This isn't here any more");
+  await expect(page.getByRole("alert")).toContainText("No longer available");
 });
 
 test("a note that is closed while you read it goes from the screen, and says whose it was", async ({ page, cadenza }) => {
@@ -77,7 +77,7 @@ test("leaving on one device closes it on another that has it open", async ({ pag
   await page.goto(`/a/${trip}`);
   await expect(page.getByRole("button", { name: "Ben's · you can edit" })).toBeVisible();
   await you.call("shared-leave", { params: { id: trip } });
-  await expect(page.getByRole("alert")).toContainText("Ask them if you still need it.");
+  await expect(page.getByRole("alert")).toContainText("It was deleted, or Ben stopped sharing it with you.");
   await expect(page.getByText("Ten days, two bags.")).toHaveCount(0);
 });
 
@@ -115,7 +115,7 @@ test("you hear who can open what you shared, and its row says how many", async (
   await expect(app.row("Offer")).toBeVisible();
   await you.call("share-give", { params: { id: offer }, body: { to: "@khoa", role: "view" } });
   await khoa.call("shared-decide", { params: { id: offer }, body: { decision: "once" } });
-  await expect(page.getByText("Khoa can now open “Offer”")).toBeVisible();
+  await expect(page.getByText("Khoa joined “Offer”")).toBeVisible();
   await expect(app.row("Offer")).toContainText("Shared with 1");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/a/${offer}$`));

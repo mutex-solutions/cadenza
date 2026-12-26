@@ -22,6 +22,12 @@ func (r *repo) SharedReach(ctx context.Context, person kernel.OwnerID, id string
 }
 
 func (r *repo) EndSharing(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
+	if err := r.q.PurgeMentionAsks(ctx, db.PurgeMentionAsksParams{OwnerID: string(owner), ArtifactID: id}); err != nil {
+		return wrap(err, "cancel queued mentions")
+	}
+	if err := r.q.CloseMentionQuestions(ctx, db.CloseMentionQuestionsParams{OwnerID: string(owner), ArtifactID: id}); err != nil {
+		return wrap(err, "close mention questions")
+	}
 	if err := r.q.RemoveSharePeople(ctx, db.RemoveSharePeopleParams{OwnerID: string(owner), ArtifactID: id}); err != nil {
 		return wrap(err, "remove the artifact's people")
 	}
@@ -89,7 +95,15 @@ func (r *repo) AddTrace(ctx context.Context, l library.TraceLine) error {
 }
 
 func (r *repo) ListTrace(ctx context.Context, owner kernel.OwnerID, id string, before int64, limit int) ([]library.TraceLine, error) {
-	rows, err := r.q.ListTrace(ctx, db.ListTraceParams{OwnerID: string(owner), ArtifactID: id, Before: before, RowLimit: int64(limit)})
+	return r.listTrace(ctx, owner, id, before, limit, "")
+}
+
+func (r *repo) ListAgentTrace(ctx context.Context, owner kernel.OwnerID, id string, before int64, limit int) ([]library.TraceLine, error) {
+	return r.listTrace(ctx, owner, id, before, limit, librarydomain.TraceMentionDropped)
+}
+
+func (r *repo) listTrace(ctx context.Context, owner kernel.OwnerID, id string, before int64, limit int, omit string) ([]library.TraceLine, error) {
+	rows, err := r.q.ListTrace(ctx, db.ListTraceParams{OmitAction: omit, OwnerID: string(owner), ArtifactID: id, Before: before, RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "read the trace")
 	}
@@ -187,6 +201,10 @@ func (r *repo) ListSharedByOwner(ctx context.Context, owner kernel.OwnerID) ([]s
 // purgeSharing removes what is left of a purged artifact's sharing.
 func (r *repo) purgeSharing(ctx context.Context, owner, id string) error {
 	for _, purge := range []func() error{
+		func() error {
+			return r.q.PurgeMentionAsks(ctx, db.PurgeMentionAsksParams{OwnerID: owner, ArtifactID: id})
+		},
+		func() error { return r.q.PurgeMentions(ctx, db.PurgeMentionsParams{OwnerID: owner, ArtifactID: id}) },
 		func() error {
 			return r.q.PurgeSharePeople(ctx, db.PurgeSharePeopleParams{OwnerID: owner, ArtifactID: id})
 		},

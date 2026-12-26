@@ -1,8 +1,9 @@
 import { useContext } from "react";
-import { agoText, answerSummary, questionWords, recommendedNote } from "@cadenza/app-state";
+import { agoText, questionWords, recommendedNote } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { AskedText } from "../cards/AskedText.tsx";
+import { answerWithNames } from "../mentions/replyWords.tsx";
 import { SentFiles } from "../post/SentFiles.tsx";
 import { WritersContext } from "../writers.ts";
 import "./readCard.css";
@@ -26,7 +27,7 @@ export function ReadCard({ q, reply, posts }: { q: QuestionView; reply?: ReplyVi
         </ul>
       )}
       <span className="cz-answered-text">
-        {reply ? answerSummary({ ...reply, files: undefined }, posts, who(reply)) : S.member.open}
+        {reply ? answerWithNames({ ...reply, files: undefined }, posts, who(reply)) : S.member.open}
         <SentFiles files={reply?.files} />
         <small className="cz-deliv">{agoText((reply ?? q).created_at)}</small>
       </span>

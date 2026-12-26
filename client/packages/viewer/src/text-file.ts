@@ -1,7 +1,7 @@
 // A plain text file's first lines (.txt, .md, .log) under its card, so an upload of notes reads without a
 // download. The text is set as text, never parsed as HTML.
 import type { FileRef } from "@cadenza/app-transport/api";
-import { h, whenVisible } from "./dom.ts";
+import { h, viewerNote, whenVisible } from "./dom.ts";
 import { keepLine } from "./keep-line.ts";
 import { readText } from "./read-text.ts";
 import type { Ctx } from "./types.ts";
@@ -32,7 +32,7 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
             "div",
             { class: /\.log$/i.test(f.name) ? "cz-text-file cz-log" : "cz-text-file" },
             pre,
-            more ? h(ctx.doc, "p", { class: "cz-note", text: "The start of the file. Download it for the rest." }) : null,
+            more ? viewerNote(ctx.doc, "The start of the file. Download it for the rest.") : null,
           ),
         );
         ctx.cleanups.push(keepLine(pre));

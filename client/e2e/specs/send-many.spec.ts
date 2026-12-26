@@ -83,7 +83,7 @@ for (const colorScheme of ["light", "dark"] as const)
     });
     const { dialog, to } = await share(app, page, cadenza, `Boxes ${colorScheme}`);
     await to.fill("@alex, someone@else.example, not-an@address,");
-    await expect(dialog.getByText("Only 1 can go out this hour. The rest stay here.")).toBeVisible();
+    await expect(dialog.getByText("You can send 1 more this hour. The rest stay here.")).toBeVisible();
     expect(await axeProblems(page)).toEqual([]);
   });
 

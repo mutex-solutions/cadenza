@@ -65,6 +65,23 @@ describe("built-in templates", () => {
     expect(el.querySelector(".cz-compare-block figcaption")!.textContent).toBe("Before vs after");
   });
 
+  it("reads app controls and status in English without changing the words beside them", () => {
+    const el = document.createElement("div");
+    el.lang = "vi";
+    const plan = toView(BUILTINS.find((t) => t.name === "plan")!);
+    const diagram = slotAttachment("diagram", { mermaid: "graph TD; A-->B" }, "flow", "Flow", 2);
+    const viewer = renderPost(el, [templateAttachment(extraBlocks), templateAttachment(plan, 1), diagram], options());
+    const controls = el.querySelectorAll(
+      "button, input, [role=status], .cz-loading, .cz-counter, .cz-tag, .cz-checklist .cz-visually-hidden",
+    );
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) expect.soft(control.closest("[lang]")?.getAttribute("lang"), control.outerHTML).toBe("en");
+    for (const item of el.querySelectorAll("figcaption, .cz-checklist .cz-md, .cz-file-name")) {
+      expect(item.closest("[lang]")?.getAttribute("lang")).toBe("vi");
+    }
+    viewer.destroy();
+  });
+
   it("draws block details: callout tone, checklist state, table numbers, metrics deltas, links", async () => {
     const el = document.createElement("div");
     const inc = BUILTINS.find((t) => t.name === "incident")!;
@@ -180,6 +197,8 @@ describe("XSS safety", () => {
   it("names a task list's boxes for a screen reader", () => {
     const html = '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>';
     const el = renderAttachment(slotAttachment("text", { md: "- [x] a", html }), options());
+    el.lang = "vi";
+    expect([...el.querySelectorAll("input")].map((box) => box.closest("[lang]")?.getAttribute("lang"))).toEqual(["en", "en"]);
     expect([...el.querySelectorAll("input")].map((b) => b.getAttribute("aria-label"))).toEqual(["Done", "To do"]);
   });
 
@@ -239,6 +258,8 @@ describe("files", () => {
     el.querySelector("img")!.dispatchEvent(new Event("error"));
     expect(el.querySelector("img")).toBeNull();
     expect(el.textContent).toContain("This picture can't be shown.");
+    el.lang = "vi";
+    expect(el.querySelector(".cz-unavailable")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
     expect(el.querySelector(".cz-file button")!.textContent).toBe("Download");
 
     const both = renderAttachment({ index: 0, file: ref("./a.png", "image/webp") }, options());
@@ -290,6 +311,8 @@ describe("files", () => {
       await flush();
       expect(el.querySelector(".cz-unavailable"), f.type).not.toBeNull();
       expect(el.textContent).toContain("unavailable");
+      el.lang = "vi";
+      expect(el.querySelector(".cz-unavailable")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
     }
   });
 
@@ -340,6 +363,8 @@ describe("files", () => {
   it("says when an attachment has no usable data", () => {
     const el = renderAttachment({ index: 0, template: "x", data: { nope: 1 } }, options());
     expect(el.textContent).toContain("can't be shown");
+    el.lang = "vi";
+    expect(el.querySelector(".cz-unavailable")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
   });
 });
 

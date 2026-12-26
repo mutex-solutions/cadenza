@@ -56,6 +56,9 @@ type DocsOnce struct {
 	Execer
 	d            Dialect
 	fresh, stale map[string]bool // by the artifact's id
+	// A post and its questions add parts separately, under the same lock.
+	indexedOwner  kernel.OwnerID
+	indexedThread string
 }
 
 // NewDocsOnce is for one transaction, tx.
@@ -195,15 +198,23 @@ FROM replies r WHERE r.owner_id = ? AND r.id = ?`), librarydomain.FoundReply, st
 // artifact between this answer and the caller's own change.
 func isIndexed(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) (bool, error) {
 	// SearchFill cannot see a row this transaction just inserted.
-	if once, ok := x.(*DocsOnce); ok && once.fresh[threadID] {
+	once, _ := x.(*DocsOnce)
+	if once != nil && (once.fresh[threadID] || (threadID != "" && once.indexedThread == threadID && once.indexedOwner == owner)) {
 		return true, nil
 	}
+	locked := true
 	if d == Postgres { // SQLite has one writer
-		if _, err := lockThread(ctx, x, d, owner, threadID); err != nil {
+		var err error
+		locked, err = lockThread(ctx, x, d, owner, threadID)
+		if err != nil {
 			return false, err
 		}
 	}
-	return marked(ctx, x, d, threadID)
+	read, err := marked(ctx, x, d, threadID)
+	if once != nil && locked && read && err == nil {
+		once.indexedOwner, once.indexedThread = owner, threadID
+	}
+	return read, err
 }
 
 func marked(ctx context.Context, x Execer, d Dialect, threadID string) (bool, error) {

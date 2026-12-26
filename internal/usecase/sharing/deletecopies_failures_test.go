@@ -50,7 +50,7 @@ func TestDeleteWithCopiesPreservesFailure(t *testing.T) {
 	const missing = `{"error":{"kind":"not_found","message":"copy c_x not found"}}`
 	const rate = `{"error":{"kind":"rate_limited","message":"too many attempts","fix":"try again in 42 s","retry_after":42}}`
 	const internal = `{"error":{"kind":"internal","message":"something went wrong on the server"}}`
-	const refusalFix = "open " + remoteLink + " signed in to the account that holds it, press Remove this page, then remove the link here again"
+	const refusalFix = "open " + remoteLink + " signed in to the account that holds it, press Unpublish, then remove the link here again"
 	const publicWarning = "the link was not removed: this server can't take the page down on Team site any more, so it may still be public."
 	const retry = "Try again when “Team site” works again"
 	const progress = " The artifact was not deleted. Already removed: the copy sent to @bao on this server."

@@ -1,24 +1,18 @@
 import type { Event as ChangeEvent, ThreadView } from "../api.gen.ts";
 import { ApiError } from "../client.ts";
-import { ChangeFeed } from "./changeFeed.ts";
+import { ChangeFeed, deviceChange } from "./changeFeed.ts";
+import { EMPTY, MAX_BACKOFF_MS, MAX_SSE_ERRORS, REST_POLL_MS, syncOptions } from "./defaults.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
 import { listenToStream } from "./eventStream.ts";
+import { readMark } from "./readMark.ts";
 import { RefreshQueue, type RefreshResult } from "./refreshQueue.ts";
 import { CopyKeeper, underWhatShows } from "./savedCopy.ts";
 import { ThreadRefresh, isStopError, withoutUnavailable } from "./threadRefresh.ts";
 import type { EventSourceFactory, EventSourceLike, SyncOptions, SyncState } from "./types.ts";
 
-const MAX_SSE_ERRORS = 3;
-const MAX_BACKOFF_MS = 60_000;
-/** How often an engine at rest asks for changes. */
-const REST_POLL_MS = 60_000;
-
-const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {}, unavailable: {}, cursor: 0, connection: "connecting" };
-
 /** Keeps the inbox and open threads current: the saved copy at once, then the change log, live or by polling. */
 export class SyncEngine {
-  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync" | "onGone" | "onClear">> &
-    Pick<SyncOptions, "eventSource" | "onClear">;
+  private o: ReturnType<typeof syncOptions>;
   private state: SyncState = EMPTY;
   /** Cached thread ids, most recently opened first. */
   private order: string[] = [];
@@ -30,7 +24,9 @@ export class SyncEngine {
   private threads: ThreadRefresh;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private backoff = 0;
+  private retryAt = 0;
   private running = false;
+  private starting = false;
   private copy: CopyKeeper;
   /** The last change number whose refreshes all succeeded; this is what the saved copy keeps. */
   private checkpoint = 0;
@@ -52,16 +48,12 @@ export class SyncEngine {
   private resting = false;
   /** Bumped when polling stops, so a poll still on its way neither reports nor asks again beside what replaced it. */
   private polls = 0;
+  /** A zero cursor can mean either cold start or a successfully read, still empty log. */
+  private emptyPoll = -1;
 
   constructor(opts: SyncOptions) {
     this.changes = new ChangeFeed(opts);
-    // An option passed as undefined keeps its default: setTimeout(poll, undefined) would poll without pause.
-    this.o = {
-      ...opts,
-      pollMs: opts.pollMs ?? 5000,
-      debounceMs: opts.debounceMs ?? 150,
-      maxCachedThreads: opts.maxCachedThreads ?? 30,
-    };
+    this.o = syncOptions(opts);
     this.copy = new CopyKeeper(this.o.storage, () => {
       const { inbox, threads } = this.state;
       return { v: 1, inbox, threads, order: this.order, cursor: this.checkpoint };
@@ -69,10 +61,7 @@ export class SyncEngine {
     this.queue = new RefreshQueue(
       this.o.debounceMs,
       () => this.running,
-      () => {
-        this.settle();
-        this.copy.saveSoon();
-      },
+      () => this.settle(),
     );
     this.threads = new ThreadRefresh({
       client: this.o.client,
@@ -117,15 +106,15 @@ export class SyncEngine {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
-    const gen = this.gen;
-    this.epoch++;
+    const epoch = ++this.epoch;
+    this.starting = true;
     this.loaded = false;
     this.untold = false;
     this.queue.clear();
     this.threadGeneration.clear();
     this.inboxGeneration = 0;
     const saved = await this.copy.load();
-    if (gen !== this.gen) return;
+    if (epoch !== this.epoch) return;
     if (saved) {
       const { order, threads } = underWhatShows(saved, this.order, this.state);
       this.order = order;
@@ -135,6 +124,8 @@ export class SyncEngine {
       this.checkpoint = 0;
       this.set({ cursor: 0 });
     }
+    if (epoch !== this.epoch) return;
+    this.starting = false;
     this.connect();
   }
 
@@ -158,6 +149,7 @@ export class SyncEngine {
     this.threadGeneration.clear();
     this.inboxGeneration = 0;
     this.checkpoint = 0;
+    this.retryAt = 0;
     this.state = EMPTY;
     await Promise.all([this.copy.drop(), this.o.onClear?.()]);
     this.emit();
@@ -178,7 +170,7 @@ export class SyncEngine {
    */
   rest(): void {
     this.resting = true;
-    if (!this.running || !this.o.eventSource) return;
+    if (!this.running || this.starting || !this.o.eventSource) return;
     this.closeStream();
     this.startPolling();
   }
@@ -217,7 +209,6 @@ export class SyncEngine {
     if (result === "ok") {
       this.queue.resolve("inbox");
       this.settle();
-      this.copy.saveSoon();
     }
     return result;
   }
@@ -227,7 +218,10 @@ export class SyncEngine {
     const generation = ++this.nextRequest;
     this.inboxGeneration = generation;
     try {
-      const { threads } = await this.o.client.call("threads");
+      // Only ownership and restored access need the inbox. Older servers return complete summaries.
+      const skip = this.o.libraryOnly && !Object.keys(this.state.unavailable).length;
+      const page = skip ? undefined : await this.o.client.call("threads", { query: { ids: true } });
+      const threads = page?.ids?.map((id) => ({ id })) ?? page?.threads ?? [];
       const newest = this.inboxGeneration === generation;
       // Nothing shows yet: an answer older than a change is better than none, but the newer read stays owed.
       if (epoch !== this.epoch || (!newest && this.state.ready)) return "stale";
@@ -249,22 +243,22 @@ export class SyncEngine {
   /** Shows a thread as read at once and tells the server; its answer comes with the next refresh. */
   async markRead(id: string): Promise<void> {
     const gen = this.gen;
-    const clear = <T extends { unread?: boolean }>(t: T): T => (t.unread ? { ...t, unread: false } : t);
-    const view = this.state.threads[id];
-    this.set({
-      inbox: this.state.inbox.map((t) => (t.id === id ? clear(t) : t)),
-      threads: view ? { ...this.state.threads, [id]: { ...view, thread: clear(view.thread) } } : this.state.threads,
-    });
+    const mark = readMark(this.state, id);
+    this.set(mark.patch);
     this.copy.saveSoon();
     try {
       await this.o.client.call("thread-read", { params: { id } });
     } catch (err) {
-      if (gen === this.gen) this.fail(err);
+      if (gen !== this.gen) return;
+      this.set(mark.undo(this.state));
+      this.copy.saveSoon();
+      this.fail(err);
+      this.changes.resync();
     }
   }
 
   private connect(): void {
-    if (!this.running) return;
+    if (!this.running || this.starting) return;
     if (this.o.eventSource && !this.resting) this.openStream(this.o.eventSource);
     else this.startPolling();
   }
@@ -340,6 +334,8 @@ export class SyncEngine {
 
   private async poll(): Promise<void> {
     if (!this.running) return;
+    const remaining = this.retryAt - Date.now();
+    if (remaining > 0) return this.pollIn(remaining);
     const polls = this.polls;
     const active = () => polls === this.polls;
     let ok = true;
@@ -348,11 +344,19 @@ export class SyncEngine {
         const newest = await newestChange(this.o.client);
         if (!active()) return;
         // Until the inbox has loaded, the cursor stays where it was; the checkpoint waits for the open threads too.
-        const inbox = await this.fetchInbox();
+        const unchanged =
+          !newest &&
+          this.emptyPoll === polls &&
+          !this.untold &&
+          !this.order.length &&
+          !this.threads.readingNow().length &&
+          !Object.keys(this.state.unavailable).length;
+        const inbox = unchanged ? "ok" : await this.fetchInbox();
         if (!active()) return;
         if (inbox === "stop") return;
         ok = inbox === "ok";
-        if (ok) {
+        if (ok && !unchanged) {
+          this.emptyPoll = !newest && !this.state.inbox.length ? polls : -1;
           this.readThreadsAgain();
           this.set({ cursor: newest });
           // An empty change log has nothing to miss: stay quiet until its first change.
@@ -385,11 +389,18 @@ export class SyncEngine {
       this.backoff = 0;
       this.set({ connection: "polling", error: undefined });
       this.settle();
-      this.copy.saveSoon();
     } else {
       this.backoff = Math.min(this.backoff ? this.backoff * 2 : this.o.pollMs * 2, MAX_BACKOFF_MS);
+      const floor = (this.state.error?.retryAfter ?? 0) * 1000;
+      const delay = Math.max(this.backoff, floor) + 1 + Math.floor(Math.random() * this.backoff * 0.2);
+      if (floor > 0) this.retryAt = Date.now() + delay;
+      return this.pollIn(delay);
     }
-    this.pollTimer = setTimeout(() => void this.poll(), this.backoff || (this.resting ? REST_POLL_MS : this.o.pollMs));
+    this.pollIn(this.resting ? REST_POLL_MS : this.o.pollMs);
+  }
+
+  private pollIn(delay: number): void {
+    this.pollTimer = setTimeout(() => void this.poll(), Math.min(delay, 2_147_483_647));
   }
 
   private apply(events: ChangeEvent[]): void {
@@ -402,11 +413,11 @@ export class SyncEngine {
       // Where you stand with somebody else's artifact changed, or you left it on another device: closed to you, it and
       // its saved copy go.
       const id = e.thread || (e.kind === "shared.changed" || e.kind === "share.decided" ? e.ref : "");
-      if (id && (this.state.threads[id] || this.state.unavailable[id] || this.threads.reading(id))) this.readThreadAgain(id);
+      if (id && (this.state.threads[id] || this.state.unavailable[id] || this.threads.reading(id))) this.scheduleThread(id);
     }
     if (cursor !== this.state.cursor) this.set({ cursor });
-    this.readInboxAgain();
-    this.copy.saveSoon();
+    if (events.some((e) => !deviceChange(e.kind))) this.readInboxAgain();
+    else this.settle();
   }
 
   /** Something changed since any inbox read now running was asked for, so its answer no longer counts as the newest. */
@@ -415,25 +426,24 @@ export class SyncEngine {
     this.queue.schedule("inbox", () => this.refreshInboxQueued());
   }
 
-  /** The same for one thread. */
-  private readThreadAgain(id: string): void {
-    this.threadGeneration.set(id, ++this.nextRequest);
-    this.scheduleThread(id);
-  }
-
   /** The cached threads, and those whose first read has not answered: that answer may be older than what was missed. */
   private readThreadsAgain(): void {
-    for (const id of new Set([...this.order, ...this.threads.readingNow()])) this.readThreadAgain(id);
+    for (const id of new Set([...this.order, ...this.threads.readingNow()])) this.scheduleThread(id);
   }
 
   /** Reads a thread again soon, and after a failure until it arrives; several asks at once make one read. */
   scheduleThread(id: string): void {
+    // Only a read started after this change may satisfy it, including changes without a thread id.
+    this.threadGeneration.set(id, ++this.nextRequest);
     this.queue.schedule(`thread:${id}`, () => this.threads.fetch(id).then((out) => out.result));
   }
 
   /** Advances the saved cursor only after initialization and once no refresh is owed. */
   private settle(): void {
-    if (this.state.ready && this.queue.isEmpty) this.checkpoint = this.state.cursor;
+    if (this.state.ready && this.queue.isEmpty && this.checkpoint !== this.state.cursor) {
+      this.checkpoint = this.state.cursor;
+      this.copy.saveSoon();
+    }
   }
 
   /** Too far behind: forget the cursor and reload everything. */

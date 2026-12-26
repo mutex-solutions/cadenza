@@ -41,14 +41,21 @@ test("the missed version shows also when another agent posts while the app catch
   await laptop.read(thread);
   await stream.asked;
   await claude.post("Checkout plan", "Version two.", "--artifact", thread);
-  // A slow line: the first list the app asks for once connected takes until the other agent has posted.
+  // The web library skips the inbox. Hold the open artifact’s catch-up response instead.
   let go = () => {};
   const posted = new Promise<void>((done) => (go = done));
-  await page.route("**/api/v1/threads", async (route) => {
-    await posted;
-    await route.continue().catch(() => undefined);
-  });
-  const catchingUp = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/v1/threads");
+  let held = () => {};
+  const catchingUp = new Promise<void>((done) => (held = done));
+  await page.route(
+    (url) => url.pathname === `/api/v1/threads/${thread}`,
+    async (route) => {
+      const response = await route.fetch();
+      held();
+      await posted;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
   stream.open();
   await catchingUp;
   const heard = page.waitForResponse(
@@ -56,6 +63,7 @@ test("the missed version shows also when another agent posts while the app catch
   );
   await codex.post("Retry plan", "From the macbook.");
   await heard; // the change has arrived, and the library has followed it
+  await expect(page.getByRole("tablist", { name: "Versions" })).toBeHidden();
   go();
   await expect(versions(page), "version two, posted before the connection opened").toHaveCount(2);
 });

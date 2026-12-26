@@ -1,5 +1,7 @@
-import { describe, expect, it } from "@jest/globals";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { AppState, type AppStateStatus } from "react-native";
+import { DEVICE_POLL_MS } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { SafeArea } from "../../test/safeArea";
 import { colorsFor } from "../../lib/palette";
@@ -48,6 +50,40 @@ const answers = (mode: string) => ({
 });
 
 describe("DevicesSection", () => {
+  it("pauses device polls in the background and resumes once on return", async () => {
+    const { client, call } = fakeClient(answers("local"));
+    const initial = AppState.currentState;
+    const listen = jest.mocked(AppState.addEventListener).mockClear();
+    const change = (state: AppStateStatus) => {
+      AppState.currentState = state;
+      for (const [type, f] of listen.mock.calls) if (type === "change") (f as (s: AppStateStatus) => void)(state);
+    };
+    jest.useFakeTimers();
+    try {
+      AppState.currentState = "active";
+      const view = await renderSection(client);
+      expect(call).toHaveBeenCalledWith("trusted-devices");
+      call.mockClear();
+      await act(async () => {
+        change("background");
+        jest.advanceTimersByTime(2 * DEVICE_POLL_MS);
+      });
+      expect(call).not.toHaveBeenCalled();
+      await act(async () => change("active"));
+      expect(call).toHaveBeenCalledWith("trusted-device-requests");
+      call.mockClear();
+      await act(async () => void jest.advanceTimersByTime(DEVICE_POLL_MS));
+      expect(call).toHaveBeenCalledTimes(2);
+      await view.unmount();
+      call.mockClear();
+      jest.advanceTimersByTime(DEVICE_POLL_MS);
+      expect(call).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+      listen.mockClear();
+      AppState.currentState = initial;
+    }
+  });
   it("groups approved clients under Phones and Browsers", async () => {
     const { client } = fakeClient(answers("local"));
     await renderSection(client);

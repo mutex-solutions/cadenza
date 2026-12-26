@@ -24,7 +24,8 @@ import (
 // Target is the server a backup is taken from or restored into, as its
 // configuration names it.
 type Target struct {
-	Database string // "sqlite:<path>" or "postgres://…"
+	KeyFingerprint string
+	Database       string // "sqlite:<path>" or "postgres://…"
 	// BlobDir is the trial-mode file folder (<data dir>/blobs); empty when
 	// files are in S3.
 	BlobDir string
@@ -66,13 +67,14 @@ func create(ctx context.Context, t Target, out, version string, lim limits, afte
 	// backup copies them, so the files are verified against this list.
 	var refs []string
 	if engine == "sqlite" {
-		m.SchemaVersion, refs, err = sqlite.Snapshot(ctx, db, filepath.Join(work, sqliteName))
+		m.SchemaVersion, refs, err = sqlite.Snapshot(ctx, db, filepath.Join(work, sqliteName), &m.KeyFingerprint)
 	} else {
-		m.SchemaVersion, m.Tables, refs, err = postgres.Snapshot(ctx, db, work)
+		m.SchemaVersion, m.Tables, refs, err = postgres.Snapshot(ctx, db, work, &m.KeyFingerprint)
 	}
 	if err != nil {
 		return Manifest{}, err
 	}
+	m.SecretsWrapped = m.KeyFingerprint != ""
 	if afterSnapshot != nil {
 		afterSnapshot()
 	}

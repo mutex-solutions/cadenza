@@ -16,7 +16,7 @@ export interface SwitchRowProps {
 /** A cell with a setting's name, what it means, and its switch at the end (Settings). */
 export function SwitchRow({ label, hint, on, onToggle, disabled, switchLabel }: SwitchRowProps) {
   return (
-    <div className="cell">
+    <div className="cell cell-stack">
       <span className="tx">
         <span>{label}</span>
         {hint && <small>{hint}</small>}

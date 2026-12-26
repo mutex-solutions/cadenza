@@ -1,4 +1,14 @@
 export const settings = {
+  homePassword: "Password on the home network",
+  homeConfirm: "Home sign-in",
+  homeAlone: "Let other devices at home sign in with your password.",
+  homeWithPasskey: "To sign in with your password, you also need a passkey.",
+  homeUnavailable: "No effect now. A passkey replaces password-only sign-in. Approve new devices by code.",
+  homeSaved: "Home network setting saved",
+  homeWarning:
+    "Keep this server off the internet, even through a tunnel or proxy. Without HTTPS, others on your network can read your password.",
+  homeLocked: "Set by CADENZA_HOME_PASSWORD on the server.",
+  homeBlocked: "The server and web addresses must use a private IP, localhost or a .local name.",
   mutedRequests: "Muted requests",
   mutedHint: "Muted: can't ask you for anything",
   unmute: "Unmute",

@@ -86,7 +86,7 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 		if err := record(ctx, r); err != nil {
 			return err
 		}
-		if err := countVersion(ctx, r, x, in.Body, now); err != nil {
+		if err := s.countVersion(ctx, r, x, in.Body, now); err != nil {
 			return err
 		}
 		post := &Post{ID: kernel.NewID("p"), Title: w.t.Title, Author: x.author(), AuthorAgent: w.authorAgent, Summary: in.Body, SummaryHTML: html,

@@ -64,41 +64,112 @@ func (q *Queries) ListReplyFiles(ctx context.Context, arg ListReplyFilesParams) 
 	return items, nil
 }
 
-const postBefore = `-- name: PostBefore :one
+const postsBefore = `-- name: PostsBefore :many
 
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent FROM posts WHERE owner_id = ?1 AND thread_id = ?2 AND seq < ?3
-ORDER BY seq DESC LIMIT 1
+SELECT p.id, p.seq, p.title, p.summary, p.question,
+  CAST(COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
+FROM posts p WHERE p.owner_id = ?1 AND p.thread_id = ?2 AND p.seq < ?3
+ORDER BY p.seq DESC LIMIT CAST(?4 AS BIGINT)
 `
 
-type PostBeforeParams struct {
+type PostsBeforeParams struct {
 	OwnerID  string
 	ThreadID string
 	Before   int64
+	RowLimit int64
+}
+
+type PostsBeforeRow struct {
+	ID         string
+	Seq        int64
+	Title      string
+	Summary    string
+	Question   bool
+	Characters int64
 }
 
 // What is counted and looked through before an artifact's first share.
-func (q *Queries) PostBefore(ctx context.Context, arg PostBeforeParams) (Post, error) {
-	row := q.db.QueryRowContext(ctx, postBefore, arg.OwnerID, arg.ThreadID, arg.Before)
-	var i Post
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.ThreadID,
-		&i.Seq,
-		&i.Title,
-		&i.Summary,
-		&i.SummaryHtml,
-		&i.SessionID,
-		&i.RetryID,
-		&i.CreatedAt,
-		&i.Question,
-		&i.RestoredFrom,
-		&i.BaseSeq,
-		&i.ByGrant,
-		&i.ByAgent,
-		&i.ByMachine,
-		&i.AuthorID,
-		&i.AuthorAgent,
+func (q *Queries) PostsBefore(ctx context.Context, arg PostsBeforeParams) ([]PostsBeforeRow, error) {
+	rows, err := q.db.QueryContext(ctx, postsBefore,
+		arg.OwnerID,
+		arg.ThreadID,
+		arg.Before,
+		arg.RowLimit,
 	)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PostsBeforeRow{}
+	for rows.Next() {
+		var i PostsBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Seq,
+			&i.Title,
+			&i.Summary,
+			&i.Question,
+			&i.Characters,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionAttachments = `-- name: VersionAttachments :many
+SELECT a.post_id, a.idx, a.template, a.version, a.data, a."view", a.file FROM attachments a JOIN posts p ON p.id = a.post_id
+WHERE p.owner_id = ?1 AND p.thread_id = ?2
+  AND p.seq >= ?3 AND p.seq < ?4
+ORDER BY p.seq DESC, a.idx
+`
+
+type VersionAttachmentsParams struct {
+	OwnerID  string
+	ThreadID string
+	Oldest   int64
+	Before   int64
+}
+
+func (q *Queries) VersionAttachments(ctx context.Context, arg VersionAttachmentsParams) ([]Attachment, error) {
+	rows, err := q.db.QueryContext(ctx, versionAttachments,
+		arg.OwnerID,
+		arg.ThreadID,
+		arg.Oldest,
+		arg.Before,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Attachment{}
+	for rows.Next() {
+		var i Attachment
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Idx,
+			&i.Template,
+			&i.Version,
+			&i.Data,
+			&i.View,
+			&i.File,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

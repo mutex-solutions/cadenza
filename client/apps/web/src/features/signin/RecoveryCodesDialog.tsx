@@ -4,13 +4,22 @@ import { copyKeysHint } from "../../app/clipboard.ts";
 import { useCopy } from "../../app/useCopy.ts";
 
 /** Recovery codes, shown once: each works once if you lose your passkeys. */
-export function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () => void }) {
+export function RecoveryCodesDialog({
+  codes,
+  onClose,
+  beforeFirstPasskey,
+}: {
+  codes: string[];
+  onClose: () => void;
+  beforeFirstPasskey?: boolean;
+}) {
   const list = useRef<HTMLUListElement>(null);
   const { copied, presses, copy } = useCopy(codes.join("\n"), list);
   return (
     <Dialog title="Your recovery codes" onClose={onClose}>
       <p className="dlg-hint">
-        Keep these somewhere safe, away from this device. Each one signs you in once if you lose your passkeys. They are shown only now.
+        Keep these somewhere safe, away from this device. Each one signs you in once without a passkey. They are shown only now.
+        {beforeFirstPasskey && " Adding your first passkey replaces these codes."}
       </p>
       <ul ref={list} className="codes set-box" aria-label="Recovery codes">
         {codes.map((c) => (

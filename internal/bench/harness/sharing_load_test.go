@@ -35,7 +35,7 @@ func TestSharedReadsBatchTheirQueries(t *testing.T) {
 
 func measureSharing(t *testing.T, n int, path string) {
 	dir := t.TempDir()
-	people, agent := readAccounts(t, path, n)
+	people, agent, machine := readAccounts(t, path, n)
 	counter := sqlcount.New(time.Second)
 	cfg, err := app.LoadConfig(func(k string) string {
 		return map[string]string{"CADENZA_DATA_DIR": dir, "CADENZA_PUBLIC_URL": "https://bench.example.com", "CADENZA_MODE": "public", "CADENZA_DATABASE": path}[k]
@@ -76,7 +76,7 @@ func measureSharing(t *testing.T, n int, path string) {
 	}
 	s = nil
 	seedOriginals(t, path, people, ids)
-	t.Run("summary", func(t *testing.T) { checkSummary(t, path, people[0], ids[1:]) })
+	t.Run("summary", func(t *testing.T) { checkSummary(t, path, people[0], ids) })
 	s, err = app.New(t.Context(), cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(counter.Wrap))
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +86,12 @@ func measureSharing(t *testing.T, n int, path string) {
 		t.Fatal(err)
 	}
 	probe := readProbe{t, h, counter}
-	probe.run(people, agent, ids, owned)
+	probe.run(people, agent, machine, ids, owned, !strings.HasPrefix(path, "sqlite:"))
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = nil
+	t.Run("sent-profiles", func(t *testing.T) { checkSentProfiles(t, people, path) })
 }
 
 type readProbe struct {
@@ -103,11 +108,14 @@ func (p readProbe) check(label, token, path string, body any) {
 	if body != nil {
 		method = "POST"
 	}
-	call := new(sqlcount.Call)
+	call := traceCall()
 	counter.StartTrace()
-	err := serveDirect(sqlcount.WithCall(t.Context(), call), h, Call{Method: method, Token: token, Path: "/api/v1/" + path, Body: body})
+	err := serveDirect(sqlcount.WithCall(t.Context(), &call.Call), h, Call{Method: method, Token: token, Path: "/api/v1/" + path, Body: body})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if repeats := logSQL(t, label, call); repeats > 0 && (label != "copy-readers" || !allowedRepeats(label, call, false)) {
+		t.Errorf("%s: %d repeated statements", label, repeats)
 	}
 	profiles := 0
 	for _, q := range counter.EndTrace() {
@@ -118,21 +126,31 @@ func (p readProbe) check(label, token, path string, body any) {
 		}
 	}
 	t.Logf("%s statements=%d profiles=%d", label, call.Statements(), profiles)
-	// The same bound applies with one owner or a full page of different owners.
-	if strings.HasPrefix(label, "library?") && strings.Contains(label, "originals=true") {
-		limit := int64(8)
+	checkReadLimit(t, label, call.Statements())
+	if profiles > 4 {
+		t.Errorf("%s: %d profile lookups; batch the people on this page", label, profiles)
+	}
+}
+
+// The same bound applies with one owner or a full page of different owners.
+func checkReadLimit(t *testing.T, label string, statements int64) {
+	t.Helper()
+	var limit int64
+	switch {
+	case strings.HasPrefix(label, "library?") && strings.Contains(label, "originals=true"):
+		limit = 8
 		if strings.Contains(label, "&q=") {
 			limit += 3
 		}
-		if call.Statements() > limit {
-			t.Errorf("%s: %d statements, want at most %d", label, call.Statements(), limit)
-		}
+	case label == "shared?pages=true&what=copy,page,original":
+		limit = 9
+	case label == "inbox-updates":
+		limit = 7
+	default:
+		return
 	}
-	if label == "inbox-updates" && call.Statements() > 7 {
-		t.Errorf("%s: %d statements, want at most 7", label, call.Statements())
-	}
-	if profiles > 4 {
-		t.Errorf("%s: %d profile lookups; batch the people on this page", label, profiles)
+	if statements > limit {
+		t.Errorf("%s: %d statements, want at most %d", label, statements, limit)
 	}
 }
 
@@ -141,7 +159,7 @@ func (p readProbe) post(token, path string, body, out any) {
 	sharingCall(p.t, p.h, Call{Method: "POST", Token: token, Path: "/api/v1/" + path, Body: body}, out)
 }
 
-func (p readProbe) run(people []sharingAccount, agent string, ids, owned []string) {
+func (p readProbe) run(people []sharingAccount, agent, machine string, ids, owned []string, postgres bool) {
 	check := func(label, token, path string, body any) {
 		p.t.Run(label, func(t *testing.T) { readProbe{t, p.h, p.counter}.check(label, token, path, body) })
 	}
@@ -200,9 +218,12 @@ func (p readProbe) run(people []sharingAccount, agent string, ids, owned []strin
 	check("copy-readers", owner, "copies/"+link.ID+"/readers", nil)
 	check("shared-copy", member, "shared/"+item.ID, nil)
 	check("host-can", owner, "share-hosts/"+host.ID+"/can", nil)
+	p.t.Run("routes", func(t *testing.T) {
+		p.probeRoutes(t, people, routeKeys{agent, machine, ids[0], link.ID, item.ID, host.ID}, postgres)
+	})
 }
 
-func readAccounts(t testing.TB, path string, n int) ([]sharingAccount, string) {
+func readAccounts(t testing.TB, path string, n int) ([]sharingAccount, string, string) {
 	t.Helper()
 	ctx := t.Context()
 	st, err := openSharingStore(ctx, path, nil)
@@ -256,7 +277,7 @@ func readAccounts(t testing.TB, path string, n int) ([]sharingAccount, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return people, session.SessionKey
+	return people, session.SessionKey, poll.MachineKey
 }
 
 // Each reader shares a note back, giving the list as many authors as notes.
@@ -330,6 +351,8 @@ func checkSummary(t *testing.T, path string, person sharingAccount, ids []string
 	defer st.Close()
 	repo := st.Notify()
 	owner := kernel.OwnerID(person.id)
+	probeJobs(t, st, owner, ids[0], len(ids)-1)
+	ids = ids[1:]
 	for _, id := range ids {
 		e := notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, Kind: notifydomain.KindShared, ThreadID: id, Status: notifydomain.StatusHeld, CreatedAt: time.Unix(1700000000, 0)}
 		if err := repo.CreateNotification(ctx, &e); err != nil {
@@ -339,10 +362,11 @@ func checkSummary(t *testing.T, path string, person sharingAccount, ids []string
 	clock := kernel.SystemClock{}
 	lib := library.NewService(library.Deps{Store: st.Library(), Clock: clock})
 	svc := notify.NewService(notify.Deps{Repo: repo, Clock: clock, Describe: lib})
-	call := new(sqlcount.Call)
-	if err := svc.Tick(sqlcount.WithCall(ctx, call)); err != nil {
+	call := traceCall()
+	if err := svc.Tick(sqlcount.WithCall(ctx, &call.Call)); err != nil {
 		t.Fatal(err)
 	}
+	logSQL(t, "summary", call)
 	t.Logf("summary statements=%d", call.Statements())
 	if call.Statements() > 20 {
 		t.Errorf("one summary made %d statements for %d artifacts", call.Statements(), len(ids))

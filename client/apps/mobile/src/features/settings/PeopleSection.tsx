@@ -15,6 +15,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { YourName } from "../names/YourName";
+import { MentionSettings } from "./MentionSettings";
 import { useLoadError } from "./settingsErrors";
 
 const WHO = [
@@ -87,6 +88,7 @@ export function PeopleSection(props: { title: string }) {
           />
         ))}
       </CellGroup>
+      <MentionSettings />
       <CellGroup style={{ marginTop: 12 }} testID="people">
         {people.contacts.map((p) => (
           <Cell key={p.id} title={personLabel(p)} sub={about(p, "Always accept")} chevron onPress={() => setOpen(p)} />

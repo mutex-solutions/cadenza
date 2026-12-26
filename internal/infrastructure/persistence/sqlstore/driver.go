@@ -8,7 +8,7 @@ import (
 )
 
 // DriverWrapper wraps a database driver, for example to count queries in the
-// benchmarks (internal/bench). Production leaves it nil.
+// benchmarks (internal/bench) or to record request metrics and spans.
 type DriverWrapper func(driver.Driver) driver.Driver
 
 // OpenDB opens the registered driver name with dsn, through wrap when it is

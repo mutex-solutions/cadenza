@@ -19,9 +19,10 @@ type HumanCheck interface {
 // signed-in call, an agent's, the CLI's or MCP; the phone app's requests
 // skip it and get stricter limits instead.
 var humanChecked = map[string]string{
-	"email-link":  "email",
-	"setup-email": "setup",
-	"report":      "report",
+	"invite-link-join": "invite",
+	"email-link":       "email",
+	"setup-email":      "setup",
+	"report":           "report",
 }
 
 // appOnly refuses a request for the phone app's emailed code that a browser

@@ -41,7 +41,11 @@ func (r *repo) OpenInvites(ctx context.Context, now time.Time) ([]account.Invite
 
 func (r *repo) CountInvitesSince(ctx context.Context, by kernel.OwnerID, since time.Time) (int64, error) {
 	n, err := r.q.CountInvitesSince(ctx, db.CountInvitesSinceParams{InvitedBy: string(by), Since: ms(since)})
-	return n, wrap(err, "count invites")
+	if err != nil {
+		return 0, wrap(err, "count invites")
+	}
+	places, err := r.q.CountInvitePlaces(ctx, db.CountInvitePlacesParams{InvitedBy: string(by), Since: ms(since)})
+	return n + places, wrap(err, "count invite places")
 }
 
 func (r *repo) CloseInvite(ctx context.Context, id string, acceptedBy kernel.OwnerID, at time.Time) (bool, error) {

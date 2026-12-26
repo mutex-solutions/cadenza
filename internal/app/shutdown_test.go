@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -194,4 +196,63 @@ func TestRunShutdownStopsStreamsAndDrainsRequests(t *testing.T) {
 	await(t, sig.slowDone, "ordinary request did not finish after release")
 	awaitResponse(t, slowReq, "slow").Body.Close()
 	awaitRun(t, runDone)
+}
+
+func TestLosingTheWriterWaitsForTheHandlerToReturn(t *testing.T) {
+	s := newServer(t)
+	lost := make(chan error, 1)
+	s.writerLost = lost
+	l := newQueueListener()
+	s.serve = func(srv *http.Server, _ func()) error { return srv.Serve(l) }
+	started, cancelled, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	s.handler = http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		close(cancelled)
+		<-release
+	})
+	done := make(chan error, 1)
+	go func() { done <- s.Run(t.Context()) }()
+	startPipeRequest(l, "/slow")
+	await(t, started, "request did not start")
+	failure := errors.New("lost writer")
+	lost <- failure
+	await(t, cancelled, "request did not stop")
+	select {
+	case err := <-done:
+		close(release)
+		t.Fatalf("Run returned before handler cleanup: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, failure) {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+func TestShutdownDeadlineCancelsTheRemainingRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newQueueListener()
+		started, finished := make(chan struct{}), make(chan struct{})
+		srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			close(started)
+			<-r.Context().Done()
+			close(finished)
+		})}
+		defer srv.Close()
+		go func() { _ = srv.Serve(l) }()
+		startPipeRequest(l, "/slow")
+		<-started
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := drainHTTP(ctx, srv); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("shutdown: %v", err)
+		}
+		synctest.Wait()
+		select {
+		case <-finished:
+		default:
+			t.Error("request still running after shutdown timed out")
+		}
+	})
 }

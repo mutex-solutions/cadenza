@@ -33,6 +33,30 @@ func TestMigrateRefusesNewerSchema(t *testing.T) {
 	})
 }
 
+// An upgrade never guesses the language of existing work.
+func TestPostLanguageMigration(t *testing.T) {
+	eachEngine(t, "cadenza_lang_migration_test", func(t *testing.T, d *sql.DB, engine string) {
+		ctx := t.Context()
+		if err := MigrateTo(ctx, d, engine, 71); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.ExecContext(ctx, `INSERT INTO posts (id,owner_id,thread_id,seq,title,summary,summary_html,session_id,retry_id,created_at)
+ VALUES ('p_1','o_1','t_1',1,'Xin chào','','','s_1','r1',1)`); err != nil {
+			t.Fatal(err)
+		}
+		if err := MigrateTo(ctx, d, engine, 72); err != nil {
+			t.Fatal(err)
+		}
+		var lang string
+		if err := d.QueryRowContext(ctx, `SELECT lang FROM posts WHERE id='p_1'`).Scan(&lang); err != nil {
+			t.Fatal(err)
+		}
+		if lang != "" {
+			t.Fatalf("old work got language %q", lang)
+		}
+	})
+}
+
 // Migration 3 fills the counts of threads that existed before it, on both
 // engines: each starts from a database at version 2 with rows in it.
 func TestThreadCountsMigrationBackfills(t *testing.T) {

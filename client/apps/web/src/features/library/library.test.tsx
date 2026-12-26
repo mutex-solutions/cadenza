@@ -88,7 +88,7 @@ describe("full-page library", () => {
     fireEvent.change(search, { target: { value: "" } });
     expect(await screen.findByText(/Alex Le wants to share an artifact/)).toBeTruthy();
     expect(screen.getByText("@alex on c.test")).toBeTruthy();
-    for (const name of ["Accept this time", "Always accept", "Decline", "Block and report"]) {
+    for (const name of ["Accept once", "Always accept", "Decline", "Block and report"]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
   });
@@ -478,6 +478,32 @@ describe("full-page library", () => {
     expect(f.of("GET", "/api/v1/drafts")).toHaveLength(3);
   });
 
+  it.each([true, false])("restores only unchanged drafts after search when offline (discarded: %s)", async (discarded) => {
+    const draft = { id: "d1", title: "Plan", updated_at: 1 };
+    let drafts = [draft];
+    let offline = false;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/drafts": () => {
+        if (offline) throw new TypeError("offline");
+        return { body: { drafts } };
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    const plan = () => screen.queryByRole("link", { name: "Plan, Only you" });
+    await waitFor(() => expect(plan()).toBeTruthy());
+    const search = (q: string) => act(async () => services.library.setFilters((f) => ({ ...f, q })));
+    await search("Checkout");
+    expect(plan()).toBeNull();
+    if (discarded) {
+      drafts = [];
+      await act(async () => draftsChanged());
+    }
+    offline = true;
+    await search("");
+    expect(!!plan()).toBe(!discarded);
+  });
+
   it("refetches drafts after a draft changes", async () => {
     let drafts: unknown[] = [];
     const { services, f } = makeServices({
@@ -706,12 +732,13 @@ describe("empty states (U-39)", () => {
     expect(screen.getByRole("link", { name: "pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
   });
 
-  it("with a CLI paired, says what to try next instead of asking to pair one", async () => {
+  it.each(["client", "none"] as const)("with a CLI paired and grouping %s, says what to try next", async (group) => {
     const { services } = makeServices({
       ...routes,
       "GET /api/v1/library": () => libPage([]),
       "GET /api/v1/machines": () => ({ body: { machines: [{ id: "m_1", name: "vm-03", last_seen_at: Date.now() }] } }),
     });
+    services.library.setGroupBy(group);
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText("Your CLI is paired.")).toBeTruthy();
     expect(screen.getByText(/Ask me in Cadenza whether to use the dark theme/)).toBeTruthy();
@@ -738,4 +765,16 @@ describe("empty states (U-39)", () => {
     await act(() => services.library.reload());
     expect(screen.queryByText(line)).toBeNull();
   });
+});
+
+it("shows the usage notice at 80%", async () => {
+  const { services } = makeServices({
+    ...routes,
+    "GET /api/v1/account/usage": () => ({
+      body: { artifacts: 8000, max_artifacts: 10000, bytes: 0, max_bytes: 0, limits: { streams: 77 } },
+    }),
+  });
+  renderWith(<LibraryPage />, services);
+  await screen.findByText(/80%/);
+  expect(screen.getByRole("link", { name: "Artifacts: 80% used · Settings" }).getAttribute("href")).toBe("/settings/account");
 });

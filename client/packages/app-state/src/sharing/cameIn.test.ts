@@ -25,7 +25,7 @@ const event = (ref: string, x: Partial<ChangeEvent> = {}): ChangeEvent => ({
 });
 
 async function hear(people: SharedWith[], events: ChangeEvent[], source = "") {
-  const call = vi.fn(async (name: string) => (name === "sharing" ? { people } : { thread: { title: "Offer" } }));
+  const call = vi.fn(async (name: string) => (name === "sharing" ? { role: "owner", people } : { thread: { title: "Offer" } }));
   const said: Arrival[] = [];
   const on = comingIn(
     { call } as unknown as Client,
@@ -39,14 +39,15 @@ async function hear(people: SharedWith[], events: ChangeEvent[], source = "") {
 
 it("tells the owner who can open what, with the artifact to open", async () => {
   const { said } = await hear([someone("khoa")], [event("khoa"), event("khoa")]);
-  expect(said).toEqual([{ text: "Khoa can now open “Offer”", artifact: "t1", title: "Offer" }]);
-  expect((await hear([someone("bao")], [event("bao")], "Mutex")).said[0]?.text).toBe("@bao can now open “Offer” on Mutex");
+  expect(said).toEqual([{ text: "Khoa joined “Offer”", artifact: "t1", title: "Offer" }]);
+  expect((await hear([someone("bao")], [event("bao")], "Mutex")).said[0]?.text).toBe("@bao joined “Offer” on Mutex");
 });
 
 it("makes one message of several people", async () => {
   const { said, call } = await hear([someone("khoa"), someone("bao")], [event("khoa"), event("bao")]);
-  expect(said.map((a) => a.text)).toEqual(["2 people can now open “Offer”"]);
+  expect(said.map((a) => a.text)).toEqual(["2 people joined “Offer”"]);
   expect(call).toHaveBeenCalledTimes(2);
+  expect(call).toHaveBeenCalledWith("thread-view", { params: { id: "t1" }, query: { view: "summary" } });
 });
 
 it.each([
@@ -58,4 +59,12 @@ it.each([
   ["came long ago", [someone("khoa", { at: NOW - 7_200_000 })], event("khoa", { at: NOW - 7_200_000 })],
 ])("says nothing when the person %s", async (_, people, e) => {
   expect((await hear(people, [e])).said).toEqual([]);
+});
+
+it("keeps the removal action when an automatic acceptance arrives with the mention", async () => {
+  const mention = event("mention-shared:khoa");
+  const { said } = await hear([someone("khoa")], [mention, event("khoa"), mention], "Home");
+  expect(said).toEqual([
+    { text: "Your agent shared “Offer” with Khoa on Home", artifact: "t1", title: "Offer", mention: { id: "khoa", action: "Remove" } },
+  ]);
 });

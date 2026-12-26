@@ -153,7 +153,7 @@ export class MarkerLayer {
     const b = h(this.doc, "button", {
       class: `cz-marker ${extra}`.trim(),
       text: m.label,
-      attrs: { type: "button", "aria-label": `Comment ${m.label}`, "data-marker": m.id },
+      attrs: { lang: "en", type: "button", "aria-label": `Comment ${m.label}`, "data-marker": m.id },
     });
     b.addEventListener("click", (e) => {
       e.stopPropagation();

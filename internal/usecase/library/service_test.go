@@ -412,6 +412,18 @@ func TestMarkRead(t *testing.T) {
 	}
 }
 
+func TestNotificationTitlesAreOneLine(t *testing.T) {
+	f := setup(t)
+	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Keep promo?", Notify: "Keep\n\u202epromo?", RetryID: "q1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := f.Library.Describe(ctx, eventlogdomain.Event{Owner: f.owner, Kind: eventlogdomain.EventQuestionAsked, ThreadID: ask.ThreadID, RefID: ask.QuestionID})
+	if err != nil || info.Title != "Keep promo?" {
+		t.Errorf("notification title %q: %v", info.Title, err)
+	}
+}
+
 func TestDescribe(t *testing.T) {
 	f := setup(t)
 	show, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})

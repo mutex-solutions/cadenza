@@ -12,7 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// A public page has a name, an end and a switch, and can get a new address.
+// A public page has a name, an end and a switch, and its link can be reset.
 // Its host decides who gets in, so it is asked first; this server keeps what
 // the host said for the owner's list, and the name for itself.
 
@@ -35,9 +35,8 @@ func (s *Service) SetPage(ctx context.Context, owner kernel.OwnerID, id string, 
 	})
 }
 
-// RenewPage gives a public page a new address in place of old, which stops for
-// good; without old, in place of the one it has. A page that was renewed since
-// stays as it is, so asking again after a lost answer finds the new address.
+// RenewPage resets a public page's link. Repeating the call with the old link
+// returns the new link. Omitting the old link resets the current one every time.
 func (s *Service) RenewPage(ctx context.Context, owner kernel.OwnerID, id, old string) (SentCopy, error) {
 	return s.changePage(ctx, owner, id, func(sent *sharingdomain.Sent) (*IncomingCopySet, error) {
 		return &IncomingCopySet{Renew: cmp.Or(old, sent.Link)}, nil
@@ -151,7 +150,7 @@ func (s *Service) checkSetsPages(ctx context.Context, h *sharingdomain.Host) err
 		return err
 	}
 	if !can.SetPages {
-		return kernel.Conflict("%s is an older server: it can't end a page, switch it off or give it a new address", h.Name).
+		return kernel.Conflict("%s is an older server: it can't end a page, switch it off or reset its link", h.Name).
 			WithFix("Unpublish works there; to set a page, ask for an upgrade of %s", h.Name).WithReason(kernel.ReasonOldHost)
 	}
 	return nil
@@ -202,7 +201,7 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 	if changed {
 		// Those who were told about the page see its address and whether it opens.
 		if err := s.TellReadersOfCopy(ctx, c.ID); err != nil {
-			s.log.Warn("telling the readers of a page that it changed", "copy", c.ID, "error", err)
+			s.log.WarnContext(ctx, "telling the readers of a page that it changed", "copy", c.ID, "error", err)
 		}
 	}
 	return s.setTo(ctx, c)
@@ -239,7 +238,7 @@ func timeOf(ms int64) time.Time {
 // slugIn is the last part of a copy's link.
 func slugIn(link string) string { return link[strings.LastIndexByte(link, '/')+1:] }
 
-// checkMoves refuses a new address for a page while it or one of its files is
+// checkMoves refuses a link reset for a page while it or one of its files is
 // taken down: a takedown is of an address and holds until it is answered.
 func (s *Service) checkMoves(c *Copy) error {
 	if s.TakenDown(c) {
@@ -248,7 +247,7 @@ func (s *Service) checkMoves(c *Copy) error {
 	for _, f := range copyFiles(c.Content) {
 		for _, sha := range []string{f.SHA256, f.PreviewSHA256} {
 			if sha != "" && s.isDown(c.path()+"/files/"+sha) {
-				return kernel.Conflict("an admin took a file of this page down after a report, so the page gets no new address").
+				return kernel.Conflict("an admin took a file of this page down after a report, so you can't reset its link").
 					WithFix("answer the report, or unpublish the page")
 			}
 		}
@@ -257,7 +256,7 @@ func (s *Service) checkMoves(c *Copy) error {
 }
 
 func errPageDown() error {
-	return kernel.Conflict("an admin took this page down after a report, so it gets no new address").
+	return kernel.Conflict("an admin took this page down after a report, so you can't reset it").
 		WithFix("answer the report, or unpublish the page")
 }
 

@@ -827,7 +827,7 @@ func (q *Queries) GetPublishRequest(ctx context.Context, arg GetPublishRequestPa
 }
 
 const getRecipient = `-- name: GetRecipient :one
-SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at FROM copy_recipients WHERE copy_id = ?1 AND person_id = ?2
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at, mention_seq FROM copy_recipients WHERE copy_id = ?1 AND person_id = ?2
 `
 
 type GetRecipientParams struct {
@@ -848,6 +848,7 @@ func (q *Queries) GetRecipient(ctx context.Context, arg GetRecipientParams) (Cop
 		&i.UpdatedAt,
 		&i.Delivered,
 		&i.AcceptedAt,
+		&i.MentionSeq,
 	)
 	return i, err
 }
@@ -972,7 +973,7 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 
 const knownOldHandles = `-- name: KnownOldHandles :many
 SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
-WHERE o.why = 'changed' AND o.owner_id IN (
+WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = ?1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = ?1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -983,7 +984,7 @@ WHERE o.why = 'changed' AND o.owner_id IN (
   UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = ?1 AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
   UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
     WHERE e.owner_id = ?1 AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
-) ORDER BY o.ended_at DESC, o.id
+) ELSE FALSE END ORDER BY o.ended_at DESC, o.id
 `
 
 type KnownOldHandlesRow struct {
@@ -998,6 +999,7 @@ type KnownOldHandlesRow struct {
 }
 
 // The handles those people had, with how each appears today.
+// Do not build the set of known people when no handles changed.
 func (q *Queries) KnownOldHandles(ctx context.Context, viewer string) ([]KnownOldHandlesRow, error) {
 	rows, err := q.db.QueryContext(ctx, knownOldHandles, viewer)
 	if err != nil {
@@ -1607,7 +1609,7 @@ func (q *Queries) ListPagesFrom(ctx context.Context, arg ListPagesFromParams) ([
 }
 
 const listReached = `-- name: ListReached :many
-SELECT r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at, r.delivered, r.accepted_at FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+SELECT r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at, r.delivered, r.accepted_at, r.mention_seq FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
 WHERE c.owner_id = ?1 AND c.removed_at IS NULL
 ORDER BY r.copy_id, r.person_id
 `
@@ -1632,6 +1634,7 @@ func (q *Queries) ListReached(ctx context.Context, ownerID string) ([]CopyRecipi
 			&i.UpdatedAt,
 			&i.Delivered,
 			&i.AcceptedAt,
+			&i.MentionSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -1746,7 +1749,7 @@ func (q *Queries) ListReceived(ctx context.Context, arg ListReceivedParams) ([]L
 }
 
 const listRecipients = `-- name: ListRecipients :many
-SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at FROM copy_recipients WHERE copy_id = ?1 ORDER BY person_id
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at, mention_seq FROM copy_recipients WHERE copy_id = ?1 ORDER BY person_id
 `
 
 func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyRecipient, error) {
@@ -1768,6 +1771,7 @@ func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyReci
 			&i.UpdatedAt,
 			&i.Delivered,
 			&i.AcceptedAt,
+			&i.MentionSeq,
 		); err != nil {
 			return nil, err
 		}

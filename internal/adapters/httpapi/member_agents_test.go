@@ -191,7 +191,7 @@ func (h *harness) checkAgentRoute(t *testing.T, who standing, key string, e spec
 		}
 		return
 	}
-	if open && (e.Name == "artifact" || e.Name == "artifact-request" || e.Name == "member-file") {
+	if open && (e.Name == "artifact" || e.Name == "artifact-request" || e.Name == "member-file" || e.Name == "artifact-people" || e.Name == "trace") {
 		if !strings.HasPrefix(got, "200") {
 			t.Errorf("%s %s: %s", who.name, e.Name, got)
 		}

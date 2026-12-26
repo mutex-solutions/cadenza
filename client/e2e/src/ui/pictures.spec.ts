@@ -21,13 +21,22 @@ async function expectFits(page: Page) {
   const at = (await picture.boundingBox())!;
   expect(at.height).toBeLessThanOrEqual(room.height + 1);
   expect(at.x + at.width / 2).toBeCloseTo(all.x + all.width / 2, 0);
+  // Center it in the window unless that would put it under the buttons.
+  expect(at.y).toBeCloseTo(Math.max(room.y, all.y + (all.height - at.height) / 2), 0);
   // The zoom buttons stand above the picture, not on it.
   const zoom = await over.locator(".cz-over-zoom").boundingBox();
   if (zoom) expect(zoom.y + zoom.height).toBeLessThanOrEqual(room.y);
   await expect(over).toHaveCSS("outline-style", "none");
-  expect((await over.locator(".cz-over-acts").boundingBox())!.width).toBeGreaterThan(all.width - 3);
+  const close = over.getByRole("button", { name: "Close" });
+  const x = (await close.boundingBox())!;
+  const download = (await over.getByRole("button", { name: "Download picture" }).boundingBox())!;
+  expect(download.y).toBeCloseTo(x.y, 0);
+  expect(download.x - all.x).toBeLessThan(24);
+  expect(all.x + all.width - x.x - x.width).toBeLessThan(24);
+  expect(await close.evaluate((b) => getComputedStyle(b).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  expect(room.y + room.height).toBeGreaterThan(all.y + all.height - 24);
   for (const name of ["Close", "Download picture"]) await expect(over.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
-  for (const sign of await over.locator(".cz-over-acts > button:visible").all()) {
+  for (const sign of await over.locator(".cz-over-head button:visible").all()) {
     const { width, height } = (await sign.boundingBox())!;
     expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
   }
@@ -99,7 +108,11 @@ for (const width of [1280, 390])
           await look(page, `${width}-${colorScheme}-picture-hint`);
         }
         await expect(viewer(page).getByRole("button", { name: "Copy picture" })).toBeInViewport({ ratio: 1 });
-        await expect(viewer(page).getByRole("button", { name: "More" })).toHaveCount(0);
+        const more = viewer(page).getByRole("button", { name: "More" });
+        await more.click();
+        await expect(viewer(page).locator(".cz-over-details")).toBeInViewport();
+        await page.keyboard.press("Escape");
+        await expect(more).toBeFocused();
         const still = await viewer(page).locator(".cz-over-plate").boundingBox();
         await viewer(page).getByRole("button", { name: "Comment", exact: true }).click();
         // The line that asks for the spot moves nothing.
@@ -191,7 +204,7 @@ for (const width of [1280, 390])
         await expect(words.getByRole("textbox")).toHaveValue("");
       });
 
-      test("the words on a tall picture's button and on a pin can be read", async ({ page, world }) => {
+      test("Fit uses the same ink as the other controls and pins look like those on the page", async ({ page, world }) => {
         const { url, token, ids } = world;
         await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
         await page.goto(`${url}/a/${ids.a1}`);
@@ -199,14 +212,12 @@ for (const width of [1280, 390])
           .getByRole("button", { name: /^Open picture/ })
           .first()
           .click();
-        const colors = (of: Locator) =>
-          of.evaluate((el: HTMLElement) => {
-            el.hidden = false;
-            const { color, backgroundColor } = getComputedStyle(el);
-            return { color, backgroundColor };
-          });
-        const chip = await colors(viewer(page).locator(".cz-over-chip"));
-        expect(chip.color).not.toBe(chip.backgroundColor);
+        const ink = (selector: string) =>
+          viewer(page)
+            .locator(selector)
+            .evaluate((el) => getComputedStyle(el).color);
+        expect(await ink(".cz-over-fit")).toBe(await ink(".cz-over-x"));
+        await expect(viewer(page).locator(".cz-over-fit svg")).toHaveCount(1);
         // A pin looks as it does on the page.
         const pin = await viewer(page).evaluate((over) => {
           const [there, here] = [over.querySelector(".cz-over-stage")!, document.querySelector(".cz-root:not(.cz-over)")!].map((on) => {

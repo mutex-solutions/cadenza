@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -73,6 +74,63 @@ func TestOpenLinksCommand(t *testing.T) {
 	}
 	if links, _ := printed(t, "open-links", "check", saved)["links"].([]any); len(links) != 0 {
 		t.Fatalf("still open: %v", links)
+	}
+}
+
+func TestEarlierListDoesNotClaimAccessClosed(t *testing.T) {
+	dir := t.TempDir()
+	db := keyDB(t, dir)
+	execute(t, db, `INSERT INTO accounts (id,email,name,role,created_at) SELECT 'o','','','owner',1 WHERE NOT EXISTS (SELECT 1 FROM accounts)`)
+	saved, earlier := filepath.Join(dir, "saved.json"), filepath.Join(dir, "earlier.json")
+	printed(t, "open-links", "save", saved)
+	data, err := os.ReadFile(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list map[string]json.RawMessage
+	if err := json.Unmarshal(data, &list); err != nil {
+		t.Fatal(err)
+	}
+	delete(list, "access")
+	data, err = json.Marshal(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(earlier, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := printed(t, "open-links", "close", earlier)
+	if !strings.Contains(fmt.Sprint(out["warning"]), "cannot check sign-ins") || strings.Contains(fmt.Sprint(out["note"]), `"access"`) {
+		t.Errorf("misleading earlier-list result: %v", out)
+	}
+	out = printed(t, "open-links", "close", saved)
+	if access, ok := out["access"].(map[string]any); !ok || len(access) != 0 || !strings.Contains(fmt.Sprint(out["note"]), `"access"`) {
+		t.Errorf("missing empty access result after checking sign-ins: %v", out)
+	}
+}
+
+func TestRestoreInstructionsAgree(t *testing.T) {
+	for _, page := range []string{"reference/server-commands.md", "maintainers/hosted-runbook.md", "maintainers/deploying-hosted.md"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "docs", page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(string(data)), " ")
+		if page == "reference/server-commands.md" && !strings.Contains(text, "cadenza:v0.3.11 open-links save") {
+			t.Error("Docker save example predates access checks")
+		}
+		terms := []string{"v0.3.11 or later", "`access`"}
+		if page != "maintainers/deploying-hosted.md" {
+			terms = append(terms, "`access` must be empty", "no warning about an earlier list")
+		}
+		for _, term := range terms {
+			if !strings.Contains(text, term) {
+				t.Errorf("%s lacks %q", page, term)
+			}
+		}
+	}
+	if !strings.Contains(openLinksHelp, "v0.3.11 or later") || strings.Contains(openLinksHelp, "earlier passwords and removed passkeys") {
+		t.Error("help does not distinguish lists that can check sign-ins")
 	}
 }
 

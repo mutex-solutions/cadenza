@@ -67,7 +67,7 @@ test("Mai is removed while she writes a comment: the artifact goes from her scre
   await mais.page.keyboard.press("c");
   await mais.dialog().getByRole("textbox").fill("Eleven days, not ten.");
   await long.client.call("share-person-set", { params: { id: thread, person: await mai.idOn(thread, long) }, body: { removed: true } });
-  await expect(mais.page.getByRole("alert").filter({ hasText: "This isn't here any more" })).toBeVisible();
+  await expect(mais.page.getByRole("alert").filter({ hasText: "No longer available" })).toBeVisible();
   await expect(mais.page.getByText("The first dates.")).toHaveCount(0);
   await mais.page.goto("/");
   await expect(mais.row("Checkout plan")).toHaveCount(0);
@@ -115,12 +115,12 @@ test("Long deletes and undoes: the note comes back for Long alone", async ({ tow
     .dialog()
     .getByRole("button", { name: /^Delete/ })
     .click();
-  await expect(mais.page.getByRole("alert").filter({ hasText: "This isn't here any more" })).toBeVisible();
+  await expect(mais.page.getByRole("alert").filter({ hasText: "No longer available" })).toBeVisible();
   await longs.undo();
   await expect.poll(() => long.standing(id)).toBe("owner");
   expect(await mai.standing(id)).toBe("not_found");
   await mais.page.goto(`/a/${id}`);
-  await expect(mais.page.getByRole("alert")).toContainText("This isn't here any more");
+  await expect(mais.page.getByRole("alert")).toContainText("No longer available");
   await longs.read(id);
   await expect(longs.page.getByRole("button", { name: /^Readable by/ })).toBeVisible();
 });
@@ -130,7 +130,7 @@ test("Mai blocks Long: what Long shared goes from the screen, and Long is not to
   const { thread, mais } = await plan(town, browser);
   const { owner } = await mai.client.call("sharing", { params: { id: thread } });
   await mai.client.call("person-block", { params: { id: owner.id } });
-  await expect(mais.page.getByRole("alert").filter({ hasText: "This isn't here any more" })).toBeVisible();
+  await expect(mais.page.getByRole("alert").filter({ hasText: "No longer available" })).toBeVisible();
   expect(await mai.standing(thread)).toBe("not_found");
   const given = await long.client.call("share-give", { params: { id: thread }, body: { to: "@mai", role: "view" } });
   expect(given.with.state).toBe("invited");

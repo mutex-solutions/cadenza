@@ -19,11 +19,12 @@ type Store interface {
 	InTx(ctx context.Context, fn func(Repo) error) error
 	// ListShared lists the requests and accepted copies person sees, last
 	// received first, from one sender or from anyone (""): one row for each
-	// original, however many copies of it they were sent.
-	ListShared(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
+	// original, however many copies of it they were sent. Only the fields
+	// for the list are loaded, not the copy body or its origin.
+	ListShared(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]SharedRow, error)
 	// ListSharedPages is ListShared for the public pages person was told
 	// about: each is a row of its own.
-	ListSharedPages(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
+	ListSharedPages(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]SharedRow, error)
 	// ListSharedOriginals lists the artifacts person may open and those they
 	// are invited to at now, last received first. What is closed to them for
 	// any reason is left out.
@@ -74,6 +75,7 @@ type Files interface {
 // "stop all invites" list, which account invites and share invites have in
 // common.
 type Accounts interface {
+	Limits(kernel.OwnerID) kernel.AccountLimits
 	Get(ctx context.Context, id kernel.OwnerID) (*account.Account, error)
 	ByEmail(ctx context.Context, email string) (*account.Account, error)
 	// Suspended reports whether an admin suspended the account; its host

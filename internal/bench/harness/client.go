@@ -97,6 +97,12 @@ func (c *Client) Do(ctx context.Context, call Call, out any) (time.Duration, err
 		return time.Since(began), err
 	}
 	defer res.Body.Close()
+	// Time the entire transfer, not the cost of growing a throwaway buffer
+	// in the same Go heap as the server.
+	if res.StatusCode < 300 && call.Then == nil && out == nil {
+		_, err = io.Copy(io.Discard, res.Body)
+		return time.Since(began), err
+	}
 	raw, err := io.ReadAll(res.Body)
 	took := time.Since(began)
 	if err != nil {

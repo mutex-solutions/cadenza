@@ -75,8 +75,13 @@ WHERE id = sqlc.arg(id);
 -- name: DeletePasskey :execrows
 DELETE FROM passkeys WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: CountOldRecoveryCodes :one
-SELECT COUNT(*) FROM recovery_codes WHERE owner_id = sqlc.arg(owner_id) AND used_at IS NULL AND code_hash NOT LIKE 'v2:%';
+-- name: PasskeySettings :many
+-- Keep the reminder even if the account has no passkeys.
+SELECT codes.remaining, p.* FROM (
+  SELECT COUNT(*) AS remaining FROM recovery_codes
+  WHERE recovery_codes.owner_id = sqlc.arg(owner_id) AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
+) codes LEFT JOIN passkeys p ON p.owner_id = sqlc.arg(owner_id)
+ORDER BY p.created_at;
 
 -- name: DeleteRecoveryCodes :exec
 DELETE FROM recovery_codes WHERE owner_id = sqlc.arg(owner_id);

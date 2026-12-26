@@ -194,7 +194,7 @@ describe("where there is no comment button", () => {
   it("is on a part nobody commented on, for someone who only reads", () => {
     const { el, viewer, open } = draw(
       [templateAttachment({ template: "t", slots: ["a", "b"].map((n) => ({ name: n, block: "text", label: n, value: md(n) })) })],
-      { readOnly: () => true, hint: () => true },
+      { readOnly: () => true },
     );
     const visible = () => buttons(el).filter((b) => !b.hidden);
     expect(visible()).toEqual([]);
@@ -231,30 +231,30 @@ describe("where there is no comment button", () => {
   });
 });
 
-describe("the hint", () => {
+describe("icon counts", () => {
   it("says how many comments there are, not which number the part has", () => {
-    const { el, viewer } = draw([slotAttachment("text", md("x"), "a", "A")], { hint: () => true });
+    const { el, viewer } = draw([slotAttachment("text", md("x"), "a", "A")]);
     viewer.setMarkers([pin("1", { attachment: 0, block: "a" })]);
-    expect(buttons(el)[0]!.textContent).toBe("1 comment");
+    expect(buttons(el)[0]!.textContent).toBe("1");
     viewer.setMarkers([pin("1", { attachment: 0, block: "a" }), pin("2", { attachment: 0, block: "a" })]);
-    expect(buttons(el)[0]!.textContent).toBe("2 comments");
+    expect(buttons(el)[0]!.textContent).toBe("2");
     buttons(el)[0]!.click();
     expect(buttons(el)[0]!.textContent).toBe("2");
   });
 
   const two: View = { template: "t", slots: ["a", "b"].map((n) => ({ name: n, block: "text", label: n, value: md(n) })) };
-  it("spells Comment on the first button, until any of them is pressed", () => {
-    const { el } = draw([templateAttachment(two)], { hint: () => true });
-    expect(buttons(el).map((b) => b.textContent)).toEqual(["Comment", ""]);
+  it("keeps accessible names without visible labels", () => {
+    const { el } = draw([templateAttachment(two)]);
+    expect(buttons(el).map((b) => b.textContent)).toEqual(["", ""]);
     expect(names(el)).toEqual(["Comment on a", "Comment on b"]);
     buttons(el)[1]!.click();
-    expect(el.querySelector(".cz-comment-say")).toBeNull();
+    expect(buttons(el).map((b) => b.textContent)).toEqual(["", ""]);
   });
 
   it("says the number too when the first part has comments already", () => {
-    const { el, viewer } = draw([templateAttachment(two)], { hint: () => true });
+    const { el, viewer } = draw([templateAttachment(two)]);
     viewer.setMarkers([pin("1", { attachment: 0, block: "a" })]);
-    expect(buttons(el).map((b) => b.textContent)).toEqual(["1 comment", ""]);
+    expect(buttons(el).map((b) => b.textContent)).toEqual(["1", ""]);
     buttons(el)[1]!.click();
     expect(buttons(el).map((b) => b.textContent)).toEqual(["1", ""]);
   });
@@ -353,9 +353,9 @@ describe("a text without blocks", () => {
     }
   });
 
-  it("says Comment once, on the first heading", () => {
-    const { el } = text("<h2>One</h2><h2>Two</h2>", false, { hint: () => true });
-    expect(buttons(el).map((b) => b.textContent)).toEqual(["Comment", ""]);
+  it("uses icons even on the first heading", () => {
+    const { el } = text("<h2>One</h2><h2>Two</h2>", false);
+    expect(buttons(el).map((b) => b.textContent)).toEqual(["", ""]);
   });
 });
 
@@ -364,9 +364,9 @@ describe("a post that is only a Markdown file", () => {
   const note = (value = { md: "", html }) => slotAttachment("text", value, "text", "Text");
 
   it("has a button at each heading beside the one for all of it, which count their comments", () => {
-    const { el, viewer, open } = draw([note()], { hint: () => true });
+    const { el, viewer, open } = draw([note()]);
     expect(names(el)).toEqual(["Comment on Text", "Comment on Release notes", "Comment on Promo codes"]);
-    expect(buttons(el).map((b) => b.textContent)).toEqual(["Comment", "", ""]);
+    expect(buttons(el).map((b) => b.textContent)).toEqual(["", "", ""]);
     viewer.setMarkers([pin("1", { attachment: 0, block: "text" })]);
     viewer.countHeadings({ "Promo codes": 2 });
     expect(names(el)).toEqual(["1 comment on Text", "Comment on Release notes", "2 comments on Promo codes"]);

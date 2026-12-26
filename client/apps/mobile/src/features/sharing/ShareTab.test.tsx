@@ -30,13 +30,11 @@ describe("the tab Share", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("says before the first share how much people will see, and which version seems to hold a key", async () => {
+  it("says before the first share how much people will see, and which version seems to contain a key", async () => {
     const check = { state: "found", number: 2, version: 4, kind: "api-key", where: "text" };
     await open({ ...world, first: { versions: 3, files: 0, comments: 2, pages: 0, check } });
-    expect(
-      await screen.findByText(/all 3 versions and 2 comments, also what you said to agents, and the note as you write it/),
-    ).toBeTruthy();
-    expect(screen.getByText(/^Version 2 seems to hold an API key/)).toBeTruthy();
+    expect(await screen.findByText(/all 3 versions and 2 comments, your answers to agents, and later changes/)).toBeTruthy();
+    expect(screen.getByText(/^Version 2 seems to contain an API key/)).toBeTruthy();
   });
 
   it("keeps the warning where it is while the first share goes out, and shows none after it", async () => {
@@ -90,7 +88,7 @@ describe("the tab Share", () => {
     textAt(2);
     await open(world);
     await fireEvent.press(await screen.findByTestId("share-change"));
-    const hint = /Your public pages and copies will stop updating/;
+    const hint = /Your public pages and sent copies stop updating/;
     // With large text that room would be a hole.
     expect(screen.queryByText(hint, { includeHiddenElements: true })).toBeNull();
     await act(async () => textAt(1));
@@ -101,7 +99,7 @@ describe("the tab Share", () => {
     expect(screen.getByText(hint)).toBeTruthy();
   });
 
-  it("lets you look through it first: the sheet closes and the artifact opens", async () => {
+  it("lets you review it first: the sheet closes and the artifact opens", async () => {
     const s = await open(world);
     await fireEvent.press(await screen.findByTestId("first-share-look"));
     expect(s.onClose).toHaveBeenCalled();
@@ -112,12 +110,12 @@ describe("the tab Share", () => {
     const s = await open(world);
     await fireEvent.press(await screen.findByTestId("share-change"));
     await tab("Can edit");
-    expect(screen.getByText(/Your public pages and copies will stop updating/)).toBeTruthy();
+    expect(screen.getByText(/Your public pages and sent copies stop updating/)).toBeTruthy();
     await tab("30 days");
     expect(screenReaderProblems()).toEqual([]);
     await press("share-choices-done");
     expect(screen.getByText("Can edit")).toBeTruthy();
-    expect(screen.getByText("ends in 30 days · several people")).toBeTruthy();
+    expect(screen.getByText("expires in 30 days · anyone with the link")).toBeTruthy();
     await type("@mai, thu@example.com,");
     await press("share-give");
     await waitFor(() =>
@@ -186,7 +184,7 @@ describe("the tab Share", () => {
       const s = await one();
       await type("mai@example.com,");
       await press("share-give");
-      await screen.findByText(/^This was for one person: mai@example.com/);
+      await screen.findByText(/^Already sent to mai@example.com, and it's for one person/);
       await type("@bao,");
       await press("share-give");
       await fireEvent(screen.getByTestId("share-to"), "submitEditing");
@@ -205,7 +203,7 @@ describe("the tab Share", () => {
     it("sends to nobody after Copy link, and copies that same link again", async () => {
       const s = await one();
       await press("share-copy-link");
-      await screen.findByText(/^The link is for this one person/);
+      await screen.findByText(/^This link is for one person/);
       await type("@mai,");
       await press("share-give");
       expect(s.calls("share-give")).toEqual([]);
@@ -245,7 +243,7 @@ describe("the tab Share", () => {
   it("lets nothing out before the look for passwords has answered", async () => {
     const look = held<unknown>();
     const s = await open({ ...world, over: { "first-share": () => look.promise } });
-    await screen.findByText("Looking for passwords and keys…");
+    await screen.findByText("Checking for passwords and keys…");
     await type("@mai,");
     await press("share-give");
     await fireEvent(screen.getByTestId("share-to"), "submitEditing");
@@ -303,13 +301,13 @@ describe("the tab Share", () => {
     await open({ mode: "local", sharing: {} });
     expect(screen.getByRole("tab", { name: "Send a copy" }).props.accessibilityState.selected).toBe(true);
     await tab("Share");
-    expect(await screen.findByText(/^Home can be opened only by you/)).toBeTruthy();
+    expect(await screen.findByText(/^Home is private/)).toBeTruthy();
     expect(screen.queryByTestId("share-give")).toBeNull();
   });
 
   it("offers nothing for an artifact an admin closed", async () => {
     await open({ mode: "public", sharing: { ...SHARING, taken_down: true } });
-    expect(await screen.findByText(/^An admin closed this artifact/)).toBeTruthy();
+    expect(await screen.findByText(/^An admin took this down after a report/)).toBeTruthy();
     expect(screen.queryByTestId("share-give")).toBeNull();
     expect(screen.getByTestId("share-who-row")).toBeTruthy();
   });

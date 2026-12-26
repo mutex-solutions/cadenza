@@ -17,12 +17,17 @@ type NewAccount struct {
 // Create makes an account (sign-in's hook). The first account is the owner;
 // Local mode has only that one.
 func (s *Service) Create(ctx context.Context, in NewAccount) (*Account, error) {
+	release, err := s.HoldMode()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	// A password owner set up since Load is the first account, not this one.
 	if err := s.adoptOwners(ctx); err != nil {
 		return nil, err
 	}
 	var out *Account
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
 		n, err := r.CountAccounts(ctx)
 		if err != nil {
 			return err
@@ -36,7 +41,7 @@ func (s *Service) Create(ctx context.Context, in NewAccount) (*Account, error) {
 	return out, err
 }
 
-func (s *Service) create(ctx context.Context, r Repo, in NewAccount, first bool) (*Account, error) {
+func (s *Service) create(ctx context.Context, r accountCreator, in NewAccount, first bool) (*Account, error) {
 	email := ""
 	if in.Email != "" {
 		if email = NormalizeEmail(in.Email); email == "" {
@@ -106,7 +111,7 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 	out := List{Accounts: make([]View, 0, len(all))}
 	for _, a := range all {
 		u := usage[a.ID]
-		q := s.quota(a.ID)
+		q := s.Limits(a.ID)
 		u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
 		status := StatusActive
 		if a.Suspended() {

@@ -1,7 +1,7 @@
 // The message bridge between the viewer WebView and the app. It is the only
 // channel between them, and it carries only these few message shapes. Agent
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
-import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
+import type { PostView, Spot } from "@cadenza/app-transport/api";
 import { KEPT_SCHEME } from "./kept/scheme";
 import { QUESTION_ACTS, type QuestionAct } from "./hostQuestions";
 
@@ -19,6 +19,7 @@ export type BridgeMessage =
   /** A part of the viewer it loads when needed, e.g. "chart". */
   | { type: "part"; name: string }
   | { type: "spot"; postId: string; spot: Spot | null }
+  | { type: "mention"; handle: string }
   | { type: "marker"; id: string }
   /** The comment button of a part was tapped, or of a heading of the text, which has no spot. */
   | { type: "comment"; postId: string; label: string; spot?: Spot }
@@ -176,6 +177,8 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       const spot = parseSpot(v.spot);
       return spot ? { type: "spot", postId: v.postId, spot } : null;
     }
+    case "mention":
+      return typeof v.handle === "string" && /^[a-z0-9][a-z0-9_.-]{1,31}$/.test(v.handle) ? { type: "mention", handle: v.handle } : null;
     case "marker":
       if (typeof v.id !== "string" || !ID.test(v.id)) return null;
       return { type: "marker", id: v.id };
@@ -241,6 +244,7 @@ export function jsCall(
     | "part"
     | "pick"
     | "cancelPick"
+    | "mentions"
     | "markers"
     | "comments"
     | "screen"
@@ -259,11 +263,13 @@ export function jsCall(
 }
 
 /** What the host page needs to draw one post. */
-export interface HostPost {
-  id: string;
-  title: string;
-  summary_html?: string;
-  attachments: AttachmentView[];
+export type HostPost = Pick<PostView, "id" | "title" | "lang" | "summary_html" | "attachments">;
+
+/** Only the displayed version crosses the bridge, without its source or author. */
+export function hostPosts(post?: HostPost | null): HostPost[] {
+  if (!post) return [];
+  const { id, title, lang, summary_html, attachments } = post;
+  return [{ id, title, lang, summary_html, attachments }];
 }
 
 /** A comment marker drawn on a post. */

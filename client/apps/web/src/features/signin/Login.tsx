@@ -13,7 +13,7 @@ interface LoginProps {
   setup: boolean;
   /** Whether the server asks this browser for its setup token: it says so itself, since a server in a container sees no browser as its own computer's. */
   tokenNeeded?: boolean;
-  /** A Local server: its password works only on its own computer, which is said with the form, before anybody relies on it. */
+  /** A Local server: by default its password works only on its own computer, which is said with the form, before anybody relies on it. */
   local?: boolean;
   legal?: Legal;
   onDone: () => void;
@@ -62,11 +62,14 @@ export function Login({ setup, tokenNeeded = false, local = false, legal, onDone
           : "Enter your Cadenza password."}
       </p>
       {setup && local && (
-        <p className="msg">
+        <p className="msg setup-access">
           {tokenNeeded
-            ? "The password signs you in only on the server's own computer, and with Docker usually nowhere. Stay signed in here. "
-            : "The password signs you in only on this computer. "}
-          Other browsers and phones join with a code, which you approve here under Settings → Clients.
+            ? "At first, your password works only on the server's computer, usually nowhere with Docker. Stay signed in."
+            : "At first, your password works only on this computer."}
+          <br />
+          Approve by code: <span>Settings → Clients</span>
+          <br />
+          Home network: <span>Settings → Server → Security</span>
         </p>
       )}
       <form className="form" onSubmit={submit} noValidate>

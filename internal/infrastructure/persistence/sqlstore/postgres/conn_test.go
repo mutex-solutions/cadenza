@@ -3,12 +3,17 @@
 package postgres
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/sqlwatch"
 )
 
 func TestParametersWithoutStatementDescription(t *testing.T) {
@@ -82,5 +87,24 @@ func TestConnConfigKeepsTheOperatorsSettings(t *testing.T) {
 func TestConnConfigRefusesABadURL(t *testing.T) {
 	if _, err := openDB("postgres://u:p@db.example.com:notaport/cadenza", nil); err == nil {
 		t.Fatal("a bad URL opened")
+	}
+}
+
+type cancellationProbe struct{ driver.Connector }
+
+func (cancellationProbe) Connect(ctx context.Context) (driver.Conn, error) {
+	return nil, ctx.Err()
+}
+
+func TestMonitoredConnectHonorsCancellation(t *testing.T) {
+	watch := new(sqlwatch.Watch)
+	connector := wrappedConnector{Connector: cancellationProbe{}, wrap: watch.Wrap}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := connector.Connect(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("monitored connector lost cancellation: %v", err)
+	}
+	if n := watch.Open.Load(); n != 0 {
+		t.Errorf("counted %d connections after failed dial", n)
 	}
 }

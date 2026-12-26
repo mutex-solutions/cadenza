@@ -2,7 +2,6 @@
 import type { ArtifactSharing, FirstShare, SecretCheck } from "@cadenza/app-transport/api";
 
 import { shareLinkState } from "./shareLinks.ts";
-import { kindWord } from "./wording.ts";
 
 /** Nobody is in, nobody is invited and no link lets anybody in: the next one is the first. */
 export const neverShared = (s: Pick<ArtifactSharing, "people" | "links">): boolean =>
@@ -23,7 +22,6 @@ function howMuch(f: FirstShare): string {
 }
 
 export interface FirstShareWords {
-  lead: string;
   all: string;
   /** What looking for passwords came to: always there, so that nothing moves when the answer comes. */
   check: string;
@@ -39,25 +37,27 @@ const FOUND: Record<string, string> = {
 
 function foundLine({ check: c, versions }: { check: SecretCheck; versions: number }): string {
   const version = c.number ? `version ${c.number}` : "an older version";
-  const where = c.where === "draft" ? "the text as it is now" : c.where === "file" ? `a file in ${version}` : version;
-  const line = `${where} seems to hold ${FOUND[c.kind ?? ""] ?? "a password or key"}.`;
+  const where = c.where === "draft" ? "your draft" : c.where === "file" ? `a file in ${version}` : version;
+  const line = `${where} seems to contain ${FOUND[c.kind ?? ""] ?? "a password or key"}.`;
+  const said = `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
+  // A draft is not shared: they see it once it is a version.
+  if (c.where === "draft") return `${said} Remove it before you share, and change it wherever it's used.`;
   // The newest is looked at first, so what an older one holds is not in the latest.
   const copy = c.number && c.number < versions ? ", or send a copy of the latest version instead" : "";
-  return `${line.charAt(0).toUpperCase()}${line.slice(1)} They will see it. Change it where it is used${copy}.`;
+  return `${said} They'll see it. Change it wherever it's used${copy}.`;
 }
 
 /** first: undefined while it is read, "failed" when it can't be. */
-export function firstShareWords(first: FirstShare | "failed" | undefined, kind: string | undefined): FirstShareWords {
+export function firstShareWords(first: FirstShare | "failed" | undefined): FirstShareWords {
   const known = typeof first === "object" ? first : undefined;
-  const note = kind === "canvas" ? ", and the note as you write it" : "";
-  const parts = known && known.pages > 1 ? "folded parts and " : "";
+  const much = known ? howMuch(known) || ": every version" : ": every version, file and comment";
+  const parts = known && known.pages > 1 ? "collapsed sections, " : "";
   const words = {
-    lead: `The same ${kindWord(kind)}, for them too.`,
-    all: `They see everything${known ? howMuch(known) : ": all versions, files and comments"}, also ${parts}what you said to agents${note}.`,
+    all: `People you share with see everything${much}, ${parts}your answers to agents, and later changes.`,
   };
-  if (!first) return { ...words, check: "Looking for passwords and keys…", warn: false };
+  if (!first) return { ...words, check: "Checking for passwords and keys…", warn: false };
   const state = known?.check.state;
-  if (state === "clean") return { ...words, check: "No password or key was found.", warn: false };
+  if (state === "clean") return { ...words, check: "No passwords or keys found.", warn: false };
   if (known && state === "found") return { ...words, check: foundLine(known), warn: true };
-  return { ...words, check: "Not every version could be checked for passwords and keys.", warn: true };
+  return { ...words, check: "Couldn't check every version for passwords and keys.", warn: true };
 }

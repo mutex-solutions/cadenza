@@ -184,7 +184,7 @@ func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *post
 // keptName tells the agent that its title did not become the canvas's name:
 // p, the version it made, has another one than it sent.
 func keptName(p *Post, sent string) []string {
-	if p.Title == sent {
+	if p.Title == kernel.CleanTitle(sent) {
 		return nil
 	}
 	return []string{fmt.Sprintf("the canvas keeps its name %q; only your human renames it, so your title was not used", p.Title)}

@@ -62,11 +62,13 @@ function draftGroup(d: DraftSummary, by: GroupBy): string {
 /** The library's headings and rows, for the full page and the sidebar alike. */
 export function LibraryList({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
   const { library, source } = useServices();
-  const seen = useMachineStates();
-  const allDrafts = useDrafts();
-  const drafts = isFiltered(state.filters) ? [] : allDrafts;
+  const drafts = useDrafts(!isFiltered(state.filters) && !allShut);
   const draftKeys = [...new Set(drafts.map((d) => draftGroup(d, state.groupBy)))];
   const { sections, rows, limited, always } = useSections(state, draftKeys.join("\n"), currentId);
+  const empty = !rows.length && !drafts.length && !sections.some((sec) => sec.older);
+  const prompt = empty && state.ready && !state.error && !isFiltered(state.filters);
+  const headings = !state.filters.q.trim() && state.groupBy !== "none";
+  const seen = useMachineStates(!allShut && (headings || prompt));
   const list = useRef<HTMLDivElement>(null);
   const end = useLoadMore(state, allShut);
   const { folded, toggle: toggleFold } = useFolded(source?.id);
@@ -119,7 +121,7 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
         </button>
       </div>
     );
-  if (!rows.length && !drafts.length && !sections.some((sec) => sec.older)) return <LibraryEmpty state={state} paired={seen.size > 0} />;
+  if (empty) return <LibraryEmpty state={state} paired={seen.size > 0} />;
 
   return (
     <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading} data-keylist>

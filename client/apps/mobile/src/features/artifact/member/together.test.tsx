@@ -231,10 +231,22 @@ describe("another artifact with an answer", () => {
   });
   const settled = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
 
-  it("leaves the full button to its label when Attach an artifact wraps", async () => {
+  it("opens the artifact picker from the card without counting artifacts as files", async () => {
+    await show({ view: aView({ questions: [open] }), answers: { library } });
+    const card = within(screen.getByTestId("ask-card"));
+    await fireEvent.press(card.getByRole("button", { name: "Attach an artifact" }));
+    await fireEvent(screen.getByTestId("answer-sheet-root").parent!, "show");
+    await settled();
+    await fireEvent.press(screen.getByText("Price list"));
+    expect(screen.getByTestId("attached-artifact")).toBeTruthy();
+    expect(card.getByRole("button", { name: "Attach files" })).toBeTruthy();
+  });
+
+  it("gives the artifact icon its own tap target", async () => {
     await show({ view: aView({ questions: [open] }) });
     await fireEvent.press(screen.getByTestId("ask-note"));
     expect(screen.getByTestId("attach-artifact").children).toHaveLength(1);
+    expect(screen.getByTestId("attach-artifact")).toHaveStyle({ width: 44, height: 44 });
   });
 
   it("keeps the kind and two lines of a title in the picker", async () => {
@@ -332,6 +344,7 @@ describe("another artifact with an answer", () => {
 
   it("is offered on no server from before sharing", async () => {
     await show({ listed: false, features: ["questions"], view: aView({ questions: [open] }) });
+    expect(screen.queryByRole("button", { name: "Attach an artifact" })).toBeNull();
     await fireEvent.press(screen.getByTestId("ask-note"));
     expect(screen.getByTestId("answer-text")).toBeTruthy();
     expect(screen.queryByTestId("attach-artifact")).toBeNull();

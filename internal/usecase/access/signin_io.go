@@ -157,10 +157,14 @@ type SecurityLog struct {
 
 // SigninSettings are the server's sign-in choices.
 type SigninSettings struct {
-	Passkey   bool             `json:"passkey"`
-	EmailLink bool             `json:"email_link"`
-	Password  bool             `json:"password"`
-	SSO       *SSOSettingsView `json:"sso,omitempty"`
+	// HomePassword is present only in Local mode. Only the change endpoint can write it.
+	HomePassword        *bool            `json:"home_password,omitempty"`
+	HomePasswordLocked  bool             `json:"home_password_locked,omitempty"`
+	HomePasswordBlocked bool             `json:"home_password_blocked,omitempty"`
+	Passkey             bool             `json:"passkey"`
+	EmailLink           bool             `json:"email_link"`
+	Password            bool             `json:"password"`
+	SSO                 *SSOSettingsView `json:"sso,omitempty"`
 	// MailReady is false when the server has no way to send email.
 	MailReady bool `json:"mail_ready"`
 	// RedirectURI is what to register with the SSO provider.

@@ -167,6 +167,78 @@ describe("a source that was away", () => {
 });
 
 describe("the viewer's script", () => {
+  it("keeps the checked script from a phone download", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const script = "window.CadenzaViewerLazy = {}";
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        status = 200;
+        responseText = script;
+        open = vi.fn();
+        onload = () => undefined;
+        getResponseHeader = () => "text/javascript";
+        send() {
+          this.onload();
+        }
+      },
+    );
+    const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
+    expect(await conn.viewer.part("chart")).toBe(script);
+  });
+
+  it("lets a viewer part keep moving and stops it only when progress stops", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    const abort = vi.fn();
+    let progress: (event: { loaded: number }) => void = () => undefined;
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        abort = abort;
+        onprogress = progress;
+        open = vi.fn();
+        send() {
+          progress = this.onprogress;
+        }
+      },
+    );
+    try {
+      const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
+      const done = vi.fn();
+      void conn.viewer.part("chart").then(done);
+      for (const loaded of [1, 2, 3]) {
+        await vi.advanceTimersByTimeAsync(90_000);
+        progress({ loaded });
+        expect(done).not.toHaveBeenCalled();
+      }
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(abort).toHaveBeenCalledTimes(1);
+      expect(done).toHaveBeenCalledWith(undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("allows a fresh request after the viewer body stalls past two minutes", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(async () => ({ ok: true, text: () => new Promise<string>(() => undefined) }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
+      void conn.viewer.part("chart");
+      await vi.advanceTimersByTimeAsync(120_001);
+      void conn.viewer.part("chart");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is given up on after two minutes without an answer", async () => {
     vi.useFakeTimers();
     const fetch = vi.fn(() => new Promise<Response>(() => undefined));

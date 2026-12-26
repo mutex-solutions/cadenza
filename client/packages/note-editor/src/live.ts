@@ -14,7 +14,7 @@ const SPAN_CLASS = { strong: "md-strong", em: "md-em", code: "md-inline-code", s
 const AFTER_COMPOSITION_MS = 80;
 
 /** Asks for the look to be drawn again: a keyboard finished a word, or the pictures changed. */
-export const redraw = StateEffect.define<"composed" | "pictures">();
+export const redraw = StateEffect.define<"composed" | "pictures" | "mentions">();
 
 /** The lines that show their source: the ones the selection touches, and none on a page that can't be edited. */
 function activeLines(state: EditorState): Set<number> {
@@ -53,6 +53,16 @@ function fileName(target: string): string {
 const drawnPicture = (state: EditorState, { image }: LineInfo): string | null =>
   (image && state.facet(noteConfig).pictureUrl(fileName(image.src))) || null;
 
+/** Match paired underscores like stars, leaving underscores in handles and every source offset intact. */
+function mentionLine(text: string, spans: LineInfo["spans"]): string {
+  if (!text.includes("_") || !text.includes("@")) return text;
+  const chars = text.split("");
+  for (const { kind, from, to } of spans) {
+    if (kind === "syntax" && text[from] === "_") chars.fill("*", from, to);
+  }
+  return chars.join("");
+}
+
 function decorateLine(out: Range<Decoration>[], state: EditorState, from: number, info: LineInfo, active: boolean): void {
   const cls = lineClass(info);
   const words = hint(state, state.doc.lineAt(from).number);
@@ -72,6 +82,23 @@ function decorateLine(out: Range<Decoration>[], state: EditorState, from: number
         ? Decoration.mark({ class: "md-syntax" }).range(from + a, from + b)
         : Decoration.replace({ widget: new Box(checked, label, state.readOnly) }).range(from + a, from + b),
     );
+  }
+  const mentions = state.facet(noteConfig).mentions?.();
+  if (mentions && !["title", "code", "fence", "image"].includes(info.kind)) {
+    const line = state.doc.lineAt(from).text;
+    for (const m of mentionLine(line, info.spans).matchAll(mentions.pattern)) {
+      const handle = m[1];
+      if (!handle || !Object.hasOwn(mentions.names, handle)) continue;
+      const end = m.index + m[0].length,
+        start = end - handle.length - 1;
+      if (info.spans.some((s) => s.from < end && s.to > start && ["link", "code", "syntax"].includes(s.kind))) continue;
+      out.push(
+        Decoration.mark({
+          class: "md-mention" + (mentions.names[handle] === "invited" ? " waiting" : ""),
+          attributes: { "data-handle": handle },
+        }).range(from + start, from + end),
+      );
+    }
   }
   for (const span of info.spans) {
     if (span.from === span.to) continue;

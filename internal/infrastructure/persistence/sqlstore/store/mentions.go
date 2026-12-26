@@ -1,0 +1,128 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+func (r *repo) MentionPreviousPost(ctx context.Context, p *library.Post) (*library.Post, error) {
+	prev, err := r.q.MentionPreviousPost(ctx, db.MentionPreviousPostParams{OwnerID: string(p.Owner), ThreadID: p.ThreadID, Seq: int64(p.Seq)})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, wrap(err, "read previous version")
+	}
+	return r.withAttachments(ctx, prev)
+}
+
+func (r *repo) QueueMention(ctx context.Context, m library.Mention) error {
+	return wrap(r.q.QueueMention(ctx, db.QueueMentionParams{OwnerID: string(m.Owner), ArtifactID: m.ArtifactID, FirstPlace: m.Place,
+		DraftSeq: m.DraftSeq, ByKind: m.By.Kind, ByID: m.By.ID, HandleText: m.Handle, Excerpt: m.Excerpt, CreatedAt: ms(m.At)}), "queue a mention")
+}
+
+func mentionAuthor(kind, id, owner string) library.TraceActor {
+	by := library.TraceActor{Kind: kind, ID: id}
+	if kind == librarydomain.ActorAgent {
+		by.ForPerson = kernel.OwnerID(owner)
+	}
+	return by
+}
+
+func (r *repo) PendingMentions(ctx context.Context) ([]sharing.PendingMention, error) {
+	rows, err := r.q.PendingMentions(ctx)
+	if err != nil {
+		return nil, wrap(err, "load mentions")
+	}
+	out := make([]sharing.PendingMention, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, pendingMention(m))
+	}
+	return out, nil
+}
+
+func (r *repo) ClaimMention(ctx context.Context, seq int64) (bool, error) {
+	n, err := r.q.ClaimMention(ctx, seq)
+	return n == 1, wrap(err, "claim a mention")
+}
+
+func (r *repo) MarkMentionMember(ctx context.Context, seq int64) error {
+	return wrap(r.q.MarkMentionMember(ctx, seq), "record a mention of a member")
+}
+
+func (r *repo) ForgetMention(ctx context.Context, seq int64) error {
+	return wrap(r.q.ForgetMention(ctx, seq), "forget a mention")
+}
+
+func (r *repo) ExpireMentions(ctx context.Context, before time.Time) error {
+	return wrap(r.q.ExpireMentions(ctx, ms(before)), "expire mentions")
+}
+
+func (r *repo) MentionNameChanged(ctx context.Context, person kernel.OwnerID, seq int64) (bool, error) {
+	n, err := r.q.MentionNameChanged(ctx, db.MentionNameChangedParams{OwnerID: string(person), Seq: seq})
+	return n != 0, wrap(err, "check when the name was taken")
+}
+
+func (r *repo) AcceptedFromOwner(ctx context.Context, owner, person kernel.OwnerID, seq int64) (bool, error) {
+	n, err := r.q.AcceptedFromOwner(ctx, db.AcceptedFromOwnerParams{SeqAtSave: seq, OwnerID: string(owner), PersonID: string(person)})
+	return n != 0, wrap(err, "check who accepted from the owner")
+}
+
+func (r *repo) ListMentions(ctx context.Context, owner kernel.OwnerID, id string) ([]sharing.Mention, error) {
+	rows, err := r.q.ListMentions(ctx, db.ListMentionsParams{OwnerID: string(owner), ArtifactID: id})
+	if err != nil {
+		return nil, wrap(err, "list mentions")
+	}
+	out := make([]sharing.Mention, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, sharing.Mention{Person: kernel.OwnerID(m.PersonID), State: m.State, InvitedAt: tmOrZero(m.InvitedAt),
+			Mention: library.Mention{Owner: owner, ArtifactID: id, Place: m.FirstPlace,
+				By: mentionAuthor(m.ByKind, m.ByID, m.OwnerID), Handle: m.HandleText, Excerpt: m.Excerpt, At: tm(m.CreatedAt)}})
+	}
+	return out, nil
+}
+
+func (r *repo) StoreMention(ctx context.Context, m sharing.Mention) error {
+	return wrap(r.q.StoreMention(ctx, db.StoreMentionParams{OwnerID: string(m.Owner), ArtifactID: m.ArtifactID, FirstPlace: m.Place, PersonID: string(m.Person),
+		ByKind: m.By.Kind, ByID: m.By.ID, HandleText: m.Handle, Excerpt: m.Excerpt,
+		State: m.State, CreatedAt: ms(m.At), InvitedAt: msOrZero(m.InvitedAt)}), "remember a mention")
+}
+
+func (r *repo) MentionLevel(ctx context.Context, owner kernel.OwnerID) (string, error) {
+	level, err := r.q.MentionLevel(ctx, string(owner))
+	if errors.Is(err, sql.ErrNoRows) {
+		return librarydomain.RoleView, nil
+	}
+	return level, wrap(err, "read mention settings")
+}
+
+func (r *repo) SetMentionLevel(ctx context.Context, owner kernel.OwnerID, level string, at time.Time) error {
+	return wrap(r.q.SetMentionLevel(ctx, db.SetMentionLevelParams{OwnerID: string(owner), Level: level, UpdatedAt: ms(at)}), "set mention settings")
+}
+
+func pendingMention(m db.MentionAsk) sharing.PendingMention {
+	return sharing.PendingMention{Seq: m.Seq, NameSeq: m.NameSeq, Level: m.LevelAtSave,
+		Mention: library.Mention{Owner: kernel.OwnerID(m.OwnerID), ArtifactID: m.ArtifactID, Place: m.FirstPlace,
+			By: mentionAuthor(m.ByKind, m.ByID, m.OwnerID), Handle: m.HandleText, Excerpt: m.Excerpt, At: tm(m.CreatedAt)}}
+}
+
+func (r *repo) AgentPostMentions(ctx context.Context, a library.Actor, post library.ShowOutput) ([]sharing.PostMention, error) {
+	rows, err := r.q.AgentPostMentions(ctx, db.AgentPostMentionsParams{OwnerID: string(a.Owner), ArtifactID: post.ThreadID, FirstPlace: post.PostID, ByID: a.SessionID})
+	if err != nil {
+		return nil, wrap(err, "read mentions on a post")
+	}
+	out := make([]sharing.PostMention, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, sharing.PostMention{PendingMention: pendingMention(row.MentionAsk), Recipient: kernel.OwnerID(row.Recipient),
+			Pending: row.MentionAsk.Pending, Decision: row.Decision, AlreadyIn: row.MentionAsk.AlreadyIn})
+	}
+	return out, nil
+}

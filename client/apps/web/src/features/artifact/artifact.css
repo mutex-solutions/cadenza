@@ -1208,7 +1208,7 @@ video.cz-inline-img {
   font-weight: 600;
 }
 .cz-qbar button:not(.cz-btn) {
-  min-height: 2.25rem;
+  min-height: max(44px, 2.75rem);
   padding: 0 0.5rem;
   border: 0;
   border-radius: 0.5rem;
@@ -1220,13 +1220,15 @@ video.cz-inline-img {
 }
 .cz-qbar-steps {
   display: flex;
+  flex: 1 1 auto;
+  justify-content: space-between;
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
 }
 .cz-qbar button.cz-qbar-step {
   flex: none;
-  min-width: 2.25rem;
+  min-width: 44px;
   padding: 0;
   color: var(--pencilText);
   font-size: 1.25rem;
@@ -1249,13 +1251,17 @@ video.cz-inline-img {
     background: var(--sheet3);
   }
 }
-@media (pointer: coarse) {
-  .cz-qbar button:not(.cz-btn) {
-    min-height: 2.75rem;
-  }
-  .cz-qbar button.cz-qbar-step {
-    min-width: 44px;
-  }
+.cz-qbar-steps button.cz-qbar-where {
+  min-width: 0;
+  padding: 0;
+  color: var(--pencilText);
+  overflow-wrap: anywhere;
+}
+.cz-qbar-where small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.8125rem;
 }
 /* A question you go to stops below that bar. */
 .cz-ask {

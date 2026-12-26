@@ -3,20 +3,29 @@ package mcptools
 import (
 	"context"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-func registerSharedWrites(s *mcp.Server, b Backend, desc func(string, string) string) {
-	add(s, "comment", desc("shared-comment", ""), func(ctx context.Context, in struct {
+func registerShared(s tools, desc func(string, string) string) {
+	add(s, "people", desc("artifact-people", ""), func(ctx context.Context, b Backend, in struct {
+		Artifact string `json:"artifact"`
+	}) (any, error) {
+		return b.People(ctx, in.Artifact)
+	})
+	add(s, "trace", desc("trace", ""), func(ctx context.Context, b Backend, in struct {
+		Artifact string `json:"artifact"`
+		Before   int64  `json:"before,omitempty"`
+	}) (any, error) {
+		return b.Trace(ctx, in.Artifact, in.Before)
+	})
+	add(s, "comment", desc("shared-comment", ""), func(ctx context.Context, b Backend, in struct {
 		Artifact string `json:"artifact"`
 		Text     string `json:"text"`
 	}) (any, error) {
 		return b.Comment(ctx, in.Artifact, spec.SharedCommentInput{Text: media.Redact(in.Text)})
 	})
-	add(s, "note-save", desc("shared-note-save", ""), func(ctx context.Context, in struct {
+	add(s, "note-save", desc("shared-note-save", ""), func(ctx context.Context, b Backend, in struct {
 		Artifact    string `json:"artifact"`
 		BaseVersion int    `json:"base_version"`
 		Body        string `json:"body"`

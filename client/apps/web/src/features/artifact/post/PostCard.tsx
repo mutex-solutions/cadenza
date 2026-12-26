@@ -34,7 +34,7 @@ export function markersFor(replies: ReplyView[]): Marker[] {
 
 /** The host of the parts' buttons, beside those at the headings of the text above them. */
 function withText(host: CommentsHost, text: HeadingButtons | undefined): CommentsHost {
-  return text ? { ...host, hint: text.labels.length ? undefined : host.hint, taken: text.labels } : host;
+  return text ? { ...host, taken: text.labels } : host;
 }
 
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
@@ -55,7 +55,7 @@ export function PostCard({
   replies: ReplyView[];
   /** The comment button of each part; none where nobody would get a comment. */
   comments?: CommentsHost;
-  onViewer: (postId: string, v: PostViewer | null) => void;
+  onViewer: (postId: string, v: PostViewer | null, page?: string) => void;
   /** Hears of an opened picture, and writes the comments on one. */
   pictures: Pictures;
 }) {
@@ -107,7 +107,17 @@ export function PostCard({
       pageFrame: "/page-frame.html",
       followsLook: true,
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: glide(), block: "center" }),
-      ...(pages ? { pages: pages.host } : {}),
+      ...(pages
+        ? {
+            pages: {
+              ...pages.host,
+              onMove: (move) => {
+                pages.host.onMove?.(move);
+                if (viewer.current) onViewer(post.id, viewer.current, move.page);
+              },
+            },
+          }
+        : {}),
       media: {
         back: (close) => backCloses(close),
         onOpen: (on) => over.current.onOpen(on),
@@ -115,11 +125,10 @@ export function PostCard({
           return over.current.comment && (async (spot: Spot) => over.current.comment?.(post.id, spot));
         },
       },
-      // The first button of the post says what it is; the text comes first.
       ...(buttons ? { comments: withText(buttons, headings.current) } : {}),
     });
     viewer.current = v;
-    onViewer(post.id, v);
+    onViewer(post.id, v, pages?.host.at?.page ?? first);
     return () => {
       onViewer(post.id, null);
       viewer.current = null;
@@ -163,14 +172,16 @@ export function PostCard({
   return (
     <article className="post" id={`post-${post.id}`} aria-labelledby={`post-title-${post.id}`}>
       <div className={post.title.trim() === threadTitle?.trim() ? "post-head sr-only" : "post-head"}>
-        <h2 id={`post-title-${post.id}`}>{post.title}</h2>
+        <h2 id={`post-title-${post.id}`} lang={post.lang}>
+          {post.title}
+        </h2>
       </div>
       {post.summary_html && (
-        <div ref={summary}>
+        <div ref={summary} lang={post.lang}>
           <Html className="post-summary" html={post.summary_html} tableName={post.title} />
         </div>
       )}
-      <div className="post-body" ref={box} />
+      <div className="post-body" lang={post.lang} ref={box} />
       {replies.length > 0 && (
         <div className="post-replies" aria-label={others ? "Replies on this post" : "Your replies on this post"}>
           {replies.map((r) => (

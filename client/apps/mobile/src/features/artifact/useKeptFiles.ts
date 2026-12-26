@@ -19,7 +19,9 @@ export function useKeptFiles(attachments: AttachmentView[] | undefined, of?: str
       .keep(hints)
       .then(() => files.notKept(hints))
       .then(
-        (names) => live && setNotKept(names),
+        (names) => {
+          if (live) setNotKept((last) => (last.length === names.length && last.every((name, i) => name === names[i]) ? last : names));
+        },
         () => undefined,
       );
     return () => {

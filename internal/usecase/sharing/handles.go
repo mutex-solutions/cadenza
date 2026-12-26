@@ -54,7 +54,7 @@ func (s *Service) stillKept(p *sharingdomain.Profile) bool {
 // their address.
 func (s *Service) KeepCompanyName(ctx context.Context, owner kernel.OwnerID, company string) {
 	if _, err := s.keep(ctx, owner, company); err != nil {
-		s.log.Warn("keeping a new account's handle failed", "error", err)
+		s.log.WarnContext(ctx, "keeping a new account's handle failed", "error", err)
 	}
 }
 

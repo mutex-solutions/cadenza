@@ -164,7 +164,7 @@ func (s *Service) tell(ctx context.Context, r Repo, rec *recorder, c *Copy, to t
 // tellFirst counts an address not used for c before, and returns the token of
 // the invite an email gets when nobody has it.
 func (s *Service) tellFirst(ctx context.Context, r Repo, c *Copy, to target, now time.Time) (token string, err error) {
-	if err := checkHour(ctx, r, c.Owner, now); err != nil || !to.byEmail {
+	if err := s.checkHour(ctx, r, c.Owner, now); err != nil || !to.byEmail {
 		return "", err
 	}
 	return s.invite(ctx, r, c, to)
@@ -192,21 +192,21 @@ func toldBefore(ctx context.Context, r Repo, c *Copy, to target, now time.Time) 
 // checkAgain counts one more telling again, and refuses it when owner's hour of
 // those is used up.
 func (s *Service) checkAgain(owner kernel.OwnerID) error {
-	if s.toldAgain.take(owner) != nil {
-		return kernel.Forbidden("you told people again %d times in the last hour, the most allowed", sharingdomain.TellAgainPerHour).
+	if limit := s.limits(owner).RepeatPerHour; limit > 0 && s.toldAgain.takeUpTo(owner, limit) != nil {
+		return kernel.Forbidden("you told people again %d times in the last hour, the most allowed", limit).
 			WithFix("wait an hour and tell them again")
 	}
 	return nil
 }
 
 // checkHour refuses to tell one more person when owner's hour is used up.
-func checkHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) error {
+func (s *Service) checkHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) error {
 	n, err := sentThisHour(ctx, r, owner, now)
 	if err != nil {
 		return err
 	}
-	if n >= sharingdomain.SendsPerHour {
-		return kernel.Forbidden("you sent to %d people in the last hour, the most allowed", sharingdomain.SendsPerHour).
+	if limit := s.limits(owner).CopiesPerHour; limit > 0 && n >= limit {
+		return kernel.Forbidden("you sent to %d people in the last hour, the most allowed", limit).
 			WithFix("wait an hour and tell them again")
 	}
 	return nil

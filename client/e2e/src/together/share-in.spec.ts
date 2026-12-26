@@ -7,7 +7,7 @@ async function share(device: Device, id: string) {
   await device.read(id);
   await device.moreMenu("Share");
   await expect(device.share.getByRole("radio", { name: "Share" })).toBeChecked();
-  await expect(device.share).toContainText("No password or key was found");
+  await expect(device.share).toContainText("No passwords or keys found");
   return device.share;
 }
 
@@ -39,11 +39,9 @@ test("by name: Mai accepts, reads it as it is, and sees the next version by hers
 
   await mais.page.goto("/shared");
   const request = mais.page.getByRole("listitem").filter({ hasText: "Long wants to share" });
-  await expect(request).toContainText(
-    "You can edit it. You will see everything in it, also older versions. Everybody who has it sees your name.",
-  );
+  await expect(request).toContainText("You can edit it and view older versions. Everyone with access will see your name.");
   await expect(request).not.toContainText("Checkout plan");
-  await request.getByRole("button", { name: "Accept this time" }).click();
+  await request.getByRole("button", { name: "Accept once" }).click();
   await expect(mais.page.getByRole("list", { name: "Shared with you" })).toContainText("From Long · can edit");
   await mais.read(thread);
   await expect(mais.page.getByRole("button", { name: /^Long's · you can edit/ })).toBeVisible();
@@ -77,16 +75,16 @@ test("by email: the address it was sent to comes in through the link, and nobody
   // Mai got the email passed on.
   const mais = await town.mai.opens(browser);
   await mais.page.goto(address);
-  await mais.page.getByRole("button", { name: "Collect it" }).click();
-  await expect(mais.page.getByText(/sent to another address/)).toBeVisible();
+  await mais.page.getByRole("button", { name: "Get it" }).click();
+  await expect(mais.page.getByText(/for another email/)).toBeVisible();
   const lan = await town.join("lan", "Lan");
   const lans = await lan.opens(browser, "phone");
   await lans.page.goto(address);
-  await lans.page.getByRole("button", { name: "Collect it" }).click();
+  await lans.page.getByRole("button", { name: "Get it" }).click();
   const card = lans.page.getByRole("listitem").filter({ hasText: "Long wants to share" });
-  await expect(card).toContainText("You can view it.");
+  await expect(card).toContainText("You can view it, older versions too.");
   expect(await lan.standing(thread)).toBe("not_found");
-  await card.getByRole("button", { name: "Accept this time" }).click();
+  await card.getByRole("button", { name: "Accept once" }).click();
   await expect(card).toHaveCount(0);
   await lans.read(thread);
   await expect(lans.artifact.getByText("The first dates.")).toBeVisible();
@@ -109,11 +107,11 @@ test("by link: whoever has it signs in, sees who shares and accepts; switched of
 
   const mais = await mai.opens(browser);
   await mais.page.goto(address);
-  await expect(mais.page.getByRole("heading", { level: 1 })).toHaveText(/^Long shares/);
+  await expect(mais.page.getByRole("heading", { level: 1 })).toHaveText(/^Long shared/);
   await expect(mais.page.getByRole("main")).not.toContainText("Checkout plan");
   expect(await mai.standing(thread)).toBe("not_found");
   await mais.page.getByRole("button", { name: "Accept" }).click();
-  await mais.page.getByRole("link", { name: "Open it" }).click();
+  await mais.page.getByRole("link", { name: "Open", exact: true }).click();
   await expect(mais.artifact.getByText("The first dates.")).toBeVisible();
 
   const { links } = await long.client.call("sharing", { params: { id: thread } });

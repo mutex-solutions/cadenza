@@ -37,13 +37,13 @@ async function settings(page: Page, url: string, empty: boolean) {
   const clients = page.getByText(empty ? /none paired|no CLIs/i : /^vm0$/).first();
   const links = page.locator('nav a[href^="/settings/"]');
   await clients.or(links.first()).first().waitFor();
-  await page.locator(".set-hint.loading").waitFor({ state: "hidden" });
+  await expect(page.locator(".set-hint.loading")).toHaveCount(0);
   await capture(page, prefix);
   const paths = await links.evaluateAll((items) => items.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of new Set(paths)) {
     await page.goto(url + path);
     await page.locator("main section").first().waitFor();
-    await page.locator(".set-hint.loading").waitFor({ state: "hidden" });
+    await expect(page.locator(".set-hint.loading")).toHaveCount(0);
     if (/clients|machines/.test(path)) await clients.waitFor();
     await capture(page, prefix + path.slice("/settings".length).replaceAll("/", "-"));
   }

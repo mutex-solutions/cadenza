@@ -39,9 +39,12 @@ describe("Admin → Invites", () => {
   it("says which settings email needs, and where, instead of a form that can't work", async () => {
     renderWith(<InvitesSection owner />, withSettings({ mail_ready: false }));
     const lines = (await screen.findByText(/CADENZA_SMTP_URL=/)).parentElement!;
+    expect(screen.getByRole("heading", { name: "Invite by email" })).toBeTruthy();
+    expect(screen.queryByText(/Invites need email/)).toBeNull();
     expect(lines.textContent).toContain("CADENZA_SMTP_FROM='Cadenza <cadenza@example.com>'");
     expect(screen.getByText("~/.config/cadenza-server/env")).toBeTruthy();
     expect(screen.getByText("compose.override.yml")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Make invite link" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 
@@ -166,4 +169,144 @@ describe("Admin → Invites", () => {
     expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(1);
     expect(f.of("POST", "/api/v1/invites")[0]?.body).toEqual({ email: "bo@acme.dev", role: "admin" });
   });
+});
+
+it("makes a member link without email and ends it", async () => {
+  let ended = false;
+  const { services } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: { ...settings, mail_ready: false } }),
+    "GET /api/v1/invites": () => ({
+      body: { invites: [], links: [{ id: "l1", people: 3, used: 1, joined: ["Bo"], ended, expires_at: 1 }] },
+    }),
+    "POST /api/v1/invite-links": (c) => {
+      expect(c.body).toEqual({ people: 1, days: 7 });
+      return { body: { id: "l1", link: "https://example.org/#once" } };
+    },
+    "DELETE /api/v1/invite-links/l1": () => {
+      ended = true;
+      return { body: {} };
+    },
+  });
+  renderWith(<InvitesSection />, services);
+  fireEvent.click(await screen.findByRole("button", { name: "Make invite link" }));
+  expect(await screen.findByText("https://example.org/#once")).toBeTruthy();
+  expect(screen.getByText(/Joined: Bo/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "End link l1" }));
+  await waitFor(() => expect(screen.queryByText("https://example.org/#once")).toBeNull());
+  expect(ended).toBe(true);
+});
+
+it("makes a member link for several people for thirty days", async () => {
+  const { services } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links: [] } }),
+    "POST /api/v1/invite-links": (c) => {
+      expect(c.body).toEqual({ people: 4, days: 30 });
+      return { body: { id: "l2", link: "https://example.org/#group" } };
+    },
+  });
+  renderWith(<InvitesSection owner />, services);
+  fireEvent.change(await screen.findByLabelText("People"), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText("Expires in"), { target: { value: "30" } });
+  fireEvent.click(screen.getByRole("button", { name: "Make invite link" }));
+  expect(await screen.findByText("https://example.org/#group")).toBeTruthy();
+});
+
+it("distinguishes two unused links made minutes apart on the receipt and in the list", async () => {
+  const link = { invited_by: "Ada", people: 1, used: 0, joined: [], ended: false, expires_at: 1800000000000 };
+  const first = { ...link, id: "il_aaaaaaaaaaaaaaaaaabcdefghi" };
+  const second = { ...link, id: "il_bbbbbbbbbbbbbbbbbjklmnopq", expires_at: link.expires_at + 60000 };
+  const { services, f } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links: [first, second] } }),
+    "POST /api/v1/invite-links": () => ({ body: { id: second.id, link: "https://example.org/#once" } }),
+    [`DELETE /api/v1/invite-links/${second.id}`]: () => ({ body: {} }),
+  });
+  renderWith(<InvitesSection />, services);
+  fireEvent.click(await screen.findByRole("button", { name: "Make invite link" }));
+  const receipt = await screen.findByRole("status");
+  expect(receipt.textContent).toContain("Link jklmnopq");
+  expect(receipt.textContent).toContain("shown only now. Anyone with it can join as a member.");
+  expect(screen.getByText("Link bcdefghi")).toBeTruthy();
+  expect(screen.getByText("Link jklmnopq")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "End link bcdefghi" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "End link jklmnopq" }));
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  expect(f.of("DELETE", `/api/v1/invite-links/${second.id}`)).toHaveLength(1);
+});
+
+it("keeps the link section first while loading and retries there without offering unsupported links", async () => {
+  let online = false;
+  const { services } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => {
+      if (!online) throw new TypeError("Failed to fetch");
+      return { body: { invites: [] } };
+    },
+  });
+  renderWith(<InvitesSection />, services);
+  expect.soft(screen.getAllByRole("heading")[0]?.textContent).toBe("Invite by link");
+  expect.soft(screen.queryByRole("button", { name: "Make invite link" })?.hasAttribute("disabled")).toBe(true);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect.soft(retry.closest("section")?.textContent).toContain("Invite by link");
+  expect(screen.queryByRole("heading", { name: "Pending" })).toBeNull();
+  online = true;
+  fireEvent.click(retry);
+  await screen.findByText(/No pending invites/);
+  expect(screen.queryByRole("heading", { name: "Invite by link" })).toBeNull();
+});
+
+it("rejects an oversized count before sending it and lets the admin correct it", async () => {
+  const { services, f } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links: [] } }),
+    "POST /api/v1/invite-links": () => ({ body: { id: "l1", link: "https://example.org/#once" } }),
+  });
+  renderWith(<InvitesSection />, services);
+  await screen.findByText(/No pending invites/);
+  const people = screen.getByLabelText("People");
+  const make = screen.getByRole("button", { name: "Make invite link" });
+  fireEvent.change(people, { target: { value: "99999999999999999999999999" } });
+  fireEvent.click(make);
+  await waitFor(() => expect(screen.queryByRole("alert") ?? screen.queryByRole("status")).toBeTruthy());
+  expect(f.of("POST", "/api/v1/invite-links")).toHaveLength(0);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/smaller number/);
+  fireEvent.change(people, { target: { value: "12" } });
+  fireEvent.click(make);
+  await screen.findByText("https://example.org/#once");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the expiry and inviter together and distinguishes full links from ended ones", async () => {
+  const link = { invited_by: "Bo", people: 2, used: 0, joined: [], expires_at: new Date(2027, 0, 26).getTime() };
+  const links = [
+    { ...link, id: "open", ended: false },
+    { ...link, id: "full", ended: true, used: 2 },
+    { ...link, id: "closed", ended: true },
+  ];
+  const { services } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links } }),
+  });
+  renderWith(<InvitesSection />, services);
+  await screen.findByText("Link open");
+  expect.soft(screen.queryByText("0 of 2 joined · expires 26 Jan · by Bo")).toBeTruthy();
+  expect.soft(screen.queryByText("2 of 2 joined · Full · by Bo")).toBeTruthy();
+  expect.soft(screen.queryByText("0 of 2 joined · Ended · by Bo")).toBeTruthy();
+  expect(screen.getByText("Link full").className).not.toBe(screen.getByText("Link open").className);
+});
+
+it("shows a failed End link in the row that was pressed", async () => {
+  const links = ["first", "last"].map((id) => ({ id, people: 1, used: 0, joined: [], ended: false, expires_at: 1 }));
+  const { services } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links } }),
+    "DELETE /api/v1/invite-links/first": () => {
+      throw new TypeError("Failed to fetch");
+    },
+  });
+  renderWith(<InvitesSection />, services);
+  const end = await screen.findByRole("button", { name: "End link first" });
+  fireEvent.click(end);
+  expect((await screen.findByRole("alert")).closest("li")).toBe(end.closest("li"));
 });

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { LitContext } from "../sharing/useMentions";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
@@ -67,6 +68,7 @@ interface Props {
   inject?: { current: ((js: string) => void) | null };
   /** The questions the agent put at a part of the post shown, and what a tap on one asks for. */
   questions?: HostQuestion[];
+  questionCounts?: Record<string, number>;
   onQuestion?: (id: string, act: QuestionAct, choice?: number) => void;
   /** Those whose part the page doesn't have: they are for the screen to show. */
   onUnplaced?: (ids: string[]) => void;
@@ -158,8 +160,15 @@ export function PostWebView(props: Props) {
 
   // Before drawing: the page draws the buttons with the post.
   usePageComments(web, { ready, loads }, props.comments);
+  const lit = useContext(LitContext);
   const { drawn, fileFailed, pageOf } = useDrawnPosts(web, { ready, loads }, { ...props, comments: !!props.comments?.write });
 
+  const highlighted = useRef(false);
+  useEffect(() => {
+    if (!ready || (!lit && !highlighted.current)) return;
+    web.current?.injectJavaScript(jsCall("mentions", lit?.names ?? {}));
+    highlighted.current = !!lit;
+  }, [ready, loads, lit]);
   // After drawing, so a new page has the post to pick on.
   useEffect(() => {
     if (!ready) return;
@@ -184,7 +193,7 @@ export function PostWebView(props: Props) {
   }
 
   const postId = props.posts[0]?.id;
-  usePageQuestions(web, { ready, loads, full, postId }, props.questions, props.find);
+  usePageQuestions(web, { ready, loads, full, postId }, props.questions, props.find, props.questionCounts);
 
   /** Tells the page what came of what it asked for; null when it failed or nobody does that here. */
   function answer(asked: Promise<string | undefined> | undefined, reply: (got: string | null) => string) {
@@ -233,6 +242,9 @@ export function PostWebView(props: Props) {
         break;
       case "spot":
         props.onSpot?.(m.postId, m.spot);
+        break;
+      case "mention":
+        lit?.open(m.handle);
         break;
       case "marker":
         props.onMarker?.(m.id);

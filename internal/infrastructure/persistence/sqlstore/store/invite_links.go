@@ -1,0 +1,52 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+)
+
+func (r *repo) CreateInviteLink(ctx context.Context, l account.InviteLink, hash string, at time.Time) error {
+	return wrap(r.q.CreateInviteLink(ctx, db.CreateInviteLinkParams{ID: l.ID, TokenHash: hash, InvitedBy: l.InvitedBy,
+		CreatedAt: ms(at), ExpiresAt: l.ExpiresAt, People: l.People}), "create invite link")
+}
+
+func (r *repo) EndInviteLink(ctx context.Context, id string) error {
+	n, err := r.q.EndInviteLink(ctx, id)
+	return oneRow(n, err, "invite link", "end invite link")
+}
+
+// The conditional write takes the row lock before recording who joined. A
+// concurrent join or revocation must see the remaining count after commit.
+func (r *repo) UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error {
+	n, err := r.q.TakeInvitePlace(ctx, db.TakeInvitePlaceParams{TokenHash: hash, Now: ms(now)})
+	if err != nil {
+		return wrap(err, "take invite place")
+	}
+	if n == 0 {
+		return kernel.NotFound("this invite link is no longer valid").WithFix("ask for a new invite link")
+	}
+	return wrap(r.q.RecordInviteJoin(ctx, db.RecordInviteJoinParams{MemberID: string(member), TokenHash: hash}), "record who joined")
+}
+
+func (r *repo) InviteLinks(ctx context.Context) ([]account.InviteLink, error) {
+	rows, err := r.q.ListInviteLinks(ctx)
+	if err != nil {
+		return nil, wrap(err, "list invite links")
+	}
+	links := make([]account.InviteLink, 0)
+	for _, row := range rows {
+		if len(links) == 0 || links[len(links)-1].ID != row.ID {
+			links = append(links, account.InviteLink{ID: row.ID, InvitedBy: row.InvitedBy, People: row.People, Used: row.Used,
+				Ended: row.Ended != 0, ExpiresAt: row.ExpiresAt, Joined: []string{}})
+		}
+		if row.MemberID != "" {
+			l := &links[len(links)-1]
+			l.Joined = append(l.Joined, row.MemberID)
+		}
+	}
+	return links, nil
+}

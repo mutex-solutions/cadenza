@@ -123,7 +123,10 @@ it("a place shows the question you are at, then a few finished ones or a line th
 describe("a card whose answer has files", () => {
   const files = JSON.stringify([1, 2].map((n) => ({ id: `${n}`, name: `${n}.png`, size: 1, type: "image/png" })));
   it("counts them, open and waiting", () => {
-    expect(card({}, { note: "Here", files }).words?.text).toBe("Here\n2 files");
+    expect(card({}, { note: "Here", files })).toMatchObject({
+      words: { text: "Here" },
+      attach: { count: 2, label: "Attach files, 2 attached" },
+    });
     const up = JSON.stringify(
       (JSON.parse(files) as { name: string }[]).map((f) => ({ ...f, ref: { sha256: f.name, name: f.name, size: 1, type: "image/png" } })),
     );

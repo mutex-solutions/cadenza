@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 /** Three files, laid out by hand: one under the other from 720 px, else side by side with the track scrolled to the first. */
-function post() {
+function post(start = 0) {
   const el = document.createElement("div");
   document.body.append(el);
   const files = ["a", "b", "c"].map((n, index) => ({ index, file: ref(`./${n}.zip`, "application/zip") }));
@@ -47,12 +47,15 @@ function post() {
   sections.forEach((s, i) => {
     at(s, "offsetTop", () => (stacked() ? i * 1000 : 0));
     at(s, "offsetLeft", () => (stacked() ? 0 : i * (width + 16)));
-    const box = () => ({ top: (stacked() ? i * 1000 : 0) - pageY, height: 1000 }) as DOMRect;
+    const box = () => ({ top: start + (stacked() ? i * 1000 : 0) - pageY, height: 1000 }) as DOMRect;
     s.getBoundingClientRect = box;
     (s.firstElementChild as HTMLElement).getBoundingClientRect = box;
   });
   vi.spyOn(window, "scrollY", "get").mockImplementation(() => pageY);
-  vi.spyOn(window, "scrollBy").mockImplementation(((o: ScrollToOptions) => void (pageY += o.top!)) as typeof window.scrollBy);
+  const scrollBy = (o: ScrollToOptions) => {
+    pageY = Math.min(pageY + o.top!, document.documentElement.scrollHeight - window.innerHeight);
+  };
+  vi.spyOn(window, "scrollBy").mockImplementation(scrollBy as typeof window.scrollBy);
   return {
     viewer,
     track,
@@ -107,6 +110,56 @@ describe("a post with several files that gets another width", () => {
     expect(p.counter()).toBe("2 / 3");
     p.resize(664);
     expect(p.top(1)).toBe(-200);
+  });
+
+  it.each([0, 229])("keeps a file starting at %i when the window widens before the scroll event", (start) => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(600);
+    const p = post(start);
+    p.resize(664);
+    p.viewer.show(1);
+    p.track.scrollLeft = 680;
+    p.track.dispatchEvent(new Event("scroll"));
+    window.scrollBy({ top: 250 });
+    const before = p.top(1);
+    p.layOut(900);
+    document.dispatchEvent(new Event("scroll"));
+    expect(p.top(1)).toBe(before);
+    expect(p.counter()).toBe("2 / 3");
+  });
+
+  it.each([false, true])("finishes a scroll limited by a late preview unless you moved on (moved: %s)", (moved) => {
+    const p = post();
+    p.resize(664);
+    p.viewer.show(1);
+    p.scrollPage(200);
+    const height = vi.spyOn(document.documentElement, "scrollHeight", "get");
+    height.mockReturnValue(window.innerHeight + 900);
+    p.resize(900);
+    expect(p.pageY()).toBe(900);
+    document.dispatchEvent(new Event("scroll"));
+    if (moved) p.scrollPage(500);
+    height.mockReturnValue(9000);
+    for (const f of resized) f();
+    expect(p.pageY()).toBe(moved ? 500 : 1200);
+  });
+
+  it("keeps the chosen file when the browser anchors the next file as a preview arrives", () => {
+    const p = post();
+    p.resize(664);
+    p.viewer.show(1);
+    p.scrollPage(200);
+    const file = p.track.children[1]!;
+    const box = file.getBoundingClientRect;
+    let height = 250;
+    file.getBoundingClientRect = () => new DOMRect(0, box().top, 900, height);
+    p.resize(900);
+    expect(p.top(1)).toBe(-200);
+    height += 488;
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(9000 + 488);
+    p.scrollPage(1200 + 488);
+    for (const f of resized) f();
+    expect(p.top(1)).toBe(-200);
+    expect(p.counter()).toBe("2 / 3");
   });
 
   it("stays at the top of the page with the first file", () => {

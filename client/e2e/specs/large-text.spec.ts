@@ -306,7 +306,7 @@ peopleTest("Shared with you and a share request fit at 200 % text", async ({ app
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
   await app.gotoLibrary();
-  await expect(app.button("Accept this time")).toBeVisible();
+  await expect(app.button("Accept once")).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });

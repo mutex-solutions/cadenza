@@ -35,7 +35,7 @@ type refusingArchive struct{ account.Archive }
 
 var errRefused = errors.New("the rows did not go in")
 
-func (refusingArchive) ImportRows(context.Context, kernel.OwnerID, []account.Table) error {
+func (refusingArchive) ImportRows(context.Context, kernel.OwnerID, func(account.Repo) error, []account.Table) error {
 	return errRefused
 }
 
@@ -50,7 +50,7 @@ func testLastCheckSearchesEveryone(t *testing.T, s Store) {
 	w.artifact(t, named, unused)
 	rows := sheetExport(named)
 	delete(rows, "files")
-	must(t, s.Archive().ImportRows(ctx, "o_2", tablesOf(rows)))
+	must(t, s.Archive().ImportRows(ctx, "o_2", nil, tablesOf(rows)))
 
 	blobs := namedBlobs{readBlobs{w.blobs}, map[string]string{named.SHA256: "old photo", unused.SHA256: "new photo"}}
 	accounts := func(a account.Archive) *account.Service {

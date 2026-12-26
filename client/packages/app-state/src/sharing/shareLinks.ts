@@ -3,7 +3,7 @@ import { ApiError, type Client } from "@cadenza/app-transport";
 import type { ShareLink, ShareLinkSetInput, SharedWith } from "@cadenza/app-transport/api";
 import { dayText, unbroken } from "../format.ts";
 import { newId } from "../artifact/newId.ts";
-import { endLine, unanswered } from "./publicPages.ts";
+import { endLine, offLine, unanswered } from "./publicPages.ts";
 import { endsAfter, type PageDays } from "./publish.ts";
 import { personLabel } from "./wording.ts";
 
@@ -28,7 +28,12 @@ export const roleLabel = (role: string): string => (role === "edit" ? "Can edit"
 const mayWord = (role: string): string => unbroken(role === "edit" ? "can edit" : "can view");
 const lower = (line: string): string => line.charAt(0).toLowerCase() + line.slice(1);
 
-/** The choices in force, or what holds for a link: "Can view", "ends in 7 days · several people". */
+// At double text size a whole unbroken expiry can split a word. Keep only the number and unit together.
+function expiry(at: number | undefined, now: number): string {
+  return lower(endLine(at, now)).replace(/ (\S+)$/, "\u00a0$1");
+}
+
+/** The choices in force, or what holds for a link: "Can view", "expires in 7 days · anyone with the link". */
 export function shareChoicesLine(c: ShareChoices, now: number = Date.now()): { line: string; more: string } {
   return heldBy(c.role, endsAfter(c.days, now), c.onePerson, c.name.trim(), now);
 }
@@ -42,8 +47,8 @@ export function linkHolds(l: ShareLink, now: number = Date.now()): { line: strin
 
 /** endsAt: null leaves the end out, undefined is never. */
 function heldBy(role: string, endsAt: number | null | undefined, one: boolean, name: string, now: number) {
-  const end = endsAt === null ? "" : unbroken(lower(endLine(endsAt, now)));
-  const more = [name && `“${name}”`, end, unbroken(one ? "one person" : "several people")].filter(Boolean).join(" · ");
+  const end = endsAt === null ? "" : expiry(endsAt, now);
+  const more = [name && `“${name}”`, end, one ? unbroken("one person") : "anyone with the\u00a0link"].filter(Boolean).join(" · ");
   return { line: roleLabel(role), more };
 }
 
@@ -55,14 +60,14 @@ export const shareLinkLabels: Record<ShareLinkState, string> = {
   active: "Active",
   used: "Used",
   off: "Off",
-  ended: "Ended",
+  ended: "Expired",
   taken_down: "Taken down",
 };
 
 /** Whether a link lets people in. It can end while the list is open, so the clock counts too. */
 export function shareLinkState(l: ShareLink, now: number = Date.now()): ShareLinkState {
   const state = STATES[l.state] ?? "off";
-  // A later end opens it for nobody: only a new address does.
+  // A later end opens it for nobody: only a reset does.
   if (state === "ended" && l.used_by) return "used";
   return state === "active" && l.ends_at && l.ends_at <= now ? "ended" : state;
 }
@@ -78,7 +83,7 @@ export function shareLinks(links: readonly ShareLink[], now: number = Date.now()
 
 export const shareLinkTitle = (l: ShareLink): string => l.name || (l.one_person ? "Link for one person" : "Link");
 
-/** Who came in by it and is still in. */
+/** People who joined via this link and still have access. */
 export const cameBy = (l: Pick<ShareLink, "id">, people: readonly SharedWith[]): SharedWith[] =>
   people.filter((p) => p.state === "in" && p.link_id === l.id);
 
@@ -87,36 +92,45 @@ const names = (people: readonly SharedWith[]): string => {
   return people.length === 1 && only?.person ? personLabel(only.person) : `${people.length} people`;
 };
 
-/** The line under a link in the list: "can view · Hoa came · ends in 6 days". One without a name also says its day. */
+/** The line under a link in the list: "can view · Hoa joined · expires in 6 days". One without a name also says its day. */
 export function shareLinkLine(l: ShareLink, people: readonly SharedWith[], now: number = Date.now()): string {
   const came = cameBy(l, people);
-  const end = l.ends_at && shareLinkState(l, now) === "active" ? unbroken(lower(endLine(l.ends_at, now))) : "";
-  return [mayWord(l.role), came.length > 0 && `${names(came)} came`, end, !l.name && `made ${unbroken(dayText(l.created_at, now))}`]
+  const end = l.ends_at && shareLinkState(l, now) === "active" ? expiry(l.ends_at, now) : "";
+  return [mayWord(l.role), came.length > 0 && `${names(came)} joined`, end, !l.name && `created ${unbroken(dayText(l.created_at, now))}`]
     .filter(Boolean)
     .join(" · ");
 }
 
 /** What a link's state means for new people. */
 export function shareLinkStateLine(l: ShareLink, now: number = Date.now()): string {
+  const expired = !!l.ends_at && l.ends_at <= now;
   switch (shareLinkState(l, now)) {
     case "active": {
-      const who = l.one_person ? "One person can come in" : "New people can come";
+      const who = l.one_person ? "Only the first person to accept can join" : "Anyone with the link can join";
       return l.ends_at ? `${who} until ${unbroken(dayText(l.ends_at, now))}.` : `${who}.`;
     }
     case "off":
-      return "Nobody new can come. The address stays.";
+      if (!l.used_by) return offLine(expired);
+      return expired ? "Turn it on, reset the link and set a later expiry." : "Turn it on and reset the link to let one more person join.";
     case "used":
-      return "Somebody accepted it. A new address lets one more person in.";
+      // A reset keeps the end and the switch: one that has also expired needs a later date.
+      return expired ? "Reset the link and set a later date to let one more person join." : "Reset the link to let one more person join.";
     case "ended":
-      return "Nobody new can come. A later end opens it again, at the same address.";
+      return "Set a later date and the same link works again.";
     case "taken_down":
-      return "An admin took it down after a report. Nobody new can come.";
+      return "Taken down by an admin after a report.";
   }
 }
 
-/** Who stays whatever is done to the link, or "" when nobody came by it. */
-export const staysLine = (came: readonly SharedWith[]): string =>
-  came.length ? `${names(came)} ${unbroken(`${came.length === 1 ? "stays" : "stay"} in.`)}` : "";
+/**
+ * Who stays when a share link is reset or deleted, or "" when nobody joined by it. Only the two popups of a share link
+ * say it: a public page has readers, nobody to remove.
+ */
+export function staysLine(came: readonly SharedWith[]): string {
+  const [only] = came;
+  if (!only) return "";
+  return came.length === 1 && only.person ? `${personLabel(only.person)} ${unbroken("won't be removed.")}` : "No one will be removed.";
+}
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -202,7 +216,7 @@ export async function linkAddress(client: Caller, id: string, shown?: string): P
 
 function activeAddress(link: ShareLink, shown?: string): ShareLink {
   if (shareLinkState(link) !== "active" || !link.address) throw new Error("This link is no longer active.");
-  if (shown && shown !== link.address) throw new Error("The address changed. Open the link again.");
+  if (shown && shown !== link.address) throw new Error("The link changed. Open it again.");
   return link;
 }
 
@@ -211,9 +225,9 @@ export const setShareLink = (client: Caller, id: string, change: ShareLinkSetInp
 
 export const deleteShareLink = (client: Caller, id: string): Promise<void> => client.call("share-link-delete", { params: { id } });
 
-/** Gives a link a new address. Asked twice with the same old address, the server makes one new one. */
+/** Resets a link. Asking twice with the same old link resets it only once. */
 export async function renewShareLink(client: Caller, id: string): Promise<ShareLink> {
-  // Unreadable after the server lost its key: then any words will do for the old address.
+  // Unreadable after the server lost its key: then any words will do for the old link.
   const old = await readLinkAddress(client, id).catch((e: unknown) => {
     if (e instanceof ApiError && e.kind === "conflict") return undefined;
     throw e;

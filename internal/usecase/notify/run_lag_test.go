@@ -144,6 +144,9 @@ func TestNotificationsCatchUpFromTheLogAfterBusLag(t *testing.T) {
 	cancel()
 	<-done
 	d.wg.Wait()
+	if n := bus.Len(); n != 0 {
+		t.Errorf("%d subscriptions left after stopping notifications", n)
+	}
 	for _, seq := range []int64{1, 2, 3, 4} {
 		if !seen[seq] {
 			t.Fatalf("event %d was dropped: %v", seq, seen)

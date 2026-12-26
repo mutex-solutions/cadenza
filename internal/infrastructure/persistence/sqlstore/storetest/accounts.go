@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 func testAccounts(t *testing.T, s Store) {
@@ -70,8 +71,14 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if u.Bytes != 1024 || u.Machines != 1 || u.Artifacts != 0 {
 		t.Fatalf("usage = %+v", u)
 	}
+	must(t, s.Library().CreateDraft(ctx, &library.Draft{ID: "d_one", Owner: owner, Title: "Draft", CreatedAt: t0, UpdatedAt: t0}))
+	u, err = r.Usage(ctx, owner)
+	must(t, err)
 	all, err := r.AllUsage(ctx)
 	must(t, err)
+	if u.Artifacts != 1 || all[owner].Artifacts != u.Artifacts {
+		t.Errorf("draft slots: account=%d admin=%d", u.Artifacts, all[owner].Artifacts)
+	}
 	if all[owner].Bytes != 1024 || len(all) != 1 {
 		t.Fatalf("all usage = %+v", all)
 	}
@@ -253,4 +260,43 @@ func testOwnersWithoutAccount(t *testing.T, s Store) {
 	}
 	_, err = s.Account().GetAccount(ctx, kernel.OwnerID("o_none"))
 	wantNotFound(t, err)
+}
+
+func testInviteLinks(t *testing.T, s Store) {
+	r := s.Account()
+	must(t, r.CreateAccount(ctx, &account.Account{ID: owner, Role: account.RoleAdmin, CreatedAt: t0}))
+	must(t, r.CreateAccount(ctx, &account.Account{ID: "first", Role: account.RoleMember, CreatedAt: t0}))
+	l := account.InviteLink{ID: "il_1", InvitedBy: string(owner), People: 2, ExpiresAt: t0.Add(time.Hour).UnixMilli()}
+	must(t, r.CreateInviteLink(ctx, l, "hash", t0))
+	n, err := r.CountInvitesSince(ctx, owner, t0)
+	must(t, err)
+	if n != 2 {
+		t.Fatal("places not counted")
+	}
+	a := s.Access()
+	wantNotFound(t, a.UseInviteLink(ctx, "hash", "late", t0.Add(time.Hour)))
+	must(t, a.UseInviteLink(ctx, "hash", "first", t0))
+	must(t, r.EndInviteLink(ctx, l.ID))
+	wantNotFound(t, a.UseInviteLink(ctx, "hash", "second", t0))
+	links, err := r.InviteLinks(ctx)
+	must(t, err)
+	if len(links) != 1 || !links[0].Ended || links[0].Used != 1 || len(links[0].Joined) != 1 || links[0].Joined[0] != "first" {
+		t.Fatalf("history: %+v", links)
+	}
+	remove := func(id kernel.OwnerID, role string) {
+		_, err := s.Archive().DeleteAccount(ctx, account.Deletion{Owner: id, Role: role, Actor: id, Log: account.Action{ID: kernel.NewID("al"), At: t0}})
+		must(t, err)
+	}
+	remove("first", account.RoleMember)
+	links, err = r.InviteLinks(ctx)
+	must(t, err)
+	if len(links) != 1 || links[0].Used != 1 || len(links[0].Joined) != 0 {
+		t.Fatal("deletion must erase the name without returning a place")
+	}
+	remove(owner, account.RoleAdmin)
+	links, err = r.InviteLinks(ctx)
+	must(t, err)
+	if len(links) != 0 {
+		t.Fatal("deleted admin still has links")
+	}
 }

@@ -308,14 +308,14 @@ func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sen
 			WithFix("keep it listed; when %s works again, remove it there or connect %s again and remove it here", sent.Link, source)
 	case LinkShut:
 		return kernel.Conflict("the page was not removed: %s no longer takes calls from this server. The page is switched off or ended, but it is still there", source).
-			WithFix("open %s signed in to the account that holds it, press Remove this page, then remove the link here again", sent.Link)
+			WithFix("open %s signed in to the account that holds it, press Unpublish, then remove the link here again", sent.Link)
 	case LinkTakenDown:
 		return kernel.Conflict("the copy was not removed: an admin of %s took it down after a report. Nobody can open it now, but they can restore it", source).
 			WithFix("keep it listed; if %s works again, try to remove it again", sent.Link)
 	}
 	if sent.Audience == sharingdomain.AudiencePublic {
 		return kernel.Conflict("the link was not removed: this server can't take the page down on %s any more, so it may still be public", source).
-			WithFix("open %s signed in to the account that holds it, press Remove this page, then remove the link here again", sent.Link)
+			WithFix("open %s signed in to the account that holds it, press Unpublish, then remove the link here again", sent.Link)
 	}
 	return kernel.Conflict("the copy was not removed: this server can't take it back from %s any more, so it may still be readable", source).
 		WithFix("ask an admin of that source to remove %s, then remove the copy here again", sent.Link)
@@ -335,7 +335,7 @@ func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkS
 		s.looks.heard(sent.HostID, err == nil, s.d.Clock.Now())
 	}
 	if err != nil {
-		s.log.Warn("a copy's link could not be checked", "copy", sent.ID, "error", err)
+		s.log.WarnContext(ctx, "a copy's link could not be checked", "copy", sent.ID, "error", err)
 		return LinkUnknown
 	}
 	return state

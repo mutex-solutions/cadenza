@@ -71,19 +71,31 @@ function answeredCards(view: ThreadView, shown: string | undefined, owner: Param
  * the answer (writersOf).
  */
 export function answerSummary(reply: ReplyView, posts: PostView[] = [], who = "You"): string {
-  if (!who) return answerSummary(reply, posts).replace(/^You (.)/, (_, first: string) => first.toUpperCase());
-  if (reply.skipped) return `${who} skipped this`;
+  return answerParts(reply, posts, who)
+    .map((part) => (typeof part === "string" ? part : reply[part.field]))
+    .join("");
+}
+
+type AnswerPart = string | { field: "text" | "note" };
+
+/** Keep the writer's fields separate from the author, choice, file names and delivery information. */
+export function answerParts(reply: ReplyView, posts: PostView[], who: string): AnswerPart[] {
+  const lead = (verb: string) => (who ? `${who} ${verb}` : verb.charAt(0).toUpperCase() + verb.slice(1));
+  if (reply.skipped) return [lead("skipped this")];
   const count = reply.artifacts?.length;
   const attached = count ? ` · ${attachArtifactWords.count(count)}` : "";
-  if (reply.verdict === "approve") return `${who} approved${attached}`;
+  if (reply.verdict === "approve") return [lead("approved") + attached];
+  const note: AnswerPart[] = [];
+  for (const field of ["text", "note"] as const) if (reply[field]) note.push(" · “", { field }, "”");
   const names = (reply.files ?? []).map((f) => f.name).join(", ");
-  const said = [reply.text, reply.note].filter(Boolean).map((t) => ` · “${t}”`);
-  const note = said.join("") + (names ? ` · with ${names}` : "") + attached;
-  if (reply.decision === "change") return `${who} changed it${note}`;
-  if (reply.decision) return `${who} ${reply.decision === "approve" ? "approved" : "rejected this"}${note}`;
+  if (names) note.push(` · with ${names}`);
+  if (attached) note.push(attached);
+  if (reply.decision === "change") return [lead("changed it"), ...note];
+  if (reply.decision) return [lead(reply.decision === "approve" ? "approved" : "rejected this"), ...note];
   if (reply.verdict === "request_changes") {
     const post = posts.find((p) => p.id === reply.post);
-    return `${who} asked for changes${reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""}${note}`;
+    return [lead("asked for changes") + (reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""), ...note];
   }
-  return reply.choice ? `${who} answered ${reply.choice}${note}` : `${who} answered${note || " with files"}`;
+  if (reply.choice) return [lead(`answered ${reply.choice}`), ...note];
+  return [lead("answered"), ...(note.length ? note : [" with files"])];
 }

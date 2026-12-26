@@ -47,7 +47,7 @@ guideCase("web-library", "Library page and history", ["library", "artifact"], as
   await page.reload();
   await expect(app.crumbs).toContainText("Pick a job queue");
   await page.goto("/t/zzz");
-  await expect(page.getByText("This isn't here any more")).toBeVisible();
+  await expect(page.getByText("No longer available")).toBeVisible();
   await expect(app.search).toBeVisible();
 });
 
@@ -122,7 +122,7 @@ guideCase("web-upload", "Drop and paste files", ["library", "canvas"], async ({ 
 guideCase("web-late", "Link to an artifact that isn't there yet", ["artifact"], async ({ app, page }) => {
   await app.open("a1");
   await page.goto("/t/zzz-not-yet");
-  await expect(page.getByText("This isn't here any more")).toBeVisible();
+  await expect(page.getByText("No longer available")).toBeVisible();
   // The real app cannot know an id before the server makes it: open the link
   // the moment the agent posts, before the library has synced it.
   const id = await app.arrive("web-late", { session: "extra", title: "Late artifact", template: "release-notes" });

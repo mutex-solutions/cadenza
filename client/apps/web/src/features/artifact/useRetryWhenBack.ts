@@ -7,7 +7,7 @@ export function useRetryWhenBack(failed: boolean, retry: () => void): void {
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [retry]);
-  const { connection } = useSync();
+  const connection = useSync((s) => s.connection);
   const wasDown = useRef(false);
   useEffect(() => {
     if (connection === "offline") wasDown.current = true;

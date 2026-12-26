@@ -14,7 +14,7 @@ import (
 // pipe or device is written directly.
 func replaceFile(path string, write func(io.Writer) error) error {
 	mode := os.FileMode(0o666) // less the umask, as os.Create makes it
-	old, err := os.Stat(path)  //nolint:gosec // the operator names the file to write on their own server
+	old, err := os.Stat(path)  // #nosec G703 -- the operator names the file to write on their own server
 	switch {
 	case err == nil && old.IsDir():
 		return kernel.Invalid("%s is a folder", path).WithFix("name the file to write")
@@ -31,20 +31,20 @@ func replaceFile(path string, write func(io.Writer) error) error {
 	tmp := filepath.Join(filepath.Dir(path), "."+kernel.NewID("tmp"))
 	err = writeTo(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode, write)
 	if err == nil && old != nil {
-		err = os.Chmod(tmp, mode) //nolint:gosec // this command's own file; the umask may have taken some of its mode
+		err = os.Chmod(tmp, mode) // #nosec G703 -- this command's own file; the umask may have taken some of its mode
 	}
 	if err == nil {
-		err = os.Rename(tmp, path) //nolint:gosec // to where the operator asked
+		err = os.Rename(tmp, path) // #nosec G703 -- to where the operator asked
 	}
 	if err != nil {
-		_ = os.Remove(tmp) //nolint:gosec // the file this command just made
+		_ = os.Remove(tmp) // #nosec G703 -- the file this command just made
 	}
 	return err
 }
 
 // writeTo opens path, runs write on it and closes it.
 func writeTo(path string, flag int, mode os.FileMode, write func(io.Writer) error) error {
-	f, err := os.OpenFile(path, flag, mode) //nolint:gosec // the operator names the file to write on their own server
+	f, err := os.OpenFile(path, flag, mode) // #nosec G703 -- the operator names the file to write on their own server
 	if err != nil {
 		return err
 	}

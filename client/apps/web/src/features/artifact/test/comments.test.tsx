@@ -1,7 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReplyView } from "@cadenza/app-transport/api";
 import { beforeEach, describe, expect, it } from "vitest";
-import { hintSeenPref } from "../comments/hint.ts";
 import { access, key, openArtifact, ownView, threadView } from "./setup.tsx";
 
 const HINT = "cadenza.comment-hint.seen";
@@ -50,10 +49,19 @@ const REPLIES = "POST /api/v1/replies";
 
 beforeEach(() => {
   localStorage.clear();
-  hintSeenPref.set(false);
 });
 
 describe("the comment button of a block", () => {
+  it("keeps comment controls in English beside a tagged title and text", async () => {
+    const view = blocks();
+    view.posts[0]!.lang = "vi";
+    openArtifact(view);
+    const comment = await button("Comment on Summary");
+    expect.soft(comment.closest("[lang]")?.getAttribute("lang")).toBe("en");
+    expect(document.querySelector(".post-head h2")?.closest("[lang]")?.getAttribute("lang")).toBe("vi");
+    expect(screen.getByText("Two tests fail").closest("[lang]")?.getAttribute("lang")).toBe("vi");
+  });
+
   it("opens that block's comments with the field ready, and sends a comment on that block", async () => {
     const { f } = openArtifact(
       blocks([
@@ -270,33 +278,32 @@ describe("where there is no button", () => {
   });
 });
 
-describe("the hint", () => {
+describe("icon-only comments", () => {
   const says = () => buttons().filter((b) => b.textContent === "Comment").length;
 
-  it("shows on the first artifact until a button is pressed, and never again", async () => {
+  it("uses icons on the first visit without saving a preference", async () => {
     openArtifact(blocks());
     await button("Comment on Summary");
-    expect(says()).toBe(1);
-    expect(localStorage.getItem(HINT)).toBe("1");
+    expect(says()).toBe(0);
+    expect(localStorage.getItem(HINT)).toBeNull();
     fireEvent.click(await button("Comment on After"));
     await dialog("After");
     expect(says()).toBe(0);
   });
 
-  it("shows on a first part that has comments already", async () => {
+  it("shows just the count on a first part that has comments already", async () => {
     openArtifact(blocks([{ spot: at("summary"), text: "Already here" }]));
-    expect((await button("1 comment on Summary")).textContent).toBe("1 comment");
+    expect((await button("1 comment on Summary")).textContent).toBe("1");
   });
 
   it("does not show on the next visit", async () => {
-    hintSeenPref.set(true);
+    localStorage.setItem(HINT, "1");
     openArtifact(blocks());
     await button("Comment on Summary");
     expect(says()).toBe(0);
-    hintSeenPref.set(false);
   });
 
-  it("waits for an artifact that can be commented on", async () => {
+  it("never saves a preference for a canvas", async () => {
     openArtifact(ownView("canvas"));
     await waitFor(() => expect(document.querySelector(".cz-slot")).not.toBeNull());
     expect(localStorage.getItem(HINT)).not.toBe("1");

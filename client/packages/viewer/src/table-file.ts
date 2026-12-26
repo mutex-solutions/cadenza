@@ -1,7 +1,7 @@
 // A CSV or TSV file's first rows as a table under its card, so an upload reads at a glance. Reading the text
 // never evaluates it, and the cells are set as text.
 import type { FileRef } from "@cadenza/app-transport/api";
-import { h, whenVisible } from "./dom.ts";
+import { h, viewerNote, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
 import { watchTableScroll } from "./table-scroll.ts";
 import type { Ctx } from "./types.ts";
@@ -76,7 +76,7 @@ function table(ctx: Ctx, rows: string[][], more: boolean, name: string): HTMLEle
     "div",
     { class: "cz-table-file" },
     box,
-    more ? h(d, "p", { class: "cz-note", text: `The first ${MAX_ROWS} rows. Download the file for the rest.` }) : null,
+    more ? viewerNote(d, `The first ${MAX_ROWS} rows. Download the file for the rest.`) : null,
   );
 }
 

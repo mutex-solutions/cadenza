@@ -23,7 +23,7 @@ const (
 	pageStyle = `</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;overflow-wrap:anywhere}pre{white-space:pre-wrap}small{color:#666}</style>
 </head><body>
-<h1>`
+<h1`
 	pageFoot = `<p><small>A Cadenza file. Open it in Cadenza to see it as it was made; this page is for reading without Cadenza.</small></p>
 </body></html>
 `
@@ -33,21 +33,31 @@ const (
 // templates as plain text, then links to its files.
 func Page(m Manifest, c Content) ([]byte, error) {
 	var b bytes.Buffer
-	b.WriteString(pageHead + escText(m.Artifact.Title) + pageStyle + escText(m.Artifact.Title) + "</h1>\n<p><small>Version " +
+	lang := ""
+	if m.Artifact.Lang != "" {
+		lang = ` lang="` + escText(m.Artifact.Lang) + `"`
+	}
+	b.WriteString(pageHead + escText(m.Artifact.Title) + pageStyle + lang + ">" + escText(m.Artifact.Title) + "</h1>\n<p><small>Version " +
 		strconv.Itoa(m.Artifact.Version) + " · from " + escText(m.Sender.Name) + " (" + escText(m.Sender.Fingerprint()) + ") · " +
 		escText(time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006")) + "</small></p>\n")
+	if m.Artifact.Lang != "" {
+		b.WriteString("<div" + lang + ">")
+	}
 	for _, text := range []string{c.Body, c.Text} {
 		if text != "" {
 			b.WriteString("<pre>" + escText(text) + "</pre>\n")
 		}
 	}
 	if kept := m.Artifact.kept(); len(kept) > 0 {
-		b.WriteString("<h2>Files</h2><ul>")
+		b.WriteString(`<h2 lang="en">Files</h2><ul>`)
 		for _, f := range kept {
 			b.WriteString(`<li><a href="files/` + escPath(f.SHA256) + `" download="` + escText(f.Name) + `">` + escText(f.Name) +
 				"</a> <small>" + escText(media.HumanSize(f.Size)) + "</small></li>")
 		}
 		b.WriteString("</ul>")
+	}
+	if m.Artifact.Lang != "" {
+		b.WriteString("</div>")
 	}
 	b.WriteString("\n" + pageFoot)
 	return b.Bytes(), nil

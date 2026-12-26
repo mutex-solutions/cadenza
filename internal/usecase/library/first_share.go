@@ -73,11 +73,11 @@ const (
 	scanOverlap = 2 << 10
 )
 
-// Versions reads an artifact's posts one at a time, for what goes through
-// hundreds of them.
+// Versions reads the parts of an artifact needed before sharing it.
 type Versions interface {
-	// PostBefore is the newest post numbered below seq, or a NotFound error.
-	PostBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) (*Post, error)
+	// PostsBefore returns a bounded page below seq, newest first, with title,
+	// summary, question flag and attachments. An empty page ends the scan.
+	PostsBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) ([]Post, error)
 	// CountVersions counts the posts numbered up to seq that are not only a
 	// question: the number the apps' tabs give seq when it is a version.
 	CountVersions(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) (int, error)
@@ -135,7 +135,7 @@ func (s *Service) FirstShare(ctx context.Context, c Caller, id string) (FirstSha
 }
 
 // lookThrough takes the draft and then every version, the newest first, one
-// in memory at a time. It goes on to the oldest after a find, for the files.
+// bounded page at a time. It goes on to the oldest after a find, for the files.
 func (s *Service) lookThrough(ctx context.Context, x Reach, look *secretLook, out *FirstShare) error {
 	d, err := s.store.ArtifactDraft(ctx, x.owner, x.id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
@@ -148,19 +148,19 @@ func (s *Service) lookThrough(ctx context.Context, x Reach, look *secretLook, ou
 	}
 	latest := true
 	for before := math.MaxInt32; ; {
-		p, err := s.store.PostBefore(ctx, x.owner, x.id, before)
-		if kernel.Is(err, kernel.KindNotFound) {
-			return nil
-		}
-		if err != nil {
+		posts, err := s.store.PostsBefore(ctx, x.owner, x.id, before)
+		if err != nil || len(posts) == 0 {
 			return err
 		}
-		if latest && !p.Question {
-			out.Pages, latest = pageCount(p.Attachments), false
-		}
-		before = p.Seq
-		if err := look.post(ctx, p); err != nil {
-			return err
+		for i := range posts {
+			p := &posts[i]
+			if latest && !p.Question {
+				out.Pages, latest = pageCount(p.Attachments), false
+			}
+			before = p.Seq
+			if err := look.post(ctx, p); err != nil {
+				return err
+			}
 		}
 	}
 }

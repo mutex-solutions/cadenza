@@ -40,7 +40,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 // that sent the page reads from the header that it is not gone. The answer is
 // 403 because servers from before v0.3.9 take a page that answers 404 as gone.
 func (p *Pages) switchedOff(w http.ResponseWriter, r *http.Request) {
-	v := view{Title: "This page is closed", Message: "Ask the person who gave you the address.", App: p.appBar(r)}
+	v := view{Title: "This page is closed", Message: "Ask the person who gave you the link.", App: p.appBar(r)}
 	if _, err := p.removable(r); err == nil {
 		v.Remove = "/p/" + r.PathValue("slug") + "/remove"
 	}
@@ -66,7 +66,7 @@ func (p *Pages) mayRemove(r *http.Request, c *sharing.Copy) bool {
 	}
 	ok, err := p.d.Sharing.MayRemovePublic(r.Context(), viewer, c)
 	if err != nil {
-		p.d.Log.Error("public page", "error", err)
+		p.d.Log.ErrorContext(r.Context(), "public page", "error", err)
 	}
 	return ok
 }
@@ -80,15 +80,15 @@ func (p *Pages) removeForm(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, view{Title: "Remove this public page?", Message: "“" + c.Content.Title + "” stops being public: its link " +
-		"stops working for everyone. The original artifact is not changed.",
-		Form: &form{Action: "/p/" + c.Slug + "/remove", CSRF: p.formToken(w, r), Button: "Remove this page"}})
+	p.render(w, http.StatusOK, view{Title: "Unpublish this page?", Message: "The link to “" + c.Content.Title + "” stops working for everyone. " +
+		"The original isn't changed.",
+		Form: &form{Action: "/p/" + c.Slug + "/remove", CSRF: p.formToken(w, r), Button: "Unpublish"}})
 }
 
 func (p *Pages) remove(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
 	if !p.sameOrigin(r) || r.ParseForm() != nil || !p.validFormToken(r) {
-		p.render(w, http.StatusForbidden, view{Title: "That didn't work", Message: "Open the page again and press Remove this page."})
+		p.render(w, http.StatusForbidden, view{Title: "That didn't work", Message: "Open the page again and press Unpublish."})
 		return
 	}
 	viewer, err := p.viewer(r.Context(), r)
@@ -100,7 +100,7 @@ func (p *Pages) remove(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, view{Title: "Page removed", Message: "Its link no longer works. The original artifact is not changed."})
+	p.render(w, http.StatusOK, view{Title: "Page unpublished", Message: "Its link no longer works. The original isn't changed."})
 }
 
 func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +222,6 @@ func (p *Pages) file(w http.ResponseWriter, r *http.Request, c *sharing.Copy, er
 		http.NotFound(w, r)
 		return
 	}
-	p.d.Log.Error("public page file", "error", err)
+	p.logger(w).Error("public page file", "error", err)
 	http.Error(w, "something went wrong", http.StatusInternalServerError)
 }

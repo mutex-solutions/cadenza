@@ -201,6 +201,20 @@ describe("rows stay where they are", () => {
     expect(t.waiting()).toEqual([]);
   });
 
+  it("retains waiting rows for text alone, not a change of filters", async () => {
+    const t = setup(run(2, "a"));
+    await t.store.reload();
+    t.server.put("new", { updated_at: NOW });
+    await t.store.reload();
+    expect(t.waiting()).toEqual(["new"]);
+    t.store.setFilters({ ...NO_FILTERS, q: "a" });
+    expect.soft(t.waiting()).toEqual(["new"]);
+    t.store.setFilters({ ...NO_FILTERS, need: true });
+    expect(t.waiting()).toEqual([]);
+    await vi.runAllTimersAsync();
+    expect(t.waiting()).toEqual([]);
+  });
+
   it("shows the first rows of an empty list without the button", async () => {
     const t = setup([]);
     await t.store.reload();

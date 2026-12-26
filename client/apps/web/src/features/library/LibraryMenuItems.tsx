@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { NO_FILTERS } from "@cadenza/app-state";
 import { isAdmin, updateCheckHint } from "@cadenza/app-state/web";
 import { APPEARANCES, FONT_PAIRS, SCHEMES, STYLES } from "@cadenza/tokens";
@@ -9,6 +9,7 @@ import { sidebarPref, updateCheckToldPref } from "../../app/prefs.ts";
 import { useLook } from "../../theme/look.ts";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { useSession } from "../../app/session.tsx";
 import { useUpdateCheck } from "../../app/useUpdateCheck.ts";
 import { SHARED_PATH } from "../sharing/path.ts";
 import { useSources } from "../sources/useSources.ts";
@@ -18,23 +19,30 @@ import { ThemeMenu } from "./ThemeMenu.tsx";
 export function LibraryMenuItems(menu: MenuParts) {
   const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);
-  const [admin, setAdmin] = useState(false);
+  const { role } = useSession();
+  const [fallback, setFallback] = useState<boolean>();
+  const pending = useRef(false);
+  const admin = role === undefined ? fallback : isAdmin({ role });
   // Told to admins only, for the Admin item's hint.
-  const { check, load: checkAgain } = useUpdateCheck(admin);
+  const { check } = useUpdateCheck(!!admin && menu.open);
   const told = updateCheckToldPref.use();
   const hint = updateCheckHint(check, told);
   useEffect(() => {
+    if (!menu.open || admin !== undefined || pending.current) return;
+    pending.current = true;
     client.call("me").then(
-      (me) => setAdmin(isAdmin(me)),
-      () => setAdmin(false),
+      (me) => {
+        pending.current = false;
+        setFallback(isAdmin(me));
+      },
+      () => {
+        pending.current = false; // Unknown, not a member. Ask again on the next open.
+      },
     );
-  }, [client]);
+  }, [client, menu.open, admin]);
   const sidebar = sidebarPref.use();
   const look = useLook();
   const webSources = useSources().enabled;
-  const opened = useEffectEvent(() => {
-    if (admin) checkAgain();
-  });
   const closed = useEffectEvent(() => {
     setTheme(false);
     if (hint && !check?.new_version) updateCheckToldPref.set(true);
@@ -42,7 +50,6 @@ export function LibraryMenuItems(menu: MenuParts) {
   const { open } = menu;
   useEffect(() => {
     if (!open) return;
-    opened();
     return () => closed();
   }, [open]);
   return (

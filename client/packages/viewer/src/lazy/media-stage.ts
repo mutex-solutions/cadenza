@@ -54,7 +54,7 @@ export class Stage {
   private plate: HTMLElement | undefined;
   private video = false;
   private size = { w: 0, h: 0 };
-  private room = { w: 0, h: 0 };
+  private room = { w: 0, h: 0, centerY: 0 };
   private scale = 1;
   private at: Point = { x: 0, y: 0 };
   /** Whether it still lies as it was opened, or as "whole picture" put it: then it follows the screen's size. */
@@ -98,7 +98,10 @@ export class Stage {
   measure(size = this.size): void {
     this.size = size;
     const r = this.el.getBoundingClientRect();
-    this.room = { w: r.width, h: r.height };
+    // Center in the window when there is room below the controls, not halfway down the remaining space.
+    const box = this.el.parentElement?.getBoundingClientRect();
+    const centerY = box?.height ? box.top + box.height / 2 - r.top : r.height / 2;
+    this.room = { w: r.width, h: r.height, centerY };
     if (!this.known()) return;
     if (this.rest) this.lie(this.rest);
     else this.zoom(this.scale);
@@ -155,7 +158,7 @@ export class Stage {
     if (this.known()) this.zoom(this.scale * factor, around);
   }
 
-  private zoom(to: number, around: Point = { x: this.room.w / 2, y: this.room.h / 2 }): void {
+  private zoom(to: number, around: Point = { x: this.room.w / 2, y: this.room.centerY }): void {
     const scale = clamp(to, this.whole(), this.most());
     const by = scale / this.scale;
     this.at = { x: around.x - (around.x - this.at.x) * by, y: around.y - (around.y - this.at.y) * by };
@@ -187,7 +190,7 @@ export class Stage {
     // Smaller than the stage it lies in the middle, else no edge comes loose.
     this.at = {
       x: w <= room.w ? (room.w - w) / 2 : clamp(this.at.x, room.w - w, 0),
-      y: h <= room.h ? (room.h - h) / 2 : clamp(this.at.y, room.h - h, 0),
+      y: h <= room.h ? clamp(room.centerY - h / 2, 0, room.h - h) : clamp(this.at.y, room.h - h, 0),
     };
     Object.assign(plate.style, {
       width: `${w}px`,

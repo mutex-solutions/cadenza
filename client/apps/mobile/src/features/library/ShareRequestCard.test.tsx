@@ -50,7 +50,7 @@ describe("ShareRequestCard", () => {
   it("answers with each choice", async () => {
     const a = actions();
     await render(<ShareRequestCard item={item} actions={a} />);
-    const action = screen.getByRole("button", { name: "Accept this time" });
+    const action = screen.getByRole("button", { name: "Accept once" });
     expect(action).toHaveStyle({ flexGrow: 1 });
     expect(action.parent).toHaveStyle({ flexWrap: "wrap" });
     // The filled button is the one that promises nothing for later.
@@ -59,7 +59,7 @@ describe("ShareRequestCard", () => {
     expect(screen.getByRole("button", { name: "Always accept" })).not.toHaveStyle({ backgroundColor: ink });
     const choices: [name: string, decision: string][] = [
       ["Decline", "decline"],
-      ["Accept this time", "once"],
+      ["Accept once", "once"],
       ["Always accept", "always"],
       ["Block and report", "block"],
     ];
@@ -106,7 +106,7 @@ describe("ShareRequestCard", () => {
       const onDone = jest.fn();
       await render(<ShareRequestCard item={item} actions={a} onDone={onDone} />);
       expect(await screen.findByText("The others there will see you as @thu.le")).toBeTruthy();
-      await press("Accept this time");
+      await press("Accept once");
       await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
       expect(a.decide).toHaveBeenCalledWith(item, "once", undefined, "thu.le");
     });

@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -95,10 +97,13 @@ func waitNext(id string) string {
 // ShowInput, converting and uploading every file first.
 func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.FileRef) (spec.ShowInput, []string, func(), error) {
 	noop := func() {}
-	in := spec.ShowInput{Title: media.Redact(f.str("title")), Summary: media.Redact(f.str("summary")), ThreadID: a.artifactFlag(f),
+	in := spec.ShowInput{Lang: f.str("lang"), Title: media.Redact(f.str("title")), Summary: media.Redact(f.str("summary")), ThreadID: a.artifactFlag(f),
 		NewThread: f.bool("new"), Notify: media.Redact(f.str("notify-title")), Review: f.bool("review"), RetryID: f.str("retry-id")}
 	if in.Title == "" {
 		return in, nil, noop, kernel.Invalid("--title is required").WithFix(`pass --title "what this is"`)
+	}
+	if err := c.canSetLanguage(ctx, in.Lang); err != nil {
+		return in, nil, noop, err
 	}
 	name, paths, tmplData, def, err := a.showData(ctx, c, f)
 	if err != nil {
@@ -125,10 +130,6 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		return in, nil, cleanup, err
 	}
 	if err := slotFiles(paths, byPath); err != nil {
-		return in, nil, cleanup, err
-	}
-	c.sent = files
-	if _, err := c.upload(ctx, files); err != nil {
 		return in, nil, cleanup, err
 	}
 	if name != "" {
@@ -160,10 +161,37 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 	if len(in.Attachments) == 0 {
 		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file")
 	}
+	if len(in.Attachments) > spec.MaxAttachments {
+		return in, nil, cleanup, kernel.Invalid("a post needs 1 to %d attachments, got %d", spec.MaxAttachments, len(in.Attachments)).
+			WithFix("run `cadenza post` with fewer files, or split them across posts")
+	}
+	c.sent = files
+	if _, err := c.upload(ctx, files); err != nil {
+		return in, nil, cleanup, err
+	}
 	if in.RetryID == "" {
 		in.RetryID = retryID(c.sess.ID, "post", in)
 	}
 	return in, warnings, cleanup, nil
+}
+
+// Older servers silently ignore a language, so check before preparing files.
+func (c *client) canSetLanguage(ctx context.Context, lang string) error {
+	if lang == "" {
+		return nil
+	}
+	if err := artifactlang.Check(lang); err != nil {
+		return err
+	}
+	v, err := c.version(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(v.Features, spec.FeatureArtifactLang) {
+		return kernel.Invalid("this server (%s) is too old to save the artifact language; nothing was sent", v.Server).
+			WithFix("omit lang (--lang on the command line) or update the server")
+	}
+	return nil
 }
 
 // showData reads --data and checks it: a filled template when --template names
@@ -228,8 +256,8 @@ func (c *client) checkLayout(ctx context.Context, raw json.RawMessage) (template
 	if err != nil {
 		return template.Result{}, err
 	}
-	var v spec.Version
-	if err := c.call(ctx, "version", nil, nil, nil, &v); err != nil {
+	v, err := c.version(ctx)
+	if err != nil {
 		return template.Result{}, err
 	}
 	if spec.VersionOlder(v.Server, pagesSince) && !spec.FromCommit(v.Server) {

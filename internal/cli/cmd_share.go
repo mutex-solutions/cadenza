@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -98,13 +96,8 @@ func (c *client) waitShare(ctx context.Context, id string, limit time.Duration, 
 	deadline := time.Now().Add(limit)
 	retry := pollRetry{delay: waitRetryInitial}
 	for {
-		hold := serverWait
-		if !forever {
-			hold = min(hold, max(time.Until(deadline), 0))
-		}
-		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.AgentShareOutput
-		if err := c.poll(ctx, "share-wait", id, q, &out, &out.Status); err != nil {
+		if err := c.poll(ctx, "share-wait", id, pollWindow{deadline, !forever, retry.deleted}, &out, &out.Status); err != nil {
 			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {
 				return out, rerr
 			}

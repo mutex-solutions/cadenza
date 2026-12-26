@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -155,6 +154,10 @@ func ValidName(name string) error {
 	if name == "" || name != filepath.Base(name) || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
 		return kernel.Invalid("file name %q is not allowed", name).WithFix("use a plain file name without folders")
 	}
+	if !kernel.OneCleanLine(name) {
+		return kernel.Invalid("the file name %q holds a line break, control or text direction character", name).
+			WithFix("rename the file, then add it again")
+	}
 	if len(name) > maxNameBytes {
 		return kernel.Invalid("file name %q is too long", name).
 			WithFix("shorten it to %d bytes; a letter with an accent takes two or three", maxNameBytes)
@@ -162,12 +165,11 @@ func ValidName(name string) error {
 	return nil
 }
 
-// NameOnOneLine is name with "_" for each character that breaks a line or
-// controls a terminal. A name is shown among other words, where a line of its
-// own would read as somebody else's.
+// NameOnOneLine replaces line breaks, controls and direction overrides
+// with underscores when showing an older name among other words.
 func NameOnOneLine(name string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) {
+		if kernel.BreaksPlainLine(r) {
 			return '_'
 		}
 		return r

@@ -38,7 +38,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 		return ExportFileOutput{}, err
 	}
 	m := cadenzafile.Manifest{CreatedAt: kernel.Millis(s.d.Clock.Now()), Sender: cadenzafile.Sender{Name: name},
-		Artifact: cadenzafile.Artifact{ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: ex.Files,
+		Artifact: cadenzafile.Artifact{Lang: ex.Lang, ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: ex.Files,
 			Blocks: blocks.refs, BlockFiles: blocks.files}}
 	ref, err := s.pack(ctx, owner, s.accountKey(owner), m, cadenzafile.Content{Body: ex.Body, Text: blocks.text}, blocks.source(s.d.Blobs.ReadBlob))
 	if err != nil {

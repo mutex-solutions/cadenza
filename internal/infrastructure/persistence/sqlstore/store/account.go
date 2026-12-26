@@ -100,7 +100,7 @@ func (r *repo) OwnersWithoutAccount(ctx context.Context) ([]account.Account, err
 func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (account.Usage, error) {
 	var u account.Usage
 	var err error
-	if u.Artifacts, err = r.q.CountArtifacts(ctx, string(id)); err != nil {
+	if u.Artifacts, err = r.q.CountArtifactsAndDrafts(ctx, string(id)); err != nil {
 		return u, wrap(err, "count artifacts")
 	}
 	if u.Bytes, err = r.q.SumFileBytes(ctx, string(id)); err != nil {
@@ -181,17 +181,19 @@ func (a archive) Export(ctx context.Context, owner kernel.OwnerID, row func(stri
 	})
 }
 
-func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []account.Table) error {
-	tx, done, err := a.s.p.Begin(ctx)
+func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, check func(account.Repo) error, tables []account.Table) error {
+	err := a.s.runTx(ctx, func(r *repo) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		if check != nil {
+			if err := check(r); err != nil {
+				return err
+			}
+		}
+		return sqlstore.ImportRows(ctx, r.tx, r.dialect, owner, tables, kernel.Millis(time.Now()))
+	})
 	if err != nil {
-		return kernel.Internal(err, "begin transaction")
-	}
-	defer done()
-	if err := sqlstore.ImportRows(ctx, tx, a.s.dialect, owner, tables, kernel.Millis(time.Now())); err != nil {
-		tx.Rollback()
-		return err
-	}
-	if err := a.s.commit(ctx, tx, "commit import"); err != nil {
 		return err
 	}
 	a.s.fill.Wake()
@@ -222,8 +224,9 @@ func (a archive) DeleteAccountOnce(ctx context.Context, del account.Deletion) ([
 	}
 	batch := del.Bus.Batch()
 	defer batch.Abort()
-	r := &repo{dialect: a.s.dialect, q: a.s.queries(tx), tx: tx, read: tx, write: tx}
-	files, err := sqlstore.DeleteAccountRows(ctx, tx, a.s.dialect, del, r, batch)
+	r := &repo{vault: a.s.vault, dialect: a.s.dialect, q: a.s.queries(tx), tx: tx, read: tx, write: tx}
+	deps := sqlstore.DeletionDeps{Requests: r, Batch: batch, Vault: r.vault}
+	files, err := sqlstore.DeleteAccountRows(ctx, tx, a.s.dialect, del, deps)
 	if err != nil {
 		tx.Rollback()
 		return nil, err

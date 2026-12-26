@@ -13,7 +13,7 @@ const (
 	RequestTTL        = 24 * time.Hour
 	MaxOpenPerSession = 5
 	MaxOpenPerMachine = 20
-	MaxReason         = 500 // characters
+	MaxReason         = kernel.MaxRequestReason
 )
 
 // Request is an agent session asking to read an artifact it can't read yet.
@@ -40,6 +40,7 @@ func NewRequest(v permissiondomain.Viewer, artifactID, reason string, wantsEdit 
 	if !v.Valid() || artifactID == "" {
 		return nil, kernel.Invalid("an access request needs an agent session and an artifact")
 	}
+	reason = kernel.OneParagraph(reason)
 	if n := utf8.RuneCountInString(reason); n > MaxReason {
 		return nil, kernel.Invalid("the reason is too long (%d characters; the limit is %d)", n, MaxReason).
 			WithFix("say in a sentence why you need it")
@@ -171,7 +172,7 @@ const limitFix = "carry on with what you can read (`cadenza list` marks it read)
 // Wire is the request as the owner's apps show it.
 func (r *Request) Wire(now time.Time, deniedAt time.Time) AccessRequest {
 	out := AccessRequest{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID, Wants: wants(r.WantsEdit),
-		Reason: r.Reason, Status: r.StatusAt(now), CreatedAt: kernel.Millis(r.CreatedAt), ExpiresAt: kernel.Millis(r.ExpiresAt)}
+		Reason: kernel.OneParagraph(r.Reason), Status: r.StatusAt(now), CreatedAt: kernel.Millis(r.CreatedAt), ExpiresAt: kernel.Millis(r.ExpiresAt)}
 	if !deniedAt.IsZero() {
 		out.DeniedAt = kernel.Millis(deniedAt)
 	}

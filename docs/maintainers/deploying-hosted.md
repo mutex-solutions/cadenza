@@ -30,6 +30,6 @@ The server's secrets live in the infrastructure repository; this repository hold
 ## Rollback
 
 Follow the [runbook](hosted-runbook.md#rollback). If the release changed the database, going back needs the backup from
-before the deploy. Check restored access before reopening: `open-links` covers copies, pages and accounts, not
-people on shared artifacts or their share links. Never only set `cadenza.versionConstraint` back: the older release
-refuses the changed database.
+before the deploy. Use the same image (v0.3.11 or later) for `open-links save`, `check` and `close`. Check
+`access` for sign-ins and machines as well as `shares` for people and share links before reopening. Never only
+set `cadenza.versionConstraint` back: the older release refuses the changed database.

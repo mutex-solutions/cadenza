@@ -38,14 +38,14 @@ const (
 // It selects the columns LibraryPage scans.
 func LibraryPageSQL(d Dialect, owner string, q library.PageQuery) (string, []any) {
 	b := &sqlBuilder{d: d}
-	// Arguments follow their marks: the selected star flag, then the conditions.
+	// The flag needs one key lookup per displayed row, not the set of all stars.
+	const star = `COALESCE((SELECT 1 FROM stars st WHERE st.owner_id = t.owner_id AND st.artifact_id = t.id), 0)`
 	cols := `SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at,
   t.read_at, COALESCE(m.name, ''), COALESCE(s.agent, ''), COALESCE(s.repo, ''), t.post_count, t.question_posts, t.open_questions,
-  ` + factAuthor + `, t.kind, t.unpublished, t.summary, t.client_id, t.client_name, ` + boolean(b.starred(owner)) + `, ` + boolean(b.needsYou(owner, q.Filter.Now))
+  ` + factAuthor + `, t.kind, t.unpublished, t.summary, t.client_id, t.client_name, ` + star + `, ` + boolean(b.needsYou(owner, q.Filter.Now))
 	where := b.base(owner, q.Filter.Archived) + b.filter(owner, q.Filter)
 	if q.After != nil {
-		where += " AND (t.updated_at < " + b.arg(q.After.UpdatedAt) + " OR (t.updated_at = " + b.arg(q.After.UpdatedAt) +
-			" AND " + b.byteOrder("t.id") + " < " + b.byteOrderArg(q.After.ID) + "))"
+		where += " AND (t.updated_at, " + b.byteOrder("t.id") + ") < (" + b.arg(q.After.UpdatedAt) + ", " + b.byteOrderArg(q.After.ID) + ")"
 	}
 	sql := cols + `
 FROM threads t

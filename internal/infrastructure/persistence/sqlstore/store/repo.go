@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
@@ -38,11 +39,13 @@ type Engine struct {
 // Store is the open database. Its domain views (Access, Library, …) satisfy
 // each domain's Store interface. The engines embed it.
 type Store struct {
+	vault   *sqlstore.Vault
 	p       *sqlstore.Pools // reads, writes and transactions, each to its pool
 	q       *db.Queries
 	engine  Engine
 	dialect sqlstore.Dialect
 	fill    *sqlstore.SearchFill
+	shared  atomic.Pointer[sharedPage]
 }
 
 // New is the store on pools, which it closes.
@@ -83,6 +86,7 @@ func (s *Store) Close() error {
 func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 
 type repo struct {
+	vault   *sqlstore.Vault
 	dialect sqlstore.Dialect
 	q       *db.Queries
 	tx      *sql.Tx // set inside InTx, so engine-specific locks run in the transaction
@@ -93,13 +97,13 @@ type repo struct {
 }
 
 func (s *Store) base() *repo {
-	return &repo{dialect: s.dialect, q: s.q, read: s.p, write: s.p}
+	return &repo{vault: s.vault, dialect: s.dialect, q: s.q, read: s.p, write: s.p}
 }
 
 func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 	err := s.runTx(ctx, fn)
 	if err == nil {
-		s.fill.Soon() // it may have left artifacts waiting for their row
+		s.fill.Soon(ctx) // it may have left artifacts waiting for their row
 	}
 	return err
 }
@@ -112,7 +116,7 @@ func (s *Store) runTx(ctx context.Context, fn func(*repo) error) error {
 	}
 	defer done()
 	write := sqlstore.NewDocsOnce(tx, s.dialect)
-	err = fn(&repo{dialect: s.dialect, q: s.queries(tx), tx: tx, read: tx, write: write})
+	err = fn(&repo{vault: s.vault, dialect: s.dialect, q: s.queries(tx), tx: tx, read: tx, write: write})
 	if err == nil {
 		err = wrap(write.Mark(ctx), "mark the artifacts for search")
 	}
@@ -196,7 +200,7 @@ func (s *Store) Catalog() catalogdomain.Repo { return s.base() }
 func (s *Store) Notify() notifydomain.Repo { return s.base() }
 
 // Events returns the event log reader.
-func (s *Store) Events() eventlogdomain.Reader { return s.base() }
+func (s *Store) Events() eventlogdomain.Reader { return eventReader{s} }
 
 // Settings returns the key-value settings store.
 func (s *Store) Settings() sqlstore.Settings { return s.base() }
@@ -207,7 +211,7 @@ var (
 	_ files.Repo            = (*repo)(nil)
 	_ catalogdomain.Repo    = (*repo)(nil)
 	_ notifydomain.Repo     = (*repo)(nil)
-	_ eventlogdomain.Reader = (*repo)(nil)
+	_ eventlogdomain.Reader = eventReader{}
 )
 
 func notFound(err error, what string) error {
@@ -341,15 +345,20 @@ func (r *repo) ListLatestTemplates(ctx context.Context, owner kernel.OwnerID) ([
 	return out, nil
 }
 
-func toDevice(d db.Device) notifydomain.Device {
-	return notifydomain.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
+func (r *repo) openDevice(d db.Device) (*notifydomain.Device, error) {
+	var err error
+	d.Token, err = r.vault.Open("devices:"+d.ID, d.Token)
+	if err != nil {
+		return nil, err
+	}
+	return &notifydomain.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
 		CreatedAt: tm(d.CreatedAt), LastOKAt: tm(d.LastOkAt), DisabledAt: nullTime(d.DisabledAt), SignIn: d.SigninRef,
-		BadgeOthers: int(d.BadgeOthers)}
+		BadgeOthers: int(d.BadgeOthers)}, nil
 }
 
 func (r *repo) CreateDevice(ctx context.Context, d *notifydomain.Device) error {
 	return wrap(r.q.CreateDevice(ctx, db.CreateDeviceParams{ID: d.ID, OwnerID: string(d.Owner), Provider: d.Provider,
-		Token: string(d.Token), Name: d.Name, CreatedAt: ms(d.CreatedAt), LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt), SigninRef: d.SignIn}), "create device")
+		Token: r.vault.Seal("devices:"+d.ID, string(d.Token)), Name: d.Name, CreatedAt: ms(d.CreatedAt), LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt), SigninRef: d.SignIn}), "create device")
 }
 
 func (r *repo) GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*notifydomain.Device, error) {
@@ -357,17 +366,22 @@ func (r *repo) GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (
 	if err := notFound(err, "device"); err != nil {
 		return nil, err
 	}
-	dd := toDevice(d)
-	return &dd, nil
+	return r.openDevice(d)
 }
 
 func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provider string, token json.RawMessage) (*notifydomain.Device, error) {
+	if r.vault != nil {
+		id, err := r.deviceForToken(ctx, owner, provider, string(token))
+		if err != nil {
+			return nil, err
+		}
+		return r.GetDevice(ctx, owner, id)
+	}
 	d, err := r.q.GetDeviceByToken(ctx, db.GetDeviceByTokenParams{OwnerID: string(owner), Provider: provider, Token: string(token)})
 	if err := notFound(err, "device"); err != nil {
 		return nil, err
 	}
-	dd := toDevice(d)
-	return &dd, nil
+	return r.openDevice(d)
 }
 
 func (r *repo) EnableDevice(ctx context.Context, owner kernel.OwnerID, id, name, signIn string) error {
@@ -403,11 +417,7 @@ func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]n
 	if err != nil {
 		return nil, wrap(err, "list devices")
 	}
-	out := make([]notifydomain.Device, 0, len(ds))
-	for _, d := range ds {
-		out = append(out, toDevice(d))
-	}
-	return out, nil
+	return openRows(ds, r.openDevice)
 }
 
 func (r *repo) CreateNotification(ctx context.Context, e *notifydomain.Entry) error {
@@ -460,10 +470,13 @@ func (r *repo) GetSetting(ctx context.Context, key string) (string, error) {
 	if err := notFound(err, "setting "+key); err != nil {
 		return "", err
 	}
+	if sqlstore.SecretSetting(key) {
+		return r.vault.Open("settings:"+key, v)
+	}
 	return v, nil
 }
 
 // SetSetting stores a setting.
 func (r *repo) SetSetting(ctx context.Context, key, value string) error {
-	return wrap(r.q.SetSetting(ctx, db.SetSettingParams{Key: key, Value: value}), "set setting")
+	return wrap(r.q.SetSetting(ctx, db.SetSettingParams{Key: key, Value: r.setting(key, value)}), "set setting")
 }

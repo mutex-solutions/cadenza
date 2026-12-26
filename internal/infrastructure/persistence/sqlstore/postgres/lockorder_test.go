@@ -117,3 +117,30 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// Accepting a link can still need the handles lock. A profile edit takes that
+// lock first, so an acceptance must not hold the mention clock until commit.
+func TestMentionOrderIsAssignedAtCommit(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	s := openForTest(t, url)
+	ctx := t.Context()
+	tx, err := s.p.Write.BeginTx(ctx, nil)
+	must(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO share_people (owner_id, artifact_id, person_id, role, state, came_by, created_at)
+ VALUES ('ana', 'plan', 'bao', 'view', 'in', 'link', 1)`)
+	must(t, err)
+	var before, after int64
+	if err := s.p.Write.QueryRowContext(ctx, `SELECT seq FROM mention_clock WHERE id = 1 FOR UPDATE NOWAIT`).Scan(&before); err != nil {
+		t.Fatalf("acceptance locked the clock before taking the handles lock: %v", err)
+	}
+	must(t, tx.Commit())
+	must(t, s.p.Read.QueryRowContext(ctx, `SELECT mention_seq FROM share_people WHERE person_id = 'bao'`).Scan(&after))
+	if after <= before {
+		t.Fatalf("acceptance stamp %d was not after %d", after, before)
+	}
+}

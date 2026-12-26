@@ -13,7 +13,7 @@ import { useSources } from "../../features/sources/useSources.ts";
 import { firstScreenShows } from "../firstScreen.ts";
 import { useCommandBar, useKeysHelp } from "../help.ts";
 import { sidebarPref } from "../prefs.ts";
-import { matchRoute, redirectFor } from "../registry.ts";
+import { matchRoute, redirectFor, type Match } from "../registry.ts";
 import { Link, navigate, usePath } from "../router.tsx";
 import { REDIRECTS, ROUTES } from "../routes.ts";
 import { useServices, useSync } from "../services.tsx";
@@ -77,12 +77,7 @@ export class ShellErrorBoundary extends Component<{ resetKey: string; children: 
 export function Shell() {
   const path = usePath();
   const { toaster } = useServices();
-  const help = useKeysHelp();
-  const commandBar = useCommandBar();
   const sidebar = sidebarPref.use();
-  const state = useLibrary();
-  const threads = useSync().threads;
-  const { rows } = useSections(state);
   const redirect = redirectFor(REDIRECTS, path);
   const match = redirect ? null : matchRoute(ROUTES, path);
   const reading = match?.route.frame === "sidebar";
@@ -100,26 +95,6 @@ export function Shell() {
   useEffect(() => {
     if (!inLibrary) firstScreenShows();
   }, [inLibrary]);
-
-  const need = needsEverywhere(state.counts?.needs_you ?? 0, useSources());
-  const currentTitle =
-    currentId && !onSource
-      ? ([...state.items, ...state.starred].find((it) => it.id === currentId)?.title ?? threads[currentId]?.thread.title)
-      : undefined;
-  const pageTitle = match
-    ? match.route.name === "artifact"
-      ? (currentTitle ?? "Artifact")
-      : (PAGE_TITLES[match.route.name] ?? match.route.name)
-    : redirect
-      ? S.library.title
-      : "Not found";
-  useEffect(() => {
-    document.title = tabTitle(need, pageTitle);
-  }, [need, pageTitle]);
-  // Signed out, the tab no longer names what was open.
-  useEffect(() => () => void (document.title = S.app.name), []);
-
-  useShellKeys({ reading, editing: EDITORS.has(match?.route.name ?? ""), rows, currentId: onSource ? undefined : currentId });
 
   let body;
   if (redirect) body = null;
@@ -156,10 +131,39 @@ export function Shell() {
       <UploadHost />
       <AddSourceDialog />
       {createPortal(<ToastView toaster={toaster} />, document.getElementById("notices") ?? document.body)}
-      <Suspense fallback={null}>
-        {help && <KeysHelp />}
-        {commandBar && <CommandBar />}
-      </Suspense>
+      <ShellTools match={match} redirect={!!redirect} currentId={onSource ? undefined : currentId} />
     </>
+  );
+}
+
+// Keys and the tab title follow the library without redrawing the page beside it.
+function ShellTools({ match, redirect, currentId }: { match: Match | null; redirect: boolean; currentId?: string }) {
+  const help = useKeysHelp();
+  const commandBar = useCommandBar();
+  const state = useLibrary();
+  const { rows } = useSections(state);
+  const need = needsEverywhere(state.counts?.needs_you ?? 0, useSources());
+  const threadTitle = useSync((s) => currentId && s.threads[currentId]?.thread.title);
+  const currentTitle = currentId ? ([...state.items, ...state.starred].find((it) => it.id === currentId)?.title ?? threadTitle) : undefined;
+  const pageTitle = match
+    ? match.route.name === "artifact"
+      ? (currentTitle ?? "Artifact")
+      : (PAGE_TITLES[match.route.name] ?? match.route.name)
+    : redirect
+      ? S.library.title
+      : "Not found";
+  useEffect(() => {
+    document.title = tabTitle(need, pageTitle);
+  }, [need, pageTitle]);
+  // Signed out, the tab no longer names what was open.
+  useEffect(() => () => void (document.title = S.app.name), []);
+
+  useShellKeys({ reading: match?.route.frame === "sidebar", editing: EDITORS.has(match?.route.name ?? ""), rows, currentId });
+
+  return (
+    <Suspense fallback={null}>
+      {help && <KeysHelp />}
+      {commandBar && <CommandBar />}
+    </Suspense>
   );
 }

@@ -16,7 +16,7 @@ import (
 
 // signinFailuresPerAccount is how many wrong passwords across addresses an
 // account may get before password sign-in backs off. Known-good
-// addresses and passkeys are not blocked by it. An attacker can keep the
+// addresses outside home network sign-in and passkeys are not blocked by it. An attacker can keep the
 // account-wide backoff running with about six guesses an hour, but passkeys,
 // email links, recovery codes and known-good addresses still work. Known-good
 // addresses are remembered in memory only, so a restart forgets them.
@@ -25,12 +25,14 @@ const signinFailuresPerAccount = 10
 // SigninDeps are the ports signing in uses. Passkeys, Mailer and SSO may be
 // nil: that method is then unavailable.
 type SigninDeps struct {
-	Store    Store
-	Clock    kernel.Clock
-	Pub      Publisher
-	Passkeys Passkeys
-	Mailer   Mailer
-	SSO      SSO
+	HomePassword        *bool
+	HomePasswordBlocked bool
+	Store               Store
+	Clock               kernel.Clock
+	Pub                 Publisher
+	Passkeys            Passkeys
+	Mailer              Mailer
+	SSO                 SSO
 	// BaseURL is the server's public address, for the SSO redirect and apps.
 	BaseURL string
 	// WebURL is where people open the web app, for emailed links; empty
@@ -45,8 +47,8 @@ type SigninDeps struct {
 	// proves the invited address; nil when accounts have no invites.
 	Invites Invites
 	// Local reports whether the server is in Local mode: other devices
-	// connect by approval, so the password signs in only on the server's own
-	// computer. Nil means Public.
+	// connect by approval unless the owner allows home password sign-in.
+	// Nil means Public.
 	Local func() bool
 	// OwnerEmail, when set, is the only address first-run setup may make
 	// the owner, after an emailed link proves it (CADENZA_OWNER_EMAIL);
@@ -107,6 +109,8 @@ type Client struct {
 	signup bool
 	// Loopback is a request from the server's own computer, not forwarded.
 	Loopback bool
+	// Home is a private peer with unambiguous origin, not a setup exemption.
+	Home bool
 	// Origin is the web origin a browser named on the request (its Origin
 	// header), or "".
 	Origin string
@@ -147,95 +151,83 @@ func (s *Signin) settings(ctx context.Context, r Repo) (Settings, error) {
 
 // Methods is what the sign-in page offers to c. A server upgraded from v0.1
 // shows the password while its owner has no passkey; in Local mode
-// the password is offered only on the server's own computer, matching
+// the password is offered only to eligible clients, matching
 // PasswordLogin, and a passkey only once the owner has one, so a new
 // server never leads with a button that can't work.
 func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
+	m, _, err := s.methods(ctx, c, false)
+	return m, err
+}
+
+// SetupMethods also reports whether an owner exists, for the version response.
+func (s *Signin) SetupMethods(ctx context.Context, c Client) (SigninMethods, bool, error) {
+	return s.methods(ctx, c, true)
+}
+
+func (s *Signin) methods(ctx context.Context, c Client, setup bool) (SigninMethods, bool, error) {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
-		return SigninMethods{}, err
+		return SigninMethods{}, false, err
 	}
 	m := st.Methods(s.mailReady())
 	m.Passkey = m.Passkey && s.d.Passkeys != nil
-	if m.Passkey && s.localMode() {
-		has, err := s.ownerHasPasskey(ctx)
-		if err != nil {
-			return m, err
-		}
-		m.Passkey = has
+	if !setup && m.SSOOnly {
+		return m, false, nil
 	}
-	if !m.SSOOnly {
-		usable, err := s.passwordUsable(ctx, m.Password && st.Passkey && s.d.Passkeys != nil)
-		if err != nil {
-			return m, err
-		}
-		m.Password = usable
+	o, err := s.d.Store.GetOwner(ctx)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return m, false, err
 	}
-	if s.localMode() && !c.Loopback {
+	if m.SSOOnly {
+		return m, err == nil, nil
+	}
+	if err != nil {
 		m.Password = false
+		if s.localMode() {
+			m.Passkey, m.EmailLink, m.EmailCode = false, false, false
+		}
+		return m, false, nil
 	}
-	if m.EmailLink && s.localMode() {
-		has, err := s.ownerHasEmail(ctx)
+	m, err = s.ownerMethods(ctx, s.passwordSource(c, st), o, m)
+	return m, true, err
+}
+
+func (s *Signin) ownerMethods(ctx context.Context, passwordSource bool, o *accessdomain.Owner, m SigninMethods) (SigninMethods, error) {
+	local := s.localMode()
+	password := o.PasswordHash != ""
+	without := true
+	if password || (local && m.Passkey) {
+		var err error
+		without, err = s.withoutPasskey(ctx, o.ID)
 		if err != nil {
 			return m, err
 		}
-		m.EmailLink, m.EmailCode = has, has
+	}
+	// Until the first passkey, a password set at setup works alone.
+	// After that it can only start a two-step sign-in.
+	if without {
+		m.Password = password && !o.EmailSetup
+	} else {
+		m.Password = password && m.Password && m.Passkey
+	}
+	if !local {
+		return m, nil
+	}
+	return s.localMethods(ctx, passwordSource, o.ID, m, without)
+}
+
+func (s *Signin) localMethods(ctx context.Context, passwordSource bool, id kernel.OwnerID, m SigninMethods, without bool) (SigninMethods, error) {
+	m.Passkey = m.Passkey && !without
+	m.Password = m.Password && passwordSource
+	if m.EmailLink {
+		a, err := s.d.Store.Account(ctx, id)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return m, err
+		}
+		m.EmailLink = err == nil && a.Email != ""
+		m.EmailCode = m.EmailLink
 	}
 	return m, nil
-}
-
-// ownerHasEmail reports whether an emailed code can sign the owner in. A
-// Local server has nobody else, so without it the email form is a dead end.
-func (s *Signin) ownerHasEmail(ctx context.Context) (bool, error) {
-	o, err := s.d.Store.GetOwner(ctx)
-	if err == nil {
-		var a *Account
-		if a, err = s.d.Store.Account(ctx, o.ID); err == nil {
-			return a.Email != "", nil
-		}
-	}
-	if kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
-	}
-	return false, err
-}
-
-// passwordUsable reports whether a password can sign anyone in, so the page
-// never shows a form that is always refused (passwordAfterCheck): the owner
-// needs a password, and then either the v0.1 path (no passkey yet) or, with
-// passwords and passkeys both on (withPasskey), a passkey for the second step.
-func (s *Signin) passwordUsable(ctx context.Context, withPasskey bool) (bool, error) {
-	o, err := s.d.Store.GetOwner(ctx)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
-	}
-	if err != nil || o.PasswordHash == "" {
-		return false, err
-	}
-	without, err := s.withoutPasskey(ctx, o.ID)
-	if err != nil {
-		return false, err
-	}
-	if without {
-		return !o.EmailSetup, nil
-	}
-	return withPasskey, nil
-}
-
-// passwordOnly reports whether the owner signs in with a v0.1 password and
-// has no passkey yet.
-func (s *Signin) passwordOnly(ctx context.Context, r Repo) (bool, error) {
-	o, err := r.GetOwner(ctx)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
-	}
-	// Only an owner made with a password (v0.1, or the setup token) keeps it
-	// alone; an owner made by email setup follows the settings.
-	if err != nil || o.PasswordHash == "" || o.EmailSetup {
-		return false, err
-	}
-	pks, err := r.ListPasskeys(ctx, o.ID)
-	return len(pks) == 0, err
 }
 
 // Open signs in an account that another part of the server has already
@@ -340,19 +332,6 @@ func (s *Signin) endOld(ctx context.Context, r Repo, b *eventlog.Batch, token st
 	return old, s.tellEnded(ctx, r, b, old.Account, old.ID)
 }
 
-// ownerHasPasskey reports whether the server has an owner with a passkey.
-func (s *Signin) ownerHasPasskey(ctx context.Context) (bool, error) {
-	o, err := s.d.Store.GetOwner(ctx)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	without, err := s.withoutPasskey(ctx, o.ID)
-	return !without, err
-}
-
 func (s *Signin) withoutPasskey(ctx context.Context, account kernel.OwnerID) (bool, error) {
 	pks, err := s.d.Store.ListPasskeys(ctx, account)
 	return len(pks) == 0, err
@@ -402,11 +381,13 @@ func (s *Signin) addressSlowed(account kernel.OwnerID, ip string) time.Duration 
 }
 
 // passwordSlowed adds an account-wide backoff for passwords after wrong
-// guesses from many addresses: a known-good address is exempt, and the
+// guesses from many addresses. A home network address may represent an entire
+// Docker bridge, so only other known-good addresses are exempt. The
 // limit is a backoff that ends rather than a hard lockout.
-func (s *Signin) passwordSlowed(account kernel.OwnerID, ip string) time.Duration {
-	key := failKey(account, ip)
-	if wait := s.tries.waiting(key); wait > 0 || s.tries.isKnown(key) {
+func (s *Signin) passwordSlowed(account kernel.OwnerID, c Client) time.Duration {
+	key := failKey(account, c.IP)
+	home := s.localMode() && !c.Loopback
+	if wait := s.tries.waiting(key); wait > 0 || (!home && s.tries.isKnown(key)) {
 		return wait
 	}
 	return s.tries.waitingAfter(accountFailKey(account), accountBackoffAfter)

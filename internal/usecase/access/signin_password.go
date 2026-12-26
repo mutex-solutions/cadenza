@@ -9,20 +9,29 @@ import (
 func (s *Signin) localMode() bool { return s.d.Local != nil && s.d.Local() }
 
 // passwordAccount is the owner's account, if the password may be tried from
-// c now: in Local mode only on the server's own computer (other devices are
-// approved instead), and not while this address must wait.
+// c now: check the network before spending time on a password hash.
 func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.OwnerID) (*Account, error) {
-	if s.localMode() && !c.Loopback {
-		return nil, kernel.Forbidden("in Local mode the password works only on the server's own computer").
-			WithFix("sign in on the server's own computer (http://localhost), or connect from the phone app and approve its code " +
-				"in Settings on a signed-in device, or on the server with `cadenza-server device approve <code>` " +
-				"(Docker: `docker compose exec cadenza /cadenza-server device approve <code>`)")
+	if s.localMode() {
+		st, err := s.settings(ctx, s.d.Store)
+		if err != nil {
+			return nil, err
+		}
+		if !s.passwordSource(c, st) {
+			return nil, kernel.Forbidden("this Local server does not accept the password from this address").
+				WithFix("sign in on the server's own computer (http://localhost), or connect from the phone app and approve its code " +
+					"in Settings on a signed-in device, or on the server with `cadenza-server device approve <code>` " +
+					"(Docker: `docker compose exec cadenza /cadenza-server device approve <code>`)")
+		}
 	}
+	return s.passwordAttempt(ctx, c, owner)
+}
+
+func (s *Signin) passwordAttempt(ctx context.Context, c Client, owner kernel.OwnerID) (*Account, error) {
 	acct, err := s.account(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
-	if wait := s.passwordSlowed(acct.ID, c.IP); wait > 0 {
+	if wait := s.passwordSlowed(acct.ID, c); wait > 0 {
 		return nil, errSlowDown(wait)
 	}
 	return acct, nil

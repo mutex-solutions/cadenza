@@ -41,6 +41,8 @@ type World struct {
 	seq      atomic.Int64
 	asked    asked
 
+	publishers  []dataset.FirstShare
+	batches     []spec.ShowOutput
 	queue       []string          // filled by an action's Setup, used by its calls
 	latestPosts map[string]string // thread id to latest post id, filled by thread-status setup
 	file        media.FileRef     // a stored file the owner's uploads use (ownerFile)

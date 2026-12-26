@@ -188,6 +188,7 @@ describe("a web page on a copy's page", () => {
     ["a handler on a button", '<button onclick="go()">Go</button>'],
   ])("says that buttons work only in Cadenza for %s", async (_what, html) => {
     expect(await draw(html)).toEqual([still]);
+    expect(document.querySelector(".cz-webpage .cz-note")?.getAttribute("lang")).toBe("en");
   });
 
   it("says so in a template's part too", async () => {

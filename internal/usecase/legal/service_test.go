@@ -27,6 +27,16 @@ func newService(t *testing.T, terms string) (*Service, *memRepo, *kernel.FakeClo
 	return s, repo, clock
 }
 
+// A shared list checks every link. With no takedowns there is no path to match.
+func TestNoTakedownsNeedsNoLinkParsing(t *testing.T) {
+	s, _, _ := newService(t, "")
+	var down bool
+	allocs := testing.AllocsPerRun(100, func() { down = s.Down("https://cadenza.example.com/s/shared-copy") })
+	if down || allocs != 0 {
+		t.Errorf("empty takedown list: down=%t, %g allocations per link", down, allocs)
+	}
+}
+
 func TestTakedownDisablesThePathAndWhatIsUnderIt(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newService(t, "")

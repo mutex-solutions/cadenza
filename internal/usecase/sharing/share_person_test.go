@@ -151,9 +151,8 @@ func TestRemoveIsForGood(t *testing.T) {
 	wants(t, "given again", f.reads(t, f.bao), librarydomain.RoleView)
 }
 
-// Remove with a new address: the link the person came by stops at its old
-// address, and others can come by the new one.
-func TestRemoveWithANewAddress(t *testing.T) {
+// Remove and reset: others can still join with the new link.
+func TestRemoveWithLinkReset(t *testing.T) {
 	f := setup(t)
 	l := f.opening(t, sharing.ShareLinkInput{OnePerson: true})
 	f.accept(t, f.bao, l.Address)
@@ -162,8 +161,8 @@ func TestRemoveWithANewAddress(t *testing.T) {
 		t.Fatalf("the answer: %+v", out)
 	}
 	wants(t, "the trace", f.lastWords(t, 2), []string{"person link_changed", "person person_removed"})
-	f.refused(t, "the old address", f.chi, l.Address, kernel.KindNotFound, "")
-	f.refused(t, "Bao with the new address", f.bao, out.Link.Address, kernel.KindNotFound, "")
+	f.refused(t, "the old link", f.chi, l.Address, kernel.KindNotFound, "")
+	f.refused(t, "Bao with the new link", f.bao, out.Link.Address, kernel.KindNotFound, "")
 	f.accept(t, f.chi, out.Link.Address)
 	wants(t, "Chi", f.reads(t, f.chi), librarydomain.RoleView)
 
@@ -301,7 +300,7 @@ func TestWhatIsRefusedOfAPerson(t *testing.T) {
 	f := setup(t)
 	f.come(t, f.bao, "@bao", librarydomain.RoleEdit)
 	for name, in := range map[string]sharing.PersonSet{"nothing": {}, "both": {Role: librarydomain.RoleView, Removed: true}, "a role nobody has": {Role: librarydomain.RoleOwner},
-		"a new address alone": {Role: librarydomain.RoleView, RenewLink: true}} {
+		"a link reset alone": {Role: librarydomain.RoleView, RenewLink: true}} {
 		_, err := f.trySet(string(f.bao), in)
 		wantKind(t, err, kernel.KindInvalid, name)
 	}

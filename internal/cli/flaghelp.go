@@ -7,6 +7,7 @@ package cli
 // flag not listed here falls back to flagHelp.
 var commandFlagHelp = map[string]map[string]string{
 	"post": {
+		"lang":         "language of the artifact for screen readers (BCP 47, e.g. vi or en-GB); omit to keep the current language",
 		"title":        "what this is: the title of the artifact it starts, and of this version (required)",
 		"summary":      "one or two sentences above the content, in Markdown (at most 4,000 characters)",
 		"template":     "the template to fill; `cadenza templates` lists them",
@@ -33,6 +34,7 @@ var commandFlagHelp = map[string]map[string]string{
 		"artifact": "the artifact to mark (t_…); default: this session's latest open one, which the output names",
 		"summary":  "one sentence on what you finished",
 	},
+	"trace": {"before": "the next cursor from trace, for older lines"},
 	"open": {
 		"reason":  "why you need it, shown to your human if they must be asked",
 		"timeout": "how long --wait waits: 30s, 10m, 2h (default: until the request expires after 24 hours); alone it means --wait",

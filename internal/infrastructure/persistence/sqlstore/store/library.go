@@ -160,7 +160,7 @@ func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID 
 
 func toPost(p db.Post) library.Post {
 	return library.Post{ID: p.ID, Owner: kernel.OwnerID(p.OwnerID), ThreadID: p.ThreadID, Seq: int(p.Seq), Title: p.Title,
-		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt), Question: p.Question,
+		Lang: p.Lang, Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt), Question: p.Question,
 		BaseSeq: int(p.BaseSeq), ByGrant: p.ByGrant, ByAgent: p.ByAgent, ByMachine: p.ByMachine, RestoredFrom: int(p.RestoredFrom), Author: kernel.OwnerID(p.AuthorID), AuthorAgent: p.AuthorAgent}
 }
 
@@ -173,8 +173,16 @@ func toAttachment(a db.Attachment) (library.Attachment, error) {
 }
 
 func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
+	// Older writers omit the language. A restored version has its own, even when unset.
+	if p.Seq > 1 && !p.Question && p.RestoredFrom == 0 && p.Lang == "" {
+		lang, err := r.q.LatestLanguage(ctx, db.LatestLanguageParams{OwnerID: string(p.Owner), ThreadID: p.ThreadID})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return wrap(err, "read artifact language")
+		}
+		p.Lang = lang
+	}
 	if err := r.q.CreatePost(ctx, db.CreatePostParams{ID: p.ID, OwnerID: string(p.Owner), ThreadID: p.ThreadID, Seq: int64(p.Seq),
-		Title: p.Title, Summary: p.Summary, SummaryHtml: p.SummaryHTML, SessionID: p.SessionID, RetryID: p.RetryID,
+		Title: p.Title, Lang: p.Lang, Summary: p.Summary, SummaryHtml: p.SummaryHTML, SessionID: p.SessionID, RetryID: p.RetryID,
 		CreatedAt: ms(p.CreatedAt), Question: p.Question, BaseSeq: int64(p.BaseSeq), ByGrant: p.ByGrant, ByAgent: p.ByAgent,
 		ByMachine: p.ByMachine, RestoredFrom: int64(p.RestoredFrom), AuthorID: string(p.Author), AuthorAgent: p.AuthorAgent}); err != nil {
 		if sqlstore.IsUniqueViolation(err) {
@@ -246,13 +254,9 @@ func (r *repo) ListPosts(ctx context.Context, owner kernel.OwnerID, threadID str
 	if err != nil {
 		return nil, wrap(err, "list attachments")
 	}
-	byPost := map[string][]library.Attachment{}
-	for _, a := range atts {
-		att, err := toAttachment(a)
-		if err != nil {
-			return nil, err
-		}
-		byPost[a.PostID] = append(byPost[a.PostID], att)
+	byPost, err := attachmentsByPost(atts)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]library.Post, 0, len(ps))
 	for _, p := range ps {
@@ -261,6 +265,18 @@ func (r *repo) ListPosts(ctx context.Context, owner kernel.OwnerID, threadID str
 		out = append(out, post)
 	}
 	return out, nil
+}
+
+func attachmentsByPost(atts []db.Attachment) (map[string][]library.Attachment, error) {
+	byPost := map[string][]library.Attachment{}
+	for _, a := range atts {
+		att, err := toAttachment(a)
+		if err != nil {
+			return nil, err
+		}
+		byPost[a.PostID] = append(byPost[a.PostID], att)
+	}
+	return byPost, nil
 }
 
 func toReply(x db.Reply) (*library.Reply, error) {
@@ -469,18 +485,4 @@ func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {
 
 func (r *repo) SetCursor(ctx context.Context, sessionID string, seq int64) error {
 	return wrap(r.q.SetCursor(ctx, db.SetCursorParams{SessionID: sessionID, AckedSeq: seq}), "set cursor")
-}
-
-// FileThreads is a page of the threads a file belongs to.
-func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]library.Thread, error) {
-	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256, After: after, RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "find a file's threads")
-	}
-	out := make([]library.Thread, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, library.Thread{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
-			Author: x.Author, Unpublished: x.Unpublished})
-	}
-	return out, nil
 }

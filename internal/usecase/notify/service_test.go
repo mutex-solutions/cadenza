@@ -195,7 +195,7 @@ func TestRunConsumesBus(t *testing.T) {
 	e, _, a := setup(t)
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	go func() { e.Notify.Run(runCtx, e.Bus); close(done) }()
+	go func() { e.Notify.Run(runCtx, e.Bus, e.Store.Settings()); close(done) }()
 	for e.Bus.Len() == 0 {
 		time.Sleep(time.Millisecond)
 	}

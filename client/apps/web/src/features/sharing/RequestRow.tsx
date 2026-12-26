@@ -98,7 +98,7 @@ export function RequestRow({
           <p>
             {invited
               ? S.member.blocking
-              : "Everything they sent you is hidden and they can't send you more. The server's admins get a report with what they sent. Undo lifts the block."}
+              : "You won't see their shares or receive new ones. Admins get a report with the content. Undo lifts the block but doesn't retract the report."}
           </p>
           <ReasonField value={reason} onChange={setReason} />
         </Confirm>

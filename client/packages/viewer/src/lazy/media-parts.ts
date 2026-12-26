@@ -2,6 +2,8 @@
 import { PICTURES } from "@cadenza/strings";
 import { h } from "../dom.ts";
 import type { MediaItem } from "../types.ts";
+import type { ActionBar } from "./media-actions.ts";
+import type { Stage } from "./media-stage.ts";
 import { icon, type Sign } from "./media-icons.ts";
 
 const button = (doc: Document, cls: string, text = "", name = "") =>
@@ -9,12 +11,13 @@ const button = (doc: Document, cls: string, text = "", name = "") =>
 
 function iconButton(doc: Document, cls: string, sign: Sign, name: string): HTMLButtonElement {
   const b = button(doc, cls, "", name);
+  b.title = name;
   b.append(icon(doc, sign));
   return b;
 }
 
 /** Builds the window. Every part is made once, so that a change never takes the focus away. */
-export function windowParts(doc: Document, acts: HTMLElement) {
+export function windowParts(doc: Document, acts: ActionBar) {
   const p = {
     count: h(doc, "b"),
     about: h(doc, "span"),
@@ -24,16 +27,16 @@ export function windowParts(doc: Document, acts: HTMLElement) {
     stage: h(doc, "div", { class: "cz-over-stage" }),
     prev: iconButton(doc, "cz-over-nav cz-over-prev", "previous", PICTURES.previous),
     next: iconButton(doc, "cz-over-nav cz-over-next", "next", PICTURES.next),
-    smaller: button(doc, "", "−", PICTURES.smaller),
-    fit: button(doc, "cz-over-fit", PICTURES.fit),
-    larger: button(doc, "", "+", PICTURES.larger),
-    chip: button(doc, "cz-over-chip", PICTURES.fit),
+    smaller: iconButton(doc, "", "smaller", PICTURES.smaller),
+    fit: iconButton(doc, "cz-over-fit", "fit", PICTURES.fit),
+    larger: iconButton(doc, "", "larger", PICTURES.larger),
+    moments: h(doc, "div", { class: "cz-over-moments cz-chips" }),
     caption: h(doc, "div", { class: "cz-over-cap" }),
     say: h(doc, "p", { class: "cz-over-say", attrs: { role: "status" } }),
     /** Speaks which one it is after a change. */
     spoken: h(doc, "p", { class: "cz-visually-hidden", attrs: { role: "status" } }),
   };
-  // In the place of the title, so that the picture stays where it is.
+  // In the place of the controls, so that the picture stays where it is.
   const bar = h(
     doc,
     "div",
@@ -43,7 +46,8 @@ export function windowParts(doc: Document, acts: HTMLElement) {
     p.barCancel,
   );
   const zoom = h(doc, "div", { class: "cz-over-zoom" }, p.smaller, p.fit, p.larger);
-  const head = h(doc, "div", { class: "cz-over-head" }, p.count, p.about, zoom, p.close);
+  acts.details.append(p.count, p.about, p.caption);
+  const head = h(doc, "div", { class: "cz-over-head" }, acts.el, zoom, p.close);
   const box = h(
     doc,
     "div",
@@ -51,15 +55,26 @@ export function windowParts(doc: Document, acts: HTMLElement) {
     head,
     bar,
     p.stage,
-    h(doc, "div", { class: "cz-over-mid" }, p.prev, p.next, p.chip),
-    p.caption,
+    h(doc, "div", { class: "cz-over-mid" }, p.prev, p.next),
+    p.moments,
     p.say,
-    acts,
     p.spoken,
   );
   return { ...p, head, bar, zoom, box, over: h(doc, "div", { class: "cz-root cz-over" }, box) };
 }
 export type WindowParts = ReturnType<typeof windowParts>;
+
+/** The scale is spoken and shown on hover, without changing the width of Fit. */
+export function drawZoom(p: WindowParts, stage: Stage, shown: boolean): void {
+  const { percent } = stage;
+  p.zoom.hidden = !shown;
+  p.fit.title = percent ? `${PICTURES.fit}, ${percent}%` : PICTURES.fit;
+  p.fit.setAttribute("aria-label", p.fit.title);
+  p.smaller.disabled = !percent;
+  p.larger.disabled = !stage.canGrow;
+  p.zoom.classList.toggle("cz-tall", stage.tall && !!percent);
+  p.stage.classList.toggle("cz-large", !!percent);
+}
 
 /** A pin at a place of the picture, and the area it stands for. */
 export function pinAt(

@@ -75,6 +75,41 @@ func (c *Config) resolveMode() error {
 	return nil
 }
 
+func (c *Config) loadHomePassword(value string) error {
+	set, on, err := parseOnOff("CADENZA_HOME_PASSWORD", value)
+	if err != nil || !set {
+		return err
+	}
+	if on && !c.homePasswordAllowed() {
+		return fmt.Errorf("CADENZA_HOME_PASSWORD=on requires a private IP, localhost or a .local name for CADENZA_PUBLIC_URL and CADENZA_WEB_URL")
+	}
+	c.HomePassword = &on
+	return nil
+}
+
+// Private DNS suffixes accepted for Local mode need not be private enough
+// for password sign-in. Do not resolve arbitrary names to make this decision.
+func (c Config) homePasswordAllowed() bool {
+	for _, raw := range []string{c.PublicURL, c.Hosted.WebURL} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil {
+			return false
+		}
+		host := strings.ToLower(u.Hostname())
+		if host == "localhost" || strings.HasSuffix(host, ".local") {
+			continue
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil || !privatesource.Addr(ip) {
+			return false
+		}
+	}
+	return c.PublicURL != ""
+}
+
 // publicAddress names the first public setting, or "".
 func (c *Config) publicAddress() string {
 	if u, err := url.Parse(c.PublicURL); err == nil && !privateHost(u.Hostname()) {

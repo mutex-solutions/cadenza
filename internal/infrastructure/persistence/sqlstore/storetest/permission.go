@@ -22,6 +22,7 @@ var (
 func permissionTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"Levels":           testLevelsAndSettings,
+		"MachineGrants":    testMachineGrants,
 		"Grants":           testGrants,
 		"PolicyFor":        testPolicyFor,
 		"ReaderCounts":     testReaderCounts,
@@ -110,6 +111,7 @@ func testPolicyFor(t *testing.T, s Store) {
 	if d.Level != permissiondomain.LevelOwnWork || len(d.Settings) != 2 || len(d.Grants) != 2 {
 		t.Fatalf("all: level %d, %d settings, %d grants", d.Level, len(d.Settings), len(d.Grants))
 	}
+	checkSinglePolicies(t, r, d)
 	d, _ = r.PolicyFor(ctx, pv2, "t_1")
 	if len(d.Settings) != 1 || !d.Settings[0].Hidden || len(d.Grants) != 0 {
 		t.Fatalf("s_2 on t_1: %+v %+v", d.Settings, d.Grants)
@@ -121,6 +123,26 @@ func testPolicyFor(t *testing.T, s Store) {
 	d, _ = r.PolicyFor(ctx, permissiondomain.Viewer{Owner: "o_2", MachineID: "m_vm0", SessionID: "s_1"}, "")
 	if d.Level != permissiondomain.DefaultLevel || len(d.Settings) != 0 || len(d.Grants) != 0 {
 		t.Fatal("another owner sees nothing of these")
+	}
+}
+
+func checkSinglePolicies(t *testing.T, r permission.Repo, d permissiondomain.PolicyData) {
+	t.Helper()
+	for _, id := range []string{"t_1", "t_2", "t_3"} {
+		want := permissiondomain.PolicyData{Level: d.Level, AgentsEdit: d.AgentsEdit}
+		for _, setting := range d.Settings {
+			if setting.ArtifactID == id {
+				want.Settings = append(want.Settings, setting)
+			}
+		}
+		for _, grant := range d.Grants {
+			if grant.ArtifactID == id {
+				want.Grants = append(want.Grants, grant)
+			}
+		}
+		one, err := r.PolicyFor(ctx, pv1, id)
+		must(t, err)
+		same(t, "policy for "+id, one, want)
 	}
 }
 

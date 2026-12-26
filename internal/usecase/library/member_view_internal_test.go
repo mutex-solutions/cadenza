@@ -18,7 +18,7 @@ var memberSees = map[string]bool{
 	"Thread.Open": true, "Thread.Unread": true, "Thread.UpdatedAt": true, "Thread.Kind": true, "Thread.Unpublished": false, "Thread.Summary": true,
 
 	"Posts.SaveID":       true, // only filled for the writer by threadView
-	"Posts.QuestionOnly": true, "Posts.ID": true, "Posts.Seq": true, "Posts.Title": true, "Posts.Summary": true, "Posts.SummaryHTML": true,
+	"Posts.QuestionOnly": true, "Posts.ID": true, "Posts.Seq": true, "Posts.Title": true, "Posts.Lang": true, "Posts.Summary": true, "Posts.SummaryHTML": true,
 	"Posts.Attachments": true, "Posts.CreatedAt": true, "Posts.MadeBy": true, "Posts.BaseVersion": true, "Posts.RestoredFrom": true,
 	"Posts.MadeBy.Kind": true, "Posts.MadeBy.SessionID": false, "Posts.MadeBy.Agent": true, "Posts.MadeBy.Machine": false, "Posts.MadeBy.Ended": true, "Posts.MadeBy.From": false, "Posts.AuthorID": true, "Posts.AuthorAgent": true,
 	"Posts.Attachments.Index": true, "Posts.Attachments.Template": true, "Posts.Attachments.Version": true, "Posts.Attachments.Data": true,

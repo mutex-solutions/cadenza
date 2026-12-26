@@ -24,6 +24,12 @@ func write(p50, p95, p99 float64) Latency {
 // Actions are the latency budgets, by action name (internal/bench/harness).
 // Measured on SQLite on a GitHub-hosted runner; Postgres gets EngineFactor.
 var Actions = map[string]Latency{
+	"reply-take-back":     write(2, 5, 25),
+	"session-end":         write(2, 5, 25),
+	"withdraw":            write(2, 5, 25),
+	"access-request-wait": ms(1, 3, 8),
+	"post-answers":        ms(1, 3, 8),
+	"send-answers":        write(4, 10, 25),
 	// Lists the owner opens: the library is the first 500 of 10,000 artifacts.
 	"library":          ms(15, 25, 40),
 	"library-archived": ms(15, 25, 40),
@@ -59,8 +65,9 @@ var Actions = map[string]Latency{
 	"account-reports": ms(1, 3, 8),
 	"admin-log":       ms(1, 3, 8),
 	// Admins' numbers: counts and sums over every artifact and file.
-	"usage":    ms(5, 10, 20),
-	"accounts": ms(10, 20, 40),
+	"session-usage": ms(5, 10, 20),
+	"usage":         ms(5, 10, 20),
+	"accounts":      ms(10, 20, 40),
 	// POST /api/v1/uploads signs the upload and records the grant: about 1.2 ms,
 	// 2.2 ms on the slowest runners (where every action takes about twice as long).
 	"upload":        write(3, 4, 10),
@@ -111,6 +118,43 @@ var Actions = map[string]Latency{
 	"owner-delete":        write(3, 6, 25),
 	"owner-draft":         ms(1, 3, 8),
 	"owner-drafts":        ms(2, 4, 10), // up to 500 titles, never their content
+	// Settings, sharing and activity outside the background mix.
+	"account-export-status":        ms(1, 3, 8),
+	"agent-links":                  ms(2, 4, 12),
+	"agent-publishing":             ms(1, 3, 8),
+	"agent-publishing-seen":        write(2, 5, 25),
+	"artifact-copies":              ms(1, 3, 8),
+	"artifact-unsent":              write(2, 5, 25),
+	"discover-pending":             ms(1, 3, 8),
+	"files":                        ms(2, 4, 12),
+	"first-share":                  ms(2, 4, 12),
+	"host-keys":                    ms(1, 3, 8),
+	"hosts":                        ms(1, 3, 8),
+	"settings-mentions":            ms(1, 3, 8),
+	"notification-settings":        ms(1, 3, 8),
+	"notification-settings-change": write(2, 5, 25),
+	"notification-settings-set":    write(2, 5, 25),
+	"passkeys":                     ms(1, 3, 8),
+	"people":                       ms(2, 4, 12),
+	"pictures":                     ms(1, 3, 8),
+	"pictures-set":                 write(2, 5, 25),
+	"publish-requests":             ms(2, 4, 12),
+	"reports":                      ms(2, 4, 12),
+	"retention":                    ms(1, 3, 8),
+	"retention-set":                write(2, 5, 25),
+	"security-log":                 ms(2, 4, 12),
+	"share-hosts":                  ms(2, 4, 12),
+	"shared":                       ms(2, 4, 12),
+	"sharing":                      ms(2, 4, 12),
+	"signin-devices":               ms(1, 3, 8),
+	"signin-methods":               ms(1, 3, 8),
+	"signin-settings":              ms(1, 3, 8),
+	"synced-settings":              ms(1, 3, 8),
+	"synced-settings-merge":        write(2, 5, 25),
+	"trace":                        ms(2, 4, 12),
+	"trusted-device-requests":      ms(1, 3, 8),
+	"trusted-devices":              ms(1, 3, 8),
+	"update-check":                 ms(1, 3, 8),
 	// End to end across two clients.
 	"answer-to-wait": write(5, 10, 50),
 	"post-to-stream": write(5, 10, 50),
@@ -155,6 +199,9 @@ func P99(engine, action string) (time.Duration, bool) {
 // For returns the action's budget on engine.
 func For(engine, action string) (Latency, bool) {
 	b, ok := Actions[action]
+	if !ok {
+		b, ok = standalone[action]
+	}
 	if !ok {
 		return Latency{}, false
 	}

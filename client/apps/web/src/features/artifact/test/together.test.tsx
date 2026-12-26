@@ -275,8 +275,8 @@ describe("an artifact that goes with an answer", () => {
       }),
     );
     const attach = await screen.findByRole("button", { name: "Attach an artifact" });
-    expect.soft(attach.textContent).toBe("an artifact");
-    expect.soft(attach.closest(".cz-attach-row")).toBe(screen.getByRole("button", { name: "Attach" }).closest(".cz-attach-row"));
+    expect.soft(attach.textContent).toBe("");
+    expect.soft(attach.closest(".cz-attach-row")).toBe(screen.getByRole("button", { name: "Attach files" }).closest(".cz-attach-row"));
     fireEvent.click(attach);
     const dialog = await screen.findByRole("dialog", { name: "Attach an artifact" });
     fireEvent.click(await within(dialog).findByRole("button", { name: "Price list" }));

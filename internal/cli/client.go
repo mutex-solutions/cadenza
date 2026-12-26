@@ -22,6 +22,7 @@ import (
 // have no total cap; their connections still fail on a dead dial, TLS
 // handshake or response header.
 const (
+	maxAnswerBytes        = 16 << 20
 	apiCallTimeout        = 60 * time.Second
 	dialTimeout           = 10 * time.Second
 	tlsHandshakeTimeout   = 10 * time.Second
@@ -61,11 +62,12 @@ func (f *foreignRefusal) Unwrap() error { return f.err }
 
 // client calls the server as one agent session.
 type client struct {
-	a          *App
-	server     string
-	machineKey string
-	sess       agentSession
-	sessionKey string
+	a            *App
+	server       string
+	machineKey   string
+	sess         agentSession
+	sessionKey   string
+	capabilities *spec.Version
 	// sent are the files of the post being made, for uploading them again.
 	sent []prepared
 	// ready, if set, gets an answer whose files are saved before it is marked
@@ -186,7 +188,13 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 			Fix: "check the network or the server; you decide whether to carry on without it", Err: err}
 	}
 	defer res.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	if history, ok := out.(*artifactRead); ok && res.StatusCode < 300 {
+		if !history.read(res.Body) {
+			return badAnswer(server)
+		}
+		return nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswerBytes))
 	if err != nil {
 		return kernel.Unavailable("reading the server's answer failed: %v", err)
 	}
@@ -207,15 +215,22 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		return &foreignRefusal{kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
 			WithFix("check that %s is a Cadenza server", server)}
 	}
-	// Nothing, or a web page: something in between answered, such as a proxy.
-	// The server has an answer to every call, {} when there is nothing to say.
+	return decodeAnswer(server, raw, out)
+}
+
+// The server has an answer to every call, {} when there is nothing to say.
+func decodeAnswer(server string, raw []byte, out any) error {
 	if out == nil {
 		out = &json.RawMessage{}
 	}
 	if json.Unmarshal(raw, out) != nil {
-		return kernel.Unavailable("the answer from %s is not Cadenza's", server).WithFix("check that %s is a Cadenza server", server)
+		return badAnswer(server)
 	}
 	return nil
+}
+
+func badAnswer(server string) error {
+	return kernel.Unavailable("the answer from %s is not Cadenza's", server).WithFix("check that %s is a Cadenza server", server)
 }
 
 // retryAfter reads a Retry-After header given in seconds; a missing or

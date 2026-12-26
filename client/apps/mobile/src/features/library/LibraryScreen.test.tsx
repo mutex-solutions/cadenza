@@ -404,7 +404,7 @@ describe("LibraryScreen share requests", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
     await waitFor(() => expect(screen.queryByText("Alex Le wants to share an artifact")).toBeNull());
     expect(call).toHaveBeenCalledWith("shared-decide", { params: { id: "c1" }, body: { decision: "decline" } });
-    expect(toast).toHaveBeenCalledWith("Declined. Alex Le isn't told", expect.any(Function));
+    expect(toast).toHaveBeenCalledWith("Declined. Alex Le won't be told", expect.any(Function));
     const undo = toast.mock.calls[0]?.[1] as () => void;
     undo();
     expect(await screen.findByText("Alex Le wants to share an artifact")).toBeTruthy();
@@ -572,4 +572,46 @@ describe("LibraryScreen scrolling", () => {
     expect(to).not.toHaveBeenCalled();
     to.mockRestore();
   });
+});
+
+it("opens the right source settings from the 80% notice", async () => {
+  const { client } = fakeClient({
+    usage: { artifacts: 8000, max_artifacts: 10000, bytes: 0, max_bytes: 0, limits: { streams: 77 } },
+    shared: { items: [] },
+    drafts: { drafts: [] },
+  });
+  const { Wrapper, nav } = shellWith(fakeLibrary({ libs: [sourceLib("home", items, { counts })] }), undefined, {
+    home: { signedIn: true, client },
+  });
+  await render(
+    <LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={{ copyLink: jest.fn(), access: jest.fn() }} />,
+    { wrapper: Wrapper },
+  );
+  const link = screen.getByRole("link", { name: "Artifacts: 80% used · Settings" });
+  expect(link).toHaveStyle({ minHeight: 44, paddingHorizontal: 16 });
+  await fireEvent.press(link);
+  expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: "home" } });
+});
+
+it("reads usage after reconnect if the library opened offline", async () => {
+  let online = false;
+  const { client } = fakeClient({
+    usage: () => {
+      if (!online) throw new Error("offline");
+      return { artifacts: 5, max_artifacts: 5, bytes: 0, max_bytes: 0 };
+    },
+    shared: { items: [] },
+    drafts: { drafts: [] },
+  });
+  const onChange = jest.fn((_tell: () => void) => () => {});
+  const { Wrapper } = shellWith(fakeLibrary({ libs: [sourceLib("home", items, { counts })] }), undefined, {
+    home: { signedIn: true, client, sync: { onChange } },
+  });
+  await render(
+    <LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={{ copyLink: jest.fn(), access: jest.fn() }} />,
+    { wrapper: Wrapper },
+  );
+  online = true;
+  await act(async () => onChange.mock.calls.forEach(([tell]) => tell()));
+  expect(screen.getByText(/limit reached/)).toBeTruthy();
 });

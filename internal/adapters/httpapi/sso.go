@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // signinErrorPath is the web app's page that explains a failed sign-in.
@@ -50,7 +51,7 @@ func (a *API) signinFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &ke) && ke.Kind != kernel.KindInternal {
 		msg = ke.Msg
 	} else {
-		a.d.Log.Error("SSO sign-in failed", "error", err)
+		tracework.Log(r.Context(), a.d.Log).Error("SSO sign-in failed", "error", err)
 	}
 	http.Redirect(w, r, signinErrorPath+"?error="+url.QueryEscape(msg), http.StatusSeeOther)
 }

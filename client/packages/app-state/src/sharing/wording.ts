@@ -6,7 +6,7 @@ import { personLabel } from "./theirRow.ts";
 
 export { personLabel };
 
-export const kindWord = (kind?: string): string => (kind === "canvas" ? "note" : kind === "upload" ? "upload" : "artifact");
+const kindWord = (kind?: string): string => (kind === "canvas" ? "note" : kind === "upload" ? "upload" : "artifact");
 
 const COPY_STATES: Record<string, string> = {
   public: "Public",
@@ -79,14 +79,13 @@ export function publishRequestLine(r: PublishRequest): string {
 }
 
 /** The line under an agent's reason for a publish or send request: nothing checks it. */
-export const agentReasonNote = "The agent's own words, not checked. Make sure they fit what you asked it to do.";
+export const agentReasonNote = "Written by the agent, not verified. Check it fits what you asked for.";
 
 /** The toast after you answer an agent's publish or send request. */
 export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny"): string {
-  const who = agentLabel(r.agent);
-  const send = r.dest !== "host";
-  if (decision === "deny") return `Not ${send ? "sent" : "published"}. ${who} is told no`;
-  return send ? `Allowed. Sent to ${r.to ?? "them"} as from you` : `Allowed. Published to ${r.host ?? "the other source"}`;
+  const send = r.dest === "person" || (!!r.to && !r.host);
+  if (decision === "deny") return `Not ${send ? "sent" : "published"}.`;
+  return send ? `Sent to ${r.to ?? "them"} in your name` : `Published on ${r.host ?? "the other source"}`;
 }
 
 /** From when an agent that waits is told a no: the server's sharingdomain.UndoWindow. The apps offer Undo for as long. */
@@ -119,12 +118,12 @@ export function removeHostAsk(name: string, copies: number, here: string): { tit
 
 /** What Unpublish does when its source is not connected any more: the page itself has to be removed where it is. */
 export function goneAsk(name: string): string {
-  return `${name} is not connected any more, so the page stays public. Open its address signed in to ${name}, press Remove this page, then unpublish it here.`;
+  return `${name} is disconnected, so the page is still public. Open its link signed in to ${name}, unpublish it there, then remove it here.`;
 }
 
 /** What removing one copy from a source (by its name) asks, wherever copies are listed: the original may be deleted already. */
 export function removeCopyAsk(c: SentCopy, source: string, disconnected = false): string {
   if (c.audience !== "public") return `Take “${c.title}” back from ${c.to || "them"}? They may have seen it.`;
   if (disconnected) return goneAsk(source);
-  return `Unpublish “${c.title}” from ${source}? The address stops working. People who already opened it may have kept what they saw.`;
+  return `Unpublish “${c.title}” from ${source}? The link stops working. People who opened it may have saved it.`;
 }

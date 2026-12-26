@@ -1,3 +1,4 @@
+import { renderTrace } from "../../test/renderTrace";
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as ReactNative from "react-native";
 import { Dimensions, Linking, Platform } from "react-native";
@@ -171,7 +172,7 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
   it("shows a comment just written on an open picture, without drawing the post again", async () => {
-    const p = { ...setup(), comments: { postId: "p1", write: true, hint: false, counts: {} } };
+    const p = { ...setup(), comments: { postId: "p1", write: true, counts: {} } };
     const { rerender } = await render(<PostWebView {...p} />);
     await frames();
     await send({ type: "ready" });
@@ -420,6 +421,33 @@ describe("PostWebView", () => {
     choices: [],
     buttons: [],
   };
+  it("does not resend unchanged decorations on a live update, but restores them on reload", async () => {
+    const p = setup();
+    const trace = renderTrace("PostWebView", () => mockInject.mock.calls.map(([js]) => String(js).split("__cz.")[1]!.split("(")[0]!));
+    const page = (look: "light" | "dark") =>
+      trace.wrap(
+        <AppearanceContext.Provider value={look}>
+          <PostWebView
+            {...p}
+            posts={[...POSTS]}
+            markers={{ p1: [...MARKERS.p1!] }}
+            questions={[{ ...question }]}
+            comments={{ postId: "p1", write: true, counts: {} }}
+          />
+        </AppearanceContext.Provider>,
+      );
+    const { rerender } = await render(page("light"));
+    await frames();
+    await send({ type: "ready" });
+    trace.step("open viewer", 3, ["screen", "leaveFullScreen", "comments", "render", "markers", "cancelPick", "questions"]);
+    await rerender(page("light"));
+    trace.step("live echo", 1);
+    await rerender(page("dark"));
+    trace.step("dark", 1, ["look"]);
+    await send({ type: "ready" });
+    trace.step("reload", 1, ["look", "screen", "comments", "render", "markers", "cancelPick", "questions"]);
+  });
+
   it("gives the page the questions after the post they belong to, and again only when they change", async () => {
     const props = { ...setup(), questions: [question], onUnplaced: jest.fn(), onQuestion: jest.fn() };
     const { rerender } = await render(<PostWebView {...props} />);
@@ -428,11 +456,11 @@ describe("PostWebView", () => {
     const calls = () => mockInject.mock.calls.map((c) => c[0]);
     const drawn = calls().indexOf(jsCall("render", POSTS));
     expect(drawn).toBeGreaterThanOrEqual(0);
-    expect(calls().indexOf(jsCall("questions", "p1", [question]))).toBeGreaterThan(drawn);
+    expect(calls().indexOf(jsCall("questions", "p1", [question], {}))).toBeGreaterThan(drawn);
     await rerender(<PostWebView {...props} />);
     expect(calls().filter((c) => String(c).includes(".questions("))).toHaveLength(1);
     await rerender(<PostWebView {...props} questions={[]} />);
-    expect(mockInject).toHaveBeenLastCalledWith(jsCall("questions", "p1", []));
+    expect(mockInject).toHaveBeenLastCalledWith(jsCall("questions", "p1", [], {}));
     await send({ type: "unplaced", postId: "p1", ids: ["q1"] });
     await send({ type: "unplaced", postId: "p0", ids: [] });
     expect(props.onUnplaced.mock.calls).toEqual([[["q1"]]]);

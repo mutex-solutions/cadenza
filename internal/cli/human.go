@@ -59,7 +59,8 @@ func human(w io.Writer, v any) error {
 	}
 	rest := map[string]any{}
 	for k, v := range m {
-		if !shownInHeadline(m, k) && k != "next" {
+		_, nextStep := v.(string)
+		if !shownInHeadline(m, k) && (k != "next" || !nextStep) {
 			rest[k] = v
 		}
 	}

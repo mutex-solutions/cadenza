@@ -1,6 +1,6 @@
 import { renderBlock } from "./blocks/renderBlock.ts";
 import { commentButtons } from "./comment-buttons.ts";
-import { h } from "./dom.ts";
+import { h, viewerNote } from "./dom.ts";
 import { strip } from "./strip.ts";
 import { plainFile } from "./media.ts";
 import { PostOpener } from "./opener.ts";
@@ -28,7 +28,7 @@ function drawAttachment(ctx: Ctx, att: AttachmentView, paged?: PagedSection[]): 
   }
   const view = att.data;
   if (!isView(view)) {
-    section.append(h(d, "p", { class: "cz-unavailable", text: "This attachment can't be shown." }));
+    section.append(viewerNote(d, "This attachment can't be shown.", "cz-unavailable"));
     return section;
   }
   section.dataset.template = view.template;
@@ -71,7 +71,7 @@ function navBar(doc: Document) {
   const prev = h(doc, "button", { text: "‹", attrs: { type: "button", "aria-label": "Previous attachment" } });
   const next = h(doc, "button", { text: "›", attrs: { type: "button", "aria-label": "Next attachment" } });
   const counter = h(doc, "span", { class: "cz-counter", attrs: { "aria-live": "polite" } });
-  const nav = h(doc, "div", { class: "cz-nav" }, prev, counter, next);
+  const nav = h(doc, "div", { class: "cz-nav", attrs: { lang: "en" } }, prev, counter, next);
   return { nav, prev, next, counter };
 }
 
@@ -106,7 +106,8 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   const markers = new MarkerLayer(doc, root, sections, opts.onMarkerClick, buttons);
   return {
     element: root,
-    placeAfter: (attachment, block) => placeAfter(doc, sections, attachment, block),
+    placeAfter: (attachment, block, page) => placeAfter(doc, sections, attachment, block, page),
+    countQuestions: (counts) => paged[0]?.countQuestions(counts),
     pickSpot: () => picker.pick(),
     cancelPick: () => picker.cancel(),
     setMarkers(list) {

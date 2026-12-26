@@ -123,7 +123,7 @@ func (s *Service) txWithFiles(ctx context.Context, x Reach, refs []media.FileRef
 				if err := keepFiles(ctx, r, x.caller, refs); err != nil {
 					return err
 				}
-				return countUse(ctx, r, x, MemberUse{Bytes: m.bytes}, s.clock.Now())
+				return s.countUse(ctx, r, x, MemberUse{Bytes: m.bytes}, s.clock.Now())
 			})
 		})
 	})

@@ -1,0 +1,121 @@
+package account
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// NewInviteLink reserves places under the same lock and daily limit as email invites.
+func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web string, in InviteLinkInput) (InviteLinkOutput, error) {
+	if !s.Public() {
+		return InviteLinkOutput{}, kernel.Conflict("Local mode has no other accounts")
+	}
+	if in.People == 0 {
+		in.People = 1
+	}
+	if in.Days == 0 {
+		in.Days = 7
+	}
+	if in.People < 1 || !slices.Contains([]int{1, 7, 30}, in.Days) {
+		return InviteLinkOutput{}, kernel.Invalid("choose at least one person and 1, 7 or 30 days")
+	}
+	token := kernel.NewSecret("cz_join_")
+	now := s.d.Clock.Now()
+	link := InviteLink{ID: kernel.NewID("il"), InvitedBy: string(actor), People: int64(in.People), ExpiresAt: kernel.Millis(now.Add(time.Duration(in.Days) * 24 * time.Hour))}
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.LockOwner(ctx, actor); err != nil {
+			return err
+		}
+		by, err := r.GetAccount(ctx, actor)
+		if err != nil {
+			return err
+		}
+		if !by.Admin() || by.Suspended() {
+			return kernel.Forbidden("only admins can make invite links")
+		}
+		n, err := r.CountInvitesSince(ctx, actor, now.Add(-24*time.Hour))
+		if err != nil {
+			return err
+		}
+		if link.People > int64(s.d.Config.InvitesPerDay)-n {
+			return kernel.Forbidden("this link would exceed your limit of %d invites a day", s.d.Config.InvitesPerDay).WithFix("invite fewer people or try again tomorrow")
+		}
+		if err := r.CreateInviteLink(ctx, link, kernel.HashSecret(token), now); err != nil {
+			return err
+		}
+		return s.log(ctx, r, actor, "invite-link", link.ID, RoleMember)
+	})
+	if err != nil {
+		return InviteLinkOutput{}, err
+	}
+	return InviteLinkOutput{ID: link.ID, Link: strings.TrimRight(web, "/") + "/signin/email#token=" + token}, nil
+}
+
+// Resolve current labels rather than keeping a copy of a deleted member’s name.
+func (s *Service) inviteLinks(ctx context.Context, names map[kernel.OwnerID]string) ([]InviteLink, error) {
+	if !s.Public() {
+		return []InviteLink{}, nil
+	}
+	links, err := s.d.Store.InviteLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := kernel.Millis(s.d.Clock.Now())
+	for i := range links {
+		l := &links[i]
+		l.InvitedBy = names[kernel.OwnerID(l.InvitedBy)]
+		l.Ended = l.Ended || l.Used >= l.People || l.ExpiresAt <= now
+		for j, id := range l.Joined {
+			l.Joined[j] = names[kernel.OwnerID(id)]
+		}
+	}
+	return links, nil
+}
+
+// EndInviteLink keeps the history but closes all remaining places.
+func (s *Service) EndInviteLink(ctx context.Context, actor kernel.OwnerID, id string) error {
+	if !s.Public() {
+		return kernel.Conflict("Local mode has no other accounts")
+	}
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.EndInviteLink(ctx, id); err != nil {
+			return err
+		}
+		return s.log(ctx, r, actor, "invite-link-end", id, "")
+	})
+}
+
+type accountCreator interface {
+	CreateAccount(ctx context.Context, a *Account) error
+	GetAccountByEmail(ctx context.Context, email string) (*Account, error)
+}
+
+// JoinRepo is the part of a sign-in transaction needed to claim a place.
+type JoinRepo interface {
+	accountCreator
+	UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error
+}
+
+// JoinByLink creates only a fresh member, never a verified address. A refused
+// claim rolls back the account along with the rest of the sign-in.
+func (s *Service) JoinByLink(ctx context.Context, r JoinRepo, token, name string) (kernel.OwnerID, error) {
+	if !s.Public() {
+		return "", kernel.Conflict("Local mode has no other accounts")
+	}
+	name = kernel.CleanName(name)
+	if name == "" {
+		return "", kernel.Invalid("enter your name")
+	}
+	a, err := s.create(ctx, r, NewAccount{Name: name, Role: RoleMember}, false)
+	if err != nil {
+		return "", err
+	}
+	return a.ID, r.UseInviteLink(ctx, kernel.HashSecret(token), a.ID, s.d.Clock.Now())
+}
+
+// LinkJoined counts a committed sign-in with the other invitation metrics.
+func (s *Service) LinkJoined() { s.invited.Add(1) }

@@ -4,7 +4,7 @@ import { makeServices, press, renderWith } from "../../app/test/helpers.tsx";
 import { CopyControls } from "./CopyControls.tsx";
 import { sent } from "./fixtures.ts";
 
-const words = { status: "", where: "on Mutex", removeAsk: "Unpublish this from Mutex? The address stops working." };
+const words = { status: "", where: "on Mutex", removeAsk: "Unpublish this from Mutex? The link stops working." };
 
 describe("CopyControls", () => {
   it("says a canvas's copy waits ten quiet minutes, and Update now sends at once", async () => {
@@ -37,7 +37,7 @@ describe("CopyControls", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
-    expect(screen.getByText("Unpublish this from Mutex? The address stops working.")).toBeTruthy();
+    expect(screen.getByText("Unpublish this from Mutex? The link stops working.")).toBeTruthy();
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
@@ -159,5 +159,5 @@ it("can't remove a copy while it is being shared again", async () => {
 
 it("warns before resuming a paused copy", () => {
   renderWith(<CopyControls copy={sent({ sync_paused: true })} words={words} onChanged={() => {}} />, makeServices({}).services);
-  expect(screen.getByText(/what they write appears there/i)).toBeTruthy();
+  expect(screen.getByText(/their edits go there too/i)).toBeTruthy();
 });

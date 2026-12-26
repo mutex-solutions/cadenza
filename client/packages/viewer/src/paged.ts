@@ -9,6 +9,7 @@ import type { Ctx, PageButton, PagedView, PagePlace, PostViewer, View } from "./
 export class PagedSection {
   private view: PagedView | null = null;
   private gone = false;
+  private counts: Record<string, number> = {};
   /** A place asked for before the pages were there. */
   private wanted: PagePlace | undefined;
 
@@ -18,7 +19,7 @@ export class PagedSection {
     private readonly data: View,
   ) {
     const host = ctx.opts.pages ?? {};
-    const note = h(ctx.doc, "p", { class: "cz-loading", text: "Loading…", attrs: { role: "status" } });
+    const note = h(ctx.doc, "p", { class: "cz-loading", text: "Loading…", attrs: { lang: "en", role: "status" } });
     section.classList.add("cz-paging");
     section.prepend(note);
     const done = () => {
@@ -29,6 +30,7 @@ export class PagedSection {
       if (this.gone) return;
       try {
         this.view = m.openPages({ doc: ctx.doc, section, view: data, host: { ...host, at: this.wanted ?? host.at } });
+        this.view.countQuestions(this.counts);
       } catch {
         // The list stays.
       }
@@ -38,6 +40,11 @@ export class PagedSection {
       this.gone = true;
       this.view?.destroy();
     });
+  }
+
+  countQuestions(counts: Record<string, number>): void {
+    this.counts = counts;
+    this.view?.countQuestions(counts);
   }
 
   /** Whether this attachment draws `part`. */
@@ -88,6 +95,8 @@ export function pageMoves(
     pressPage: (what) => paged[0]?.press(what),
     showSpot(spot, how) {
       const at = sections.findIndex((x) => Number(x.dataset.index) === spot.attachment);
+      const { page } = spot;
+      if (page && paged.some((p) => p.open({ page }, how))) return;
       const pages = paged.find((p) => p.has(spot.block));
       if (!(spot.block && pages?.reveal(spot.block, how)) && at >= 0) show(at);
     },

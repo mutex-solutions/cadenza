@@ -153,8 +153,15 @@ func PersonRole(accountRole string) Role {
 	return RoleMember
 }
 
+// PersonDetails is the display information read alongside a person's role.
+// It describes that request only, never the state for a later change.
+type PersonDetails struct {
+	Name, Email, PendingEmail string
+}
+
 // Principal is an authenticated caller.
 type Principal struct {
+	Details     *PersonDetails `json:"-"`
 	Role        Role
 	Owner       kernel.OwnerID
 	MachineID   string // machine and session

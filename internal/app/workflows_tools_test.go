@@ -10,6 +10,17 @@ import (
 	"testing"
 )
 
+func TestNightlyBenchRunsBothChecksEvenIfOneFails(t *testing.T) {
+	job := workflowJobs(t, "bench.yml")["full"]
+	before, after, found := strings.Cut(job, "- name: MCP calls and held waits\n")
+	if !found || !strings.Contains(before, "cadenza-bench run -tier full") {
+		t.Fatal("the full run must not depend on the MCP checks passing")
+	}
+	step, _, _ := strings.Cut(after, "\n      - ")
+	requireAll(t, "nightly MCP", step, "if: ${{ !cancelled() && steps.size.outcome == 'success' }}",
+		"TestMCPExchange", "cadenza-bench mcp -engine both")
+}
+
 // TestToolsAreLocked checks each tool it finds. The workflow must also use
 // that copy, and neither directory may silently drop out of the check.
 func TestWorkflowsUseTheLockedTools(t *testing.T) {

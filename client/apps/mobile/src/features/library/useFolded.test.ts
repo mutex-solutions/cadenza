@@ -18,6 +18,16 @@ function memory(initial: Record<string, string> = {}, broken = false): SecureSto
 }
 
 describe("FoldStore", () => {
+  it("does not wake the library when no groups were folded", async () => {
+    const store = new FoldStore(memory());
+    const changed = vi.fn();
+    store.subscribe(changed);
+    await store.load();
+    expect(changed).not.toHaveBeenCalled();
+    await store.toggle("one");
+    await store.toggle("one");
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
   it("keeps what you folded for the next start, and opens it on a second tap", async () => {
     const store = memory();
     const first = new FoldStore(store);

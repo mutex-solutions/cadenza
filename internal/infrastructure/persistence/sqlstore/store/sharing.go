@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
-	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -32,14 +31,19 @@ func flag(b bool) int64 {
 	return 0
 }
 
-func toHost(h db.ShareHost) sharingdomain.Host {
-	return sharingdomain.Host{ID: h.ID, Owner: kernel.OwnerID(h.OwnerID), Name: h.Name, URL: h.Url, Key: h.HostKey,
-		AgentsMayPublish: h.AgentsMayPublish != 0, Publishes: h.Publishes != 0, PublishNotice: h.PublishNotice != 0, CreatedAt: tm(h.CreatedAt)}
+func (r *repo) openHost(h db.ShareHost) (*sharingdomain.Host, error) {
+	var err error
+	h.HostKey, err = r.vault.Open("share_hosts:"+h.ID, h.HostKey)
+	if err != nil {
+		return nil, err
+	}
+	return &sharingdomain.Host{ID: h.ID, Owner: kernel.OwnerID(h.OwnerID), Name: h.Name, URL: h.Url, Key: h.HostKey,
+		AgentsMayPublish: h.AgentsMayPublish != 0, Publishes: h.Publishes != 0, PublishNotice: h.PublishNotice != 0, CreatedAt: tm(h.CreatedAt)}, nil
 }
 
 func (r *repo) CreateShareHost(ctx context.Context, h *sharingdomain.Host) error {
 	return wrap(r.q.CreateShareHost(ctx, db.CreateShareHostParams{ID: h.ID, OwnerID: string(h.Owner), Name: h.Name, Url: h.URL,
-		HostKey: h.Key, AgentsMayPublish: flag(h.AgentsMayPublish), Publishes: flag(h.Publishes), CreatedAt: ms(h.CreatedAt)}), "add share host")
+		HostKey: r.vault.Seal("share_hosts:"+h.ID, h.Key), AgentsMayPublish: flag(h.AgentsMayPublish), Publishes: flag(h.Publishes), CreatedAt: ms(h.CreatedAt)}), "add share host")
 }
 
 func (r *repo) GetShareHost(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Host, error) {
@@ -47,12 +51,11 @@ func (r *repo) GetShareHost(ctx context.Context, owner kernel.OwnerID, id string
 	if err := notFound(err, "share host"); err != nil {
 		return nil, err
 	}
-	out := toHost(h)
-	return &out, nil
+	return r.openHost(h)
 }
 
 func (r *repo) UpdateShareHost(ctx context.Context, h *sharingdomain.Host) error {
-	return wrap(r.q.UpdateShareHost(ctx, db.UpdateShareHostParams{Name: h.Name, HostKey: h.Key, AgentsMayPublish: flag(h.AgentsMayPublish),
+	return wrap(r.q.UpdateShareHost(ctx, db.UpdateShareHostParams{Name: h.Name, HostKey: r.vault.Seal("share_hosts:"+h.ID, h.Key), AgentsMayPublish: flag(h.AgentsMayPublish),
 		Publishes: flag(h.Publishes), OwnerID: string(h.Owner), ID: h.ID}), "update share host")
 }
 
@@ -65,11 +68,7 @@ func (r *repo) ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]shar
 	if err != nil {
 		return nil, wrap(err, "list share hosts")
 	}
-	out := make([]sharingdomain.Host, 0, len(rows))
-	for _, h := range rows {
-		out = append(out, toHost(h))
-	}
-	return out, nil
+	return openRows(rows, r.openHost)
 }
 
 func toHostKey(k db.HostKey) sharingdomain.HostKey {
@@ -419,42 +418,4 @@ func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) 
 	}
 	pages, err := r.pagesFrom(ctx, person, sender)
 	return append(out, pages...), err
-}
-
-// ListShared reads on the read pool, outside any transaction.
-func (a sharingStore) ListShared(ctx context.Context, person, from kernel.OwnerID, after *sharing.SharedCursor, limit int) ([]sharing.Shared, error) {
-	query, args := sqlstore.SharedInboxSQL(a.s.dialect, string(person), string(from), after, limit)
-	return a.listShared(ctx, person, false, query, args)
-}
-
-// ListSharedPages reads on the read pool, outside any transaction.
-func (a sharingStore) ListSharedPages(ctx context.Context, person, from kernel.OwnerID, after *sharing.SharedCursor, limit int) ([]sharing.Shared, error) {
-	query, args := sqlstore.SharedPagesSQL(a.s.dialect, string(person), string(from), after, limit)
-	return a.listShared(ctx, person, true, query, args)
-}
-
-func (a sharingStore) listShared(ctx context.Context, person kernel.OwnerID, pages bool, query string, args []any) ([]sharing.Shared, error) {
-	rows, err := a.s.p.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, wrap(err, "list shared with you")
-	}
-	defer rows.Close()
-	var out []sharing.Shared
-	for rows.Next() {
-		var c db.Copy
-		rc := db.CopyRecipient{PersonID: string(person)}
-		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Slug, &c.Audience, &c.Content, &c.Origin, &c.SentBy, &c.KeyID, &c.CreatedAt, &c.UpdatedAt, &c.EndsAt, &c.OffAt,
-			&rc.State, &rc.PrevState, &rc.OpenedAt, &rc.Delivered, &rc.CreatedAt, &rc.UpdatedAt); err != nil {
-			return nil, wrap(err, "read shared with you")
-		}
-		rc.CopyID = c.ID
-		held, err := fromCopy(c)
-		if err != nil {
-			return nil, err
-		}
-		recipient := fromRecipient(rc)
-		recipient.Page = pages
-		out = append(out, sharing.Shared{Copy: held, Recipient: recipient})
-	}
-	return out, wrap(rows.Err(), "list shared with you")
 }

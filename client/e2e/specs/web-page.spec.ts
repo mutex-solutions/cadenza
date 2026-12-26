@@ -12,7 +12,7 @@ const sample = (name: string) => readFileSync(join(e2eDir, "src/ui/pages", `${na
 /** Where pictures go when CADENZA_SHOTS names a folder. */
 const SHOTS = process.env.CADENZA_SHOTS;
 
-async function open(app: App, page: Page, files: Record<string, string>): Promise<void> {
+async function open(app: App, page: Page, files: Record<string, string>, ask?: string): Promise<void> {
   const machine = app.agentMachine("s1");
   const paths = [];
   for (const [name, content] of Object.entries(files)) paths.push(await machine.file(sessions.s1, name, content));
@@ -23,6 +23,7 @@ async function open(app: App, page: Page, files: Record<string, string>): Promis
     "A web page",
     "--summary",
     "The **summary** of the post, as Markdown, above the page.",
+    ...(ask ? ["--ask", ask] : []),
     ...paths,
   ]);
   await page.goto(`/t/${thread}`);
@@ -177,3 +178,37 @@ if (SHOTS)
             });
           }
         });
+
+test("file arrows line up with the question bar and a lone question leaves room for the HTML heading", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(
+    app,
+    page,
+    { "plan.html": "<h1>Our plan</h1>", "cost.csv": "item,cost\nrail,12" },
+    JSON.stringify([{ text: "Keep this heading?", at: "file:1" }]),
+  );
+  const steps = page.locator(".cz-qbar-steps");
+  await expect(steps).toBeVisible();
+  expect.soft(await steps.evaluate((el) => el.parentElement!.clientWidth - el.clientWidth)).toBeLessThan(24);
+  const arrow = (await page.locator(".cz-nav button").first().boundingBox())!;
+  expect.soft(Math.min(arrow.width, arrow.height)).toBeGreaterThanOrEqual(44);
+  const row = page.locator(".cz-ask .cz-attach-row");
+  await row.waitFor();
+  expect.soft(await page.getByText(/Add to queue keeps/).count()).toBe(0);
+  const heading = page.frameLocator(".cz-page iframe").getByRole("heading", { name: "Our plan" });
+  await expect.soft(heading).toBeInViewport({ ratio: 1 });
+
+  // A plain recipient fits beside the icons on a wide card, but a long hint gets its own row on a phone.
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const recipient = page.locator(".cz-ask .cz-goes");
+  await recipient.waitFor();
+  const line = (await row.boundingBox())!;
+  const to = (await recipient.boundingBox())!;
+  expect.soft(to.y).toBeLessThan(line.y + line.height);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".cz-ask input[type=file]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("notes") });
+  const hint = page.getByText("Write a few words to go with the files.");
+  await hint.waitFor();
+  const clip = (await row.locator(".cz-clip").boundingBox())!;
+  expect.soft((await hint.boundingBox())!.y).toBeGreaterThanOrEqual(clip.y + clip.height);
+});
