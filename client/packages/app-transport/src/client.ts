@@ -292,6 +292,19 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
   return { valueFor, forget, heard, changed, sameSession };
 }
 
+/** What a call that worked gave back; undefined when the server had nothing to say. */
+async function readOutput<N extends EndpointName>(name: N, res: globalThis.Response): Promise<Output<N>> {
+  const text = await res.text().catch((err: unknown) => {
+    throw isAbort(err) ? err : noAnswer(name);
+  });
+  if (!text) return undefined as Output<N>;
+  try {
+    return JSON.parse(text) as Output<N>;
+  } catch {
+    throw answeredByAnother(name);
+  }
+}
+
 /** Looked up as it is called: a test may replace it. */
 const plainFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
 
@@ -363,17 +376,8 @@ export function createClient(opts: ClientOptions = {}): Client {
       }
       throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
     }
-    const text = await res.text().catch((err: unknown) => {
-      throw isAbort(err) ? err : noAnswer(name);
-    });
-    if (!text) return undefined as Output<N>;
-    let out: Output<N>;
-    try {
-      out = JSON.parse(text) as Output<N>;
-    } catch {
-      throw answeredByAnother(name);
-    }
-    if (name === "me" && o.same(true)) csrf.heard(out as { csrf?: string; owner_id?: string });
+    const out = await readOutput(name, res);
+    if (name === "me" && out && o.same(true)) csrf.heard(out as { csrf?: string; owner_id?: string });
     return out;
   }
 
