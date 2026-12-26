@@ -60,7 +60,7 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
    `main` does the fix go straight to the release branch.
 2. **Does it belong in a patch?** Before 1.0 a patch may hold fixes, features and database migrations
    (a migration keeps the number it has on `main`). A change to the phone app's native side needs a build of its
-   own: `expo.runtimeVersion` in `app.json` set to the patch's version, or CI refuses it (`cadenza-check patch`).
+   own: `expo.runtimeVersion` in `app.json` set to the patch's version, or CI refuses it (`cadenza-check patch`). It also refuses a new one when nothing native changed.
    Tell your human before you do that: phones then need the new build from the stores.
 3. **Pick it**, through a pull request so CI runs. `-x` keeps the link to the commit on `main`:
 
@@ -108,8 +108,8 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
    gh workflow run ota.yml --ref main -f ref=v0.3.5 -f platform=all -f message="Fix the reply sheet"
    ```
 
-   It has no test channel: every phone with this native side gets it. **Not while a store reviews the first build of
-   this line**, or the reviewer gets it too. A phone downloads it at one start and runs it from the next.
+   It has no test channel: every phone with this native side gets it, so first try the tag's test builds (TestFlight,
+   Play's internal track). **Not while a store reviews a build with this `runtimeVersion`**, or the reviewer gets it too. A phone downloads it at one start and runs it from the next.
 8. Copy the patch's changelog section to `main` with a pull request.
 
 ## Start a new minor
@@ -149,7 +149,7 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 | Release: a later job failed (images, signing, archives, publish, Homebrew, image tags) | `gh run rerun <id> --failed`. Until **Publish the release** passes, nobody sees anything. Never publish the draft by hand and never create a release for the tag: its files would have no signature |
 | Release: "already has a public release" | Somebody made a release for the tag by hand. Ask your human, delete that release, keep the tag, then `gh run rerun <id> --failed` |
 | Release passed, but no test builds or APK | They start only when the whole Release run is green, and only for the newest line. Look at the runs of `android-release.yml`, `android-firebase.yml`, `android-play.yml`, `ios-testflight.yml` on `main` |
-| CI: `cadenza-check patch` fails | The native side changed under the old `runtimeVersion`. Take that part out, or set `runtimeVersion` to the patch's version (a new build) |
+| CI: `cadenza-check patch` fails | It names what changed in the native side: take that out, or set `runtimeVersion` to the patch's version (a new build). Or nothing native changed and `runtimeVersion` is new: set it back to the one it names |
 | An update broke the app | See below |
 | The hosted server is bad | `docs/maintainers/deploying-hosted.md` |
 

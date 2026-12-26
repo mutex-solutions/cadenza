@@ -215,7 +215,8 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   that passes closes; a night without a free runner starts again, up to three times. A release needs a run that
   passed on the tagged commit.
 - **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
-  `cadenza-check patch`: a patch release changes the phone app's native side only as a build of its own.
+  `cadenza-check patch`: a patch release is a native build of its own when the phone app's native side changed, and only
+  then ([RELEASING.md](RELEASING.md)).
 - **Several agents at once** (`scripts/e2e-together.sh`) runs nightly on main and on demand, and reports a failed night
   the same way.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API

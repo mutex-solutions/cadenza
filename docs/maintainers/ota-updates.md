@@ -98,10 +98,15 @@ is needed for:
   with native code;
 - anything in `app.json` or `app.config.js` that ends up in the native projects: permissions, plugins, icons,
   splash, the scheme, linked domains, `expo-font` fonts, the update settings themselves;
-- the files under `modules/` or `plugins/`;
+- the native code under `modules/`, and a change under `plugins/` that changes the generated projects, also when it is only
+  a flag for a compiler;
 - a change of `expo.runtimeVersion` (the new builds get only updates published for it).
 
-`cadenza-check patch` refuses these in a pull request to a release branch whose first release is out.
+`cadenza-check patch` refuses these in a pull request to a release branch whose first release is out, and a new
+`expo.runtimeVersion` when there is none of them. It runs `client/apps/mobile/scripts/native-side.mjs` for both sides:
+`expo prebuild` generates the official app's native projects, and `@expo/fingerprint` lists the native packages and
+modules linked into them. Not in it: the versions of Xcode, the Android tools and CocoaPods, and what the store workflows
+do after `expo prebuild`.
 
 An update that needs native code the build lacks crashes on start. expo-updates tries to fall back to the
 previous bundle, but do not rely on it: roll back at once.

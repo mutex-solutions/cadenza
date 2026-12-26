@@ -28,14 +28,18 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 
 **A patch release** before 1.0 may hold new features and database migrations as well as fixes. Migrations stay
 numbered in one row: a server refuses to start with two of one number, so a migration reaches a release branch with the
-number it has on `main`. Once the line's first release is out, CI refuses one thing in a pull request to its branch
-(`cadenza-check patch`):
+number it has on `main`. Once the line's first release is out, CI checks `expo.runtimeVersion`
+(`client/apps/mobile/app.json`) in a pull request to its branch (`cadenza-check patch`):
 
-- **no change to the phone app's native side under the old `expo.runtimeVersion`**
-  (`client/apps/mobile/app.json`). Releases that share a runtime version send their fixes to phones over the air,
-  which can replace only JavaScript. A patch that changes the native side sets `expo.runtimeVersion` to its own
-  version: it is a new build, phones get it from the stores or as an APK, and phones with the older build take none
-  of its updates.
+- **When the phone app's native side changed, the patch sets `expo.runtimeVersion` to its own version.** Releases that
+  share a runtime version send their fixes to phones over the air, which can replace only JavaScript. Such a patch is a
+  new build: phones get it from the stores or as an APK, and phones with the older build take none of its updates.
+- **When it did not change, the patch keeps the old one**, or phones would wait for the stores for no reason.
+
+The check looks at what the official app is built from, not at which files changed: it generates the native projects of
+this commit and of the release named by `expo.runtimeVersion`, and compares them and the native packages in them. The
+development app's settings and pictures, and pictures that only JavaScript loads, don't count. Run it before you choose
+the number (it compares commits, so commit first): `go run ./cmd/cadenza-check patch`. It takes a few minutes.
 
 ## Start a new minor
 
@@ -58,7 +62,8 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
 ## Cut a release
 
 1. On the release branch, with a pull request: set `expo.version` in `client/apps/mobile/app.json` to the release, leave
-   `expo.runtimeVersion` as it is, and give the release its section in `CHANGELOG.md`.
+   `expo.runtimeVersion` as it is unless `cadenza-check patch` asks for a new one, and give the release its section in
+   `CHANGELOG.md`.
 
 2. Validate locally:
 
@@ -86,7 +91,15 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
    git push origin vX.Y.Z
    ```
 
-5. Send the update to phones when the app changed: [Phone app updates](#phone-app-updates-ota).
+5. When the phone app changed and `expo.runtimeVersion` is one the stores have, send the update to phones, in this order:
+
+   1. The tag makes the test builds: TestFlight, and Google Play's internal track once its key is set
+      ([android-play-setup.md](docs/maintainers/android-play-setup.md), step 5). Wait for them.
+   2. Try the app there. This is where a release is tried: updates have no channel for testers.
+   3. Make sure that no store is reviewing a build with that `expo.runtimeVersion`: the reviewer would get the update, too.
+   4. Run **Phone app update (OTA)** with the tag, for both platforms: [Phone app updates](#phone-app-updates-ota).
+
+   A release with a new `expo.runtimeVersion` is submitted to the stores by hand instead.
 
 `.github/workflows/release.yml` then:
 
@@ -275,7 +288,7 @@ next minor: TestFlight hides a build whose version is below one testers already 
 
 ## Phone app updates (OTA)
 
-A patch release reaches the phones that have a store build of its minor without a store release. It never happens by
+A patch release reaches the phones that have a store build with its `expo.runtimeVersion` without a store release. It never happens by
 itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only
 `main` may use), giving the release's tag:
 
@@ -283,8 +296,8 @@ itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in 
 gh workflow run ota.yml --ref main -f ref=vX.Y.Z -f platform=all -f message="What it fixes"
 ```
 
-The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews the first
-build of the line, or the reviewer gets it too. Native changes need a store build, so they wait for the next minor. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
+The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews a
+build with that `runtimeVersion`, or the reviewer gets it too. Native changes need a store build: a release that has some sets a `runtimeVersion` of its own. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
 
 ## Homebrew tap
