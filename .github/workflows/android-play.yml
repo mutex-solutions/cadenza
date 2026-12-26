@@ -4,9 +4,9 @@ name: Android to Google Play
 # track. Runs after the Release workflow succeeds for a version tag of the newest
 # line (internal track) or by hand (pick the track); a rejected tag never distributes.
 # Needs the secrets listed in docs/maintainers/android-play-setup.md; without them it
-# stops with a notice instead of failing.
+# stops with a warning instead of failing.
 # Packages from npm and Gradle run only in the build job, which can read no
-# secret; the upload key and Google Play's are each in a job of their own.
+# secret; the upload key and the sign-in to Google Play are each in a job of their own.
 on:
   workflow_run:
     workflows: ["Release"]
@@ -71,9 +71,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      # By hand it also builds without Play's key: Google takes the first bundle only in Play Console.
-      HAS_SECRETS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' && (secrets.PLAY_SERVICE_ACCOUNT_JSON != '' || github.event_name == 'workflow_dispatch') }}
-      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      # By hand it also builds without a sign-in to Play: Google takes the first bundle only in Play Console.
+      HAS_SECRETS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' && (secrets.GCP_SERVICE_ACCOUNT != '' || github.event_name == 'workflow_dispatch') }}
+      HAS_PLAY: ${{ secrets.GCP_SERVICE_ACCOUNT != '' }}
       HAS_GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON != '' }}
       RELEASE_TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
     outputs:
@@ -86,7 +86,7 @@ jobs:
     steps:
       - name: Check the Play secrets are set
         if: env.HAS_SECRETS != 'true'
-        run: echo "::notice::Google Play secrets are not set; skipping. See docs/maintainers/android-play-setup.md."
+        run: echo "::warning::Nothing goes to Google Play, its secrets are not set. See docs/maintainers/android-play-setup.md."
 
       - name: Check out the default branch for the tag check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -240,6 +240,9 @@ jobs:
     environment: distribution
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write  # signs in to Google without a stored key
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -258,10 +261,16 @@ jobs:
         env:
           BUNDLE_FROZEN: "true"  # exactly Gemfile.lock
         run: bundle install
+      - name: Authenticate to Google Cloud
+        id: google-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
       - name: Upload to Google Play
         working-directory: client/apps/mobile
         env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.google-auth.outputs.credentials_file_path }}
           BUNDLE_FROZEN: "true"
           PLAY_TRACK: ${{ inputs.track || 'internal' }}
           PLAY_RELEASE_STATUS: ${{ inputs.release_status || 'completed' }}
