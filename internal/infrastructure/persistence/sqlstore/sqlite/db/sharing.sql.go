@@ -70,6 +70,24 @@ func (q *Queries) AddOldHandle(ctx context.Context, arg AddOldHandleParams) erro
 	return err
 }
 
+const askedCopyInvite = `-- name: AskedCopyInvite :one
+SELECT COUNT(*) FROM share_invites
+WHERE copy_id = ?1 AND email = ?2 AND email_only = 1 AND created_at > ?3
+`
+
+type AskedCopyInviteParams struct {
+	CopyID string
+	Email  string
+	After  int64
+}
+
+func (q *Queries) AskedCopyInvite(ctx context.Context, arg AskedCopyInviteParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, askedCopyInvite, arg.CopyID, arg.Email, arg.After)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const cancelShareInvites = `-- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = ?1 WHERE email = ?2 AND claimed_at IS NULL AND expires_at > ?1
 `
@@ -171,7 +189,7 @@ func (q *Queries) CountHandlesLike(ctx context.Context, arg CountHandlesLikePara
 
 const countPageInvitesSince = `-- name: CountPageInvitesSince :one
 SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
-WHERE i.sender_id = ?1 AND i.created_at >= ?2 AND c.audience = 'public'
+WHERE i.sender_id = ?1 AND i.created_at >= ?2 AND i.email_only = 1 AND c.audience = 'public'
 `
 
 type CountPageInvitesSinceParams struct {
@@ -204,6 +222,7 @@ func (q *Queries) CountPersonCopiesSince(ctx context.Context, arg CountPersonCop
 
 const countShareInvitesSince = `-- name: CountShareInvitesSince :one
 SELECT COUNT(*) FROM share_invites WHERE sender_id = ?1 AND created_at >= ?2
+  AND (email_only = 1 OR expires_at > created_at)
 `
 
 type CountShareInvitesSinceParams struct {
@@ -211,6 +230,7 @@ type CountShareInvitesSinceParams struct {
 	Since    int64
 }
 
+// Without the rows that only hold the stop link of an email to an account.
 func (q *Queries) CountShareInvitesSince(ctx context.Context, arg CountShareInvitesSinceParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countShareInvitesSince, arg.SenderID, arg.Since)
 	var count int64
@@ -219,8 +239,7 @@ func (q *Queries) CountShareInvitesSince(ctx context.Context, arg CountShareInvi
 }
 
 const countToldSince = `-- name: CountToldSince :one
-SELECT COUNT(*) FROM shared_pages p WHERE p.from_id = ?1 AND p.created_at >= ?2
-  AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = p.copy_id AND i.claimed_at = p.created_at)
+SELECT COUNT(*) FROM shared_pages WHERE from_id = ?1 AND told_at >= ?2 AND told_at > 0
 `
 
 type CountToldSinceParams struct {
@@ -228,7 +247,7 @@ type CountToldSinceParams struct {
 	Since  int64
 }
 
-// Without the pages an invite brought: CountPageInvitesSince has those.
+// By handle: CountPageInvitesSince has the email addresses.
 func (q *Queries) CountToldSince(ctx context.Context, arg CountToldSinceParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countToldSince, arg.FromID, arg.Since)
 	var count int64
@@ -714,7 +733,7 @@ func (q *Queries) GetCopyBySlug(ctx context.Context, slug string) (Copy, error) 
 }
 
 const getPageReader = `-- name: GetPageReader :one
-SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at FROM shared_pages WHERE copy_id = ?1 AND person_id = ?2
+SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = ?1 AND person_id = ?2
 `
 
 type GetPageReaderParams struct {
@@ -733,6 +752,7 @@ func (q *Queries) GetPageReader(ctx context.Context, arg GetPageReaderParams) (S
 		&i.PrevState,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ToldAt,
 	)
 	return i, err
 }
@@ -1480,7 +1500,7 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 }
 
 const listPageReaders = `-- name: ListPageReaders :many
-SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at FROM shared_pages WHERE copy_id = ?1 ORDER BY person_id
+SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = ?1 ORDER BY person_id
 `
 
 func (q *Queries) ListPageReaders(ctx context.Context, copyID string) ([]SharedPage, error) {
@@ -1500,6 +1520,7 @@ func (q *Queries) ListPageReaders(ctx context.Context, copyID string) ([]SharedP
 			&i.PrevState,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ToldAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1515,7 +1536,7 @@ func (q *Queries) ListPageReaders(ctx context.Context, copyID string) ([]SharedP
 }
 
 const listPagesFrom = `-- name: ListPagesFrom :many
-SELECT r.copy_id, r.person_id, r.from_id, r.state, r.prev_state, r.created_at, r.updated_at FROM shared_pages r JOIN copies c ON c.id = r.copy_id
+SELECT r.copy_id, r.person_id, r.from_id, r.state, r.prev_state, r.created_at, r.updated_at, r.told_at FROM shared_pages r JOIN copies c ON c.id = r.copy_id
 WHERE r.person_id = ?1 AND r.from_id = ?2 AND c.removed_at IS NULL ORDER BY r.created_at, r.copy_id
 `
 
@@ -1542,6 +1563,7 @@ func (q *Queries) ListPagesFrom(ctx context.Context, arg ListPagesFromParams) ([
 			&i.PrevState,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ToldAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1596,7 +1618,7 @@ func (q *Queries) ListReached(ctx context.Context, ownerID string) ([]CopyRecipi
 }
 
 const listReadersOf = `-- name: ListReadersOf :many
-SELECT r.copy_id, r.person_id, r.from_id, r.state, r.prev_state, r.created_at, r.updated_at FROM shared_pages r JOIN copies c ON c.id = r.copy_id
+SELECT r.copy_id, r.person_id, r.from_id, r.state, r.prev_state, r.created_at, r.updated_at, r.told_at FROM shared_pages r JOIN copies c ON c.id = r.copy_id
 WHERE r.from_id = ?1 AND c.removed_at IS NULL ORDER BY r.copy_id, r.person_id
 `
 
@@ -1618,6 +1640,7 @@ func (q *Queries) ListReadersOf(ctx context.Context, fromID string) ([]SharedPag
 			&i.PrevState,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ToldAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2014,22 +2037,6 @@ func (q *Queries) OpenCopyInviteTo(ctx context.Context, arg OpenCopyInviteToPara
 	return count, err
 }
 
-const openShareInviteFor = `-- name: OpenShareInviteFor :one
-SELECT COUNT(*) FROM share_invites WHERE copy_id = ?1 AND claimed_at IS NULL AND expires_at > ?2
-`
-
-type OpenShareInviteForParams struct {
-	CopyID string
-	Now    int64
-}
-
-func (q *Queries) OpenShareInviteFor(ctx context.Context, arg OpenShareInviteForParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, openShareInviteFor, arg.CopyID, arg.Now)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const openShareInviteTo = `-- name: OpenShareInviteTo :one
 SELECT COUNT(*) FROM share_invites WHERE email = ?1 AND claimed_at IS NULL AND expires_at > ?2
 `
@@ -2282,7 +2289,7 @@ type SavePageReaderParams struct {
 	UpdatedAt int64
 }
 
-// Told again, created_at stays: only the first time counts (CountToldSince).
+// Told again, created_at and told_at stay.
 func (q *Queries) SavePageReader(ctx context.Context, arg SavePageReaderParams) error {
 	_, err := q.db.ExecContext(ctx, savePageReader,
 		arg.CopyID,
@@ -2555,6 +2562,21 @@ func (q *Queries) SyncAgentLink(ctx context.Context, arg SyncAgentLinkParams) (i
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const tellByHandle = `-- name: TellByHandle :exec
+UPDATE shared_pages SET told_at = ?1 WHERE copy_id = ?2 AND person_id = ?3 AND told_at = 0
+`
+
+type TellByHandleParams struct {
+	ToldAt   int64
+	CopyID   string
+	PersonID string
+}
+
+func (q *Queries) TellByHandle(ctx context.Context, arg TellByHandleParams) error {
+	_, err := q.db.ExecContext(ctx, tellByHandle, arg.ToldAt, arg.CopyID, arg.PersonID)
+	return err
 }
 
 const touchHostKey = `-- name: TouchHostKey :exec

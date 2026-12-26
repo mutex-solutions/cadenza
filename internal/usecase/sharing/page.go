@@ -182,9 +182,8 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 			return err
 		}
 		if in.Renew != "" && slugIn(in.Renew) == c.Slug {
-			// A takedown is of an address: a new one would get around it.
-			if s.TakenDown(c) {
-				return errPageDown()
+			if err := s.checkMoves(c); err != nil {
+				return err
 			}
 			c.Slug = newSlug()
 		}
@@ -221,6 +220,23 @@ func timeOf(ms int64) time.Time {
 
 // slugIn is the last part of a copy's link.
 func slugIn(link string) string { return link[strings.LastIndexByte(link, '/')+1:] }
+
+// checkMoves refuses a new address for a page while it or one of its files is
+// taken down: a takedown is of an address and holds until it is answered.
+func (s *Service) checkMoves(c *Copy) error {
+	if s.TakenDown(c) {
+		return errPageDown()
+	}
+	for _, f := range copyFiles(c.Content) {
+		for _, sha := range []string{f.SHA256, f.PreviewSHA256} {
+			if sha != "" && s.isDown(c.path()+"/files/"+sha) {
+				return kernel.Conflict("an admin took a file of this page down after a report, so the page gets no new address").
+					WithFix("answer the report, or unpublish the page")
+			}
+		}
+	}
+	return nil
+}
 
 func errPageDown() error {
 	return kernel.Conflict("an admin took this page down after a report, so it gets no new address").

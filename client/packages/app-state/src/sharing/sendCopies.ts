@@ -389,8 +389,8 @@ export const openInviteLine = (server: string): string =>
 export const hasEmails = (people: PeopleList): boolean => people.next().some(validEmail);
 
 /**
- * Said before sending, when not everybody can be reached now. It never says who of them has an account: an invite is
- * needed only for those who don't.
+ * Said before sending, when not everybody can be reached now. It never says who of them has an account: every
+ * email address counts as an invite.
  */
 export function limitLine(people: PeopleList, hostId: string, left: SendsLeft | undefined): string {
   const { copies, invites } = (!hostId && left) || USUAL;
@@ -400,6 +400,6 @@ export function limitLine(people: PeopleList, hostId: string, left: SendsLeft | 
   const lines: string[] = [];
   if (next.length > copies) lines.push(`Only ${copies} can go out this hour. The rest stay here.`);
   if (next.filter(validEmail).length > invites)
-    lines.push(`${invites || "No"} ${invites === 1 ? "invite" : "invites"} left today for people without an account.`);
+    lines.push(`${invites || "No"} ${invites === 1 ? "send" : "sends"} to an email address left today. Use @names for the rest.`);
   return lines.join(" ");
 }

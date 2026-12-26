@@ -128,8 +128,7 @@ func (s *Sent) Behind(latest int) int {
 
 // Seen is what a sender may learn of a copy sent to a person here.
 type Seen struct {
-	Invited bool // an invite is open: the person has no account yet
-	Opened  bool // they opened it while they always accepted from the sender
+	Opened bool // they opened it while they always accepted from the sender
 	// Pending is a copy held here that arrived as a request. It stays set
 	// whether they accept this once, decline or block, so the sender never
 	// learns which; only Always accept ends it, for good.
@@ -138,6 +137,7 @@ type Seen struct {
 
 // State is what the sender sees: never a decline or a block, "Opened" only
 // from someone who always accepted from them, and "Pending" for anyone else.
+// A copy to an email address is "Invited" until then, whoever has the address.
 func (s *Sent) State(seen Seen) string {
 	switch {
 	case s.Removed():
@@ -148,7 +148,7 @@ func (s *Sent) State(seen Seen) string {
 		return CopyTakenDown
 	case s.Audience == AudiencePublic:
 		return CopyPublic
-	case seen.Invited:
+	case ByEmail(s.To) && (seen.Pending || !seen.Opened):
 		return CopyInvited
 	case seen.Pending:
 		return CopyPending

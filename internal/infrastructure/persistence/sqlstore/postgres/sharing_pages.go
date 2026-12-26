@@ -17,7 +17,7 @@ import (
 
 func fromPageReader(x db.SharedPage) sharingdomain.Recipient {
 	return sharingdomain.Recipient{CopyID: x.CopyID, Person: kernel.OwnerID(x.PersonID), State: x.State, Prev: x.PrevState,
-		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Page: true}
+		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Page: true, ToldAt: openedAt(x.ToldAt)}
 }
 
 func fromPageReaders(rows []db.SharedPage) []sharingdomain.Recipient {
@@ -45,6 +45,10 @@ func (r *repo) GetPageReader(ctx context.Context, copyID string, person kernel.O
 func (r *repo) updatePageReader(ctx context.Context, rc *sharingdomain.Recipient) error {
 	return wrap(r.q.UpdatePageReader(ctx, db.UpdatePageReaderParams{State: rc.State, PrevState: rc.Prev, UpdatedAt: ms(rc.UpdatedAt),
 		CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update where a page stands for its reader")
+}
+
+func (r *repo) TellByHandle(ctx context.Context, copyID string, person kernel.OwnerID, at time.Time) error {
+	return wrap(r.q.TellByHandle(ctx, db.TellByHandleParams{ToldAt: ms(at), CopyID: copyID, PersonID: string(person)}), "record who was told about a page")
 }
 
 func (r *repo) CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error) {

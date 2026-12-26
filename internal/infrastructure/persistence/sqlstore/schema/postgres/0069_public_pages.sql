@@ -15,7 +15,8 @@ ALTER TABLE sent_copies ADD COLUMN sync_paused BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE share_invites ADD COLUMN email_only BIGINT NOT NULL DEFAULT 0;
 
 -- Public pages somebody here was told about: they are in that person's Shared
--- with you, under the same states as a copy (copy_recipients).
+-- with you, under the same states as a copy (copy_recipients). told_at is when
+-- they were first told by @name, 0 when only by an email address.
 CREATE TABLE shared_pages (
   copy_id    TEXT NOT NULL,
   person_id  TEXT NOT NULL,
@@ -24,7 +25,8 @@ CREATE TABLE shared_pages (
   prev_state TEXT NOT NULL,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
+  told_at    BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY (copy_id, person_id)
 );
 CREATE INDEX shared_pages_person ON shared_pages (person_id, created_at);
-CREATE INDEX shared_pages_from ON shared_pages (from_id, created_at);
+CREATE INDEX shared_pages_from ON shared_pages (from_id, told_at);

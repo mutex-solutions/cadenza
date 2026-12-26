@@ -12,7 +12,6 @@ func TestSenderSeesSentWaitingOrOpenedByContacts(t *testing.T) {
 	}{
 		{Seen{}, CopySent},
 		{Seen{Opened: true}, CopyOpened},
-		{Seen{Invited: true}, CopyInvited},
 		{Seen{Pending: true}, CopyPending},
 		{Seen{Opened: true, Pending: true}, CopyPending},
 	} {
@@ -23,6 +22,17 @@ func TestSenderSeesSentWaitingOrOpenedByContacts(t *testing.T) {
 	s.Remove(now)
 	if s.State(Seen{Opened: true}) != CopyRemoved {
 		t.Error("removed")
+	}
+}
+
+// A copy to an email reads "Invited", also when whoever has it was sent it at
+// once, until somebody who always accepts from the sender opens it.
+func TestACopyToAnEmailReadsInvitedUntilItIsOpened(t *testing.T) {
+	s := &Sent{Audience: AudiencePerson, To: "mai@acme.dev"}
+	for seen, want := range map[Seen]string{{}: CopyInvited, {Pending: true}: CopyInvited, {Opened: true, Pending: true}: CopyInvited, {Opened: true}: CopyOpened} {
+		if got := s.State(seen); got != want {
+			t.Errorf("%+v: %q, want %q", seen, got, want)
+		}
 	}
 }
 

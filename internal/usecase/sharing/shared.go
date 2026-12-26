@@ -96,6 +96,8 @@ func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID, list li
 	}
 }
 
+// item is a row as its person sees it. Only what they accepted and can open has
+// a title and an address: a page that is off or has ended has neither.
 func (s *Service) item(ctx context.Context, row *Shared, v *viewer) (SharedItem, error) {
 	from, err := s.person(ctx, row.Copy.Owner, v)
 	if err != nil {
@@ -107,7 +109,7 @@ func (s *Service) item(ctx context.Context, row *Shared, v *viewer) (SharedItem,
 	if rc.Page {
 		it.What = sharingdomain.ItemPage
 	}
-	if rc.State == sharingdomain.ShareAccepted {
+	if rc.State == sharingdomain.ShareAccepted && s.checkOpens(c) == nil {
 		it.Title, it.Version, it.Link = c.Content.Title, c.Content.Version, s.link(ctx, c)
 	}
 	return it, nil

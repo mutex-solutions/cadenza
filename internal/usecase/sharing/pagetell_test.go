@@ -78,7 +78,7 @@ func TestAnAcceptedPageOpensUntilItIsUnpublished(t *testing.T) {
 		if _, err = p.Sharing.SharedFile(ctx, p.bao, item.ID, p.file.SHA256); err != nil {
 			t.Errorf("its file: %v", err)
 		}
-		if again := p.tell(t, c.ID, "bao@example.com"); again.State != sharingdomain.CopySent || len(p.Mail.Sent) != 1 || len(p.pages(t, p.bao)) != 1 {
+		if again := p.tell(t, c.ID, "bao@example.com"); again.State != sharingdomain.CopyInvited || len(p.Mail.Sent) != 1 || len(p.pages(t, p.bao)) != 1 {
 			t.Errorf("told twice: %+v, %d emails", again, len(p.Mail.Sent))
 		}
 		must(t, p.svc.RemoveCopy(ctx, p.ana, c.ID))
@@ -255,10 +255,7 @@ func TestTellingCountsAsSending(t *testing.T) {
 	if list.Left.Copies != sharingdomain.SendsPerHour-1 {
 		t.Errorf("left %+v", list.Left)
 	}
-	for range sharingdomain.SendsPerHour - 1 {
-		must(t, f.Store.Sharing().SavePageReader(ctx, f.ana, &sharingdomain.Recipient{CopyID: kernel.NewID("c"), Person: f.chi,
-			State: sharingdomain.ShareDeclined, CreatedAt: f.Clock.Now(), UpdatedAt: f.Clock.Now()}))
-	}
+	p.useHour(t, sharingdomain.SendsPerHour-1)
 	_, err = f.Sharing.TellPage(ctx, f.ana, c.ID, sharing.PageTellInput{To: "@chi"})
 	wantKind(t, err, kernel.KindForbidden, "one over the hour's limit")
 	f.Clock.Advance(time.Hour + time.Second)

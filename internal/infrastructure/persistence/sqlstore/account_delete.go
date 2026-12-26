@@ -157,6 +157,12 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 		if _, err := tx.ExecContext(ctx, "DELETE FROM email_codes WHERE email = "+p, del.Email); err != nil { //nolint:gosec // p is a placeholder
 			return kernel.Internal(err, "end the address's sign-ins")
 		}
+		// The stop links in emails to it go too; an address somebody typed
+		// stays with them.
+		q := "DELETE FROM share_invites WHERE email_only = 0 AND expires_at = created_at AND email = " + p //nolint:gosec // p is a placeholder
+		if _, err := tx.ExecContext(ctx, q, del.Email); err != nil {
+			return kernel.Internal(err, "delete the address's stop links")
+		}
 	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id = "+p, id) //nolint:gosec // p is a placeholder
 	if err != nil {

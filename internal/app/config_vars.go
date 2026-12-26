@@ -158,7 +158,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_INVITES_PER_DAY", Default: "0", Shown: "`0`: 20", Mode: InPublicMode, Group: GroupAccounts,
 		About: "How many account invites each admin may send a day."},
 	{Name: "CADENZA_INVITE_DOMAINS", Shown: "empty: any domain", Mode: InAnyMode, Group: GroupAccounts,
-		About: "Comma-separated email domains that share invites may go to (**Share → Send a copy**, `cadenza share --to-person`). " +
+		About: "Comma-separated domains of the email addresses people may share with (**Share → Send a copy**, `cadenza share --to-person`). " +
 			"Account invites are not limited by it."},
 
 	{Name: "CADENZA_SSO_ALLOW_HTTP", Mode: InPublicMode, Group: GroupSignIn,
