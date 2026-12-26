@@ -4,7 +4,6 @@ import {
   ownWork,
   addSource,
   createPkce,
-  parseSources,
   removeSource,
   renameSource,
   serializeSources,
@@ -14,16 +13,27 @@ import {
   type LibraryFilters,
   type Source,
 } from "@cadenza/app-state";
-import { LibraryStore, SourceTokens, type TokenShelf } from "@cadenza/app-state/web";
+import { LibraryStore, SourceTokens } from "@cadenza/app-state/web";
 import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { OwedSignOuts } from "./owedSignOuts.ts";
-import { CALLBACK_PATH, emptySources, HOME_NAME_KEY, homeNameOf, LIST_KEY, registryLoaded } from "./sourcesStart.ts";
+import {
+  dropPending,
+  forgetKept,
+  HOME_NAME_KEY,
+  homeIds,
+  keep,
+  LIST_KEY,
+  PENDING_KEY,
+  read,
+  readList,
+  takeList,
+} from "./sourcesKept.ts";
+import { CALLBACK_PATH, emptySources, homeNameOf, registryLoaded, type Known } from "./sourcesStart.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
 import { refuseAddress } from "./refuseAddress.ts";
 import {
-  allowedUrl,
   signInBlock,
   sourceFilters,
   viewOf,
@@ -34,10 +44,6 @@ import {
   type SourcesState,
   type SourceView,
 } from "./sourceModel.ts";
-
-const PENDING_KEY = "cadenza.source-pending";
-/** The home account the list and tokens belong to: another account signing in here starts empty. */
-const ACCOUNT_KEY = "cadenza.source-account";
 
 export class SourceRegistry {
   readonly tokens: SourceTokens;
@@ -63,20 +69,18 @@ export class SourceRegistry {
   private account = "";
   private session = "";
   private groupBy: GroupBy = "client";
-  private readonly tab: TokenShelf;
   private adding = false;
   private addingUrl = "";
   private state: SourcesState;
 
   constructor(d: RegistryDeps) {
     this.d = d;
-    this.tab = d.tab ?? d.shelf;
     this.now = d.now ?? Date.now;
     this.tokens = new SourceTokens({ shelf: d.shelf, fetch: d.fetch, now: this.now, exclusive: d.exclusive });
     this.owed = new OwedSignOuts(d, this.now);
     this.noSignIn = signInBlock(d.origin);
-    this.homeName = homeNameOf(this.d.origin);
-    this.list = this.readList();
+    this.homeName = read(d.shelf, HOME_NAME_KEY) || homeNameOf(d.origin);
+    this.list = readList(d);
     this.state = emptySources(this.homeName);
     this.tokens.onChange((id) => this.tokensChanged(id));
   }
@@ -88,26 +92,21 @@ export class SourceRegistry {
 
   getState = (): SourcesState => this.state;
 
-  homeIds(): string[] {
-    return ["home", sourceId(this.d.origin), sourceId(this.d.homeApi || this.d.origin)];
+  /** Starts with what was said before this had loaded. What that ended is gone already (sourcesKept.ts). */
+  begin({ enabled, homeMode, hostedOff, account }: Known): void {
+    this.enabled = enabled;
+    this.homeMode = homeMode;
+    this.hostedOff = hostedOff;
+    this.account = account;
+    this.publish();
   }
 
-  private readList(): Source[] {
-    try {
-      this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || homeNameOf(this.d.origin);
-      const home = this.homeIds();
-      return parseSources(this.d.shelf.getItem(LIST_KEY)).filter((s) => s.id === sourceId(s.url) && allowedUrl(s.url, home));
-    } catch {
-      return [];
-    }
+  homeIds(): string[] {
+    return homeIds(this.d);
   }
 
   private saveList(): void {
-    try {
-      this.d.shelf.setItem(LIST_KEY, serializeSources(this.list));
-    } catch {
-      /* storage blocked: the list lasts until the page reloads */
-    }
+    keep(this.d.shelf, LIST_KEY, serializeSources(this.list));
   }
 
   /** setEnabled follows the home server's web_sources (off keeps no other source or token here); hostedOff hides Cadenza Hosted. */
@@ -120,7 +119,7 @@ export class SourceRegistry {
       this.tokens.clearAll(this.list.map((s) => s.id));
       for (const s of this.list) forgetWords(s.id);
       this.owed.clear();
-      this.clearPending();
+      dropPending(this.d);
       this.adding = false;
       this.session = "";
       this.only = null;
@@ -133,20 +132,7 @@ export class SourceRegistry {
    */
   setAccount(account: string): void {
     if (!account) return;
-    let owner: string | null = null;
-    try {
-      owner = this.d.shelf.getItem(ACCOUNT_KEY);
-    } catch {
-      /* storage blocked */
-    }
-    if (owner !== account) {
-      if (owner) this.forgetDevice();
-      try {
-        this.d.shelf.setItem(ACCOUNT_KEY, account);
-      } catch {
-        /* storage blocked: the list lasts until the page reloads */
-      }
-    }
+    if (takeList(this.d, account)) this.forgetDevice();
     this.account = account;
     this.publish();
   }
@@ -157,23 +143,8 @@ export class SourceRegistry {
     this.tokens.clearAll(this.list.map((s) => s.id));
     this.list = [];
     this.homeName = homeNameOf(this.d.origin);
-    for (const k of [LIST_KEY, HOME_NAME_KEY]) {
-      try {
-        this.d.shelf.removeItem(k);
-      } catch {
-        /* nothing kept */
-      }
-    }
-    this.clearPending();
+    forgetKept(this.d);
     this.only = null;
-  }
-
-  private clearPending(): void {
-    try {
-      this.tab.removeItem(PENDING_KEY);
-    } catch {
-      /* nothing kept */
-    }
   }
 
   /** Ends a source's sign-in: here at once, and on the source now or when it can next be reached. */
@@ -188,12 +159,17 @@ export class SourceRegistry {
     if (this.enabled) this.owed.retry();
   }
 
+  /** Tells the sources of the sign-ins that ended before this had loaded, whether it reaches them otherwise or not. */
+  tellEnded(): void {
+    this.owed.retry();
+  }
+
   /** The home account signed out: every source's sign-in ends, so a different home account never inherits them. */
   resetSession(): void {
     for (const s of this.list) void this.leave(s);
     this.stop();
     this.tokens.clearAll(this.list.map((s) => s.id));
-    this.clearPending();
+    dropPending(this.d);
     this.account = "";
     this.only = null;
     this.session = "";
@@ -332,7 +308,7 @@ export class SourceRegistry {
     try {
       const p = await createPkce(this.d.crypto ?? webCrypto);
       const pending: Pending = { id, url: s.url, verifier: p.verifier, state: p.state, account: this.account, at: this.now() };
-      this.tab.setItem(PENDING_KEY, JSON.stringify(pending));
+      (this.d.tab ?? this.d.shelf).setItem(PENDING_KEY, JSON.stringify(pending));
       this.d.assign(signInUrl(s.url, p, this.d.origin + CALLBACK_PATH));
     } catch {
       this.d.onSignInError?.("Couldn't start sign-in. Allow this site to store data in the browser, then try again.");
@@ -341,13 +317,8 @@ export class SourceRegistry {
 
   /** The sign-in on its way in this tab, used up as it is read (finish.ts). */
   takePending(): unknown {
-    let raw: string | null = null;
-    try {
-      raw = this.tab.getItem(PENDING_KEY);
-    } catch {
-      /* storage blocked */
-    }
-    this.clearPending();
+    const raw = read(this.d.tab ?? this.d.shelf, PENDING_KEY);
+    dropPending(this.d);
     return raw;
   }
 
@@ -358,7 +329,7 @@ export class SourceRegistry {
 
   /** Whether the source is still in this device's list at this address. */
   listed(id: string, url: string): boolean {
-    return this.readList().some((v) => v.id === id && v.url === url);
+    return readList(this.d).some((v) => v.id === id && v.url === url);
   }
 
   /** Whether web sources are on and this is still the signed-in home account. */
@@ -368,7 +339,8 @@ export class SourceRegistry {
 
   /** signedInElsewhere picks up changes made in other tabs. */
   signedInElsewhere(): void {
-    this.list = this.readList();
+    this.list = readList(this.d);
+    this.homeName = read(this.d.shelf, HOME_NAME_KEY) || homeNameOf(this.d.origin);
     if (this.only && this.only !== "home" && !this.source(this.only)) this.setOnly(null);
     for (const id of [...this.scopes.keys()]) if (!this.source(id) || !this.tokens.signedIn(id)) this.dropScope(id);
     for (const s of this.list) if (this.tokens.signedIn(s.id) && !this.scopes.has(s.id)) this.connect(s);

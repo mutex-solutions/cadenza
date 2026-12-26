@@ -1,6 +1,6 @@
 // Which addresses can't be added as another source of this web app.
 import { isHostedAddress, type Source } from "@cadenza/app-state";
-import { allowedUrl } from "./sourceModel.ts";
+import { allowedUrl } from "./sourcesKept.ts";
 
 /** Why a server can't be added, or undefined when it can. home are the ids this server goes by. */
 export function refuseAddress({ id, url }: Pick<Source, "id" | "url">, home: string[], hostedOff: boolean): string | undefined {

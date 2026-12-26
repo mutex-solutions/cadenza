@@ -25,8 +25,9 @@ export function changedElsewhere(
   if (e.key === ACCOUNT_KEY && e.oldValue && e.newValue !== e.oldValue) {
     dropOldAnswers();
     void sync.clear().finally(() => location.reload());
-  } else if (e.key === SIGNED_IN && e.oldValue && !e.newValue) void resetSession();
-  else if (e.key === SIGNED_IN && e.newValue) void check?.();
+  } else if (e.key === SIGNED_IN && e.newValue) void check?.();
+  // A tab the browser had stopped hears late: a sign-in made since is not the one that ended.
+  else if (e.key === SIGNED_IN && e.oldValue && !read(SIGNED_IN)) void resetSession();
 }
 
 export function dropTraces(): Promise<void> {
@@ -62,6 +63,8 @@ async function stopNotifications(): Promise<void> {
     const reg = await navigator.serviceWorker?.getRegistration?.("/sw.js");
     for (const n of (await reg?.getNotifications?.()) ?? []) n.close();
     await navigator.clearAppBadge?.();
+    // This may come late: whoever signed in since keeps theirs.
+    if (read(SIGNED_IN)) return;
     // Without permission there is no subscription, and WebKit on Linux never comes back from being asked for one.
     if (typeof Notification !== "undefined" && Notification.permission === "granted")
       await (await reg?.pushManager?.getSubscription())?.unsubscribe();

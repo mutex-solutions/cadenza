@@ -1,26 +1,9 @@
 // The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
-import { checkServerUrl, sourceId, stillReading, type LibraryFilters, type Source } from "@cadenza/app-state";
+import { stillReading, type LibraryFilters, type Source } from "@cadenza/app-state";
 import { type LibraryState, type LibraryStore, type TokenShelf } from "@cadenza/app-state/web";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
-
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/**
- * A source address this web app talks to: a server root over https (http only on this computer), never this
- * server itself, with no query, fragment or user.
- */
-export function allowedUrl(url: string, home: readonly string[]): boolean {
-  const checked = checkServerUrl(url);
-  const u = new URL(checked.ok ? url : "x:");
-  return (
-    checked.ok &&
-    checked.url === url &&
-    !home.includes(sourceId(url)) &&
-    u.pathname === "/" &&
-    (u.protocol === "https:" || LOOPBACK.has(u.hostname))
-  );
-}
+import { LOOPBACK } from "./sourcesKept.ts";
 
 /** How a source is doing, for its band and its row in the sidebar. */
 export type SourceStatus = "signed-out" | "loading" | "ok" | "offline";
@@ -99,7 +82,7 @@ export function signInBlock(origin: string): string {
   } catch {
     return "";
   }
-  if (u.protocol !== "http:" || ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return "";
+  if (u.protocol !== "http:" || LOOPBACK.includes(u.hostname)) return "";
   return "A page opened by plain http:// can't sign in to another source. Open Cadenza by its https:// address, or at http://localhost on the computer it runs on.";
 }
 

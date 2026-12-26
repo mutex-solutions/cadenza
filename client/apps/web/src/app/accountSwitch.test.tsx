@@ -318,6 +318,18 @@ describe("signing out", () => {
     expect(pushManager).not.toHaveBeenCalled();
   });
 
+  it("leaves the notifications of who signed in meanwhile", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    const reg = { getNotifications: async () => [], pushManager: { getSubscription: async () => ({ unsubscribe }) } };
+    vi.stubGlobal("navigator", Object.create(navigator, { serviceWorker: { value: { getRegistration: async () => reg } } }));
+    vi.stubGlobal("Notification", { permission: "granted" });
+    const { dropTraces } = await import("./signedOut.ts");
+    // What drops them came late, and another tab signed in before it.
+    localStorage.setItem("cadenza.signedIn", "newer");
+    await dropTraces();
+    expect(unsubscribe).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["", false],
     [" without a connection", true],
@@ -426,14 +438,34 @@ describe("an emailed link while someone is signed in", () => {
 });
 
 describe("another tab", () => {
+  // As a browser does it: what the other tab wrote is there before this one hears of it.
   const tell = (key: string, oldValue: string | null, newValue: string | null) =>
-    act(async () => void window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue })));
+    act(async () => {
+      if (newValue === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, newValue);
+      window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue }));
+    });
 
   it("signing out signs this one out", async () => {
     start();
     await screen.findByText(/Nothing here yet/);
     await tell("cadenza.signedIn", "1", null);
     expect(await screen.findByLabelText("Password")).toBeTruthy();
+  });
+
+  it("signing out and in again before this one hears of it does not end the new sign-in", async () => {
+    const { services } = start();
+    await screen.findByText(/Nothing here yet/);
+    const reset = vi.spyOn(services.sources, "resetSession");
+    localStorage.setItem("cadenza.signedIn", "newer");
+    // A tab the browser had stopped hears of both only when it goes on.
+    await act(
+      async () => void window.dispatchEvent(new StorageEvent("storage", { key: "cadenza.signedIn", oldValue: "1", newValue: null })),
+    );
+    await act(() => new Promise((ok) => setTimeout(ok)));
+    expect(localStorage.getItem("cadenza.signedIn")).toBe("newer");
+    expect(reset).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Password")).toBeNull();
   });
 
   it("signing in signs in this one, when it waits at sign-in", async () => {
